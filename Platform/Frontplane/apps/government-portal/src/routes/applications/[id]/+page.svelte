@@ -12,7 +12,7 @@
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
 	import { dimensions, label, statusVariant, when } from '#lib/index.js';
-	import { crossBorderScopes } from '#lib/types.js';
+	import { crossBorderScopes, scopeLabel } from '#lib/types.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -204,13 +204,13 @@
 			{#each data.crossBorder as r (r.id)}
 				<div class="rounded-md border p-3">
 					<div class="flex flex-wrap items-center justify-between gap-2">
-						<span class="font-medium">To {r.counterpartCountry}: {r.scope.map(label).join(', ')}</span>
+						<span class="font-medium">To {r.counterpartCountry}: {r.scope.map(scopeLabel).join(', ')}</span>
 						<Badge variant={(r.status === 'Released' ? 'success' : r.status === 'Pending' ? 'default' : 'warning') as never}>{label(r.status)}</Badge>
 					</div>
 					<div class="text-xs text-muted-foreground">Purpose: {r.purpose}. Legal basis: {r.legalBasis}. Asked {when(r.requestedAt)}{r.decidedAt ? `, answered ${when(r.decidedAt)}` : ''}.</div>
 					{#if r.decisionNote}<div class="mt-1">Note from {r.counterpartCountry}: {r.decisionNote}</div>{/if}
 					{#if r.status === 'Released' && r.data}
-						<div class="mt-2 text-xs text-muted-foreground">Released: {r.releasedScope.map(label).join(', ')}. Signature verified against {r.counterpartCountry}'s node key.</div>
+						<div class="mt-2 text-xs text-muted-foreground">Released: {r.releasedScope.map(scopeLabel).join(', ')}. Signature verified against {r.counterpartCountry}'s node key.</div>
 						{#if r.data.applications}
 							<div class="mt-1 font-medium">Applications</div>
 							{#each r.data.applications as a (a.applicationNumber)}

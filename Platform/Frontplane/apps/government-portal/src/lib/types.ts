@@ -123,3 +123,5 @@ export interface CrossBorderView {
 	data: ReleasedData | null;
 	availableRecords: Record<string, number> | null;
 }
+
+export const scopeLabel = (value: string) => crossBorderScopes.find((s) => s.value === value)?.label ?? value;

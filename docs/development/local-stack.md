@@ -17,14 +17,16 @@ docker compose -f Platform/Cloud/docker-compose.yml up --build -d
 
 Start order is handled by the compose file: `devsetup` writes keys, the trust bundle and per-service settings into `Platform/Cloud/secrets/` (git-ignored, kept between runs), PostgreSQL creates one database per store, `migrator` applies the SQL migrations, then the hub, nodes, simulators and web apps start. Each node seeds its sample product, officer accounts and two verifiers, and publishes the product to the hub catalogue.
 
-Sign-in details: `Platform/Cloud/secrets/credentials.txt`.
+Sign-in details: `Platform/Cloud/secrets/credentials.txt`. Each destination has an officer and two supervisors, and the platform has two reviewers, so dual-control steps can be tried.
+
+If you started an earlier version of the stack, run the reset below (`down -v` and delete `Platform/Cloud/secrets/`) once: the second supervisor and reviewer accounts are only written when the secrets are generated.
 
 | Address | What |
 |---|---|
 | http://localhost:3000 | Traveller portal |
 | http://localhost:3001 | Government portal, destination SA (every case goes to an officer) |
 | http://localhost:3002 | Government portal, destination AE (auto-grant when every finding is satisfied) |
-| http://localhost:5400 | Operations console (platform reviewer: duplicate review, audit) |
+| http://localhost:5400 | Operations console (platform reviewer: duplicate review, data subject requests, audit) |
 | http://localhost:5300 | Simulators: mailbox, payment pages, outage switches, verifier |
 | http://localhost:5100, 5201, 5202 | Hub, node SA and node AE APIs |
 | localhost:5433 | PostgreSQL (user `vnti`, password in `secrets/postgres-password`) |
@@ -37,7 +39,10 @@ Sign-in details: `Platform/Cloud/secrets/credentials.txt`.
 4. Applications: pay each one on the simulated checkout page. AE grants automatically when every rule is satisfied; SA goes to an officer.
 5. Government portal SA: sign in as the SA officer, open the case under Under Review, claim it, then grant, refuse or request information. The traveller sees the result and the signed credential.
 6. Verification: on http://localhost:5300/verifier choose a carrier or border verifier and enter the passport number and issuing state. Carriers get valid or not valid; border verifiers also get the authorisation number, product and holder name.
-7. Supervisor pages (sign in as a supervisor): revoke, suspend or reinstate authorisations, create and publish product versions, register verifiers, check the audit chain.
+7. Supervisor pages (sign in as a supervisor): dashboard with CSV export for a period, revoke, suspend or reinstate authorisations, create product versions and submit them for publication (the other supervisor approves), register verifiers, check the audit chain.
+8. Reconsideration: refuse an SA case as the officer. The traveller asks for reconsideration from Applications; a supervisor (not the officer who refused) claims and decides it.
+9. Cross-country request: in the AE portal open any AE application and use "Ask another participating country" with country SA. In the SA portal a supervisor opens Country requests, chooses which scopes to release and records the decision. The AE case then shows the released data with a verified signature.
+10. Your data (traveller portal): download the JSON export or ask for a correction, restriction or deletion. A platform reviewer decides it in the operations console under Data requests.
 
 ## Test triggers in the simulators
 

@@ -8,13 +8,13 @@ Updated: 14 December 2026
 |---|---|---|
 | M0a Discovery and architecture | Approved by Ahmad (14 December 2026) | SRS v1.3 approved |
 | M0b-1 Foundation skeleton | Merged (PR 1) | Results: `architecture/m0b-spike-results.md` |
-| M0b-2 to M7, P0 pilot scope | Runs locally (PR 2, in progress) | Hub, nodes SA and AE, portals, ops console, simulators, Docker stack. Coverage below |
+| M0b-2 to M7, P0 pilot scope | Runs locally (PR 2) | Hub, nodes SA and AE, portals, ops console, simulators, Docker stack. Coverage below |
 | Native mobile app, wallet issuance | Not started | Waiting for Ahmad's choice of mobile framework and wallet standards |
 | M8 hardening | Not started | Out of the pilot scope by Ahmad's decision |
 
 ## What the pilot does
 
-Register with an email code, build a reusable profile (personal details, passport, simulated document, chip, liveness and face evidence, face deduplication), apply to several destinations in one submission (one independent application per destination, ADR-021), pay each destination through the payment simulator (signed webhook), automated checks (screening, SLTD), per-dimension policy findings without a score, auto-grant where the product allows it (never auto-refuse), officer claim, decision and information request, signed authorisation credential, carrier and border verification with private_key_jwt clients, re-link after a passport replacement, withdraw, revoke, suspend and reinstate, product versions with publish, duplicate review by a platform reviewer, hash-chained audit per store with verification. Walkthrough: `development/local-stack.md`.
+Register with an email code, build a reusable profile (personal details, passport, simulated document, chip, liveness and face evidence, face deduplication), apply to several destinations in one submission (one independent application per destination, ADR-021), pay each destination through the payment simulator (signed webhook), automated checks (screening, SLTD), per-dimension policy findings without a score, auto-grant where the product allows it (never auto-refuse), officer claim, decision and information request, signed authorisation credential, carrier and border verification with private_key_jwt clients, re-link after a passport replacement, withdraw, revoke, suspend and reinstate, product versions published under dual control, duplicate review by a platform reviewer with dual control for confirming a duplicate, reconsideration of a refusal by a different supervisor, cross-country data requests decided by the source country with signed answers, operations dashboard and CSV period report per country, data export and data subject requests (correction, restriction, deletion with a hold period), message retention, hash-chained audit per store with verification. Walkthrough: `development/local-stack.md`.
 
 ## P0 requirement coverage
 
@@ -22,17 +22,17 @@ Done means implemented and covered by tests or the browser walkthrough. Partial 
 
 | Area | Done | Partial | Not yet |
 |---|---|---|---|
-| Identity (FR-ID) | 001, 003, 004, 007, 008, 009, 010, 017, 018 | 005 and 006 (one name set and one active passport at a time), 013 (traveller edits details; no correction request with before and after review), 014 (profile and evidence view; no disclosure log) | 002 MFA (deferred by Ahmad) |
+| Identity (FR-ID) | 001, 003, 004, 007, 008, 009, 010, 013, 014, 017, 018 | 005 and 006 (one name set and one active passport at a time) | 002 MFA (deferred by Ahmad) |
 | Destinations (FR-DST) | 001, 002, 003, 004, 005 | | |
-| Applications (FR-APP) | 001 to 012 | 013 (records kept; no retention rules) | 014 reconsideration and appeal |
+| Applications (FR-APP) | 001 to 013 | 014 (reconsideration by a different supervisor within the product's window, once; an appeal to an outside body is not modelled) | |
 | Payments (FR-PAY) | 002, 003, 004, 005, 007, 010, 011, 013 | 006 (paid, declined, pending; no refunds), 008 and 012 (fee lines per destination; no separate platform fee settlement) | |
 | Policy (FR-POL) | 001 to 009 | | |
 | Credentials (FR-CRE) | 001 to 005, 007, 010, 011, 013 | | |
-| Federation (FR-FED) | 001, 002, 007, 008, 010 | | 003 to 006 cross-country data requests |
+| Federation (FR-FED) | 001 to 008, 010 | | |
 | Integrations (FR-INT) | 001 (provider ports with simulators) | | |
-| Audit and privacy (FR-AUD) | 001, 002, 003, 005, 006, 008, 009 | | 004 retention, 007 data subject requests, 010 dual control |
+| Audit and privacy (FR-AUD) | 001, 002, 003, 005 to 010 | 004 (configurable per deployment for federation messages and the vault deletion hold; no retention rules yet for node case records) | |
 | Notifications (FR-NOT) | 001, 003, 004, 005 | 002 (fixed texts, not configurable per destination) | |
-| Administration (FR-ADM) | | 001 (products and verifiers; officer accounts are seeded, no user management screen) | 002 platform administration, 003 dashboards, 004 reports |
+| Administration (FR-ADM) | 003, 004 | 001 (products and verifiers; officer accounts are seeded, no user management screen) | 002 platform administration |
 
 ## Known limits of the pilot
 
@@ -42,7 +42,19 @@ Done means implemented and covered by tests or the browser walkthrough. Partial 
 - No timers yet: information requests do not expire, authorisations are not marked expired by a job (verification still checks the validity dates), re-screening (P1) is not scheduled.
 - Identity verification in the web portal uses a face token for the simulator. In production this runs in the mobile app with the provider SDK.
 
+## How the governance features work
+
+- Reconsideration (FR-APP-014): a product sets `reconsiderationDays` (SA 30, AE 14 in the seed). The traveller asks once within the window; the node opens a supervisor task; the supervisor who made the first decision cannot decide again. The decision is stored with stage `Reconsideration`, next to the initial one.
+- Dual control (FR-AUD-010): a product version is submitted by one supervisor and approved by another before it is published. Confirming a duplicate identity needs two platform reviewers; clearing a false match needs one.
+- Cross-country data requests (FR-FED-003 to 007): an officer asks another participating country about the applicant of one of its applications, with purpose, legal basis and scopes (application history, decision history, authorisation status). The hub maps the requester's subject id to the source country's own and keeps a routing record only. A supervisor of the source country releases a subset of the scopes or refuses. The answer is a JWS signed with the source node's federation key and checked by the requester against the trust bundle, so the hub relays it but cannot change it. Both nodes keep the request and audit the request, receipt, decision and answer.
+- Data subject requests (FR-AUD-007, FR-ID-013): the traveller downloads everything the hub keeps (including the disclosure log and cross-country requests about them) and asks for correction, restriction or deletion. A platform reviewer decides. An approved deletion suspends the profile and deactivates the account at once; the retention job erases the vault's personal data after `Retention:DeletionHoldDays` (30). Destinations keep their own records under their own law.
+- Retention (FR-AUD-004): `Retention:MessagingDays` (30) for dispatched outbox rows and inbox ids per store, and the deletion hold above. Settings are per deployment, so each country sets its own.
+- Reports (FR-ADM-003, 004): supervisors see the dashboard for their own country only and can export a CSV for a period.
+
 ## Assumptions
+
+- Travellers see cross-country requests about them in their data export. Some destinations may need to withhold this (for example during a security check); that needs a per-country legal answer before production.
+- A cross-country request is routed to the source country even when the traveller never applied there; the source country then holds no records and decides what to answer. The hub never tells the requester on its own whether a relationship exists.
 
 Review questions 2, 4, 5, 7 and 8 use the recommended answers: MFA and OIDC deferral recorded in the SRS; onboarding activation is mobile-only; wallet issuance with OpenID4VCI and HAIP sized for M5; carrier check feeds an existing board or no-board system where one exists, fallback set per destination; platform fee as a fee line inside each destination's payment order, subject to treasury agreement.
 

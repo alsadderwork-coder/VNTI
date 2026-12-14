@@ -10,6 +10,7 @@
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
 	import { label, when } from '#lib/index.js';
+	import { scopeLabel } from '#lib/types.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -41,7 +42,7 @@
 				<div class="grid grid-cols-[8rem_1fr] gap-1">
 					<div class="text-muted-foreground">Purpose</div><div>{r.purpose}</div>
 					<div class="text-muted-foreground">Legal basis</div><div>{r.legalBasis}</div>
-					<div class="text-muted-foreground">Asked for</div><div>{r.scope.map(label).join(', ')}</div>
+					<div class="text-muted-foreground">Asked for</div><div>{r.scope.map(scopeLabel).join(', ')}</div>
 					<div class="text-muted-foreground">Requested by</div><div class="font-mono text-xs">{r.requestedBy}</div>
 				</div>
 				{#if r.status === 'Pending'}
@@ -50,7 +51,7 @@
 						<fieldset class="grid gap-1">
 							<legend class="mb-1 font-medium">Scopes to release (records held here)</legend>
 							{#each r.scope as sc (sc)}
-								<label class="flex items-center gap-2"><input type="checkbox" name="scope" value={sc} /> {label(sc)} ({r.availableRecords?.[sc] ?? 0})</label>
+								<label class="flex items-center gap-2"><input type="checkbox" name="scope" value={sc} /> {scopeLabel(sc)} ({r.availableRecords?.[sc] ?? 0})</label>
 							{/each}
 						</fieldset>
 						<div class="flex flex-wrap gap-2">
@@ -64,7 +65,7 @@
 					</form>
 				{:else}
 					<div class="text-muted-foreground">
-						{label(r.status)} {when(r.decidedAt)}{r.releasedScope.length ? `: ${r.releasedScope.map(label).join(', ')}` : ''}. {r.decisionNote ?? ''}
+						{label(r.status)} {when(r.decidedAt)}{r.releasedScope.length ? `: ${r.releasedScope.map(scopeLabel).join(', ')}` : ''}. {r.decisionNote ?? ''}
 					</div>
 				{/if}
 			</CardContent>
