@@ -34,7 +34,7 @@ public sealed record PaymentView(decimal Amount, string Currency, PaymentStatus 
 
 public sealed record CaseDetail(
     CaseSummary Summary,
-    SubmissionPackageV1 Package,
+    SubmissionPackageV1? Package,
     IReadOnlyList<FindingView> Findings,
     IReadOnlyList<CheckView> Checks,
     IReadOnlyList<EventView> Events,
@@ -43,7 +43,11 @@ public sealed record CaseDetail(
     DecisionView? Decision,
     PaymentView? Payment,
     AuthorisationView? Authorisation,
-    IReadOnlyList<ScreeningHitView> ScreeningHits);
+    IReadOnlyList<ScreeningHitView> ScreeningHits,
+    CaseRetentionView? Retention = null);
+
+/// <summary>Retention state of a case (FR-AUD-004): legal hold, and when its content was removed.</summary>
+public sealed record CaseRetentionView(bool LegalHold, string? LegalHoldReason, DateTimeOffset? ContentRedactedAt);
 
 public sealed record DecisionInput(DecisionOutcome Outcome, string ReasonCode, string? ReasonText);
 
@@ -100,7 +104,7 @@ public sealed class SvcCaseReview(
 
         return new CaseDetail(
             Summarise(application, task),
-            caseStatus.ReadPackage(application),
+            application.ContentRedactedAt is null ? caseStatus.ReadPackage(application) : null,
             findings.Select(f => new FindingView(f.Round, f.Dimension, f.RuleId, f.Outcome, f.Explanation, f.EvidenceRef)).ToList(),
             checks.Select(c => new CheckView(c.CheckKind, c.Status, c.ResultCode, c.Provider, c.ProviderReference, c.CompletedAt, c.Detail)).ToList(),
             events.Select(e => new EventView(e.FromStatus, e.ToStatus, e.Actor, e.Reason, e.OccurredAt)).ToList(),
@@ -109,7 +113,8 @@ public sealed class SvcCaseReview(
             decision is null ? null : new DecisionView(decision.Outcome, decision.Automated, decision.DecidedBy, decision.ReasonCode, decision.ReasonText, decision.ProductVersionNumber, decision.DecidedAt, decision.Stage),
             payment is null ? null : new PaymentView(payment.Amount, payment.Currency, payment.Status, payment.CompletedAt),
             authorisation is null ? null : new AuthorisationView(authorisation.Id, authorisation.AuthorisationNumber, authorisation.ApplicationId, application.ApplicationNumber, authorisation.ProductCode, authorisation.Status, authorisation.ValidFrom, authorisation.ValidUntil, authorisation.IssuedAt),
-            hits.Select(h => new ScreeningHitView(h.Id, h.Source, h.SourceKind, h.ListVersion, h.MatchType, h.Confidence, h.MatchAttributes, h.ObservedAt, h.Status, h.ResolvedBy, h.Resolution, h.ResolvedAt)).ToList());
+            hits.Select(h => new ScreeningHitView(h.Id, h.Source, h.SourceKind, h.ListVersion, h.MatchType, h.Confidence, h.MatchAttributes, h.ObservedAt, h.Status, h.ResolvedBy, h.Resolution, h.ResolvedAt)).ToList(),
+            new CaseRetentionView(application.LegalHold, application.LegalHoldReason, application.ContentRedactedAt));
     }
 
     public async Task ClaimAsync(Guid applicationId, string actor, string role, CancellationToken cancellationToken)

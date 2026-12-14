@@ -43,18 +43,39 @@
 
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
+	{#if d.retention?.contentRedactedAt}
+		<Alert title="Case content removed">Removed under this destination's retention policy on {when(d.retention.contentRedactedAt)}. The decision, findings and history remain.</Alert>
+	{/if}
+	{#if d.retention?.legalHold}
+		<Alert title="Legal hold">{d.retention.legalHoldReason} The case content is kept past its retention period until the hold is lifted.</Alert>
+	{/if}
+	{#if data.account?.role === 'supervisor' && !d.retention?.contentRedactedAt}
+		<form method="POST" action="?/legalHold" class="flex flex-wrap items-end gap-2 text-sm">
+			<input type="hidden" name="hold" value={String(!d.retention?.legalHold)} />
+			<Input name="reason" required placeholder={d.retention?.legalHold ? 'Why the hold is lifted' : 'Legal basis for the hold'} class="w-72" />
+			<Button type="submit" size="sm" variant="outline">{d.retention?.legalHold ? 'Lift legal hold' : 'Place legal hold'}</Button>
+		</form>
+	{/if}
 
 	<div class="grid gap-6 lg:grid-cols-2">
 		<Card>
-			<CardHeader><CardTitle>Applicant</CardTitle><CardDescription>Only the fields the traveller consented to disclose. Subject id {d.package.subjectId}.</CardDescription></CardHeader>
+			<CardHeader><CardTitle>Applicant</CardTitle><CardDescription>Only the fields the traveller consented to disclose. Subject id {d.package?.subjectId}.</CardDescription></CardHeader>
 			<CardContent class="grid grid-cols-2 gap-2 text-sm">
-				<div class="text-muted-foreground">Name</div><div>{d.package.applicant.givenNames} {d.package.applicant.surname}</div>
-				<div class="text-muted-foreground">Date of birth</div><div>{d.package.applicant.dateOfBirth}</div>
-				<div class="text-muted-foreground">Nationality</div><div>{d.package.applicant.nationality}</div>
-				<div class="text-muted-foreground">Document</div><div class="font-mono">{d.package.document.documentType} {d.package.document.issuingCountry} {d.package.document.number}</div>
-				<div class="text-muted-foreground">Expires</div><div>{d.package.document.expiresOn}</div>
-				<div class="text-muted-foreground">Chip</div><div>{label(d.package.document.chipStatus)}</div>
-				{#each Object.entries(d.package.answers) as [k, v] (k)}
+				<div class="text-muted-foreground">Name</div><div>{d.package?.applicant.givenNames} {d.package?.applicant.surname}</div>
+				<div class="text-muted-foreground">Date of birth</div><div>{d.package?.applicant.dateOfBirth}</div>
+				<div class="text-muted-foreground">Nationality</div><div>{d.package?.applicant.nationality}</div>
+				<div class="text-muted-foreground">Document</div><div class="font-mono">{d.package?.document.documentType} {d.package?.document.issuingCountry} {d.package?.document.number}</div>
+				<div class="text-muted-foreground">Expires</div><div>{d.package?.document.expiresOn}</div>
+				<div class="text-muted-foreground">Chip</div><div>{label(d.package?.document.chipStatus)}</div>
+				{#each d.package?.applicant.names ?? [] as n, i (i)}
+					<div class="text-muted-foreground">Name ({n.script}, {n.purpose})</div>
+					<div dir="auto">{n.givenNames} {n.surname}{#if n.transliterationScheme}<span class="text-xs text-muted-foreground"> ({n.transliterationScheme})</span>{/if} <span class="text-xs text-muted-foreground">self-declared</span></div>
+				{/each}
+				{#each d.package?.supportingDocuments ?? [] as s, i (i)}
+					<div class="text-muted-foreground">Supporting document</div>
+					<div class="font-mono">{s.documentType} {s.issuingCountry} {s.number} <span class="font-sans text-xs text-muted-foreground">expires {s.expiresOn}, not verified by VNTI</span></div>
+				{/each}
+				{#each Object.entries(d.package?.answers ?? {}) as [k, v] (k)}
 					<div class="text-muted-foreground">{k}</div><div>{v}</div>
 				{/each}
 			</CardContent>
@@ -65,7 +86,7 @@
 			<CardContent>
 				<table class="w-full text-sm">
 					<tbody>
-						{#each d.package.evidence as e (e.kind + e.observedAt)}
+						{#each d.package?.evidence ?? [] as e (e.kind + e.observedAt)}
 							<tr class="border-t first:border-0">
 								<td class="py-1.5">{label(e.kind)}</td>
 								<td><Badge variant={e.outcome === 'Passed' ? 'success' : e.outcome === 'Failed' ? 'destructive' : 'warning'}>{e.outcome}</Badge></td>
@@ -75,8 +96,8 @@
 						{/each}
 					</tbody>
 				</table>
-				{#if d.package.financial}
-					{@const f = d.package.financial}
+				{#if d.package?.financial}
+					{@const f = d.package?.financial}
 					<div class="mt-4 text-sm font-medium">Financial assertions</div>
 					<p class="text-xs text-muted-foreground">Derived by VNTI from the traveller's {f.method === 'open-banking' ? 'bank connection (bank-verified)' : 'uploaded document (OCR: authenticity not established)'}. The document itself is not disclosed.</p>
 					<div class="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">

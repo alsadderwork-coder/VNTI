@@ -39,7 +39,10 @@ public static class MessagePurposes
     public const string CrossBorderDataRequest = "cross-border-data-request";
 }
 
-public sealed record ApplicantData(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality);
+public sealed record ApplicantData(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, IReadOnlyList<NameVariantV1>? Names = null);
+
+/// <summary>A self-declared name variant (FR-ID-005), sent only in the scripts the product asks for.</summary>
+public sealed record NameVariantV1(string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme);
 
 public sealed record DocumentData(string DocumentType, string IssuingCountry, string Number, DateOnly ExpiresOn, string ChipStatus, ChipEvidenceV1? Chip = null);
 
@@ -82,7 +85,8 @@ public sealed record SubmissionPackageV1(
     IReadOnlyDictionary<string, string> Answers,
     Guid ConsentId,
     IReadOnlyList<string> DisclosedFields,
-    FinancialAssertionsV1? Financial = null);
+    FinancialAssertionsV1? Financial = null,
+    IReadOnlyList<DocumentData>? SupportingDocuments = null);
 
 /// <summary>
 /// Financial assertions derived by VNTI from a financial document or an open-banking connection
@@ -181,7 +185,18 @@ public sealed record ProductPublication(
     bool ExpediteAvailable,
     int? ReconsiderationDays = null,
     string? FinancialEvidence = null,
-    IReadOnlyList<string>? FinancialAssertions = null);
+    IReadOnlyList<string>? FinancialAssertions = null,
+    IdentityRequirements? Identity = null);
+
+/// <summary>
+/// What a product asks of the traveller's identity beyond the travel document (FR-ID-005, FR-ID-006):
+/// name variants in given scripts and supporting documents by type. Sent only when listed here.
+/// </summary>
+public sealed record IdentityRequirements(
+    IReadOnlyList<string>? NameScripts = null,
+    bool NameScriptsRequired = false,
+    IReadOnlyList<string>? SupportingDocuments = null,
+    bool SupportingDocumentsRequired = false);
 
 public sealed record QuestionDefinition(string Id, string Label, string Kind, bool Required);
 

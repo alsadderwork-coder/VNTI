@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Vnti.Core.Domain.Assessments;
 using Vnti.Core.Services.Messaging;
+using IdentityRules = Vnti.Core.Services.Identity;
 
 namespace Vnti.Core.Services.Catalogue;
 
@@ -24,7 +25,8 @@ public sealed record ProductDefinition(
     int? RescreeningDays = null,
     string? FinancialEvidence = null,
     IReadOnlyList<string>? FinancialAssertions = null,
-    Movement.StayRules? Stay = null)
+    Movement.StayRules? Stay = null,
+    IdentityRequirements? Identity = null)
 {
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -33,7 +35,7 @@ public sealed record ProductDefinition(
     };
 
     public ProductPublication ToPublication() =>
-        new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions);
+        new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions, Identity);
 
     public static ProductDefinition Parse(string json) =>
         JsonSerializer.Deserialize<ProductDefinition>(json, JsonOptions) ?? throw new JsonException("Empty product definition.");
@@ -132,6 +134,21 @@ public sealed record ProductDefinition(
         if (Stay is not null)
         {
             problems.AddRange(Stay.Validate());
+        }
+
+        if (Identity?.NameScripts?.FirstOrDefault(s => !IdentityRules.NameScripts.IsKnown(s)) is { } unknownScript)
+        {
+            problems.Add($"identity.nameScripts has unknown script '{unknownScript}' (ISO 15924 codes: {string.Join(", ", IdentityRules.NameScripts.All)})");
+        }
+
+        if (Identity?.SupportingDocuments?.FirstOrDefault(d => d is not (IdentityRules.DocumentTypes.NationalIdentity or IdentityRules.DocumentTypes.ResidencePermit) && (d.Length is < 1 or > 4 || !d.All(char.IsAsciiLetterOrDigit))) is { } badType)
+        {
+            problems.Add($"identity.supportingDocuments has an invalid type code '{badType}'");
+        }
+
+        if (Identity?.SupportingDocuments?.Contains(IdentityRules.DocumentTypes.Passport) == true)
+        {
+            problems.Add("identity.supportingDocuments cannot list the passport; it is always the travel document");
         }
 
         problems.AddRange(Workflow.Validate());

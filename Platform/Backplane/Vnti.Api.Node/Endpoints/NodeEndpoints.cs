@@ -31,6 +31,8 @@ public sealed record ProductUpdateRequest(string Name, JsonElement Definition);
 
 public sealed record ReasonRequest(string Reason);
 
+public sealed record LegalHoldRequest(bool Hold, string Reason);
+
 public sealed record RfiRequest(string Question, int RespondWithinDays);
 
 public sealed record AuthorisationStatusRequest(AuthorisationStatus Status, string Reason);
@@ -127,6 +129,14 @@ public static class NodeEndpoints
         country.MapGet("/applications/{id:guid}", async (Guid id, ClaimsPrincipal user, SvcCaseReview svc, CancellationToken ct) =>
             Results.Ok(await svc.GetAsync(id, user.Subject(), ct)))
             .RequirePermission(Permissions.ApplicationsRead);
+        // Retention (FR-AUD-004): the destination's policy, and legal holds on individual cases.
+        country.MapGet("/retention", async (SvcCaseRetention svc, CancellationToken ct) => Results.Ok(await svc.PolicyAsync(ct)))
+            .RequirePermission(Permissions.ReportsRead);
+        country.MapPost("/applications/{id:guid}/legal-hold", async (Guid id, LegalHoldRequest input, ClaimsPrincipal user, SvcCaseRetention svc, CancellationToken ct) =>
+        {
+            await svc.SetLegalHoldAsync(id, input.Hold, input.Reason, user.Subject(), ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.AuthorisationsManage);
         country.MapPost("/applications/{id:guid}/claim", async (Guid id, ClaimsPrincipal user, SvcCaseReview svc, CancellationToken ct) =>
         {
             await svc.ClaimAsync(id, user.Subject(), user.RoleOf(), ct);

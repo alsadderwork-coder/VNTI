@@ -100,6 +100,11 @@ public static class HubEndpoints
             await svc.UpdatePersonalAsync(user.AccountId(), details, ct);
             return Results.NoContent();
         }).RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPut("/profile/names", async (IReadOnlyList<NameInput> names, ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) =>
+            Results.Ok(await svc.SetNamesAsync(user.AccountId(), names, ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapGet("/document-types", (SvcProfile svc) => Results.Ok(svc.DocumentTypes))
+            .RequirePermission(Permissions.ProfileSelf);
         traveller.MapPost("/profile/documents", async (DocumentInput input, ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) =>
             Results.Ok(await svc.AddDocumentAsync(user.AccountId(), input, ct)))
             .RequirePermission(Permissions.ProfileSelf);

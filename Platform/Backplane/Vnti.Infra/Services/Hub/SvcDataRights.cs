@@ -215,6 +215,11 @@ public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProf
                 document.ChipSod = null;
             }
 
+            foreach (var name in await session.Query<TravellerName>().Where(n => n.TravellerId == traveller.Id).ToListAsync(cancellationToken))
+            {
+                await session.DeleteAsync(name, cancellationToken);
+            }
+
             foreach (var financial in await session.Query<FinancialDocument>().Where(f => f.TravellerId == traveller.Id).ToListAsync(cancellationToken))
             {
                 financial.ContentProtected = null;

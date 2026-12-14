@@ -25,6 +25,11 @@ async function post(cookies: Parameters<typeof api.call>[0], path: string, body?
 }
 
 export const actions: Actions = {
+	legalHold: async ({ request, cookies, params }) => {
+		const form = await request.formData();
+		const hold = form.get('hold') === 'true';
+		return post(cookies, `/applications/${params.id}/legal-hold`, { hold, reason: String(form.get('reason') ?? '').trim() }, hold ? 'Legal hold placed.' : 'Legal hold lifted.');
+	},
 	claim: ({ cookies, params }) => post(cookies, `/applications/${params.id}/claim`, undefined, 'Case claimed.'),
 	decide: async ({ request, cookies, params }) => {
 		const form = await request.formData();

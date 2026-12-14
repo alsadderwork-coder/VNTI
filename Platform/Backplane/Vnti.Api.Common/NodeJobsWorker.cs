@@ -44,6 +44,8 @@ public sealed partial class NodeJobsWorker(IServiceScopeFactory scopes, TimeSpan
         await RunAsync("authorisation expiry", (jobs, ct) => jobs.DueExpiriesAsync(ct), (jobs, id, ct) => jobs.ExpireAuthorisationAsync(id, ct), cancellationToken);
         await RunAsync("re-screening", (jobs, ct) => jobs.DueRescreeningsAsync(ct), (jobs, id, ct) => jobs.RescreenAsync(id, ct), cancellationToken);
         await RunAsync("movement reconciliation", (jobs, ct) => jobs.Movement.DueReconciliationsAsync(ct), async (jobs, id, ct) => await jobs.Movement.ReconcileAsync(id, ct), cancellationToken);
+        await RunAsync("case retention", (jobs, ct) => jobs.Retention.DueRedactionsAsync(ct), (jobs, id, ct) => jobs.Retention.RedactAsync(id, ct), cancellationToken);
+        await RunAsync("movement retention", (jobs, ct) => jobs.Retention.DueMovementPurgesAsync(ct), (jobs, id, ct) => jobs.Retention.PurgeMovementAsync(id, ct), cancellationToken);
     }
 
     private async Task RunAsync(

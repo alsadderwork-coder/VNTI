@@ -88,7 +88,9 @@ public sealed class SvcCaseStatus(UnitOfWork unitOfWork, SvcAudit audit, FieldPr
             cancellationToken);
 
     public SubmissionPackageV1 ReadPackage(DestinationApplication application) =>
-        JsonSerializer.Deserialize<SubmissionPackageV1>(protector.Unprotect(application.PackageProtected), Outbox.JsonOptions)
+        application.ContentRedactedAt is { } redacted
+            ? throw ServiceProblemException.Conflict("content-removed", $"the case content was removed under the retention policy on {redacted:yyyy-MM-dd}; the decision record remains")
+            : JsonSerializer.Deserialize<SubmissionPackageV1>(protector.Unprotect(application.PackageProtected), Outbox.JsonOptions)
         ?? throw new InvalidOperationException("Empty package.");
 
     public string ProtectPackage(SubmissionPackageV1 package) => protector.Protect(JsonSerializer.Serialize(package, Outbox.JsonOptions));

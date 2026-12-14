@@ -16,6 +16,7 @@
       { "id": "funds", "label": "Funds available for the stay (USD)", "kind": "number", "required": true }
     ],
     "validityDays": 365,
+    "identity": { "nameScripts": ["Arab"], "nameScriptsRequired": false },
     "maxStayDays": 90,
     "reconsiderationDays": 30,
     "financialEvidence": "optional",

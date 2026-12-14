@@ -16,6 +16,7 @@ using Vnti.Api.Common.Federation;
 using Vnti.Core.Domain.Shared;
 using Vnti.Core.Services.Audit;
 using Vnti.Core.Services.Messaging;
+using Vnti.Core.Services.Identity;
 using Vnti.Core.Services.Providers;
 using Vnti.Core.Services.Security;
 using Vnti.Federation;
@@ -146,6 +147,8 @@ public static class DependencyRegister
         services.AddScoped<SvcScreening>();
         services.AddScoped<SvcScheduledJobs>();
         services.AddScoped<SvcMovement>();
+        services.AddSingleton(configuration.GetSection("Retention").Get<CaseRetentionOptions>() ?? new CaseRetentionOptions());
+        services.AddScoped<SvcCaseRetention>();
         services.AddSingleton(sp => new NodeJobsWorker(
             sp.GetRequiredService<IServiceScopeFactory>(),
             TimeSpan.FromSeconds(configuration.GetValue("Jobs:IntervalSeconds", 60)),
@@ -182,6 +185,7 @@ public static class DependencyRegister
 
         services.AddKeyedScoped(VaultStoreKey, (sp, _) => Vault<SvcAccountAuth>(sp));
         services.AddScoped(sp => Vault<SvcTravellerAccounts>(sp, sp.GetRequiredKeyedService<SvcAccountAuth>(VaultStoreKey)));
+        services.AddSingleton(new DocumentTypeCatalogue(configuration.GetSection("Profile:DocumentTypes").Get<List<DocumentTypeDefinition>>()));
         services.AddSingleton(new KycProviderRegistry(configuration.GetSection("Providers:Kyc").Get<List<Vnti.Core.Services.Providers.ProviderRegistration>>() ?? []));
         services.AddScoped(sp => Vault<SvcProfile>(sp));
         services.AddScoped(sp => Vault<SvcDuplicateReview>(sp));

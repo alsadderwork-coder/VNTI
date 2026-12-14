@@ -24,8 +24,12 @@ public sealed class SvcScheduledJobs(
     SvcAuthorisations authorisations,
     SvcScreening screening,
     SvcMovement movement,
+    SvcCaseRetention retention,
     TimeProvider timeProvider)
 {
+    /// <summary>Retention (FR-AUD-004) runs in the same scheduled pass.</summary>
+    public SvcCaseRetention Retention => retention;
+
     /// <summary>Movement reconciliation (FR-MOV-008) runs in the same scheduled pass.</summary>
     public SvcMovement Movement => movement;
 

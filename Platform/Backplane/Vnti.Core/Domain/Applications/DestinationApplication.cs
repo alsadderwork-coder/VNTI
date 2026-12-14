@@ -32,13 +32,21 @@ public class DestinationApplication
     public virtual int ProductVersionNumber { get; protected set; }
     public virtual bool Expedited { get; protected set; }
     public virtual ApplicationStatus Status { get; set; }
-    public virtual string PackageProtected { get; protected set; } = string.Empty;
+    public virtual string PackageProtected { get; set; } = string.Empty;
     public virtual string DocumentNumberLookup { get; set; } = string.Empty;
-    public virtual string ApplicantNameProtected { get; protected set; } = string.Empty;
+    public virtual string ApplicantNameProtected { get; set; } = string.Empty;
     public virtual string Nationality { get; protected set; } = string.Empty;
     public virtual DateTimeOffset ReceivedAt { get; protected set; }
     public virtual DateTimeOffset UpdatedAt { get; set; }
     public virtual DateTimeOffset? DecidedAt { get; set; }
+
+    /// <summary>Set when the retention policy removed the case content (FR-AUD-004); the decision record stays.</summary>
+    public virtual DateTimeOffset? ContentRedactedAt { get; set; }
+
+    /// <summary>A legal hold keeps the case content past its retention period until a supervisor lifts it.</summary>
+    public virtual bool LegalHold { get; set; }
+
+    public virtual string? LegalHoldReason { get; set; }
 
     protected DestinationApplication()
     {

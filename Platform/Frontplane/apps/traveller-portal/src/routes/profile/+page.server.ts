@@ -2,14 +2,15 @@ import { fail } from '@sveltejs/kit';
 import { api } from '#lib/server/api.js';
 import { message } from '@vnti/bff';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
-import type { FinancialDocumentView, ProfileView } from '#lib/types.js';
+import type { DocumentTypeView, FinancialDocumentView, NameView, ProfileView } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	requireAccount(locals);
 	const profile = await api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd);
 	const financial = await api.call<FinancialDocumentView[]>(cookies, '/api/traveller/financial').catch(() => []);
-	return { profile, financial };
+	const documentTypes = await api.call<DocumentTypeView[]>(cookies, '/api/traveller/document-types').catch(() => [{ code: 'P', label: 'Passport', travelDocument: true }]);
+	return { profile, financial, documentTypes };
 };
 
 export const actions: Actions = {
@@ -31,7 +32,7 @@ export const actions: Actions = {
 	document: async ({ request, cookies }) => {
 		const form = await request.formData();
 		const input = {
-			documentType: 'P',
+			documentType: String(form.get('documentType') ?? 'P'),
 			issuingCountry: String(form.get('issuingCountry') ?? '').trim().toUpperCase(),
 			number: String(form.get('number') ?? '').trim().toUpperCase(),
 			expiresOn: String(form.get('expiresOn') ?? '')
@@ -42,6 +43,21 @@ export const actions: Actions = {
 		} catch (error) {
 			return fail(400, { section: 'document', error: message(error) });
 		}
+	},
+	nameAdd: async ({ request, cookies }) => {
+		const form = await request.formData();
+		const added = {
+			script: String(form.get('script') ?? ''),
+			purpose: String(form.get('purpose') ?? 'native'),
+			givenNames: String(form.get('givenNames') ?? '').trim(),
+			surname: String(form.get('surname') ?? '').trim(),
+			transliterationScheme: String(form.get('transliterationScheme') ?? '').trim() || null
+		};
+		return saveNames(cookies, (names) => [...names, added]);
+	},
+	nameRemove: async ({ request, cookies }) => {
+		const id = String((await request.formData()).get('id'));
+		return saveNames(cookies, (names) => names.filter((n) => n.id !== id));
 	},
 	financialUpload: async ({ request, cookies }) => {
 		const form = await request.formData();
@@ -97,3 +113,16 @@ export const actions: Actions = {
 		}
 	}
 };
+
+type NameInput = Pick<NameView, 'script' | 'purpose' | 'givenNames' | 'surname' | 'transliterationScheme'> & { id?: string };
+
+async function saveNames(cookies: Parameters<typeof api.call>[0], change: (names: NameInput[]) => NameInput[]) {
+	try {
+		const profile = await api.call<ProfileView>(cookies, '/api/traveller/profile');
+		const names = change(profile.names).map(({ script, purpose, givenNames, surname, transliterationScheme }) => ({ script, purpose, givenNames, surname, transliterationScheme }));
+		await api.call(cookies, '/api/traveller/profile/names', { method: 'PUT', body: JSON.stringify(names) });
+		return { section: 'names', saved: true };
+	} catch (error) {
+		return fail(400, { section: 'names', error: message(error) });
+	}
+}

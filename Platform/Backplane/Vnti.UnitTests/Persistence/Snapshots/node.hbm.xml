@@ -212,6 +212,11 @@
     <property name="ReceivedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
     <property name="UpdatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
     <property name="DecidedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" />
+    <property name="ContentRedactedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="content_redacted_at" />
+    <property name="LegalHold" column="legal_hold" not-null="true" />
+    <property name="LegalHoldReason">
+      <column name="legal_hold_reason" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="Vnti.Core.Domain.Applications.ApplicationEvent" table="application_event" mutable="false">
     <id name="Id" column="id" type="Guid">

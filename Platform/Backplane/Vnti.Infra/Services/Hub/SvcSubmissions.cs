@@ -83,7 +83,7 @@ public sealed class SvcSubmissions(
         }
 
         var personal = profiles.ReadPersonal(traveller)!;
-        var document = await session.Query<TravelDocument>().SingleOrDefaultAsync(d => d.TravellerId == traveller.Id && d.Status == DocumentStatus.Active, cancellationToken)
+        var document = await profiles.ActiveTravelDocumentAsync(traveller.Id, cancellationToken)
             ?? throw ServiceProblemException.Conflict("no-document", "add a valid passport first");
         var now = timeProvider.GetUtcNow();
         if (document.ExpiresOn <= DateOnly.FromDateTime(now.UtcDateTime))
@@ -94,7 +94,7 @@ public sealed class SvcSubmissions(
         var evidence = await EvidenceForAsync(traveller.Id, document.Id, cancellationToken);
         var financial = await financialEvidence.LatestAssertionsAsync(traveller.Id, cancellationToken);
         var documentData = await DocumentDataAsync(document, cancellationToken);
-        var applicant = new ApplicantData(personal.GivenNames, personal.Surname, personal.DateOfBirth, personal.Nationality);
+        var names = await profiles.ReadNamesAsync(traveller.Id, cancellationToken);
         var submissionId = Guid.CreateVersion7();
         var drafts = new List<DestinationDraft>();
 
@@ -126,6 +126,37 @@ public sealed class SvcSubmissions(
             var disclosedFinancial = financial is not null && financialGroups.Count > 0 ? financial.Restrict(financialGroups) : null;
             var disclosed = disclosedFinancial is null ? DisclosedFields : [.. DisclosedFields, .. financialGroups.Select(g => $"financial.{g}")];
 
+            // FR-ID-005, FR-ID-006: name variants and supporting documents go only where the product asks for them.
+            var identity = product.Publication.Identity;
+            var scripts = identity?.NameScripts ?? [];
+            var sentNames = names.Where(n => scripts.Contains(n.Script)).Select(n => new NameVariantV1(n.Script, n.Purpose, n.GivenNames, n.Surname, n.TransliterationScheme)).ToList();
+            var missingScripts = scripts.Where(s => !sentNames.Any(n => n.Script == s)).ToList();
+            if (identity?.NameScriptsRequired == true && missingScripts.Count > 0)
+            {
+                throw ServiceProblemException.Invalid("names", $"{destination} needs your name in {string.Join(", ", missingScripts)} script: add it to your profile first");
+            }
+
+            var supportingTypes = identity?.SupportingDocuments ?? [];
+            var supporting = await profiles.ActiveSupportingDocumentsAsync(traveller.Id, supportingTypes, cancellationToken);
+            var missingTypes = supportingTypes.Where(t => !supporting.Any(d => d.DocumentType == t)).ToList();
+            if (identity?.SupportingDocumentsRequired == true && missingTypes.Count > 0)
+            {
+                throw ServiceProblemException.Invalid("documents", $"{destination} needs these documents on your profile: {string.Join(", ", missingTypes)}");
+            }
+
+            var supportingData = supporting.Count == 0 ? null : supporting.Select(d => new DocumentData(d.DocumentType, d.IssuingCountry, profiles.DecryptNumber(d), d.ExpiresOn, d.ChipStatus.ToString())).ToList();
+            if (sentNames.Count > 0)
+            {
+                disclosed = [.. disclosed, "applicant.names"];
+            }
+
+            if (supportingData is not null)
+            {
+                disclosed = [.. disclosed, "documents.supporting"];
+            }
+
+            var applicant = new ApplicantData(personal.GivenNames, personal.Surname, personal.DateOfBirth, personal.Nationality, sentNames.Count == 0 ? null : sentNames);
+
             var answers = product.Publication.Questions.Where(q => item.Answers.ContainsKey(q.Id)).ToDictionary(q => q.Id, q => item.Answers[q.Id].Trim());
             var mapping = await SubjectForAsync(traveller.Id, destination, cancellationToken);
             var draft = DestinationDraft.Create(Guid.CreateVersion7(), submissionId, traveller.Id, document.Id, destination, product.ProductCode, product.Version, item.Expedited, JsonSerializer.Serialize(answers, Outbox.JsonOptions), now);
@@ -136,7 +167,7 @@ public sealed class SvcSubmissions(
             var consent = ConsentRecord.Create(Guid.CreateVersion7(), traveller.Id, destination, draft.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), now);
             await session.SaveAsync(consent, cancellationToken);
 
-            var package = new SubmissionPackageV1(draft.Id, submissionId, mapping.SubjectId, product.ProductCode, product.Version, item.Expedited, applicant, documentData, evidence, answers, consent.Id, disclosed, disclosedFinancial);
+            var package = new SubmissionPackageV1(draft.Id, submissionId, mapping.SubjectId, product.ProductCode, product.Version, item.Expedited, applicant, documentData, evidence, answers, consent.Id, disclosed, disclosedFinancial, supportingData);
             await session.EnqueueAsync(Deployments.Node(destination), MessageTypes.SubmissionPackage, MessagePurposes.ApplicationProcessing, draft.Id.ToString(), package, now, cancellationToken);
             await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "application.submitted", AuditOutcomes.Succeeded, destination, TargetType: nameof(DestinationDraft), TargetId: draft.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: draft.Id.ToString()), cancellationToken);
             drafts.Add(draft);
@@ -216,7 +247,7 @@ public sealed class SvcSubmissions(
         }
 
         var session = vault.Session;
-        var document = await session.Query<TravelDocument>().SingleOrDefaultAsync(d => d.TravellerId == draft.TravellerId && d.Status == DocumentStatus.Active, cancellationToken)
+        var document = await profiles.ActiveTravelDocumentAsync(draft.TravellerId, cancellationToken)
             ?? throw ServiceProblemException.Conflict("no-document", "add your new passport first");
         var evidence = await EvidenceForAsync(draft.TravellerId, document.Id, cancellationToken);
         if (!evidence.Any(e => e.Kind == nameof(EvidenceKind.DocumentAuthenticity)))

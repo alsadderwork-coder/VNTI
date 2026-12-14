@@ -15,7 +15,18 @@
 
 	let { data, form }: PageProps = $props();
 	const profile = $derived(data.profile);
-	const activeDocument = $derived(profile.documents.find((d) => d.status === 'Active'));
+	const activeDocument = $derived(profile.documents.find((d) => d.status === 'Active' && d.documentType === 'P'));
+	const typeLabel = (code: string) => data.documentTypes.find((t) => t.code === code)?.label ?? code;
+	const scripts = [
+		['Arab', 'Arabic'],
+		['Latn', 'Latin'],
+		['Cyrl', 'Cyrillic'],
+		['Grek', 'Greek'],
+		['Hebr', 'Hebrew'],
+		['Deva', 'Devanagari'],
+		['Thai', 'Thai'],
+		['Hani', 'Chinese (Han)']
+	];
 </script>
 
 <div class="grid gap-6">
@@ -51,19 +62,22 @@
 
 	<Card>
 		<CardHeader>
-			<CardTitle>2. Passport</CardTitle>
-			<CardDescription>Adding a new passport replaces the active one. Authorisations bound to the old passport then ask you to re-link.</CardDescription>
+			<CardTitle>2. Passport and other documents</CardTitle>
+			<CardDescription>
+				Your passport is your travel document. A new passport replaces the active one, and authorisations bound to the old passport then ask you to re-link. You may also add a national identity card or residence permit; a destination receives one only if its product asks for it.
+			</CardDescription>
 		</CardHeader>
 		<CardContent class="grid gap-4">
 			{#if profile.documents.length}
 				<table class="w-full text-sm">
 					<thead class="text-left text-muted-foreground">
-						<tr><th class="py-1">Number</th><th>Issuer</th><th>Expires</th><th>Chip</th><th>Status</th></tr>
+						<tr><th class="py-1">Type</th><th>Number</th><th>Issuer</th><th>Expires</th><th>Chip</th><th>Status</th></tr>
 					</thead>
 					<tbody>
 						{#each profile.documents as doc (doc.id)}
 							<tr class="border-t">
-								<td class="py-2 font-mono">{doc.numberMasked}</td>
+								<td class="py-2">{typeLabel(doc.documentType)}</td>
+								<td class="font-mono">{doc.numberMasked}</td>
 								<td>{doc.issuingCountry}</td>
 								<td>{doc.expiresOn}</td>
 								<td>{statusLabel(doc.chipStatus)}</td>
@@ -73,16 +87,53 @@
 					</tbody>
 				</table>
 			{/if}
-			<form method="POST" action="?/document" class="grid gap-4 sm:grid-cols-3">
-				{#if form?.section === 'document' && form.error}<Alert variant="destructive" class="sm:col-span-3">{form.error}</Alert>{/if}
+			<form method="POST" action="?/document" class="grid gap-4 sm:grid-cols-4">
+				{#if form?.section === 'document' && form.error}<Alert variant="destructive" class="sm:col-span-4">{form.error}</Alert>{/if}
+				<Label>Document type<Select name="documentType">{#each data.documentTypes as t (t.code)}<option value={t.code}>{t.label}</option>{/each}</Select></Label>
 				<Label>Issuing state (3-letter code)<Input name="issuingCountry" required maxlength={3} minlength={3} /></Label>
-				<Label>Passport number<Input name="number" required /></Label>
+				<Label>Document number<Input name="number" required /></Label>
 				<Label>Expiry date<Input name="expiresOn" type="date" required /></Label>
-				<div class="sm:col-span-3">
-					<Button type="submit" variant={activeDocument ? 'outline' : 'default'}>{activeDocument ? 'Replace passport' : 'Add passport'}</Button>
+				<div class="sm:col-span-4">
+					<Button type="submit" variant={activeDocument ? 'outline' : 'default'}>Add or replace document</Button>
 				</div>
 			</form>
 			<p class="text-xs text-muted-foreground">Pilot test numbers: a prefix of FAKE fails authenticity, NOCHIP has no chip, BADCHIP fails chip verification, LOST is reported lost or stolen.</p>
+		</CardContent>
+	</Card>
+
+	<Card>
+		<CardHeader>
+			<CardTitle>Names in other scripts (optional)</CardTitle>
+			<CardDescription>
+				Your name as written in another script, another name you are known by, or a former name. These are your own declarations, not verified, and a destination receives them only if its product asks for that script.
+			</CardDescription>
+		</CardHeader>
+		<CardContent class="grid gap-4">
+			{#if form?.section === 'names' && form.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+			{#if profile.names.length}
+				<table class="w-full text-sm">
+					<thead class="text-left text-muted-foreground"><tr><th class="py-1">Name</th><th>Script</th><th>Kind</th><th>Scheme</th><th></th></tr></thead>
+					<tbody>
+						{#each profile.names as n (n.id)}
+							<tr class="border-t">
+								<td class="py-2" dir="auto">{n.givenNames} {n.surname}</td>
+								<td>{scripts.find(([c]) => c === n.script)?.[1] ?? n.script}</td>
+								<td>{n.purpose}</td>
+								<td>{n.transliterationScheme ?? ''}</td>
+								<td><form method="POST" action="?/nameRemove"><input type="hidden" name="id" value={n.id} /><Button type="submit" size="sm" variant="ghost">Remove</Button></form></td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			{/if}
+			<form method="POST" action="?/nameAdd" class="grid gap-4 sm:grid-cols-3">
+				<Label>Script<Select name="script">{#each scripts as [code, name] (code)}<option value={code}>{name}</option>{/each}</Select></Label>
+				<Label>Kind<Select name="purpose"><option value="native">Name in my own script</option><option value="alias">Other name</option><option value="previous">Former name</option></Select></Label>
+				<Label>Transliteration scheme (optional)<Input name="transliterationScheme" maxlength={60} placeholder="e.g. ICAO Doc 9303" /></Label>
+				<Label>Given names<Input name="givenNames" required dir="auto" /></Label>
+				<Label>Surname<Input name="surname" required dir="auto" /></Label>
+				<div class="flex items-end"><Button type="submit" variant="outline">Add name</Button></div>
+			</form>
 		</CardContent>
 	</Card>
 

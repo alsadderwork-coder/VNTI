@@ -32,6 +32,23 @@ export interface ProfileView {
 	personal: PersonalDetails | null;
 	documents: DocumentView[];
 	evidence: EvidenceView[];
+	names: NameView[];
+}
+
+export interface NameView {
+	id: string;
+	script: string;
+	purpose: string;
+	givenNames: string;
+	surname: string;
+	transliterationScheme: string | null;
+	addedAt: string;
+}
+
+export interface DocumentTypeView {
+	code: string;
+	label: string;
+	travelDocument: boolean;
 }
 
 export interface FinancialDocumentView {

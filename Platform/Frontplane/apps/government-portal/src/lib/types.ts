@@ -14,18 +14,26 @@ export interface CaseSummary {
 
 export interface CaseDetail {
 	summary: CaseSummary;
+	retention?: { legalHold: boolean; legalHoldReason: string | null; contentRedactedAt: string | null } | null;
 	package: {
 		subjectId: string;
 		productCode: string;
 		productVersion: number;
 		expedited: boolean;
-		applicant: { givenNames: string; surname: string; dateOfBirth: string; nationality: string };
+		applicant: {
+			givenNames: string;
+			surname: string;
+			dateOfBirth: string;
+			nationality: string;
+			names?: { script: string; purpose: string; givenNames: string; surname: string; transliterationScheme: string | null }[] | null;
+		};
 		document: { documentType: string; issuingCountry: string; number: string; expiresOn: string; chipStatus: string };
+		supportingDocuments?: { documentType: string; issuingCountry: string; number: string; expiresOn: string }[] | null;
 		evidence: { kind: string; outcome: string; confidence: number | null; provider: string; observedAt: string; modality?: string | null; method?: string | null; quality?: number | null; processingLocation?: string | null; assuranceLevel?: number | null }[];
 		answers: Record<string, string>;
 		disclosedFields: string[];
 		financial?: FinancialAssertions | null;
-	};
+	} | null;
 	findings: { round: number; dimension: string; ruleId: string; outcome: string; explanation: string; evidenceRef: string | null }[];
 	checks: { checkKind: string; status: string; resultCode: string; provider: string; reference: string | null; completedAt: string; detail: string | null }[];
 	screeningHits: ScreeningHit[];

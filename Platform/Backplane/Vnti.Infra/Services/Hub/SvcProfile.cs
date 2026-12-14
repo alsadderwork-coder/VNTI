@@ -4,6 +4,7 @@ using NHibernate.Linq;
 using Vnti.Core.Domain.Audit;
 using Vnti.Core.Domain.Travellers;
 using Vnti.Core.Services;
+using Vnti.Core.Services.Identity;
 using Vnti.Core.Services.Messaging;
 using Vnti.Core.Services.Providers;
 using Vnti.Infra.Audit;
@@ -22,7 +23,11 @@ public sealed record DocumentView(Guid Id, string DocumentType, string IssuingCo
 
 public sealed record EvidenceView(Guid Id, Guid? DocumentId, EvidenceKind Kind, EvidenceOutcome Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt);
 
-public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence);
+public sealed record NameInput(string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme);
+
+public sealed record NameView(Guid Id, string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme, DateTimeOffset AddedAt);
+
+public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names);
 
 /// <summary>
 /// The traveller's reusable profile (SRS 7.1, FR-ID): personal details and documents encrypted in
@@ -37,8 +42,11 @@ public sealed class SvcProfile(
     IDeduplicationProvider dedup,
     KycProviderRegistry kycProviders,
     SvcTrustStore trustStore,
+    DocumentTypeCatalogue documentTypes,
     TimeProvider timeProvider)
 {
+    public const int MaxNameVariants = 10;
+
     public async Task<Traveller> GetTravellerAsync(Guid accountId, CancellationToken cancellationToken) =>
         await vault.Session.Query<Traveller>().SingleOrDefaultAsync(t => t.AccountId == accountId, cancellationToken)
         ?? throw ServiceProblemException.NotFound("profile");
@@ -54,8 +62,78 @@ public sealed class SvcProfile(
             traveller.Status,
             ReadPersonal(traveller),
             documents.Select(ToView).ToList(),
-            evidence.Select(e => new EvidenceView(e.Id, e.DocumentId, e.Kind, e.Outcome, e.Confidence, e.Provider, e.ObservedAt)).ToList());
+            evidence.Select(e => new EvidenceView(e.Id, e.DocumentId, e.Kind, e.Outcome, e.Confidence, e.Provider, e.ObservedAt)).ToList(),
+            await ReadNamesAsync(traveller.Id, cancellationToken));
     }
+
+    public async Task<IReadOnlyList<NameView>> ReadNamesAsync(Guid travellerId, CancellationToken cancellationToken) =>
+        (await vault.Session.Query<TravellerName>().Where(n => n.TravellerId == travellerId).OrderBy(n => n.AddedAt).ToListAsync(cancellationToken))
+        .Select(n => new NameView(n.Id, n.Script, n.Purpose, protector.Unprotect(n.GivenNamesProtected), protector.Unprotect(n.SurnameProtected), n.TransliterationScheme, n.AddedAt))
+        .ToList();
+
+    /// <summary>
+    /// Replaces the traveller's name variants (FR-ID-005). They are self-declared and do not change the
+    /// verified primary name; each must be written in the script it claims.
+    /// </summary>
+    public async Task<IReadOnlyList<NameView>> SetNamesAsync(Guid accountId, IReadOnlyList<NameInput> names, CancellationToken cancellationToken)
+    {
+        if (names.Count > MaxNameVariants)
+        {
+            throw ServiceProblemException.Invalid("names", $"at most {MaxNameVariants} name variants");
+        }
+
+        foreach (var name in names)
+        {
+            if (!NameScripts.IsKnown(name.Script))
+            {
+                throw ServiceProblemException.Invalid("script", $"script must be one of {string.Join(", ", NameScripts.All)}");
+            }
+
+            if (!NamePurposes.All.Contains(name.Purpose))
+            {
+                throw ServiceProblemException.Invalid("purpose", "purpose must be native, alias or previous");
+            }
+
+            if (name.GivenNames is not { Length: > 0 and <= 100 } || name.Surname is not { Length: > 0 and <= 100 }
+                || !NameScripts.Fits(name.Script, name.GivenNames) || !NameScripts.Fits(name.Script, name.Surname))
+            {
+                throw ServiceProblemException.Invalid("name", $"given names and surname must be written in the {name.Script} script, up to 100 characters each");
+            }
+
+            if (name.TransliterationScheme is { Length: > 60 })
+            {
+                throw ServiceProblemException.Invalid("transliterationScheme", "at most 60 characters");
+            }
+        }
+
+        var traveller = await GetTravellerAsync(accountId, cancellationToken);
+        var session = vault.Session;
+        var now = timeProvider.GetUtcNow();
+        foreach (var existing in await session.Query<TravellerName>().Where(n => n.TravellerId == traveller.Id).ToListAsync(cancellationToken))
+        {
+            await session.DeleteAsync(existing, cancellationToken);
+        }
+
+        foreach (var name in names)
+        {
+            await session.SaveAsync(
+                TravellerName.Create(Guid.CreateVersion7(), traveller.Id, name.Script, name.Purpose, protector.Protect(name.GivenNames.Trim()), protector.Protect(name.Surname.Trim()), string.IsNullOrWhiteSpace(name.TransliterationScheme) ? null : name.TransliterationScheme.Trim(), now),
+                cancellationToken);
+        }
+
+        await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "profile.names-updated", AuditOutcomes.Succeeded, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: $"{names.Count} variants"), cancellationToken);
+        return await ReadNamesAsync(traveller.Id, cancellationToken);
+    }
+
+    public IReadOnlyList<DocumentTypeDefinition> DocumentTypes => documentTypes.All;
+
+    /// <summary>The active travel document (the passport), which binds authorisations and identity verification.</summary>
+    public async Task<TravelDocument?> ActiveTravelDocumentAsync(Guid travellerId, CancellationToken cancellationToken) =>
+        await vault.Session.Query<TravelDocument>().SingleOrDefaultAsync(d => d.TravellerId == travellerId && d.Status == DocumentStatus.Active && d.DocumentType == Core.Services.Identity.DocumentTypes.Passport, cancellationToken);
+
+    /// <summary>Active supporting documents of the given types, for a product that asks for them.</summary>
+    public async Task<IReadOnlyList<TravelDocument>> ActiveSupportingDocumentsAsync(Guid travellerId, IReadOnlyCollection<string> types, CancellationToken cancellationToken) =>
+        types.Count == 0 ? [] : await vault.Session.Query<TravelDocument>().Where(d => d.TravellerId == travellerId && d.Status == DocumentStatus.Active && types.Contains(d.DocumentType)).ToListAsync(cancellationToken);
 
     public PersonalDetails? ReadPersonal(Traveller traveller) =>
         traveller.SurnameProtected is null
@@ -170,6 +248,9 @@ public sealed class SvcProfile(
             throw ServiceProblemException.Invalid("document", "document type, 3-letter issuing state and number are required");
         }
 
+        var type = documentTypes.Find(input.DocumentType)
+            ?? throw ServiceProblemException.Invalid("documentType", $"document type must be one of {string.Join(", ", documentTypes.All.Select(t => t.Code))}");
+
         var now = timeProvider.GetUtcNow();
         if (input.ExpiresOn <= DateOnly.FromDateTime(now.UtcDateTime))
         {
@@ -179,7 +260,7 @@ public sealed class SvcProfile(
         var session = vault.Session;
         var lookup = protector.Lookup(input.Number);
         var issuing = input.IssuingCountry.ToUpperInvariant();
-        var holder = await session.Query<TravelDocument>().Where(d => d.IssuingCountry == issuing && d.NumberLookup == lookup && d.Status == DocumentStatus.Active).Select(d => d.TravellerId).FirstOrDefaultAsync(cancellationToken);
+        var holder = await session.Query<TravelDocument>().Where(d => d.IssuingCountry == issuing && d.DocumentType == type.Code && d.NumberLookup == lookup && d.Status == DocumentStatus.Active).Select(d => d.TravellerId).FirstOrDefaultAsync(cancellationToken);
         if (holder != Guid.Empty)
         {
             throw ServiceProblemException.Conflict("document-linked", holder == traveller.Id
@@ -187,8 +268,9 @@ public sealed class SvcProfile(
                 : "this document is linked to another profile; one passport belongs to one profile");
         }
 
-        var document = TravelDocument.Create(Guid.CreateVersion7(), traveller.Id, input.DocumentType.ToUpperInvariant(), issuing, protector.Protect(input.Number.Trim().ToUpperInvariant()), lookup, input.ExpiresOn, now);
-        var previous = await session.Query<TravelDocument>().Where(d => d.TravellerId == traveller.Id && d.Status == DocumentStatus.Active).ToListAsync(cancellationToken);
+        var document = TravelDocument.Create(Guid.CreateVersion7(), traveller.Id, type.Code, issuing, protector.Protect(input.Number.Trim().ToUpperInvariant()), lookup, input.ExpiresOn, now);
+        // A new document replaces the active one of the same type only (FR-ID-006).
+        var previous = await session.Query<TravelDocument>().Where(d => d.TravellerId == traveller.Id && d.DocumentType == type.Code && d.Status == DocumentStatus.Active).ToListAsync(cancellationToken);
         foreach (var old in previous)
         {
             old.Status = DocumentStatus.Superseded;
@@ -200,7 +282,7 @@ public sealed class SvcProfile(
         await session.SaveAsync(document, cancellationToken);
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), previous.Count > 0 ? "profile.document-replaced" : "profile.document-added", AuditOutcomes.Succeeded, TargetType: nameof(TravelDocument), TargetId: document.Id.ToString()), cancellationToken);
 
-        if (previous.Count > 0)
+        if (previous.Count > 0 && type.TravelDocument)
         {
             // Every destination holding an authorisation for this traveller learns that re-link is needed.
             var granted = await session.Query<DestinationDraft>().Where(d => d.TravellerId == traveller.Id && d.Status == DraftStatus.Granted).Select(d => d.Destination).Distinct().ToListAsync(cancellationToken);
@@ -229,7 +311,7 @@ public sealed class SvcProfile(
         var session = vault.Session;
         await session.LockAsync(traveller, LockMode.Upgrade, cancellationToken);
         var personal = ReadPersonal(traveller) ?? throw ServiceProblemException.Invalid("details", "add your personal details first");
-        var document = await session.Query<TravelDocument>().SingleOrDefaultAsync(d => d.TravellerId == traveller.Id && d.Status == DocumentStatus.Active, cancellationToken)
+        var document = await ActiveTravelDocumentAsync(traveller.Id, cancellationToken)
             ?? throw ServiceProblemException.Invalid("document", "add your passport first");
         if (traveller.Status is ProfileStatus.DuplicateReview or ProfileStatus.Suspended)
         {

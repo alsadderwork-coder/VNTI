@@ -202,6 +202,28 @@
     </property>
     <property name="ChipCheckedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="chip_checked_at" />
   </class>
+  <class name="Vnti.Core.Domain.Travellers.TravellerName" table="traveller_name">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="TravellerId" column="traveller_id" not-null="true" />
+    <property name="Script">
+      <column name="script" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Purpose">
+      <column name="purpose" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="GivenNamesProtected">
+      <column name="given_names_protected" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SurnameProtected">
+      <column name="surname_protected" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="TransliterationScheme">
+      <column name="transliteration_scheme" unique="false" sql-type="text" />
+    </property>
+    <property name="AddedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="added_at" not-null="true" />
+  </class>
   <class name="Vnti.Core.Domain.Travellers.EvidenceRecord" table="evidence_record">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
