@@ -33,6 +33,7 @@ app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", """
       <li>Passport number starting FAKE: document authenticity fails. NOCHIP: no chip. BADCHIP: chip data altered (Passive Authentication fails). REVOKED: Document Signer revoked. FOREIGN: CSCA not in the trust store (unverifiable). LOST: SLTD match.</li>
       <li>Surname containing WATCH: possible match on the national watchlist. SANCTION: match on the sanctions list. PEP: commercial PEP match (supplemental: never more than a possible match). POST /screening/v1/watchlist {"surname": "..."} adds a surname for re-screening tests.</li>
       <li>Face capture reference containing spoof: liveness fails; lowmatch: face match 0.82; nomatch: face match fails; lowquality: capture quality 0.35; inject: injection attack detected; noinject: the provider returns no injection outcome (recorded as not checked). The same reference on two profiles: deduplication candidate.</li>
+      <li>Financial document file name containing payslip, unknown, badmath, dup, gap, fx, edited, stale or lowfunds: the matching extraction or validation issue. Open banking returns bank-verified data.</li>
     </ul>
     """), "text/html"));
 
@@ -80,6 +81,12 @@ app.MapPost("/kyc/v1/verifications", (KycRequest request, string? provider, Simu
 
 // Synthetic CSCA certificates and CRLs, as a participating government would supply them (FR-ID-016).
 app.MapGet("/chip/v1/trust-material", (SyntheticChipIssuer chips) => Results.Ok(chips.TrustMaterial()));
+
+// Financial document intelligence and open banking (FR-FIN): synthetic extraction only.
+app.MapPost("/financial/v1/documents", (FinancialDocumentRequest request, SimulatorState state) =>
+    state.IsDown("financial") ? Results.StatusCode(503) : Results.Ok(SyntheticFinancialProvider.Analyse(request)));
+app.MapPost("/financial/v1/open-banking", (OpenBankingRequest request, SimulatorState state) =>
+    state.IsDown("financial") ? Results.StatusCode(503) : Results.Ok(SyntheticFinancialProvider.OpenBanking(request)));
 
 // Hub deduplication gallery: 1:N on the synthetic face reference, then enrolment.
 app.MapPost("/dedup/v1/search-and-enrol", (DedupRequest request, SimulatorState state) =>

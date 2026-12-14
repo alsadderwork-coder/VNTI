@@ -34,6 +34,25 @@ export interface ProfileView {
 	evidence: EvidenceView[];
 }
 
+export interface FinancialDocumentView {
+	id: string;
+	method: string;
+	fileName: string;
+	status: string;
+	documentClass: string | null;
+	issues: { code: string; detail: string }[];
+	assertions: {
+		currency: string | null;
+		periodStart: string | null;
+		periodEnd: string | null;
+		averageBalance: number | null;
+		recurringIncome: boolean | null;
+		monthlyIncome: number | null;
+		sourceVerified: boolean | null;
+	} | null;
+	uploadedAt: string;
+}
+
 export interface FeeLineDefinition {
 	code: string;
 	label: string;

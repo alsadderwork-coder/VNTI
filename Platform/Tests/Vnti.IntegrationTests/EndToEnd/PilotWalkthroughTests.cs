@@ -39,6 +39,10 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         var verified = await (await hub.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Equal("Active", verified.GetProperty("status").GetString());
 
+        // Financial evidence by an authorised bank connection (FR-FIN-016); only SA's product receives it.
+        var bank = await (await hub.PostAsJsonAsync("/api/traveller/financial/open-banking", new { bankId = "synthetic-bank-a" }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Empty(bank.GetProperty("issues").EnumerateArray());
+
         // One submission, two destinations; SA expedited.
         var answers = new Dictionary<string, string> { ["purpose"] = "Tourism", ["arrivalDate"] = "2027-03-01", ["stayDays"] = "10", ["funds"] = "5000" };
         var submit = await hub.PostAsJsonAsync("/api/traveller/submissions", new
@@ -78,10 +82,11 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         var caseId = queue[0].GetProperty("id").GetGuid();
         var detail = await saNode.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{caseId}", ct);
         var findings = detail.GetProperty("findings").EnumerateArray().ToList();
-        Assert.Equal(11, findings.Count);
+        Assert.Equal(12, findings.Count);
         Assert.Equal(5, findings.Select(f => f.GetProperty("dimension").GetString()).Distinct().Count());
         Assert.All(findings, f => Assert.Equal("Satisfied", f.GetProperty("outcome").GetString()));
         Assert.False(detail.GetProperty("summary").TryGetProperty("score", out _));
+        Assert.True(detail.GetProperty("package").GetProperty("financial").GetProperty("sourceVerified").GetBoolean());
 
         (await saNode.PostAsync($"/api/countries/SA/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
         (await saNode.PostAsJsonAsync($"/api/countries/SA/applications/{caseId}/information-requests", new { question = "Please state your accommodation.", respondWithinDays = 7 }, ct)).EnsureSuccessStatusCode();

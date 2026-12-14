@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Vnti.Core.Domain.Assessments;
 using Vnti.Core.Services.Assessments;
+using Vnti.Core.Services.Financial;
 using Vnti.Core.Services.Providers;
 
 namespace Vnti.Infra.Providers;
@@ -94,6 +95,31 @@ public sealed class SimulatorIdentityVerificationProvider(HttpClient http) : IId
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
         {
             throw new ProviderUnavailableException(providerId, e);
+        }
+    }
+}
+
+public sealed class SimulatorFinancialEvidenceProvider(HttpClient http) : IFinancialEvidenceProvider
+{
+    public const string Name = "simulator-financial";
+
+    public Task<FinancialExtraction> AnalyseDocumentAsync(string travellerRef, string fileName, string mediaType, byte[] content, CancellationToken cancellationToken) =>
+        PostAsync("financial/v1/documents", new { travellerRef, fileName, mediaType, content = Convert.ToBase64String(content) }, cancellationToken);
+
+    public Task<FinancialExtraction> ReadOpenBankingAsync(string travellerRef, string bankId, string consentReference, CancellationToken cancellationToken) =>
+        PostAsync("financial/v1/open-banking", new { travellerRef, bankId, consentReference }, cancellationToken);
+
+    private async Task<FinancialExtraction> PostAsync(string path, object body, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await http.PostAsJsonAsync(path, body, SimulatorJson.Options, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<FinancialExtraction>(SimulatorJson.Options, cancellationToken) ?? throw new ProviderUnavailableException(Name);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            throw new ProviderUnavailableException(Name, e);
         }
     }
 }

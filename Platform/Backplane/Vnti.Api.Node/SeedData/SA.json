@@ -18,6 +18,8 @@
     "validityDays": 365,
     "maxStayDays": 90,
     "reconsiderationDays": 30,
+    "financialEvidence": "optional",
+    "financialAssertions": ["documentClass", "method", "period", "balances", "income", "quality"],
     "rescreeningDays": 30,
     "expediteAvailable": true,
     "rules": [
@@ -30,6 +32,7 @@
       { "id": "screening", "dimension": "SecurityCompliance", "kind": "checkClear", "check": "screening" },
       { "id": "sltd", "dimension": "SecurityCompliance", "kind": "checkClear", "check": "sltd" },
       { "id": "funds", "dimension": "Financial", "kind": "fundsPerDay", "answer": "funds", "stayAnswer": "stayDays", "minPerDay": 100 },
+      { "id": "funds-evidence", "dimension": "Financial", "kind": "financialEvidence", "stayAnswer": "stayDays", "minPerDay": 100, "values": ["USD"], "minConfidence": 0.8 },
       { "id": "doc-validity", "dimension": "ImmigrationTravel", "kind": "documentValidity", "answer": "arrivalDate", "minMonths": 6 },
       { "id": "stay-length", "dimension": "ImmigrationTravel", "kind": "maxStay", "answer": "stayDays" }
     ],

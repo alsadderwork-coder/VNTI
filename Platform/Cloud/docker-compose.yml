@@ -116,6 +116,8 @@ services:
     environment:
       HUB_API_URL: http://hub:8080
       ORIGIN: http://localhost:3000
+      # Financial evidence uploads are up to 5 MB (FR-FIN-004); adapter-node's default body limit is 512 KB.
+      BODY_SIZE_LIMIT: 8M
     ports:
       - "3000:3000"
     depends_on:

@@ -408,4 +408,46 @@
     </property>
     <property name="RespondedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="responded_at" />
   </class>
+  <class name="Vnti.Core.Domain.Travellers.FinancialDocument" table="financial_document">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="TravellerId" column="traveller_id" not-null="true" />
+    <property name="Method">
+      <column name="method" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="FileName">
+      <column name="file_name" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="MediaType">
+      <column name="media_type" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SizeBytes" column="size_bytes" not-null="true" />
+    <property name="ContentHash">
+      <column name="content_hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ContentProtected">
+      <column name="content_protected" unique="false" sql-type="text" />
+    </property>
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Travellers.FinancialDocumentStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Provider">
+      <column name="provider" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DocumentClass">
+      <column name="document_class" unique="false" sql-type="text" />
+    </property>
+    <property name="ExtractionProtected">
+      <column name="extraction_protected" unique="false" sql-type="text" />
+    </property>
+    <property name="IssuesJson">
+      <column name="issues_json" unique="false" sql-type="text" />
+    </property>
+    <property name="AssertionsProtected">
+      <column name="assertions_protected" unique="false" sql-type="text" />
+    </property>
+    <property name="UploadedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="uploaded_at" not-null="true" />
+    <property name="AnalysedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="analysed_at" />
+  </class>
 </hibernate-mapping>

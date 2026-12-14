@@ -5,6 +5,7 @@ using Vnti.Core.Domain.Audit;
 using Vnti.Core.Domain.Messaging;
 using Vnti.Core.Domain.Travellers;
 using Vnti.Core.Services;
+using Vnti.Core.Services.Catalogue;
 using Vnti.Core.Services.Messaging;
 using Vnti.Infra.Audit;
 using Vnti.Infra.Messaging;
@@ -45,6 +46,7 @@ public sealed class SvcSubmissions(
     SvcProfile profiles,
     SvcCatalogue catalogue,
     SvcTrustStore trustStore,
+    SvcFinancialEvidence financialEvidence,
     TimeProvider timeProvider)
 {
     /// <summary>The fields every destination receives (FR-FED minimum disclosure for an application).</summary>
@@ -90,6 +92,7 @@ public sealed class SvcSubmissions(
         }
 
         var evidence = await EvidenceForAsync(traveller.Id, document.Id, cancellationToken);
+        var financial = await financialEvidence.LatestAssertionsAsync(traveller.Id, cancellationToken);
         var documentData = await DocumentDataAsync(document, cancellationToken);
         var applicant = new ApplicantData(personal.GivenNames, personal.Surname, personal.DateOfBirth, personal.Nationality);
         var submissionId = Guid.CreateVersion7();
@@ -111,6 +114,18 @@ public sealed class SvcSubmissions(
                 throw ServiceProblemException.Invalid("answers", $"{destination}: missing {string.Join(", ", missing)}");
             }
 
+            // FR-FIN-002, 015: a product may require financial evidence; it receives only its authorised assertion groups.
+            if (product.Publication.FinancialEvidence == FinancialEvidenceModes.Required && financial is null)
+            {
+                throw ServiceProblemException.Invalid("financial", $"{destination} requires financial evidence: upload a bank statement or connect your bank first");
+            }
+
+            var financialGroups = product.Publication.FinancialEvidence is FinancialEvidenceModes.Optional or FinancialEvidenceModes.Required
+                ? product.Publication.FinancialAssertions ?? []
+                : [];
+            var disclosedFinancial = financial is not null && financialGroups.Count > 0 ? financial.Restrict(financialGroups) : null;
+            var disclosed = disclosedFinancial is null ? DisclosedFields : [.. DisclosedFields, .. financialGroups.Select(g => $"financial.{g}")];
+
             var answers = product.Publication.Questions.Where(q => item.Answers.ContainsKey(q.Id)).ToDictionary(q => q.Id, q => item.Answers[q.Id].Trim());
             var mapping = await SubjectForAsync(traveller.Id, destination, cancellationToken);
             var draft = DestinationDraft.Create(Guid.CreateVersion7(), submissionId, traveller.Id, document.Id, destination, product.ProductCode, product.Version, item.Expedited, JsonSerializer.Serialize(answers, Outbox.JsonOptions), now);
@@ -118,10 +133,10 @@ public sealed class SvcSubmissions(
             draft.NextAction = "Waiting for the destination to acknowledge";
             await session.SaveAsync(draft, cancellationToken);
 
-            var consent = ConsentRecord.Create(Guid.CreateVersion7(), traveller.Id, destination, draft.Id, MessagePurposes.ApplicationProcessing, string.Join(',', DisclosedFields), now);
+            var consent = ConsentRecord.Create(Guid.CreateVersion7(), traveller.Id, destination, draft.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), now);
             await session.SaveAsync(consent, cancellationToken);
 
-            var package = new SubmissionPackageV1(draft.Id, submissionId, mapping.SubjectId, product.ProductCode, product.Version, item.Expedited, applicant, documentData, evidence, answers, consent.Id, DisclosedFields);
+            var package = new SubmissionPackageV1(draft.Id, submissionId, mapping.SubjectId, product.ProductCode, product.Version, item.Expedited, applicant, documentData, evidence, answers, consent.Id, disclosed, disclosedFinancial);
             await session.EnqueueAsync(Deployments.Node(destination), MessageTypes.SubmissionPackage, MessagePurposes.ApplicationProcessing, draft.Id.ToString(), package, now, cancellationToken);
             await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "application.submitted", AuditOutcomes.Succeeded, destination, TargetType: nameof(DestinationDraft), TargetId: draft.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: draft.Id.ToString()), cancellationToken);
             drafts.Add(draft);

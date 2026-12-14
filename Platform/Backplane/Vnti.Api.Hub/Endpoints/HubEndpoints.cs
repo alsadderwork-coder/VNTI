@@ -78,6 +78,21 @@ public static class HubEndpoints
         var traveller = app.MapGroup("/api/traveller").WithUnitOfWork();
         traveller.MapGet("/profile", async (ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(user.AccountId(), ct)))
             .RequirePermission(Permissions.ProfileSelf);
+
+        // Financial evidence (FR-FIN): the document stays in the vault; destinations receive assertions only.
+        traveller.MapGet("/financial", async (ClaimsPrincipal user, SvcFinancialEvidence svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(user.AccountId(), ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/financial/documents", async (FinancialUpload upload, ClaimsPrincipal user, SvcFinancialEvidence svc, CancellationToken ct) =>
+            Results.Ok(await svc.UploadAsync(user.AccountId(), upload, ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/financial/open-banking", async (OpenBankingInput input, ClaimsPrincipal user, SvcFinancialEvidence svc, CancellationToken ct) =>
+            Results.Ok(await svc.ConnectOpenBankingAsync(user.AccountId(), input, ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapDelete("/financial/{id:guid}", async (Guid id, ClaimsPrincipal user, SvcFinancialEvidence svc, CancellationToken ct) =>
+        {
+            await svc.DeleteAsync(user.AccountId(), id, ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.ProfileSelf);
         traveller.MapPut("/profile/personal", async (PersonalDetails details, ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) =>
         {
             await svc.UpdatePersonalAsync(user.AccountId(), details, ct);

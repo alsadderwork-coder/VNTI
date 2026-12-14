@@ -21,9 +21,10 @@ export interface CaseDetail {
 		expedited: boolean;
 		applicant: { givenNames: string; surname: string; dateOfBirth: string; nationality: string };
 		document: { documentType: string; issuingCountry: string; number: string; expiresOn: string; chipStatus: string };
-		evidence: { kind: string; outcome: string; confidence: number | null; provider: string; observedAt: string }[];
+		evidence: { kind: string; outcome: string; confidence: number | null; provider: string; observedAt: string; modality?: string | null; method?: string | null; quality?: number | null; processingLocation?: string | null; assuranceLevel?: number | null }[];
 		answers: Record<string, string>;
 		disclosedFields: string[];
+		financial?: FinancialAssertions | null;
 	};
 	findings: { round: number; dimension: string; ruleId: string; outcome: string; explanation: string; evidenceRef: string | null }[];
 	checks: { checkKind: string; status: string; resultCode: string; provider: string; reference: string | null; completedAt: string; detail: string | null }[];
@@ -140,4 +141,23 @@ export interface ScreeningHit {
 	resolvedBy: string | null;
 	resolution: string | null;
 	resolvedAt: string | null;
+}
+
+/** Financial assertions derived by VNTI; groups the product is not authorised to receive are null (FR-FIN-015). */
+export interface FinancialAssertions {
+	documentClass: string | null;
+	method: string | null;
+	sourceVerified: boolean | null;
+	currency: string | null;
+	periodStart: string | null;
+	periodEnd: string | null;
+	openingBalance: number | null;
+	closingBalance: number | null;
+	averageBalance: number | null;
+	minimumBalance: number | null;
+	recurringIncome: boolean | null;
+	monthlyIncome: number | null;
+	minFieldConfidence: number | null;
+	issues: string[] | null;
+	analysedAt: string;
 }

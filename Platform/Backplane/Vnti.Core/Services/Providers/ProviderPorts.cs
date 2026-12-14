@@ -124,6 +124,19 @@ public interface INotificationProvider
     Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// Financial Document Intelligence (FR-FIN-004..007) and open-banking (FR-FIN-016) port. The provider
+/// classifies and extracts with confidence and provenance; VNTI validates and derives assertions.
+/// </summary>
+public interface IFinancialEvidenceProvider
+{
+    /// <exception cref="ProviderUnavailableException">The provider did not answer or answered incompletely.</exception>
+    Task<Services.Financial.FinancialExtraction> AnalyseDocumentAsync(string travellerRef, string fileName, string mediaType, byte[] content, CancellationToken cancellationToken);
+
+    /// <exception cref="ProviderUnavailableException">The bank connection failed.</exception>
+    Task<Services.Financial.FinancialExtraction> ReadOpenBankingAsync(string travellerRef, string bankId, string consentReference, CancellationToken cancellationToken);
+}
+
 /// <summary>Provider name of evidence VNTI produces itself (Passive Authentication at the Hub), as opposed to an external provider.</summary>
 public static class VntiEvidence
 {

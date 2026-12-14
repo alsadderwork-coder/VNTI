@@ -31,7 +31,8 @@ public sealed record DataExport(
     IReadOnlyList<DraftView> Applications,
     IReadOnlyList<DataRequestView> Requests,
     IReadOnlyList<CrossBorderRouteView> CrossBorderRequests,
-    string Notice);
+    string Notice,
+    IReadOnlyList<FinancialDocumentView>? FinancialEvidence = null);
 
 /// <summary>A request between two countries about the traveller, as the hub routed it (no released data).</summary>
 public sealed record CrossBorderRouteView(string RequesterCountry, string SourceCountry, string Purpose, string LegalBasis, IReadOnlyList<string> Scope, DateTimeOffset RequestedAt, string? Outcome, DateTimeOffset? AnsweredAt);
@@ -51,7 +52,7 @@ public sealed class RetentionOptions
 /// a platform reviewer decides. Destination copies are governed by each destination's law and are
 /// not changed from here; the export says so.
 /// </summary>
-public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, SvcSubmissions submissions, FieldProtector protector, RetentionOptions retention, TimeProvider timeProvider)
+public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, SvcSubmissions submissions, SvcFinancialEvidence financialEvidence, FieldProtector protector, RetentionOptions retention, TimeProvider timeProvider)
 {
     private const string Purpose = "data-subject-rights";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -75,7 +76,8 @@ public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProf
             await submissions.ListAsync(accountId, cancellationToken),
             requests,
             routes.Select(r => new CrossBorderRouteView(r.RequesterCountry, r.SourceCountry, r.Purpose, r.LegalBasis, r.Scope.Split(',', StringSplitOptions.RemoveEmptyEntries), r.ForwardedAt, r.Outcome, r.RespondedAt)).ToList(),
-            "This export holds what the VNTI Hub keeps about you. Each destination holds its own application records under its own law; ask that destination for them.");
+            "This export holds what the VNTI Hub keeps about you. Each destination holds its own application records under its own law; ask that destination for them.",
+            await financialEvidence.ListAsync(accountId, cancellationToken));
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "data-subject.exported", AuditOutcomes.Succeeded, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Purpose: Purpose), cancellationToken);
         return export;
     }
@@ -209,6 +211,16 @@ public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProf
                 document.NumberProtected = protector.Protect("ERASED");
                 document.NumberLookup = $"erased:{document.Id:N}";
                 document.Status = DocumentStatus.Cancelled;
+                document.ChipDg1Protected = null;
+                document.ChipSod = null;
+            }
+
+            foreach (var financial in await session.Query<FinancialDocument>().Where(f => f.TravellerId == traveller.Id).ToListAsync(cancellationToken))
+            {
+                financial.ContentProtected = null;
+                financial.ExtractionProtected = null;
+                financial.AssertionsProtected = null;
+                financial.Status = FinancialDocumentStatus.Deleted;
             }
 
             foreach (var other in await session.Query<DataSubjectRequest>().Where(r => r.TravellerId == traveller.Id).ToListAsync(cancellationToken))

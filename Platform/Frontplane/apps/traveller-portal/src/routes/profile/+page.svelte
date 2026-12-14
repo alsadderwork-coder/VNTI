@@ -9,6 +9,7 @@
 	import Button from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
+	import Select from '@vnti/ui/select.svelte';
 	import { statusLabel, statusVariant } from '#lib/index.js';
 	import type { PageProps } from './$types';
 
@@ -110,6 +111,55 @@
 								<td>{e.confidence ?? 'n/a'}</td>
 								<td>{e.provider}</td>
 								<td>{new Date(e.observedAt).toLocaleString()}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			{/if}
+		</CardContent>
+	</Card>
+
+	<Card>
+		<CardHeader>
+			<CardTitle>4. Financial evidence (optional)</CardTitle>
+			<CardDescription>Some destinations ask for proof of funds. The document stays in your vault; a destination receives only the figures its product is allowed to see, and only when you apply.</CardDescription>
+		</CardHeader>
+		<CardContent class="grid gap-4">
+			{#if form?.section === 'financial' && form.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+			<form method="POST" action="?/openBanking" class="flex flex-wrap items-end gap-3">
+				<Label class="min-w-64 flex-1">Connect your bank (preferred: the bank confirms the figures)
+					<Select name="bankId">
+						<option value="synthetic-bank-a">Synthetic Bank A</option>
+						<option value="synthetic-bank-b">Synthetic Bank B</option>
+					</Select>
+				</Label>
+				<Button type="submit" variant="outline">Connect bank</Button>
+			</form>
+			<form method="POST" action="?/financialUpload" enctype="multipart/form-data" class="flex flex-wrap items-end gap-3">
+				<Label class="min-w-64 flex-1">Or upload a bank statement, payslip or salary certificate (PDF, JPEG or PNG, up to 5 MB)
+					<Input type="file" name="file" accept="application/pdf,image/jpeg,image/png" required />
+				</Label>
+				<Button type="submit">Upload</Button>
+			</form>
+			{#if data.financial.length}
+				<table class="w-full text-sm">
+					<thead class="text-left text-muted-foreground">
+						<tr><th class="py-1">Source</th><th>Type</th><th>Average balance</th><th>Checks</th><th></th></tr>
+					</thead>
+					<tbody>
+						{#each data.financial as f (f.id)}
+							<tr class="border-t align-top">
+								<td class="py-2">{f.method === 'open-banking' ? 'Bank connection' : f.fileName}</td>
+								<td>{statusLabel(f.documentClass ?? 'Unknown')}</td>
+								<td>{f.assertions?.averageBalance ?? 'n/a'} {f.assertions?.currency ?? ''}</td>
+								<td>
+									{#if f.issues.length === 0}<Badge variant="success">No issues</Badge>{:else}
+										{#each f.issues as i (i.code + i.detail)}<div class="text-xs">{i.detail}</div>{/each}
+									{/if}
+								</td>
+								<td>
+									<form method="POST" action="?/financialDelete"><input type="hidden" name="id" value={f.id} /><Button type="submit" variant="ghost" size="sm">Delete</Button></form>
+								</td>
 							</tr>
 						{/each}
 					</tbody>

@@ -55,6 +55,7 @@ public static class PolicyEvaluator
             RuleKinds.DocumentValidity => DocumentValidity(rule, input.Package),
             RuleKinds.MaxStay => MaxStay(rule, input),
             RuleKinds.NationalityIn => NationalityIn(rule, input.Package),
+            RuleKinds.FinancialEvidence => FinancialEvidence(rule, input.Package),
             _ => (FindingOutcome.Unknown, $"rule kind '{rule.Kind}' is not supported by this runtime", null),
         };
         return new FindingResult(rule.Dimension, rule.Id, outcome, explanation, reference);
@@ -151,6 +152,53 @@ public static class PolicyEvaluator
             CheckResultCodes.Match => (FindingOutcome.NotSatisfied, $"{rule.Check}: match", check.Reference),
             _ => (FindingOutcome.Unknown, $"{rule.Check}: unrecognised result '{check.ResultCode}'", check.Reference),
         };
+    }
+
+    /// <summary>
+    /// FR-FIN: affordability from VNTI-derived assertions. Any validation issue or low extraction
+    /// confidence goes to an officer; OCR never establishes authenticity (FR-FIN-010), so a product that
+    /// accepts only verified sources sends OCR evidence to review. Shortfall is NotSatisfied, which never
+    /// refuses on its own (auto-grant only).
+    /// </summary>
+    private static (FindingOutcome, string, string?) FinancialEvidence(RuleDefinition rule, SubmissionPackageV1 package)
+    {
+        if (package.Financial is not { } financial || financial.AverageBalance is null)
+        {
+            return (FindingOutcome.Unknown, "no financial evidence was disclosed", null);
+        }
+
+        var reference = $"{financial.Method ?? "financial"}@{financial.AnalysedAt:O}";
+        if (financial.Issues is { Count: > 0 } issues)
+        {
+            return (FindingOutcome.ReviewRequired, $"financial evidence has validation issues for an officer: {string.Join(", ", issues)}", reference);
+        }
+
+        if (rule.MinConfidence is { } minConfidence && (financial.MinFieldConfidence ?? 0m) < minConfidence)
+        {
+            return (FindingOutcome.ReviewRequired, $"extraction confidence {financial.MinFieldConfidence} is below {minConfidence}", reference);
+        }
+
+        if (rule.VerifiedSourceOnly == true && financial.SourceVerified != true)
+        {
+            return (FindingOutcome.ReviewRequired, "this destination accepts only bank-verified sources; document extraction (OCR) does not establish authenticity", reference);
+        }
+
+        if (rule.Values is { Count: > 0 } currencies && !currencies.Contains(financial.Currency ?? string.Empty, StringComparer.OrdinalIgnoreCase))
+        {
+            return (FindingOutcome.ReviewRequired, $"balances are in {financial.Currency ?? "an unknown currency"}; an officer converts and assesses", reference);
+        }
+
+        if (!TryNumber(package, rule.StayAnswer, out var days) || days <= 0)
+        {
+            return (FindingOutcome.Unknown, "length of stay missing", reference);
+        }
+
+        var needed = rule.MinPerDay!.Value * days;
+        var average = financial.AverageBalance.Value;
+        var source = financial.SourceVerified == true ? "bank-verified" : "extracted by OCR, authenticity not established";
+        return average >= needed
+            ? (FindingOutcome.Satisfied, $"average balance {average} {financial.Currency} ({source}) covers {needed} for {days} days", reference)
+            : (FindingOutcome.NotSatisfied, $"average balance {average} {financial.Currency} ({source}) is below {needed} for {days} days", reference);
     }
 
     private static (FindingOutcome, string, string?) FundsPerDay(RuleDefinition rule, SubmissionPackageV1 package)

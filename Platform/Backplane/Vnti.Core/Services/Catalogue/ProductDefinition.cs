@@ -21,7 +21,9 @@ public sealed record ProductDefinition(
     IReadOnlyList<RuleDefinition> Rules,
     WorkflowDefinition Workflow,
     int? ReconsiderationDays = null,
-    int? RescreeningDays = null)
+    int? RescreeningDays = null,
+    string? FinancialEvidence = null,
+    IReadOnlyList<string>? FinancialAssertions = null)
 {
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -30,7 +32,7 @@ public sealed record ProductDefinition(
     };
 
     public ProductPublication ToPublication() =>
-        new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays);
+        new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions);
 
     public static ProductDefinition Parse(string json) =>
         JsonSerializer.Deserialize<ProductDefinition>(json, JsonOptions) ?? throw new JsonException("Empty product definition.");
@@ -101,9 +103,41 @@ public sealed record ProductDefinition(
             problems.Add("reconsiderationDays must be between 1 and 365 when set");
         }
 
+        // FR-FIN-001, 002, 015: financial evidence is off, optional or required per product, and the
+        // product names the assertion groups it is authorised to receive.
+        if (FinancialEvidence is not (null or FinancialEvidenceModes.None or FinancialEvidenceModes.Optional or FinancialEvidenceModes.Required))
+        {
+            problems.Add("financialEvidence must be none, optional or required");
+        }
+
+        if (FinancialAssertions?.FirstOrDefault(f => !FinancialAssertionFields.All.Contains(f)) is { } unknownField)
+        {
+            problems.Add($"financialAssertions has unknown group '{unknownField}'");
+        }
+
+        if (Rules.Any(r => r.Kind == RuleKinds.FinancialEvidence))
+        {
+            if (FinancialEvidence is null or FinancialEvidenceModes.None)
+            {
+                problems.Add("a financialEvidence rule needs financialEvidence optional or required");
+            }
+
+            if (FinancialAssertions is null || !FinancialAssertions.Contains(FinancialAssertionFields.Balances) || !FinancialAssertions.Contains(FinancialAssertionFields.Quality))
+            {
+                problems.Add("a financialEvidence rule needs the balances and quality assertion groups");
+            }
+        }
+
         problems.AddRange(Workflow.Validate());
         return problems;
     }
+}
+
+public static class FinancialEvidenceModes
+{
+    public const string None = "none";
+    public const string Optional = "optional";
+    public const string Required = "required";
 }
 
 public static class FeeConditions
@@ -124,6 +158,7 @@ public static class RuleKinds
 
     /// <summary>Evidence came from a provider whose declared processing location and assurance the destination accepts (FR-KYC-007).</summary>
     public const string ProviderAccepted = "providerAccepted";
+    public const string FinancialEvidence = "financialEvidence";
 }
 
 /// <summary>One policy rule. Which optional fields apply depends on <see cref="Kind"/>.</summary>
@@ -141,7 +176,8 @@ public sealed record RuleDefinition(
     IReadOnlyList<string>? Values = null,
     int? MaxAgeDays = null,
     decimal? MinQuality = null,
-    int? MinAssurance = null)
+    int? MinAssurance = null,
+    bool? VerifiedSourceOnly = null)
 {
     public IEnumerable<string> Validate(IReadOnlySet<string> questionIds)
     {
@@ -164,6 +200,7 @@ public sealed record RuleDefinition(
             RuleKinds.NationalityIn => Values is not { Count: > 0 } ? $"rule '{Id}': values required" : null,
             RuleKinds.ProviderAccepted => Values is not { Count: > 0 } ? $"rule '{Id}': values (accepted processing locations) required"
                 : Evidence is not null && !Enum.TryParse<Domain.Travellers.EvidenceKind>(Evidence, out _) ? $"rule '{Id}': unknown evidence kind" : null,
+            RuleKinds.FinancialEvidence => NeedsAnswer(StayAnswer, "stayAnswer") ?? (MinPerDay is null ? $"rule '{Id}': minPerDay required" : null),
             _ => $"rule '{Id}': unknown kind '{Kind}'",
         };
         if (problem is not null)

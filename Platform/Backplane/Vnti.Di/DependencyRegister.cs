@@ -188,6 +188,7 @@ public static class DependencyRegister
         services.AddScoped(sp => Vault<SvcSubmissions>(sp));
         services.AddScoped(sp => Vault<SvcDataRights>(sp));
         services.AddScoped(sp => Vault<SvcDataAccessRouting>(sp));
+        services.AddScoped(sp => Vault<SvcFinancialEvidence>(sp));
 
         services.AddScoped<IMessageHandler, StatusChangedHandler>();
         services.AddScoped<IMessageHandler, ProductPublishedHandler>();
@@ -251,6 +252,7 @@ public static class DependencyRegister
         services.AddHttpClient<IScreeningProvider, SimulatorScreeningProvider>(configure);
         services.AddHttpClient<ISltdProvider, SimulatorSltdProvider>(configure);
         services.AddHttpClient<IIdentityVerificationProvider, SimulatorIdentityVerificationProvider>(configure);
+        services.AddHttpClient<IFinancialEvidenceProvider, SimulatorFinancialEvidenceProvider>(configure);
         services.AddHttpClient<IDeduplicationProvider, SimulatorDeduplicationProvider>(configure);
         services.AddHttpClient<INotificationProvider, SimulatorNotificationProvider>(configure);
     }

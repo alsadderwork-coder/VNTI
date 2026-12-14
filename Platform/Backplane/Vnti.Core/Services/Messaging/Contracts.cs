@@ -81,7 +81,65 @@ public sealed record SubmissionPackageV1(
     IReadOnlyList<EvidenceSummary> Evidence,
     IReadOnlyDictionary<string, string> Answers,
     Guid ConsentId,
-    IReadOnlyList<string> DisclosedFields);
+    IReadOnlyList<string> DisclosedFields,
+    FinancialAssertionsV1? Financial = null);
+
+/// <summary>
+/// Financial assertions derived by VNTI from a financial document or an open-banking connection
+/// (FR-FIN-012, 015). A destination receives only the fields its product is authorised to receive;
+/// the others are null. The document itself never leaves the vault.
+/// </summary>
+public sealed record FinancialAssertionsV1(
+    string? DocumentClass,
+    string? Method,
+    bool? SourceVerified,
+    string? Currency,
+    DateOnly? PeriodStart,
+    DateOnly? PeriodEnd,
+    decimal? OpeningBalance,
+    decimal? ClosingBalance,
+    decimal? AverageBalance,
+    decimal? MinimumBalance,
+    bool? RecurringIncome,
+    decimal? MonthlyIncome,
+    decimal? MinFieldConfidence,
+    IReadOnlyList<string>? Issues,
+    DateTimeOffset AnalysedAt)
+{
+    public FinancialAssertionsV1 Restrict(IReadOnlyCollection<string> allowed)
+    {
+        bool Has(string field) => allowed.Contains(field, StringComparer.Ordinal);
+        return new(
+            Has(FinancialAssertionFields.DocumentClass) ? DocumentClass : null,
+            Has(FinancialAssertionFields.Method) ? Method : null,
+            Has(FinancialAssertionFields.Method) ? SourceVerified : null,
+            Has(FinancialAssertionFields.Balances) ? Currency : null,
+            Has(FinancialAssertionFields.Period) ? PeriodStart : null,
+            Has(FinancialAssertionFields.Period) ? PeriodEnd : null,
+            Has(FinancialAssertionFields.Balances) ? OpeningBalance : null,
+            Has(FinancialAssertionFields.Balances) ? ClosingBalance : null,
+            Has(FinancialAssertionFields.Balances) ? AverageBalance : null,
+            Has(FinancialAssertionFields.Balances) ? MinimumBalance : null,
+            Has(FinancialAssertionFields.Income) ? RecurringIncome : null,
+            Has(FinancialAssertionFields.Income) ? MonthlyIncome : null,
+            Has(FinancialAssertionFields.Quality) ? MinFieldConfidence : null,
+            Has(FinancialAssertionFields.Quality) ? Issues : null,
+            AnalysedAt);
+    }
+}
+
+/// <summary>Groups of financial assertions a product may be authorised to receive (FR-FIN-015).</summary>
+public static class FinancialAssertionFields
+{
+    public const string DocumentClass = "documentClass";
+    public const string Method = "method";
+    public const string Period = "period";
+    public const string Balances = "balances";
+    public const string Income = "income";
+    public const string Quality = "quality";
+
+    public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal) { DocumentClass, Method, Period, Balances, Income, Quality };
+}
 
 public sealed record FeeLineQuote(string Code, string Label, decimal Amount);
 
@@ -121,7 +179,9 @@ public sealed record ProductPublication(
     int ValidityDays,
     int MaxStayDays,
     bool ExpediteAvailable,
-    int? ReconsiderationDays = null);
+    int? ReconsiderationDays = null,
+    string? FinancialEvidence = null,
+    IReadOnlyList<string>? FinancialAssertions = null);
 
 public sealed record QuestionDefinition(string Id, string Label, string Kind, bool Required);
 

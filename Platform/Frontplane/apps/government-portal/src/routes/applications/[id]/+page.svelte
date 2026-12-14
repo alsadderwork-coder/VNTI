@@ -75,6 +75,21 @@
 						{/each}
 					</tbody>
 				</table>
+				{#if d.package.financial}
+					{@const f = d.package.financial}
+					<div class="mt-4 text-sm font-medium">Financial assertions</div>
+					<p class="text-xs text-muted-foreground">Derived by VNTI from the traveller's {f.method === 'open-banking' ? 'bank connection (bank-verified)' : 'uploaded document (OCR: authenticity not established)'}. The document itself is not disclosed.</p>
+					<div class="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+						{#if f.documentClass}<div class="text-muted-foreground">Document</div><div>{label(f.documentClass)}</div>{/if}
+						{#if f.periodStart}<div class="text-muted-foreground">Period</div><div>{f.periodStart} to {f.periodEnd}</div>{/if}
+						{#if f.averageBalance !== null}<div class="text-muted-foreground">Average balance</div><div>{f.averageBalance} {f.currency}</div>{/if}
+						{#if f.minimumBalance !== null}<div class="text-muted-foreground">Minimum balance</div><div>{f.minimumBalance} {f.currency}</div>{/if}
+						{#if f.closingBalance !== null}<div class="text-muted-foreground">Closing balance</div><div>{f.closingBalance} {f.currency}</div>{/if}
+						{#if f.recurringIncome !== null}<div class="text-muted-foreground">Recurring income</div><div>{f.recurringIncome ? `yes, about ${f.monthlyIncome} a month` : 'not found'}</div>{/if}
+						{#if f.minFieldConfidence !== null}<div class="text-muted-foreground">Lowest extraction confidence</div><div>{f.minFieldConfidence}</div>{/if}
+						{#if f.issues}<div class="text-muted-foreground">Validation issues</div><div>{f.issues.length === 0 ? 'none' : f.issues.join(', ')}</div>{/if}
+					</div>
+				{/if}
 				<div class="mt-4 text-sm font-medium">External checks</div>
 				<table class="w-full text-sm">
 					<tbody>

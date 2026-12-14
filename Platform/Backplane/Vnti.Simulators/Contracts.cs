@@ -13,7 +13,7 @@ public sealed class SimulatorsEntryPoint;
 
 internal static class Services
 {
-    public static readonly string[] Switchable = ["kyc", "dedup", "screening", "sltd", "notifications"];
+    public static readonly string[] Switchable = ["kyc", "dedup", "screening", "sltd", "notifications", "financial"];
 }
 
 public sealed record KycRequest(string TravellerRef, string DocumentType, string IssuingCountry, string DocumentNumber, string GivenNames, string Surname, DateOnly DateOfBirth, string FaceToken);
