@@ -14,6 +14,7 @@
     <Project Path="Platform/Backplane/Vnti.Migrator/Vnti.Migrator.csproj" />
     <Project Path="Platform/Backplane/Vnti.Simulators/Vnti.Simulators.csproj" />
     <Project Path="Platform/Backplane/Vnti.UnitTests/Vnti.UnitTests.csproj" />
+    <Project Path="Platform/Backplane/Vnti.Wallet.Core/Vnti.Wallet.Core.csproj" />
   </Folder>
   <Folder Name="/Platform/Frontplane/">
     <Project Path="Platform/Frontplane/Vnti.OpsConsole/Vnti.OpsConsole.csproj" />

@@ -22,7 +22,7 @@ public static class Holder
         };
         var jwk = EcJwk.PublicJwk(holderKey).ToDictionary(p => p.Key, p => (object)p.Value!.GetValue<string>());
         var header = new Dictionary<string, object> { ["jwk"] = jwk };
-        return SdJwt.Sign(payload, new SigningCredentials(new ECDsaSecurityKey(holderKey), SecurityAlgorithms.EcdsaSha256), CredentialProtocol.ProofType, header);
+        return SdJwt.Sign(payload, HolderCredentials(holderKey), CredentialProtocol.ProofType, header);
     }
 
     /// <summary>
@@ -41,7 +41,7 @@ public static class Holder
             ["nonce"] = nonce,
             ["sd_hash"] = SdJwt.Digest(presented.WithoutKeyBinding),
         };
-        var kb = SdJwt.Sign(payload, new SigningCredentials(new ECDsaSecurityKey(holderKey), SecurityAlgorithms.EcdsaSha256), CredentialProtocol.KeyBindingType);
+        var kb = SdJwt.Sign(payload, HolderCredentials(holderKey), CredentialProtocol.KeyBindingType);
         return presented.WithoutKeyBinding + kb;
     }
 
@@ -49,4 +49,11 @@ public static class Holder
     public static IReadOnlyList<string> DisclosableClaims(string sdJwt) =>
         SdJwtParts.Parse(sdJwt).Disclosures.Select(d => Disclosure.Parse(d).Name).ToList();
 
+    /// <summary>
+    /// Signing credentials for a holder key without the provider cache: IdentityModel caches signature providers by
+    /// key thumbprint, and a wallet reloads the same key from its keystore as a new object, so a cached provider
+    /// would still hold the previous, disposed instance.
+    /// </summary>
+    private static SigningCredentials HolderCredentials(ECDsa holderKey) =>
+        new(new ECDsaSecurityKey(holderKey), SecurityAlgorithms.EcdsaSha256) { CryptoProviderFactory = new CryptoProviderFactory { CacheSignatureProviders = false } };
 }

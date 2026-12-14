@@ -12,5 +12,6 @@
     <ProjectReference Include="..\..\Backplane\Vnti.Api.Node\Vnti.Api.Node.csproj" />
     <ProjectReference Include="..\..\Backplane\Vnti.Federation\Vnti.Federation.csproj" />
     <ProjectReference Include="..\..\Backplane\Vnti.Migrator\Vnti.Migrator.csproj" />
+    <ProjectReference Include="..\..\Backplane\Vnti.Wallet.Core\Vnti.Wallet.Core.csproj" />
   </ItemGroup>
 </Project>

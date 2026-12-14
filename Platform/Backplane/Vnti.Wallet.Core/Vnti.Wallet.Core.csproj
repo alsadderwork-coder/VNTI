@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The traveller wallet's protocol core (ADR-026): OpenID4VCI 1.0 pre-authorised code issuance and
+    OpenID4VP 1.0 presentation, over Vnti.Credentials. No UI and no platform APIs, so the .NET MAUI app
+    (Platform/Mobile) supplies the key and credential stores, and the flows are tested here against the
+    pilot nodes. No dependency on the platform's server projects.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\Vnti.Credentials\Vnti.Credentials.csproj" />
+  </ItemGroup>
+</Project>

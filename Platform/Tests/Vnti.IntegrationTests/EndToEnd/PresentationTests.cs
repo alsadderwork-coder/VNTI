@@ -88,7 +88,7 @@ public sealed class PresentationTests(PostgresFixture postgres)
     private static Task<HttpResponseMessage> PostResponseAsync(HttpClient node, string state, string vpToken, CancellationToken ct) =>
         node.PostAsync("/oid4vp/response", new FormUrlEncodedContent(new Dictionary<string, string> { ["state"] = state, ["vp_token"] = vpToken }), ct);
 
-    private static async Task<HttpClient> VerifierAsync(PilotStack stack, string clientId, string keyPath, string nodeBase, CancellationToken ct)
+    internal static async Task<HttpClient> VerifierAsync(PilotStack stack, string clientId, string keyPath, string nodeBase, CancellationToken ct)
     {
         var client = stack.Client("AE");
         using var rsa = RSA.Create();

@@ -11,6 +11,7 @@ public sealed partial class DependencyRuleTests
     private static readonly Assembly ApiCommon = typeof(Vnti.Api.Common.ApiEndpointExtensions).Assembly;
     private static readonly Assembly Federation = typeof(Vnti.Federation.EnvelopeSigner).Assembly;
     private static readonly Assembly Credentials = typeof(Vnti.Credentials.SdJwt).Assembly;
+    private static readonly Assembly WalletCore = typeof(Vnti.Wallet.Core.WalletClient).Assembly;
 
     private static readonly string[] InfrastructurePackages = ["NHibernate", "Npgsql", "Microsoft.AspNetCore", "Confluent.Kafka", "StackExchange.Redis", "Microsoft.IdentityModel"];
 
@@ -50,6 +51,15 @@ public sealed partial class DependencyRuleTests
     public void Credential_format_library_has_no_vnti_dependency()
     {
         Assert.DoesNotContain(References(Credentials), r => r.StartsWith("Vnti.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Wallet_core_depends_only_on_the_credential_formats()
+    {
+        // The mobile wallet talks to nodes over the public protocols only (ADR-026): no server project, no web framework.
+        var references = References(WalletCore);
+        Assert.Equal(["Vnti.Credentials"], references.Where(r => r.StartsWith("Vnti.", StringComparison.Ordinal)));
+        Assert.DoesNotContain(references, r => r.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal) || r.StartsWith("NHibernate", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -11,6 +11,9 @@ public sealed record VerifiedProof(JsonObject HolderJwk, string Thumbprint, stri
 /// <summary>The status reference of a credential (draft-ietf-oauth-status-list section 6.2).</summary>
 public sealed record StatusReference(string Uri, int Index);
 
+/// <summary>An issued credential the wallet has verified: its claims and the thumbprint of the key it is bound to.</summary>
+public sealed record VerifiedCredential(VerifiedPresentation Claims, string HolderThumbprint);
+
 /// <summary>A verified presentation: the always-visible claims, the claims the holder chose to disclose, and where to check status.</summary>
 public sealed record VerifiedPresentation(string Issuer, string Vct, DateTimeOffset? ValidFrom, DateTimeOffset? ValidUntil, IReadOnlyDictionary<string, JsonNode?> Visible, IReadOnlyDictionary<string, JsonNode?> Disclosed, StatusReference? Status);
 
@@ -81,28 +84,7 @@ public static class CredentialVerifier
             throw new CredentialException("invalid_presentation", "a Key Binding JWT is required");
         }
 
-        var issued = await new JsonWebTokenHandler().ValidateTokenAsync(parts.IssuerJwt, new TokenValidationParameters
-        {
-            IssuerSigningKeys = issuerKeys,
-            ValidTypes = [CredentialProtocol.SdJwtVcType],
-            ValidAlgorithms = IssuerAlgorithms,
-            ValidIssuer = expectedIssuer,
-            ValidateAudience = false,
-            RequireExpirationTime = true,
-            LifetimeValidator = (notBefore, expires, _, _) => (notBefore is null || notBefore.Value <= now.UtcDateTime.AddMinutes(1)) && expires is not null && expires.Value > now.UtcDateTime,
-        });
-        if (!issued.IsValid)
-        {
-            throw new CredentialException("invalid_credential", $"the credential is not valid: {issued.Exception?.GetType().Name}");
-        }
-
-        var payload = SdJwt.PayloadOf((JsonWebToken)issued.SecurityToken);
-        if (payload["vct"]?.GetValue<string>() != expectedVct)
-        {
-            throw new CredentialException("invalid_credential", "unexpected credential type");
-        }
-
-        var disclosed = SdJwt.ResolveDisclosures(payload, parts.Disclosures);
+        var (payload, result) = await VerifyIssuerPartAsync(parts, issuerKeys, expectedIssuer, expectedVct, now);
         var holderKey = EcJwk.ReadPublic(payload["cnf"]?["jwk"]);
         var kb = await new JsonWebTokenHandler().ValidateTokenAsync(parts.KeyBindingJwt, new TokenValidationParameters
         {
@@ -131,16 +113,62 @@ public static class CredentialVerifier
             throw new CredentialException("invalid_presentation", "sd_hash does not match the presented SD-JWT");
         }
 
+        return result;
+    }
+
+    /// <summary>
+    /// Wallet side: verifies an issued SD-JWT VC before it is stored (issuer signature, type, validity, vct,
+    /// every disclosure) and returns its claims with the RFC 7638 thumbprint of the holder key in cnf, so the
+    /// wallet can confirm the credential is bound to the key it proved.
+    /// </summary>
+    public static async Task<VerifiedCredential> VerifyIssuedAsync(string sdJwt, IEnumerable<SecurityKey> issuerKeys, string expectedIssuer, string expectedVct, DateTimeOffset now)
+    {
+        var parts = SdJwtParts.Parse(sdJwt);
+        if (parts.KeyBindingJwt is not null)
+        {
+            throw new CredentialException("invalid_credential", "an issued credential carries no Key Binding JWT");
+        }
+
+        var (payload, result) = await VerifyIssuerPartAsync(parts, issuerKeys, expectedIssuer, expectedVct, now);
+        var cnf = payload["cnf"]?["jwk"] as JsonObject ?? throw new CredentialException("invalid_credential", "the credential is not key bound");
+        EcJwk.ReadPublic(cnf);
+        return new VerifiedCredential(result, EcJwk.Thumbprint(cnf));
+    }
+
+    private static async Task<(JsonObject Payload, VerifiedPresentation Result)> VerifyIssuerPartAsync(SdJwtParts parts, IEnumerable<SecurityKey> issuerKeys, string expectedIssuer, string expectedVct, DateTimeOffset now)
+    {
+        var issued = await new JsonWebTokenHandler().ValidateTokenAsync(parts.IssuerJwt, new TokenValidationParameters
+        {
+            IssuerSigningKeys = issuerKeys,
+            ValidTypes = [CredentialProtocol.SdJwtVcType],
+            ValidAlgorithms = IssuerAlgorithms,
+            ValidIssuer = expectedIssuer,
+            ValidateAudience = false,
+            RequireExpirationTime = true,
+            LifetimeValidator = (notBefore, expires, _, _) => (notBefore is null || notBefore.Value <= now.UtcDateTime.AddMinutes(1)) && expires is not null && expires.Value > now.UtcDateTime,
+        });
+        if (!issued.IsValid)
+        {
+            throw new CredentialException("invalid_credential", $"the credential is not valid: {issued.Exception?.GetType().Name}");
+        }
+
+        var payload = SdJwt.PayloadOf((JsonWebToken)issued.SecurityToken);
+        if (payload["vct"]?.GetValue<string>() != expectedVct)
+        {
+            throw new CredentialException("invalid_credential", "unexpected credential type");
+        }
+
+        var disclosed = SdJwt.ResolveDisclosures(payload, parts.Disclosures);
         var visible = payload.Where(p => !RegisteredClaims.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value?.DeepClone());
         var status = payload["status"]?["status_list"] is JsonObject s ? new StatusReference(s["uri"]!.GetValue<string>(), s["idx"]!.GetValue<int>()) : null;
-        return new VerifiedPresentation(
+        return (payload, new VerifiedPresentation(
             expectedIssuer,
             expectedVct,
             payload["nbf"] is { } nbf ? DateTimeOffset.FromUnixTimeSeconds(nbf.GetValue<long>()) : null,
             payload["exp"] is { } exp ? DateTimeOffset.FromUnixTimeSeconds(exp.GetValue<long>()) : null,
             visible,
             disclosed,
-            status);
+            status));
     }
 
     private static void RequireRecent(JsonObject payload, DateTimeOffset now, string code)
