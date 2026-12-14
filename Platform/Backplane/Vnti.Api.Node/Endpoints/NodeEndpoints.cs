@@ -139,6 +139,10 @@ public static class NodeEndpoints
             Results.Ok(await svc.CheckAsync(user.Subject(), user.FindFirst(VntiClaims.ClaimSet)?.Value ?? ClaimSets.Carrier, input, ct)))
             .RequirePermission(Permissions.VerifyAuthorisation);
 
+        country.MapGet("/reports/operations", async (DateTimeOffset? from, DateTimeOffset? to, SvcNodeReports svc, CancellationToken ct) =>
+            Results.Ok(await svc.BuildAsync(from, to, ct)))
+            .RequirePermission(Permissions.ReportsRead);
+
         country.MapGet("/audit/head", async (ISvcAudit audit, CancellationToken ct) => Results.Ok(await audit.GetHeadAsync(ct)))
             .RequirePermission(Permissions.AuditRead);
         country.MapGet("/audit/verify", async (ISvcAudit audit, CancellationToken ct) => Results.Ok(await audit.VerifyAsync(ct)))

@@ -67,3 +67,25 @@ export interface VerifierView {
 	active: boolean;
 	createdAt: string;
 }
+
+export interface CountRow {
+	key: string;
+	count: number;
+}
+
+export interface NodeReport {
+	from: string;
+	to: string;
+	generatedAt: string;
+	applicationsReceived: number;
+	applicationsByStatus: CountRow[];
+	applicationsByProduct: CountRow[];
+	decisions: CountRow[];
+	processingTime: { decided: number; averageHours: number | null; medianHours: number | null; p90Hours: number | null };
+	queue: { openTasks: number; unclaimed: number; oldestOpenSince: string | null; oldestAgeHours: number | null };
+	pendingExternalChecks: number;
+	payments: CountRow[];
+	credentials: CountRow[];
+	integrations: { checkKind: string; completed: number; unavailable: number; lastUnavailableAt: string | null }[];
+	messaging: { pending: number; retrying: number; parked: number; oldestPendingSince: string | null };
+}

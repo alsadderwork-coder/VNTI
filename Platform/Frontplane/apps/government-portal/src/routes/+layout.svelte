@@ -24,6 +24,7 @@
 				{#if data.account}
 					<Button variant="ghost" size="sm" href="/applications">Applications</Button>
 					{#if supervisor}
+						<Button variant="ghost" size="sm" href="/dashboard">Dashboard</Button>
 						<Button variant="ghost" size="sm" href="/authorisations">Authorisations</Button>
 						<Button variant="ghost" size="sm" href="/products">Products</Button>
 						<Button variant="ghost" size="sm" href="/verifiers">Verifiers</Button>

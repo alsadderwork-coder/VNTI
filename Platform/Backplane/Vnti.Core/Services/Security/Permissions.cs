@@ -17,6 +17,7 @@ public static class Permissions
     public const string AuthorisationsManage = "authorisations.manage";
     public const string ProductsManage = "products.manage";
     public const string VerifiersManage = "verifiers.manage";
+    public const string ReportsRead = "reports.read";
 
     // Relying parties (node)
     public const string VerifyAuthorisation = "authorisations.verify";
@@ -39,7 +40,7 @@ public static class Roles
         [Supervisor] =
         [
             Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.AuthorisationsManage,
-            Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.AuditRead,
+            Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.AuditRead, Permissions.ReportsRead,
         ],
         [Verifier] = [Permissions.VerifyAuthorisation],
     };

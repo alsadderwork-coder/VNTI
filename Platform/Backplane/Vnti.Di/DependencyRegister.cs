@@ -140,6 +140,7 @@ public static class DependencyRegister
         services.AddScoped<SvcWorkflowRuntime>();
         services.AddScoped<SvcAuthorisations>();
         services.AddScoped<SvcCaseReview>();
+        services.AddScoped<SvcNodeReports>();
         services.AddScoped<SvcVerification>();
 
         services.AddScoped<IMessageHandler, SubmissionPackageHandler>();
