@@ -26,6 +26,7 @@ releases:
         secretEnvName: vnti-hub-env
         secretFilesName: vnti-hub-keys
         trustBundleConfigMap: vnti-trust-bundle
+        pinnedRootsConfigMap: vnti-pinned-roots
         migration:
           stores: [hub, vault]
         env:
@@ -35,6 +36,7 @@ releases:
           Tokens__SigningKeyPemPath: /secrets/hub-token.pem
           Federation__SigningKeyPemPath: /secrets/hub-federation.pem
           Federation__TrustBundlePath: /trust/trust-bundle.json
+          Federation__PinnedRootsPath: /pinned/pinned-roots.json
           Hub__TravellerPortalUrl: https://{{ .Values.travellerPortal.host }}
           ForwardedHeaders__TrustedNetworks__0: {{ .Values.podNetwork }}
           {{- range .Values.countries }}
@@ -103,6 +105,7 @@ releases:
         secretEnvName: vnti-node-env
         secretFilesName: vnti-node-keys
         trustBundleConfigMap: vnti-trust-bundle
+        pinnedRootsConfigMap: vnti-pinned-roots
         migration:
           stores: [node]
           country: {{ .code }}
@@ -117,6 +120,7 @@ releases:
           Credentials__SigningKeyPemPath: /secrets/node-credential.pem
           Federation__SigningKeyPemPath: /secrets/node-federation.pem
           Federation__TrustBundlePath: /trust/trust-bundle.json
+          Federation__PinnedRootsPath: /pinned/pinned-roots.json
           Federation__Peers__hub: https://{{ $.Values.hub.host }}
           ForwardedHeaders__TrustedNetworks__0: {{ $.Values.podNetwork }}
         ingress:

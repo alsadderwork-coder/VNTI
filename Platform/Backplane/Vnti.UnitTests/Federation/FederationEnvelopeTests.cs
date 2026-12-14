@@ -214,6 +214,20 @@ public sealed class FederationEnvelopeTests
         Assert.Null(TrustBundle.Parse("""{"roots":[],"entries":[]}""").Revocations);
     }
 
+    [Fact]
+    public async Task With_roots_pinned_locally_a_bundle_cannot_substitute_a_country_root()
+    {
+        var registry = new TrustRegistry(_time);
+        registry.PinRoot("SA", [_saRoot.PublicKey]);
+        var forged = Party.Create("forged-sa-root");
+        var bundle = new TrustBundle(
+            [new TrustBundle.Root("SA", [JsonSerializer.SerializeToElement(JsonWebKeyConverter.ConvertFromRSASecurityKey(forged.PublicKey))])],
+            [Entry(forged, "SA", "node:SA", "SA", Party.Create("attacker-node"))]);
+        var problems = await bundle.LoadIntoAsync(registry, pinRoots: false);
+        Assert.Single(problems);
+        Assert.Empty(registry.KeysFor("node:SA"));
+    }
+
     private sealed record Party(RsaSecurityKey PublicKey, JsonWebKey PublicJwk, SigningCredentials Credentials)
     {
         public static Party Create(string name)

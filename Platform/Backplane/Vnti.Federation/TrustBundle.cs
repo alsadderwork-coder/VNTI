@@ -18,6 +18,16 @@ public sealed record TrustBundle(
         [property: JsonPropertyName("authority")] string Authority,
         [property: JsonPropertyName("keys")] IReadOnlyList<JsonElement> Keys);
 
+    /// <summary>Pins this file's roots. Used for the bundle in the pilot, or for a deployment's own pinned-roots file.</summary>
+    public void PinRootsInto(TrustRegistry registry)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        foreach (var root in Roots)
+        {
+            registry.PinRoot(root.Authority, root.Keys.Select(k => (SecurityKey)new JsonWebKey(k.GetRawText())));
+        }
+    }
+
     public static TrustBundle Parse(string json) =>
         JsonSerializer.Deserialize<TrustBundle>(json) ?? throw new JsonException("Empty trust bundle.");
 
@@ -26,12 +36,16 @@ public sealed record TrustBundle(
     public string ToJson() => JsonSerializer.Serialize(this, Indented);
 
     /// <summary>Pins the roots, applies revocations, then adds every entry. Returns the rejection reasons; an empty list means everything was accepted.</summary>
-    public async Task<IReadOnlyList<string>> LoadIntoAsync(TrustRegistry registry)
+    /// <param name="pinRoots">
+    /// False when the deployment pins roots from its own file (Federation:PinnedRootsPath): the bundle's roots
+    /// are then ignored, so whoever distributes the bundle cannot substitute a country's root.
+    /// </param>
+    public async Task<IReadOnlyList<string>> LoadIntoAsync(TrustRegistry registry, bool pinRoots = true)
     {
         ArgumentNullException.ThrowIfNull(registry);
-        foreach (var root in Roots)
+        if (pinRoots)
         {
-            registry.PinRoot(root.Authority, root.Keys.Select(k => (SecurityKey)new JsonWebKey(k.GetRawText())));
+            PinRootsInto(registry);
         }
 
         var problems = new List<string>();

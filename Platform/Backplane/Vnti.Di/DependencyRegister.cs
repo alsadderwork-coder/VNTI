@@ -224,7 +224,7 @@ public static class DependencyRegister
         var federation = configuration.GetSection(FederationOptions.Section).Get<FederationOptions>() ?? new FederationOptions();
         services.AddSingleton(federation);
         services.AddSingleton(sp => new TrustRegistry(sp.GetRequiredService<TimeProvider>()));
-        services.AddHostedService(sp => new TrustBundleLoader(sp.GetRequiredService<TrustRegistry>(), federation.TrustBundlePath, TimeSpan.FromSeconds(federation.TrustBundleReloadSeconds), builder.Environment, sp.GetRequiredService<ILogger<TrustBundleLoader>>()));
+        services.AddHostedService(sp => new TrustBundleLoader(sp.GetRequiredService<TrustRegistry>(), federation.TrustBundlePath, federation.PinnedRootsPath, TimeSpan.FromSeconds(federation.TrustBundleReloadSeconds), builder.Environment, sp.GetRequiredService<ILogger<TrustBundleLoader>>()));
         services.AddSingleton(sp =>
         {
             var ring = CreateKeyRing(federation.SigningKeyPemPath, builder.Environment, TimeSpan.FromDays(1), sp.GetRequiredService<TimeProvider>(), allowEphemeralInDevelopment: false);
@@ -371,7 +371,7 @@ public sealed class SourceAttestations(AttestationService service) : ISourceAtte
 /// file changes, so key rotation and revocation take effect without a restart. A bundle that fails to
 /// parse is logged and the previous state stays in force.
 /// </summary>
-public sealed partial class TrustBundleLoader(TrustRegistry registry, string path, TimeSpan reloadInterval, IWebHostEnvironment environment, ILogger<TrustBundleLoader> logger) : IHostedService, IDisposable
+public sealed partial class TrustBundleLoader(TrustRegistry registry, string path, string pinnedRootsPath, TimeSpan reloadInterval, IWebHostEnvironment environment, ILogger<TrustBundleLoader> logger) : IHostedService, IDisposable
 {
     private readonly CancellationTokenSource _stopping = new();
     private string? _loadedHash;
@@ -387,6 +387,11 @@ public sealed partial class TrustBundleLoader(TrustRegistry registry, string pat
             }
 
             throw new InvalidOperationException("Federation:TrustBundlePath is required.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(pinnedRootsPath))
+        {
+            TrustBundle.Parse(await File.ReadAllTextAsync(pinnedRootsPath, cancellationToken)).PinRootsInto(registry);
         }
 
         await LoadAsync(cancellationToken);
@@ -407,7 +412,7 @@ public sealed partial class TrustBundleLoader(TrustRegistry registry, string pat
         }
 
         var bundle = TrustBundle.Parse(json);
-        var problems = await bundle.LoadIntoAsync(registry);
+        var problems = await bundle.LoadIntoAsync(registry, pinRoots: string.IsNullOrWhiteSpace(pinnedRootsPath));
         foreach (var problem in problems)
         {
             LogRejected(logger, problem);

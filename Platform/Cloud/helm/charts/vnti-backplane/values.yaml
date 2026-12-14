@@ -25,6 +25,10 @@ secretFilesName: ""
 # Name of an existing ConfigMap holding trust-bundle.json (public data), mounted at /trust.
 trustBundleConfigMap: ""
 
+# Name of an existing ConfigMap holding pinned-roots.json (the roots this deployment's owner accepted out of
+# band), mounted at /pinned. When used, set Federation__PinnedRootsPath so the bundle's roots are ignored.
+pinnedRootsConfigMap: ""
+
 migration:
   enabled: true
   # Store migrated before the release starts: hub, vault or node.

@@ -8,6 +8,13 @@ public sealed class FederationOptions
     public string SigningKeyPemPath { get; set; } = string.Empty;
     public string TrustBundlePath { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Optional file in trust bundle format whose roots this deployment pins (entries in it are ignored).
+    /// When set, the roots in the distributed bundle are ignored. Production sets it: each deployment's owner
+    /// pins the roots it accepted out of band, so the bundle publisher cannot substitute a root.
+    /// </summary>
+    public string PinnedRootsPath { get; set; } = string.Empty;
+
     /// <summary>How often the trust bundle file is checked for changes (rotation, revocation). 0 turns reloading off.</summary>
     public int TrustBundleReloadSeconds { get; set; } = 60;
 

@@ -66,6 +66,11 @@ spec:
               mountPath: /trust
               readOnly: true
             {{- end }}
+            {{- if .Values.pinnedRootsConfigMap }}
+            - name: pinned
+              mountPath: /pinned
+              readOnly: true
+            {{- end }}
       volumes:
         - name: tmp
           emptyDir: { sizeLimit: 256Mi }
@@ -80,6 +85,11 @@ spec:
         - name: trust
           configMap:
             name: {{ .Values.trustBundleConfigMap }}
+        {{- end }}
+        {{- if .Values.pinnedRootsConfigMap }}
+        - name: pinned
+          configMap:
+            name: {{ .Values.pinnedRootsConfigMap }}
         {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
