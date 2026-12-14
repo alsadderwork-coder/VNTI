@@ -1,0 +1,62 @@
+{{- if .Values.backup.enabled }}
+{{- if or (not .Values.backup.claimName) (not .Values.secretEnvName) }}
+{{- fail "backup needs backup.claimName and secretEnvName" }}
+{{- end }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "vnti.name" . }}-backup
+  labels: {{- include "vnti.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/instance: {{ .Release.Name }}
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70   # postgres user of the alpine image
+            runAsGroup: 70
+            fsGroup: 70
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: backup
+              image: {{ .Values.backup.image }}
+              command: ["/bin/sh", "-ec"]
+              args:
+                - |
+                  stamp=$(date -u +%Y%m%dT%H%M%SZ)
+                  {{- range $store := .Values.migration.stores }}
+                  f=/backup/{{ $.Release.Name }}-{{ $store }}-$stamp.dump
+                  pg_dump --dbname="${{ printf "BACKUP_%s" (upper $store) }}" --format=custom --compress=6 --no-owner --no-privileges --file="$f"
+                  pg_restore --list "$f" > /dev/null
+                  (cd /backup && sha256sum "$(basename "$f")" > "$(basename "$f").sha256")
+                  {{- end }}
+                  find /backup -name '{{ .Release.Name }}-*' -mtime +{{ .Values.backup.keepDays }} -delete
+              env:
+                {{- range $store := .Values.migration.stores }}
+                - name: {{ printf "BACKUP_%s" (upper $store) }}
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $.Values.secretEnvName }}
+                      key: {{ index $.Values.backup.uriSecretKeys $store }}
+                {{- end }}
+              securityContext: {{- toYaml .Values.securityContext | nindent 16 }}
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+          volumes:
+            - name: backup
+              persistentVolumeClaim:
+                claimName: {{ .Values.backup.claimName }}
+{{- end }}

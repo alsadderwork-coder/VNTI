@@ -16,8 +16,11 @@ public sealed class HttpFederationTransport(HttpClient httpClient, FederationOpt
 
     public async Task SendAsync(string recipient, string envelope, CancellationToken cancellationToken)
     {
-        // Environment variables cannot carry ':' portably, so "node-SA" is accepted for "node:SA".
-        if (!options.Peers.TryGetValue(recipient, out var baseUrl) && !options.Peers.TryGetValue(recipient.Replace(':', '-'), out baseUrl))
+        // Environment variables cannot carry ':' portably, so "node-SA" and "node_SA" are accepted for "node:SA"
+        // (Kubernetes envFrom needs the underscore form on clusters without relaxed variable names).
+        if (!options.Peers.TryGetValue(recipient, out var baseUrl)
+            && !options.Peers.TryGetValue(recipient.Replace(':', '-'), out baseUrl)
+            && !options.Peers.TryGetValue(recipient.Replace(':', '_'), out baseUrl))
         {
             throw new InvalidOperationException($"No address configured for peer '{recipient}'.");
         }

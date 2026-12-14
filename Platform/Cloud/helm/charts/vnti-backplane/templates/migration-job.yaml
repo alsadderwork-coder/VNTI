@@ -1,0 +1,56 @@
+{{- if and .Values.migration.enabled .Values.migration.stores }}
+{{- if not .Values.secretEnvName }}
+{{- fail "migration needs secretEnvName for the connection strings" }}
+{{- end }}
+# Runs before install and upgrade; the release does not roll out when a migration fails.
+# Migrations are forward-only SQL files embedded in the image (no runtime schema updates).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "vnti.name" . }}-migrate-{{ .Release.Revision }}
+  labels: {{- include "vnti.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.migration.backoffLimit }}
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: {{- include "vnti.selector" . | nindent 8 }}
+        app.kubernetes.io/component: migration
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "vnti.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              {{- range $store := .Values.migration.stores }}
+              VNTI_MIGRATOR_CONNECTION="${{ printf "MIGRATE_%s" (upper $store) }}" dotnet /app/Vnti.Migrator/Vnti.Migrator.dll {{ $store }}{{ if eq $store "node" }} {{ required "migration.country is required for node migrations" $.Values.migration.country }}{{ end }}
+              {{- end }}
+          env:
+            {{- range $store := .Values.migration.stores }}
+            - name: {{ printf "MIGRATE_%s" (upper $store) }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.secretEnvName }}
+                  key: {{ index $.Values.migration.connectionSecretKeys $store }}
+            {{- end }}
+          resources: {{- toYaml .Values.migration.resources | nindent 12 }}
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

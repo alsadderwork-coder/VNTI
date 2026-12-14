@@ -1,0 +1,6 @@
+apiVersion: v2
+name: vnti-backplane
+description: One VNTI .NET process (Platform Hub, National Node, operations console or simulators) with its database migration job.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
