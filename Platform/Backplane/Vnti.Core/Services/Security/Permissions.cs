@@ -9,7 +9,9 @@ public static class Permissions
     public const string ProfileSelf = "profile.self";
 
     // Platform staff (hub)
+    public const string PlatformStaff = "platform.staff";
     public const string DuplicateReview = "dedup.review";
+    public const string TrustStoreManage = "trust-store.manage";
     public const string DataRequestsDecide = "data-requests.decide";
 
     // Officers (node)
@@ -31,6 +33,7 @@ public static class Roles
 {
     public const string Traveller = "traveller";
     public const string PlatformReviewer = "platform-reviewer";
+    public const string PlatformAdmin = "platform-admin";
     public const string Officer = "officer";
     public const string Supervisor = "supervisor";
     public const string Verifier = "verifier";
@@ -38,7 +41,8 @@ public static class Roles
     private static readonly Dictionary<string, string[]> Grants = new(StringComparer.Ordinal)
     {
         [Traveller] = [Permissions.ProfileSelf],
-        [PlatformReviewer] = [Permissions.DuplicateReview, Permissions.DataRequestsDecide, Permissions.AuditRead],
+        [PlatformReviewer] = [Permissions.PlatformStaff, Permissions.DuplicateReview, Permissions.DataRequestsDecide, Permissions.AuditRead],
+        [PlatformAdmin] = [Permissions.PlatformStaff, Permissions.TrustStoreManage, Permissions.AuditRead],
         [Officer] = [Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.CrossBorderRequest],
         [Supervisor] =
         [

@@ -30,6 +30,12 @@ public sealed record DecideDataRequest(bool Approve, string Note);
 
 public sealed record ResolveDuplicateRequest(bool Duplicate, string Reason);
 
+public sealed record ImportTrustAnchorRequest(string IssuingCountry, string Certificate, string Source);
+
+public sealed record WithdrawTrustAnchorRequest(string Reason);
+
+public sealed record ImportCrlRequest(string Crl);
+
 /// <summary>Platform Hub HTTP API: traveller self-service and platform staff work.</summary>
 public static class HubEndpoints
 {
@@ -140,6 +146,22 @@ public static class HubEndpoints
             .RequirePermission(Permissions.AuditRead);
         platform.MapGet("/me", async (ClaimsPrincipal user, SvcAccountAuth svc, CancellationToken ct) =>
             await svc.GetAsync(user.AccountId(), ct) is { } account ? Results.Ok(account) : Results.NotFound())
-            .RequirePermission(Permissions.DuplicateReview);
+            .RequirePermission(Permissions.PlatformStaff);
+
+        // CSCA trust store (FR-ID-016): import by one administrator, approval by a second.
+        platform.MapGet("/trust-anchors", async (SvcTrustStore svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(ct)))
+            .RequirePermission(Permissions.TrustStoreManage);
+        platform.MapPost("/trust-anchors", async (ImportTrustAnchorRequest input, ClaimsPrincipal user, SvcTrustStore svc, CancellationToken ct) =>
+            Results.Ok(await svc.ImportAsync(input.IssuingCountry, input.Certificate, input.Source, user.Subject(), ct)))
+            .RequirePermission(Permissions.TrustStoreManage);
+        platform.MapPost("/trust-anchors/{id:guid}/approve", async (Guid id, ClaimsPrincipal user, SvcTrustStore svc, CancellationToken ct) =>
+            Results.Ok(await svc.ApproveAsync(id, user.Subject(), ct)))
+            .RequirePermission(Permissions.TrustStoreManage);
+        platform.MapPost("/trust-anchors/{id:guid}/withdraw", async (Guid id, WithdrawTrustAnchorRequest input, ClaimsPrincipal user, SvcTrustStore svc, CancellationToken ct) =>
+            Results.Ok(await svc.WithdrawAsync(id, input.Reason, user.Subject(), ct)))
+            .RequirePermission(Permissions.TrustStoreManage);
+        platform.MapPost("/trust-anchors/{id:guid}/crl", async (Guid id, ImportCrlRequest input, ClaimsPrincipal user, SvcTrustStore svc, CancellationToken ct) =>
+            Results.Ok(await svc.ImportCrlAsync(id, input.Crl, user.Subject(), ct)))
+            .RequirePermission(Permissions.TrustStoreManage);
     }
 }

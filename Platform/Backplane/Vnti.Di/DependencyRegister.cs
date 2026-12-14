@@ -184,6 +184,7 @@ public static class DependencyRegister
         services.AddScoped(sp => Vault<SvcProfile>(sp));
         services.AddScoped(sp => Vault<SvcDuplicateReview>(sp));
         services.AddScoped<SvcCatalogue>();
+        services.AddScoped<SvcTrustStore>();
         services.AddScoped(sp => Vault<SvcSubmissions>(sp));
         services.AddScoped(sp => Vault<SvcDataRights>(sp));
         services.AddScoped(sp => Vault<SvcDataAccessRouting>(sp));

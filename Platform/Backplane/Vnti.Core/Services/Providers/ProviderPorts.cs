@@ -60,7 +60,14 @@ public sealed record IdentityVerificationRequest(
 
 public sealed record ProviderEvidence(string Kind, string Outcome, decimal? Confidence, string Reference, string? Modality = null, string? Method = null, decimal? Quality = null);
 
-public sealed record IdentityVerificationResult(string Provider, string ChipStatus, IReadOnlyList<ProviderEvidence> Evidence);
+/// <summary>
+/// Raw chip data groups read over NFC (FR-ID-015), base64: the Document Security Object and the data
+/// groups by number (1 = MRZ, 2 = face). In production the native app reads the chip; in the pilot the
+/// simulator synthesises it. VNTI verifies it itself (Passive Authentication), never the provider.
+/// </summary>
+public sealed record ChipReadData(string Sod, IReadOnlyDictionary<int, string> DataGroups);
+
+public sealed record IdentityVerificationResult(string Provider, string ChipStatus, IReadOnlyList<ProviderEvidence> Evidence, ChipReadData? Chip = null);
 
 /// <summary>
 /// KYC provider: document authenticity, chip Passive Authentication, liveness with injection and
@@ -115,4 +122,10 @@ public interface IDeduplicationProvider
 public interface INotificationProvider
 {
     Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken);
+}
+
+/// <summary>Provider name of evidence VNTI produces itself (Passive Authentication at the Hub), as opposed to an external provider.</summary>
+public static class VntiEvidence
+{
+    public const string HubProvider = "vnti-hub";
 }

@@ -41,7 +41,16 @@ public static class MessagePurposes
 
 public sealed record ApplicantData(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality);
 
-public sealed record DocumentData(string DocumentType, string IssuingCountry, string Number, DateOnly ExpiresOn, string ChipStatus);
+public sealed record DocumentData(string DocumentType, string IssuingCountry, string Number, DateOnly ExpiresOn, string ChipStatus, ChipEvidenceV1? Chip = null);
+
+/// <summary>Public CSCA trust material from the Hub trust store (FR-ID-016): certificate and latest CRL, base64 DER.</summary>
+public sealed record ChipTrustAnchorV1(string IssuingCountry, string Thumbprint, string Certificate, string? Crl);
+
+/// <summary>
+/// Chip evidence a destination can re-verify against the same trust material (FR-ID-016): the SOD
+/// (hashes and Document Signer certificate) and DG1 (MRZ). DG2, the face image, is never disclosed.
+/// </summary>
+public sealed record ChipEvidenceV1(string Sod, string? Dg1, IReadOnlyList<ChipTrustAnchorV1> TrustAnchors);
 
 /// <summary>Evidence summary disclosed to a destination: outcome, confidence and provenance, never the raw biometric.</summary>
 public sealed record EvidenceSummary(

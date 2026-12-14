@@ -9,6 +9,7 @@ using Vnti.Core.Domain.Messaging;
 using Vnti.Core.Domain.Payments;
 using Vnti.Core.Domain.Shared;
 using Vnti.Core.Domain.Travellers;
+using Vnti.Core.Domain.Trust;
 using Vnti.Core.Domain.Workflow;
 
 namespace Vnti.Infra.Persistence;
@@ -27,7 +28,7 @@ public static class StoreEntities
     ];
 
     /// <summary>Hub store: platform staff accounts and the catalogue mirror. No traveller data.</summary>
-    private static readonly Type[] Hub = [.. Common, typeof(CatalogueEntry)];
+    private static readonly Type[] Hub = [.. Common, typeof(CatalogueEntry), typeof(TrustAnchor)];
 
     /// <summary>Vault store: traveller accounts, profiles, documents, evidence, consent and drafts.</summary>
     private static readonly Type[] Vault =

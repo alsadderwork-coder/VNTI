@@ -10,6 +10,7 @@ using Vnti.Infra.Audit;
 using Vnti.Infra.Messaging;
 using Vnti.Infra.Persistence;
 using Vnti.Infra.Security;
+using Vnti.Infra.Security.Chip;
 
 namespace Vnti.Infra.Services.Hub;
 
@@ -35,6 +36,7 @@ public sealed class SvcProfile(
     IIdentityVerificationProvider kyc,
     IDeduplicationProvider dedup,
     KycProviderRegistry kycProviders,
+    SvcTrustStore trustStore,
     TimeProvider timeProvider)
 {
     public async Task<Traveller> GetTravellerAsync(Guid accountId, CancellationToken cancellationToken) =>
@@ -64,7 +66,78 @@ public sealed class SvcProfile(
                 DateOnly.ParseExact(protector.Unprotect(traveller.DateOfBirthProtected!), "yyyy-MM-dd", CultureInfo.InvariantCulture),
                 traveller.Nationality!);
 
+    /// <summary>
+    /// Passive Authentication by VNTI (FR-ID-015, 016) against the approved CSCA trust store. Chip not
+    /// present, not readable, not supported and unverifiable are distinct states, never a failure.
+    /// </summary>
+    private async Task<EvidenceRecord> PassiveAuthenticationAsync(TravelDocument document, ChipReadData? chip, Guid travellerId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (chip is null)
+        {
+            if (document.ChipStatus == ChipStatus.Verified)
+            {
+                document.ChipStatus = ChipStatus.NotReadable;
+            }
+
+            document.ChipDetail = $"chip {document.ChipStatus}";
+            document.ChipCheckedAt = now;
+            return Record(EvidenceOutcome.NotChecked, $"chip:{document.ChipStatus}");
+        }
+
+        byte[] sod;
+        Dictionary<int, byte[]> groups;
+        try
+        {
+            sod = Convert.FromBase64String(chip.Sod);
+            groups = chip.DataGroups.ToDictionary(g => g.Key, g => Convert.FromBase64String(g.Value));
+        }
+        catch (FormatException)
+        {
+            document.ChipStatus = ChipStatus.NotReadable;
+            document.ChipDetail = "chip data could not be decoded";
+            document.ChipCheckedAt = now;
+            return Record(EvidenceOutcome.Inconclusive, "chip:undecodable");
+        }
+
+        var anchors = ChipTrustMaterial.From(await trustStore.ActiveForAsync(document.IssuingCountry, cancellationToken));
+        var pa = PassiveAuthenticator.Verify(sod, groups, anchors, now, DecryptNumber(document));
+        foreach (var anchor in anchors)
+        {
+            anchor.Certificate.Dispose();
+        }
+
+        document.ChipStatus = pa.Outcome switch
+        {
+            PassiveAuthenticationOutcome.Passed => ChipStatus.Verified,
+            PassiveAuthenticationOutcome.Failed => ChipStatus.Failed,
+            _ => ChipStatus.Unverifiable,
+        };
+        document.ChipSod = chip.Sod;
+        document.ChipDg1Protected = groups.TryGetValue(1, out var dg1) ? protector.Protect(Convert.ToBase64String(dg1)) : null;
+        document.ChipCscaThumbprint = pa.CscaThumbprint;
+        document.ChipDetail = pa.Reason;
+        document.ChipCheckedAt = now;
+        return Record(
+            pa.Outcome switch
+            {
+                PassiveAuthenticationOutcome.Passed => EvidenceOutcome.Passed,
+                PassiveAuthenticationOutcome.Failed => EvidenceOutcome.Failed,
+                _ => EvidenceOutcome.Inconclusive,
+            },
+            $"csca:{pa.CscaThumbprint ?? "none"};ds:{pa.DocumentSignerSerial ?? "none"}");
+
+        EvidenceRecord Record(EvidenceOutcome outcome, string reference)
+        {
+            var record = EvidenceRecord.Create(Guid.CreateVersion7(), travellerId, document.Id, EvidenceKind.ChipPassiveAuthentication, outcome, null, VntiEvidence.HubProvider, reference, now, now.AddDays(365));
+            record.Method = "passive-authentication (ICAO Doc 9303 Part 11)";
+            record.ProcessingLocation = VntiEvidence.HubProvider;
+            return record;
+        }
+    }
+
     public string DecryptNumber(TravelDocument document) => protector.Unprotect(document.NumberProtected);
+
+    public string? DecryptChipDg1(TravelDocument document) => protector.UnprotectOptional(document.ChipDg1Protected);
 
     public async Task UpdatePersonalAsync(Guid accountId, PersonalDetails details, CancellationToken cancellationToken)
     {
@@ -189,6 +262,12 @@ public sealed class SvcProfile(
                 continue;
             }
 
+            // FR-ID-015: VNTI performs Passive Authentication itself; a provider's own chip verdict is not evidence.
+            if (kind == EvidenceKind.ChipPassiveAuthentication)
+            {
+                continue;
+            }
+
             allPassed &= outcome == EvidenceOutcome.Passed || kind == EvidenceKind.InjectionDetection;
             await session.SaveAsync(Evidence(kind, outcome, item.Confidence, item.Reference, item.Modality, item.Method, item.Quality), cancellationToken);
         }
@@ -210,6 +289,7 @@ public sealed class SvcProfile(
             return record;
         }
 
+        await session.SaveAsync(await PassiveAuthenticationAsync(document, result.Chip, traveller.Id, now, cancellationToken), cancellationToken);
         allPassed &= document.ChipStatus != ChipStatus.Failed;
         if (traveller.Status != ProfileStatus.Active)
         {

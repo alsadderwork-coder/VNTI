@@ -44,6 +44,7 @@ public sealed class SvcSubmissions(
     SvcAudit vaultAudit,
     SvcProfile profiles,
     SvcCatalogue catalogue,
+    SvcTrustStore trustStore,
     TimeProvider timeProvider)
 {
     /// <summary>The fields every destination receives (FR-FED minimum disclosure for an application).</summary>
@@ -89,7 +90,7 @@ public sealed class SvcSubmissions(
         }
 
         var evidence = await EvidenceForAsync(traveller.Id, document.Id, cancellationToken);
-        var documentData = new DocumentData(document.DocumentType, document.IssuingCountry, profiles.DecryptNumber(document), document.ExpiresOn, document.ChipStatus.ToString());
+        var documentData = await DocumentDataAsync(document, cancellationToken);
         var applicant = new ApplicantData(personal.GivenNames, personal.Surname, personal.DateOfBirth, personal.Nationality);
         var submissionId = Guid.CreateVersion7();
         var drafts = new List<DestinationDraft>();
@@ -220,7 +221,7 @@ public sealed class SvcSubmissions(
             MessageTypes.RelinkRequest,
             MessagePurposes.AuthorisationMaintenance,
             draft.Id.ToString(),
-            new RelinkRequestV1(draft.Id, mapping.SubjectId, new DocumentData(document.DocumentType, document.IssuingCountry, profiles.DecryptNumber(document), document.ExpiresOn, document.ChipStatus.ToString()), evidence, consent.Id),
+            new RelinkRequestV1(draft.Id, mapping.SubjectId, await DocumentDataAsync(document, cancellationToken), evidence, consent.Id),
             now,
             cancellationToken);
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "authorisation.relink-requested", AuditOutcomes.Succeeded, draft.Destination, TargetType: nameof(DestinationDraft), TargetId: draft.Id.ToString(), Purpose: MessagePurposes.AuthorisationMaintenance), cancellationToken);
@@ -283,6 +284,19 @@ public sealed class SvcSubmissions(
             .Where(e => e.Kind != EvidenceKind.Deduplication)
             .Select(e => new EvidenceSummary(e.Kind.ToString(), e.Outcome.ToString(), e.Confidence, e.Provider, e.ObservedAt, e.Modality, e.Method, e.Quality, e.ProcessingLocation, e.AssuranceLevel))
             .ToList();
+    }
+
+    /// <summary>Document data for a destination, with the chip evidence and trust material it needs to re-verify the chip itself.</summary>
+    private async Task<DocumentData> DocumentDataAsync(TravelDocument document, CancellationToken cancellationToken)
+    {
+        ChipEvidenceV1? chip = null;
+        if (document.ChipSod is not null)
+        {
+            var anchors = await trustStore.ActiveForAsync(document.IssuingCountry, cancellationToken);
+            chip = new ChipEvidenceV1(document.ChipSod, profiles.DecryptChipDg1(document), anchors);
+        }
+
+        return new DocumentData(document.DocumentType, document.IssuingCountry, profiles.DecryptNumber(document), document.ExpiresOn, document.ChipStatus.ToString(), chip);
     }
 
     private Task<SubjectMapping> SubjectForAsync(Guid travellerId, string destination, CancellationToken cancellationToken) =>

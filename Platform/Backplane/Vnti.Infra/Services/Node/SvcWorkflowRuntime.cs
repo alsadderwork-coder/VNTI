@@ -12,6 +12,7 @@ using Vnti.Core.Services.Providers;
 using Vnti.Infra.Audit;
 using Vnti.Infra.Messaging;
 using Vnti.Infra.Persistence;
+using Vnti.Infra.Security.Chip;
 
 namespace Vnti.Infra.Services.Node;
 
@@ -173,6 +174,38 @@ public sealed class SvcWorkflowRuntime(
         await caseStatus.MoveAsync(application, ApplicationStatus.UnderReview, Actor, "human review", cancellationToken);
     }
 
+    /// <summary>FR-ID-016: the destination re-runs Passive Authentication on the disclosed SOD and DG1 itself.</summary>
+    private string? ReverifyChip(DocumentData document)
+    {
+        if (document.Chip is not { } chip)
+        {
+            return null;
+        }
+
+        var material = ChipTrustMaterial.From(chip.TrustAnchors);
+        try
+        {
+            var groups = chip.Dg1 is null ? new Dictionary<int, byte[]>() : new Dictionary<int, byte[]> { [1] = Convert.FromBase64String(chip.Dg1) };
+            return PassiveAuthenticator.Verify(Convert.FromBase64String(chip.Sod), groups, material, timeProvider.GetUtcNow(), document.Number).Outcome switch
+            {
+                PassiveAuthenticationOutcome.Passed => "passed",
+                PassiveAuthenticationOutcome.Failed => "failed",
+                _ => "inconclusive",
+            };
+        }
+        catch (FormatException)
+        {
+            return "failed";
+        }
+        finally
+        {
+            foreach (var item in material)
+            {
+                item.Certificate.Dispose();
+            }
+        }
+    }
+
     private sealed record PolicyRound(int Round, IReadOnlyList<FindingResult> Findings);
 
     private async Task<PolicyRound> EvaluateAsync(DestinationApplication application, ProductVersion product, ProductDefinition definition, SubmissionPackageV1 package, CancellationToken cancellationToken)
@@ -180,7 +213,7 @@ public sealed class SvcWorkflowRuntime(
         var session = unitOfWork.Session;
         var checks = (await session.Query<ExternalCheck>().Where(c => c.ApplicationId == application.Id).OrderBy(c => c.CompletedAt).ToListAsync(cancellationToken))
             .Select(c => new CheckResult(c.CheckKind, c.Status, c.ResultCode, c.ProviderReference)).ToList();
-        var findings = PolicyEvaluator.Evaluate(definition.Rules, new AssessmentInput(package, checks, definition.MaxStayDays, timeProvider.GetUtcNow()));
+        var findings = PolicyEvaluator.Evaluate(definition.Rules, new AssessmentInput(package, checks, definition.MaxStayDays, timeProvider.GetUtcNow(), ReverifyChip(package.Document)));
         var previous = await session.Query<AssessmentFinding>().Where(f => f.ApplicationId == application.Id).Select(f => (int?)f.Round).MaxAsync(cancellationToken);
         var round = (previous ?? 0) + 1;
         var now = timeProvider.GetUtcNow();

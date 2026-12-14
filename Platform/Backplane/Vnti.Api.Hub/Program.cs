@@ -17,6 +17,11 @@ if (seed is not null)
     builder.Services.AddHostedService<HubSeeder>();
 }
 
+if (builder.Configuration.GetValue<bool>("Seed:TrustMaterialFromSimulator"))
+{
+    builder.Services.AddHostedService<PilotTrustStoreSeeder>();
+}
+
 var app = builder.Build();
 app.UseVntiProblems();
 app.UseAuthentication();

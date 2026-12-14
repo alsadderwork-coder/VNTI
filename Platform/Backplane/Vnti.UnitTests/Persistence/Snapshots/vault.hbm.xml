@@ -188,6 +188,19 @@
     </property>
     <property name="SupersededBy" column="superseded_by" />
     <property name="AddedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="added_at" not-null="true" />
+    <property name="ChipSod">
+      <column name="chip_sod" unique="false" sql-type="text" />
+    </property>
+    <property name="ChipDg1Protected">
+      <column name="chip_dg1_protected" unique="false" sql-type="text" />
+    </property>
+    <property name="ChipCscaThumbprint">
+      <column name="chip_csca_thumbprint" unique="false" sql-type="text" />
+    </property>
+    <property name="ChipDetail">
+      <column name="chip_detail" unique="false" sql-type="text" />
+    </property>
+    <property name="ChipCheckedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="chip_checked_at" />
   </class>
   <class name="Vnti.Core.Domain.Travellers.EvidenceRecord" table="evidence_record">
     <id name="Id" column="id" type="Guid">

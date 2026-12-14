@@ -78,6 +78,15 @@ public sealed class PilotStack : IAsyncDisposable
             builder.UseSetting("Seed:Accounts:1:Password", Password);
             builder.UseSetting("Seed:Accounts:1:Role", "platform-reviewer");
             builder.UseSetting("Seed:Accounts:1:DisplayName", "Second reviewer");
+            builder.UseSetting("Seed:Accounts:2:Email", "admin@platform.vnti.test");
+            builder.UseSetting("Seed:Accounts:2:Password", Password);
+            builder.UseSetting("Seed:Accounts:2:Role", "platform-admin");
+            builder.UseSetting("Seed:Accounts:2:DisplayName", "Platform administrator");
+            builder.UseSetting("Seed:Accounts:3:Email", "admin2@platform.vnti.test");
+            builder.UseSetting("Seed:Accounts:3:Password", Password);
+            builder.UseSetting("Seed:Accounts:3:Role", "platform-admin");
+            builder.UseSetting("Seed:Accounts:3:DisplayName", "Second platform administrator");
+            builder.UseSetting("Seed:TrustMaterialFromSimulator", "true");
         });
 
         var nodes = new Dictionary<string, WebApplicationFactory<NodeApiEntryPoint>>();

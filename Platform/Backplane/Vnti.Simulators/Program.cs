@@ -13,6 +13,7 @@ var builder = WebApplication.CreateBuilder(args);
 var options = builder.Configuration.GetSection("Simulator").Get<SimulatorOptions>() ?? new SimulatorOptions();
 builder.Services.AddSingleton(options);
 builder.Services.AddSingleton<SimulatorState>();
+builder.Services.AddSingleton<SyntheticChipIssuer>();
 builder.Services.AddHttpClient("webhooks", c => c.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddHttpClient("nodes", c => c.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.ConfigureHttpJsonOptions(json => json.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
@@ -29,7 +30,7 @@ app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", """
     </ul>
     <h2>Triggers</h2>
     <ul>
-      <li>Passport number starting FAKE: document authenticity fails. NOCHIP: no chip. BADCHIP: chip Passive Authentication fails. LOST: SLTD match.</li>
+      <li>Passport number starting FAKE: document authenticity fails. NOCHIP: no chip. BADCHIP: chip data altered (Passive Authentication fails). REVOKED: Document Signer revoked. FOREIGN: CSCA not in the trust store (unverifiable). LOST: SLTD match.</li>
       <li>Surname containing WATCH: possible match on the national watchlist. SANCTION: match on the sanctions list. PEP: commercial PEP match (supplemental: never more than a possible match). POST /screening/v1/watchlist {"surname": "..."} adds a surname for re-screening tests.</li>
       <li>Face capture reference containing spoof: liveness fails; lowmatch: face match 0.82; nomatch: face match fails; lowquality: capture quality 0.35; inject: injection attack detected; noinject: the provider returns no injection outcome (recorded as not checked). The same reference on two profiles: deduplication candidate.</li>
     </ul>
@@ -40,7 +41,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 // KYC: document authenticity, chip PA, liveness, face match and injection detection, as two
 // registered simulated providers (query "provider"). Liveness, matching and injection detection are
 // separate outcomes (FR-BIO-003, 008).
-app.MapPost("/kyc/v1/verifications", (KycRequest request, string? provider, SimulatorState state) =>
+app.MapPost("/kyc/v1/verifications", (KycRequest request, string? provider, SimulatorState state, SyntheticChipIssuer chips) =>
 {
     if (state.IsDown("kyc"))
     {
@@ -49,13 +50,12 @@ app.MapPost("/kyc/v1/verifications", (KycRequest request, string? provider, Simu
 
     var number = request.DocumentNumber.ToUpperInvariant();
     var face = request.FaceToken.ToLowerInvariant();
-    var chip = number.StartsWith("NOCHIP", StringComparison.Ordinal) ? "NotPresent" : number.StartsWith("BADCHIP", StringComparison.Ordinal) ? "Failed" : "Verified";
+    var chip = number.StartsWith("NOCHIP", StringComparison.Ordinal) ? "NotPresent" : "Read";
     var reference = $"kyc-{Guid.NewGuid():N}"[..20];
     var quality = face.Contains("lowquality", StringComparison.Ordinal) ? 0.35m : 0.93m;
     var evidence = new List<object>
     {
         new { kind = "DocumentAuthenticity", outcome = number.StartsWith("FAKE", StringComparison.Ordinal) ? "Failed" : "Passed", confidence = number.StartsWith("FAKE", StringComparison.Ordinal) ? 0.12m : 0.98m, reference, method = "document-image-and-mrz" },
-        new { kind = "ChipPassiveAuthentication", outcome = chip switch { "Verified" => "Passed", "Failed" => "Failed", _ => "Inconclusive" }, confidence = (decimal?)null, reference, method = "provider-sod-check" },
         new { kind = "Liveness", outcome = face.Contains("spoof", StringComparison.Ordinal) ? "Failed" : "Passed", confidence = face.Contains("spoof", StringComparison.Ordinal) ? 0.08m : 0.99m, reference, modality = "face", method = "passive-liveness", quality },
         new
         {
@@ -73,8 +73,13 @@ app.MapPost("/kyc/v1/verifications", (KycRequest request, string? provider, Simu
         evidence.Add(new { kind = "InjectionDetection", outcome = face.Contains("inject", StringComparison.Ordinal) ? "Failed" : "Passed", confidence = face.Contains("inject", StringComparison.Ordinal) ? 0.9m : 0.02m, reference, method = "virtual-camera-and-deepfake-detection" });
     }
 
-    return Results.Ok(new { provider = provider ?? "simulator-kyc", chipStatus = chip, evidence });
+    // The chip read stands in for the native app's NFC read (FR-ID-015); VNTI verifies it, not the provider.
+    var chipData = chip == "NotPresent" ? null : chips.Issue(request.IssuingCountry, number, request.Surname, request.GivenNames, request.DateOfBirth, face);
+    return Results.Ok(new { provider = provider ?? "simulator-kyc", chipStatus = chip == "NotPresent" ? chip : "Read", evidence, chip = chipData });
 });
+
+// Synthetic CSCA certificates and CRLs, as a participating government would supply them (FR-ID-016).
+app.MapGet("/chip/v1/trust-material", (SyntheticChipIssuer chips) => Results.Ok(chips.TrustMaterial()));
 
 // Hub deduplication gallery: 1:N on the synthetic face reference, then enrolment.
 app.MapPost("/dedup/v1/search-and-enrol", (DedupRequest request, SimulatorState state) =>

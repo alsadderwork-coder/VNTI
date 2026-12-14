@@ -34,7 +34,16 @@ public static class EnvFiles
             .AppendLine("Seed__Accounts__1__Email=reviewer2@platform.vnti.test")
             .AppendLine($"Seed__Accounts__1__Password={set.Hub.ReviewerPassword}")
             .AppendLine("Seed__Accounts__1__Role=platform-reviewer")
-            .AppendLine("Seed__Accounts__1__DisplayName=Second platform reviewer");
+            .AppendLine("Seed__Accounts__1__DisplayName=Second platform reviewer")
+            .AppendLine("Seed__Accounts__2__Email=admin@platform.vnti.test")
+            .AppendLine($"Seed__Accounts__2__Password={set.Hub.ReviewerPassword}")
+            .AppendLine("Seed__Accounts__2__Role=platform-admin")
+            .AppendLine("Seed__Accounts__2__DisplayName=Platform administrator")
+            .AppendLine("Seed__Accounts__3__Email=admin2@platform.vnti.test")
+            .AppendLine($"Seed__Accounts__3__Password={set.Hub.ReviewerPassword}")
+            .AppendLine("Seed__Accounts__3__Role=platform-admin")
+            .AppendLine("Seed__Accounts__3__DisplayName=Second platform administrator")
+            .AppendLine("Seed__TrustMaterialFromSimulator=true");
         foreach (var node in nodes)
         {
             hub.AppendLine($"Federation__Peers__node-{node.Country}=http://node-{node.Country.ToLowerInvariant()}:8080");
@@ -117,7 +126,8 @@ public static class EnvFiles
         var notes = new StringBuilder()
             .AppendLine("VNTI local stack: development sign-ins (synthetic, local only, regenerate any time).")
             .AppendLine()
-            .AppendLine($"Platform reviewers (ops console, http://localhost:5400): reviewer@platform.vnti.test and reviewer2@platform.vnti.test / {set.Hub.ReviewerPassword}");
+            .AppendLine($"Platform reviewers (ops console, http://localhost:5400): reviewer@platform.vnti.test and reviewer2@platform.vnti.test / {set.Hub.ReviewerPassword}")
+            .AppendLine($"Platform administrators (ops console: trust store, users): admin@platform.vnti.test and admin2@platform.vnti.test / {set.Hub.ReviewerPassword}");
         foreach (var node in nodes)
         {
             var lower = node.Country.ToLowerInvariant();

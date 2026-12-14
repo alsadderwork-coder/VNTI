@@ -2,6 +2,7 @@ using System.Globalization;
 using Vnti.Core.Domain.Assessments;
 using Vnti.Core.Services.Catalogue;
 using Vnti.Core.Services.Messaging;
+using Vnti.Core.Services.Providers;
 
 namespace Vnti.Core.Services.Assessments;
 
@@ -17,7 +18,8 @@ public static class CheckResultCodes
 }
 
 /// <summary>Everything the policy may look at: the disclosed package and the external check results.</summary>
-public sealed record AssessmentInput(SubmissionPackageV1 Package, IReadOnlyList<CheckResult> Checks, int MaxStayDays, DateTimeOffset AssessedAt = default);
+/// <param name="ChipReverification">The destination's own re-verification of the chip evidence (FR-ID-016): passed, failed, inconclusive, or null when no chip evidence was disclosed.</param>
+public sealed record AssessmentInput(SubmissionPackageV1 Package, IReadOnlyList<CheckResult> Checks, int MaxStayDays, DateTimeOffset AssessedAt = default, string? ChipReverification = null);
 
 public sealed record FindingResult(AssessmentDimension Dimension, string RuleId, FindingOutcome Outcome, string Explanation, string? EvidenceRef);
 
@@ -47,7 +49,7 @@ public static class PolicyEvaluator
         {
             RuleKinds.EvidencePassed => EvidencePassed(rule, input),
             RuleKinds.ProviderAccepted => ProviderAccepted(rule, input.Package),
-            RuleKinds.ChipVerified => ChipVerified(input.Package),
+            RuleKinds.ChipVerified => ChipVerified(input),
             RuleKinds.CheckClear => CheckClear(rule, input.Checks),
             RuleKinds.FundsPerDay => FundsPerDay(rule, input.Package),
             RuleKinds.DocumentValidity => DocumentValidity(rule, input.Package),
@@ -93,7 +95,8 @@ public static class PolicyEvaluator
 
     private static (FindingOutcome, string, string?) ProviderAccepted(RuleDefinition rule, SubmissionPackageV1 package)
     {
-        var evidence = package.Evidence.Where(e => e.Kind != "Deduplication" && (rule.Evidence is null || e.Kind == rule.Evidence)).ToList();
+        // Evidence VNTI produced itself (deduplication, Passive Authentication) has no external provider to accept.
+        var evidence = package.Evidence.Where(e => e.Kind != "Deduplication" && e.Provider != VntiEvidence.HubProvider && (rule.Evidence is null || e.Kind == rule.Evidence)).ToList();
         if (evidence.Count == 0)
         {
             return (FindingOutcome.Unknown, "no provider evidence was disclosed", null);
@@ -118,11 +121,14 @@ public static class PolicyEvaluator
             : (FindingOutcome.ReviewRequired, $"provider not accepted by this destination: {string.Join("; ", problems)}; an officer may verify identity manually (FR-ID-008)", null);
     }
 
-    private static (FindingOutcome, string, string?) ChipVerified(SubmissionPackageV1 package) => package.Document.ChipStatus switch
+    private static (FindingOutcome, string, string?) ChipVerified(AssessmentInput input) => (input.Package.Document.ChipStatus, input.ChipReverification) switch
     {
-        "Verified" => (FindingOutcome.Satisfied, "chip Passive Authentication verified against the issuing country's CSCA", null),
-        "Failed" => (FindingOutcome.NotSatisfied, "chip Passive Authentication failed", null),
-        var status => (FindingOutcome.ReviewRequired, $"chip status {status}: not a failure, needs a human check (FR-ID-015)", null),
+        ("Verified", "passed") => (FindingOutcome.Satisfied, "chip Passive Authentication verified by VNTI and re-verified by this destination against the same CSCA trust material", null),
+        ("Verified", "failed") => (FindingOutcome.ReviewRequired, "the Hub verified the chip but this destination's re-verification failed; an officer must examine the chip evidence", null),
+        ("Verified", "inconclusive") => (FindingOutcome.ReviewRequired, "the Hub verified the chip but this destination could not re-verify it (trust material or CRL not current)", null),
+        ("Verified", _) => (FindingOutcome.Satisfied, "chip Passive Authentication verified against the issuing country's CSCA", null),
+        ("Failed", _) => (FindingOutcome.NotSatisfied, "chip Passive Authentication failed", null),
+        (var status, _) => (FindingOutcome.ReviewRequired, $"chip status {status}: not a failure, needs a human check (FR-ID-015)", null),
     };
 
     private static (FindingOutcome, string, string?) CheckClear(RuleDefinition rule, IReadOnlyList<CheckResult> checks)

@@ -158,4 +158,54 @@
     <property name="Current" column="current" not-null="true" />
     <property name="PublishedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="published_at" not-null="true" />
   </class>
+  <class name="Vnti.Core.Domain.Trust.TrustAnchor" table="trust_anchor">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="IssuingCountry">
+      <column name="issuing_country" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Subject">
+      <column name="subject" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Thumbprint">
+      <column name="thumbprint" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Certificate">
+      <column name="certificate" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="NotBefore" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="not_before" not-null="true" />
+    <property name="NotAfter" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="not_after" not-null="true" />
+    <property name="Source">
+      <column name="source" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Trust.TrustAnchorStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ImportedBy">
+      <column name="imported_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ImportedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="imported_at" not-null="true" />
+    <property name="ApprovedBy">
+      <column name="approved_by" unique="false" sql-type="text" />
+    </property>
+    <property name="ApprovedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="approved_at" />
+    <property name="WithdrawnBy">
+      <column name="withdrawn_by" unique="false" sql-type="text" />
+    </property>
+    <property name="WithdrawnAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="withdrawn_at" />
+    <property name="Crl">
+      <column name="crl" unique="false" sql-type="text" />
+    </property>
+    <property name="CrlThisUpdate" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="crl_this_update" />
+    <property name="CrlNextUpdate" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="crl_next_update" />
+    <property name="RevokedSerials">
+      <column name="revoked_serials" unique="false" sql-type="text" />
+    </property>
+    <property name="CrlImportedBy">
+      <column name="crl_imported_by" unique="false" sql-type="text" />
+    </property>
+    <property name="CrlImportedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="crl_imported_at" />
+  </class>
 </hibernate-mapping>

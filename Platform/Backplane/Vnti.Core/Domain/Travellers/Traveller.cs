@@ -58,6 +58,9 @@ public enum ChipStatus
     NotPresent,
     NotReadable,
     NotSupported,
+
+    /// <summary>Chip read, but Passive Authentication could not be decided with the trust material held (no approved CSCA or no current CRL). Not a failure.</summary>
+    Unverifiable,
 }
 
 /// <summary>
@@ -77,6 +80,18 @@ public class TravelDocument
     public virtual ChipStatus ChipStatus { get; set; }
     public virtual Guid? SupersededBy { get; set; }
     public virtual DateTimeOffset AddedAt { get; protected set; }
+
+    /// <summary>Document Security Object read from the chip (FR-ID-015), base64 DER. Holds hashes and the Document Signer certificate only.</summary>
+    public virtual string? ChipSod { get; set; }
+
+    /// <summary>DG1 (MRZ) read from the chip, encrypted. DG2 (face image) is not kept after verification and deduplication.</summary>
+    public virtual string? ChipDg1Protected { get; set; }
+
+    /// <summary>SHA-256 thumbprint of the CSCA the Document Signer chained to, when Passive Authentication passed.</summary>
+    public virtual string? ChipCscaThumbprint { get; set; }
+
+    public virtual string? ChipDetail { get; set; }
+    public virtual DateTimeOffset? ChipCheckedAt { get; set; }
 
     protected TravelDocument()
     {
