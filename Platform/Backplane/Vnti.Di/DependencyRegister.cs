@@ -234,7 +234,27 @@ public static class DependencyRegister
         services.AddSingleton(sp => new AttestationService(deploymentId, sp.GetRequiredService<FederationSigningKey>().Credentials, sp.GetRequiredService<TrustRegistry>(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<ISourceAttestations, SourceAttestations>();
         services.AddSingleton(sp => new EnvelopeVerifier(deploymentId, sp.GetRequiredService<TrustRegistry>(), new DurableInboxReplayPolicy(), sp.GetRequiredService<TimeProvider>()));
-        services.AddHttpClient<IFederationTransport, HttpFederationTransport>(client => client.Timeout = TimeSpan.FromSeconds(30));
+        services.AddSingleton(sp => new FederationMtls(federation.Mtls, sp.GetRequiredService<TimeProvider>()));
+        var clientCertificate = FederationMtls.LoadClientCertificate(federation.Mtls);
+        var transport = services.AddHttpClient<IFederationTransport, HttpFederationTransport>(client => client.Timeout = TimeSpan.FromSeconds(30));
+        if (clientCertificate is not null)
+        {
+            transport.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                SslOptions = new System.Net.Security.SslClientAuthenticationOptions { ClientCertificates = [clientCertificate] },
+            });
+        }
+
+        if (federation.Mtls.Required)
+        {
+            // Ask every HTTPS client for a certificate; trust is decided by FederationMtls on the federation
+            // endpoint (custom CA bundle), so Kestrel's system-store validation is bypassed here only.
+            builder.WebHost.ConfigureKestrel(kestrel => kestrel.ConfigureHttpsDefaults(https =>
+            {
+                https.ClientCertificateMode = Microsoft.AspNetCore.Server.Kestrel.Https.ClientCertificateMode.AllowCertificate;
+                https.ClientCertificateValidation = (_, _, _) => true;
+            }));
+        }
         services.AddSingleton<MessageDispatcher>();
         services.AddSingleton(sp =>
         {

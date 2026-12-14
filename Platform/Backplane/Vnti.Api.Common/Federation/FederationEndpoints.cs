@@ -16,7 +16,7 @@ public static class FederationEndpoints
 
     public static void MapFederationReceiver(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapPost(HttpFederationTransport.Path, async (HttpContext http, EnvelopeVerifier verifier, MessageDispatcher dispatcher, SvcAudit audit, CancellationToken cancellationToken) =>
+        endpoints.MapPost(HttpFederationTransport.Path, async (HttpContext http, EnvelopeVerifier verifier, MessageDispatcher dispatcher, SvcAudit audit, FederationMtls mtls, CancellationToken cancellationToken) =>
         {
             if (http.Request.ContentLength is > MaxEnvelopeBytes)
             {
@@ -35,6 +35,14 @@ public static class FederationEndpoints
             }
 
             var verified = verification.Message!;
+            if (mtls.Check(http.Connection.ClientCertificate, verified.Sender) is { } transportProblem)
+            {
+                await audit.AppendAsync(
+                    new AuditEntry("federation", "federation.envelope.rejected", AuditOutcomes.Denied, Reason: $"mtls: {transportProblem}"),
+                    cancellationToken);
+                return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "client certificate rejected");
+            }
+
             var result = await dispatcher.DispatchAsync(
                 new IncomingMessage(verified.MessageId, verified.Sender, verified.Message.MessageType, verified.Message.Purpose, verified.Message.CorrelationId, verified.Message.Payload),
                 cancellationToken);

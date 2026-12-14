@@ -15,4 +15,22 @@ public sealed class FederationOptions
     public Dictionary<string, string> Peers { get; set; } = new(StringComparer.Ordinal);
 
     public int RelayPollMilliseconds { get; set; } = 1000;
+
+    /// <summary>Optional mutual TLS between deployments, on top of the signed envelopes (defence in depth).</summary>
+    public FederationMtlsOptions Mtls { get; set; } = new();
+}
+
+/// <summary>
+/// Federation mTLS. Outbound: a client certificate (PEM) is presented to peers. Inbound: when Required, the
+/// receive endpoint accepts a message only over a connection whose client certificate chains to the
+/// federation CA bundle and whose subject common name is the sending deployment id ("hub", "node:SA").
+/// Inbound needs TLS terminated by this process (Kestrel); behind an ingress or mesh that terminates TLS,
+/// enforce mTLS there instead and leave Required off.
+/// </summary>
+public sealed class FederationMtlsOptions
+{
+    public string ClientCertificatePath { get; set; } = string.Empty;
+    public string ClientKeyPath { get; set; } = string.Empty;
+    public string CaBundlePath { get; set; } = string.Empty;
+    public bool Required { get; set; }
 }
