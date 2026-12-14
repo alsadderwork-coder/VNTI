@@ -13,6 +13,9 @@ public static class MessageTypes
 
     /// <summary>Local only: continue an application's workflow after the triggering transaction commits.</summary>
     public const string WorkflowAdvance = "Workflow.Advance.v1";
+
+    /// <summary>Local only: send a traveller notification after the triggering transaction commits.</summary>
+    public const string NotifyTraveller = "Notification.Traveller.v1";
 }
 
 /// <summary>Purposes carried in every envelope and checked by the receiver (FR-FED purpose binding).</summary>
@@ -22,6 +25,7 @@ public static class MessagePurposes
     public const string StatusNotification = "status-notification";
     public const string CataloguePublication = "catalogue-publication";
     public const string AuthorisationMaintenance = "authorisation-maintenance";
+    public const string TravellerNotification = "traveller-notification";
 }
 
 public sealed record ApplicantData(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality);
@@ -96,6 +100,9 @@ public sealed record DocumentChangedV1(string SubjectId, DateTimeOffset Occurred
 public sealed record RelinkRequestV1(Guid DraftId, string SubjectId, DocumentData Document, IReadOnlyList<EvidenceSummary> Evidence, Guid ConsentId);
 
 public sealed record WorkflowAdvanceV1(Guid ApplicationId);
+
+/// <summary>Notification content carries no personal data beyond what the recipient already holds.</summary>
+public sealed record NotifyTravellerV1(Guid AccountId, string Subject, string Body);
 
 /// <summary>Deployment ids used as outbox recipients; identical to the federation protocol's ids (ADR-023).</summary>
 public static class Deployments

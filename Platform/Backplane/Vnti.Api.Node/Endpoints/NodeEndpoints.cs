@@ -1,0 +1,147 @@
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc;
+using Vnti.Api.Common;
+using Vnti.Core.Domain.Applications;
+using Vnti.Core.Domain.Authorisations;
+using Vnti.Core.Domain.Identity;
+using Vnti.Core.Services.Audit;
+using Vnti.Core.Services.Security;
+using Vnti.Di;
+using Vnti.Infra.Security.Tokens;
+using Vnti.Infra.Services.Identity;
+using Vnti.Infra.Services.Node;
+
+namespace Vnti.Api.Node.Endpoints;
+
+public sealed record SignInRequest(string Email, string Password);
+
+public sealed record RefreshRequest(string RefreshToken);
+
+public sealed record ProductRequest(string ProductCode, string Name, JsonElement Definition);
+
+public sealed record ProductUpdateRequest(string Name, JsonElement Definition);
+
+public sealed record RfiRequest(string Question, int RespondWithinDays);
+
+public sealed record AuthorisationStatusRequest(AuthorisationStatus Status, string Reason);
+
+public sealed record VerifierRequest(string ClientId, string Name, string ClaimSet, JsonElement PublicJwk);
+
+/// <summary>National Node HTTP API. Officer and verifier endpoints sit under /api/countries/{countryCode}.</summary>
+public static class NodeEndpoints
+{
+    public static void MapNodeEndpoints(this WebApplication app)
+    {
+        // Officer sign-in (ADR-020). Anonymous, rate limited, audited.
+        var auth = app.MapGroup("/auth/v1").AllowAnonymous().WithUnitOfWork().RequireRateLimiting(DependencyRegister.SignInRateLimit);
+        auth.MapPost("/login", async (SignInRequest request, SvcAccountAuth svc, CancellationToken ct) =>
+            ApiPipeline.ToSignInResponse(await svc.SignInAsync(request.Email, request.Password, AccountKind.Officer, ct)));
+        auth.MapPost("/refresh", async (RefreshRequest request, SvcAccountAuth svc, CancellationToken ct) =>
+            ApiPipeline.ToSignInResponse(await svc.RefreshAsync(request.RefreshToken, ct)));
+        auth.MapPost("/logout", async (RefreshRequest request, SvcAccountAuth svc, CancellationToken ct) =>
+        {
+            await svc.SignOutAsync(request.RefreshToken, ct);
+            return Results.NoContent();
+        });
+
+        // Relying-party token endpoint (RFC 7523 private_key_jwt, client credentials).
+        app.MapPost("/verification/v1/token", async ([FromForm(Name = "grant_type")] string? grantType, [FromForm(Name = "client_assertion_type")] string? assertionType, [FromForm(Name = "client_assertion")] string? assertion, SvcVerification svc, SvcAccessToken tokens, CancellationToken ct) =>
+        {
+            if (grantType != "client_credentials")
+            {
+                return Results.BadRequest(new { error = "unsupported_grant_type" });
+            }
+
+            var (token, error) = await svc.ExchangeAsync(assertionType, assertion, ct);
+            return token is null
+                ? Results.Json(new { error }, statusCode: StatusCodes.Status401Unauthorized)
+                : Results.Ok(new { access_token = token, token_type = "Bearer", expires_in = (int)tokens.Lifetime.TotalSeconds });
+        }).AllowAnonymous().DisableAntiforgery().WithUnitOfWork().RequireRateLimiting(DependencyRegister.SignInRateLimit);
+
+        // Payment provider webhook: authenticated by HMAC signature, not by a token.
+        app.MapPost("/payments/v1/webhook", async (HttpContext http, SvcPayments payments, CancellationToken ct) =>
+        {
+            using var reader = new StreamReader(http.Request.Body);
+            var body = await reader.ReadToEndAsync(ct);
+            if (!payments.VerifySignature(http.Request.Headers[SvcPayments.SignatureHeader], body))
+            {
+                await AccessDenial.AuditAsync(http, "payment.webhook-rejected", "signature missing, wrong or outside tolerance");
+                return Results.Unauthorized();
+            }
+
+            var webhook = JsonSerializer.Deserialize<PaymentWebhook>(body, Infra.Messaging.Outbox.JsonOptions);
+            if (webhook is null)
+            {
+                return Results.BadRequest();
+            }
+
+            await payments.ApplyAsync(webhook, body, ct);
+            return Results.Ok();
+        }).AllowAnonymous().WithUnitOfWork();
+
+        var country = app.MapCountryGroup().WithUnitOfWork();
+
+        country.MapGet("/me", async (ClaimsPrincipal user, SvcAccountAuth svc, CancellationToken ct) =>
+            await svc.GetAsync(user.AccountId(), ct) is { } account ? Results.Ok(account) : Results.NotFound())
+            .RequirePermission(Permissions.ApplicationsRead);
+
+        country.MapGet("/applications", async (ApplicationStatus? status, SvcCaseReview svc, CancellationToken ct) =>
+            Results.Ok(await svc.QueueAsync(status, ct)))
+            .RequirePermission(Permissions.ApplicationsRead);
+        country.MapGet("/applications/{id:guid}", async (Guid id, ClaimsPrincipal user, SvcCaseReview svc, CancellationToken ct) =>
+            Results.Ok(await svc.GetAsync(id, user.Subject(), ct)))
+            .RequirePermission(Permissions.ApplicationsRead);
+        country.MapPost("/applications/{id:guid}/claim", async (Guid id, ClaimsPrincipal user, SvcCaseReview svc, CancellationToken ct) =>
+        {
+            await svc.ClaimAsync(id, user.Subject(), user.RoleOf(), ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.ApplicationsDecide);
+        country.MapPost("/applications/{id:guid}/decision", async (Guid id, DecisionInput input, ClaimsPrincipal user, SvcCaseReview svc, CancellationToken ct) =>
+        {
+            await svc.DecideAsync(id, input, user.Subject(), ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.ApplicationsDecide);
+        country.MapPost("/applications/{id:guid}/information-requests", async (Guid id, RfiRequest input, ClaimsPrincipal user, SvcCaseReview svc, CancellationToken ct) =>
+        {
+            await svc.RequestInformationAsync(id, input.Question, input.RespondWithinDays, user.Subject(), ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.ApplicationsDecide);
+
+        country.MapGet("/authorisations", async (SvcAuthorisations svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(ct)))
+            .RequirePermission(Permissions.AuthorisationsManage);
+        country.MapPost("/authorisations/{id:guid}/status", async (Guid id, AuthorisationStatusRequest input, ClaimsPrincipal user, SvcAuthorisations svc, CancellationToken ct) =>
+        {
+            await svc.ChangeStatusAsync(id, input.Status, user.Subject(), input.Reason, ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.AuthorisationsManage);
+
+        country.MapGet("/products", async (SvcProducts svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapPost("/products", async (ProductRequest input, ClaimsPrincipal user, SvcProducts svc, CancellationToken ct) =>
+            Results.Ok(await svc.CreateDraftAsync(input.ProductCode, input.Name, input.Definition.GetRawText(), user.Subject(), ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapPut("/products/{id:guid}", async (Guid id, ProductUpdateRequest input, ClaimsPrincipal user, SvcProducts svc, CancellationToken ct) =>
+            Results.Ok(await svc.UpdateDraftAsync(id, input.Name, input.Definition.GetRawText(), user.Subject(), ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapPost("/products/{id:guid}/publish", async (Guid id, ClaimsPrincipal user, SvcProducts svc, CancellationToken ct) =>
+            Results.Ok(await svc.PublishAsync(id, user.Subject(), ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapPost("/products/republish", async (SvcProducts svc, CancellationToken ct) => Results.Ok(new { announced = await svc.RepublishAllAsync(ct) }))
+            .RequirePermission(Permissions.ProductsManage);
+
+        country.MapGet("/verifiers", async (SvcVerification svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(ct)))
+            .RequirePermission(Permissions.VerifiersManage);
+        country.MapPost("/verifiers", async (VerifierRequest input, ClaimsPrincipal user, SvcVerification svc, CancellationToken ct) =>
+            Results.Ok(await svc.RegisterAsync(input.ClientId, input.Name, input.ClaimSet, input.PublicJwk.GetRawText(), user.Subject(), ct)))
+            .RequirePermission(Permissions.VerifiersManage);
+        country.MapPost("/verification/check", async (VerificationRequest input, ClaimsPrincipal user, SvcVerification svc, CancellationToken ct) =>
+            Results.Ok(await svc.CheckAsync(user.Subject(), user.FindFirst(VntiClaims.ClaimSet)?.Value ?? ClaimSets.Carrier, input, ct)))
+            .RequirePermission(Permissions.VerifyAuthorisation);
+
+        country.MapGet("/audit/head", async (ISvcAudit audit, CancellationToken ct) => Results.Ok(await audit.GetHeadAsync(ct)))
+            .RequirePermission(Permissions.AuditRead);
+        country.MapGet("/audit/verify", async (ISvcAudit audit, CancellationToken ct) => Results.Ok(await audit.VerifyAsync(ct)))
+            .RequirePermission(Permissions.AuditRead);
+    }
+}

@@ -2,4 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Vnti.Di\Vnti.Di.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Update="SeedData\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

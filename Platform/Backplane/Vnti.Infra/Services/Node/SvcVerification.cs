@@ -68,7 +68,7 @@ public sealed class SvcVerification(
     public static readonly TimeSpan MaxAssertionLifetime = TimeSpan.FromMinutes(5);
     private readonly JsonWebTokenHandler _handler = new();
 
-    public Uri TokenEndpoint => new(node.PublicBaseUrl, "/api/verification/v1/token");
+    public Uri TokenEndpoint => new(node.PublicBaseUrl, "/verification/v1/token");
 
     public async Task<IReadOnlyList<VerifierView>> ListAsync(CancellationToken cancellationToken) =>
         (await unitOfWork.Session.Query<Verifier>().OrderBy(v => v.Name).ToListAsync(cancellationToken))

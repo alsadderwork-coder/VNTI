@@ -1,0 +1,121 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Mvc;
+using Vnti.Api.Common;
+using Vnti.Core.Domain.Identity;
+using Vnti.Core.Services.Audit;
+using Vnti.Core.Services.Security;
+using Vnti.Di;
+using Vnti.Infra.Services.Hub;
+using Vnti.Infra.Services.Identity;
+
+namespace Vnti.Api.Hub.Endpoints;
+
+public sealed record RegisterRequest(string Email, string Password, string? DisplayName);
+
+public sealed record VerifyEmailRequest(string Email, string Code);
+
+public sealed record EmailRequest(string Email);
+
+public sealed record SignInRequest(string Email, string Password);
+
+public sealed record RefreshRequest(string RefreshToken);
+
+public sealed record VerifyIdentityRequest(string FaceToken);
+
+public sealed record RespondRequest(Guid InformationRequestId, string Response);
+
+public sealed record ResolveDuplicateRequest(bool Duplicate, string Reason);
+
+/// <summary>Platform Hub HTTP API: traveller self-service and platform staff work.</summary>
+public static class HubEndpoints
+{
+    public static void MapHubEndpoints(this WebApplication app)
+    {
+        // Traveller accounts (vault).
+        var auth = app.MapGroup("/auth/v1").AllowAnonymous().WithUnitOfWork().RequireRateLimiting(DependencyRegister.SignInRateLimit);
+        auth.MapPost("/register", async (RegisterRequest request, SvcTravellerAccounts svc, CancellationToken ct) =>
+        {
+            await svc.RegisterAsync(request.Email, request.Password, request.DisplayName ?? string.Empty, ct);
+            return Results.Accepted(value: new { next = "verify-email" });
+        });
+        auth.MapPost("/verify-email", async (VerifyEmailRequest request, SvcTravellerAccounts svc, CancellationToken ct) =>
+            await svc.VerifyEmailAsync(request.Email, request.Code, ct) ? Results.NoContent() : Results.BadRequest(new { error = "code not valid" }));
+        auth.MapPost("/resend-code", async (EmailRequest request, SvcTravellerAccounts svc, CancellationToken ct) =>
+        {
+            await svc.ResendCodeAsync(request.Email, ct);
+            return Results.Accepted();
+        });
+        auth.MapPost("/login", async (SignInRequest request, [FromKeyedServices(DependencyRegister.VaultStoreKey)] SvcAccountAuth svc, CancellationToken ct) =>
+            ApiPipeline.ToSignInResponse(await svc.SignInAsync(request.Email, request.Password, AccountKind.Traveller, ct)));
+        auth.MapPost("/refresh", async (RefreshRequest request, [FromKeyedServices(DependencyRegister.VaultStoreKey)] SvcAccountAuth svc, CancellationToken ct) =>
+            ApiPipeline.ToSignInResponse(await svc.RefreshAsync(request.RefreshToken, ct)));
+        auth.MapPost("/logout", async (RefreshRequest request, [FromKeyedServices(DependencyRegister.VaultStoreKey)] SvcAccountAuth svc, CancellationToken ct) =>
+        {
+            await svc.SignOutAsync(request.RefreshToken, ct);
+            return Results.NoContent();
+        });
+
+        // Platform staff accounts (hub store).
+        auth.MapPost("/platform/login", async (SignInRequest request, SvcAccountAuth svc, CancellationToken ct) =>
+            ApiPipeline.ToSignInResponse(await svc.SignInAsync(request.Email, request.Password, AccountKind.Platform, ct)));
+        auth.MapPost("/platform/refresh", async (RefreshRequest request, SvcAccountAuth svc, CancellationToken ct) =>
+            ApiPipeline.ToSignInResponse(await svc.RefreshAsync(request.RefreshToken, ct)));
+
+        // Public catalogue mirror.
+        app.MapGet("/catalogue", async (SvcCatalogue svc, CancellationToken ct) => Results.Ok(await svc.ListCurrentAsync(ct)))
+            .AllowAnonymous().WithUnitOfWork();
+
+        var traveller = app.MapGroup("/api/traveller").WithUnitOfWork();
+        traveller.MapGet("/profile", async (ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(user.AccountId(), ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPut("/profile/personal", async (PersonalDetails details, ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) =>
+        {
+            await svc.UpdatePersonalAsync(user.AccountId(), details, ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/profile/documents", async (DocumentInput input, ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) =>
+            Results.Ok(await svc.AddDocumentAsync(user.AccountId(), input, ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/profile/verify-identity", async (VerifyIdentityRequest input, ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) =>
+            Results.Ok(await svc.VerifyIdentityAsync(user.AccountId(), input.FaceToken, ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapGet("/applications", async (ClaimsPrincipal user, SvcSubmissions svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(user.AccountId(), ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/submissions", async (SubmissionInput input, ClaimsPrincipal user, SvcSubmissions svc, CancellationToken ct) =>
+            Results.Ok(await svc.SubmitAsync(user.AccountId(), input, ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/applications/{id:guid}/response", async (Guid id, RespondRequest input, ClaimsPrincipal user, SvcSubmissions svc, CancellationToken ct) =>
+        {
+            await svc.RespondAsync(user.AccountId(), id, input.InformationRequestId, input.Response, ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/applications/{id:guid}/withdraw", async (Guid id, ClaimsPrincipal user, SvcSubmissions svc, CancellationToken ct) =>
+        {
+            await svc.WithdrawAsync(user.AccountId(), id, ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/applications/{id:guid}/relink", async (Guid id, ClaimsPrincipal user, SvcSubmissions svc, CancellationToken ct) =>
+        {
+            await svc.RelinkAsync(user.AccountId(), id, ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.ProfileSelf);
+
+        var platform = app.MapGroup("/api/platform").WithUnitOfWork();
+        platform.MapGet("/duplicates", async (bool? openOnly, ClaimsPrincipal user, SvcDuplicateReview svc, CancellationToken ct) =>
+            Results.Ok(await svc.ListAsync(openOnly ?? true, user.Subject(), ct)))
+            .RequirePermission(Permissions.DuplicateReview);
+        platform.MapPost("/duplicates/{id:guid}/resolve", async (Guid id, ResolveDuplicateRequest input, ClaimsPrincipal user, SvcDuplicateReview svc, CancellationToken ct) =>
+        {
+            await svc.ResolveAsync(id, input.Duplicate, input.Reason, user.Subject(), ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.DuplicateReview);
+        platform.MapGet("/audit/head", async (ISvcAudit audit, CancellationToken ct) => Results.Ok(await audit.GetHeadAsync(ct)))
+            .RequirePermission(Permissions.AuditRead);
+        platform.MapGet("/audit/verify", async (ISvcAudit audit, [FromKeyedServices(DependencyRegister.VaultStoreKey)] Vnti.Infra.Audit.SvcAudit vaultAudit, CancellationToken ct) =>
+            Results.Ok(new { hub = await audit.VerifyAsync(ct), vault = await vaultAudit.VerifyAsync(ct) }))
+            .RequirePermission(Permissions.AuditRead);
+        platform.MapGet("/me", async (ClaimsPrincipal user, SvcAccountAuth svc, CancellationToken ct) =>
+            await svc.GetAsync(user.AccountId(), ct) is { } account ? Results.Ok(account) : Results.NotFound())
+            .RequirePermission(Permissions.DuplicateReview);
+    }
+}

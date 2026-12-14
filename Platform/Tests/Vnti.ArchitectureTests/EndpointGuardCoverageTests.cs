@@ -25,6 +25,7 @@ public sealed class EndpointGuardCoverageTests
             builder.UseSetting("Deployment:CountryCode", node ? "SA" : null);
             builder.UseSetting(node ? "ConnectionStrings:Node" : "ConnectionStrings:Hub", "Host=unused");
             builder.UseSetting("ConnectionStrings:Vault", "Host=unused");
+            builder.UseSetting("Federation:RelayEnabled", "false");
         }
     }
 
