@@ -320,12 +320,13 @@ public sealed class SvcSubmissions(
         draft.UpdatedAt = timeProvider.GetUtcNow();
 
         var traveller = await session.GetAsync<Traveller>(draft.TravellerId, cancellationToken);
+        var (subject, body, _) = TravellerNotices.ForStatus(traveller.PreferredLanguage, status.Notices, draft.ApplicationNumber ?? draft.Destination, draft.Destination, newStatus.ToString(), status.NextAction);
         await session.EnqueueAsync(
             OutboxMessage.LocalRecipient,
             MessageTypes.NotifyTraveller,
             MessagePurposes.TravellerNotification,
             draft.Id.ToString(),
-            new NotifyTravellerV1(traveller.AccountId, $"Application {draft.ApplicationNumber ?? draft.Destination}: {newStatus}", $"Your application to {draft.Destination} is now {newStatus}. {status.NextAction}".Trim()),
+            new NotifyTravellerV1(traveller.AccountId, subject, body),
             timeProvider.GetUtcNow(),
             cancellationToken);
     }

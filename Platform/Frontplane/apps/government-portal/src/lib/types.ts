@@ -247,3 +247,23 @@ export interface PolicySimulation {
 	comparedWithVersion: number | null;
 	results: SimulationResult[];
 }
+
+export interface NotificationTemplateView {
+	id: string;
+	eventKey: string;
+	language: string;
+	channel: string;
+	templateVersion: number;
+	subject: string;
+	body: string;
+	createdBy: string;
+	createdAt: string;
+}
+
+export interface NotificationTemplateCatalogue {
+	events: string[];
+	languages: string[];
+	channels: string[];
+	placeholders: string[];
+	current: NotificationTemplateView[];
+}

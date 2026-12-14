@@ -10,7 +10,7 @@ export const actions: Actions = {
 		const email = String(form.get('email') ?? '');
 		const result = await api.anonymous<{ detail?: string }>('/auth/v1/register', {
 			method: 'POST',
-			body: JSON.stringify({ email, password: form.get('password'), displayName: form.get('displayName') })
+			body: JSON.stringify({ email, password: form.get('password'), displayName: form.get('displayName'), language: locals.locale })
 		});
 		if (!result.ok) return fail(result.status, { email, error: result.body?.detail ?? t('register.failed') });
 		redirect(303, `/verify-email?email=${encodeURIComponent(email)}`);

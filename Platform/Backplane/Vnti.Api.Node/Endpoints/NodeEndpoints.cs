@@ -186,6 +186,16 @@ public static class NodeEndpoints
         country.MapPost("/products/republish", async (SvcProducts svc, CancellationToken ct) => Results.Ok(new { announced = await svc.RepublishAllAsync(ct) }))
             .RequirePermission(Permissions.ProductsManage);
 
+        // Traveller notification templates (FR-NOT-002, FR-ADM-001).
+        country.MapGet("/notification-templates", async (SvcNotificationTemplates svc, CancellationToken ct) => Results.Ok(await svc.CatalogueAsync(ct)))
+            .RequirePermission(Permissions.NotificationsManage);
+        country.MapGet("/notification-templates/history", async (string eventKey, string language, string channel, SvcNotificationTemplates svc, CancellationToken ct) =>
+            Results.Ok(await svc.HistoryAsync(eventKey, language, channel, ct)))
+            .RequirePermission(Permissions.NotificationsManage);
+        country.MapPost("/notification-templates", async (NotificationTemplateInput input, ClaimsPrincipal user, SvcNotificationTemplates svc, CancellationToken ct) =>
+            Results.Ok(await svc.SaveAsync(input, user.Subject(), ct)))
+            .RequirePermission(Permissions.NotificationsManage);
+
         country.MapGet("/verifiers", async (SvcVerification svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(ct)))
             .RequirePermission(Permissions.VerifiersManage);
         country.MapPost("/verifiers", async (VerifierRequest input, ClaimsPrincipal user, SvcVerification svc, CancellationToken ct) =>

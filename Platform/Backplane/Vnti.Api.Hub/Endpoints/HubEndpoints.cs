@@ -10,7 +10,9 @@ using Vnti.Infra.Services.Identity;
 
 namespace Vnti.Api.Hub.Endpoints;
 
-public sealed record RegisterRequest(string Email, string Password, string? DisplayName);
+public sealed record RegisterRequest(string Email, string Password, string? DisplayName, string? Language = null);
+
+public sealed record LanguageRequest(string Language);
 
 public sealed record VerifyEmailRequest(string Email, string Code);
 
@@ -45,7 +47,7 @@ public static class HubEndpoints
         var auth = app.MapGroup("/auth/v1").AllowAnonymous().WithUnitOfWork().RequireRateLimiting(DependencyRegister.SignInRateLimit);
         auth.MapPost("/register", async (RegisterRequest request, SvcTravellerAccounts svc, CancellationToken ct) =>
         {
-            await svc.RegisterAsync(request.Email, request.Password, request.DisplayName ?? string.Empty, ct);
+            await svc.RegisterAsync(request.Email, request.Password, request.DisplayName ?? string.Empty, request.Language, ct);
             return Results.Accepted(value: new { next = "verify-email" });
         });
         auth.MapPost("/verify-email", async (VerifyEmailRequest request, SvcTravellerAccounts svc, CancellationToken ct) =>
@@ -82,6 +84,12 @@ public static class HubEndpoints
             .RequirePermission(Permissions.ProfileSelf);
 
         // Financial evidence (FR-FIN): the document stays in the vault; destinations receive assertions only.
+        traveller.MapPut("/language", async (LanguageRequest request, ClaimsPrincipal user, SvcTravellerAccounts svc, CancellationToken ct) =>
+        {
+            await svc.SetLanguageAsync(user.AccountId(), request.Language, ct);
+            return Results.NoContent();
+        })
+            .RequirePermission(Permissions.ProfileSelf);
         traveller.MapGet("/financial", async (ClaimsPrincipal user, SvcFinancialEvidence svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(user.AccountId(), ct)))
             .RequirePermission(Permissions.ProfileSelf);
         traveller.MapPost("/financial/documents", async (FinancialUpload upload, ClaimsPrincipal user, SvcFinancialEvidence svc, CancellationToken ct) =>

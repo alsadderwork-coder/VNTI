@@ -1,0 +1,51 @@
+using Vnti.Core.Services;
+using Vnti.Core.Services.Messaging;
+using Vnti.Core.Services.Notifications;
+using Vnti.Infra.Services.Hub;
+
+namespace Vnti.UnitTests.Notifications;
+
+public sealed class NotificationTemplateRulesTests
+{
+    [Fact]
+    public void Only_known_placeholders_are_allowed()
+    {
+        NotificationTemplateRules.Validate("Granted", "en", "email", "Application {applicationNumber}", "Now {status}. {nextAction}");
+        var problem = Assert.Throws<ServiceProblemException>(() => NotificationTemplateRules.Validate("Granted", "en", "email", "Reason {reasonCode}", "x"));
+        Assert.Contains("reasonCode", problem.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Unknown", "en", "email")]
+    [InlineData("Granted", "fr", "email")]
+    [InlineData("Granted", "en", "sms")]
+    [InlineData("Draft", "en", "email")]
+    public void Unknown_event_language_or_channel_is_refused(string eventKey, string language, string channel) =>
+        Assert.Throws<ServiceProblemException>(() => NotificationTemplateRules.Validate(eventKey, language, channel, "Subject", "Body"));
+
+    [Fact]
+    public void Subject_must_be_one_line()
+    {
+        Assert.Throws<ServiceProblemException>(() => NotificationTemplateRules.Validate("default", "en", "email", "two\nlines", "Body"));
+        Assert.Throws<ServiceProblemException>(() => NotificationTemplateRules.Validate("default", "en", "email", "Subject", " "));
+    }
+
+    [Fact]
+    public void Render_fills_placeholders_and_empties_missing_ones()
+    {
+        var text = NotificationTemplateRules.Render("Now {status}. {nextAction}", new Dictionary<string, string?> { ["status"] = "Granted", ["nextAction"] = null });
+        Assert.Equal("Now Granted.", text);
+    }
+
+    [Fact]
+    public void Hub_picks_traveller_language_then_English_then_built_in_text()
+    {
+        RenderedNotice[] notices = [new("en", "email", "EN subject", "EN body", 3), new("ar", "email", "AR subject", "AR body", 1)];
+        Assert.Equal(("AR subject", "AR body", (int?)1), TravellerNotices.ForStatus("ar", notices, "AE-1", "AE", "Granted", null));
+        Assert.Equal(("EN subject", "EN body", (int?)3), TravellerNotices.ForStatus("ar", [notices[0]], "AE-1", "AE", "Granted", null));
+        var builtIn = TravellerNotices.ForStatus("ar", [], "AE-1", "AE", "Granted", null);
+        Assert.Null(builtIn.TemplateVersion);
+        Assert.StartsWith("الطلب AE-1", builtIn.Subject, StringComparison.Ordinal);
+        Assert.Equal("en", TravellerNotices.Normalise("xx"));
+    }
+}

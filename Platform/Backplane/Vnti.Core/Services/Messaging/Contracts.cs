@@ -168,7 +168,14 @@ public sealed record StatusChangedV1(
     string? CredentialJws,
     DateTimeOffset? ValidUntil,
     DateTimeOffset OccurredAt,
-    string? WalletOffer = null);
+    string? WalletOffer = null,
+    IReadOnlyList<RenderedNotice>? Notices = null);
+
+/// <summary>
+/// The destination's own notification text for a status change, one per language and channel it has
+/// templates for (FR-NOT-002). The hub picks the traveller's language and never edits the text.
+/// </summary>
+public sealed record RenderedNotice(string Language, string Channel, string Subject, string Body, int TemplateVersion);
 
 public sealed record ApplicantResponseV1(Guid DraftId, Guid InformationRequestId, string Response);
 

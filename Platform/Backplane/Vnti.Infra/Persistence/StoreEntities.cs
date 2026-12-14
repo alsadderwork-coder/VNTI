@@ -7,6 +7,7 @@ using Vnti.Core.Domain.Exchange;
 using Vnti.Core.Domain.Identity;
 using Vnti.Core.Domain.Messaging;
 using Vnti.Core.Domain.Movement;
+using Vnti.Core.Domain.Notifications;
 using Vnti.Core.Domain.Payments;
 using Vnti.Core.Domain.Shared;
 using Vnti.Core.Domain.Travellers;
@@ -44,7 +45,7 @@ public static class StoreEntities
         .. Common, typeof(ProductVersion), typeof(DestinationApplication), typeof(ApplicationEvent), typeof(Decision),
         typeof(InformationRequest), typeof(PaymentOrder), typeof(PaymentEvent), typeof(WorkflowInstance),
         typeof(WorkflowStepLog), typeof(ReviewTask), typeof(ExternalCheck), typeof(AssessmentFinding),
-        typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(WalletOffer), typeof(WalletNonce), typeof(Verifier), typeof(CrossBorderRequest), typeof(ScreeningHit),
+        typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(WalletOffer), typeof(WalletNonce), typeof(Verifier), typeof(CrossBorderRequest), typeof(ScreeningHit), typeof(NotificationTemplate),
         typeof(PassengerBooking), typeof(AirlineEvent), typeof(MovementEvent), typeof(MovementDiscrepancy),
     ];
 

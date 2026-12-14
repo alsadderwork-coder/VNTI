@@ -22,7 +22,7 @@ public sealed class SvcTravellerAccounts(UnitOfWork vault, SvcAudit vaultAudit, 
 {
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(30);
 
-    public async Task<Guid> RegisterAsync(string email, string password, string displayName, CancellationToken cancellationToken)
+    public async Task<Guid> RegisterAsync(string email, string password, string displayName, string? language, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(email) || !email.Contains('@', StringComparison.Ordinal) || email.Length > 254)
         {
@@ -30,9 +30,9 @@ public sealed class SvcTravellerAccounts(UnitOfWork vault, SvcAudit vaultAudit, 
         }
 
         var account = await auth.CreateAsync(AccountKind.Traveller, email, password, Roles.Traveller, string.IsNullOrWhiteSpace(displayName) ? email : displayName.Trim(), null, emailVerified: false, cancellationToken);
-        var traveller = Traveller.Create(Guid.CreateVersion7(), account.Id, timeProvider.GetUtcNow());
+        var traveller = Traveller.Create(Guid.CreateVersion7(), account.Id, TravellerNotices.Normalise(language), timeProvider.GetUtcNow());
         await vault.Session.SaveAsync(traveller, cancellationToken);
-        await IssueCodeAsync(account, cancellationToken);
+        await IssueCodeAsync(account, traveller.PreferredLanguage, cancellationToken);
         return account.Id;
     }
 
@@ -41,7 +41,8 @@ public sealed class SvcTravellerAccounts(UnitOfWork vault, SvcAudit vaultAudit, 
         var account = await FindAsync(email, cancellationToken);
         if (account is { EmailVerifiedAt: null })
         {
-            await IssueCodeAsync(account, cancellationToken);
+            var traveller = await vault.Session.Query<Traveller>().SingleOrDefaultAsync(t => t.AccountId == account.Id, cancellationToken);
+            await IssueCodeAsync(account, traveller?.PreferredLanguage ?? "en", cancellationToken);
         }
     }
 
@@ -75,19 +76,34 @@ public sealed class SvcTravellerAccounts(UnitOfWork vault, SvcAudit vaultAudit, 
         return true;
     }
 
-    private async Task IssueCodeAsync(UserAccount account, CancellationToken cancellationToken)
+    private async Task IssueCodeAsync(UserAccount account, string language, CancellationToken cancellationToken)
     {
         var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
         var expires = timeProvider.GetUtcNow() + CodeLifetime;
         account.EmailVerificationCodeHash = $"{SvcAccountAuth.Hash($"{account.Id}:{code}")}|{expires.ToUnixTimeSeconds()}";
+        var (subject, body) = TravellerNotices.VerificationCode(language, code, (int)CodeLifetime.TotalMinutes);
         await vault.Session.EnqueueAsync(
             OutboxMessage.LocalRecipient,
             MessageTypes.NotifyTraveller,
             MessagePurposes.TravellerNotification,
             account.Id.ToString(),
-            new NotifyTravellerV1(account.Id, "Your VNTI verification code", $"Your verification code is {code}. It expires in {(int)CodeLifetime.TotalMinutes} minutes."),
+            new NotifyTravellerV1(account.Id, subject, body),
             timeProvider.GetUtcNow(),
             cancellationToken);
+    }
+
+    /// <summary>The language for this traveller's notifications; the portal sets it when the traveller switches language.</summary>
+    public async Task SetLanguageAsync(Guid accountId, string language, CancellationToken cancellationToken)
+    {
+        if (!Core.Services.Notifications.NotificationTemplateRules.Languages.Contains(language))
+        {
+            throw ServiceProblemException.Invalid("language", $"use one of {string.Join(", ", Core.Services.Notifications.NotificationTemplateRules.Languages)}");
+        }
+
+        var traveller = await vault.Session.Query<Traveller>().SingleOrDefaultAsync(t => t.AccountId == accountId, cancellationToken)
+            ?? throw ServiceProblemException.NotFound("profile");
+        traveller.PreferredLanguage = language;
+        traveller.UpdatedAt = timeProvider.GetUtcNow();
     }
 
     private async Task<UserAccount?> FindAsync(string email, CancellationToken cancellationToken)

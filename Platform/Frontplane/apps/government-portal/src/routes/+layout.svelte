@@ -44,6 +44,7 @@
 						<Button variant="ghost" size="sm" href="/dashboard">{t('nav.dashboard')}</Button>
 						<Button variant="ghost" size="sm" href="/products">{t('nav.products')}</Button>
 						<Button variant="ghost" size="sm" href="/verifiers">{t('nav.verifiers')}</Button>
+						<Button variant="ghost" size="sm" href="/notifications">{t('nav.notifications')}</Button>
 						<Button variant="ghost" size="sm" href="/audit">{t('nav.audit')}</Button>
 					{/if}
 					<span class="px-2 text-xs text-muted-foreground">{data.account.displayName} ({t(`role.${data.account.role}`)})</span>

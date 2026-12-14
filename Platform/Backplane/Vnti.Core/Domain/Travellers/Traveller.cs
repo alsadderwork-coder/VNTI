@@ -25,6 +25,9 @@ public class Traveller
     public virtual string? SurnameProtected { get; set; }
     public virtual string? DateOfBirthProtected { get; set; }
     public virtual string? Nationality { get; set; }
+
+    /// <summary>Language for notifications (FR-NOT-002); the portal language the traveller last chose.</summary>
+    public virtual string PreferredLanguage { get; set; } = "en";
     public virtual DateTimeOffset CreatedAt { get; protected set; }
     public virtual DateTimeOffset UpdatedAt { get; set; }
 
@@ -32,10 +35,11 @@ public class Traveller
     {
     }
 
-    public static Traveller Create(Guid id, Guid accountId, DateTimeOffset now) => new()
+    public static Traveller Create(Guid id, Guid accountId, string preferredLanguage, DateTimeOffset now) => new()
     {
         Id = id,
         AccountId = accountId,
+        PreferredLanguage = preferredLanguage,
         Status = ProfileStatus.Incomplete,
         CreatedAt = now,
         UpdatedAt = now,

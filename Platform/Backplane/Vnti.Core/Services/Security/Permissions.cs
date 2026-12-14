@@ -23,6 +23,7 @@ public static class Permissions
     public const string AuthorisationsManage = "authorisations.manage";
     public const string ProductsManage = "products.manage";
     public const string VerifiersManage = "verifiers.manage";
+    public const string NotificationsManage = "notifications.manage";
     public const string ReportsRead = "reports.read";
     public const string CrossBorderRequest = "cross-border.request";
     public const string CrossBorderDecide = "cross-border.decide";
@@ -51,11 +52,11 @@ public static class Roles
         [Supervisor] =
         [
             Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.AuthorisationsManage,
-            Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.AuditRead, Permissions.ReportsRead,
+            Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead,
             Permissions.CrossBorderRequest, Permissions.CrossBorderDecide,
         ],
         // Administers the country deployment without reading case content (FR-ADM-001).
-        [CountryAdmin] = [Permissions.UsersManage, Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.AuditRead, Permissions.ReportsRead],
+        [CountryAdmin] = [Permissions.UsersManage, Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead],
         [Verifier] = [Permissions.VerifyAuthorisation],
     };
 

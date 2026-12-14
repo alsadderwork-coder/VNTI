@@ -28,7 +28,7 @@ public sealed record StatusExtras(
 /// Moves applications through their lifecycle (only allowed transitions), keeps the status history
 /// and the audit chain, and tells the hub what the traveller may see. Also decrypts the package.
 /// </summary>
-public sealed class SvcCaseStatus(UnitOfWork unitOfWork, SvcAudit audit, FieldProtector protector, TimeProvider timeProvider)
+public sealed class SvcCaseStatus(UnitOfWork unitOfWork, SvcAudit audit, FieldProtector protector, SvcNotificationTemplates templates, NodeSettings node, TimeProvider timeProvider)
 {
     public async Task MoveAsync(DestinationApplication application, ApplicationStatus to, string actor, string? reason, CancellationToken cancellationToken, StatusExtras? extras = null)
     {
@@ -59,7 +59,7 @@ public sealed class SvcCaseStatus(UnitOfWork unitOfWork, SvcAudit audit, FieldPr
         await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "application.received", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: application.HubDraftId.ToString()), cancellationToken);
     }
 
-    public Task NotifyHubAsync(DestinationApplication application, StatusExtras extras, CancellationToken cancellationToken)
+    public async Task NotifyHubAsync(DestinationApplication application, StatusExtras extras, CancellationToken cancellationToken)
     {
         var status = extras.TravellerStatus ?? ApplicationLifecycle.ToTravellerStatus(application.Status);
         var payload = new StatusChangedV1(
@@ -74,8 +74,15 @@ public sealed class SvcCaseStatus(UnitOfWork unitOfWork, SvcAudit audit, FieldPr
             extras.CredentialJws,
             extras.ValidUntil,
             timeProvider.GetUtcNow(),
-            extras.WalletOffer);
-        return unitOfWork.Session.EnqueueAsync(Deployments.Hub, MessageTypes.StatusChanged, MessagePurposes.StatusNotification, application.HubDraftId.ToString(), payload, timeProvider.GetUtcNow(), cancellationToken);
+            extras.WalletOffer,
+            await templates.RenderAsync(status.ToString(), new Dictionary<string, string?>
+            {
+                ["applicationNumber"] = application.ApplicationNumber,
+                ["destination"] = node.CountryValue,
+                ["status"] = status.ToString(),
+                ["nextAction"] = extras.NextAction,
+            }, cancellationToken));
+        await unitOfWork.Session.EnqueueAsync(Deployments.Hub, MessageTypes.StatusChanged, MessagePurposes.StatusNotification, application.HubDraftId.ToString(), payload, timeProvider.GetUtcNow(), cancellationToken);
     }
 
     /// <summary>Notifies the hub about a submission the node did not accept (no application row exists).</summary>

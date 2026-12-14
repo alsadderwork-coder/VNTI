@@ -630,6 +630,35 @@
     </property>
     <property name="ResolvedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="resolved_at" />
   </class>
+  <class name="Vnti.Core.Domain.Notifications.NotificationTemplate" table="notification_template">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="CountryCode">
+      <column name="country_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="EventKey">
+      <column name="event_key" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Language">
+      <column name="language" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Channel">
+      <column name="channel" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="TemplateVersion" column="template_version" not-null="true" />
+    <property name="Subject">
+      <column name="subject" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Body">
+      <column name="body" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedBy">
+      <column name="created_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+  </class>
   <class name="Vnti.Core.Domain.Movement.PassengerBooking" table="passenger_booking">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />

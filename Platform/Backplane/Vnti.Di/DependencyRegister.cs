@@ -137,6 +137,7 @@ public static class DependencyRegister
         services.AddTransient<IPaymentProvider>(sp => new SimulatorPaymentProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("payments"), country.Value));
 
         services.AddScoped<SvcProducts>();
+        services.AddScoped<SvcNotificationTemplates>();
         services.AddScoped<SvcCaseStatus>();
         services.AddScoped<SvcIntake>();
         services.AddScoped<SvcPayments>();

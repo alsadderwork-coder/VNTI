@@ -159,6 +159,9 @@
     <property name="Nationality">
       <column name="nationality" unique="false" sql-type="text" />
     </property>
+    <property name="PreferredLanguage">
+      <column name="preferred_language" not-null="true" unique="false" sql-type="text" />
+    </property>
     <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="UpdatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
   </class>
