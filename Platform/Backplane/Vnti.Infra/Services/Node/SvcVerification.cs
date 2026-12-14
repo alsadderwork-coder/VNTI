@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -41,23 +40,22 @@ public sealed class DisclosurePolicy(IReadOnlyDictionary<string, string> withhel
 
 public sealed record VerificationResult(string Result, DateTimeOffset? ValidUntil, string? AuthorisationNumber, string? ProductCode, string? HolderName, DateTimeOffset CheckedAt);
 
-/// <summary>Remembers client assertion ids until they expire, so an assertion is used once (RFC 7523 section 3).</summary>
-public sealed class AssertionReplayGuard(TimeProvider timeProvider)
+/// <summary>
+/// Remembers client assertion ids until they expire, so an assertion is used once (RFC 7523 section 3).
+/// Stored in the node database, so the rule holds across replicas and restarts: a concurrent second insert
+/// of the same id waits for the first transaction and then inserts nothing.
+/// </summary>
+public sealed class AssertionReplayGuard(UnitOfWork unitOfWork, TimeProvider timeProvider)
 {
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _seen = new(StringComparer.Ordinal);
-
-    public bool TryUse(string key, DateTimeOffset expiresAt)
+    public async Task<bool> TryUseAsync(string key, DateTimeOffset expiresAt, CancellationToken cancellationToken)
     {
-        var now = timeProvider.GetUtcNow();
-        foreach (var (seenKey, expiry) in _seen)
-        {
-            if (expiry < now)
-            {
-                _seen.TryRemove(seenKey, out _);
-            }
-        }
-
-        return _seen.TryAdd(key, expiresAt);
+        var session = unitOfWork.Session;
+        await session.CreateSQLQuery("DELETE FROM used_assertion WHERE expires_at < :now").SetParameter("now", timeProvider.GetUtcNow()).ExecuteUpdateAsync(cancellationToken);
+        var inserted = await session.CreateSQLQuery("INSERT INTO used_assertion (assertion_key, expires_at) VALUES (:key, :expires) ON CONFLICT (assertion_key) DO NOTHING")
+            .SetParameter("key", key)
+            .SetParameter("expires", expiresAt)
+            .ExecuteUpdateAsync(cancellationToken);
+        return inserted == 1;
     }
 }
 
@@ -162,7 +160,7 @@ public sealed class SvcVerification(
             },
         });
         if (!result.IsValid || unverified.Subject != clientId || string.IsNullOrEmpty(unverified.Id)
-            || !replayGuard.TryUse($"{clientId}|{unverified.Id}", new DateTimeOffset(unverified.ValidTo, TimeSpan.Zero)))
+            || !await replayGuard.TryUseAsync($"{clientId}|{unverified.Id}", new DateTimeOffset(unverified.ValidTo, TimeSpan.Zero), cancellationToken))
         {
             await DenyAsync(clientId, "client assertion rejected", cancellationToken);
             return (null, "invalid_client");

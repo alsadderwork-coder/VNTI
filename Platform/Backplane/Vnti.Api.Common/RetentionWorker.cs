@@ -46,6 +46,12 @@ public sealed partial class RetentionWorker(
     /// <summary>One retention pass. Public for tests.</summary>
     public async Task RunOnceAsync(CancellationToken cancellationToken)
     {
+        await using var lease = await Infra.Persistence.JobLease.TryAcquireAsync(stores[0], "retention", cancellationToken);
+        if (lease is null)
+        {
+            return;
+        }
+
         var cutoff = timeProvider.GetUtcNow().AddDays(-options.MessagingDays);
         foreach (var store in stores)
         {

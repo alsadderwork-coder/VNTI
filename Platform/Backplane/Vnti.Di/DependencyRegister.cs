@@ -134,7 +134,7 @@ public static class DependencyRegister
             CreateKeyRing(configuration["Credentials:SigningKeyPemPath"], builder.Environment, credentialRetention, sp.GetRequiredService<TimeProvider>(), allowEphemeralInDevelopment: false),
             options.Issuer,
             publicBaseUrl.ToString().TrimEnd('/')));
-        services.AddSingleton<AssertionReplayGuard>();
+        services.AddScoped<AssertionReplayGuard>();
         services.AddHttpClient("payments", (sp, client) => ConfigureSimulator(configuration, sp.GetRequiredService<AdapterRegistry>().TimeoutFor(AdapterRegistry.Payment))(client));
         services.AddTransient<IPaymentProvider>(sp => new SimulatorPaymentProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("payments"), country.Value));
 
@@ -156,6 +156,7 @@ public static class DependencyRegister
         services.AddSingleton(configuration.GetSection("Retention").Get<CaseRetentionOptions>() ?? new CaseRetentionOptions());
         services.AddScoped<SvcCaseRetention>();
         services.AddSingleton(sp => new NodeJobsWorker(
+            sp.GetRequiredService<ISessionFactory>(),
             sp.GetRequiredService<IServiceScopeFactory>(),
             TimeSpan.FromSeconds(configuration.GetValue("Jobs:IntervalSeconds", 60)),
             sp.GetRequiredService<TimeProvider>(),

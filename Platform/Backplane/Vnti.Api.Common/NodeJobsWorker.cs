@@ -9,9 +9,10 @@ namespace Vnti.Api.Common;
 /// <summary>
 /// Runs a National Node's timed work: expiry of unanswered information requests, expiry of
 /// authorisations, and scheduled re-screening (FR-SEC-010). Every item runs in its own scope and
-/// transaction, so one failure never blocks the others; the next pass retries it.
+/// transaction, so one failure never blocks the others; the next pass retries it. A cluster-wide
+/// lease (<see cref="JobLease"/>) keeps replicas from running the same pass twice.
 /// </summary>
-public sealed partial class NodeJobsWorker(IServiceScopeFactory scopes, TimeSpan interval, TimeProvider timeProvider, ILogger<NodeJobsWorker> logger) : BackgroundService
+public sealed partial class NodeJobsWorker(NHibernate.ISessionFactory store, IServiceScopeFactory scopes, TimeSpan interval, TimeProvider timeProvider, ILogger<NodeJobsWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -37,9 +38,16 @@ public sealed partial class NodeJobsWorker(IServiceScopeFactory scopes, TimeSpan
         }
     }
 
-    /// <summary>One pass over every job. Public for tests.</summary>
+    /// <summary>One pass over every job, skipped when another replica holds the lease. Public for tests.</summary>
     public async Task RunOnceAsync(CancellationToken cancellationToken)
     {
+        await using var lease = await JobLease.TryAcquireAsync(store, "node-jobs", cancellationToken);
+        if (lease is null)
+        {
+            LogSkipped(logger);
+            return;
+        }
+
         await RunAsync("information-request expiry", (jobs, ct) => jobs.DueInformationRequestsAsync(ct), (jobs, id, ct) => jobs.ExpireInformationRequestAsync(id, ct), cancellationToken);
         await RunAsync("authorisation expiry", (jobs, ct) => jobs.DueExpiriesAsync(ct), (jobs, id, ct) => jobs.ExpireAuthorisationAsync(id, ct), cancellationToken);
         await RunAsync("re-screening", (jobs, ct) => jobs.DueRescreeningsAsync(ct), (jobs, id, ct) => jobs.RescreenAsync(id, ct), cancellationToken);
@@ -74,6 +82,9 @@ public sealed partial class NodeJobsWorker(IServiceScopeFactory scopes, TimeSpan
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Scheduled jobs skipped: another replica holds the lease")]
+    private static partial void LogSkipped(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Scheduled job {Job} failed")]
     private static partial void LogFailure(ILogger logger, string job, Exception exception);
