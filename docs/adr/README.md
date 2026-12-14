@@ -27,3 +27,4 @@ Date: 14 December 2026. All records are drafts for approval unless marked otherw
 | [ADR-020](ADR-020-authentication-and-authorisation-reuse-adaptation-decision.md) | Authentication and authorisation reuse/adaptation decision | Accepted by Ahmad: adapted AMAN login, per-deployment RS256, MFA deferred; machine clients added (v1.3) |
 | [ADR-021](ADR-021-multi-destination-submission.md) | Multi-destination submission | Accepted by Ahmad (SRS v1.2) |
 | [ADR-022](ADR-022-hub-face-deduplication-gallery.md) | Hub face deduplication gallery | Accepted as direction; legal basis open |
+| [ADR-023](ADR-023-federation-envelope-v1-and-trust-entries.md) | Federation envelope v1 and trust entries | Proposed (M0b-1 spike) |
