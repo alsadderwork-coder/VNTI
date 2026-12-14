@@ -102,6 +102,7 @@ public static class EnvFiles
         }
 
         File.WriteAllText(Path.Combine(set.Directory, "simulators.env"), simulators.ToString());
+        File.WriteAllText(Path.Combine(set.Directory, "postgres-password"), postgresPassword);
         File.WriteAllText(Path.Combine(set.Directory, "postgres.env"), $"POSTGRES_USER=vnti\nPOSTGRES_PASSWORD={postgresPassword}\nPOSTGRES_DB=vnti_hub\n");
         File.WriteAllText(Path.Combine(set.Directory, "migrator.env"), $"VNTI_POSTGRES_HOST=postgres\nVNTI_POSTGRES_PASSWORD={postgresPassword}\nVNTI_COUNTRIES={string.Join(',', nodes.Select(n => n.Country))}\n");
 

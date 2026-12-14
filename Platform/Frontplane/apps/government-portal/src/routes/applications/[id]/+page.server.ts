@@ -8,7 +8,7 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals, cookies, params }) => {
 	const account = requireAccount(locals);
 	const detail = await api.call<CaseDetail>(cookies, countryPath(`/applications/${params.id}`)).catch(onSessionEnd);
-	return { detail, me: account.email };
+	return { detail, me: account.id };
 };
 
 async function post(cookies: Parameters<typeof api.call>[0], path: string, body?: unknown, done = 'Done.') {

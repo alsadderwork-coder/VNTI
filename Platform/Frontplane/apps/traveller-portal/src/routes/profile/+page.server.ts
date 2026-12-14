@@ -30,7 +30,7 @@ export const actions: Actions = {
 	document: async ({ request, cookies }) => {
 		const form = await request.formData();
 		const input = {
-			documentType: 'Passport',
+			documentType: 'P',
 			issuingCountry: String(form.get('issuingCountry') ?? '').trim().toUpperCase(),
 			number: String(form.get('number') ?? '').trim().toUpperCase(),
 			expiresOn: String(form.get('expiresOn') ?? '')

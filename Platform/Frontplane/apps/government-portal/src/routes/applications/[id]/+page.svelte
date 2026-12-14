@@ -34,7 +34,7 @@
 			{#if s.openTaskId && !s.claimedBy}
 				<form method="POST" action="?/claim"><Button type="submit" size="sm">Claim case</Button></form>
 			{:else if s.claimedBy}
-				<span class="text-xs text-muted-foreground">Claimed by {s.claimedBy}</span>
+				<span class="text-xs text-muted-foreground">Claimed by {s.claimedBy === data.me ? "you" : s.claimedBy}</span>
 			{/if}
 		</div>
 	</div>

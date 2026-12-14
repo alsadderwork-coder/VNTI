@@ -42,7 +42,7 @@
 				<Label>Given names<Input name="givenNames" required value={profile.personal?.givenNames ?? ''} /></Label>
 				<Label>Surname<Input name="surname" required value={profile.personal?.surname ?? ''} /></Label>
 				<Label>Date of birth<Input name="dateOfBirth" type="date" required value={profile.personal?.dateOfBirth ?? ''} /></Label>
-				<Label>Nationality (ISO alpha-2)<Input name="nationality" required maxlength={2} minlength={2} value={profile.personal?.nationality ?? ''} /></Label>
+				<Label>Nationality (3-letter code, e.g. JOR)<Input name="nationality" required maxlength={3} minlength={3} value={profile.personal?.nationality ?? ''} /></Label>
 				<div class="sm:col-span-2"><Button type="submit">Save details</Button></div>
 			</form>
 		</CardContent>
@@ -74,7 +74,7 @@
 			{/if}
 			<form method="POST" action="?/document" class="grid gap-4 sm:grid-cols-3">
 				{#if form?.section === 'document' && form.error}<Alert variant="destructive" class="sm:col-span-3">{form.error}</Alert>{/if}
-				<Label>Issuing country<Input name="issuingCountry" required maxlength={2} minlength={2} /></Label>
+				<Label>Issuing state (3-letter code)<Input name="issuingCountry" required maxlength={3} minlength={3} /></Label>
 				<Label>Passport number<Input name="number" required /></Label>
 				<Label>Expiry date<Input name="expiresOn" type="date" required /></Label>
 				<div class="sm:col-span-3">
