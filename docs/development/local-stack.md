@@ -26,7 +26,7 @@ If you started an earlier version of the stack, run the reset below (`down -v` a
 | http://localhost:3000 | Traveller portal |
 | http://localhost:3001 | Government portal, destination SA (every case goes to an officer) |
 | http://localhost:3002 | Government portal, destination AE (auto-grant when every finding is satisfied) |
-| http://localhost:5400 | Operations console (platform reviewer: duplicate review, data subject requests, audit) |
+| http://localhost:5400 | Operations console (platform reviewer: duplicate review, data subject requests, audit; platform administrator: staff and trust store) |
 | http://localhost:5300 | Simulators: mailbox, payment pages, outage switches, verifier |
 | http://localhost:5100, 5201, 5202 | Hub, node SA and node AE APIs |
 | localhost:5433 | PostgreSQL (user `vnti`, password in `secrets/postgres-password`) |
@@ -42,7 +42,12 @@ If you started an earlier version of the stack, run the reset below (`down -v` a
 7. Supervisor pages (sign in as a supervisor): dashboard with CSV export for a period, revoke, suspend or reinstate authorisations, create product versions and submit them for publication (the other supervisor approves), register verifiers, check the audit chain.
 8. Reconsideration: refuse an SA case as the officer. The traveller asks for reconsideration from Applications; a supervisor (not the officer who refused) claims and decides it.
 9. Cross-country request: in the AE portal open any AE application and use "Ask another participating country" with country SA. In the SA portal a supervisor opens Country requests, chooses which scopes to release and records the decision. The AE case then shows the released data with a verified signature.
-10. Your data (traveller portal): download the JSON export or ask for a correction, restriction or deletion. A platform reviewer decides it in the operations console under Data requests.
+10. Your data (traveller portal): download the JSON export or ask for a correction, restriction or deletion. A platform reviewer decides it in the operations console under Data requests. "Who received your data" lists each destination application, released cross-country answers and each carrier or border check (AE's sample configuration withholds nothing; set `Disclosure__Withhold__border` on a node to try withholding).
+11. Arabic: use the language link in either portal's header. The traveller portal is fully translated; the officer portal translates its header, sign-in, invitation and application list and marks other pages as English-only.
+12. Wallet: a granted application shows "Add to a wallet" with an `openid-credential-offer://` link. There is no VNTI mobile app yet; the issuer metadata is at http://localhost:5202/.well-known/openid-credential-issuer, the status list at http://localhost:5202/statuslists/1, and `Platform/Tests/Vnti.IntegrationTests/EndToEnd/WalletIssuanceTests.cs` shows the whole flow with a test wallet.
+13. Policy simulation: on a supervisor's Products page, Simulate runs synthetic cases against that version and the published one and marks what changed.
+14. Staff: sign in as the country administrator (admin@sa.vnti.test) to invite, change roles of, deactivate and unlock officer accounts; invitations arrive in the simulator mailbox. In the operations console, platform administrators manage platform staff and the CSCA trust store.
+15. Movements: AE and SA officers see border feed discrepancies under Movements; post synthetic crossings to the simulator (`POST http://localhost:5300/border/v1/{country}/crossings`, described on the simulator home page), which signs and forwards them to the node.
 
 ## Test triggers in the simulators
 

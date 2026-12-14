@@ -109,7 +109,7 @@ public static class PolicySimulation
         var checks = checkKinds.Select(k => new CheckResult(k, CheckStatus.Completed, CheckResultCodes.Clear, "simulation")).ToList();
         var input = new AssessmentInput(baseline, checks, maxStay, now, "passed");
 
-        var cases = new List<SimulationCase> { new("baseline", "Meets every rule of both versions", input) };
+        var cases = new List<SimulationCase> { new("baseline", current is null ? "Meets every rule" : "Meets every rule of both versions", input) };
         foreach (var kind in checkKinds)
         {
             cases.Add(new($"check-{kind}-possible-match", $"{kind}: possible match", input with { Checks = Replace(checks, kind, CheckStatus.Completed, CheckResultCodes.PossibleMatch) }));

@@ -9,7 +9,8 @@ Updated: 14 December 2026
 | M0a Discovery and architecture | Approved by Ahmad (14 December 2026) | SRS v1.3 approved |
 | M0b-1 Foundation skeleton | Merged (PR 1) | Results: `architecture/m0b-spike-results.md` |
 | M0b-2 to M7, P0 pilot scope | Runs locally (PR 2) | Hub, nodes SA and AE, portals, ops console, simulators, Docker stack. Coverage below |
-| Native mobile app, wallet issuance | Not started | Waiting for Ahmad's choice of mobile framework and wallet standards |
+| P1 items buildable with simulators | Runs locally (PR 2) | KYC providers, chip Passive Authentication, financial evidence, API/PNR and movement compliance, staff administration, names and document types, case retention, Arabic and English, wallet issuance (OpenID4VCI, SD-JWT VC, Token Status List), policy simulation, disclosure log. Coverage below |
+| Native mobile app | Not started | Framework chosen as an assumption (.NET MAUI, ADR-026); needs Mac, MAUI workloads and NFC devices (hand-over O5) |
 | M8 hardening | Not started | Out of the pilot scope by Ahmad's decision |
 
 ## What the pilot does
@@ -22,24 +23,46 @@ Done means implemented and covered by tests or the browser walkthrough. Partial 
 
 | Area | Done | Partial | Not yet |
 |---|---|---|---|
-| Identity (FR-ID) | 001, 003, 004, 007, 008, 009, 010, 013, 014, 017, 018 | 005 and 006 (one name set and one active passport at a time) | 002 MFA (deferred by Ahmad) |
+| Identity (FR-ID) | 001, 003 to 010, 013, 014, 017, 018 | | 002 MFA (deferred by Ahmad) |
 | Destinations (FR-DST) | 001, 002, 003, 004, 005 | | |
 | Applications (FR-APP) | 001 to 013 | 014 (reconsideration by a different supervisor within the product's window, once; an appeal to an outside body is not modelled) | |
 | Payments (FR-PAY) | 002, 003, 004, 005, 007, 010, 011, 013 | 006 (paid, declined, pending; no refunds), 008 and 012 (fee lines per destination; no separate platform fee settlement) | |
 | Policy (FR-POL) | 001 to 009 | | |
-| Credentials (FR-CRE) | 001 to 005, 007, 010, 011, 013 | | |
+| Credentials (FR-CRE) | 001 to 007, 010, 011, 013 | | |
 | Federation (FR-FED) | 001 to 008, 010 | | |
 | Integrations (FR-INT) | 001 (provider ports with simulators) | | |
-| Audit and privacy (FR-AUD) | 001, 002, 003, 005 to 010 | 004 (configurable per deployment for federation messages and the vault deletion hold; no retention rules yet for node case records) | |
+| Audit and privacy (FR-AUD) | 001 to 010 | | |
 | Notifications (FR-NOT) | 001, 003, 004, 005 | 002 (fixed texts, not configurable per destination) | |
-| Administration (FR-ADM) | 003, 004 | 001 (products and verifiers; officer accounts are seeded, no user management screen) | 002 platform administration |
+| Administration (FR-ADM) | 001 to 004 | 001 (notification templates and integration settings stay in deployment configuration, A10) | |
+
+## P1 requirement coverage
+
+Same meaning of Done and Partial as above. Assumptions behind each area are in `handover/assumptions-and-open-items.md` (A6 to A15).
+
+| Area | Done | Partial | Not yet |
+|---|---|---|---|
+| Identity (FR-ID) | 015, 016 (chip Passive Authentication at the Hub, re-verified by the destination) | 011 (re-link after a passport change and Hub face deduplication; a change of nationality or name is a data subject correction, no dedicated continuity review) | |
+| Biometrics (FR-BIO) | 001, 003, 004, 005, 006, 007, 008 | 002 (face only; fingerprint and iris not simulated) | |
+| KYC providers (FR-KYC) | 001 to 007 (provider chosen by nationality, processing location and assurance per destination) | | |
+| Security screening (FR-SEC) | 001 to 011 (in-node screening with official and commercial sources, possible match never refuses, hits kept with source, list version, attributes and resolution, re-screening, SLTD through the node) | | |
+| Financial (FR-FIN) | 001 to 012, 014 to 016 | | 013 credit bureau (needs a lawful purpose and provider) |
+| Destinations, applications, payments | DST-006 (several products per destination supported; seed has one each), APP-016 (automated grant recorded as automated) | PAY-014 (expedite fee line; no SLA target tracking), PAY-009 (dashboard CSV per country; no settlement, tax, refund or chargeback) | |
+| Policy (FR-POL) | 010 (simulation against synthetic cases before publication) | | |
+| Credentials (FR-CRE) | 009 (signed status list usable offline until it expires) | 008 (OpenID4VCI issuance and SD-JWT VC; the native app, mdoc, OpenID4VP transport and HAIP items are not built), 012 (carrier OK or NOT OK from the destination node; no availability target or fallback configuration) | |
+| Federation (FR-FED) | 009 (each country runs its own node deployment) | | |
+| Movement (FR-MOV) | 001 to 015 (simulated feeds) | | |
+| Integrations (FR-INT) | 004, 005, 006 | 002 (adapters for every category except a national border-system write-back), 003 (provider registry with processing locations and assurance; operations, timeouts and retention not declared per adapter), 007 (integration availability on the dashboard per check kind) | |
+| Audit (FR-AUD) | 011 (disclosure log with law-based withholding) | | |
+| Notifications (FR-NOT) | | 006 (traveller portal fully in Arabic and English; officer portal translates its shell, sign-in, invitation and application list; ops console English only) | |
+| Administration (FR-ADM) | | | 005 operator programme metrics (needs country agreements) |
 
 ## Known limits of the pilot
 
 - Messaging is the PostgreSQL outbox and signed HTTP federation, no Kafka or Redis (ADR-025, accepted for the pilot).
 - Federation transport has no mTLS; trust entries cannot yet be revoked or rotated (ADR-023 notes).
 - The verifier assertion replay guard is in memory: one node replica only.
-- No timers yet: information requests do not expire, authorisations are not marked expired by a job (verification still checks the validity dates), re-screening (P1) is not scheduled.
+- Scheduled jobs run in each node (information request expiry, authorisation expiry, re-screening, case and movement retention) on a fixed interval; there is no distributed lock, so run one node replica.
+- Wallet credentials are issued and verified by the library and the node endpoints; there is no mobile wallet app yet, so in the walkthrough the offer link only shows in the traveller portal.
 - Identity verification in the web portal uses a face token for the simulator. In production this runs in the mobile app with the provider SDK.
 
 ## How the governance features work
@@ -55,6 +78,8 @@ Done means implemented and covered by tests or the browser walkthrough. Partial 
 
 - Travellers see cross-country requests about them in their data export. Some destinations may need to withhold this (for example during a security check); that needs a per-country legal answer before production.
 - A cross-country request is routed to the source country even when the traveller never applied there; the source country then holds no records and decides what to answer. The hub never tells the requester on its own whether a relationship exists.
+
+Every other assumption made while finishing the roadmap is in `handover/assumptions-and-open-items.md`.
 
 Review questions 2, 4, 5, 7 and 8 use the recommended answers: MFA and OIDC deferral recorded in the SRS; onboarding activation is mobile-only; wallet issuance with OpenID4VCI and HAIP sized for M5; carrier check feeds an existing board or no-board system where one exists, fallback set per destination; platform fee as a fee line inside each destination's payment order, subject to treasury agreement.
 

@@ -43,8 +43,15 @@
 					{#each data.disclosures as d, i (i)}
 						<tr class="border-t align-top">
 							<td class="py-2 whitespace-nowrap">{f.dateTime(d.at)}</td>
-							<td><Badge variant="outline">{t(`data.log.kind.${d.recipientKind}`)}</Badge> <span dir="auto">{d.recipient}</span>{#if d.recipientKind !== 'Destination'} <span class="text-xs text-muted-foreground">({t('data.log.via', { destination: d.destination })})</span>{/if}</td>
-							<td class="text-xs">{d.purpose}{#if d.legalBasis}<div class="text-muted-foreground">{d.legalBasis}</div>{/if}{#if d.note}<div class="text-muted-foreground">{d.note}</div>{/if}</td>
+							<td><Badge variant="outline">{t(`data.log.kind.${d.recipientKind}`)}</Badge> <span dir="auto">{d.recipient}</span>{#if d.recipientKind === 'Verifier' || d.recipientKind === 'Carrier'} <span class="text-xs text-muted-foreground">({t('data.log.via', { destination: d.destination })})</span>{/if}</td>
+							<td class="text-xs">
+								<span dir="auto">{d.purpose}</span>
+								{#if d.recipientKind === 'Destination'}
+									<div class="text-muted-foreground">{t('data.log.consent')}{#if d.note} · <span dir="auto">{d.note}</span>{/if}</div>
+								{:else if d.recipientKind === 'Country'}
+									<div class="text-muted-foreground"><span dir="auto">{d.legalBasis}</span> · {t('data.log.releasedBy', { destination: d.destination })}</div>
+								{/if}
+							</td>
 							<td class="font-mono text-xs" dir="ltr">{d.fields.join(', ')}</td>
 						</tr>
 					{:else}

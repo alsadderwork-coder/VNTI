@@ -185,6 +185,8 @@ export const ar = {
 	'data.log.purpose': 'الغرض',
 	'data.log.fields': 'البيانات',
 	'data.log.none': 'لم يُفصح عن أي بيانات حتى الآن.',
+	'data.log.consent': 'بموافقتك',
+	'data.log.releasedBy': 'أفصحت عنه {destination}',
 	'data.log.via': 'أبلغت عنه {destination}',
 	'data.log.kind.Destination': 'وجهة',
 	'data.log.kind.Country': 'دولة',

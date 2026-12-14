@@ -180,6 +180,8 @@ export const en = {
 	'data.log.purpose': 'Purpose',
 	'data.log.fields': 'Data',
 	'data.log.none': 'Nothing has been disclosed yet.',
+	'data.log.consent': 'With your consent',
+	'data.log.releasedBy': 'released by {destination}',
 	'data.log.via': 'reported by {destination}',
 	'data.log.kind.Destination': 'Destination',
 	'data.log.kind.Country': 'Country',
