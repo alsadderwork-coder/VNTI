@@ -1,0 +1,29 @@
+# Architecture Decision Records
+
+Date: 14 December 2026. All records are drafts for approval unless marked otherwise.
+
+| ADR | Title | Status |
+|---|---|---|
+| [ADR-000](ADR-000-aman-reuse-extraction-and-reference-boundary.md) | AMAN reuse, extraction and reference boundary | Proposed |
+| [ADR-001](ADR-001-modular-monolith-for-initial-release.md) | Modular monolith for initial release | Proposed |
+| [ADR-002](ADR-002-federated-national-data-sovereignty.md) | Federated national data sovereignty (Platform Hub and National Nodes) | Accepted in part: Hub vault, per-application push, no cross-country sync |
+| [ADR-003](ADR-003-country-scoped-authorisation-and-data-access.md) | Country-scoped authorisation and data access | Proposed |
+| [ADR-004](ADR-004-traveller-identity-and-pseudonymous-vnti-id.md) | Traveller identity and pseudonymous VNTI ID | Proposed |
+| [ADR-005](ADR-005-evidence-provenance-and-immutable-history.md) | Evidence provenance and immutable history | Proposed |
+| [ADR-006](ADR-006-destination-on-demand-applications-and-independent-payments.md) | Destination-on-demand applications and independent payments | Proposed |
+| [ADR-007](ADR-007-workflow-definition-and-execution-model.md) | Workflow definition and execution model | Proposed |
+| [ADR-008](ADR-008-policy-versioning-and-explainable-assessment.md) | Policy versioning and explainable assessment | Proposed |
+| [ADR-009](ADR-009-digital-credential-format-and-trust-model.md) | Digital credential format and trust model | Direction set; decision due by end of Milestone 2 |
+| [ADR-010](ADR-010-nhibernate-mapping-conventions.md) | NHibernate mapping and schema migration conventions | Accepted by Ahmad (convention automapping on an explicit entity list) |
+| [ADR-011](ADR-011-kafka-event-envelope-and-idempotency.md) | Kafka event envelope and idempotency | Proposed |
+| [ADR-012](ADR-012-api-pnr-versus-actual-border-movement-model.md) | API/PNR versus actual border movement model | Proposed |
+| [ADR-013](ADR-013-financial-document-processing-and-data-minimisation.md) | Financial document processing and data minimisation | Proposed |
+| [ADR-014](ADR-014-audit-retention-and-data-subject-rights.md) | Audit, retention and data-subject rights | Proposed |
+| [ADR-015](ADR-015-deployment-options-dedicated-national-instance-versus-shared-tenant.md) | Deployment options: dedicated national instance versus isolated shared tenant | Proposed |
+| [ADR-016](ADR-016-vnti-aman-repository-and-runtime-separation.md) | VNTI/AMAN repository and runtime separation | Proposed |
+| [ADR-017](ADR-017-claude-code-cloud-development-environment-and-repository-permissions.md) | Claude Code cloud development environment and repository permissions | Proposed |
+| [ADR-018](ADR-018-workflow-engine-reuse-adaptation-decision.md) | Workflow engine reuse/adaptation decision | Proposed |
+| [ADR-019](ADR-019-risk-matrix-reuse-adaptation-decision.md) | Risk matrix reuse/adaptation decision | Proposed |
+| [ADR-020](ADR-020-authentication-and-authorisation-reuse-adaptation-decision.md) | Authentication and authorisation reuse/adaptation decision | Accepted by Ahmad: adapted AMAN login, per-deployment RS256, MFA deferred; machine clients added (v1.3) |
+| [ADR-021](ADR-021-multi-destination-submission.md) | Multi-destination submission | Accepted by Ahmad (SRS v1.2) |
+| [ADR-022](ADR-022-hub-face-deduplication-gallery.md) | Hub face deduplication gallery | Accepted as direction; legal basis open |

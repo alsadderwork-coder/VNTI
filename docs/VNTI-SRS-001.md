@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 1.1 --- AMAN-informed implementation baseline\
+**Version:** 1.3 draft, consistency pass on 1.2 (supersedes 1.2 once approved; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 14 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -9,6 +9,19 @@ security team, government stakeholders, and Claude Code\
 **Intended implementation assistant:** Claude Code\
 **Normative language:** "MUST", "MUST NOT", "SHOULD", "SHOULD NOT", and
 "MAY" express requirement priority.
+
+------------------------------------------------------------------------
+
+# Change log
+
+| Version | Date | Approved by | Summary |
+|---|---|---|---|
+| 1.1 | 14 December 2026 | Ahmad | AMAN-informed implementation baseline |
+| 1.2 | 14 December 2026 | Ahmad (decisions of 14 December 2026 on the competitor research in docs/research) | Positioning as a shared multi-country travel authorisation (APEC ABTC concept); multi-destination submission promoted to P0; native mobile app with a standards-based wallet; no ICAO DTC or DTA; ePassport chip verification with government-supplied CSCA/PKD material; one profile per person with Hub face deduplication; per-destination subject identifiers; verifier registry; carrier boarding check; passport binding and re-link; injection and deepfake detection as a KYC provider obligation; provider processing location; in-node sanctions screening; re-screening during validity; SLTD through the destination NCB; traveller disclosure log; optional automated grant; annulment; credential profile; dynamic fee breakdown and expedited processing; convention automapping rule (18.1 rule 13); each country holds its own root of trust (ADR-002) |
+
+| 1.3 draft | 14 December 2026 | Pending Ahmad | Consistency pass after the baseline challenge review (reviews/vnti-baseline-challenge-2026-12-14.md). No new product decision: records decisions already taken. MFA, OIDC and national IdP deferral written into FR-ID-002, 7.1, 9.2, 12.1 and 15 (ADR-020); multi-destination wording aligned with FR-APP-015 in 1, 2.3 and 3.3; carrier check availability made measurable (FR-CRE-012); face deduplication made testable and Passive Authentication added at Hub enrolment (FR-ID-012); onboarding activation is mobile-only (7.1, assumed answer to review Q4); acceptance tests AT-016 to AT-021 for the v1.2 P0 requirements; biometric storage row in 19 aligned with ADR-022 |
+
+Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)". Unmarked clauses are unchanged from 1.1.
 
 ------------------------------------------------------------------------
 
@@ -29,8 +42,9 @@ border-verifiable status. It deliberately differs from ABTC in its
 application and data model:
 
 1.  A traveller creates one reusable VNTI profile.
-2.  The traveller chooses one destination country at a time (or
-    optionally multiple countries through a future basket).
+2.  The traveller chooses one or more destination countries in one
+    submission; each destination receives its own application
+    (FR-APP-015) (v1.3).
 3.  Each destination application is a separate legal/business
     transaction.
 4.  Each destination charges its own configured application fee,
@@ -75,6 +89,18 @@ platform must communicate bounded facts such as:
     jurisdictions and a stated coverage period.
 -   Destination X granted a pre-clearance authorisation valid under its
     own conditions.
+
+**Scheme model (v1.2):** VNTI operates as a shared multi-country travel
+authorisation scheme, similar in concept to the APEC Business Travel
+Card. A traveller holds one profile and may apply to one or several
+participating destinations in a single submission. Each destination
+assesses, decides and issues its own authorisation, which has the legal
+effect (visa, travel authorisation or pre-clearance) that the
+destination's own law gives it. VNTI is not a passport and does not
+replace one. VNTI does not issue or consume ICAO Digital Travel
+Credentials (DTC) or Digital Travel Authorisation (DTA) barcodes in this
+release. The traveller channel is a native mobile application
+(Android and iOS) with a standards-based wallet, plus a web portal.
 
 ## 1.2 Primary product outcomes
 
@@ -181,10 +207,11 @@ review:
                                                   destination application
                                                   is initiated directly
 
-  Destination selection   Home application can be Traveller selects each
-                          distributed to          destination and submits
-                          participating economies a separate application
-                          for pre-clearance       
+  Destination selection   Home application can be Traveller selects one or
+                          distributed to          more destinations in one
+                          participating economies submission; each becomes
+                          for pre-clearance       a separate application
+                                                  (FR-APP-015) (v1.3)
 
   Fees                    Set by each home        Each destination defines
                           economy's national      and collects its own
@@ -234,6 +261,13 @@ review:
                                                   guaranteed admission
   ------------------------------------------------------------------------
 
+**Amendment (v1.2), destination selection:** the traveller may select
+one or several destinations in one submission, as with the ABTC home
+application. The platform creates one independent application per
+selected destination, each with its own application ID, fee, workflow,
+assessment, decision and authorisation (FR-APP-015). There is no joint
+decision and no single shared fee.
+
 ## 2.4 Critical product rule
 
 A Saudi application and a UAE application are separate transactions:
@@ -249,6 +283,9 @@ A Saudi application and a UAE application are separate transactions:
     legal basis allow it.
 -   No country receives unrestricted access to another country's
     traveller database.
+-   (v1.2) A multi-destination submission is a convenience for the
+    traveller only. Each resulting application is governed by the rules
+    above as if it had been submitted alone.
 
 ------------------------------------------------------------------------
 
@@ -308,6 +345,18 @@ A Saudi application and a UAE application are separate transactions:
 -   Nationwide production integration before legal, security, and
     data-sharing agreements are signed.
 
+**Clarifications (v1.2):**
+
+-   A destination authorisation issued through VNTI MAY serve as that
+    destination's visa or travel authorisation where the destination's
+    law gives it that effect. VNTI does not replace the destination's
+    visa policy or its border admission authority.
+-   Issuance of ICAO DTC or DTA is out of scope.
+-   The only 1:N biometric search in scope is the Hub duplicate-profile
+    check in FR-ID-012 (v1.2), which is subject to its own legal basis
+    (section 19) and is never available to countries as a search
+    function.
+
 ## 3.3 Product phases
 
 **Phase 1 --- Core VNTI pilot** - One platform operator. - Two or three
@@ -330,8 +379,8 @@ calculation. - Travel Compliance Attestation.
 **Phase 4 --- Multi-country scale** - Additional national instances. -
 National key management and data residency. - Multi-region disaster
 recovery. - Credential offline verification. - High-availability and
-performance certification. - Additional traveller categories and
-destination application basket.
+performance certification. - Additional traveller categories.
+(v1.3: multi-destination submission moved to Phase 1, FR-APP-015.)
 
 ------------------------------------------------------------------------
 
@@ -472,10 +521,14 @@ independent from the VNTI profile and from authorisations issued by
 other countries.
 
 Contains: - Issuing country. - Authorisation type. - Subject identity
-reference. - Linked travel document(s). - Validity period. - Entry count
+reference. - Linked travel document (exactly one active binding at a time, v1.2). - Validity period. - Entry count
 / multiple-entry rule. - Permitted purpose/category. - Maximum stay or
 conditions, if applicable. - Status: active, suspended, revoked,
-expired, superseded. - Issuing authority. - Signed credential
+annulled, expired, superseded, requires re-link (v1.2). Annulled means
+the authorisation is treated as void from issue (for example issued on
+false information); revoked means it ends from the effective time.
+Requires re-link means the bound travel document is no longer valid and
+the destination must confirm the replacement document. - Issuing authority. - Signed credential
 reference. - Policy and decision references.
 
 ## 5.6 VNTI Credential
@@ -526,6 +579,14 @@ officer accounts. Government accounts MUST support stronger
 authentication policies, including federated identity and/or
 hardware-backed MFA where required.
 
+Deviation (v1.3, ADR-020): MFA and national identity federation are
+deferred for the pilot by decision of the product owner (14 December
+2026). The VNTI token service MUST keep an extension point for a second
+factor so that MFA can be added without changing token or session
+formats. Until then, accounts are protected by password policy, lockout,
+rate limiting and network controls. Each pilot country MUST accept this
+deviation in writing before go-live.
+
 **FR-ID-003 (P0):** The system MUST create a random VNTI Traveller ID
 that is not derived from passport number, national ID, email, or date of
 birth.
@@ -560,9 +621,25 @@ the historical document.
 resolution across passport renewals and changes in nationality/name,
 with human review for ambiguous cases.
 
-**FR-ID-012 (P0):** The system MUST prevent duplicate accounts where a
-high-confidence identity match exists, while avoiding automatic account
-merges based solely on name/date-of-birth similarity.
+**FR-ID-012 (P0, amended v1.2):** The system MUST prevent duplicate
+accounts where a high-confidence identity match exists, while avoiding
+automatic account merges based solely on name/date-of-birth similarity.
+Each natural person MUST have exactly one profile; because 1:N
+matching has false-match and false-non-match rates, this is verified as:
+a candidate above the approved match threshold blocks activation, and
+the false-non-match rate is measured on a synthetic gallery against a
+target approved before production (v1.3). Duplicate prevention
+MUST use a 1:N face comparison against enrolled profiles in the Hub
+Traveller Vault, using the chip face image (DG2) where available. Before DG2 enters the
+gallery, the Hub MUST run Passive Authentication on the chip data
+(FR-ID-015) (v1.3). A
+candidate duplicate MUST block profile activation and route to human
+review by a dedicated Hub reviewer role with its own audit (v1.3); it
+MUST NOT trigger an automatic merge or refusal. The
+deduplication gallery MUST be held in an approved biometric system
+within the Hub, MUST NOT be searchable by countries or used for any other
+purpose, and its legal basis, controller and retention MUST be approved
+before production (section 19).
 
 **FR-ID-013 (P0):** The system MUST support profile correction requests
 and preserve before/after audit history.
@@ -570,6 +647,34 @@ and preserve before/after audit history.
 **FR-ID-014 (P0):** The system MUST allow travellers to view their
 profile data and verification status, subject to legal restrictions and
 data classification.
+
+**FR-ID-015 (P1; P0 where a pilot destination requires document
+authenticity) (v1.2):** For documents with a chip, the system MUST read
+the chip through the native mobile application and capture SOD, DG1,
+DG2 and the Document Signer certificate as evidence. VNTI MUST perform
+Passive Authentication itself and record Active Authentication or Chip
+Authentication outcomes separately. "Chip not present", "not readable"
+and "not supported" MUST be distinct states and MUST NOT be recorded as
+failure.
+
+**FR-ID-016 (P1) (v1.2):** The platform MUST maintain a CSCA trust store,
+with certificate revocation lists, populated from ICAO PKD or Master
+List material and certificates supplied by participating governments.
+Each trust anchor MUST record its source, import date and approver.
+Destinations MUST be able to re-verify chip evidence against the same
+trust material.
+
+**FR-ID-017 (P0) (v1.2):** A profile MAY hold several travel documents
+over time. Each destination application and authorisation MUST be bound
+to exactly one travel document. When that document expires, is
+cancelled or is replaced, the authorisation MUST move to "requires
+re-link" unless the destination's policy allows automatic transfer; it
+MUST NOT silently continue on a document that is no longer valid.
+
+**FR-ID-018 (P0) (v1.2):** Data pushed to a destination and credentials
+issued for a destination MUST use a destination-specific pseudonymous
+subject identifier. The mapping to the VNTI Traveller ID MUST exist only
+in the Hub Traveller Vault.
 
 ## 6.2 Biometric assurance
 
@@ -588,7 +693,8 @@ biometric templates MUST remain in an approved biometric system unless a
 documented legal and technical design explicitly permits otherwise.
 
 **FR-BIO-005 (P1):** The system MUST NOT perform cross-country 1:N
-biometric search by default. Any such search requires explicit legal
+biometric search by default. The Hub duplicate-profile check in
+FR-ID-012 (v1.2) is the only approved exception. Any such search requires explicit legal
 authority, purpose, approved architecture, and audit.
 
 **FR-BIO-006 (P1):** The system MUST support a biometric evidence
@@ -597,6 +703,14 @@ expiry/reverification policy per destination.
 **FR-BIO-007 (P1):** The system MUST route low-quality, inconclusive, or
 suspected spoof results to manual review or a retry workflow rather than
 automatically treating them as identity fraud.
+
+**FR-BIO-008 (P1) (v1.2):** Injection attack and deepfake detection is
+the responsibility of the KYC or biometric provider. VNTI MUST require
+each provider to perform it and to return the outcome separately from
+liveness and matching outcomes. Remote capture MUST use the provider's
+SDK inside the native mobile application, and the application MUST
+present platform app attestation to the provider and to VNTI. A missing
+outcome MUST be recorded as "not checked", never as "clear".
 
 ## 6.3 KYC integration hub
 
@@ -618,6 +732,12 @@ automatic government decision.
 
 **FR-KYC-006 (P1):** Provider timeout, outage, incomplete result, and
 callback duplication MUST be handled safely and idempotently.
+
+**FR-KYC-007 (P1) (v1.2):** Each provider registration MUST declare its
+processing and storage locations, query and data retention, and
+independent assurance evidence (for example presentation attack and
+injection attack test reports). Destinations MUST be able to restrict
+providers by processing location and minimum assurance.
 
 ## 6.4 Security and intelligence screening
 
@@ -648,6 +768,23 @@ legally required notices and review/appeal routes.
 
 **FR-SEC-008 (P1):** Screening source unavailability MUST be represented
 as "not checked / unavailable", never as "clear".
+
+**FR-SEC-009 (P1) (v1.2):** Sanctions and watchlist screening MUST run
+inside the destination's National Node by default, as a business
+activity called from the destination workflow. Screening through an
+external provider is allowed only where the destination approves that
+provider's declared processing location (FR-KYC-007).
+
+**FR-SEC-010 (P1) (v1.2):** A destination MAY configure re-screening of
+active authorisations during their validity. A scheduled trigger MUST
+start a new review workflow. A new or changed match MUST create a review
+task and MUST NOT automatically suspend, revoke or annul an
+authorisation.
+
+**FR-SEC-011 (P1) (v1.2):** A destination MAY configure a lost and stolen
+document check (INTERPOL SLTD) through its own National Central Bureau
+access, as an adapter in its National Node. The Hub MUST NOT connect to
+INTERPOL. Results follow FR-SEC-002 and FR-SEC-008.
 
 ## 6.5 Financial capacity and reliability
 
@@ -793,15 +930,31 @@ approval/rejection authority.
 **FR-APP-014 (P0):** The system MUST support reconsideration and appeal
 processes where configured by destination law.
 
-**FR-APP-015 (P1):** The system SHOULD support an optional
-multi-destination basket in a later phase, but each country application
-and fee must remain separate ledger items and independently decided.
+**FR-APP-015 (P0, amended v1.2):** The system MUST support a
+multi-destination submission in which the traveller selects one or more
+destinations at once. It MUST create one application per destination,
+each with its own application ID, fee and payment order, workflow,
+decision and authorisation. A refusal, delay or withdrawal in one
+destination MUST NOT affect the others.
+
+**FR-APP-016 (P1) (v1.2):** A destination MAY enable automated grant for
+applications where every required check is complete and clear under a
+published policy rule. An automated grant MUST be marked as an automated
+decision in the record and in the traveller notice. The system MUST NOT
+automatically refuse; any non-clear, inconclusive or "not checked"
+outcome MUST route to an officer. This rule applies in addition to
+FR-POL-008.
 
 ## 6.8 Destination-specific fees and payments
 
-**FR-PAY-001 (P0):** Every destination MUST configure its own
-application fee, currency, taxes, service charges, exemptions, payment
-provider, payment timing, and refund policy.
+**FR-PAY-001 (P0, amended v1.2):** Every destination MUST configure its
+own application fee, currency, taxes, service charges, exemptions,
+payment provider, payment timing, and refund policy. Fees MUST be
+dynamic: a fee is a set of configurable fee lines (for example
+government fee, processing fee, expedite fee, tax), each with an amount
+rule, a beneficiary and a refund rule, and each able to vary by
+product, nationality, traveller category and processing tier, without a
+software deployment.
 
 **FR-PAY-002 (P0):** The traveller MUST see the destination fee and
 refund terms before payment.
@@ -838,6 +991,16 @@ hosted checkout/tokenisation from a PCI-compliant payment provider.
 
 **FR-PAY-012 (P0):** Country configuration MUST define whether the fee
 is due on submission, after initial validation, or at another stage.
+
+**FR-PAY-013 (P0) (v1.2):** The fee quote shown to the traveller MUST
+itemise every fee line, and the accepted quote, including its line
+breakdown and configuration version, MUST be stored immutably with the
+application.
+
+**FR-PAY-014 (P1) (v1.2):** A destination MAY offer paid expedited
+processing as a processing tier with its own fee line and SLA target.
+Expedited processing MUST NOT change the assessment rules or the
+decision criteria.
 
 ## 6.9 Country policy studio and assessment engine
 
@@ -892,14 +1055,22 @@ current status verification information.
 **FR-CRE-005 (P0):** The credential MUST be cryptographically signed by
 an authorised issuer key.
 
-**FR-CRE-006 (P0):** The system MUST support credential suspension,
-revocation, expiry, and supersession.
+**FR-CRE-006 (P0, amended v1.2):** The system MUST support credential
+suspension, revocation, annulment, expiry, supersession and "requires
+re-link". Annulment and revocation MUST be distinct states with distinct
+reasons and notices.
 
 **FR-CRE-007 (P0):** The system MUST provide a verification API for
 border systems and authorised verifiers.
 
-**FR-CRE-008 (P1):** The system SHOULD support QR/NFC presentation and a
-mobile wallet.
+**FR-CRE-008 (P1, amended v1.2):** The system MUST provide a native
+mobile application with a standards-based wallet and SHOULD support
+QR/NFC presentation. Issuance MUST follow a standard protocol
+(OpenID4VCI) so that other conformant wallets can also hold VNTI
+credentials. The credential profile is decided in ADR-009, with SD-JWT
+VC for remote presentation, ISO mdoc for proximity presentation,
+OpenID4VP for presentation and a Token Status List for status, subject
+to the publication status of those specifications at decision time.
 
 **FR-CRE-009 (P1):** The system SHOULD support offline verification
 through signed, time-bounded status data or an approved trust list, with
@@ -907,6 +1078,26 @@ clear stale-status limitations.
 
 **FR-CRE-010 (P0):** A valid VNTI credential MUST NOT be described as a
 guarantee of admission or exemption from all border checks.
+
+**FR-CRE-011 (P0) (v1.2):** Every verifier MUST be registered by its
+country in the trust registry with an identity, a purpose and an allowed
+claim set. Presentations MUST be limited to that claim set, and the
+holder MUST be shown the verifier's identity before disclosure.
+
+**FR-CRE-012 (P1) (v1.2):** The system MUST provide a carrier boarding
+check: a registered and authenticated carrier submits document data
+(MRZ) and the destination, and receives OK or NOT OK for that
+destination, answered by the destination's National Node. The response
+MUST contain no profile data. Every query MUST be audited. The service
+MUST meet an availability target set per destination (not lower than
+NFR-AVL-001), and each destination MUST define the fallback that carriers
+apply when its node is unavailable. Where the destination already
+operates an interactive board or no-board system, VNTI SHOULD publish
+authorisation status into that system instead of operating a second
+carrier channel (v1.3, assumed answer to review Q7).
+
+**FR-CRE-013 (P0) (v1.2):** The system MUST NOT issue ICAO Digital Travel
+Credentials or ICAO DTA barcodes in this release.
 
 ## 6.11 Federated national data sovereignty
 
@@ -1013,6 +1204,8 @@ screening, payment, notification, and national border-system adapters.
 **FR-INT-003 (P1):** Each adapter MUST declare supported operations,
 data categories, country availability, authentication method, timeout,
 retry policy, and data-retention constraints.
+(v1.2) The declaration MUST also include processing and storage
+locations (FR-KYC-007).
 
 **FR-INT-004 (P1):** External calls MUST use correlation IDs and
 structured audit events.
@@ -1061,6 +1254,12 @@ of duties.
 operations such as identity merge, key rotation, policy publication, and
 exceptional data disclosure.
 
+**FR-AUD-011 (P1) (v1.2):** The traveller MUST be able to see a
+disclosure log of what data and evidence was disclosed to which
+destination, verifier or carrier, when and for what purpose, except
+where a destination's law requires an entry to be withheld; withheld
+entries MUST be recorded with their legal basis.
+
 ## 6.15 Notifications and applicant experience
 
 **FR-NOT-001 (P0):** The system MUST notify applicants of submission,
@@ -1108,7 +1307,8 @@ programme metrics for the VNTI operator, subject to country agreements.
 ## 7.1 Traveller onboarding
 
 1.  Traveller creates VNTI account.
-2.  Traveller verifies email/phone and completes MFA setup.
+2.  Traveller verifies email/phone. (v1.3: MFA setup deferred, see
+    FR-ID-002 deviation.)
 3.  Traveller enters profile information.
 4.  Traveller adds travel document(s).
 5.  System performs document capture and configured identity checks.
@@ -1121,6 +1321,12 @@ programme metrics for the VNTI operator, subject to country agreements.
 9.  Traveller can browse destination products even if profile is not yet
     fully verified; application requirements determine whether
     submission is possible.
+
+(v1.3) Profile activation (chip read, face capture and deduplication) is
+done in the native mobile application, because remote face capture is
+allowed only through the provider SDK in the app (FR-BIO-008). The web
+portal serves every function after activation. This is the assumed
+answer to review Q4, pending confirmation.
 
 ## 7.2 Destination-on-demand application
 
@@ -1218,9 +1424,9 @@ Example: traveller applies to Saudi Arabia first, then UAE later.
 2.  Existing profile and evidence are loaded.
 3.  System determines which evidence remains valid and which must be
     refreshed.
-4.  Existing destination authorisations remain unchanged unless
-    destination policy says passport replacement requires re-issuance or
-    re-linking.
+4.  (amended v1.2) Authorisations bound to the replaced document move
+    to "requires re-link" (FR-ID-017) unless destination policy allows
+    automatic transfer; the destination confirms the new binding.
 5.  A new document is added; the old document remains in history with
     status superseded/expired/revoked.
 6.  Destination authority reviews any required identity continuity or
@@ -1239,6 +1445,11 @@ Example: traveller applies to Saudi Arabia first, then UAE later.
     offline status.
 6.  Traveller is notified where legally permitted.
 7.  Reinstatement requires a new authorised action and audit.
+8.  (v1.2) Annulment follows the same steps but records that the
+    authorisation is void from issue; it is distinct from revocation
+    (FR-CRE-006).
+9.  (v1.2) Re-screening during validity never triggers steps 1 to 4
+    automatically; it creates a review task (FR-SEC-010).
 
 ------------------------------------------------------------------------
 
@@ -1326,6 +1537,26 @@ workflow:
 
 This is illustrative. Claude Code must implement a typed workflow schema
 and validator rather than evaluating arbitrary user-supplied code.
+
+## 8.4 Business activities called from workflows (v1.2)
+
+The following checks are implemented as business activities in the
+destination's National Node and invoked as workflow steps, so each
+destination decides whether, when and in what order they run:
+
+-   ePassport chip verification (FR-ID-015).
+-   Sanctions and watchlist screening (FR-SEC-009).
+-   Lost and stolen document check through the national NCB (FR-SEC-011).
+-   Automated grant evaluation (FR-APP-016).
+-   Re-screening, started by a scheduled trigger as a new review
+    workflow (FR-SEC-010).
+
+The following are platform or data-model capabilities, not workflow
+steps: trust registry and verifier registry (FR-ID-016, FR-CRE-011),
+per-destination subject identifiers (FR-ID-018), carrier boarding check
+(FR-CRE-012), passport binding and authorisation lifecycle (FR-ID-017,
+FR-CRE-006), disclosure log (FR-AUD-011), credential profile
+(FR-CRE-008), provider registry and processing locations (FR-KYC-007).
 
 ------------------------------------------------------------------------
 
@@ -1419,8 +1650,10 @@ The assessment must identify exact source projects/classes/packages and their de
   Frontend                            SvelteKit, TypeScript, Tailwind CSS
                                       4
 
-  Authentication                      OAuth 2.1/OIDC; national identity
-                                      federation where applicable
+  Authentication                      VNTI token service (adapted AMAN
+                                      login), RS256 per deployment with
+                                      JWKS; OIDC and national identity
+                                      federation deferred (v1.3, ADR-020)
 
   Authorisation                       RBAC plus ABAC/policy enforcement
 
@@ -1730,6 +1963,13 @@ immutable history where appropriate.
     agreement.
 -   Avoid a global OpenSearch index containing raw cross-country
     passenger information.
+-   (v1.2) The Hub face deduplication gallery holds templates only for
+    duplicate-profile checks, lives in an approved biometric system in
+    the Hub, has no country-facing search interface, and follows its own
+    approved retention.
+-   (v1.2) The mapping between the VNTI Traveller ID and each
+    destination-specific subject identifier exists only in the Hub
+    Traveller Vault.
 
 ## 10.3 Example relational constraints
 
@@ -1881,8 +2121,11 @@ event type.
 
 ## 12.1 Identity and access management
 
--   OIDC/OAuth 2.1.
+-   OIDC/OAuth 2.1. (v1.3: deferred for the pilot; VNTI token service
+    per ADR-020. Machine clients authenticate with mTLS client
+    certificates or `private_key_jwt` against a client registry.)
 -   MFA for all users; stronger assurance for government officers.
+    (v1.3: deferred, see FR-ID-002 deviation.)
 -   RBAC for role capabilities and ABAC for country, case, purpose,
     classification, and resource scope.
 -   Short-lived access tokens and refresh-token rotation.
@@ -2034,6 +2277,11 @@ Apply to a Destination - My Applications - My Authorisations - Travel
 History (only if enabled and legally visible) - Documents -
 Notifications - Privacy & Consent - Support
 
+(v1.2) The traveller channel is a native mobile application (Android
+and iOS) plus the web portal. Chip reading, provider SDK capture and the
+wallet are available only in the native application; the web portal
+offers the remaining functions.
+
 Overview should show: - Profile completion and identity assurance
 status. - Active authorisations by destination. - Applications requiring
 action. - Expiring documents and authorisations. - Recent application
@@ -2099,7 +2347,8 @@ a controlled onboarding checklist.
 10. KYC/biometric/security/financial sources approved.
 11. Border/API/PNR integration scope approved.
 12. Signing keys, certificates, and trust relationships established.
-13. Officer accounts and MFA provisioned.
+13. Officer accounts provisioned (MFA when the FR-ID-002 deviation is
+    closed) and the country's written acceptance of the deviation.
 14. Retention, correction, appeal, and disclosure policies configured.
 15. Integration contract tests passed.
 16. Security assessment and penetration test completed.
@@ -2191,6 +2440,28 @@ changed a case, why, and under which policy/workflow version.
 **AT-015 --- Country boundary negative tests:** Attempts to bypass
 country scope through direct API calls, query parameters, cache keys,
 search, export, or message subscriptions are denied and logged.
+
+**AT-016 --- Multi-destination independence (v1.3):** One submission to
+two destinations yields two applications, two fee quotes and two
+decisions; refusing one does not change the other's state.
+
+**AT-017 --- Duplicate profile (v1.3):** Enrolling a synthetic face that
+matches an active profile above threshold blocks activation and creates
+a review task; no merge happens without dual control.
+
+**AT-018 --- Passport re-link (v1.3):** When the bound passport expires
+or is replaced, the authorisation moves to "requires re-link" and the
+node receives a document change notice, not a silent update.
+
+**AT-019 --- Subject identifiers (v1.3):** Two destinations receive
+different subject identifiers for the same traveller.
+
+**AT-020 --- Verifier claim set (v1.3):** A registered verifier receives
+only its registered claim set; an unregistered verifier receives
+nothing.
+
+**AT-021 --- Quote immutability (v1.3):** An accepted quote and its fee
+lines are unchanged after the destination changes its fee schedule.
 
 ## 16.3 Definition of done
 
@@ -2357,7 +2628,7 @@ The following instructions are part of the implementation handoff.
 10. Use simulators and clearly labelled mock adapters until real contracts and credentials are supplied.
 11. Never use real personal data in seed data or tests.
 12. Do not use EF Core, CQRS, mediator patterns, or arbitrary microservice decomposition.
-13. Use NHibernate with explicit, reviewable mappings.
+13. (amended v1.2) Use NHibernate with convention automapping applied only to an explicit list of registered entity types, never to whole assemblies; no runtime SchemaUpdate or SchemaExport; schema changes as versioned SQL migrations; a CI test checks that the generated mappings match the migrated schema (ADR-010).
 14. Keep domain models simple; put business rules in services.
 15. Enforce country isolation in every access path.
 16. Add automated negative tests for cross-country access.
@@ -2437,7 +2708,7 @@ conventions. - ADR-011 Kafka event envelope and idempotency. - ADR-012
 API/PNR versus actual border movement model. - ADR-013 Financial
 document processing and data minimisation. - ADR-014 Audit, retention,
 and data-subject rights. - ADR-015 Deployment options: dedicated
-national instance versus isolated shared tenant. - ADR-016 VNTI/AMAN repository and runtime separation. - ADR-017 Claude Code Cloud development environment and repository permissions. - ADR-018 Workflow engine reuse/adaptation decision. - ADR-019 Risk matrix reuse/adaptation decision. - ADR-020 Authentication and authorisation reuse/adaptation decision.
+national instance versus isolated shared tenant. - ADR-016 VNTI/AMAN repository and runtime separation. - ADR-017 Claude Code Cloud development environment and repository permissions. - ADR-018 Workflow engine reuse/adaptation decision. - ADR-019 Risk matrix reuse/adaptation decision. - ADR-020 Authentication and authorisation reuse/adaptation decision. - ADR-021 Multi-destination submission (v1.2). - ADR-022 Hub face deduplication gallery (v1.2).
 
 ## 18.5 First prompt to Claude Code
 
@@ -2557,13 +2828,26 @@ foundation, but they must be resolved before production deployment.
   Data retention          Per country and data         Data controller/legal
                           category                     authority
 
-  Biometric storage       Prefer source-system storage National biometric
-                          and signed                   authority
-                          attestation/reference        
+  Biometric storage       Source-system storage and    National biometric
+                          signed attestation; single   authority; Hub
+                          exception: Hub face          gallery legal basis
+                          deduplication gallery        open (v1.3)
+                          (FR-ID-012, ADR-022)         
 
   Cross-border movement   Summary attestations by      Participating countries
   sharing                 default                      
   ----------------------------------------------------------------------------
+
+**Additional governance questions (v1.2):**
+
+| Decision | Provisional position | Must be approved by |
+|---|---|---|
+| Legal effect of a VNTI authorisation as a visa | Per destination law; VNTI records the effect the destination declares | Each destination |
+| Hub face deduplication gallery | Hub-held, dedup only, no country search | Legal basis, controller and retention approved by participating governments before production |
+| CSCA and PKD trust material | Supplied by participating governments, plus ICAO material where available | Each government's document authority |
+| Carrier access to the boarding check | Registered carriers only, OK or NOT OK per destination | Each destination |
+| Automated grant | Optional per destination, never automated refusal | Destination legal authority |
+| Credential specifications | SD-JWT VC and Token Status List were in the IETF RFC Editor queue at the time of writing (docs/research) | Confirm status at the ADR-009 decision |
 
 ------------------------------------------------------------------------
 
