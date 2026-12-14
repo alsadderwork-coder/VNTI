@@ -163,6 +163,10 @@
       <column name="created_by" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="SubmittedBy">
+      <column name="submitted_by" unique="false" sql-type="text" />
+    </property>
+    <property name="SubmittedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="submitted_at" />
     <property name="PublishedBy">
       <column name="published_by" unique="false" sql-type="text" />
     </property>

@@ -7,8 +7,8 @@ import type { ProductVersionView } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
-	requireSupervisor(locals);
-	return { products: await api.call<ProductVersionView[]>(cookies, countryPath('/products')).catch(onSessionEnd) };
+	const account = requireSupervisor(locals);
+	return { products: await api.call<ProductVersionView[]>(cookies, countryPath('/products')).catch(onSessionEnd), me: account.id };
 };
 
 function parse(text: string): unknown {
@@ -40,7 +40,28 @@ export const actions: Actions = {
 		const form = await request.formData();
 		try {
 			await api.call(cookies, countryPath(`/products/${form.get('id')}/publish`), { method: 'POST' });
-			return { done: 'Published. The hub catalogue updates shortly.' };
+			return { done: 'Submitted. A second supervisor must approve it before it is published.' };
+		} catch (error) {
+			return fail(400, { error: message(error) });
+		}
+	},
+	approve: async ({ request, cookies }) => {
+		const form = await request.formData();
+		try {
+			await api.call(cookies, countryPath(`/products/${form.get('id')}/approve`), { method: 'POST' });
+			return { done: 'Approved and published. The hub catalogue updates shortly.' };
+		} catch (error) {
+			return fail(400, { error: message(error) });
+		}
+	},
+	return: async ({ request, cookies }) => {
+		const form = await request.formData();
+		try {
+			await api.call(cookies, countryPath(`/products/${form.get('id')}/return`), {
+				method: 'POST',
+				body: JSON.stringify({ reason: String(form.get('reason') ?? '').trim() })
+			});
+			return { done: 'Returned to draft.' };
 		} catch (error) {
 			return fail(400, { error: message(error) });
 		}

@@ -12,7 +12,7 @@ public sealed record TokenResponse(string AccessToken, string RefreshToken, int 
 
 public sealed record DuplicateParty(Guid TravellerId, string Status, string? Name, DateOnly? DateOfBirth, string? Nationality);
 
-public sealed record DuplicateCase(Guid Id, decimal Score, string Status, DateTimeOffset CreatedAt, DuplicateParty Traveller, DuplicateParty Candidate, string? ResolvedBy, string? Reason);
+public sealed record DuplicateCase(Guid Id, decimal Score, string Status, DateTimeOffset CreatedAt, DuplicateParty Traveller, DuplicateParty Candidate, string? ProposedBy, string? ProposedReason, string? ResolvedBy, string? Reason);
 
 public sealed record ChainVerification(bool IsIntact, long EventsChecked, long? FirstBrokenSequence, string? Problem);
 

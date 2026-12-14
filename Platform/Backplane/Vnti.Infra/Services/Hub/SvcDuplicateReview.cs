@@ -7,14 +7,16 @@ using Vnti.Infra.Persistence;
 
 namespace Vnti.Infra.Services.Hub;
 
-public sealed record DuplicateCaseView(Guid Id, decimal Score, ReviewStatus Status, DateTimeOffset CreatedAt, DuplicateParty Traveller, DuplicateParty Candidate, string? ResolvedBy, string? Reason);
+public sealed record DuplicateCaseView(Guid Id, decimal Score, ReviewStatus Status, DateTimeOffset CreatedAt, DuplicateParty Traveller, DuplicateParty Candidate, string? ProposedBy, string? ProposedReason, string? ResolvedBy, string? Reason);
 
 public sealed record DuplicateParty(Guid TravellerId, ProfileStatus Status, string? Name, DateOnly? DateOfBirth, string? Nationality);
 
 /// <summary>
 /// Platform reviewer work on face deduplication candidates (ADR-022). The reviewer sees the
 /// biographic data of both profiles and the match score, never the face images. Resolution is
-/// manual: distinct profiles are released, a confirmed duplicate is suspended.
+/// manual: distinct profiles are released, a confirmed duplicate is suspended. Confirming a
+/// duplicate takes two reviewers (dual control for identity merge, FR-AUD-010): the first proposes,
+/// a different reviewer confirms. Either can clear the pair as distinct.
 /// </summary>
 public sealed class SvcDuplicateReview(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, TimeProvider timeProvider)
 {
@@ -24,14 +26,14 @@ public sealed class SvcDuplicateReview(UnitOfWork vault, SvcAudit vaultAudit, Sv
         var query = session.Query<DuplicateReview>();
         if (openOnly)
         {
-            query = query.Where(r => r.Status == ReviewStatus.Open);
+            query = query.Where(r => r.Status == ReviewStatus.Open || r.Status == ReviewStatus.PendingConfirmation);
         }
 
         var reviews = await query.OrderBy(r => r.CreatedAt).Take(100).ToListAsync(cancellationToken);
         var ids = reviews.SelectMany(r => new[] { r.TravellerId, r.CandidateTravellerId }).Distinct().ToList();
         var travellers = (await session.Query<Traveller>().Where(t => ids.Contains(t.Id)).ToListAsync(cancellationToken)).ToDictionary(t => t.Id);
         await vaultAudit.AppendAsync(session, new AuditEntry(actor, "dedup.reviews-listed", AuditOutcomes.Succeeded, Purpose: "duplicate-review"), cancellationToken);
-        return reviews.Select(r => new DuplicateCaseView(r.Id, r.Score, r.Status, r.CreatedAt, Party(travellers, r.TravellerId), Party(travellers, r.CandidateTravellerId), r.ResolvedBy, r.Reason)).ToList();
+        return reviews.Select(r => new DuplicateCaseView(r.Id, r.Score, r.Status, r.CreatedAt, Party(travellers, r.TravellerId), Party(travellers, r.CandidateTravellerId), r.ProposedBy, r.ProposedReason, r.ResolvedBy, r.Reason)).ToList();
     }
 
     public async Task ResolveAsync(Guid reviewId, bool duplicate, string reason, string actor, CancellationToken cancellationToken)
@@ -43,12 +45,28 @@ public sealed class SvcDuplicateReview(UnitOfWork vault, SvcAudit vaultAudit, Sv
 
         var session = vault.Session;
         var review = await session.GetAsync<DuplicateReview>(reviewId, cancellationToken) ?? throw ServiceProblemException.NotFound("review");
-        if (review.Status != ReviewStatus.Open)
+        if (review.Status is not (ReviewStatus.Open or ReviewStatus.PendingConfirmation))
         {
             throw ServiceProblemException.Conflict("resolved", "this review is already resolved");
         }
 
         var now = timeProvider.GetUtcNow();
+        if (duplicate && review.Status == ReviewStatus.Open)
+        {
+            review.Status = ReviewStatus.PendingConfirmation;
+            review.ProposedBy = actor;
+            review.ProposedReason = reason;
+            review.ProposedAt = now;
+            await vaultAudit.AppendAsync(session, new AuditEntry(actor, "dedup.duplicate-proposed", AuditOutcomes.Succeeded, TargetType: nameof(DuplicateReview), TargetId: review.Id.ToString(), Reason: reason, Purpose: "duplicate-review"), cancellationToken);
+            return;
+        }
+
+        if (duplicate && string.Equals(review.ProposedBy, actor, StringComparison.Ordinal))
+        {
+            await vaultAudit.AppendAsync(session, new AuditEntry(actor, "dedup.duplicate-confirmed", AuditOutcomes.Denied, TargetType: nameof(DuplicateReview), TargetId: review.Id.ToString(), Reason: "confirmer is the proposer", Purpose: "duplicate-review"), cancellationToken);
+            throw ServiceProblemException.Forbidden("dual-control", "a second reviewer must confirm the duplicate");
+        }
+
         review.Status = duplicate ? ReviewStatus.ConfirmedDuplicate : ReviewStatus.ClearedDistinct;
         review.ResolvedBy = actor;
         review.Reason = reason;

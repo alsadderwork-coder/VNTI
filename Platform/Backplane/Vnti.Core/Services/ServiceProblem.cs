@@ -45,4 +45,6 @@ public sealed class ServiceProblemException : Exception
     public static ServiceProblemException Invalid(string code, string message) => new(ProblemKind.Invalid, code, message);
 
     public static ServiceProblemException Conflict(string code, string message) => new(ProblemKind.Conflict, code, message);
+
+    public static ServiceProblemException Forbidden(string code, string message) => new(ProblemKind.Forbidden, code, message);
 }

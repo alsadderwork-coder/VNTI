@@ -30,7 +30,11 @@ public static class EnvFiles
             .AppendLine("Seed__Accounts__0__Email=reviewer@platform.vnti.test")
             .AppendLine($"Seed__Accounts__0__Password={set.Hub.ReviewerPassword}")
             .AppendLine("Seed__Accounts__0__Role=platform-reviewer")
-            .AppendLine("Seed__Accounts__0__DisplayName=Platform reviewer");
+            .AppendLine("Seed__Accounts__0__DisplayName=Platform reviewer")
+            .AppendLine("Seed__Accounts__1__Email=reviewer2@platform.vnti.test")
+            .AppendLine($"Seed__Accounts__1__Password={set.Hub.ReviewerPassword}")
+            .AppendLine("Seed__Accounts__1__Role=platform-reviewer")
+            .AppendLine("Seed__Accounts__1__DisplayName=Second platform reviewer");
         foreach (var node in nodes)
         {
             hub.AppendLine($"Federation__Peers__node-{node.Country}=http://node-{node.Country.ToLowerInvariant()}:8080");
@@ -67,7 +71,11 @@ public static class EnvFiles
                 .AppendLine($"Seed__Accounts__1__Email=officer@{lower}.vnti.test")
                 .AppendLine($"Seed__Accounts__1__Password={node.OfficerPassword}")
                 .AppendLine("Seed__Accounts__1__Role=officer")
-                .AppendLine($"Seed__Accounts__1__DisplayName=Officer {node.Country}");
+                .AppendLine($"Seed__Accounts__1__DisplayName=Officer {node.Country}")
+                .AppendLine($"Seed__Accounts__2__Email=supervisor2@{lower}.vnti.test")
+                .AppendLine($"Seed__Accounts__2__Password={node.SupervisorPassword}")
+                .AppendLine("Seed__Accounts__2__Role=supervisor")
+                .AppendLine($"Seed__Accounts__2__DisplayName=Second supervisor {node.Country}");
             var index = 0;
             foreach (var verifier in set.Verifiers.Where(v => v.Country == node.Country))
             {
@@ -109,11 +117,11 @@ public static class EnvFiles
         var notes = new StringBuilder()
             .AppendLine("VNTI local stack: development sign-ins (synthetic, local only, regenerate any time).")
             .AppendLine()
-            .AppendLine($"Platform reviewer (ops console, http://localhost:5400): reviewer@platform.vnti.test / {set.Hub.ReviewerPassword}");
+            .AppendLine($"Platform reviewers (ops console, http://localhost:5400): reviewer@platform.vnti.test and reviewer2@platform.vnti.test / {set.Hub.ReviewerPassword}");
         foreach (var node in nodes)
         {
             var lower = node.Country.ToLowerInvariant();
-            notes.AppendLine($"Node {node.Country} supervisor (government portal): supervisor@{lower}.vnti.test / {node.SupervisorPassword}")
+            notes.AppendLine($"Node {node.Country} supervisors (government portal): supervisor@{lower}.vnti.test and supervisor2@{lower}.vnti.test / {node.SupervisorPassword}")
                 .AppendLine($"Node {node.Country} officer (government portal):    officer@{lower}.vnti.test / {node.OfficerPassword}");
         }
 

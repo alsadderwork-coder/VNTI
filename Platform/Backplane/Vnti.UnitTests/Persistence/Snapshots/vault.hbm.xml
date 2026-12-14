@@ -226,6 +226,13 @@
     <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Travellers.ReviewStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
+    <property name="ProposedBy">
+      <column name="proposed_by" unique="false" sql-type="text" />
+    </property>
+    <property name="ProposedReason">
+      <column name="proposed_reason" unique="false" sql-type="text" />
+    </property>
+    <property name="ProposedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="proposed_at" />
     <property name="ResolvedBy">
       <column name="resolved_by" unique="false" sql-type="text" />
     </property>

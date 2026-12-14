@@ -22,6 +22,8 @@ public sealed record ProductRequest(string ProductCode, string Name, JsonElement
 
 public sealed record ProductUpdateRequest(string Name, JsonElement Definition);
 
+public sealed record ReasonRequest(string Reason);
+
 public sealed record RfiRequest(string Question, int RespondWithinDays);
 
 public sealed record AuthorisationStatusRequest(AuthorisationStatus Status, string Reason);
@@ -125,7 +127,13 @@ public static class NodeEndpoints
             Results.Ok(await svc.UpdateDraftAsync(id, input.Name, input.Definition.GetRawText(), user.Subject(), ct)))
             .RequirePermission(Permissions.ProductsManage);
         country.MapPost("/products/{id:guid}/publish", async (Guid id, ClaimsPrincipal user, SvcProducts svc, CancellationToken ct) =>
-            Results.Ok(await svc.PublishAsync(id, user.Subject(), ct)))
+            Results.Ok(await svc.RequestPublicationAsync(id, user.Subject(), ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapPost("/products/{id:guid}/approve", async (Guid id, ClaimsPrincipal user, SvcProducts svc, CancellationToken ct) =>
+            Results.Ok(await svc.ApprovePublicationAsync(id, user.Subject(), ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapPost("/products/{id:guid}/return", async (Guid id, ReasonRequest input, ClaimsPrincipal user, SvcProducts svc, CancellationToken ct) =>
+            Results.Ok(await svc.ReturnToDraftAsync(id, user.Subject(), input.Reason, ct)))
             .RequirePermission(Permissions.ProductsManage);
         country.MapPost("/products/republish", async (SvcProducts svc, CancellationToken ct) => Results.Ok(new { announced = await svc.RepublishAllAsync(ct) }))
             .RequirePermission(Permissions.ProductsManage);

@@ -151,6 +151,7 @@ public class EvidenceRecord
 public enum ReviewStatus
 {
     Open,
+    PendingConfirmation,
     ClearedDistinct,
     ConfirmedDuplicate,
 }
@@ -164,6 +165,9 @@ public class DuplicateReview
     public virtual Guid CandidateTravellerId { get; protected set; }
     public virtual decimal Score { get; protected set; }
     public virtual ReviewStatus Status { get; set; }
+    public virtual string? ProposedBy { get; set; }
+    public virtual string? ProposedReason { get; set; }
+    public virtual DateTimeOffset? ProposedAt { get; set; }
     public virtual string? ResolvedBy { get; set; }
     public virtual string? Reason { get; set; }
     public virtual DateTimeOffset CreatedAt { get; protected set; }

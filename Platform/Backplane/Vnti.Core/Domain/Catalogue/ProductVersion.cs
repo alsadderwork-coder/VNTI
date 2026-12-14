@@ -3,6 +3,7 @@ namespace Vnti.Core.Domain.Catalogue;
 public enum ProductVersionStatus
 {
     Draft,
+    AwaitingApproval,
     Published,
     Retired,
 }
@@ -24,6 +25,8 @@ public class ProductVersion
     public virtual string DefinitionJson { get; set; } = "{}";
     public virtual string CreatedBy { get; protected set; } = string.Empty;
     public virtual DateTimeOffset CreatedAt { get; protected set; }
+    public virtual string? SubmittedBy { get; set; }
+    public virtual DateTimeOffset? SubmittedAt { get; set; }
     public virtual string? PublishedBy { get; set; }
     public virtual DateTimeOffset? PublishedAt { get; set; }
 

@@ -55,6 +55,8 @@ export interface ProductVersionView {
 	status: string;
 	definitionJson: string;
 	createdAt: string;
+	submittedBy: string | null;
+	submittedAt: string | null;
 	publishedAt: string | null;
 	publishedBy: string | null;
 }

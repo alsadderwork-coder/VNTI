@@ -11,7 +11,7 @@ using Vnti.Infra.Persistence;
 
 namespace Vnti.Infra.Services.Node;
 
-public sealed record ProductVersionView(Guid Id, string ProductCode, int VersionNumber, string Name, ProductVersionStatus Status, string DefinitionJson, DateTimeOffset CreatedAt, DateTimeOffset? PublishedAt, string? PublishedBy);
+public sealed record ProductVersionView(Guid Id, string ProductCode, int VersionNumber, string Name, ProductVersionStatus Status, string DefinitionJson, DateTimeOffset CreatedAt, string? SubmittedBy, DateTimeOffset? SubmittedAt, DateTimeOffset? PublishedAt, string? PublishedBy);
 
 /// <summary>
 /// Product versions of this destination (FR-CAT). A draft may change; publishing validates the
@@ -57,17 +57,39 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         return ToView(version);
     }
 
-    public async Task<ProductVersionView> PublishAsync(Guid id, string actor, CancellationToken cancellationToken)
+    /// <summary>
+    /// First half of dual control (FR-AUD-010): a supervisor submits a valid draft for publication.
+    /// The version is frozen from here; a second supervisor approves or returns it.
+    /// </summary>
+    public async Task<ProductVersionView> RequestPublicationAsync(Guid id, string actor, CancellationToken cancellationToken)
     {
         var version = await GetDraftAsync(id, cancellationToken);
-        var definition = ProductDefinition.Parse(version.DefinitionJson);
-        var problems = definition.Validate();
+        var problems = ProductDefinition.Parse(version.DefinitionJson).Validate();
         if (problems.Count > 0)
         {
             throw ServiceProblemException.Invalid("definition-invalid", string.Join("; ", problems));
         }
 
+        var now = timeProvider.GetUtcNow();
+        version.Status = ProductVersionStatus.AwaitingApproval;
+        version.SubmittedBy = actor;
+        version.SubmittedAt = now;
+        await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "product.publication-requested", AuditOutcomes.Succeeded, TargetType: nameof(ProductVersion), TargetId: id.ToString(), Reason: $"{version.ProductCode} v{version.VersionNumber}"), cancellationToken);
+        return ToView(version);
+    }
+
+    /// <summary>Second half of dual control: a different supervisor publishes the submitted version.</summary>
+    public async Task<ProductVersionView> ApprovePublicationAsync(Guid id, string approver, CancellationToken cancellationToken)
+    {
         var session = unitOfWork.Session;
+        var version = await GetAwaitingAsync(id, cancellationToken);
+        if (string.Equals(version.SubmittedBy, approver, StringComparison.Ordinal))
+        {
+            await audit.AppendAsync(session, new AuditEntry(approver, "product.publication-approved", AuditOutcomes.Denied, TargetType: nameof(ProductVersion), TargetId: id.ToString(), Reason: "approver is the submitter"), cancellationToken);
+            throw ServiceProblemException.Forbidden("dual-control", "a second supervisor must approve the publication");
+        }
+
+        var definition = ProductDefinition.Parse(version.DefinitionJson);
         var now = timeProvider.GetUtcNow();
         var previous = await session.Query<ProductVersion>()
             .Where(p => p.ProductCode == version.ProductCode && p.Status == ProductVersionStatus.Published)
@@ -79,9 +101,25 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
 
         version.Status = ProductVersionStatus.Published;
         version.PublishedAt = now;
-        version.PublishedBy = actor;
-        await audit.AppendAsync(session, new AuditEntry(actor, "product.published", AuditOutcomes.Succeeded, TargetType: nameof(ProductVersion), TargetId: id.ToString(), Reason: $"{version.ProductCode} v{version.VersionNumber}"), cancellationToken);
+        version.PublishedBy = approver;
+        await audit.AppendAsync(session, new AuditEntry(approver, "product.published", AuditOutcomes.Succeeded, TargetType: nameof(ProductVersion), TargetId: id.ToString(), Reason: $"{version.ProductCode} v{version.VersionNumber}, submitted by {version.SubmittedBy}"), cancellationToken);
         await AnnounceAsync(version, definition, now, cancellationToken);
+        return ToView(version);
+    }
+
+    /// <summary>The second supervisor returns the version to draft with a reason.</summary>
+    public async Task<ProductVersionView> ReturnToDraftAsync(Guid id, string actor, string reason, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw ServiceProblemException.Invalid("reason-required", "a reason is required");
+        }
+
+        var version = await GetAwaitingAsync(id, cancellationToken);
+        version.Status = ProductVersionStatus.Draft;
+        version.SubmittedBy = null;
+        version.SubmittedAt = null;
+        await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "product.publication-returned", AuditOutcomes.Succeeded, TargetType: nameof(ProductVersion), TargetId: id.ToString(), Reason: reason), cancellationToken);
         return ToView(version);
     }
 
@@ -109,6 +147,14 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
             timeProvider.GetUtcNow(),
             cancellationToken);
 
+    private async Task<ProductVersion> GetAwaitingAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var version = await unitOfWork.Session.GetAsync<ProductVersion>(id, cancellationToken) ?? throw ServiceProblemException.NotFound("product version");
+        return version.Status == ProductVersionStatus.AwaitingApproval
+            ? version
+            : throw ServiceProblemException.Conflict("not-submitted", "the version is not awaiting approval");
+    }
+
     private async Task<ProductVersion> GetDraftAsync(Guid id, CancellationToken cancellationToken)
     {
         var version = await unitOfWork.Session.GetAsync<ProductVersion>(id, cancellationToken) ?? throw ServiceProblemException.NotFound("product version");
@@ -129,5 +175,5 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         }
     }
 
-    private static ProductVersionView ToView(ProductVersion p) => new(p.Id, p.ProductCode, p.VersionNumber, p.Name, p.Status, p.DefinitionJson, p.CreatedAt, p.PublishedAt, p.PublishedBy);
+    private static ProductVersionView ToView(ProductVersion p) => new(p.Id, p.ProductCode, p.VersionNumber, p.Name, p.Status, p.DefinitionJson, p.CreatedAt, p.SubmittedBy, p.SubmittedAt, p.PublishedAt, p.PublishedBy);
 }

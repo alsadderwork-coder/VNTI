@@ -10,7 +10,7 @@
 	import Button from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
-	import { when } from '#lib/index.js';
+	import { label, when } from '#lib/index.js';
 	import type { ProductVersionView } from '#lib/types.js';
 	import type { PageProps } from './$types';
 
@@ -26,7 +26,7 @@
 <div class="grid gap-6">
 	<div>
 		<h1 class="text-2xl font-semibold">Products</h1>
-		<p class="text-sm text-muted-foreground">Fees, questions, policy rules and the workflow are versioned. A published version never changes; applications keep the version they were submitted under.</p>
+		<p class="text-sm text-muted-foreground">Fees, questions, policy rules and the workflow are versioned. A published version never changes; applications keep the version they were submitted under. Publication needs two supervisors: one submits, another approves.</p>
 	</div>
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
@@ -43,12 +43,19 @@
 							<td class="py-2 font-mono">{p.productCode}</td>
 							<td>{p.versionNumber}</td>
 							<td>{p.name}</td>
-							<td><Badge variant={p.status === 'Published' ? 'success' : p.status === 'Draft' ? 'warning' : 'secondary'}>{p.status}</Badge></td>
+							<td><Badge variant={p.status === 'Published' ? 'success' : p.status === 'Draft' || p.status === 'AwaitingApproval' ? 'warning' : 'secondary'}>{label(p.status)}</Badge></td>
 							<td class="text-xs">{when(p.publishedAt)} {p.publishedBy ?? ''}</td>
 							<td class="flex justify-end gap-2 py-2">
 								<Button size="sm" variant="outline" onclick={() => edit(p)}>{p.status === 'Draft' ? 'Edit draft' : 'New version from this'}</Button>
 								{#if p.status === 'Draft'}
-									<form method="POST" action="?/publish"><input type="hidden" name="id" value={p.id} /><Button size="sm" type="submit">Publish</Button></form>
+									<form method="POST" action="?/publish"><input type="hidden" name="id" value={p.id} /><Button size="sm" type="submit">Submit for approval</Button></form>
+								{:else if p.status === 'AwaitingApproval'}
+									{#if p.submittedBy === data.me}
+										<span class="text-xs text-muted-foreground">Waiting for a second supervisor</span>
+									{:else}
+										<form method="POST" action="?/approve"><input type="hidden" name="id" value={p.id} /><Button size="sm" type="submit">Approve and publish</Button></form>
+										<form method="POST" action="?/return" class="flex gap-1"><input type="hidden" name="id" value={p.id} /><Input name="reason" required placeholder="Reason" class="h-8 w-36" /><Button size="sm" variant="outline" type="submit">Return</Button></form>
+									{/if}
 								{/if}
 							</td>
 						</tr>

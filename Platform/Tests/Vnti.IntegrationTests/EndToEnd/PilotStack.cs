@@ -70,6 +70,10 @@ public sealed class PilotStack : IAsyncDisposable
             builder.UseSetting("Seed:Accounts:0:Password", Password);
             builder.UseSetting("Seed:Accounts:0:Role", "platform-reviewer");
             builder.UseSetting("Seed:Accounts:0:DisplayName", "Reviewer");
+            builder.UseSetting("Seed:Accounts:1:Email", "reviewer2@platform.vnti.test");
+            builder.UseSetting("Seed:Accounts:1:Password", Password);
+            builder.UseSetting("Seed:Accounts:1:Role", "platform-reviewer");
+            builder.UseSetting("Seed:Accounts:1:DisplayName", "Second reviewer");
         });
 
         var nodes = new Dictionary<string, WebApplicationFactory<NodeApiEntryPoint>>();
@@ -101,6 +105,10 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting("Seed:Accounts:1:Password", Password);
                 builder.UseSetting("Seed:Accounts:1:Role", "officer");
                 builder.UseSetting("Seed:Accounts:1:DisplayName", "Officer");
+                builder.UseSetting("Seed:Accounts:2:Email", $"supervisor2@{lower}.vnti.test");
+                builder.UseSetting("Seed:Accounts:2:Password", Password);
+                builder.UseSetting("Seed:Accounts:2:Role", "supervisor");
+                builder.UseSetting("Seed:Accounts:2:DisplayName", "Second supervisor");
                 var index = 0;
                 foreach (var verifier in secrets.Verifiers.Where(v => v.Country == node.Country))
                 {
