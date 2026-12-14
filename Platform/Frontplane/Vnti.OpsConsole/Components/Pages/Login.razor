@@ -1,0 +1,20 @@
+@page "/login"
+
+<div class="card" style="max-width:420px;margin:40px auto">
+    <h2>Platform reviewer sign-in</h2>
+    @if (!string.IsNullOrEmpty(Error))
+    {
+        <div class="alert danger">@Error</div>
+    }
+    <form method="post" action="/login" style="display:grid;gap:10px">
+        <AntiforgeryToken />
+        <label>Email<br /><input name="email" type="email" required autocomplete="username" style="width:100%" /></label>
+        <label>Password<br /><input name="password" type="password" required autocomplete="current-password" style="width:100%" /></label>
+        <button type="submit">Sign in</button>
+    </form>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    private string? Error { get; set; }
+}

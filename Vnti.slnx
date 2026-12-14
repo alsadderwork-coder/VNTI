@@ -13,6 +13,9 @@
     <Project Path="Platform/Backplane/Vnti.Simulators/Vnti.Simulators.csproj" />
     <Project Path="Platform/Backplane/Vnti.UnitTests/Vnti.UnitTests.csproj" />
   </Folder>
+  <Folder Name="/Platform/Frontplane/">
+    <Project Path="Platform/Frontplane/Vnti.OpsConsole/Vnti.OpsConsole.csproj" />
+  </Folder>
   <Folder Name="/Platform/Tests/">
     <Project Path="Platform/Tests/Vnti.ArchitectureTests/Vnti.ArchitectureTests.csproj" />
     <Project Path="Platform/Tests/Vnti.IntegrationTests/Vnti.IntegrationTests.csproj" />
