@@ -21,7 +21,7 @@
 	<Card>
 		<CardContent class="pt-5">
 			<table class="w-full text-sm">
-				<thead class="text-left text-muted-foreground">
+				<thead class="text-start text-muted-foreground">
 					<tr><th class="py-1">Number</th><th>Application</th><th>Product</th><th>Valid until</th><th>Status</th><th>Change</th></tr>
 				</thead>
 				<tbody>

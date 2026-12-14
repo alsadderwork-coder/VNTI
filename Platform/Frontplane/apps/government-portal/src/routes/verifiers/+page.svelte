@@ -27,7 +27,7 @@
 	<Card>
 		<CardContent class="pt-5">
 			<table class="w-full text-sm">
-				<thead class="text-left text-muted-foreground"><tr><th class="py-1">Client id</th><th>Name</th><th>Claim set</th><th>Active</th><th>Registered</th></tr></thead>
+				<thead class="text-start text-muted-foreground"><tr><th class="py-1">Client id</th><th>Name</th><th>Claim set</th><th>Active</th><th>Registered</th></tr></thead>
 				<tbody>
 					{#each data.verifiers as v (v.id)}
 						<tr class="border-t">

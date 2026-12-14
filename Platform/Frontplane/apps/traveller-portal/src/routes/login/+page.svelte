@@ -7,20 +7,22 @@
 	import Label from '@vnti/ui/label.svelte';
 	import Button from '@vnti/ui/button.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
+	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+	const { t } = $derived(i18n(data.locale));
 </script>
 
 <Card class="mx-auto max-w-md">
-	<CardHeader><CardTitle>Sign in</CardTitle></CardHeader>
+	<CardHeader><CardTitle>{t('login.title')}</CardTitle></CardHeader>
 	<CardContent>
 		<form method="POST" class="grid gap-4">
-			{#if data.verified}<Alert>Email confirmed. You can sign in now.</Alert>{/if}
+			{#if data.verified}<Alert>{t('login.verified')}</Alert>{/if}
 			{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
-			<Label>Email<Input name="email" type="email" required autocomplete="email" value={form?.email ?? data.email} /></Label>
-			<Label>Password<Input name="password" type="password" required autocomplete="current-password" /></Label>
-			<Button type="submit">Sign in</Button>
+			<Label>{t('field.email')}<Input name="email" type="email" required autocomplete="email" value={form?.email ?? data.email} /></Label>
+			<Label>{t('field.password')}<Input name="password" type="password" required autocomplete="current-password" /></Label>
+			<Button type="submit">{t('login.title')}</Button>
 		</form>
 	</CardContent>
 </Card>

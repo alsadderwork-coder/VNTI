@@ -8,26 +8,28 @@
 	import Label from '@vnti/ui/label.svelte';
 	import Button from '@vnti/ui/button.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
+	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	const email = $derived(form?.email ?? data.email);
+	const { t } = $derived(i18n(data.locale));
 </script>
 
 <Card class="mx-auto max-w-md">
 	<CardHeader>
-		<CardTitle>Confirm your email</CardTitle>
-		<CardDescription>Enter the 6-digit code we sent. In the pilot, open the simulator mailbox at port 5300.</CardDescription>
+		<CardTitle>{t('verify.title')}</CardTitle>
+		<CardDescription>{t('verify.lead')}</CardDescription>
 	</CardHeader>
 	<CardContent>
 		<form method="POST" action="?/verify" class="grid gap-4">
 			{#if form && 'error' in form && form.error}<Alert variant="destructive">{form.error}</Alert>{/if}
-			{#if form && 'resent' in form}<Alert>A new code is on its way.</Alert>{/if}
-			<Label>Email<Input name="email" type="email" required value={email} /></Label>
-			<Label>Code<Input name="code" inputmode="numeric" required maxlength={6} autocomplete="one-time-code" /></Label>
+			{#if form && 'resent' in form}<Alert>{t('verify.resent')}</Alert>{/if}
+			<Label>{t('field.email')}<Input name="email" type="email" required value={email} /></Label>
+			<Label>{t('field.code')}<Input name="code" inputmode="numeric" required maxlength={6} autocomplete="one-time-code" /></Label>
 			<div class="flex gap-2">
-				<Button type="submit">Confirm</Button>
-				<Button type="submit" variant="outline" formaction="?/resend" formnovalidate>Send a new code</Button>
+				<Button type="submit">{t('verify.confirm')}</Button>
+				<Button type="submit" variant="outline" formaction="?/resend" formnovalidate>{t('verify.resend')}</Button>
 			</div>
 		</form>
 	</CardContent>

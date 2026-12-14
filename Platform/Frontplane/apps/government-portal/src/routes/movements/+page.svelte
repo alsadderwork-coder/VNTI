@@ -41,7 +41,7 @@
 		</CardHeader>
 		<CardContent>
 			<table class="w-full text-sm">
-				<thead class="text-left text-muted-foreground">
+				<thead class="text-start text-muted-foreground">
 					<tr><th class="py-1">Authorisation</th><th>Kind</th><th>Detail</th><th>Status</th><th>Review</th></tr>
 				</thead>
 				<tbody>
@@ -96,7 +96,7 @@
 				<div>
 					<h3 class="mb-1 font-medium">Stays</h3>
 					<table class="w-full text-sm">
-						<thead class="text-left text-muted-foreground"><tr><th class="py-1">Entry</th><th>Exit</th><th>Days</th></tr></thead>
+						<thead class="text-start text-muted-foreground"><tr><th class="py-1">Entry</th><th>Exit</th><th>Days</th></tr></thead>
 						<tbody>
 							{#each h.stays as s (s.entryEventId)}
 								<tr class="border-t"><td class="py-1">{s.entryDate}</td><td>{s.exitDate ?? 'not recorded'}</td><td>{s.open && s.days === 0 ? 'unknown' : s.days}</td></tr>
@@ -109,7 +109,7 @@
 				<div>
 					<h3 class="mb-1 font-medium">Border events</h3>
 					<table class="w-full text-sm">
-						<thead class="text-left text-muted-foreground"><tr><th class="py-1">Time</th><th>Direction</th><th>Checkpoint</th><th>Document</th><th>Source event</th><th>State</th></tr></thead>
+						<thead class="text-start text-muted-foreground"><tr><th class="py-1">Time</th><th>Direction</th><th>Checkpoint</th><th>Document</th><th>Source event</th><th>State</th></tr></thead>
 						<tbody>
 							{#each h.borderEvents as e (e.source + e.sourceEventId)}
 								<tr class="border-t">

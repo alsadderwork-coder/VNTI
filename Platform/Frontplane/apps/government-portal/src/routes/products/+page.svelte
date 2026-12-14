@@ -34,7 +34,7 @@
 	<Card>
 		<CardContent class="pt-5">
 			<table class="w-full text-sm">
-				<thead class="text-left text-muted-foreground">
+				<thead class="text-start text-muted-foreground">
 					<tr><th class="py-1">Product</th><th>Version</th><th>Name</th><th>Status</th><th>Published</th><th></th></tr>
 				</thead>
 				<tbody>

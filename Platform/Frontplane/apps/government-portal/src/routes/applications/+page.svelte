@@ -3,41 +3,44 @@
 	import CardContent from '@vnti/ui/card-content.svelte';
 	import Button from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
-	import { label, statusVariant, when } from '#lib/index.js';
+	import { statusVariant } from '#lib/index.js';
+	import { page } from '$app/state';
+	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+	const { t, f, status } = $derived(i18n(page.data.locale));
 	const filters = ['', 'UnderReview', 'UnderReconsideration', 'InformationRequested', 'AwaitingPayment', 'InAssessment', 'Granted', 'Refused', 'Withdrawn'];
 </script>
 
 <div class="grid gap-4">
 	<div class="flex flex-wrap items-center justify-between gap-2">
-		<h1 class="text-2xl font-semibold">Applications</h1>
+		<h1 class="text-2xl font-semibold">{t('apps.title')}</h1>
 		<div class="flex flex-wrap gap-1">
-			{#each filters as f (f)}
-				<Button size="sm" variant={data.status === f ? 'default' : 'outline'} href={f ? `?status=${f}` : '?'}>{f ? label(f) : 'All'}</Button>
+			{#each filters as s (s)}
+				<Button size="sm" variant={data.status === s ? 'default' : 'outline'} href={s ? `?status=${s}` : '?'}>{s ? status(s) : t('apps.all')}</Button>
 			{/each}
 		</div>
 	</div>
 	<Card>
 		<CardContent class="pt-5">
 			<table class="w-full text-sm">
-				<thead class="text-left text-muted-foreground">
-					<tr><th class="py-1">Number</th><th>Applicant</th><th>Nationality</th><th>Product</th><th>Received</th><th>Status</th><th>Claimed by</th></tr>
+				<thead class="text-start text-muted-foreground">
+					<tr><th class="py-1">{t('apps.number')}</th><th>{t('apps.applicant')}</th><th>{t('apps.nationality')}</th><th>{t('apps.product')}</th><th>{t('apps.received')}</th><th>{t('apps.status')}</th><th>{t('apps.claimedBy')}</th></tr>
 				</thead>
 				<tbody>
 					{#each data.cases as c (c.id)}
 						<tr class="border-t hover:bg-muted/50">
-							<td class="py-2"><a class="font-mono underline" href={`/applications/${c.id}`}>{c.applicationNumber}</a>{#if c.expedited}<Badge variant="warning" class="ml-2">Expedited</Badge>{/if}</td>
-							<td>{c.applicantName}</td>
+							<td class="py-2"><a class="font-mono underline" href={`/applications/${c.id}`}>{c.applicationNumber}</a>{#if c.expedited}<Badge variant="warning" class="ms-2">{t('apps.expedited')}</Badge>{/if}</td>
+							<td dir="auto">{c.applicantName}</td>
 							<td>{c.nationality}</td>
 							<td>{c.productCode} v{c.productVersion}</td>
-							<td>{when(c.receivedAt)}</td>
-							<td><Badge variant={statusVariant(c.status) as never}>{label(c.status)}</Badge></td>
-							<td class="text-xs">{c.claimedBy ?? (c.openTaskId ? 'Unclaimed' : '')}</td>
+							<td>{f.dateTime(c.receivedAt)}</td>
+							<td><Badge variant={statusVariant(c.status) as never}>{status(c.status)}</Badge></td>
+							<td class="text-xs">{c.claimedBy ?? (c.openTaskId ? t('apps.unclaimed') : '')}</td>
 						</tr>
 					{:else}
-						<tr><td colspan="7" class="py-6 text-center text-muted-foreground">No applications.</td></tr>
+						<tr><td colspan="7" class="py-6 text-center text-muted-foreground">{t('apps.none')}</td></tr>
 					{/each}
 				</tbody>
 			</table>

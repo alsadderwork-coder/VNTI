@@ -8,23 +8,25 @@
 	import Label from '@vnti/ui/label.svelte';
 	import Button from '@vnti/ui/button.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
+	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
-	let { form }: PageProps = $props();
+	let { data, form }: PageProps = $props();
+	const { t } = $derived(i18n(data.locale));
 </script>
 
 <Card class="mx-auto max-w-md">
 	<CardHeader>
-		<CardTitle>Create your account</CardTitle>
-		<CardDescription>Use a password of at least 15 characters. We send a code to confirm your email.</CardDescription>
+		<CardTitle>{t('register.title')}</CardTitle>
+		<CardDescription>{t('register.lead')}</CardDescription>
 	</CardHeader>
 	<CardContent>
 		<form method="POST" class="grid gap-4">
 			{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
-			<Label>Name<Input name="displayName" autocomplete="name" /></Label>
-			<Label>Email<Input name="email" type="email" required autocomplete="email" value={form?.email ?? ''} /></Label>
-			<Label>Password<Input name="password" type="password" required minlength={15} autocomplete="new-password" /></Label>
-			<Button type="submit">Create account</Button>
+			<Label>{t('field.name')}<Input name="displayName" autocomplete="name" /></Label>
+			<Label>{t('field.email')}<Input name="email" type="email" required autocomplete="email" value={form?.email ?? ''} /></Label>
+			<Label>{t('field.password')}<Input name="password" type="password" required minlength={15} autocomplete="new-password" /></Label>
+			<Button type="submit">{t('nav.register')}</Button>
 		</form>
 	</CardContent>
 </Card>

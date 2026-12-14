@@ -3,6 +3,7 @@ import { message } from '@vnti/bff';
 import { api } from '#lib/server/api.js';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import type { ProfileView } from '#lib/types.js';
+import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export interface DataRequestView {
@@ -27,7 +28,8 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 };
 
 export const actions: Actions = {
-	request: async ({ request, cookies }) => {
+	request: async ({ request, cookies, locals }) => {
+		const { t } = i18n(locals.locale);
 		const form = await request.formData();
 		const kind = String(form.get('kind'));
 		const body: Record<string, unknown> = { kind, reason: String(form.get('reason') ?? '').trim() };
@@ -41,7 +43,7 @@ export const actions: Actions = {
 		}
 		try {
 			await api.call(cookies, '/api/traveller/data-requests', { method: 'POST', body: JSON.stringify(body) });
-			return { done: 'Request sent. A platform reviewer decides it and the result appears here.' };
+			return { done: t('data.request.sent') };
 		} catch (error) {
 			return fail(400, { error: message(error) });
 		}

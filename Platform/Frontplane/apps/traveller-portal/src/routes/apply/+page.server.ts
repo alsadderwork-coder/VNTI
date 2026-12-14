@@ -3,6 +3,7 @@ import { api } from '#lib/server/api.js';
 import { message } from '@vnti/bff';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import type { CatalogueItem, ProfileView } from '#lib/types.js';
+import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
@@ -17,7 +18,8 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 const key = (item: CatalogueItem) => `${item.destination}:${item.productCode}`;
 
 export const actions: Actions = {
-	default: async ({ request, cookies }) => {
+	default: async ({ request, cookies, locals }) => {
+		const { t } = i18n(locals.locale);
 		const form = await request.formData();
 		const catalogue = await api.anonymous<CatalogueItem[]>('/catalogue').then((r) => (r.ok ? r.body : []));
 		const selected = new Set(form.getAll('product').map(String));
@@ -29,8 +31,8 @@ export const actions: Actions = {
 				expedited: form.get(`${key(item)}:expedite`) === 'on',
 				answers: Object.fromEntries(item.publication.questions.map((q) => [q.id, String(form.get(`${key(item)}:${q.id}`) ?? '').trim()]))
 			}));
-		if (items.length === 0) return fail(400, { error: 'Choose at least one destination.' });
-		if (form.get('consent') !== 'on') return fail(400, { error: 'Consent is required to share your profile with the chosen destinations.' });
+		if (items.length === 0) return fail(400, { error: t('apply.chooseOne') });
+		if (form.get('consent') !== 'on') return fail(400, { error: t('apply.consentRequired') });
 		try {
 			await api.call(cookies, '/api/traveller/submissions', { method: 'POST', body: JSON.stringify({ items, consentGiven: true }) });
 		} catch (error) {

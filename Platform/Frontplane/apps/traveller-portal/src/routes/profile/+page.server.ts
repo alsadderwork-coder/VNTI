@@ -3,6 +3,7 @@ import { api } from '#lib/server/api.js';
 import { message } from '@vnti/bff';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import type { DocumentTypeView, FinancialDocumentView, NameView, ProfileView } from '#lib/types.js';
+import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
@@ -59,14 +60,14 @@ export const actions: Actions = {
 		const id = String((await request.formData()).get('id'));
 		return saveNames(cookies, (names) => names.filter((n) => n.id !== id));
 	},
-	financialUpload: async ({ request, cookies }) => {
+	financialUpload: async ({ request, cookies, locals }) => {
 		const form = await request.formData();
 		const file = form.get('file');
 		if (!(file instanceof File) || file.size === 0) {
-			return fail(400, { section: 'financial', error: 'Choose a PDF, JPEG or PNG file.' });
+			return fail(400, { section: 'financial', error: i18n(locals.locale).t('profile.financial.fileType') });
 		}
 		if (file.size > 5 * 1024 * 1024) {
-			return fail(400, { section: 'financial', error: 'The file must be 5 MB or smaller.' });
+			return fail(400, { section: 'financial', error: i18n(locals.locale).t('profile.financial.fileSize') });
 		}
 		const contentBase64 = Buffer.from(await file.arrayBuffer()).toString('base64');
 		try {
