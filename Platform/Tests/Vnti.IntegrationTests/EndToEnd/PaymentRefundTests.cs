@@ -28,6 +28,15 @@ public sealed class PaymentRefundTests(PostgresFixture postgres)
         async Task<JsonElement> PaymentAsync() => (await ae.GetFromJsonAsync<JsonElement>($"/api/countries/AE/applications/{applicationId}", ct)).GetProperty("payment");
         var amount = (await PaymentAsync()).GetProperty("amount").GetDecimal();
 
+        // FR-PAY-014: AE's standard tier targets a decision 72 hours after payment, and this one was decided in time.
+        var detail = await ae.GetFromJsonAsync<JsonElement>($"/api/countries/AE/applications/{applicationId}", ct);
+        var paidAt = detail.GetProperty("payment").GetProperty("completedAt").GetDateTimeOffset();
+        var report = await ae.GetFromJsonAsync<JsonElement>("/api/countries/AE/reports/operations", ct);
+        var standard = report.GetProperty("targets").EnumerateArray().Single(r => r.GetProperty("tier").GetString() == "Standard");
+        Assert.Equal(1, standard.GetProperty("withinTarget").GetInt32());
+        Assert.Equal(0, standard.GetProperty("openOverdue").GetInt32());
+        Assert.True(paidAt > DateTimeOffset.UtcNow.AddHours(-1));
+
         var refund = await ae.PostAsJsonAsync($"/api/countries/AE/applications/{applicationId}/payment/refund", new { amount = 10m, reason = "Duplicate fee line (synthetic)" }, ct);
         refund.EnsureSuccessStatusCode();
         var tooMuch = await ae.PostAsJsonAsync($"/api/countries/AE/applications/{applicationId}/payment/refund", new { amount = amount, reason = "More than is left" }, ct);

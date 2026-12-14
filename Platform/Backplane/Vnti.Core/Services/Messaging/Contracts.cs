@@ -198,7 +198,8 @@ public sealed record ProductPublication(
     int? ReconsiderationDays = null,
     string? FinancialEvidence = null,
     IReadOnlyList<string>? FinancialAssertions = null,
-    IdentityRequirements? Identity = null);
+    IdentityRequirements? Identity = null,
+    ProcessingTargets? Targets = null);
 
 /// <summary>
 /// What a product asks of the traveller's identity beyond the travel document (FR-ID-005, FR-ID-006):
@@ -305,4 +306,13 @@ public static class Deployments
     public static bool IsNode(string deploymentId) => deploymentId.StartsWith("node:", StringComparison.Ordinal);
 
     public static string? CountryOf(string deploymentId) => IsNode(deploymentId) ? deploymentId[5..] : null;
+}
+
+/// <summary>
+/// Decision targets in hours from payment to decision, per processing tier (FR-PAY-014). A target is a
+/// service level for the destination's staff; it never changes the rules or the outcome.
+/// </summary>
+public sealed record ProcessingTargets(int? StandardHours, int? ExpeditedHours)
+{
+    public int? For(bool expedited) => expedited ? ExpeditedHours : StandardHours;
 }

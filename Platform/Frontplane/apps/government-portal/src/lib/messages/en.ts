@@ -431,5 +431,12 @@ export const en = {
 	'status.PartiallyRefunded': 'Partially refunded',
 	'status.Refunded': 'Refunded',
 	'status.Disputed': 'Disputed',
-	'status.ChargedBack': 'Charged back'
+	'status.ChargedBack': 'Charged back',
+	'apps.due': 'Decision due',
+	'apps.overdue': 'overdue',
+	'dash.targets': 'Decision targets',
+	'dash.targets.description': 'Cases decided in the period within their tier\'s target, and open cases past their target now. Targets count from payment.',
+	'dash.targets.row': '{within} of {decided} decided within target · {overdue} open overdue',
+	'status.Standard': 'Standard',
+	'status.Expedited': 'Expedited'
 };

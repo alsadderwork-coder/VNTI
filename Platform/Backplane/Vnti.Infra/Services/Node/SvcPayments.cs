@@ -87,7 +87,12 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
                 {
                     await caseStatus.MoveAsync(application, ApplicationStatus.InAssessment, Actor, "fee paid", cancellationToken);
                     var product = await session.GetAsync<ProductVersion>(application.ProductVersionId, cancellationToken);
-                    await workflow.StartAsync(application, product!, cancellationToken);
+                    if (Core.Services.Catalogue.ProductDefinition.Parse(product!.DefinitionJson).Targets?.For(application.Expedited) is { } hours)
+                    {
+                        application.DecisionDueAt = order.CompletedAt!.Value.AddHours(hours);
+                    }
+
+                    await workflow.StartAsync(application, product, cancellationToken);
                 }
 
                 break;

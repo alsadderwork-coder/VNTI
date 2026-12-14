@@ -26,7 +26,8 @@ public sealed record ProductDefinition(
     string? FinancialEvidence = null,
     IReadOnlyList<string>? FinancialAssertions = null,
     Movement.StayRules? Stay = null,
-    IdentityRequirements? Identity = null)
+    IdentityRequirements? Identity = null,
+    ProcessingTargets? Targets = null)
 {
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -35,7 +36,7 @@ public sealed record ProductDefinition(
     };
 
     public ProductPublication ToPublication() =>
-        new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions, Identity);
+        new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions, Identity, Targets);
 
     public static ProductDefinition Parse(string json) =>
         JsonSerializer.Deserialize<ProductDefinition>(json, JsonOptions) ?? throw new JsonException("Empty product definition.");
@@ -94,6 +95,27 @@ public sealed record ProductDefinition(
         foreach (var rule in Rules)
         {
             problems.AddRange(rule.Validate(questionIds));
+        }
+
+        // FR-PAY-014: expedited processing is a tier with its own fee line and decision target.
+        if (Targets?.StandardHours is < 1 or > 8760 || Targets?.ExpeditedHours is < 1 or > 8760)
+        {
+            problems.Add("targets.standardHours and targets.expeditedHours must be between 1 and 8760 when set");
+        }
+
+        if (ExpediteAvailable && Targets?.ExpeditedHours is null)
+        {
+            problems.Add("a product with expedited processing must set targets.expeditedHours");
+        }
+
+        if (ExpediteAvailable && !Fees.Any(f => f.AppliesWhen == FeeConditions.Expedited))
+        {
+            problems.Add("a product with expedited processing must have an expedited fee line");
+        }
+
+        if (Targets is { StandardHours: { } standard, ExpeditedHours: { } expedited } && expedited >= standard)
+        {
+            problems.Add("targets.expeditedHours must be shorter than targets.standardHours");
         }
 
         if (RescreeningDays is < 1 or > 365)

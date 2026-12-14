@@ -23,6 +23,7 @@
     "financialAssertions": ["documentClass", "method", "period", "balances", "income", "quality"],
     "rescreeningDays": 30,
     "expediteAvailable": true,
+    "targets": { "standardHours": 120, "expeditedHours": 24 },
     "rules": [
       { "id": "doc-authentic", "dimension": "Identity", "kind": "evidencePassed", "evidence": "DocumentAuthenticity" },
       { "id": "chip-pa", "dimension": "Identity", "kind": "chipVerified" },

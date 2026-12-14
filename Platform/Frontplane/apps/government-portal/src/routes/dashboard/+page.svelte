@@ -60,6 +60,16 @@
 		{@render counts(t('dash.decisions'), r.decisions)}
 		{@render counts(t('dash.payments'), r.payments)}
 		{@render counts(t('dash.credentials'), r.credentials)}
+		{#if r.targets?.length}
+			<Card>
+				<CardHeader><CardTitle>{t('dash.targets')}</CardTitle><CardDescription>{t('dash.targets.description')}</CardDescription></CardHeader>
+				<CardContent class="grid gap-1 text-sm">
+					{#each r.targets as row (row.tier)}
+						<div class="flex justify-between gap-2"><span>{status(row.tier)}</span><span class="text-end">{t('dash.targets.row', { within: row.withinTarget, decided: row.decided, overdue: row.openOverdue })}</span></div>
+					{/each}
+				</CardContent>
+			</Card>
+		{/if}
 		<Card>
 			<CardHeader><CardTitle>{t('dash.integrations')}</CardTitle><CardDescription>{t('dash.integrations.description')}</CardDescription></CardHeader>
 			<CardContent class="grid gap-1 text-sm">

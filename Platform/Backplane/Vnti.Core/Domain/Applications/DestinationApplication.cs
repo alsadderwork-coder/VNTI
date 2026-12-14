@@ -40,6 +40,9 @@ public class DestinationApplication
     public virtual DateTimeOffset UpdatedAt { get; set; }
     public virtual DateTimeOffset? DecidedAt { get; set; }
 
+    /// <summary>Decision target for this tier, set when the fee is paid (FR-PAY-014); null when the product sets none.</summary>
+    public virtual DateTimeOffset? DecisionDueAt { get; set; }
+
     /// <summary>Set when the retention policy removed the case content (FR-AUD-004); the decision record stays.</summary>
     public virtual DateTimeOffset? ContentRedactedAt { get; set; }
 

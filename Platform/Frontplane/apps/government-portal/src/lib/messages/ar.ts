@@ -433,5 +433,12 @@ export const ar = {
 	'status.PartiallyRefunded': 'مسترد جزئياً',
 	'status.Refunded': 'مسترد',
 	'status.Disputed': 'متنازع عليه',
-	'status.ChargedBack': 'مستردة بالاعتراض'
+	'status.ChargedBack': 'مستردة بالاعتراض',
+	'apps.due': 'موعد القرار',
+	'apps.overdue': 'متأخر',
+	'dash.targets': 'أهداف زمن القرار',
+	'dash.targets.description': 'الطلبات التي صدر فيها قرار خلال الفترة ضمن هدف فئتها، والطلبات المفتوحة التي تجاوزت هدفها الآن. تُحتسب الأهداف من وقت الدفع.',
+	'dash.targets.row': '{within} من {decided} ضمن الهدف · {overdue} مفتوح متأخر',
+	'status.Standard': 'عادي',
+	'status.Expedited': 'مستعجل'
 } satisfies Record<keyof typeof en, string>;

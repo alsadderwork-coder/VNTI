@@ -37,6 +37,11 @@ export const GET: RequestHandler = async ({ locals, cookies, url }) => {
 			['integration ' + i.checkKind, 'completed', i.completed],
 			['integration ' + i.checkKind, 'unavailable', i.unavailable]
 		]),
+		...(r.targets ?? []).flatMap((row) => [
+			['target', `${row.tier} decided`, row.decided],
+			['target', `${row.tier} within target`, row.withinTarget],
+			['target', `${row.tier} open overdue`, row.openOverdue]
+		]),
 		['messaging', 'pending', r.messaging.pending],
 		['messaging', 'retrying', r.messaging.retrying],
 		['messaging', 'parked', r.messaging.parked]

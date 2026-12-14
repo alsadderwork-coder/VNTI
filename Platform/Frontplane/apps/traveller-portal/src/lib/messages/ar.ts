@@ -241,5 +241,6 @@ export const ar = {
 	'status.NotReadable': 'غير مقروءة',
 	'status.NotSupported': 'غير مدعومة',
 	'status.Unverifiable': 'يتعذّر التحقق',
-	'status.Unknown': 'غير معروف'
+	'status.Unknown': 'غير معروف',
+	'apply.target': 'تهدف الوجهة إلى اتخاذ القرار خلال {hours} ساعة من الدفع. هذا هدف وليس التزاماً، ولا يغيّر معايير القرار.'
 } satisfies Record<keyof typeof en, string>;

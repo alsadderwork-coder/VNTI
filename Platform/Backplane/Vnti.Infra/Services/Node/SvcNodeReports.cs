@@ -17,6 +17,9 @@ public sealed record QueueAge(int OpenTasks, int Unclaimed, DateTimeOffset? Olde
 
 public sealed record IntegrationHealth(string CheckKind, int Completed, int Unavailable, DateTimeOffset? LastUnavailableAt);
 
+/// <summary>Decision targets per tier (FR-PAY-014): decided in the period within target, and open cases past their target now.</summary>
+public sealed record TargetRow(string Tier, int Decided, int WithinTarget, int OpenOverdue);
+
 public sealed record MessagingHealth(int Pending, int Retrying, int Parked, DateTimeOffset? OldestPendingSince);
 
 public sealed record NodeReport(
@@ -33,7 +36,8 @@ public sealed record NodeReport(
     IReadOnlyList<CountRow> Payments,
     IReadOnlyList<CountRow> Credentials,
     IReadOnlyList<IntegrationHealth> Integrations,
-    MessagingHealth Messaging);
+    MessagingHealth Messaging,
+    IReadOnlyList<TargetRow>? Targets = null);
 
 /// <summary>
 /// Operational dashboard and period report of one destination (FR-ADM-003, FR-ADM-004). Reads only
@@ -42,6 +46,8 @@ public sealed record NodeReport(
 /// </summary>
 public sealed class SvcNodeReports(UnitOfWork unitOfWork, TimeProvider timeProvider)
 {
+    private static readonly bool[] Tiers = [false, true];
+
     public async Task<NodeReport> BuildAsync(DateTimeOffset? from, DateTimeOffset? to, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
@@ -51,7 +57,12 @@ public sealed class SvcNodeReports(UnitOfWork unitOfWork, TimeProvider timeProvi
 
         var received = await session.Query<DestinationApplication>()
             .Where(a => a.ReceivedAt >= start && a.ReceivedAt < end)
-            .Select(a => new { a.Status, a.ProductCode, a.ReceivedAt, a.DecidedAt })
+            .Select(a => new { a.Status, a.ProductCode, a.ReceivedAt, a.DecidedAt, a.DecisionDueAt, a.Expedited })
+            .ToListAsync(cancellationToken);
+
+        var openOverdue = await session.Query<DestinationApplication>()
+            .Where(a => a.DecidedAt == null && a.DecisionDueAt != null && a.DecisionDueAt < now)
+            .Select(a => a.Expedited)
             .ToListAsync(cancellationToken);
 
         var decisions = await session.Query<Decision>()
@@ -126,7 +137,15 @@ public sealed class SvcNodeReports(UnitOfWork unitOfWork, TimeProvider timeProvi
                 outbox.Count(m => m.Attempts == 0),
                 outbox.Count(m => m.Attempts > 0 && m.NextAttemptAt < parkedAfter),
                 outbox.Count(m => m.NextAttemptAt >= parkedAfter),
-                outbox.Count == 0 ? null : outbox.Min(m => m.CreatedAt)));
+                outbox.Count == 0 ? null : outbox.Min(m => m.CreatedAt)),
+            [.. Tiers
+                .Select(expedited => (expedited, withTarget: received.Where(a => a.Expedited == expedited && a.DecisionDueAt is not null).ToList()))
+                .Where(t => t.withTarget.Count > 0 || openOverdue.Contains(t.expedited))
+                .Select(t => new TargetRow(
+                    t.expedited ? "Expedited" : "Standard",
+                    t.withTarget.Count(a => a.DecidedAt is not null),
+                    t.withTarget.Count(a => a.DecidedAt is not null && a.DecidedAt <= a.DecisionDueAt),
+                    openOverdue.Count(e => e == t.expedited)))]);
     }
 
     private static List<CountRow> Count(IEnumerable<string> keys) =>

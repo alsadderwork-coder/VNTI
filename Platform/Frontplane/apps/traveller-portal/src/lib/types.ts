@@ -98,6 +98,7 @@ export interface CatalogueItem {
 		maxStayDays: number;
 		expediteAvailable: boolean;
 		reconsiderationDays?: number | null;
+		targets?: { standardHours: number | null; expeditedHours: number | null } | null;
 	};
 	publishedAt: string;
 }

@@ -10,6 +10,7 @@ export interface CaseSummary {
 	receivedAt: string;
 	openTaskId: string | null;
 	claimedBy: string | null;
+	decisionDueAt?: string | null;
 }
 
 export interface CaseDetail {
@@ -85,7 +86,15 @@ export interface CountRow {
 	count: number;
 }
 
+export interface TargetRow {
+	tier: string;
+	decided: number;
+	withinTarget: number;
+	openOverdue: number;
+}
+
 export interface NodeReport {
+	targets?: TargetRow[] | null;
 	from: string;
 	to: string;
 	generatedAt: string;

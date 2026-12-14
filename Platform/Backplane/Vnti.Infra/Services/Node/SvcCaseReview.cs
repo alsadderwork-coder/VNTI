@@ -16,7 +16,7 @@ using Vnti.Infra.Persistence;
 
 namespace Vnti.Infra.Services.Node;
 
-public sealed record CaseSummary(Guid Id, string ApplicationNumber, string ApplicantName, string Nationality, string ProductCode, int ProductVersion, bool Expedited, ApplicationStatus Status, DateTimeOffset ReceivedAt, Guid? OpenTaskId, string? ClaimedBy);
+public sealed record CaseSummary(Guid Id, string ApplicationNumber, string ApplicantName, string Nationality, string ProductCode, int ProductVersion, bool Expedited, ApplicationStatus Status, DateTimeOffset ReceivedAt, Guid? OpenTaskId, string? ClaimedBy, DateTimeOffset? DecisionDueAt = null);
 
 public sealed record FindingView(int Round, AssessmentDimension Dimension, string RuleId, FindingOutcome Outcome, string Explanation, string? EvidenceRef);
 
@@ -74,7 +74,8 @@ public sealed class SvcCaseReview(
             query = query.Where(a => a.Status == status);
         }
 
-        var applications = await query.OrderByDescending(a => a.Expedited).ThenBy(a => a.ReceivedAt).Take(200).ToListAsync(cancellationToken);
+        // Soonest decision target first, then expedited, then oldest (FR-PAY-014).
+        var applications = await query.OrderBy(a => a.DecisionDueAt == null).ThenBy(a => a.DecisionDueAt).ThenByDescending(a => a.Expedited).ThenBy(a => a.ReceivedAt).Take(200).ToListAsync(cancellationToken);
         var ids = applications.Select(a => a.Id).ToList();
         var tasks = await session.Query<ReviewTask>().Where(t => ids.Contains(t.ApplicationId) && t.Status != ReviewTaskStatus.Completed).ToListAsync(cancellationToken);
         return applications.Select(a =>
@@ -321,5 +322,5 @@ public sealed class SvcCaseReview(
         ?? throw ServiceProblemException.Conflict("no-task", "this application has no open review task");
 
     private CaseSummary Summarise(DestinationApplication a, ReviewTask? task) =>
-        new(a.Id, a.ApplicationNumber, caseStatus.ApplicantName(a), a.Nationality, a.ProductCode, a.ProductVersionNumber, a.Expedited, a.Status, a.ReceivedAt, task?.Id, task?.ClaimedBy);
+        new(a.Id, a.ApplicationNumber, caseStatus.ApplicantName(a), a.Nationality, a.ProductCode, a.ProductVersionNumber, a.Expedited, a.Status, a.ReceivedAt, task?.Id, task?.ClaimedBy, a.DecidedAt is null ? a.DecisionDueAt : null);
 }

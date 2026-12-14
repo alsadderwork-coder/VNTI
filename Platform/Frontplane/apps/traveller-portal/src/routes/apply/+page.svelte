@@ -78,6 +78,10 @@
 								<input type="checkbox" name={`${key(item)}:expedite`} bind:checked={expedite[key(item)]} class="size-4" /> {t('apply.expedite')}
 							</label>
 						{/if}
+						{#if item.publication.targets?.standardHours || item.publication.targets?.expeditedHours}
+							{@const target = expedite[key(item)] ? item.publication.targets?.expeditedHours : item.publication.targets?.standardHours}
+							{#if target}<p class="text-xs text-muted-foreground">{t('apply.target', { hours: target })}</p>{/if}
+						{/if}
 					</CardContent>
 				{/if}
 			</Card>

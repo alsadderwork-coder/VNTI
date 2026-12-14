@@ -10,6 +10,7 @@
 
 	let { data }: PageProps = $props();
 	const { t, f, status } = $derived(i18n(page.data.locale));
+	const now = new Date();
 	const filters = ['', 'UnderReview', 'UnderReconsideration', 'InformationRequested', 'AwaitingPayment', 'InAssessment', 'Granted', 'Refused', 'Withdrawn'];
 </script>
 
@@ -26,7 +27,7 @@
 		<CardContent class="pt-5">
 			<table class="w-full text-sm">
 				<thead class="text-start text-muted-foreground">
-					<tr><th class="py-1">{t('apps.number')}</th><th>{t('apps.applicant')}</th><th>{t('apps.nationality')}</th><th>{t('apps.product')}</th><th>{t('apps.received')}</th><th>{t('apps.status')}</th><th>{t('apps.claimedBy')}</th></tr>
+					<tr><th class="py-1">{t('apps.number')}</th><th>{t('apps.applicant')}</th><th>{t('apps.nationality')}</th><th>{t('apps.product')}</th><th>{t('apps.received')}</th><th>{t('apps.status')}</th><th>{t('apps.due')}</th><th>{t('apps.claimedBy')}</th></tr>
 				</thead>
 				<tbody>
 					{#each data.cases as c (c.id)}
@@ -37,10 +38,11 @@
 							<td>{c.productCode} v{c.productVersion}</td>
 							<td>{f.dateTime(c.receivedAt)}</td>
 							<td><Badge variant={statusVariant(c.status) as never}>{status(c.status)}</Badge></td>
+							<td class="text-xs">{#if c.decisionDueAt}{f.dateTime(c.decisionDueAt)}{#if new Date(c.decisionDueAt) < now}<Badge variant="destructive" class="ms-1">{t('apps.overdue')}</Badge>{/if}{/if}</td>
 							<td class="text-xs">{c.claimedBy ?? (c.openTaskId ? t('apps.unclaimed') : '')}</td>
 						</tr>
 					{:else}
-						<tr><td colspan="7" class="py-6 text-center text-muted-foreground">{t('apps.none')}</td></tr>
+						<tr><td colspan="8" class="py-6 text-center text-muted-foreground">{t('apps.none')}</td></tr>
 					{/each}
 				</tbody>
 			</table>

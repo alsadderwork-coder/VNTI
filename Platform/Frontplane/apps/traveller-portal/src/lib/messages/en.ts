@@ -236,5 +236,6 @@ export const en = {
 	'status.NotReadable': 'Not readable',
 	'status.NotSupported': 'Not supported',
 	'status.Unverifiable': 'Unverifiable',
-	'status.Unknown': 'Unknown'
+	'status.Unknown': 'Unknown',
+	'apply.target': 'The destination aims to decide within {hours} hours of payment. This is a target, not a promise, and it does not change the decision criteria.'
 };
