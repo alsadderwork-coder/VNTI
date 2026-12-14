@@ -30,6 +30,9 @@ public class Authorisation
     public virtual string CredentialJws { get; set; } = string.Empty;
     public virtual DateTimeOffset IssuedAt { get; set; }
 
+    /// <summary>Days added to each permitted stay by a destination-granted extension (FR-MOV-009).</summary>
+    public virtual int StayExtensionDays { get; set; }
+
     protected Authorisation()
     {
     }

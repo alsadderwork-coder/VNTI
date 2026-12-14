@@ -23,7 +23,8 @@ public sealed record ProductDefinition(
     int? ReconsiderationDays = null,
     int? RescreeningDays = null,
     string? FinancialEvidence = null,
-    IReadOnlyList<string>? FinancialAssertions = null)
+    IReadOnlyList<string>? FinancialAssertions = null,
+    Movement.StayRules? Stay = null)
 {
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -126,6 +127,11 @@ public sealed record ProductDefinition(
             {
                 problems.Add("a financialEvidence rule needs the balances and quality assertion groups");
             }
+        }
+
+        if (Stay is not null)
+        {
+            problems.AddRange(Stay.Validate());
         }
 
         problems.AddRange(Workflow.Validate());

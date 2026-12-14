@@ -144,6 +144,7 @@ public static class DependencyRegister
         services.AddScoped<SvcCrossBorder>();
         services.AddScoped<SvcScreening>();
         services.AddScoped<SvcScheduledJobs>();
+        services.AddScoped<SvcMovement>();
         services.AddSingleton(sp => new NodeJobsWorker(
             sp.GetRequiredService<IServiceScopeFactory>(),
             TimeSpan.FromSeconds(configuration.GetValue("Jobs:IntervalSeconds", 60)),

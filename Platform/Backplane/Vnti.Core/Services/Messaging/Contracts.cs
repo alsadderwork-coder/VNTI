@@ -205,7 +205,10 @@ public static class DataAccessScopes
     public const string DecisionHistory = "decision-history";
     public const string AuthorisationStatus = "authorisation-status";
 
-    public static readonly IReadOnlyList<string> All = [ApplicationHistory, DecisionHistory, AuthorisationStatus];
+    /// <summary>A signed movement compliance summary of the source country only (FR-MOV-013..015).</summary>
+    public const string MovementCompliance = "movement-compliance";
+
+    public static readonly IReadOnlyList<string> All = [ApplicationHistory, DecisionHistory, AuthorisationStatus, MovementCompliance];
 }
 
 public static class DataAccessOutcomes

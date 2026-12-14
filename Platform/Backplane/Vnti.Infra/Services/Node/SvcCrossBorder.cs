@@ -27,7 +27,8 @@ public sealed record ReleasedAuthorisation(string AuthorisationNumber, string Pr
 public sealed record ReleasedData(
     IReadOnlyList<ReleasedApplication>? Applications,
     IReadOnlyList<ReleasedDecision>? Decisions,
-    IReadOnlyList<ReleasedAuthorisation>? Authorisations);
+    IReadOnlyList<ReleasedAuthorisation>? Authorisations,
+    MovementComplianceSummary? Movement = null);
 
 /// <summary>The body the source node signs. Binds the answer to the request, both countries and the purpose.</summary>
 public sealed record AttestationBody(
@@ -71,6 +72,7 @@ public sealed partial class SvcCrossBorder(
     SvcAudit audit,
     NodeSettings settings,
     ISourceAttestations attestations,
+    SvcMovement movements,
     TimeProvider timeProvider)
 {
     public const string AuditPurpose = MessagePurposes.CrossBorderDataRequest;
@@ -305,7 +307,8 @@ public sealed partial class SvcCrossBorder(
         var released = scope.Contains(DataAccessScopes.ApplicationHistory)
             ? applications.Select(a => new ReleasedApplication(a.ApplicationNumber, a.ProductCode, a.Status.ToString(), a.ReceivedAt, a.DecidedAt)).ToList()
             : null;
-        return new ReleasedData(released, decisions, authorisations);
+        var movement = scope.Contains(DataAccessScopes.MovementCompliance) ? await movements.SummaryAsync(subjectId, cancellationToken) : null;
+        return new ReleasedData(released, decisions, authorisations, movement);
     }
 
     private async Task<IReadOnlyDictionary<string, int>> CountAvailableAsync(string subjectId, CancellationToken cancellationToken)
@@ -319,6 +322,7 @@ public sealed partial class SvcCrossBorder(
             [DataAccessScopes.ApplicationHistory] = ids.Count,
             [DataAccessScopes.DecisionHistory] = decisions,
             [DataAccessScopes.AuthorisationStatus] = authorisations,
+            [DataAccessScopes.MovementCompliance] = authorisations,
         };
     }
 

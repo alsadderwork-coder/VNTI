@@ -33,6 +33,7 @@ app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", """
       <li>Passport number starting FAKE: document authenticity fails. NOCHIP: no chip. BADCHIP: chip data altered (Passive Authentication fails). REVOKED: Document Signer revoked. FOREIGN: CSCA not in the trust store (unverifiable). LOST: SLTD match.</li>
       <li>Surname containing WATCH: possible match on the national watchlist. SANCTION: match on the sanctions list. PEP: commercial PEP match (supplemental: never more than a possible match). POST /screening/v1/watchlist {"surname": "..."} adds a surname for re-screening tests.</li>
       <li>Face capture reference containing spoof: liveness fails; lowmatch: face match 0.82; nomatch: face match fails; lowquality: capture quality 0.35; inject: injection attack detected; noinject: the provider returns no injection outcome (recorded as not checked). The same reference on two profiles: deduplication candidate.</li>
+      <li>Border and carrier feeds: POST /border/v1/{country}/crossings {"documentNumber","issuingCountry","direction":"Entry|Exit","at","eventId","correctsEventId","reversal"}, POST /carrier/v1/{country}/events and /carrier/v1/{country}/bookings. Repeating an eventId shows idempotent ingestion.</li>
       <li>Financial document file name containing payslip, unknown, badmath, dup, gap, fx, edited, stale or lowfunds: the matching extraction or validation issue. Open banking returns bank-verified data.</li>
     </ul>
     """), "text/html"));
@@ -205,6 +206,14 @@ app.MapPost("/payments/v1/checkouts/{id}/complete", async (string id, string out
     var result = await Payments.CompleteAsync(id, outcome == "paid", state, settings, clients, json);
     return result.Checkout is null ? Results.NotFound() : Results.Ok(new { status = result.Checkout.Status, webhookStatus = result.WebhookStatus });
 });
+
+// National border system and carrier feeds (FR-MOV), signed to the node.
+app.MapPost("/border/v1/{country}/crossings", (string country, CrossingRequest request, SimulatorOptions settings, IHttpClientFactory clients) =>
+    MovementFeeds.CrossingAsync(country, request, settings, clients, json));
+app.MapPost("/carrier/v1/{country}/events", (string country, AirlineRequest request, SimulatorOptions settings, IHttpClientFactory clients) =>
+    MovementFeeds.AirlineAsync(country, request, settings, clients, json));
+app.MapPost("/carrier/v1/{country}/bookings", (string country, BookingRequest request, SimulatorOptions settings, IHttpClientFactory clients) =>
+    MovementFeeds.BookingAsync(country, request, settings, clients, json));
 
 // Notifications mailbox.
 app.MapPost("/notifications/v1/messages", (MailRequest request, SimulatorState state) =>

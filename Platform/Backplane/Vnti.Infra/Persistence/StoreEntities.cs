@@ -6,6 +6,7 @@ using Vnti.Core.Domain.Catalogue;
 using Vnti.Core.Domain.Exchange;
 using Vnti.Core.Domain.Identity;
 using Vnti.Core.Domain.Messaging;
+using Vnti.Core.Domain.Movement;
 using Vnti.Core.Domain.Payments;
 using Vnti.Core.Domain.Shared;
 using Vnti.Core.Domain.Travellers;
@@ -44,6 +45,7 @@ public static class StoreEntities
         typeof(InformationRequest), typeof(PaymentOrder), typeof(PaymentEvent), typeof(WorkflowInstance),
         typeof(WorkflowStepLog), typeof(ReviewTask), typeof(ExternalCheck), typeof(AssessmentFinding),
         typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(Verifier), typeof(CrossBorderRequest), typeof(ScreeningHit),
+        typeof(PassengerBooking), typeof(AirlineEvent), typeof(MovementEvent), typeof(MovementDiscrepancy),
     ];
 
     public static IReadOnlyList<Type> For(StoreKind store) => store switch

@@ -23,8 +23,12 @@ public sealed class SvcScheduledJobs(
     SvcWorkflowRuntime workflow,
     SvcAuthorisations authorisations,
     SvcScreening screening,
+    SvcMovement movement,
     TimeProvider timeProvider)
 {
+    /// <summary>Movement reconciliation (FR-MOV-008) runs in the same scheduled pass.</summary>
+    public SvcMovement Movement => movement;
+
     public const string Actor = "scheduler";
     private const int Batch = 50;
 

@@ -458,6 +458,7 @@
       <column name="credential_jws" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="IssuedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="issued_at" not-null="true" />
+    <property name="StayExtensionDays" column="stay_extension_days" not-null="true" />
   </class>
   <class name="Vnti.Core.Domain.Authorisations.AuthorisationStatusEvent" table="authorisation_status_event" mutable="false">
     <id name="Id" column="id" type="Guid">
@@ -587,5 +588,132 @@
       <column name="resolution" unique="false" sql-type="text" />
     </property>
     <property name="ResolvedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="resolved_at" />
+  </class>
+  <class name="Vnti.Core.Domain.Movement.PassengerBooking" table="passenger_booking">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="Source">
+      <column name="source" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SourceRecordId">
+      <column name="source_record_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="BookingReference">
+      <column name="booking_reference" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DocumentNumberLookup">
+      <column name="document_number_lookup" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DocumentIssuingCountry">
+      <column name="document_issuing_country" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ExpectedArrival" type="NHibernate.Type.DateOnlyAsDateType, NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4" column="expected_arrival" not-null="true" />
+    <property name="ExpectedDeparture" type="NHibernate.Type.DateOnlyAsDateType, NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4" column="expected_departure" />
+    <property name="InboundFlight">
+      <column name="inbound_flight" unique="false" sql-type="text" />
+    </property>
+    <property name="AuthorisationId" column="authorisation_id" />
+    <property name="ReceivedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Movement.AirlineEvent" table="airline_event">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="Source">
+      <column name="source" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SourceEventId">
+      <column name="source_event_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Flight">
+      <column name="flight" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="EventType" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Movement.AirlineEventType, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="event_type" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="EventTime" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="event_time" not-null="true" />
+    <property name="DocumentNumberLookup">
+      <column name="document_number_lookup" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DocumentIssuingCountry">
+      <column name="document_issuing_country" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="AuthorisationId" column="authorisation_id" />
+    <property name="ReceivedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Movement.MovementEvent" table="movement_event">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="Source">
+      <column name="source" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SourceEventId">
+      <column name="source_event_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Direction" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Movement.MovementDirection, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="direction" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="EventTime" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="event_time" not-null="true" />
+    <property name="SourceTimeZone">
+      <column name="source_time_zone" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="IngestedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="ingested_at" not-null="true" />
+    <property name="Checkpoint">
+      <column name="checkpoint" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CountryCode">
+      <column name="country_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DocumentReference">
+      <column name="document_reference" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DocumentNumberLookup">
+      <column name="document_number_lookup" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DocumentIssuingCountry">
+      <column name="document_issuing_country" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="IdentityVerificationRef">
+      <column name="identity_verification_ref" unique="false" sql-type="text" />
+    </property>
+    <property name="State" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Movement.MovementState, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="state" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CorrectsSourceEventId">
+      <column name="corrects_source_event_id" unique="false" sql-type="text" />
+    </property>
+    <property name="AuthorisationId" column="authorisation_id" />
+  </class>
+  <class name="Vnti.Core.Domain.Movement.MovementDiscrepancy" table="movement_discrepancy">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="AuthorisationId" column="authorisation_id" not-null="true" />
+    <property name="SubjectId">
+      <column name="subject_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Kind" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Movement.DiscrepancyKind, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="kind" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="OccurrenceKey">
+      <column name="occurrence_key" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Detail">
+      <column name="detail" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Movement.DiscrepancyStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DetectedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="detected_at" not-null="true" />
+    <property name="ReviewedBy">
+      <column name="reviewed_by" unique="false" sql-type="text" />
+    </property>
+    <property name="ReviewNote">
+      <column name="review_note" unique="false" sql-type="text" />
+    </property>
+    <property name="ReviewedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="reviewed_at" />
   </class>
 </hibernate-mapping>

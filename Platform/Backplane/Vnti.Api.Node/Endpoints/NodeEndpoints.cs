@@ -5,6 +5,7 @@ using Vnti.Api.Common;
 using Vnti.Core.Domain.Applications;
 using Vnti.Core.Domain.Authorisations;
 using Vnti.Core.Domain.Identity;
+using Vnti.Core.Domain.Movement;
 using Vnti.Core.Services.Audit;
 using Vnti.Core.Services.Security;
 using Vnti.Di;
@@ -15,6 +16,12 @@ using Vnti.Infra.Services.Node;
 namespace Vnti.Api.Node.Endpoints;
 
 public sealed record SignInRequest(string Email, string Password);
+
+public sealed record MovementFeed<T>(IReadOnlyList<T> Items);
+
+public sealed record DiscrepancyReviewRequest(bool Establish, string Note);
+
+public sealed record StayExtensionRequest(int Days, string Reason);
 
 public sealed record RefreshRequest(string RefreshToken);
 
@@ -82,7 +89,29 @@ public static class NodeEndpoints
             return Results.Ok();
         }).AllowAnonymous().WithUnitOfWork();
 
+        // Movement feeds (FR-MOV): border system, carrier API and PNR, authenticated by HMAC signature.
+        app.MapPost("/movement/v1/border-events", (HttpContext http, SvcMovement svc, CancellationToken ct) =>
+            MovementFeedAsync<BorderEventInput>(http, svc, "movement.border-feed-rejected", svc.IngestBorderEventsAsync, ct)).AllowAnonymous().WithUnitOfWork();
+        app.MapPost("/movement/v1/airline-events", (HttpContext http, SvcMovement svc, CancellationToken ct) =>
+            MovementFeedAsync<AirlineEventInput>(http, svc, "movement.carrier-feed-rejected", svc.IngestAirlineEventsAsync, ct)).AllowAnonymous().WithUnitOfWork();
+        app.MapPost("/movement/v1/bookings", (HttpContext http, SvcMovement svc, CancellationToken ct) =>
+            MovementFeedAsync<BookingInput>(http, svc, "movement.pnr-feed-rejected", svc.IngestBookingsAsync, ct)).AllowAnonymous().WithUnitOfWork();
+
         var country = app.MapCountryGroup().WithUnitOfWork();
+
+        country.MapGet("/movement/discrepancies", async (DiscrepancyStatus? status, SvcMovement svc, CancellationToken ct) => Results.Ok(await svc.DiscrepanciesAsync(status, ct)))
+            .RequirePermission(Permissions.ApplicationsRead);
+        country.MapGet("/movement/authorisations/{number}", async (string number, ClaimsPrincipal user, SvcMovement svc, CancellationToken ct) =>
+            Results.Ok(await svc.HistoryAsync(number, user.Subject(), ct)))
+            .RequirePermission(Permissions.ApplicationsRead);
+        country.MapPost("/movement/discrepancies/{id:guid}/review", async (Guid id, DiscrepancyReviewRequest input, ClaimsPrincipal user, SvcMovement svc, CancellationToken ct) =>
+            Results.Ok(await svc.ReviewAsync(id, input.Establish, input.Note, user.Subject(), ct)))
+            .RequirePermission(Permissions.AuthorisationsManage);
+        country.MapPost("/authorisations/{id:guid}/stay-extension", async (Guid id, StayExtensionRequest input, ClaimsPrincipal user, SvcMovement svc, CancellationToken ct) =>
+        {
+            await svc.GrantExtensionAsync(id, input.Days, input.Reason, user.Subject(), ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.AuthorisationsManage);
 
         country.MapGet("/me", async (ClaimsPrincipal user, SvcAccountAuth svc, CancellationToken ct) =>
             await svc.GetAsync(user.AccountId(), ct) is { } account ? Results.Ok(account) : Results.NotFound())
@@ -174,5 +203,21 @@ public static class NodeEndpoints
             .RequirePermission(Permissions.AuditRead);
         country.MapGet("/audit/verify", async (ISvcAudit audit, CancellationToken ct) => Results.Ok(await audit.VerifyAsync(ct)))
             .RequirePermission(Permissions.AuditRead);
+    }
+
+    private static readonly JsonSerializerOptions FeedJson = new(JsonSerializerDefaults.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
+
+    private static async Task<IResult> MovementFeedAsync<T>(HttpContext http, SvcMovement svc, string rejectedAction, Func<IReadOnlyList<T>, CancellationToken, Task<IngestResult>> ingest, CancellationToken ct)
+    {
+        using var reader = new StreamReader(http.Request.Body);
+        var body = await reader.ReadToEndAsync(ct);
+        if (!svc.VerifySignature(http.Request.Headers[SvcMovement.SignatureHeader], body))
+        {
+            await AccessDenial.AuditAsync(http, rejectedAction, "signature missing, wrong or outside tolerance");
+            return Results.Unauthorized();
+        }
+
+        var feed = JsonSerializer.Deserialize<MovementFeed<T>>(body, FeedJson);
+        return feed?.Items is { Count: > 0 and <= 500 } items ? Results.Ok(await ingest(items, ct)) : Results.BadRequest();
     }
 }

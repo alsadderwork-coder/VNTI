@@ -23,6 +23,7 @@
 			<nav class="flex items-center gap-1 text-sm">
 				{#if data.account}
 					<Button variant="ghost" size="sm" href="/applications">Applications</Button>
+					<Button variant="ghost" size="sm" href="/movements">Movements</Button>
 					{#if supervisor}
 						<Button variant="ghost" size="sm" href="/dashboard">Dashboard</Button>
 						<Button variant="ghost" size="sm" href="/cross-border">Country requests</Button>

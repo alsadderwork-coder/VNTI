@@ -161,3 +161,44 @@ export interface FinancialAssertions {
 	issues: string[] | null;
 	analysedAt: string;
 }
+
+export type MovementDiscrepancy = {
+	id: string;
+	authorisationId: string;
+	authorisationNumber: string;
+	kind: 'ExpectedEntryNotObserved' | 'ExitNotRecorded' | 'OverstayCandidate';
+	detail: string;
+	status: 'Open' | 'Dismissed' | 'Established';
+	detectedAt: string;
+	reviewedBy: string | null;
+	reviewNote: string | null;
+	reviewedAt: string | null;
+};
+
+export type MovementEvent = {
+	source: string;
+	sourceEventId: string;
+	direction: 'Entry' | 'Exit';
+	eventTime: string;
+	sourceTimeZone: string;
+	checkpoint: string;
+	documentReference: string;
+	state: 'Active' | 'Corrected' | 'Reversed';
+	correctsSourceEventId: string | null;
+	ingestedAt: string;
+};
+
+export type MovementStay = { entryEventId: string; exitEventId: string | null; entryDate: string; exitDate: string | null; days: number; open: boolean };
+
+export type MovementHistory = {
+	authorisationId: string;
+	authorisationNumber: string;
+	permittedDaysPerStay: number;
+	extensionDays: number;
+	rules: { countingRule: string; graceDays: number; maxDaysInWindow: number | null; windowDays: number | null };
+	borderEvents: MovementEvent[];
+	stays: MovementStay[];
+	bookings: { sourceRecordId: string; bookingReference: string; expectedArrival: string; expectedDeparture: string | null; inboundFlight: string | null }[];
+	airlineEvents: { flight: string; eventType: string; eventTime: string }[];
+	discrepancies: MovementDiscrepancy[];
+};
