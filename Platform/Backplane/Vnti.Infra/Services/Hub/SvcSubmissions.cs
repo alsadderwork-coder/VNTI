@@ -285,18 +285,8 @@ public sealed class SvcSubmissions(
             .ToList();
     }
 
-    private async Task<SubjectMapping> SubjectForAsync(Guid travellerId, string destination, CancellationToken cancellationToken)
-    {
-        var session = vault.Session;
-        var mapping = await session.Query<SubjectMapping>().SingleOrDefaultAsync(m => m.TravellerId == travellerId && m.Destination == destination, cancellationToken);
-        if (mapping is null)
-        {
-            mapping = SubjectMapping.Create(Guid.CreateVersion7(), travellerId, destination, $"sub-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16))}");
-            await session.SaveAsync(mapping, cancellationToken);
-        }
-
-        return mapping;
-    }
+    private Task<SubjectMapping> SubjectForAsync(Guid travellerId, string destination, CancellationToken cancellationToken) =>
+        SubjectMappings.GetOrCreateAsync(vault.Session, travellerId, destination, cancellationToken);
 
     private async Task<DestinationDraft> OwnDraftAsync(Guid accountId, Guid draftId, CancellationToken cancellationToken)
     {

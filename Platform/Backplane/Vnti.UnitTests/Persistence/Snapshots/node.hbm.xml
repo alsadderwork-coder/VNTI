@@ -495,4 +495,57 @@
     <property name="Active" column="active" not-null="true" />
     <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
   </class>
+  <class name="Vnti.Core.Domain.Exchange.CrossBorderRequest" table="cross_border_request">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="CountryCode">
+      <column name="country_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="RequestId" column="request_id" not-null="true" />
+    <property name="Direction" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Exchange.CrossBorderDirection, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="direction" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CounterpartCountry">
+      <column name="counterpart_country" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ApplicationId" column="application_id" />
+    <property name="ApplicationNumber">
+      <column name="application_number" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SubjectId">
+      <column name="subject_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Purpose">
+      <column name="purpose" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="LegalBasis">
+      <column name="legal_basis" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Scope">
+      <column name="scope" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="RequestedBy">
+      <column name="requested_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="RequestedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="requested_at" not-null="true" />
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Exchange.CrossBorderStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ReleasedScope">
+      <column name="released_scope" unique="false" sql-type="text" />
+    </property>
+    <property name="DecidedBy">
+      <column name="decided_by" unique="false" sql-type="text" />
+    </property>
+    <property name="DecisionNote">
+      <column name="decision_note" unique="false" sql-type="text" />
+    </property>
+    <property name="DecidedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" />
+    <property name="Attestation">
+      <column name="attestation" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+  </class>
 </hibernate-mapping>

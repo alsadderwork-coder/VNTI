@@ -3,6 +3,7 @@ using Vnti.Core.Domain.Assessments;
 using Vnti.Core.Domain.Audit;
 using Vnti.Core.Domain.Authorisations;
 using Vnti.Core.Domain.Catalogue;
+using Vnti.Core.Domain.Exchange;
 using Vnti.Core.Domain.Identity;
 using Vnti.Core.Domain.Messaging;
 using Vnti.Core.Domain.Payments;
@@ -32,7 +33,7 @@ public static class StoreEntities
     private static readonly Type[] Vault =
     [
         .. Common, typeof(Traveller), typeof(TravelDocument), typeof(EvidenceRecord), typeof(DuplicateReview),
-        typeof(SubjectMapping), typeof(ConsentRecord), typeof(DestinationDraft), typeof(DataSubjectRequest),
+        typeof(SubjectMapping), typeof(ConsentRecord), typeof(DestinationDraft), typeof(DataSubjectRequest), typeof(DataAccessRoute),
     ];
 
     /// <summary>Node store: one country's products, cases, payments, workflow, findings and authorisations.</summary>
@@ -41,7 +42,7 @@ public static class StoreEntities
         .. Common, typeof(ProductVersion), typeof(DestinationApplication), typeof(ApplicationEvent), typeof(Decision),
         typeof(InformationRequest), typeof(PaymentOrder), typeof(PaymentEvent), typeof(WorkflowInstance),
         typeof(WorkflowStepLog), typeof(ReviewTask), typeof(ExternalCheck), typeof(AssessmentFinding),
-        typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(Verifier),
+        typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(Verifier), typeof(CrossBorderRequest),
     ];
 
     public static IReadOnlyList<Type> For(StoreKind store) => store switch

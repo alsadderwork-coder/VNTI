@@ -141,6 +141,7 @@ public static class DependencyRegister
         services.AddScoped<SvcAuthorisations>();
         services.AddScoped<SvcCaseReview>();
         services.AddScoped<SvcNodeReports>();
+        services.AddScoped<SvcCrossBorder>();
         services.AddScoped<SvcVerification>();
 
         services.AddScoped<IMessageHandler, SubmissionPackageHandler>();
@@ -150,6 +151,8 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, DocumentChangedHandler>();
         services.AddScoped<IMessageHandler, RelinkRequestHandler>();
         services.AddScoped<IMessageHandler, WorkflowAdvanceHandler>();
+        services.AddScoped<IMessageHandler, DataAccessForwardHandler>();
+        services.AddScoped<IMessageHandler, DataAccessAnswerHandler>();
         return builder;
     }
 
@@ -171,9 +174,12 @@ public static class DependencyRegister
         services.AddScoped<SvcCatalogue>();
         services.AddScoped(sp => Vault<SvcSubmissions>(sp));
         services.AddScoped(sp => Vault<SvcDataRights>(sp));
+        services.AddScoped(sp => Vault<SvcDataAccessRouting>(sp));
 
         services.AddScoped<IMessageHandler, StatusChangedHandler>();
         services.AddScoped<IMessageHandler, ProductPublishedHandler>();
+        services.AddScoped<IMessageHandler, DataAccessRequestHandler>();
+        services.AddScoped<IMessageHandler, DataAccessResponseRouteHandler>();
         services.AddScoped<IMessageHandler>(sp => ActivatorUtilities.CreateInstance<NotifyTravellerHandler>(sp, sp.GetRequiredKeyedService<UnitOfWork>(VaultStoreKey)));
         return builder;
     }
@@ -189,8 +195,11 @@ public static class DependencyRegister
         services.AddSingleton(sp =>
         {
             var ring = CreateKeyRing(federation.SigningKeyPemPath, builder.Environment, TimeSpan.FromDays(1), sp.GetRequiredService<TimeProvider>(), allowEphemeralInDevelopment: false);
-            return new EnvelopeSigner(deploymentId, new SigningCredentials(ring.ActiveKey, SecurityAlgorithms.RsaSha256), sp.GetRequiredService<TimeProvider>());
+            return new FederationSigningKey(new SigningCredentials(ring.ActiveKey, SecurityAlgorithms.RsaSha256));
         });
+        services.AddSingleton(sp => new EnvelopeSigner(deploymentId, sp.GetRequiredService<FederationSigningKey>().Credentials, sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(sp => new AttestationService(deploymentId, sp.GetRequiredService<FederationSigningKey>().Credentials, sp.GetRequiredService<TrustRegistry>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ISourceAttestations, SourceAttestations>();
         services.AddSingleton(sp => new EnvelopeVerifier(deploymentId, sp.GetRequiredService<TrustRegistry>(), new DurableInboxReplayPolicy(), sp.GetRequiredService<TimeProvider>()));
         services.AddHttpClient<IFederationTransport, HttpFederationTransport>(client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddSingleton<MessageDispatcher>();
@@ -279,6 +288,21 @@ public static class DependencyRegister
 }
 
 /// <summary>Loads the trust bundle before the host starts serving (ADR-002). Missing bundle: allowed only in Testing.</summary>
+/// <summary>This deployment's federation signing credentials, shared by envelopes and attestations.</summary>
+public sealed record FederationSigningKey(SigningCredentials Credentials);
+
+/// <summary>Adapts the federation library's attestations to the application port.</summary>
+public sealed class SourceAttestations(AttestationService service) : ISourceAttestations
+{
+    public string Sign(string audience, Guid requestId, System.Text.Json.JsonElement body) => service.Sign(audience, requestId.ToString("N"), body);
+
+    public async Task<AttestationCheck> VerifyAsync(string attestation, string issuer, Guid requestId)
+    {
+        var (body, problem) = await service.VerifyAsync(attestation, issuer, requestId.ToString("N"));
+        return new AttestationCheck(body is not null, body, problem);
+    }
+}
+
 public sealed partial class TrustBundleLoader(TrustRegistry registry, string path, IWebHostEnvironment environment, ILogger<TrustBundleLoader> logger) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)

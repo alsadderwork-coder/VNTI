@@ -105,3 +105,31 @@ public sealed class WorkflowAdvanceHandler(SvcWorkflowRuntime workflow) : IMessa
     public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
         workflow.AdvanceAsync(message.Read<WorkflowAdvanceV1>().ApplicationId, cancellationToken);
 }
+
+public sealed class DataAccessForwardHandler(SvcCrossBorder crossBorder) : IMessageHandler
+{
+    public string MessageType => MessageTypes.DataAccessForward;
+
+    public string Purpose => MessagePurposes.CrossBorderDataRequest;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => sender == Deployments.Hub;
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        crossBorder.ReceiveAsync(message.Read<DataAccessForwardV1>(), cancellationToken);
+}
+
+public sealed class DataAccessAnswerHandler(SvcCrossBorder crossBorder) : IMessageHandler
+{
+    public string MessageType => MessageTypes.DataAccessResponse;
+
+    public string Purpose => MessagePurposes.CrossBorderDataRequest;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => sender == Deployments.Hub;
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        crossBorder.ReceiveResponseAsync(message.Read<DataAccessResponseV1>(), cancellationToken);
+}

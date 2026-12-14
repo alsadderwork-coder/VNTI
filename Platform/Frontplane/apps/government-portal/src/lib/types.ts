@@ -91,3 +91,35 @@ export interface NodeReport {
 	integrations: { checkKind: string; completed: number; unavailable: number; lastUnavailableAt: string | null }[];
 	messaging: { pending: number; retrying: number; parked: number; oldestPendingSince: string | null };
 }
+
+export const crossBorderScopes = [
+	{ value: 'application-history', label: 'Application history' },
+	{ value: 'decision-history', label: 'Decision history' },
+	{ value: 'authorisation-status', label: 'Authorisation status' }
+] as const;
+
+export interface ReleasedData {
+	applications: { applicationNumber: string; productCode: string; status: string; receivedAt: string; decidedAt: string | null }[] | null;
+	decisions: { applicationNumber: string; outcome: string; reasonCode: string; stage: string; decidedAt: string }[] | null;
+	authorisations: { authorisationNumber: string; productCode: string; status: string; validFrom: string; validUntil: string }[] | null;
+}
+
+export interface CrossBorderView {
+	id: string;
+	requestId: string;
+	direction: 'Outgoing' | 'Incoming';
+	counterpartCountry: string;
+	applicationNumber: string;
+	purpose: string;
+	legalBasis: string;
+	scope: string[];
+	requestedBy: string;
+	requestedAt: string;
+	status: 'Pending' | 'Released' | 'Refused' | 'Undeliverable' | 'InvalidResponse';
+	releasedScope: string[];
+	decidedBy: string | null;
+	decisionNote: string | null;
+	decidedAt: string | null;
+	data: ReleasedData | null;
+	availableRecords: Record<string, number> | null;
+}

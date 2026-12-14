@@ -19,6 +19,8 @@ public static class Permissions
     public const string ProductsManage = "products.manage";
     public const string VerifiersManage = "verifiers.manage";
     public const string ReportsRead = "reports.read";
+    public const string CrossBorderRequest = "cross-border.request";
+    public const string CrossBorderDecide = "cross-border.decide";
 
     // Relying parties (node)
     public const string VerifyAuthorisation = "authorisations.verify";
@@ -37,11 +39,12 @@ public static class Roles
     {
         [Traveller] = [Permissions.ProfileSelf],
         [PlatformReviewer] = [Permissions.DuplicateReview, Permissions.DataRequestsDecide, Permissions.AuditRead],
-        [Officer] = [Permissions.ApplicationsRead, Permissions.ApplicationsDecide],
+        [Officer] = [Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.CrossBorderRequest],
         [Supervisor] =
         [
             Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.AuthorisationsManage,
             Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.AuditRead, Permissions.ReportsRead,
+            Permissions.CrossBorderRequest, Permissions.CrossBorderDecide,
         ],
         [Verifier] = [Permissions.VerifyAuthorisation],
     };

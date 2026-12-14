@@ -1,6 +1,7 @@
 using System.Text.Json;
 using NHibernate.Linq;
 using Vnti.Core.Domain.Audit;
+using Vnti.Core.Domain.Exchange;
 using Vnti.Core.Domain.Identity;
 using Vnti.Core.Domain.Travellers;
 using Vnti.Core.Services;
@@ -29,7 +30,11 @@ public sealed record DataExport(
     IReadOnlyList<DisclosureView> Disclosures,
     IReadOnlyList<DraftView> Applications,
     IReadOnlyList<DataRequestView> Requests,
+    IReadOnlyList<CrossBorderRouteView> CrossBorderRequests,
     string Notice);
+
+/// <summary>A request between two countries about the traveller, as the hub routed it (no released data).</summary>
+public sealed record CrossBorderRouteView(string RequesterCountry, string SourceCountry, string Purpose, string LegalBasis, IReadOnlyList<string> Scope, DateTimeOffset RequestedAt, string? Outcome, DateTimeOffset? AnsweredAt);
 
 public sealed class RetentionOptions
 {
@@ -59,6 +64,7 @@ public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProf
         var documents = await session.Query<TravelDocument>().Where(d => d.TravellerId == traveller.Id).OrderBy(d => d.AddedAt).ToListAsync(cancellationToken);
         var consents = await session.Query<ConsentRecord>().Where(c => c.TravellerId == traveller.Id).OrderBy(c => c.GrantedAt).ToListAsync(cancellationToken);
         var requests = await ListAsync(accountId, cancellationToken);
+        var routes = await session.Query<DataAccessRoute>().Where(r => r.TravellerId == traveller.Id).OrderBy(r => r.ForwardedAt).ToListAsync(cancellationToken);
         var export = new DataExport(
             timeProvider.GetUtcNow(),
             account.Email,
@@ -68,6 +74,7 @@ public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProf
             consents.Select(c => new DisclosureView(c.Destination, c.Purpose, c.DisclosedFields.Split(',', StringSplitOptions.RemoveEmptyEntries), c.GrantedAt, c.WithdrawnAt)).ToList(),
             await submissions.ListAsync(accountId, cancellationToken),
             requests,
+            routes.Select(r => new CrossBorderRouteView(r.RequesterCountry, r.SourceCountry, r.Purpose, r.LegalBasis, r.Scope.Split(',', StringSplitOptions.RemoveEmptyEntries), r.ForwardedAt, r.Outcome, r.RespondedAt)).ToList(),
             "This export holds what the VNTI Hub keeps about you. Each destination holds its own application records under its own law; ask that destination for them.");
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "data-subject.exported", AuditOutcomes.Succeeded, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Purpose: Purpose), cancellationToken);
         return export;

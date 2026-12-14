@@ -12,6 +12,7 @@
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
 	import { dimensions, label, statusVariant, when } from '#lib/index.js';
+	import { crossBorderScopes } from '#lib/types.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -191,4 +192,62 @@
 			</CardContent>
 		</Card>
 	</div>
+
+	<Card>
+		<CardHeader>
+			<CardTitle>Ask another participating country</CardTitle>
+			<CardDescription>
+				A request names its purpose, legal basis and the data asked for. The other country decides under its own law and returns only what it allows, signed by its node. Biometric templates, financial documents and full national records are never available.
+			</CardDescription>
+		</CardHeader>
+		<CardContent class="grid gap-4 text-sm">
+			{#each data.crossBorder as r (r.id)}
+				<div class="rounded-md border p-3">
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						<span class="font-medium">To {r.counterpartCountry}: {r.scope.map(label).join(', ')}</span>
+						<Badge variant={(r.status === 'Released' ? 'success' : r.status === 'Pending' ? 'default' : 'warning') as never}>{label(r.status)}</Badge>
+					</div>
+					<div class="text-xs text-muted-foreground">Purpose: {r.purpose}. Legal basis: {r.legalBasis}. Asked {when(r.requestedAt)}{r.decidedAt ? `, answered ${when(r.decidedAt)}` : ''}.</div>
+					{#if r.decisionNote}<div class="mt-1">Note from {r.counterpartCountry}: {r.decisionNote}</div>{/if}
+					{#if r.status === 'Released' && r.data}
+						<div class="mt-2 text-xs text-muted-foreground">Released: {r.releasedScope.map(label).join(', ')}. Signature verified against {r.counterpartCountry}'s node key.</div>
+						{#if r.data.applications}
+							<div class="mt-1 font-medium">Applications</div>
+							{#each r.data.applications as a (a.applicationNumber)}
+								<div class="font-mono text-xs">{a.applicationNumber} {a.productCode}: {label(a.status)}, received {when(a.receivedAt)}{a.decidedAt ? `, decided ${when(a.decidedAt)}` : ''}</div>
+							{:else}<div class="text-xs text-muted-foreground">None held.</div>{/each}
+						{/if}
+						{#if r.data.decisions}
+							<div class="mt-1 font-medium">Decisions</div>
+							{#each r.data.decisions as dc (dc.applicationNumber + dc.decidedAt)}
+								<div class="font-mono text-xs">{dc.applicationNumber}: {dc.outcome} ({dc.reasonCode}, {label(dc.stage)}) {when(dc.decidedAt)}</div>
+							{:else}<div class="text-xs text-muted-foreground">None held.</div>{/each}
+						{/if}
+						{#if r.data.authorisations}
+							<div class="mt-1 font-medium">Authorisations</div>
+							{#each r.data.authorisations as au (au.authorisationNumber)}
+								<div class="font-mono text-xs">{au.authorisationNumber} {au.productCode}: {label(au.status)}, valid {when(au.validFrom)} to {when(au.validUntil)}</div>
+							{:else}<div class="text-xs text-muted-foreground">None held.</div>{/each}
+						{/if}
+					{/if}
+				</div>
+			{:else}
+				<div class="text-muted-foreground">No requests to other countries for this application.</div>
+			{/each}
+			<form method="POST" action="?/ask" class="grid gap-3 border-t pt-4">
+				<div class="grid gap-3 sm:grid-cols-[8rem_1fr]">
+					<div class="grid gap-1"><Label for="sourceCountry">Country</Label><Input id="sourceCountry" name="sourceCountry" required maxlength={2} placeholder="SA" /></div>
+					<div class="grid gap-1"><Label for="purpose">Purpose</Label><Input id="purpose" name="purpose" required maxlength={500} placeholder="Assess the applicant's travel history for this application" /></div>
+				</div>
+				<div class="grid gap-1"><Label for="legalBasis">Legal basis</Label><Input id="legalBasis" name="legalBasis" required maxlength={500} placeholder="Agreement or law that permits the request" /></div>
+				<fieldset class="flex flex-wrap gap-4">
+					<legend class="mb-1 text-sm font-medium">Data requested</legend>
+					{#each crossBorderScopes as sc (sc.value)}
+						<label class="flex items-center gap-2"><input type="checkbox" name="scope" value={sc.value} /> {sc.label}</label>
+					{/each}
+				</fieldset>
+				<div><Button type="submit" size="sm">Send request</Button></div>
+			</form>
+		</CardContent>
+	</Card>
 </div>

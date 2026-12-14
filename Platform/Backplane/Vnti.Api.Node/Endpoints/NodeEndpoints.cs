@@ -147,6 +147,20 @@ public static class NodeEndpoints
             Results.Ok(await svc.CheckAsync(user.Subject(), user.FindFirst(VntiClaims.ClaimSet)?.Value ?? ClaimSets.Carrier, input, ct)))
             .RequirePermission(Permissions.VerifyAuthorisation);
 
+        // Cross-country data requests (FR-FED-003..006).
+        country.MapGet("/applications/{id:guid}/cross-border-requests", async (Guid id, SvcCrossBorder svc, CancellationToken ct) =>
+            Results.Ok(await svc.ForApplicationAsync(id, ct)))
+            .RequirePermission(Permissions.ApplicationsRead);
+        country.MapPost("/applications/{id:guid}/cross-border-requests", async (Guid id, CrossBorderRequestInput input, ClaimsPrincipal user, SvcCrossBorder svc, CancellationToken ct) =>
+            Results.Ok(await svc.RequestAsync(id, input, user.Subject(), ct)))
+            .RequirePermission(Permissions.CrossBorderRequest);
+        country.MapGet("/cross-border-requests/incoming", async (bool? openOnly, ClaimsPrincipal user, SvcCrossBorder svc, CancellationToken ct) =>
+            Results.Ok(await svc.IncomingAsync(openOnly ?? true, user.Subject(), ct)))
+            .RequirePermission(Permissions.CrossBorderDecide);
+        country.MapPost("/cross-border-requests/{id:guid}/decide", async (Guid id, CrossBorderDecisionInput input, ClaimsPrincipal user, SvcCrossBorder svc, CancellationToken ct) =>
+            Results.Ok(await svc.DecideAsync(id, input, user.Subject(), ct)))
+            .RequirePermission(Permissions.CrossBorderDecide);
+
         country.MapGet("/reports/operations", async (DateTimeOffset? from, DateTimeOffset? to, SvcNodeReports svc, CancellationToken ct) =>
             Results.Ok(await svc.BuildAsync(from, to, ct)))
             .RequirePermission(Permissions.ReportsRead);

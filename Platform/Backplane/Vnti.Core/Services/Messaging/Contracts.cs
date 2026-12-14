@@ -12,6 +12,15 @@ public static class MessageTypes
     public const string DocumentChanged = "Traveller.DocumentChanged.v1";
     public const string RelinkRequest = "Authorisation.RelinkRequest.v1";
 
+    /// <summary>Requesting node to hub: ask another country for data about an applicant (FR-FED-003).</summary>
+    public const string DataAccessRequest = "DataAccess.Request.v1";
+
+    /// <summary>Hub to source node: the request under the source country's own subject id.</summary>
+    public const string DataAccessForward = "DataAccess.Forward.v1";
+
+    /// <summary>Source node to hub, and hub to requesting node: the source country's answer.</summary>
+    public const string DataAccessResponse = "DataAccess.Response.v1";
+
     /// <summary>Local only: continue an application's workflow after the triggering transaction commits.</summary>
     public const string WorkflowAdvance = "Workflow.Advance.v1";
 
@@ -27,6 +36,7 @@ public static class MessagePurposes
     public const string CataloguePublication = "catalogue-publication";
     public const string AuthorisationMaintenance = "authorisation-maintenance";
     public const string TravellerNotification = "traveller-notification";
+    public const string CrossBorderDataRequest = "cross-border-data-request";
 }
 
 public sealed record ApplicantData(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality);
@@ -105,6 +115,58 @@ public sealed record DocumentChangedV1(string SubjectId, DateTimeOffset Occurred
 public sealed record RelinkRequestV1(Guid DraftId, string SubjectId, DocumentData Document, IReadOnlyList<EvidenceSummary> Evidence, Guid ConsentId);
 
 public sealed record WorkflowAdvanceV1(Guid ApplicationId);
+
+/// <summary>
+/// Data a country may ask another country for (FR-FED-003). Only case-level history held by the source
+/// node: never biometric templates, financial documents or full national records (FR-FED-007).
+/// </summary>
+public static class DataAccessScopes
+{
+    public const string ApplicationHistory = "application-history";
+    public const string DecisionHistory = "decision-history";
+    public const string AuthorisationStatus = "authorisation-status";
+
+    public static readonly IReadOnlyList<string> All = [ApplicationHistory, DecisionHistory, AuthorisationStatus];
+}
+
+public static class DataAccessOutcomes
+{
+    public const string Released = "Released";
+    public const string Refused = "Refused";
+
+    /// <summary>Set by the hub when it cannot route the request; the source country never saw it.</summary>
+    public const string Undeliverable = "Undeliverable";
+}
+
+/// <summary>Requesting node to hub. The subject id is the requester's own; the hub maps it.</summary>
+public sealed record DataAccessRequestV1(
+    Guid RequestId,
+    string SubjectId,
+    string SourceCountry,
+    string ApplicationNumber,
+    string Purpose,
+    string LegalBasis,
+    IReadOnlyList<string> Scope,
+    string RequestedBy,
+    DateTimeOffset RequestedAt);
+
+/// <summary>Hub to source node, under the source country's subject id. The requester's subject id never travels.</summary>
+public sealed record DataAccessForwardV1(
+    Guid RequestId,
+    string RequesterCountry,
+    string SubjectId,
+    string ApplicationNumber,
+    string Purpose,
+    string LegalBasis,
+    IReadOnlyList<string> Scope,
+    string RequestedBy,
+    DateTimeOffset RequestedAt);
+
+/// <summary>
+/// The source country's answer. Attestation is a JWS signed by the source node's federation key and
+/// addressed to the requesting node, so the hub relays it but cannot alter it (FR-FED-005).
+/// </summary>
+public sealed record DataAccessResponseV1(Guid RequestId, string Outcome, string? Attestation, string? Note, DateTimeOffset RespondedAt);
 
 /// <summary>Notification content carries no personal data beyond what the recipient already holds.</summary>
 public sealed record NotifyTravellerV1(Guid AccountId, string Subject, string Body);
