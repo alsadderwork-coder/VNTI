@@ -78,7 +78,7 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         var caseId = queue[0].GetProperty("id").GetGuid();
         var detail = await saNode.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{caseId}", ct);
         var findings = detail.GetProperty("findings").EnumerateArray().ToList();
-        Assert.Equal(9, findings.Count);
+        Assert.Equal(11, findings.Count);
         Assert.Equal(5, findings.Select(f => f.GetProperty("dimension").GetString()).Distinct().Count());
         Assert.All(findings, f => Assert.Equal("Satisfied", f.GetProperty("outcome").GetString()));
         Assert.False(detail.GetProperty("summary").TryGetProperty("score", out _));

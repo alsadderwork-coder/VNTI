@@ -212,6 +212,19 @@
     </property>
     <property name="ObservedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="observed_at" not-null="true" />
     <property name="ValidUntil" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="valid_until" />
+    <property name="Modality">
+      <column name="modality" unique="false" sql-type="text" />
+    </property>
+    <property name="Method">
+      <column name="method" unique="false" sql-type="text" />
+    </property>
+    <property name="Quality">
+      <column name="quality" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="ProcessingLocation">
+      <column name="processing_location" unique="false" sql-type="text" />
+    </property>
+    <property name="AssuranceLevel" column="assurance_level" />
   </class>
   <class name="Vnti.Core.Domain.Travellers.DuplicateReview" table="duplicate_review">
     <id name="Id" column="id" type="Guid">

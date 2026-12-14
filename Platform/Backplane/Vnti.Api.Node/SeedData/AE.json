@@ -20,8 +20,9 @@
     "rules": [
       { "id": "doc-authentic", "dimension": "Identity", "kind": "evidencePassed", "evidence": "DocumentAuthenticity" },
       { "id": "chip-pa", "dimension": "Identity", "kind": "chipVerified" },
+      { "id": "kyc-provider", "dimension": "Identity", "kind": "providerAccepted", "values": ["EU", "AE"], "minAssurance": 1 },
       { "id": "liveness", "dimension": "Biometric", "kind": "evidencePassed", "evidence": "Liveness" },
-      { "id": "face-match", "dimension": "Biometric", "kind": "evidencePassed", "evidence": "FaceMatch", "minConfidence": 0.90 },
+      { "id": "face-match", "dimension": "Biometric", "kind": "evidencePassed", "evidence": "FaceMatch", "minConfidence": 0.90, "minQuality": 0.5, "maxAgeDays": 365 },
       { "id": "screening", "dimension": "SecurityCompliance", "kind": "checkClear", "check": "screening" },
       { "id": "sltd", "dimension": "SecurityCompliance", "kind": "checkClear", "check": "sltd" },
       { "id": "funds", "dimension": "Financial", "kind": "fundsPerDay", "answer": "funds", "stayAnswer": "stayDays", "minPerDay": 150 },

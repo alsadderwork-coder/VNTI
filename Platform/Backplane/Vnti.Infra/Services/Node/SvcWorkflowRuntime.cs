@@ -180,7 +180,7 @@ public sealed class SvcWorkflowRuntime(
         var session = unitOfWork.Session;
         var checks = (await session.Query<ExternalCheck>().Where(c => c.ApplicationId == application.Id).OrderBy(c => c.CompletedAt).ToListAsync(cancellationToken))
             .Select(c => new CheckResult(c.CheckKind, c.Status, c.ResultCode, c.ProviderReference)).ToList();
-        var findings = PolicyEvaluator.Evaluate(definition.Rules, new AssessmentInput(package, checks, definition.MaxStayDays));
+        var findings = PolicyEvaluator.Evaluate(definition.Rules, new AssessmentInput(package, checks, definition.MaxStayDays, timeProvider.GetUtcNow()));
         var previous = await session.Query<AssessmentFinding>().Where(f => f.ApplicationId == application.Id).Select(f => (int?)f.Round).MaxAsync(cancellationToken);
         var round = (previous ?? 0) + 1;
         var now = timeProvider.GetUtcNow();

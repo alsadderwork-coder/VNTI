@@ -17,7 +17,7 @@ public static class CheckResultCodes
 }
 
 /// <summary>Everything the policy may look at: the disclosed package and the external check results.</summary>
-public sealed record AssessmentInput(SubmissionPackageV1 Package, IReadOnlyList<CheckResult> Checks, int MaxStayDays);
+public sealed record AssessmentInput(SubmissionPackageV1 Package, IReadOnlyList<CheckResult> Checks, int MaxStayDays, DateTimeOffset AssessedAt = default);
 
 public sealed record FindingResult(AssessmentDimension Dimension, string RuleId, FindingOutcome Outcome, string Explanation, string? EvidenceRef);
 
@@ -45,7 +45,8 @@ public static class PolicyEvaluator
     {
         var (outcome, explanation, reference) = rule.Kind switch
         {
-            RuleKinds.EvidencePassed => EvidencePassed(rule, input.Package),
+            RuleKinds.EvidencePassed => EvidencePassed(rule, input),
+            RuleKinds.ProviderAccepted => ProviderAccepted(rule, input.Package),
             RuleKinds.ChipVerified => ChipVerified(input.Package),
             RuleKinds.CheckClear => CheckClear(rule, input.Checks),
             RuleKinds.FundsPerDay => FundsPerDay(rule, input.Package),
@@ -57,24 +58,64 @@ public static class PolicyEvaluator
         return new FindingResult(rule.Dimension, rule.Id, outcome, explanation, reference);
     }
 
-    private static (FindingOutcome, string, string?) EvidencePassed(RuleDefinition rule, SubmissionPackageV1 package)
+    private static (FindingOutcome, string, string?) EvidencePassed(RuleDefinition rule, AssessmentInput input)
     {
-        var evidence = package.Evidence.Where(e => e.Kind == rule.Evidence).OrderByDescending(e => e.ObservedAt).FirstOrDefault();
+        var evidence = input.Package.Evidence.Where(e => e.Kind == rule.Evidence).OrderByDescending(e => e.ObservedAt).FirstOrDefault();
         if (evidence is null)
         {
             return (FindingOutcome.Unknown, $"no {rule.Evidence} evidence was disclosed", null);
         }
 
         var reference = $"{evidence.Provider}@{evidence.ObservedAt:O}";
+
+        // FR-BIO-006: evidence older than the destination accepts needs reverification, not a refusal.
+        if (rule.MaxAgeDays is { } maxAge && input.AssessedAt != default && input.AssessedAt - evidence.ObservedAt > TimeSpan.FromDays(maxAge))
+        {
+            return (FindingOutcome.ReviewRequired, $"{rule.Evidence} evidence is older than {maxAge} days; reverification needed", reference);
+        }
+
         return evidence.Outcome switch
         {
+            // FR-BIO-007: low quality goes to a human or a retry, never straight to a failure.
+            "Passed" when rule.MinQuality is { } minQuality && (evidence.Quality ?? 0m) < minQuality =>
+                (FindingOutcome.ReviewRequired, $"{rule.Evidence} capture quality {evidence.Quality?.ToString(CultureInfo.InvariantCulture) ?? "not reported"} is below the required {minQuality}", reference),
             "Passed" when rule.MinConfidence is { } min && (evidence.Confidence ?? 0m) < min =>
                 (FindingOutcome.ReviewRequired, $"{rule.Evidence} passed with confidence {evidence.Confidence} below the required {min}", reference),
             "Passed" => (FindingOutcome.Satisfied, $"{rule.Evidence} passed", reference),
+            "Failed" when rule.Evidence is "Liveness" or "InjectionDetection" =>
+                (FindingOutcome.ReviewRequired, $"{rule.Evidence} failed: suspected spoof or injection, for an officer to examine (not treated as fraud automatically)", reference),
             "Failed" => (FindingOutcome.NotSatisfied, $"{rule.Evidence} failed", reference),
             "Inconclusive" => (FindingOutcome.ReviewRequired, $"{rule.Evidence} was inconclusive", reference),
+            "NotChecked" => (FindingOutcome.Unknown, $"{rule.Evidence} was not checked by the provider; this is not a clear result", reference),
             _ => (FindingOutcome.Unknown, $"{rule.Evidence} was unavailable", reference),
         };
+    }
+
+    private static (FindingOutcome, string, string?) ProviderAccepted(RuleDefinition rule, SubmissionPackageV1 package)
+    {
+        var evidence = package.Evidence.Where(e => e.Kind != "Deduplication" && (rule.Evidence is null || e.Kind == rule.Evidence)).ToList();
+        if (evidence.Count == 0)
+        {
+            return (FindingOutcome.Unknown, "no provider evidence was disclosed", null);
+        }
+
+        var problems = new List<string>();
+        foreach (var e in evidence)
+        {
+            if (e.ProcessingLocation is null || !rule.Values!.Contains(e.ProcessingLocation, StringComparer.OrdinalIgnoreCase))
+            {
+                problems.Add($"{e.Kind} processed in {e.ProcessingLocation ?? "an undeclared location"}");
+            }
+
+            if (rule.MinAssurance is { } min && (e.AssuranceLevel ?? 0) < min)
+            {
+                problems.Add($"{e.Kind} from a provider with assurance level {e.AssuranceLevel ?? 0}, below {min}");
+            }
+        }
+
+        return problems.Count == 0
+            ? (FindingOutcome.Satisfied, $"every evidence item came from a provider processing in an accepted location ({string.Join(", ", rule.Values!)}){(rule.MinAssurance is null ? string.Empty : $" with assurance level {rule.MinAssurance} or higher")}", null)
+            : (FindingOutcome.ReviewRequired, $"provider not accepted by this destination: {string.Join("; ", problems)}; an officer may verify identity manually (FR-ID-008)", null);
     }
 
     private static (FindingOutcome, string, string?) ChipVerified(SubmissionPackageV1 package) => package.Document.ChipStatus switch

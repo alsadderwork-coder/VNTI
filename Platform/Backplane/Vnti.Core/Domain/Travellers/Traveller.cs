@@ -104,6 +104,9 @@ public enum EvidenceKind
     Liveness,
     FaceMatch,
     Deduplication,
+
+    /// <summary>Injection attack and deepfake detection, the provider's duty (FR-BIO-008).</summary>
+    InjectionDetection,
 }
 
 /// <summary>Outcome of a check. Unavailable never means passed (FR-SEC-008, NFR-AVL-003).</summary>
@@ -113,6 +116,9 @@ public enum EvidenceOutcome
     Failed,
     Inconclusive,
     Unavailable,
+
+    /// <summary>The provider returned no outcome for this check. Never read as clear (FR-BIO-008).</summary>
+    NotChecked,
 }
 
 /// <summary>Immutable evidence with provenance (ADR-005). Confidence is kept separate from the outcome.</summary>
@@ -128,6 +134,21 @@ public class EvidenceRecord
     public virtual string ProviderReference { get; protected set; } = string.Empty;
     public virtual DateTimeOffset ObservedAt { get; protected set; }
     public virtual DateTimeOffset? ValidUntil { get; protected set; }
+
+    /// <summary>Biometric modality (face, fingerprint, iris) where the evidence is biometric (FR-BIO-004).</summary>
+    public virtual string? Modality { get; set; }
+
+    /// <summary>Method, for example passive or active liveness, 1:1 match against the chip image.</summary>
+    public virtual string? Method { get; set; }
+
+    /// <summary>Capture quality reported by the provider, 0 to 1.</summary>
+    public virtual decimal? Quality { get; set; }
+
+    /// <summary>Where the provider processed the data, from its registration (FR-KYC-007).</summary>
+    public virtual string? ProcessingLocation { get; set; }
+
+    /// <summary>The provider's declared assurance level for this kind of check (FR-KYC-007).</summary>
+    public virtual int? AssuranceLevel { get; set; }
 
     protected EvidenceRecord()
     {

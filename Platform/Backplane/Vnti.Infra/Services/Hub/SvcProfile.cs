@@ -34,6 +34,7 @@ public sealed class SvcProfile(
     FieldProtector protector,
     IIdentityVerificationProvider kyc,
     IDeduplicationProvider dedup,
+    KycProviderRegistry kycProviders,
     TimeProvider timeProvider)
 {
     public async Task<Traveller> GetTravellerAsync(Guid accountId, CancellationToken cancellationToken) =>
@@ -162,9 +163,22 @@ public sealed class SvcProfile(
             throw ServiceProblemException.Conflict("on-hold", "your profile is under review");
         }
 
-        var result = await kyc.VerifyAsync(
-            new IdentityVerificationRequest(traveller.Id.ToString("N"), document.DocumentType, document.IssuingCountry, DecryptNumber(document), personal.GivenNames, personal.Surname, personal.DateOfBirth, faceToken),
-            cancellationToken);
+        var provider = kycProviders.For(personal.Nationality);
+        IdentityVerificationResult result;
+        try
+        {
+            result = await kyc.VerifyAsync(
+                provider.Id,
+                new IdentityVerificationRequest(traveller.Id.ToString("N"), document.DocumentType, document.IssuingCountry, DecryptNumber(document), personal.GivenNames, personal.Surname, personal.DateOfBirth, faceToken),
+                cancellationToken);
+        }
+        catch (ProviderUnavailableException)
+        {
+            // Outage, timeout or incomplete answer (FR-KYC-006): nothing is recorded as a result; the traveller retries.
+            await vaultAudit.AppendAsync(new AuditEntry(accountId.ToString(), "profile.identity-provider-unavailable", AuditOutcomes.Failed, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: provider.Id), cancellationToken);
+            throw new ServiceProblemException(ProblemKind.Unavailable, "kyc-unavailable", "identity verification is unavailable right now; please try again later");
+        }
+
         var now = timeProvider.GetUtcNow();
         document.ChipStatus = Enum.TryParse<ChipStatus>(result.ChipStatus, out var chip) ? chip : ChipStatus.NotReadable;
         var allPassed = true;
@@ -175,8 +189,25 @@ public sealed class SvcProfile(
                 continue;
             }
 
-            allPassed &= outcome == EvidenceOutcome.Passed;
-            await session.SaveAsync(EvidenceRecord.Create(Guid.CreateVersion7(), traveller.Id, document.Id, kind, outcome, item.Confidence, result.Provider, item.Reference, now, now.AddDays(365)), cancellationToken);
+            allPassed &= outcome == EvidenceOutcome.Passed || kind == EvidenceKind.InjectionDetection;
+            await session.SaveAsync(Evidence(kind, outcome, item.Confidence, item.Reference, item.Modality, item.Method, item.Quality), cancellationToken);
+        }
+
+        // FR-BIO-008: a missing injection detection outcome is recorded as not checked, never as clear.
+        if (!result.Evidence.Any(e => e.Kind == nameof(EvidenceKind.InjectionDetection)))
+        {
+            await session.SaveAsync(Evidence(EvidenceKind.InjectionDetection, EvidenceOutcome.NotChecked, null, "none", null, null, null), cancellationToken);
+        }
+
+        EvidenceRecord Evidence(EvidenceKind kind, EvidenceOutcome outcome, decimal? confidence, string reference, string? modality, string? method, decimal? quality)
+        {
+            var record = EvidenceRecord.Create(Guid.CreateVersion7(), traveller.Id, document.Id, kind, outcome, confidence, provider.Id, reference, now, now.AddDays(365));
+            record.Modality = modality;
+            record.Method = method;
+            record.Quality = quality;
+            record.ProcessingLocation = provider.ProcessingLocations.FirstOrDefault();
+            record.AssuranceLevel = provider.AssuranceFor(kind.ToString());
+            return record;
         }
 
         allPassed &= document.ChipStatus != ChipStatus.Failed;

@@ -44,7 +44,17 @@ public sealed record ApplicantData(string GivenNames, string Surname, DateOnly D
 public sealed record DocumentData(string DocumentType, string IssuingCountry, string Number, DateOnly ExpiresOn, string ChipStatus);
 
 /// <summary>Evidence summary disclosed to a destination: outcome, confidence and provenance, never the raw biometric.</summary>
-public sealed record EvidenceSummary(string Kind, string Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt);
+public sealed record EvidenceSummary(
+    string Kind,
+    string Outcome,
+    decimal? Confidence,
+    string Provider,
+    DateTimeOffset ObservedAt,
+    string? Modality = null,
+    string? Method = null,
+    decimal? Quality = null,
+    string? ProcessingLocation = null,
+    int? AssuranceLevel = null);
 
 /// <summary>
 /// Hub to node: one destination application from a multi-destination submission (ADR-021). Carries

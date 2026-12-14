@@ -58,7 +58,7 @@ public sealed record IdentityVerificationRequest(
     DateOnly DateOfBirth,
     string FaceToken);
 
-public sealed record ProviderEvidence(string Kind, string Outcome, decimal? Confidence, string Reference);
+public sealed record ProviderEvidence(string Kind, string Outcome, decimal? Confidence, string Reference, string? Modality = null, string? Method = null, decimal? Quality = null);
 
 public sealed record IdentityVerificationResult(string Provider, string ChipStatus, IReadOnlyList<ProviderEvidence> Evidence);
 
@@ -68,7 +68,39 @@ public sealed record IdentityVerificationResult(string Provider, string ChipStat
 /// </summary>
 public interface IIdentityVerificationProvider
 {
-    Task<IdentityVerificationResult> VerifyAsync(IdentityVerificationRequest request, CancellationToken cancellationToken);
+    /// <summary>Verifies with the registered provider <paramref name="providerId"/>. Throws <see cref="ProviderUnavailableException"/> on outage or timeout.</summary>
+    Task<IdentityVerificationResult> VerifyAsync(string providerId, IdentityVerificationRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>A provider could not be reached or answered incompletely; callers must not treat it as a result.</summary>
+public sealed class ProviderUnavailableException(string provider, Exception? inner = null) : Exception($"Provider '{provider}' is unavailable.", inner)
+{
+    public string Provider { get; } = provider;
+}
+
+public sealed record AssuranceEvidence(string Check, int Level, string Report);
+
+/// <summary>
+/// A provider registration (FR-KYC-002, 007): where it processes and stores data, how long it keeps
+/// it, what independent assurance it showed, and which travellers it serves. Destinations accept or
+/// reject evidence by these declarations, never by provider name.
+/// </summary>
+public sealed class ProviderRegistration
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Kind { get; set; } = "kyc";
+    public List<string> ProcessingLocations { get; set; } = [];
+    public List<string> StorageLocations { get; set; } = [];
+    public int RetentionDays { get; set; }
+
+    /// <summary>Highest assurance level shown in an independent report, per check (for example liveness: 2).</summary>
+    public List<AssuranceEvidence> Assurance { get; set; } = [];
+
+    /// <summary>Nationalities (alpha-3) this provider is routed for. Empty: the default provider.</summary>
+    public List<string> Nationalities { get; set; } = [];
+
+    public int AssuranceFor(string check) => Assurance.Where(a => string.Equals(a.Check, check, StringComparison.OrdinalIgnoreCase)).Select(a => a.Level).DefaultIfEmpty(0).Max();
 }
 
 public sealed record DuplicateCandidate(Guid TravellerId, decimal Score);

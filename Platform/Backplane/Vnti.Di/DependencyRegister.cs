@@ -180,6 +180,7 @@ public static class DependencyRegister
 
         services.AddKeyedScoped(VaultStoreKey, (sp, _) => Vault<SvcAccountAuth>(sp));
         services.AddScoped(sp => Vault<SvcTravellerAccounts>(sp, sp.GetRequiredKeyedService<SvcAccountAuth>(VaultStoreKey)));
+        services.AddSingleton(new KycProviderRegistry(configuration.GetSection("Providers:Kyc").Get<List<Vnti.Core.Services.Providers.ProviderRegistration>>() ?? []));
         services.AddScoped(sp => Vault<SvcProfile>(sp));
         services.AddScoped(sp => Vault<SvcDuplicateReview>(sp));
         services.AddScoped<SvcCatalogue>();

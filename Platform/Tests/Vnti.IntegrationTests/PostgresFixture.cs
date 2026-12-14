@@ -13,7 +13,10 @@ namespace Vnti.IntegrationTests;
 /// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17-alpine").Build();
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17-alpine")
+        // Several pilot stacks (hub, vault, two nodes, pooled) share this server when test classes run in parallel.
+        .WithCommand("-c", "max_connections=500")
+        .Build();
 
     public string Hub { get; private set; } = string.Empty;
     public string Vault { get; private set; } = string.Empty;

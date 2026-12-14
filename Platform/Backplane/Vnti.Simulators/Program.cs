@@ -31,14 +31,16 @@ app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", """
     <ul>
       <li>Passport number starting FAKE: document authenticity fails. NOCHIP: no chip. BADCHIP: chip Passive Authentication fails. LOST: SLTD match.</li>
       <li>Surname containing WATCH: possible match on the national watchlist. SANCTION: match on the sanctions list. PEP: commercial PEP match (supplemental: never more than a possible match). POST /screening/v1/watchlist {"surname": "..."} adds a surname for re-screening tests.</li>
-      <li>Face capture reference containing spoof: liveness fails; lowmatch: face match 0.82; nomatch: face match fails. The same reference on two profiles: deduplication candidate.</li>
+      <li>Face capture reference containing spoof: liveness fails; lowmatch: face match 0.82; nomatch: face match fails; lowquality: capture quality 0.35; inject: injection attack detected; noinject: the provider returns no injection outcome (recorded as not checked). The same reference on two profiles: deduplication candidate.</li>
     </ul>
     """), "text/html"));
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
-// KYC: document authenticity, chip PA, liveness, face match.
-app.MapPost("/kyc/v1/verifications", (KycRequest request, SimulatorState state) =>
+// KYC: document authenticity, chip PA, liveness, face match and injection detection, as two
+// registered simulated providers (query "provider"). Liveness, matching and injection detection are
+// separate outcomes (FR-BIO-003, 008).
+app.MapPost("/kyc/v1/verifications", (KycRequest request, string? provider, SimulatorState state) =>
 {
     if (state.IsDown("kyc"))
     {
@@ -49,20 +51,29 @@ app.MapPost("/kyc/v1/verifications", (KycRequest request, SimulatorState state) 
     var face = request.FaceToken.ToLowerInvariant();
     var chip = number.StartsWith("NOCHIP", StringComparison.Ordinal) ? "NotPresent" : number.StartsWith("BADCHIP", StringComparison.Ordinal) ? "Failed" : "Verified";
     var reference = $"kyc-{Guid.NewGuid():N}"[..20];
+    var quality = face.Contains("lowquality", StringComparison.Ordinal) ? 0.35m : 0.93m;
     var evidence = new List<object>
     {
-        new { kind = "DocumentAuthenticity", outcome = number.StartsWith("FAKE", StringComparison.Ordinal) ? "Failed" : "Passed", confidence = number.StartsWith("FAKE", StringComparison.Ordinal) ? 0.12m : 0.98m, reference },
-        new { kind = "ChipPassiveAuthentication", outcome = chip switch { "Verified" => "Passed", "Failed" => "Failed", _ => "Inconclusive" }, confidence = (decimal?)null, reference },
-        new { kind = "Liveness", outcome = face.Contains("spoof", StringComparison.Ordinal) ? "Failed" : "Passed", confidence = face.Contains("spoof", StringComparison.Ordinal) ? 0.08m : 0.99m, reference },
+        new { kind = "DocumentAuthenticity", outcome = number.StartsWith("FAKE", StringComparison.Ordinal) ? "Failed" : "Passed", confidence = number.StartsWith("FAKE", StringComparison.Ordinal) ? 0.12m : 0.98m, reference, method = "document-image-and-mrz" },
+        new { kind = "ChipPassiveAuthentication", outcome = chip switch { "Verified" => "Passed", "Failed" => "Failed", _ => "Inconclusive" }, confidence = (decimal?)null, reference, method = "provider-sod-check" },
+        new { kind = "Liveness", outcome = face.Contains("spoof", StringComparison.Ordinal) ? "Failed" : "Passed", confidence = face.Contains("spoof", StringComparison.Ordinal) ? 0.08m : 0.99m, reference, modality = "face", method = "passive-liveness", quality },
         new
         {
             kind = "FaceMatch",
             outcome = face.Contains("nomatch", StringComparison.Ordinal) ? "Failed" : "Passed",
             confidence = face.Contains("nomatch", StringComparison.Ordinal) ? 0.31m : face.Contains("lowmatch", StringComparison.Ordinal) ? 0.82m : 0.97m,
             reference,
+            modality = "face",
+            method = "1:1 against chip image",
+            quality,
         },
     };
-    return Results.Ok(new { provider = "simulator-kyc", chipStatus = chip, evidence });
+    if (!face.Contains("noinject", StringComparison.Ordinal))
+    {
+        evidence.Add(new { kind = "InjectionDetection", outcome = face.Contains("inject", StringComparison.Ordinal) ? "Failed" : "Passed", confidence = face.Contains("inject", StringComparison.Ordinal) ? 0.9m : 0.02m, reference, method = "virtual-camera-and-deepfake-detection" });
+    }
+
+    return Results.Ok(new { provider = provider ?? "simulator-kyc", chipStatus = chip, evidence });
 });
 
 // Hub deduplication gallery: 1:N on the synthetic face reference, then enrolment.

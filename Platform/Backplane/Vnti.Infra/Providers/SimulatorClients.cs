@@ -82,11 +82,19 @@ public sealed class SimulatorPaymentProvider(HttpClient http, string merchantId)
 
 public sealed class SimulatorIdentityVerificationProvider(HttpClient http) : IIdentityVerificationProvider
 {
-    public async Task<IdentityVerificationResult> VerifyAsync(IdentityVerificationRequest request, CancellationToken cancellationToken)
+    public async Task<IdentityVerificationResult> VerifyAsync(string providerId, IdentityVerificationRequest request, CancellationToken cancellationToken)
     {
-        using var response = await http.PostAsJsonAsync("kyc/v1/verifications", request, SimulatorJson.Options, cancellationToken);
-        response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<IdentityVerificationResult>(SimulatorJson.Options, cancellationToken))!;
+        try
+        {
+            using var response = await http.PostAsJsonAsync($"kyc/v1/verifications?provider={Uri.EscapeDataString(providerId)}", request, SimulatorJson.Options, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            var result = await response.Content.ReadFromJsonAsync<IdentityVerificationResult>(SimulatorJson.Options, cancellationToken);
+            return result is { Evidence.Count: > 0 } ? result : throw new ProviderUnavailableException(providerId);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            throw new ProviderUnavailableException(providerId, e);
+        }
     }
 }
 

@@ -121,6 +121,9 @@ public static class RuleKinds
     public const string DocumentValidity = "documentValidity";
     public const string MaxStay = "maxStay";
     public const string NationalityIn = "nationalityIn";
+
+    /// <summary>Evidence came from a provider whose declared processing location and assurance the destination accepts (FR-KYC-007).</summary>
+    public const string ProviderAccepted = "providerAccepted";
 }
 
 /// <summary>One policy rule. Which optional fields apply depends on <see cref="Kind"/>.</summary>
@@ -135,12 +138,20 @@ public sealed record RuleDefinition(
     string? StayAnswer = null,
     decimal? MinPerDay = null,
     int? MinMonths = null,
-    IReadOnlyList<string>? Values = null)
+    IReadOnlyList<string>? Values = null,
+    int? MaxAgeDays = null,
+    decimal? MinQuality = null,
+    int? MinAssurance = null)
 {
     public IEnumerable<string> Validate(IReadOnlySet<string> questionIds)
     {
         string? NeedsAnswer(string? answer, string field) =>
             answer is null || !questionIds.Contains(answer) ? $"rule '{Id}': {field} must name a question" : null;
+
+        if (MaxAgeDays is < 1 || MinQuality is < 0 or > 1 || MinAssurance is < 0)
+        {
+            yield return $"rule '{Id}': maxAgeDays must be positive, minQuality between 0 and 1, minAssurance not negative";
+        }
 
         var problem = Kind switch
         {
@@ -151,6 +162,8 @@ public sealed record RuleDefinition(
             RuleKinds.DocumentValidity => NeedsAnswer(Answer, "answer") ?? (MinMonths is null ? $"rule '{Id}': minMonths required" : null),
             RuleKinds.MaxStay => NeedsAnswer(Answer, "answer"),
             RuleKinds.NationalityIn => Values is not { Count: > 0 } ? $"rule '{Id}': values required" : null,
+            RuleKinds.ProviderAccepted => Values is not { Count: > 0 } ? $"rule '{Id}': values (accepted processing locations) required"
+                : Evidence is not null && !Enum.TryParse<Domain.Travellers.EvidenceKind>(Evidence, out _) ? $"rule '{Id}': unknown evidence kind" : null,
             _ => $"rule '{Id}': unknown kind '{Kind}'",
         };
         if (problem is not null)
