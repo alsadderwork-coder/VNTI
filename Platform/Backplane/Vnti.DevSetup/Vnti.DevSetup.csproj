@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Generates development-only keys, the signed trust bundle and per-service settings for the local stack. Never for production. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Vnti.Federation\Vnti.Federation.csproj" />
+  </ItemGroup>
+</Project>

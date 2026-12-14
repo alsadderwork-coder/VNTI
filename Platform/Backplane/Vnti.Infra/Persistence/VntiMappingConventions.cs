@@ -42,6 +42,12 @@ public static class VntiMappingConventions
                 map.Mutable(false);
             }
 
+            // Optimistic concurrency: an int Version column, incremented on every update.
+            if (type.GetProperty("Version") is { } versionProperty)
+            {
+                map.Version(versionProperty, version => version.Column("version"));
+            }
+
             var idIsString = type.GetProperty("Id")?.PropertyType == typeof(string);
             map.Id(id =>
             {

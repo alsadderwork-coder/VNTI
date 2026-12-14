@@ -53,6 +53,7 @@ public static class DependencyRegister
         services.AddSingleton(TimeProvider.System);
         services.AddHttpContextAccessor();
         services.AddProblemDetails();
+        services.ConfigureHttpJsonOptions(json => json.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
         services.AddSingleton<ICountryContextAccessor, HttpCountryContextAccessor>();
 
         // Tokens (ADR-020): one RS256 key ring per deployment.

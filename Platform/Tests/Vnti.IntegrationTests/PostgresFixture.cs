@@ -42,7 +42,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         return new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = name }.ConnectionString;
     }
 
-    private async Task<string> CreateAndMigrateAsync(string name, StoreKind store, CountryCode? country)
+    public async Task<string> CreateAndMigrateAsync(string name, StoreKind store, CountryCode? country)
     {
         var connectionString = await CreateEmptyDatabaseAsync(name);
         await new SqlMigrator(store, connectionString, country).MigrateAsync();

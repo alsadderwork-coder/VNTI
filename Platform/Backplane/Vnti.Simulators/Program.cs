@@ -1,0 +1,210 @@
+using System.Globalization;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+using Vnti.Simulators;
+
+// VNTI provider simulators (synthetic data only). Deterministic triggers are documented in
+// docs/development/simulators.md; nothing here models a real provider's behaviour or data.
+var builder = WebApplication.CreateBuilder(args);
+var options = builder.Configuration.GetSection("Simulator").Get<SimulatorOptions>() ?? new SimulatorOptions();
+builder.Services.AddSingleton(options);
+builder.Services.AddSingleton<SimulatorState>();
+builder.Services.AddHttpClient("webhooks", c => c.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddHttpClient("nodes", c => c.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.ConfigureHttpJsonOptions(json => json.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
+
+var app = builder.Build();
+var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+
+app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", """
+    <p>Synthetic providers for the local pilot stack. No real data, no real providers.</p>
+    <ul>
+      <li><a href="/mailbox">Notification mailbox</a></li>
+      <li><a href="/verifier">Carrier and border verification</a></li>
+      <li><a href="/outages">Provider outages</a></li>
+    </ul>
+    <h2>Triggers</h2>
+    <ul>
+      <li>Passport number starting FAKE: document authenticity fails. NOCHIP: no chip. BADCHIP: chip Passive Authentication fails. LOST: SLTD match.</li>
+      <li>Surname containing WATCH: screening possible match. SANCTION: screening match.</li>
+      <li>Face capture reference containing spoof: liveness fails; lowmatch: face match 0.82; nomatch: face match fails. The same reference on two profiles: deduplication candidate.</li>
+    </ul>
+    """), "text/html"));
+
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+
+// KYC: document authenticity, chip PA, liveness, face match.
+app.MapPost("/kyc/v1/verifications", (KycRequest request, SimulatorState state) =>
+{
+    if (state.IsDown("kyc"))
+    {
+        return Results.StatusCode(503);
+    }
+
+    var number = request.DocumentNumber.ToUpperInvariant();
+    var face = request.FaceToken.ToLowerInvariant();
+    var chip = number.StartsWith("NOCHIP", StringComparison.Ordinal) ? "NotPresent" : number.StartsWith("BADCHIP", StringComparison.Ordinal) ? "Failed" : "Verified";
+    var reference = $"kyc-{Guid.NewGuid():N}"[..20];
+    var evidence = new List<object>
+    {
+        new { kind = "DocumentAuthenticity", outcome = number.StartsWith("FAKE", StringComparison.Ordinal) ? "Failed" : "Passed", confidence = number.StartsWith("FAKE", StringComparison.Ordinal) ? 0.12m : 0.98m, reference },
+        new { kind = "ChipPassiveAuthentication", outcome = chip switch { "Verified" => "Passed", "Failed" => "Failed", _ => "Inconclusive" }, confidence = (decimal?)null, reference },
+        new { kind = "Liveness", outcome = face.Contains("spoof", StringComparison.Ordinal) ? "Failed" : "Passed", confidence = face.Contains("spoof", StringComparison.Ordinal) ? 0.08m : 0.99m, reference },
+        new
+        {
+            kind = "FaceMatch",
+            outcome = face.Contains("nomatch", StringComparison.Ordinal) ? "Failed" : "Passed",
+            confidence = face.Contains("nomatch", StringComparison.Ordinal) ? 0.31m : face.Contains("lowmatch", StringComparison.Ordinal) ? 0.82m : 0.97m,
+            reference,
+        },
+    };
+    return Results.Ok(new { provider = "simulator-kyc", chipStatus = chip, evidence });
+});
+
+// Hub deduplication gallery: 1:N on the synthetic face reference, then enrolment.
+app.MapPost("/dedup/v1/search-and-enrol", (DedupRequest request, SimulatorState state) =>
+{
+    if (state.IsDown("dedup"))
+    {
+        return Results.StatusCode(503);
+    }
+
+    lock (state.GalleryGate)
+    {
+        var key = request.FaceToken.Trim().ToLowerInvariant();
+        var enrolled = state.FaceGallery.GetOrAdd(key, _ => []);
+        var candidates = enrolled.Where(id => id != request.TravellerId).Select(id => new { travellerId = id, score = 0.99m }).ToList();
+        if (!enrolled.Contains(request.TravellerId))
+        {
+            enrolled.Add(request.TravellerId);
+        }
+
+        return Results.Ok(new { candidates });
+    }
+});
+
+app.MapPost("/screening/v1/checks", (ScreeningRequest request, SimulatorState state) =>
+{
+    if (state.IsDown("screening"))
+    {
+        return Results.StatusCode(503);
+    }
+
+    var surname = request.Surname.ToUpperInvariant();
+    var result = surname.Contains("SANCTION", StringComparison.Ordinal) ? "match" : surname.Contains("WATCH", StringComparison.Ordinal) ? "possibleMatch" : "clear";
+    return Results.Ok(new { reference = $"scr-{Guid.NewGuid():N}"[..20], result });
+});
+
+app.MapPost("/sltd/v1/checks", (SltdRequest request, SimulatorState state) =>
+{
+    if (state.IsDown("sltd"))
+    {
+        return Results.StatusCode(503);
+    }
+
+    var result = request.DocumentNumber.ToUpperInvariant().StartsWith("LOST", StringComparison.Ordinal) ? "match" : "clear";
+    return Results.Ok(new { reference = $"sltd-{Guid.NewGuid():N}"[..20], result });
+});
+
+// Payments: hosted checkout page plus signed webhook to the merchant node.
+app.MapPost("/payments/v1/checkouts", (CheckoutRequest request, SimulatorState state, SimulatorOptions settings) =>
+{
+    var id = $"chk_{Guid.NewGuid():N}";
+    state.Checkouts[id] = new CheckoutRecord(id, request.OrderId, request.Amount, request.Currency, request.Description, request.ReturnUrl, request.WebhookUrl, request.Merchant);
+    return Results.Ok(new { checkoutId = id, checkoutUrl = $"{settings.PublicBaseUrl.TrimEnd('/')}/pay/{id}" });
+});
+
+app.MapGet("/pay/{id}", (string id, SimulatorState state) =>
+{
+    if (!state.Checkouts.TryGetValue(id, out var checkout))
+    {
+        return Results.NotFound();
+    }
+
+    var amount = checkout.Amount.ToString("0.00", CultureInfo.InvariantCulture);
+    return Results.Content(Html.Page("Simulated checkout", $"""
+        <p><strong>{WebUtility.HtmlEncode(checkout.Description)}</strong></p>
+        <p class="amount">{WebUtility.HtmlEncode(checkout.Currency)} {amount}</p>
+        <p>Status: {WebUtility.HtmlEncode(checkout.Status)}</p>
+        <form method="post" action="/pay/{id}">
+          <button name="outcome" value="paid">Pay (simulated)</button>
+          <button name="outcome" value="declined" class="secondary">Decline</button>
+        </form>
+        <p class="note">No card data is collected. This page only simulates a payment provider.</p>
+        """), "text/html");
+});
+
+app.MapPost("/pay/{id}", async (string id, HttpRequest http, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients) =>
+{
+    var form = await http.ReadFormAsync();
+    var result = await Payments.CompleteAsync(id, form["outcome"] == "paid", state, settings, clients, json);
+    return result.Checkout is null ? Results.NotFound() : Results.Redirect(result.Checkout.ReturnUrl);
+}).DisableAntiforgery();
+
+app.MapPost("/payments/v1/checkouts/{id}/complete", async (string id, string outcome, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients) =>
+{
+    var result = await Payments.CompleteAsync(id, outcome == "paid", state, settings, clients, json);
+    return result.Checkout is null ? Results.NotFound() : Results.Ok(new { status = result.Checkout.Status, webhookStatus = result.WebhookStatus });
+});
+
+// Notifications mailbox.
+app.MapPost("/notifications/v1/messages", (MailRequest request, SimulatorState state) =>
+{
+    if (state.IsDown("notifications"))
+    {
+        return Results.StatusCode(503);
+    }
+
+    state.Mailbox.Enqueue(new MailMessage(DateTimeOffset.UtcNow, request.To, request.Subject, request.Body));
+    return Results.Accepted();
+});
+app.MapGet("/notifications/v1/messages", (string? to, SimulatorState state) =>
+    Results.Ok(state.Mailbox.Where(m => to is null || string.Equals(m.To, to, StringComparison.OrdinalIgnoreCase)).Reverse()));
+app.MapGet("/mailbox", (SimulatorState state) =>
+{
+    var rows = string.Join('\n', state.Mailbox.Reverse().Take(200).Select(m =>
+        $"<tr><td>{m.SentAt:yyyy-MM-dd HH:mm:ss}</td><td>{WebUtility.HtmlEncode(m.To)}</td><td>{WebUtility.HtmlEncode(m.Subject)}</td><td>{WebUtility.HtmlEncode(m.Body)}</td></tr>"));
+    return Results.Content(Html.Page("Notification mailbox", $"<p><a href=\"/mailbox\">Refresh</a></p><table><tr><th>Sent (UTC)</th><th>To</th><th>Subject</th><th>Body</th></tr>{rows}</table>"), "text/html");
+});
+
+// Outage switches, to show that unavailable never means clear.
+app.MapGet("/outages", (SimulatorState state) =>
+{
+    var items = string.Join('\n', Services.Switchable.Select(s =>
+        $"<li>{s}: {(state.IsDown(s) ? "DOWN" : "up")} <form method=\"post\" action=\"/outages/{s}\" style=\"display:inline\"><button>{(state.IsDown(s) ? "Restore" : "Take down")}</button></form></li>"));
+    return Results.Content(Html.Page("Provider outages", $"<ul>{items}</ul>"), "text/html");
+});
+app.MapPost("/outages/{service}", (string service, SimulatorState state) =>
+{
+    state.Outages[service] = !state.IsDown(service);
+    return Results.Redirect("/outages");
+}).DisableAntiforgery();
+
+// Relying party: signs a client assertion, gets a node token, checks a document.
+app.MapGet("/verifier", (SimulatorOptions settings) =>
+{
+    var clients = string.Join('\n', settings.Verifiers.Select(v => $"<option value=\"{v.ClientId}\">{WebUtility.HtmlEncode(v.Name)} ({v.ClaimSet}, destination {v.Country})</option>"));
+    return Results.Content(Html.Page("Verification (carrier or border)", $"""
+        <form method="post" action="/verifier">
+          <label>Relying party <select name="clientId">{clients}</select></label>
+          <label>Passport number <input name="documentNumber" required></label>
+          <label>Issuing state (3 letters) <input name="issuingCountry" required maxlength="3"></label>
+          <button>Check authorisation</button>
+        </form>
+        """), "text/html");
+});
+app.MapPost("/verifier", async (HttpRequest http, SimulatorOptions settings, IHttpClientFactory clients) =>
+{
+    var form = await http.ReadFormAsync();
+    var result = await Verification.CheckAsync(settings, clients, form["clientId"].ToString(), form["documentNumber"].ToString(), form["issuingCountry"].ToString());
+    return Results.Content(Html.Page("Verification result", $"<pre>{WebUtility.HtmlEncode(result)}</pre><p><a href=\"/verifier\">Check another</a></p>"), "text/html");
+}).DisableAntiforgery();
+app.MapPost("/verifier/v1/check", async (VerifierCheckRequest request, SimulatorOptions settings, IHttpClientFactory clients) =>
+    Results.Content(await Verification.CheckAsync(settings, clients, request.ClientId, request.DocumentNumber, request.IssuingCountry), "application/json"));
+
+await app.RunAsync();
+

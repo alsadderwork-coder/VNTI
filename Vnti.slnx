@@ -5,10 +5,12 @@
     <Project Path="Platform/Backplane/Vnti.Api.Hub/Vnti.Api.Hub.csproj" />
     <Project Path="Platform/Backplane/Vnti.Api.Node/Vnti.Api.Node.csproj" />
     <Project Path="Platform/Backplane/Vnti.Core/Vnti.Core.csproj" />
+    <Project Path="Platform/Backplane/Vnti.DevSetup/Vnti.DevSetup.csproj" />
     <Project Path="Platform/Backplane/Vnti.Di/Vnti.Di.csproj" />
     <Project Path="Platform/Backplane/Vnti.Federation/Vnti.Federation.csproj" />
     <Project Path="Platform/Backplane/Vnti.Infra/Vnti.Infra.csproj" />
     <Project Path="Platform/Backplane/Vnti.Migrator/Vnti.Migrator.csproj" />
+    <Project Path="Platform/Backplane/Vnti.Simulators/Vnti.Simulators.csproj" />
     <Project Path="Platform/Backplane/Vnti.UnitTests/Vnti.UnitTests.csproj" />
   </Folder>
   <Folder Name="/Platform/Tests/">

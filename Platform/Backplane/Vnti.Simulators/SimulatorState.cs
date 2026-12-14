@@ -1,0 +1,39 @@
+using System.Collections.Concurrent;
+
+namespace Vnti.Simulators;
+
+public sealed class SimulatorOptions
+{
+    public string PublicBaseUrl { get; set; } = "http://localhost:5300";
+    public Dictionary<string, string> WebhookSecrets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> Nodes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public List<VerifierClient> Verifiers { get; set; } = [];
+}
+
+public sealed class VerifierClient
+{
+    public string ClientId { get; set; } = string.Empty;
+    public string Country { get; set; } = string.Empty;
+    public string ClaimSet { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string KeyPath { get; set; } = string.Empty;
+}
+
+public sealed record CheckoutRecord(string CheckoutId, Guid OrderId, decimal Amount, string Currency, string Description, string ReturnUrl, string WebhookUrl, string Merchant)
+{
+    public string Status { get; set; } = "open";
+}
+
+public sealed record MailMessage(DateTimeOffset SentAt, string To, string Subject, string Body);
+
+/// <summary>In-memory state of the simulators. Restarting the simulator clears it; that is intended.</summary>
+public sealed class SimulatorState
+{
+    public ConcurrentDictionary<string, CheckoutRecord> Checkouts { get; } = new(StringComparer.Ordinal);
+    public ConcurrentDictionary<string, List<Guid>> FaceGallery { get; } = new(StringComparer.Ordinal);
+    public ConcurrentQueue<MailMessage> Mailbox { get; } = new();
+    public ConcurrentDictionary<string, bool> Outages { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Lock GalleryGate { get; } = new();
+
+    public bool IsDown(string service) => Outages.TryGetValue(service, out var down) && down;
+}

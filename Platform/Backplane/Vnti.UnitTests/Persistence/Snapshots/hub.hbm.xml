@@ -93,6 +93,7 @@
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
+    <version name="Version" column="version" />
     <property name="Kind" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Identity.AccountKind, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="kind" not-null="true" unique="false" sql-type="text" />
     </property>

@@ -93,6 +93,7 @@
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
+    <version name="Version" column="version" />
     <property name="Kind" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Identity.AccountKind, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="kind" not-null="true" unique="false" sql-type="text" />
     </property>
@@ -141,6 +142,7 @@
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
+    <version name="Version" column="version" />
     <property name="CountryCode">
       <column name="country_code" not-null="true" unique="false" sql-type="text" />
     </property>
@@ -170,6 +172,7 @@
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
+    <version name="Version" column="version" />
     <property name="CountryCode">
       <column name="country_code" not-null="true" unique="false" sql-type="text" />
     </property>
@@ -250,6 +253,7 @@
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
+    <version name="Version" column="version" />
     <property name="ApplicationId" column="application_id" not-null="true" />
     <property name="Question">
       <column name="question" not-null="true" unique="false" sql-type="text" />
@@ -271,6 +275,7 @@
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
+    <version name="Version" column="version" />
     <property name="ApplicationId" column="application_id" not-null="true" />
     <property name="Amount">
       <column name="amount" not-null="true" unique="false" sql-type="numeric(18,4)" />
@@ -311,6 +316,7 @@
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
+    <version name="Version" column="version" />
     <property name="ApplicationId" column="application_id" not-null="true" />
     <property name="ProductVersionId" column="product_version_id" not-null="true" />
     <property name="CurrentStepId">
@@ -345,6 +351,7 @@
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
+    <version name="Version" column="version" />
     <property name="ApplicationId" column="application_id" not-null="true" />
     <property name="InstanceId" column="instance_id" not-null="true" />
     <property name="StepId">
@@ -415,6 +422,7 @@
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
+    <version name="Version" column="version" />
     <property name="CountryCode">
       <column name="country_code" not-null="true" unique="false" sql-type="text" />
     </property>
@@ -464,6 +472,7 @@
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
+    <version name="Version" column="version" />
     <property name="ClientId">
       <column name="client_id" not-null="true" unique="false" sql-type="text" />
     </property>
