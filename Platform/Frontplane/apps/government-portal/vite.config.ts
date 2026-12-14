@@ -12,7 +12,19 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			adapter: adapter(),
+			// Scripts only from this origin (SvelteKit adds nonces for its own inline scripts); no plugins,
+			// no framing, no <base> rewriting. Styles and form targets stay open: the payment step redirects
+			// to the provider's checkout.
+			csp: {
+				mode: 'auto',
+				directives: {
+					'script-src': ['self'],
+					'object-src': ['none'],
+					'base-uri': ['self'],
+					'frame-ancestors': ['none']
+				}
+			}
 		})
 	]
 });
