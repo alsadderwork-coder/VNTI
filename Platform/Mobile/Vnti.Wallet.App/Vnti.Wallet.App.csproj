@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    VNTI traveller wallet, .NET MAUI (ADR-026). The protocol work is in Vnti.Wallet.Core; this project is the
+    UI, the platform key and credential stores, and the deep links for openid-credential-offer:// and
+    openid4vp://. The net10.0 target is a library build of the shared code (the Microsoft Learn unit-testing
+    pattern) so CI compiles pages and services without the Android SDK; device builds use net10.0-android, and
+    net10.0-ios on a Mac. Not in Vnti.slnx: the MAUI workload is not part of the server build.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net10.0-android</TargetFrameworks>
+    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('osx'))">$(TargetFrameworks);net10.0-ios</TargetFrameworks>
+    <OutputType Condition="'$(TargetFramework)' != 'net10.0'">Exe</OutputType>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <RootNamespace>Vnti.Wallet.App</RootNamespace>
+    <ApplicationTitle>VNTI Wallet</ApplicationTitle>
+    <ApplicationId>tech.dalil.vnti.wallet</ApplicationId>
+    <ApplicationDisplayVersion>0.1</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">26.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
+    <MauiEnableXamlCBindingWithSourceCompilation>true</MauiEnableXamlCBindingWithSourceCompilation>
+    <!-- MAUI's generated code and platform stubs do not meet the server analyzer set. -->
+    <AnalysisLevel>latest-minimum</AnalysisLevel>
+    <!-- Platform builds report Android and iOS tooling warnings that are not code findings. -->
+    <TreatWarningsAsErrors Condition="'$(TargetFramework)' != 'net10.0'">false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Backplane\Vnti.Wallet.Core\Vnti.Wallet.Core.csproj" />
+  </ItemGroup>
+</Project>
