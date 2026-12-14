@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 1.3 draft, consistency pass on 1.2 (supersedes 1.2 once approved; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 1.3, consistency pass on 1.2 (supersedes 1.2; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 14 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -19,7 +19,7 @@ security team, government stakeholders, and Claude Code\
 | 1.1 | 14 December 2026 | Ahmad | AMAN-informed implementation baseline |
 | 1.2 | 14 December 2026 | Ahmad (decisions of 14 December 2026 on the competitor research in docs/research) | Positioning as a shared multi-country travel authorisation (APEC ABTC concept); multi-destination submission promoted to P0; native mobile app with a standards-based wallet; no ICAO DTC or DTA; ePassport chip verification with government-supplied CSCA/PKD material; one profile per person with Hub face deduplication; per-destination subject identifiers; verifier registry; carrier boarding check; passport binding and re-link; injection and deepfake detection as a KYC provider obligation; provider processing location; in-node sanctions screening; re-screening during validity; SLTD through the destination NCB; traveller disclosure log; optional automated grant; annulment; credential profile; dynamic fee breakdown and expedited processing; convention automapping rule (18.1 rule 13); each country holds its own root of trust (ADR-002) |
 
-| 1.3 draft | 14 December 2026 | Pending Ahmad | Consistency pass after the baseline challenge review (reviews/vnti-baseline-challenge-2026-12-14.md). No new product decision: records decisions already taken. MFA, OIDC and national IdP deferral written into FR-ID-002, 7.1, 9.2, 12.1 and 15 (ADR-020); multi-destination wording aligned with FR-APP-015 in 1, 2.3 and 3.3; carrier check availability made measurable (FR-CRE-012); face deduplication made testable and Passive Authentication added at Hub enrolment (FR-ID-012); onboarding activation is mobile-only (7.1, assumed answer to review Q4); acceptance tests AT-016 to AT-021 for the v1.2 P0 requirements; biometric storage row in 19 aligned with ADR-022 |
+| 1.3 | 14 December 2026 | Ahmad (13:31 UTC, with the go-ahead for full implementation) | Consistency pass after the baseline challenge review (reviews/vnti-baseline-challenge-2026-12-14.md). No new product decision: records decisions already taken. MFA, OIDC and national IdP deferral written into FR-ID-002, 7.1, 9.2, 12.1 and 15 (ADR-020); multi-destination wording aligned with FR-APP-015 in 1, 2.3 and 3.3; carrier check availability made measurable (FR-CRE-012); face deduplication made testable and Passive Authentication added at Hub enrolment (FR-ID-012); onboarding activation is mobile-only (7.1, assumed answer to review Q4); acceptance tests AT-016 to AT-021 for the v1.2 P0 requirements; biometric storage row in 19 aligned with ADR-022 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)". Unmarked clauses are unchanged from 1.1.
 
