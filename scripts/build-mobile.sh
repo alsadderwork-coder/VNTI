@@ -8,9 +8,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 project=Platform/Mobile/Vnti.Wallet.App/Vnti.Wallet.App.csproj
 
-dotnet build "$project" -f net10.0 -c Debug
-
 if [[ "${SKIP_ANDROID:-0}" != "1" ]]; then
   : "${ANDROID_HOME:?set ANDROID_HOME to the Android SDK, or SKIP_ANDROID=1}"
-  dotnet build "$project" -f net10.0-android -c Debug -p:AndroidSdkDirectory="$ANDROID_HOME"
+  # MSBuild reads environment variables as properties: one restore then serves both targets.
+  export AndroidSdkDirectory="$ANDROID_HOME"
+fi
+
+dotnet restore "$project"
+dotnet build "$project" --no-restore -f net10.0 -c Debug
+
+if [[ "${SKIP_ANDROID:-0}" != "1" ]]; then
+  dotnet build "$project" --no-restore -f net10.0-android -c Debug
 fi

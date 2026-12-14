@@ -10,7 +10,7 @@ Updated: 14 December 2026
 | M0b-1 Foundation skeleton | Merged (PR 1) | Results: `architecture/m0b-spike-results.md` |
 | M0b-2 to M7, P0 pilot scope | Runs locally (PR 2) | Hub, nodes SA and AE, portals, ops console, simulators, Docker stack. Coverage below |
 | P1 items buildable with simulators | Runs locally (PR 2) | KYC providers, chip Passive Authentication, financial evidence, API/PNR and movement compliance, staff administration, names and document types, case retention, Arabic and English (both portals), wallet issuance (OpenID4VCI, SD-JWT VC, Token Status List) and OpenID4VP presentation, policy simulation, disclosure log, notification templates, refunds and disputes, decision targets, carrier service level and fallback, adapter declarations. Coverage below |
-| Native mobile app | Not started | Framework chosen as an assumption (.NET MAUI, ADR-026); needs Mac, MAUI workloads and NFC devices (hand-over O5) |
+| Native mobile app | Wallet built (PR 2), device work open | `Vnti.Wallet.Core` (OpenID4VCI issuance, OpenID4VP presentation and decline, tested end to end against a pilot node) and the .NET MAUI app `Platform/Mobile/Vnti.Wallet.App` (Android deep links, SecureStorage, share screen with per-claim consent). Not done: device testing, iOS build, onboarding and NFC, QR scanner, hardware keys (hand-over O5, A24 to A27) |
 | M8 hardening, buildable parts | Done (PR 2) | Replica-safe jobs and replay guard, trust rotation, revocation and locally pinned roots, optional federation mTLS, per-client sign-in rate limits behind proxies, portal CSP, Helm charts and Helmfile, backup and restore, threat model, onboarding runbook, load test (`deployment/`, `security/`). Not done: installation on the target cluster, MFA, external audit anchoring, SBOM and image signing |
 
 ## What the pilot does
@@ -62,7 +62,7 @@ Same meaning of Done and Partial as above. Assumptions behind each area are in `
 - Federation mTLS is optional and off in the pilot; envelope signatures are the primary control. The pilot pins trust roots from the bundle; production pins them per deployment (`deployment/country-onboarding-runbook.md`).
 - Hub and nodes can run several replicas: scheduled jobs take an advisory-lock lease per pass and verifier assertion ids are stored in the node database. The operations console runs one replica.
 - Helm charts and the Helmfile are rendered and linted, not yet installed on a cluster.
-- Wallet credentials are issued and verified by the library and the node endpoints; there is no mobile wallet app yet, so in the walkthrough the offer link only shows in the traveller portal.
+- The wallet app has not been run on a device here (no Android SDK download in this environment); in the browser walkthrough the offer link shows in the traveller portal, and the wallet flows are covered by `WalletAppFlowTests`.
 - Identity verification in the web portal uses a face token for the simulator. In production this runs in the mobile app with the provider SDK.
 
 ## How the governance features work
