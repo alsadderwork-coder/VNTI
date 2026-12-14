@@ -1,10 +1,19 @@
 namespace Vnti.Core.Domain.Payments;
 
+/// <summary>
+/// Payment order states (FR-PAY-006). The pilot provider captures at checkout, so authorised and
+/// captured are one step (Paid); a provider with separate capture adds Authorised here.
+/// </summary>
 public enum PaymentStatus
 {
     Pending,
     Paid,
     Failed,
+    Cancelled,
+    PartiallyRefunded,
+    Refunded,
+    Disputed,
+    ChargedBack,
 }
 
 /// <summary>Payment for one application, priced from the pinned fee schedule (FR-PAY). The quote is kept as issued.</summary>
@@ -21,6 +30,12 @@ public class PaymentOrder
     public virtual string? CheckoutUrl { get; set; }
     public virtual DateTimeOffset CreatedAt { get; protected set; }
     public virtual DateTimeOffset? CompletedAt { get; set; }
+
+    /// <summary>Refunds the provider confirmed.</summary>
+    public virtual decimal RefundedAmount { get; set; }
+
+    /// <summary>Refunds asked of the provider and not yet failed; never more than the amount paid.</summary>
+    public virtual decimal RefundRequestedAmount { get; set; }
 
     protected PaymentOrder()
     {

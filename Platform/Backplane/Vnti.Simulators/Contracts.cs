@@ -42,13 +42,70 @@ internal static class Payments
         }
 
         checkout.Status = paid ? "paid" : "declined";
+        return (checkout, await SendAsync(checkout, paid ? "checkout.completed" : "checkout.failed", checkout.Amount, settings, clients, json));
+    }
+
+    /// <summary>
+    /// Accepts a refund and confirms it by webhook a moment later, as a real provider does; the node
+    /// is still inside the request that asked for it, so an immediate webhook would wait on its lock.
+    /// </summary>
+    public static IResult Refund(RefundRequestBody request, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json)
+    {
+        if (state.IsDown("payments"))
+        {
+            return Results.StatusCode(503);
+        }
+
+        if (!state.Checkouts.TryGetValue(request.CheckoutId, out var checkout) || checkout.Status != "paid")
+        {
+            return Results.Conflict(new { error = "checkout not paid" });
+        }
+
+        if (state.Refunds.TryGetValue(request.IdempotencyKey, out var existing))
+        {
+            return Results.Ok(new { refundId = existing });
+        }
+
+        lock (checkout)
+        {
+            if (request.Amount <= 0 || checkout.Refunded + request.Amount > checkout.Amount || !string.Equals(request.Currency, checkout.Currency, StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.Conflict(new { error = "refund exceeds the amount paid" });
+            }
+
+            checkout.Refunded += request.Amount;
+        }
+
+        var refundId = $"re_{Guid.NewGuid():N}"[..24];
+        state.Refunds[request.IdempotencyKey] = refundId;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(300));
+            await SendAsync(checkout, "refund.succeeded", request.Amount, settings, clients, json);
+        });
+        return Results.Ok(new { refundId });
+    }
+
+    /// <summary>Test-only: a card holder disputes the payment (opened), and the dispute ends (won or lost).</summary>
+    public static async Task<IResult> DisputeAsync(string id, string outcome, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json)
+    {
+        if (!state.Checkouts.TryGetValue(id, out var checkout) || outcome is not ("opened" or "won" or "lost"))
+        {
+            return Results.NotFound();
+        }
+
+        return Results.Ok(new { webhookStatus = await SendAsync(checkout, $"dispute.{outcome}", checkout.Amount, settings, clients, json) });
+    }
+
+    private static async Task<int> SendAsync(CheckoutRecord checkout, string type, decimal amount, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json)
+    {
         var body = JsonSerializer.Serialize(new
         {
             eventId = $"evt_{Guid.NewGuid():N}",
-            type = paid ? "checkout.completed" : "checkout.failed",
+            type,
             checkoutId = checkout.CheckoutId,
             orderId = checkout.OrderId,
-            amount = checkout.Amount,
+            amount,
             currency = checkout.Currency,
         }, json);
         var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
@@ -59,14 +116,16 @@ internal static class Payments
         try
         {
             using var response = await clients.CreateClient("webhooks").SendAsync(request);
-            return (checkout, (int)response.StatusCode);
+            return (int)response.StatusCode;
         }
         catch (HttpRequestException)
         {
-            return (checkout, 0);
+            return 0;
         }
     }
 }
+
+public sealed record RefundRequestBody(string CheckoutId, decimal Amount, string Currency, string IdempotencyKey);
 
 internal static class Verification
 {

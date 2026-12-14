@@ -41,7 +41,7 @@ export interface CaseDetail {
 	workflowLog: { stepId: string; stepType: string; outcome: string; detail: string | null; occurredAt: string }[];
 	informationRequests: { id: string; question: string; status: string; requestedAt: string; respondBy: string; response: string | null; respondedAt: string | null }[];
 	decision: { stage: string; outcome: string; automated: boolean; decidedBy: string; reasonCode: string; reasonText: string | null; productVersionNumber: number; decidedAt: string } | null;
-	payment: { amount: number; currency: string; status: string; completedAt: string | null } | null;
+	payment: { amount: number; currency: string; status: string; completedAt: string | null; refundedAmount: number; refundRequestedAmount: number } | null;
 	authorisation: AuthorisationView | null;
 }
 

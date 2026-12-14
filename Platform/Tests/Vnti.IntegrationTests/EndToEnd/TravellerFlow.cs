@@ -26,7 +26,8 @@ internal static class TravellerFlow
         (await hub.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).EnsureSuccessStatusCode();
     }
 
-    public static async Task ApplyAndPayAsync(HttpClient hub, HttpClient sim, string[] destinations, CancellationToken ct, IReadOnlyDictionary<string, string>? answers = null)
+    /// <returns>The checkout id per destination.</returns>
+    public static async Task<Dictionary<string, string>> ApplyAndPayAsync(HttpClient hub, HttpClient sim, string[] destinations, CancellationToken ct, IReadOnlyDictionary<string, string>? answers = null)
     {
         (await hub.PostAsJsonAsync("/api/traveller/submissions", new
         {
@@ -37,11 +38,15 @@ internal static class TravellerFlow
             async () => (await hub.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().ToList(),
             d => d.Count(x => x.GetProperty("status").GetString() == "PaymentRequired") == destinations.Length,
             "payment required");
+        var checkouts = new Dictionary<string, string>();
         foreach (var draft in drafts.Where(x => x.GetProperty("status").GetString() == "PaymentRequired"))
         {
             var checkoutId = draft.GetProperty("checkoutUrl").GetString()!.Split('/').Last();
             (await sim.PostAsync($"/payments/v1/checkouts/{checkoutId}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
+            checkouts[draft.GetProperty("destination").GetString()!] = checkoutId;
         }
+
+        return checkouts;
     }
 
     public static Task<List<JsonElement>> WaitForStatusAsync(HttpClient hub, string destination, string status, CancellationToken ct) =>

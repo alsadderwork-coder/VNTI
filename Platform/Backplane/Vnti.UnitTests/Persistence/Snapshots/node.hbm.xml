@@ -309,6 +309,12 @@
     </property>
     <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="CompletedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" />
+    <property name="RefundedAmount">
+      <column name="refunded_amount" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="RefundRequestedAmount">
+      <column name="refund_requested_amount" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
   </class>
   <class name="Vnti.Core.Domain.Payments.PaymentEvent" table="payment_event">
     <id name="Id" type="String">

@@ -8,6 +8,8 @@ using Vnti.Core.Domain.Audit;
 using Vnti.Core.Domain.Catalogue;
 using Vnti.Core.Domain.Payments;
 using Vnti.Core.Services;
+using Vnti.Core.Services.Payments;
+using Vnti.Core.Services.Providers;
 using Vnti.Infra.Audit;
 using Vnti.Infra.Messaging;
 using Vnti.Infra.Persistence;
@@ -21,7 +23,7 @@ public sealed record PaymentWebhook(string EventId, string Type, string Checkout
 /// webhook secret, checked in constant time with a five minute tolerance. Each provider event is
 /// applied once (its id is the primary key); amount and currency must match the order.
 /// </summary>
-public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, SvcWorkflowRuntime workflow, NodeSettings node, TimeProvider timeProvider)
+public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, SvcWorkflowRuntime workflow, IPaymentProvider payments, NodeSettings node, TimeProvider timeProvider)
 {
     public const string SignatureHeader = "X-Vnti-Signature";
     public static readonly TimeSpan Tolerance = TimeSpan.FromMinutes(5);
@@ -70,19 +72,17 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
         }
 
         await session.SaveAsync(PaymentEvent.Create(webhook.EventId, order.Id, webhook.Type, rawBody, timeProvider.GetUtcNow()), cancellationToken);
-        if (order.Status == PaymentStatus.Paid)
-        {
-            return;
-        }
-
         var application = await session.GetAsync<DestinationApplication>(order.ApplicationId, NHibernate.LockMode.Upgrade, cancellationToken)
             ?? throw ServiceProblemException.NotFound("application");
+        var correlation = application.HubDraftId.ToString();
         switch (webhook.Type)
         {
-            case "checkout.completed" when webhook.Amount == order.Amount && string.Equals(webhook.Currency, order.Currency, StringComparison.OrdinalIgnoreCase):
+            case PaymentEvents.CheckoutCompleted when PaymentLifecycle.AfterCheckout(order.Status, webhook.Type) is null:
+                break;
+            case PaymentEvents.CheckoutCompleted when webhook.Amount == order.Amount && string.Equals(webhook.Currency, order.Currency, StringComparison.OrdinalIgnoreCase):
                 order.Status = PaymentStatus.Paid;
                 order.CompletedAt = timeProvider.GetUtcNow();
-                await audit.AppendAsync(session, new AuditEntry(Actor, "payment.completed", AuditOutcomes.Succeeded, TargetType: nameof(PaymentOrder), TargetId: order.Id.ToString(), CorrelationId: application.HubDraftId.ToString()), cancellationToken);
+                await AuditAsync(session, "payment.completed", AuditOutcomes.Succeeded, order, correlation, null, cancellationToken);
                 if (application.Status == ApplicationStatus.AwaitingPayment)
                 {
                     await caseStatus.MoveAsync(application, ApplicationStatus.InAssessment, Actor, "fee paid", cancellationToken);
@@ -91,20 +91,83 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
                 }
 
                 break;
-            case "checkout.completed":
-                await audit.AppendAsync(session, new AuditEntry(Actor, "payment.amount-mismatch", AuditOutcomes.Failed, TargetType: nameof(PaymentOrder), TargetId: order.Id.ToString(), Reason: "paid amount or currency differs from the order"), cancellationToken);
+            case PaymentEvents.CheckoutCompleted:
+                await AuditAsync(session, "payment.amount-mismatch", AuditOutcomes.Failed, order, correlation, "paid amount or currency differs from the order", cancellationToken);
                 break;
-            case "checkout.failed":
-                await audit.AppendAsync(session, new AuditEntry(Actor, "payment.failed", AuditOutcomes.Failed, TargetType: nameof(PaymentOrder), TargetId: order.Id.ToString()), cancellationToken);
+            case PaymentEvents.CheckoutFailed or PaymentEvents.CheckoutCancelled when PaymentLifecycle.AfterCheckout(order.Status, webhook.Type) is { } next:
+                order.Status = next;
+                await AuditAsync(session, webhook.Type == PaymentEvents.CheckoutFailed ? "payment.failed" : "payment.cancelled", AuditOutcomes.Failed, order, correlation, null, cancellationToken);
                 await caseStatus.NotifyHubAsync(application, new StatusExtras(
                     NextAction: "The payment did not go through. Try again.",
                     Quote: JsonSerializer.Deserialize<Core.Services.Messaging.FeeQuote>(order.QuoteJson, Outbox.JsonOptions),
                     CheckoutUrl: order.CheckoutUrl), cancellationToken);
                 break;
+            case PaymentEvents.RefundSucceeded when webhook.Amount > 0 && order.RefundedAmount + webhook.Amount <= order.Amount
+                && string.Equals(webhook.Currency, order.Currency, StringComparison.OrdinalIgnoreCase):
+                order.RefundedAmount += webhook.Amount;
+                order.RefundRequestedAmount = Math.Max(order.RefundRequestedAmount, order.RefundedAmount);
+                if (order.Status != PaymentStatus.Disputed)
+                {
+                    order.Status = PaymentLifecycle.AfterRefund(order.Amount, order.RefundedAmount);
+                }
+
+                await AuditAsync(session, "payment.refunded", AuditOutcomes.Succeeded, order, correlation, $"{webhook.Amount} {order.Currency}", cancellationToken);
+                break;
+            case PaymentEvents.RefundSucceeded:
+                await AuditAsync(session, "payment.refund-mismatch", AuditOutcomes.Failed, order, correlation, "refund amount or currency does not fit the order", cancellationToken);
+                break;
+            case PaymentEvents.RefundFailed:
+                order.RefundRequestedAmount = Math.Max(order.RefundedAmount, order.RefundRequestedAmount - webhook.Amount);
+                await AuditAsync(session, "payment.refund-failed", AuditOutcomes.Failed, order, correlation, $"{webhook.Amount} {order.Currency}", cancellationToken);
+                break;
+            case PaymentEvents.DisputeOpened or PaymentEvents.DisputeWon or PaymentEvents.DisputeLost
+                when PaymentLifecycle.AfterDispute(order.Status, webhook.Type, order.Amount, order.RefundedAmount) is { } disputed:
+                order.Status = disputed;
+                // A dispute or chargeback is recorded for the destination's finance team; it does not change
+                // the application or the authorisation on its own (hand-over A17).
+                await AuditAsync(session, $"payment.{webhook.Type}", AuditOutcomes.Succeeded, order, correlation, null, cancellationToken);
+                break;
             default:
+                await AuditAsync(session, "payment.event-ignored", AuditOutcomes.Failed, order, correlation, $"{webhook.Type} in {order.Status}", cancellationToken);
                 break;
         }
     }
+
+    /// <summary>
+    /// A supervisor asks the provider to refund part or all of a settled payment (FR-PAY-006). The refund
+    /// counts as requested at once, so two requests cannot together exceed the amount paid; the provider's
+    /// webhook then confirms or fails it.
+    /// </summary>
+    public async Task<PaymentOrder> RequestRefundAsync(Guid applicationId, decimal amount, string reason, string actor, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw ServiceProblemException.Invalid("reason", "a reason is required");
+        }
+
+        var session = unitOfWork.Session;
+        var order = await session.Query<PaymentOrder>().SingleOrDefaultAsync(o => o.ApplicationId == applicationId, cancellationToken)
+            ?? throw ServiceProblemException.NotFound("payment order");
+        await session.LockAsync(order, NHibernate.LockMode.Upgrade, cancellationToken);
+        if (!PaymentLifecycle.CanRefund(order.Status) || order.ProviderCheckoutId is null)
+        {
+            throw ServiceProblemException.Conflict("not-refundable", $"a payment in {order.Status} cannot be refunded");
+        }
+
+        var refundable = PaymentLifecycle.Refundable(order.Amount, order.RefundRequestedAmount);
+        if (amount <= 0 || amount > refundable || decimal.Round(amount, 2) != amount)
+        {
+            throw ServiceProblemException.Invalid("amount", $"refund between 0.01 and {refundable:0.00} {order.Currency}");
+        }
+
+        order.RefundRequestedAmount += amount;
+        var reference = await payments.RefundAsync(new RefundRequest(order.ProviderCheckoutId, amount, order.Currency, $"{order.Id:N}-{Guid.CreateVersion7():N}"), cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry(actor, "payment.refund-requested", AuditOutcomes.Succeeded, TargetType: nameof(PaymentOrder), TargetId: order.Id.ToString(), Reason: $"{amount} {order.Currency}, {reference}: {reason.Trim()}"), cancellationToken);
+        return order;
+    }
+
+    private Task AuditAsync(NHibernate.ISession session, string action, string outcome, PaymentOrder order, string correlation, string? reason, CancellationToken cancellationToken) =>
+        audit.AppendAsync(session, new AuditEntry(Actor, action, outcome, TargetType: nameof(PaymentOrder), TargetId: order.Id.ToString(), Reason: reason, CorrelationId: correlation), cancellationToken);
 
     public async Task<PaymentOrder?> ForApplicationAsync(Guid applicationId, CancellationToken cancellationToken) =>
         await unitOfWork.Session.Query<PaymentOrder>().SingleOrDefaultAsync(o => o.ApplicationId == applicationId, cancellationToken);

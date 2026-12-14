@@ -68,6 +68,15 @@ export const actions: Actions = {
 			i18n(locals.locale).t('case.done.asked')
 		);
 	},
+	refund: async ({ request, cookies, params, locals }) => {
+		const form = await request.formData();
+		return post(
+			cookies,
+			`/applications/${params.id}/payment/refund`,
+			{ amount: Number(form.get('amount')), reason: String(form.get('reason') ?? '').trim() },
+			i18n(locals.locale).t('case.done.refund')
+		);
+	},
 	rfi: async ({ request, cookies, params, locals }) => {
 		const form = await request.formData();
 		return post(

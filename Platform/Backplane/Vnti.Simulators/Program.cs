@@ -207,6 +207,11 @@ app.MapPost("/payments/v1/checkouts/{id}/complete", async (string id, string out
     return result.Checkout is null ? Results.NotFound() : Results.Ok(new { status = result.Checkout.Status, webhookStatus = result.WebhookStatus });
 });
 
+app.MapPost("/payments/v1/refunds", (RefundRequestBody request, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients) =>
+    Payments.Refund(request, state, settings, clients, json));
+app.MapPost("/payments/v1/checkouts/{id}/dispute", (string id, string outcome, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients) =>
+    Payments.DisputeAsync(id, outcome, state, settings, clients, json));
+
 // National border system and carrier feeds (FR-MOV), signed to the node.
 app.MapPost("/border/v1/{country}/crossings", (string country, CrossingRequest request, SimulatorOptions settings, IHttpClientFactory clients) =>
     MovementFeeds.CrossingAsync(country, request, settings, clients, json));

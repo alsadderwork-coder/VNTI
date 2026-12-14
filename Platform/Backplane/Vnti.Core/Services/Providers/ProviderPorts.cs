@@ -46,7 +46,14 @@ public sealed record Checkout(string CheckoutId, Uri CheckoutUrl);
 public interface IPaymentProvider
 {
     Task<Checkout> CreateCheckoutAsync(CheckoutRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Asks for a refund; the outcome arrives later as a signed refund.succeeded or refund.failed webhook.</summary>
+    /// <returns>The provider's refund reference.</returns>
+    Task<string> RefundAsync(RefundRequest request, CancellationToken cancellationToken);
 }
+
+/// <summary>The idempotency key makes a retried request refund once.</summary>
+public sealed record RefundRequest(string CheckoutId, decimal Amount, string Currency, string IdempotencyKey);
 
 public sealed record IdentityVerificationRequest(
     string TravellerRef,

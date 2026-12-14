@@ -24,6 +24,7 @@ public static class Permissions
     public const string ProductsManage = "products.manage";
     public const string VerifiersManage = "verifiers.manage";
     public const string NotificationsManage = "notifications.manage";
+    public const string PaymentsRefund = "payments.refund";
     public const string ReportsRead = "reports.read";
     public const string CrossBorderRequest = "cross-border.request";
     public const string CrossBorderDecide = "cross-border.decide";
@@ -51,7 +52,7 @@ public static class Roles
         [Officer] = [Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.CrossBorderRequest],
         [Supervisor] =
         [
-            Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.AuthorisationsManage,
+            Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.AuthorisationsManage, Permissions.PaymentsRefund,
             Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead,
             Permissions.CrossBorderRequest, Permissions.CrossBorderDecide,
         ],

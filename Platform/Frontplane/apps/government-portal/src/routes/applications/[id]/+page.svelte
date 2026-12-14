@@ -244,7 +244,18 @@
 					<div class="text-muted-foreground">{t('case.rfi.none')}</div>
 				{/each}
 				{#if d.payment}
-					<div>{t('case.payment')} {fmt.money(d.payment.amount, d.payment.currency)} <Badge variant="outline">{status(d.payment.status)}</Badge> {when(d.payment.completedAt)}</div>
+					{@const pay = d.payment}
+					<div>{t('case.payment')} {fmt.money(pay.amount, pay.currency)} <Badge variant="outline">{status(pay.status)}</Badge> {when(pay.completedAt)}</div>
+					{#if pay.refundedAmount > 0 || pay.refundRequestedAmount > pay.refundedAmount}
+						<div class="text-xs text-muted-foreground">{t('case.payment.refunds', { refunded: fmt.money(pay.refundedAmount, pay.currency), pending: fmt.money(pay.refundRequestedAmount - pay.refundedAmount, pay.currency) })}</div>
+					{/if}
+					{#if data.account?.role === 'supervisor' && (pay.status === 'Paid' || pay.status === 'PartiallyRefunded') && pay.refundRequestedAmount < pay.amount}
+						<form method="POST" action="?/refund" class="flex flex-wrap items-end gap-2 border-t pt-2">
+							<Input name="amount" type="number" min="0.01" step="0.01" max={pay.amount - pay.refundRequestedAmount} required placeholder={t('case.payment.amount')} class="w-28" />
+							<Input name="reason" required placeholder={t('common.reasonAudited')} class="flex-1" />
+							<Button type="submit" size="sm" variant="outline">{t('case.payment.refund')}</Button>
+						</form>
+					{/if}
 				{/if}
 			</CardContent>
 		</Card>

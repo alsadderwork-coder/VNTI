@@ -422,5 +422,14 @@ export const en = {
 	'status.default': 'Default',
 	'status.Submitted': 'Submitted',
 	'status.PaymentRequired': 'Payment required',
-	'status.NotAccepted': 'Not accepted'
+	'status.NotAccepted': 'Not accepted',
+	'case.payment.refunds': 'Refunded {refunded}; awaiting the provider {pending}.',
+	'case.payment.amount': 'Amount',
+	'case.payment.refund': 'Refund',
+	'case.done.refund': 'Refund requested. The payment provider confirms it shortly.',
+	'status.Cancelled': 'Cancelled',
+	'status.PartiallyRefunded': 'Partially refunded',
+	'status.Refunded': 'Refunded',
+	'status.Disputed': 'Disputed',
+	'status.ChargedBack': 'Charged back'
 };

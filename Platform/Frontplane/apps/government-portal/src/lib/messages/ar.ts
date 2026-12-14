@@ -424,5 +424,14 @@ export const ar = {
 	'status.default': 'افتراضي',
 	'status.Submitted': 'مُقدَّم',
 	'status.PaymentRequired': 'الدفع مطلوب',
-	'status.NotAccepted': 'غير مقبول'
+	'status.NotAccepted': 'غير مقبول',
+	'case.payment.refunds': 'المسترد {refunded}، وبانتظار مزود الدفع {pending}.',
+	'case.payment.amount': 'المبلغ',
+	'case.payment.refund': 'استرداد',
+	'case.done.refund': 'طُلب الاسترداد. يؤكده مزود الدفع قريباً.',
+	'status.Cancelled': 'ملغى',
+	'status.PartiallyRefunded': 'مسترد جزئياً',
+	'status.Refunded': 'مسترد',
+	'status.Disputed': 'متنازع عليه',
+	'status.ChargedBack': 'مستردة بالاعتراض'
 } satisfies Record<keyof typeof en, string>;

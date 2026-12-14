@@ -31,6 +31,8 @@ public sealed record ProductUpdateRequest(string Name, JsonElement Definition);
 
 public sealed record ReasonRequest(string Reason);
 
+public sealed record RefundInput(decimal Amount, string Reason);
+
 public sealed record LegalHoldRequest(bool Hold, string Reason);
 
 public sealed record RfiRequest(string Question, int RespondWithinDays);
@@ -185,6 +187,14 @@ public static class NodeEndpoints
             .RequirePermission(Permissions.ProductsManage);
         country.MapPost("/products/republish", async (SvcProducts svc, CancellationToken ct) => Results.Ok(new { announced = await svc.RepublishAllAsync(ct) }))
             .RequirePermission(Permissions.ProductsManage);
+
+        // Refunds (FR-PAY-006): asked by a supervisor, confirmed by the provider's webhook.
+        country.MapPost("/applications/{id:guid}/payment/refund", async (Guid id, RefundInput input, ClaimsPrincipal user, SvcPayments svc, CancellationToken ct) =>
+        {
+            var order = await svc.RequestRefundAsync(id, input.Amount, input.Reason, user.Subject(), ct);
+            return Results.Ok(new { order.Status, order.Amount, order.Currency, order.RefundedAmount, order.RefundRequestedAmount });
+        })
+            .RequirePermission(Permissions.PaymentsRefund);
 
         // Traveller notification templates (FR-NOT-002, FR-ADM-001).
         country.MapGet("/notification-templates", async (SvcNotificationTemplates svc, CancellationToken ct) => Results.Ok(await svc.CatalogueAsync(ct)))

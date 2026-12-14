@@ -22,6 +22,8 @@ public sealed class VerifierClient
 public sealed record CheckoutRecord(string CheckoutId, Guid OrderId, decimal Amount, string Currency, string Description, string ReturnUrl, string WebhookUrl, string Merchant)
 {
     public string Status { get; set; } = "open";
+
+    public decimal Refunded { get; set; }
 }
 
 public sealed record MailMessage(DateTimeOffset SentAt, string To, string Subject, string Body);
@@ -32,6 +34,9 @@ public sealed class SimulatorState
     public ConcurrentDictionary<string, CheckoutRecord> Checkouts { get; } = new(StringComparer.Ordinal);
     public ConcurrentDictionary<string, List<Guid>> FaceGallery { get; } = new(StringComparer.Ordinal);
     public ConcurrentQueue<MailMessage> Mailbox { get; } = new();
+
+    /// <summary>Refund id by idempotency key, so a retried request refunds once.</summary>
+    public ConcurrentDictionary<string, string> Refunds { get; } = new(StringComparer.Ordinal);
     public ConcurrentDictionary<string, bool> Outages { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Lock GalleryGate { get; } = new();
 
