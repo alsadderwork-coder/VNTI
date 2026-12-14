@@ -93,14 +93,14 @@ public sealed class WalletIssuanceTests(PostgresFixture postgres)
         Assert.Equal("invalid_proof", wrongAudience.Body.GetProperty("error").GetString());
     }
 
-    private static (string Issuer, string Code) ReadOffer(string offerUri)
+    internal static (string Issuer, string Code) ReadOffer(string offerUri)
     {
         var json = Uri.UnescapeDataString(offerUri[(offerUri.IndexOf("credential_offer=", StringComparison.Ordinal) + "credential_offer=".Length)..]);
         var offer = JsonNode.Parse(json)!;
         return (offer["credential_issuer"]!.GetValue<string>(), offer["grants"]![CredentialProtocol.PreAuthorizedCodeGrant]!["pre-authorized_code"]!.GetValue<string>());
     }
 
-    private static async Task<JsonElement> Token(HttpClient node, string code, CancellationToken ct)
+    internal static async Task<JsonElement> Token(HttpClient node, string code, CancellationToken ct)
     {
         var response = await node.PostAsync("/oid4vci/token", new FormUrlEncodedContent(new Dictionary<string, string>
         {
@@ -110,7 +110,7 @@ public sealed class WalletIssuanceTests(PostgresFixture postgres)
         return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
     }
 
-    private static async Task<(HttpStatusCode Status, JsonElement Body)> IssueAsync(HttpClient node, string accessToken, ECDsa holder, string audience, CancellationToken ct)
+    internal static async Task<(HttpStatusCode Status, JsonElement Body)> IssueAsync(HttpClient node, string accessToken, ECDsa holder, string audience, CancellationToken ct)
     {
         var nonce = (await (await node.PostAsync("/oid4vci/nonce", null, ct)).Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("c_nonce").GetString()!;
         using var request = new HttpRequestMessage(HttpMethod.Post, "/oid4vci/credential")

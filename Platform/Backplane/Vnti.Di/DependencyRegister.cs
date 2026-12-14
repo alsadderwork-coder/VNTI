@@ -165,6 +165,7 @@ public static class DependencyRegister
             services.AddHostedService(sp => sp.GetRequiredService<NodeJobsWorker>());
         }
         services.AddScoped<SvcVerification>();
+        services.AddScoped<SvcPresentations>();
         services.AddSingleton(new DisclosurePolicy(configuration.GetSection("Disclosure:Withhold").Get<Dictionary<string, string>>() ?? []));
 
         services.AddScoped<IMessageHandler, SubmissionPackageHandler>();

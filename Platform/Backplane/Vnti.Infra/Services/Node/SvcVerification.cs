@@ -217,13 +217,19 @@ public sealed class SvcVerification(
     }
 
     /// <summary>Tells the Hub what this verifier received about the traveller (FR-AUD-011), or that the entry is withheld under the destination's law.</summary>
-    private async Task NoticeAsync(string verifierSubject, string claimSet, string subjectId, VerificationResult answer, DateTimeOffset now, CancellationToken cancellationToken)
+    private Task NoticeAsync(string verifierSubject, string claimSet, string subjectId, VerificationResult answer, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var clientId = verifierSubject.StartsWith("verifier:", StringComparison.Ordinal) ? verifierSubject["verifier:".Length..] : verifierSubject;
-        var name = await unitOfWork.Session.Query<Verifier>().Where(v => v.ClientId == clientId).Select(v => v.Name).FirstOrDefaultAsync(cancellationToken) ?? clientId;
         IReadOnlyList<string> fields = answer.AuthorisationNumber is not null
             ? ["authorisation.status", "authorisation.validity", "authorisation.number", "authorisation.product", "applicant.name"]
             : answer.ValidUntil is not null ? ["authorisation.status", "authorisation.validity"] : ["authorisation.status"];
+        return RecordDisclosureAsync(verifierSubject, claimSet, subjectId, fields, now, cancellationToken);
+    }
+
+    /// <summary>Queues a disclosure log entry for the traveller: recipient, purpose and field names, never values.</summary>
+    public async Task RecordDisclosureAsync(string verifierSubject, string claimSet, string subjectId, IReadOnlyList<string> fields, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var clientId = verifierSubject.StartsWith("verifier:", StringComparison.Ordinal) ? verifierSubject["verifier:".Length..] : verifierSubject;
+        var name = await unitOfWork.Session.Query<Verifier>().Where(v => v.ClientId == clientId).Select(v => v.Name).FirstOrDefaultAsync(cancellationToken) ?? clientId;
         var notice = new DisclosureNoticeV1(
             subjectId,
             claimSet == ClaimSets.Border ? DisclosureRecipients.Verifier : DisclosureRecipients.Carrier,

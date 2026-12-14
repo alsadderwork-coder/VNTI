@@ -226,6 +226,14 @@ public static class NodeEndpoints
             Results.Ok(await svc.CheckAsync(user.Subject(), user.FindFirst(VntiClaims.ClaimSet)?.Value ?? ClaimSets.Carrier, input, ct)))
             .RequirePermission(Permissions.VerifyAuthorisation);
 
+        // Wallet presentations (OpenID4VP 1.0): the verifier shows the request as a QR code and polls the outcome.
+        country.MapPost("/presentations", async (ClaimsPrincipal user, SvcPresentations svc, CancellationToken ct) =>
+            Results.Ok(await svc.StartAsync(user.Subject(), user.FindFirst(VntiClaims.ClaimSet)?.Value ?? ClaimSets.Carrier, ct)))
+            .RequirePermission(Permissions.VerifyAuthorisation);
+        country.MapGet("/presentations/{id:guid}", async (Guid id, ClaimsPrincipal user, SvcPresentations svc, CancellationToken ct) =>
+            Results.Ok(await svc.GetAsync(user.Subject(), id, ct)))
+            .RequirePermission(Permissions.VerifyAuthorisation);
+
         // Screening hits and their resolution (FR-SEC-002, 004).
         country.MapPost("/applications/{id:guid}/screening-hits/{hitId:guid}/resolve", async (Guid id, Guid hitId, ScreeningResolutionInput input, ClaimsPrincipal user, SvcScreening svc, CancellationToken ct) =>
             Results.Ok(await svc.ResolveAsync(id, hitId, input, user.Subject(), ct)))

@@ -524,6 +524,36 @@
     <property name="ExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
     <property name="UsedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="used_at" />
   </class>
+  <class name="Vnti.Core.Domain.Authorisations.PresentationSession" table="presentation_session">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="VerifierClientId">
+      <column name="verifier_client_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ClaimSet">
+      <column name="claim_set" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="StateHash">
+      <column name="state_hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Nonce">
+      <column name="nonce" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="ExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
+    <property name="RespondedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="responded_at" />
+    <property name="Status">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Error">
+      <column name="error" unique="false" sql-type="text" />
+    </property>
+    <property name="OutcomeProtected">
+      <column name="outcome_protected" unique="false" sql-type="text" />
+    </property>
+  </class>
   <class name="Vnti.Core.Domain.Authorisations.Verifier" table="verifier">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
