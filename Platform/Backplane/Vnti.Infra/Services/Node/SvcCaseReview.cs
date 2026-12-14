@@ -28,7 +28,7 @@ public sealed record StepLogView(string StepId, string StepType, string Outcome,
 
 public sealed record RequestView(Guid Id, string Question, InformationRequestStatus Status, DateTimeOffset RequestedAt, DateTimeOffset RespondBy, string? Response, DateTimeOffset? RespondedAt);
 
-public sealed record DecisionView(DecisionOutcome Outcome, bool Automated, string DecidedBy, string ReasonCode, string? ReasonText, int ProductVersionNumber, DateTimeOffset DecidedAt);
+public sealed record DecisionView(DecisionOutcome Outcome, bool Automated, string DecidedBy, string ReasonCode, string? ReasonText, int ProductVersionNumber, DateTimeOffset DecidedAt, DecisionStage Stage);
 
 public sealed record PaymentView(decimal Amount, string Currency, PaymentStatus Status, DateTimeOffset? CompletedAt);
 
@@ -90,7 +90,7 @@ public sealed class SvcCaseReview(
         var instance = await session.Query<WorkflowInstance>().SingleOrDefaultAsync(i => i.ApplicationId == id, cancellationToken);
         var log = instance is null ? [] : await session.Query<WorkflowStepLog>().Where(l => l.InstanceId == instance.Id).OrderBy(l => l.OccurredAt).ToListAsync(cancellationToken);
         var requests = await session.Query<InformationRequest>().Where(r => r.ApplicationId == id).OrderBy(r => r.RequestedAt).ToListAsync(cancellationToken);
-        var decision = await session.Query<Decision>().SingleOrDefaultAsync(d => d.ApplicationId == id, cancellationToken);
+        var decision = await session.Query<Decision>().Where(d => d.ApplicationId == id).OrderByDescending(d => d.DecidedAt).FirstOrDefaultAsync(cancellationToken);
         var payment = await session.Query<PaymentOrder>().SingleOrDefaultAsync(p => p.ApplicationId == id, cancellationToken);
         var authorisation = await session.Query<Authorisation>().SingleOrDefaultAsync(a => a.ApplicationId == id, cancellationToken);
 
@@ -104,7 +104,7 @@ public sealed class SvcCaseReview(
             events.Select(e => new EventView(e.FromStatus, e.ToStatus, e.Actor, e.Reason, e.OccurredAt)).ToList(),
             log.Select(l => new StepLogView(l.StepId, l.StepType, l.Outcome, l.Detail, l.OccurredAt)).ToList(),
             requests.Select(r => new RequestView(r.Id, r.Question, r.Status, r.RequestedAt, r.RespondBy, r.Response, r.RespondedAt)).ToList(),
-            decision is null ? null : new DecisionView(decision.Outcome, decision.Automated, decision.DecidedBy, decision.ReasonCode, decision.ReasonText, decision.ProductVersionNumber, decision.DecidedAt),
+            decision is null ? null : new DecisionView(decision.Outcome, decision.Automated, decision.DecidedBy, decision.ReasonCode, decision.ReasonText, decision.ProductVersionNumber, decision.DecidedAt, decision.Stage),
             payment is null ? null : new PaymentView(payment.Amount, payment.Currency, payment.Status, payment.CompletedAt),
             authorisation is null ? null : new AuthorisationView(authorisation.Id, authorisation.AuthorisationNumber, authorisation.ApplicationId, application.ApplicationNumber, authorisation.ProductCode, authorisation.Status, authorisation.ValidFrom, authorisation.ValidUntil, authorisation.IssuedAt));
     }
@@ -141,7 +141,8 @@ public sealed class SvcCaseReview(
 
         var session = unitOfWork.Session;
         var application = await session.GetAsync<DestinationApplication>(applicationId, LockMode.Upgrade, cancellationToken) ?? throw ServiceProblemException.NotFound("application");
-        if (application.Status != ApplicationStatus.UnderReview && !(application.Status == ApplicationStatus.InformationRequested && input.Outcome == DecisionOutcome.Refuse))
+        var reconsideration = application.Status == ApplicationStatus.UnderReconsideration;
+        if (application.Status != ApplicationStatus.UnderReview && !reconsideration && !(application.Status == ApplicationStatus.InformationRequested && input.Outcome == DecisionOutcome.Refuse))
         {
             throw ServiceProblemException.Conflict("not-reviewable", $"an application in {application.Status} cannot be decided");
         }
@@ -152,6 +153,16 @@ public sealed class SvcCaseReview(
             throw ServiceProblemException.Conflict("claimed", "another officer has claimed this case");
         }
 
+        if (reconsideration)
+        {
+            // A reconsideration is decided by someone other than the person who refused (FR-APP-014).
+            var initial = await session.Query<Decision>().SingleAsync(d => d.ApplicationId == applicationId && d.Stage == DecisionStage.Initial, cancellationToken);
+            if (initial.DecidedBy == actor)
+            {
+                throw ServiceProblemException.Forbidden("same-decider", "the officer who refused cannot decide the reconsideration");
+            }
+        }
+
         var now = timeProvider.GetUtcNow();
         if (task is not null)
         {
@@ -159,9 +170,13 @@ public sealed class SvcCaseReview(
             task.CompletedAt = now;
         }
 
-        await session.SaveAsync(Decision.Create(Guid.CreateVersion7(), applicationId, input.Outcome, automated: false, actor, input.ReasonCode, input.ReasonText, application.ProductVersionNumber, now), cancellationToken);
-        await audit.AppendAsync(session, new AuditEntry(actor, "application.decided", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: applicationId.ToString(), Reason: $"{input.Outcome}: {input.ReasonCode}"), cancellationToken);
-        await workflow.CompleteHumanTaskAsync(applicationId, input.Outcome.ToString().ToLowerInvariant(), cancellationToken);
+        var stage = reconsideration ? DecisionStage.Reconsideration : DecisionStage.Initial;
+        await session.SaveAsync(Decision.Create(Guid.CreateVersion7(), applicationId, input.Outcome, automated: false, actor, input.ReasonCode, input.ReasonText, application.ProductVersionNumber, now, stage), cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry(actor, "application.decided", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: applicationId.ToString(), Reason: $"{stage} {input.Outcome}: {input.ReasonCode}"), cancellationToken);
+        if (!reconsideration)
+        {
+            await workflow.CompleteHumanTaskAsync(applicationId, input.Outcome.ToString().ToLowerInvariant(), cancellationToken);
+        }
 
         if (input.Outcome == DecisionOutcome.Grant)
         {
@@ -171,10 +186,54 @@ public sealed class SvcCaseReview(
         }
 
         // The traveller sees the reason code; the officer's free text stays in the node unless policy discloses it.
+        var refusedProduct = await session.GetAsync<ProductVersion>(application.ProductVersionId, cancellationToken);
+        var days = ProductDefinition.Parse(refusedProduct.DefinitionJson).ReconsiderationDays;
         await caseStatus.MoveAsync(application, ApplicationStatus.Refused, actor, input.ReasonCode, cancellationToken, new StatusExtras(
-            NextAction: "The destination refused this application. The decision letter states how to seek review.",
+            NextAction: reconsideration
+                ? "The destination confirmed the refusal on reconsideration. The decision letter states any further appeal route."
+                : days is null
+                    ? "The destination refused this application. The decision letter states how to seek review."
+                    : $"The destination refused this application. You may ask for reconsideration within {days} days.",
             ReasonCode: input.ReasonCode));
     }
+
+    /// <summary>
+    /// The traveller asks for reconsideration of a refusal (FR-APP-014). Offered only when the
+    /// product version sets a window, once per application, and inside the window. A supervisor
+    /// task is opened; the original decider may not decide it.
+    /// </summary>
+    public async Task RequestReconsiderationAsync(ReconsiderationRequestV1 request, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HubDraftId == request.DraftId, cancellationToken);
+        if (application is null)
+        {
+            return;
+        }
+
+        var product = await session.GetAsync<ProductVersion>(application.ProductVersionId, cancellationToken);
+        var days = ProductDefinition.Parse(product.DefinitionJson).ReconsiderationDays;
+        var now = timeProvider.GetUtcNow();
+        var already = await session.Query<ApplicationEvent>().AnyAsync(e => e.ApplicationId == application.Id && e.ToStatus == ApplicationStatus.UnderReconsideration, cancellationToken);
+        var reason = application.Status != ApplicationStatus.Refused ? "not refused"
+            : days is null ? "this product offers no reconsideration"
+            : already ? "reconsideration already requested"
+            : application.DecidedAt is { } decided && now > decided.AddDays(days.Value) ? "the reconsideration window has closed"
+            : null;
+        if (reason is not null)
+        {
+            await audit.AppendAsync(session, new AuditEntry("applicant", "application.reconsideration-requested", AuditOutcomes.Denied, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), Reason: reason), cancellationToken);
+            await caseStatus.NotifyHubAsync(application, new StatusExtras(NextAction: $"Reconsideration not opened: {reason}."), cancellationToken);
+            return;
+        }
+
+        var instance = await session.Query<WorkflowInstance>().SingleAsync(i => i.ApplicationId == application.Id, cancellationToken);
+        await session.SaveAsync(ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, "reconsideration", Core.Services.Security.Roles.Supervisor, now), cancellationToken);
+        await caseStatus.MoveAsync(application, ApplicationStatus.UnderReconsideration, "applicant", Truncate(request.Grounds, 4000), cancellationToken, new StatusExtras(
+            NextAction: "A supervisor who was not part of the first decision is reconsidering your application."));
+    }
+
+    private static string Truncate(string text, int max) => text.Length <= max ? text : text[..max];
 
     public async Task RequestInformationAsync(Guid applicationId, string question, int respondWithinDays, string actor, CancellationToken cancellationToken)
     {

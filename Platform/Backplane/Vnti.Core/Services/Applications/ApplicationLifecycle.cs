@@ -13,14 +13,16 @@ public static class ApplicationLifecycle
         [ApplicationStatus.InAssessment] = [ApplicationStatus.UnderReview, ApplicationStatus.Granted, ApplicationStatus.Withdrawn],
         [ApplicationStatus.UnderReview] = [ApplicationStatus.Granted, ApplicationStatus.Refused, ApplicationStatus.InformationRequested, ApplicationStatus.Withdrawn],
         [ApplicationStatus.InformationRequested] = [ApplicationStatus.UnderReview, ApplicationStatus.Refused, ApplicationStatus.Withdrawn],
+        [ApplicationStatus.UnderReconsideration] = [ApplicationStatus.Granted, ApplicationStatus.Refused],
         [ApplicationStatus.Granted] = [],
-        [ApplicationStatus.Refused] = [],
+        [ApplicationStatus.Refused] = [ApplicationStatus.UnderReconsideration],
         [ApplicationStatus.Withdrawn] = [],
     };
 
     public static bool CanMove(ApplicationStatus from, ApplicationStatus to) => Allowed[from].Contains(to);
 
-    public static bool IsFinal(ApplicationStatus status) => Allowed[status].Length == 0;
+    /// <summary>Decided or withdrawn. A refusal is final for processing; only a reconsideration request reopens it (FR-APP-014).</summary>
+    public static bool IsFinal(ApplicationStatus status) => status is ApplicationStatus.Granted or ApplicationStatus.Refused or ApplicationStatus.Withdrawn;
 
     /// <summary>What the traveller sees. Internal steps (assessment, review) collapse into one status.</summary>
     public static DraftStatus ToTravellerStatus(ApplicationStatus status) => status switch
@@ -31,6 +33,7 @@ public static class ApplicationLifecycle
         ApplicationStatus.InformationRequested => DraftStatus.InformationRequested,
         ApplicationStatus.Granted => DraftStatus.Granted,
         ApplicationStatus.Refused => DraftStatus.Refused,
+        ApplicationStatus.UnderReconsideration => DraftStatus.UnderReconsideration,
         ApplicationStatus.Withdrawn => DraftStatus.Withdrawn,
         _ => throw new ArgumentOutOfRangeException(nameof(status), status, null),
     };

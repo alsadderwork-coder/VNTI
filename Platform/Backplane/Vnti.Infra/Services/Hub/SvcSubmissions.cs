@@ -169,6 +169,27 @@ public sealed class SvcSubmissions(
         await vaultAudit.AppendAsync(vault.Session, new AuditEntry(accountId.ToString(), "application.withdrawn", AuditOutcomes.Succeeded, draft.Destination, TargetType: nameof(DestinationDraft), TargetId: draft.Id.ToString()), cancellationToken);
     }
 
+    /// <summary>The traveller asks a destination to reconsider a refusal (FR-APP-014). The node checks the window and eligibility.</summary>
+    public async Task RequestReconsiderationAsync(Guid accountId, Guid draftId, string grounds, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(grounds) || grounds.Length > 4000)
+        {
+            throw ServiceProblemException.Invalid("grounds", "grounds of up to 4000 characters are required");
+        }
+
+        var draft = await OwnDraftAsync(accountId, draftId, cancellationToken);
+        if (draft.Status != DraftStatus.Refused)
+        {
+            throw ServiceProblemException.Conflict("not-refused", "only a refused application can be reconsidered");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        draft.NextAction = "Reconsideration request sent to the destination";
+        draft.UpdatedAt = now;
+        await vault.Session.EnqueueAsync(Deployments.Node(draft.Destination), MessageTypes.ReconsiderationRequest, MessagePurposes.ApplicationProcessing, draft.Id.ToString(), new ReconsiderationRequestV1(draft.Id, grounds.Trim()), now, cancellationToken);
+        await vaultAudit.AppendAsync(vault.Session, new AuditEntry(accountId.ToString(), "application.reconsideration-requested", AuditOutcomes.Succeeded, draft.Destination, TargetType: nameof(DestinationDraft), TargetId: draft.Id.ToString()), cancellationToken);
+    }
+
     /// <summary>The traveller consents to disclose the new passport to the destination so it can re-link (SRS v1.2).</summary>
     public async Task RelinkAsync(Guid accountId, Guid draftId, CancellationToken cancellationToken)
     {

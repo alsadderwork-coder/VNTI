@@ -15,7 +15,7 @@
 
 	let { data, form }: PageProps = $props();
 	const terminal = new Set(['Granted', 'Refused', 'Withdrawn', 'Revoked', 'NotAccepted']);
-	const pending = $derived(data.drafts.some((d) => ['Submitting', 'Submitted', 'InAssessment'].includes(d.status)));
+	const pending = $derived(data.drafts.some((d) => ['Submitting', 'Submitted', 'InAssessment', 'UnderReconsideration'].includes(d.status)));
 
 	// Applications move on the destination's side; refresh while any is in progress.
 	$effect(() => {
@@ -77,6 +77,17 @@
 						<Label>Your answer<Textarea name="response" required /></Label>
 						<div><Button type="submit">Send answer</Button></div>
 					</form>
+				{/if}
+
+				{#if d.status === 'Refused' && data.reconsideration[`${d.destination}:${d.productCode}`]}
+					<details class="rounded-md border p-3">
+						<summary class="cursor-pointer text-sm font-medium">Ask {d.destination} to reconsider (within {data.reconsideration[`${d.destination}:${d.productCode}`]} days of the decision)</summary>
+						<form method="POST" action="?/reconsider" class="mt-3 grid gap-3">
+							<input type="hidden" name="id" value={d.id} />
+							<Label>Your grounds<Textarea name="grounds" required maxlength={4000} /></Label>
+							<div><Button type="submit" variant="outline">Request reconsideration</Button></div>
+						</form>
+					</details>
 				{/if}
 
 				{#if d.status === 'RequiresRelink'}

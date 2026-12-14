@@ -24,6 +24,8 @@ public sealed record VerifyIdentityRequest(string FaceToken);
 
 public sealed record RespondRequest(Guid InformationRequestId, string Response);
 
+public sealed record ReconsiderationInput(string Grounds);
+
 public sealed record ResolveDuplicateRequest(bool Duplicate, string Reason);
 
 /// <summary>Platform Hub HTTP API: traveller self-service and platform staff work.</summary>
@@ -92,6 +94,11 @@ public static class HubEndpoints
         traveller.MapPost("/applications/{id:guid}/withdraw", async (Guid id, ClaimsPrincipal user, SvcSubmissions svc, CancellationToken ct) =>
         {
             await svc.WithdrawAsync(user.AccountId(), id, ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/applications/{id:guid}/reconsideration", async (Guid id, ReconsiderationInput input, ClaimsPrincipal user, SvcSubmissions svc, CancellationToken ct) =>
+        {
+            await svc.RequestReconsiderationAsync(user.AccountId(), id, input.Grounds, ct);
             return Results.NoContent();
         }).RequirePermission(Permissions.ProfileSelf);
         traveller.MapPost("/applications/{id:guid}/relink", async (Guid id, ClaimsPrincipal user, SvcSubmissions svc, CancellationToken ct) =>

@@ -146,6 +146,7 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, SubmissionPackageHandler>();
         services.AddScoped<IMessageHandler, ApplicantResponseHandler>();
         services.AddScoped<IMessageHandler, WithdrawHandler>();
+        services.AddScoped<IMessageHandler, ReconsiderationRequestHandler>();
         services.AddScoped<IMessageHandler, DocumentChangedHandler>();
         services.AddScoped<IMessageHandler, RelinkRequestHandler>();
         services.AddScoped<IMessageHandler, WorkflowAdvanceHandler>();

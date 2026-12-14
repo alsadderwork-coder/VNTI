@@ -61,6 +61,7 @@ export interface CatalogueItem {
 		validityDays: number;
 		maxStayDays: number;
 		expediteAvailable: boolean;
+		reconsiderationDays?: number | null;
 	};
 	publishedAt: string;
 }

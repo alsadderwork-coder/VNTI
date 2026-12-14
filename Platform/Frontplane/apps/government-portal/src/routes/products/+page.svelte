@@ -69,7 +69,7 @@
 		<Card>
 			<CardHeader>
 				<CardTitle>{editing?.id ? 'Edit draft' : 'New draft version'}</CardTitle>
-				<CardDescription>Rule kinds: evidencePassed, chipVerified, checkClear, fundsPerDay, documentValidity, maxStay, nationalityIn. Workflow steps: externalCheck, policy, branch, humanTask, autoGrant, end. Automated steps can grant but never refuse.</CardDescription>
+				<CardDescription>Rule kinds: evidencePassed, chipVerified, checkClear, fundsPerDay, documentValidity, maxStay, nationalityIn. Workflow steps: externalCheck, policy, branch, humanTask, autoGrant, end. Automated steps can grant but never refuse. Optional reconsiderationDays opens a reconsideration window after a refusal.</CardDescription>
 			</CardHeader>
 			<CardContent>
 				<form method="POST" action="?/save" class="grid gap-3">

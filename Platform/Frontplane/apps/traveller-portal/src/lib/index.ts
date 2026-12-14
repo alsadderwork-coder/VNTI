@@ -7,6 +7,7 @@ export const statusVariant = (status: string) =>
 		PaymentRequired: 'warning',
 		InformationRequested: 'warning',
 		RequiresRelink: 'warning',
+		UnderReconsideration: 'warning',
 		Active: 'success',
 		DuplicateReview: 'warning',
 		CorrectionRequired: 'destructive',

@@ -8,6 +8,7 @@ public enum ApplicationStatus
     InAssessment,
     InformationRequested,
     UnderReview,
+    UnderReconsideration,
     Granted,
     Refused,
     Withdrawn,
@@ -113,6 +114,13 @@ public enum DecisionOutcome
     Refuse,
 }
 
+/// <summary>First decision, or the decision on a reconsideration request (FR-APP-014).</summary>
+public enum DecisionStage
+{
+    Initial,
+    Reconsideration,
+}
+
 /// <summary>A decision with its reason and the rule version used (FR-DEC). Automated decisions can only grant.</summary>
 public class Decision
 {
@@ -124,13 +132,14 @@ public class Decision
     public virtual string ReasonCode { get; protected set; } = string.Empty;
     public virtual string? ReasonText { get; protected set; }
     public virtual int ProductVersionNumber { get; protected set; }
+    public virtual DecisionStage Stage { get; protected set; }
     public virtual DateTimeOffset DecidedAt { get; protected set; }
 
     protected Decision()
     {
     }
 
-    public static Decision Create(Guid id, Guid applicationId, DecisionOutcome outcome, bool automated, string decidedBy, string reasonCode, string? reasonText, int productVersionNumber, DateTimeOffset now)
+    public static Decision Create(Guid id, Guid applicationId, DecisionOutcome outcome, bool automated, string decidedBy, string reasonCode, string? reasonText, int productVersionNumber, DateTimeOffset now, DecisionStage stage = DecisionStage.Initial)
     {
         if (automated && outcome == DecisionOutcome.Refuse)
         {
@@ -148,6 +157,7 @@ public class Decision
             ReasonText = reasonText,
             ProductVersionNumber = productVersionNumber,
             DecidedAt = now,
+            Stage = stage,
         };
     }
 }

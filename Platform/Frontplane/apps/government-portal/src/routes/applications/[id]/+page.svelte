@@ -19,7 +19,8 @@
 	const s = $derived(d.summary);
 	const latestRound = $derived(Math.max(0, ...d.findings.map((f) => f.round)));
 	const findings = $derived(d.findings.filter((f) => f.round === latestRound));
-	const decidable = $derived(s.status === 'UnderReview' && s.claimedBy === data.me);
+	const reconsidering = $derived(s.status === 'UnderReconsideration');
+	const decidable = $derived((s.status === 'UnderReview' || reconsidering) && s.claimedBy === data.me);
 </script>
 
 <div class="grid gap-6">
@@ -114,6 +115,10 @@
 		</CardContent>
 	</Card>
 
+	{#if reconsidering}
+		<Alert title="Reconsideration requested">The traveller asked for this refusal to be reconsidered; their grounds are in the history below. A supervisor who did not make the first decision decides.</Alert>
+	{/if}
+
 	{#if decidable}
 		<div class="grid gap-6 lg:grid-cols-2">
 			<Card>
@@ -138,13 +143,13 @@
 				</CardContent>
 			</Card>
 		</div>
-	{:else if s.status === 'UnderReview' && !s.claimedBy}
+	{:else if (s.status === 'UnderReview' || reconsidering) && !s.claimedBy}
 		<Alert>Claim the case to decide or request information.</Alert>
 	{/if}
 
 	{#if d.decision}
 		<Card>
-			<CardHeader><CardTitle>Decision</CardTitle></CardHeader>
+			<CardHeader><CardTitle>{d.decision.stage === 'Reconsideration' ? 'Decision on reconsideration' : 'Decision'}</CardTitle></CardHeader>
 			<CardContent class="text-sm">
 				<Badge variant={d.decision.outcome === 'Grant' ? 'success' : 'destructive'}>{d.decision.outcome}</Badge>
 				{d.decision.automated ? 'Automated' : 'Officer'} decision by {d.decision.decidedBy} on {when(d.decision.decidedAt)}, reason {d.decision.reasonCode}{d.decision.reasonText ? `: ${d.decision.reasonText}` : ''}. Product version {d.decision.productVersionNumber}.

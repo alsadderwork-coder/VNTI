@@ -7,6 +7,7 @@ public static class MessageTypes
     public const string StatusChanged = "Application.StatusChanged.v1";
     public const string ApplicantResponse = "Application.ApplicantResponse.v1";
     public const string Withdraw = "Application.Withdraw.v1";
+    public const string ReconsiderationRequest = "Application.ReconsiderationRequest.v1";
     public const string ProductPublished = "Catalogue.ProductPublished.v1";
     public const string DocumentChanged = "Traveller.DocumentChanged.v1";
     public const string RelinkRequest = "Authorisation.RelinkRequest.v1";
@@ -77,6 +78,9 @@ public sealed record ApplicantResponseV1(Guid DraftId, Guid InformationRequestId
 
 public sealed record WithdrawV1(Guid DraftId, string Reason);
 
+/// <summary>Hub to node: the traveller asks the destination to reconsider a refusal (FR-APP-014).</summary>
+public sealed record ReconsiderationRequestV1(Guid DraftId, string Grounds);
+
 public sealed record FeeLineDefinition(string Code, string Label, decimal Amount, string AppliesWhen);
 
 /// <summary>The public part of a product version, mirrored in the hub catalogue.</summary>
@@ -87,7 +91,8 @@ public sealed record ProductPublication(
     IReadOnlyList<QuestionDefinition> Questions,
     int ValidityDays,
     int MaxStayDays,
-    bool ExpediteAvailable);
+    bool ExpediteAvailable,
+    int? ReconsiderationDays = null);
 
 public sealed record QuestionDefinition(string Id, string Label, string Kind, bool Required);
 

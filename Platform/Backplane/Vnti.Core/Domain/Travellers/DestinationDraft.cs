@@ -11,6 +11,7 @@ public enum DraftStatus
     InformationRequested,
     Granted,
     Refused,
+    UnderReconsideration,
     Withdrawn,
     RequiresRelink,
     Revoked,

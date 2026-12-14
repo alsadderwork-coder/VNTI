@@ -7,7 +7,7 @@
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	const filters = ['', 'UnderReview', 'InformationRequested', 'AwaitingPayment', 'InAssessment', 'Granted', 'Refused', 'Withdrawn'];
+	const filters = ['', 'UnderReview', 'UnderReconsideration', 'InformationRequested', 'AwaitingPayment', 'InAssessment', 'Granted', 'Refused', 'Withdrawn'];
 </script>
 
 <div class="grid gap-4">

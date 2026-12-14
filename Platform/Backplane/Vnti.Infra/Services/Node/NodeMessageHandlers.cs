@@ -50,6 +50,20 @@ public sealed class WithdrawHandler(SvcCaseReview review) : IMessageHandler
         review.WithdrawAsync(message.Read<WithdrawV1>(), cancellationToken);
 }
 
+public sealed class ReconsiderationRequestHandler(SvcCaseReview review) : IMessageHandler
+{
+    public string MessageType => MessageTypes.ReconsiderationRequest;
+
+    public string Purpose => MessagePurposes.ApplicationProcessing;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => sender == Deployments.Hub;
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        review.RequestReconsiderationAsync(message.Read<ReconsiderationRequestV1>(), cancellationToken);
+}
+
 public sealed class DocumentChangedHandler(SvcAuthorisations authorisations) : IMessageHandler
 {
     public string MessageType => MessageTypes.DocumentChanged;

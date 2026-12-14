@@ -17,6 +17,7 @@ export const statusVariant = (status: string) =>
 		ReviewRequired: 'warning',
 		PossibleMatch: 'warning',
 		RequiresRelink: 'warning',
+		UnderReconsideration: 'warning',
 		UnderReview: 'default',
 		Unknown: 'secondary'
 	})[status] ?? 'secondary';

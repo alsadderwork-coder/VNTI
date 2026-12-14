@@ -19,7 +19,8 @@ public sealed record ProductDefinition(
     int MaxStayDays,
     bool ExpediteAvailable,
     IReadOnlyList<RuleDefinition> Rules,
-    WorkflowDefinition Workflow)
+    WorkflowDefinition Workflow,
+    int? ReconsiderationDays = null)
 {
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -28,7 +29,7 @@ public sealed record ProductDefinition(
     };
 
     public ProductPublication ToPublication() =>
-        new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable);
+        new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays);
 
     public static ProductDefinition Parse(string json) =>
         JsonSerializer.Deserialize<ProductDefinition>(json, JsonOptions) ?? throw new JsonException("Empty product definition.");
@@ -87,6 +88,11 @@ public sealed record ProductDefinition(
         foreach (var rule in Rules)
         {
             problems.AddRange(rule.Validate(questionIds));
+        }
+
+        if (ReconsiderationDays is < 1 or > 365)
+        {
+            problems.Add("reconsiderationDays must be between 1 and 365 when set");
         }
 
         problems.AddRange(Workflow.Validate());

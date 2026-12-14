@@ -2,13 +2,18 @@ import { fail } from '@sveltejs/kit';
 import { api } from '#lib/server/api.js';
 import { message } from '@vnti/bff';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
-import type { DraftView } from '#lib/types.js';
+import type { CatalogueItem, DraftView } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	requireAccount(locals);
-	const drafts = await api.call<DraftView[]>(cookies, '/api/traveller/applications').catch(onSessionEnd);
-	return { drafts, submitted: url.searchParams.has('submitted') };
+	const [drafts, catalogue] = await Promise.all([
+		api.call<DraftView[]>(cookies, '/api/traveller/applications').catch(onSessionEnd),
+		api.anonymous<CatalogueItem[]>('/catalogue').then((r) => (r.ok ? r.body : []))
+	]);
+	// Reconsideration windows per destination product, as published (FR-APP-014).
+	const reconsideration = Object.fromEntries(catalogue.map((c) => [`${c.destination}:${c.productCode}`, c.publication.reconsiderationDays ?? null]));
+	return { drafts, reconsideration, submitted: url.searchParams.has('submitted') };
 };
 
 async function post(cookies: Parameters<typeof api.call>[0], path: string, body?: unknown) {
@@ -31,6 +36,10 @@ export const actions: Actions = {
 	withdraw: async ({ request, cookies }) => {
 		const form = await request.formData();
 		return post(cookies, `/api/traveller/applications/${form.get('id')}/withdraw`);
+	},
+	reconsider: async ({ request, cookies }) => {
+		const form = await request.formData();
+		return post(cookies, `/api/traveller/applications/${form.get('id')}/reconsideration`, { grounds: String(form.get('grounds') ?? '').trim() });
 	},
 	relink: async ({ request, cookies }) => {
 		const form = await request.formData();
