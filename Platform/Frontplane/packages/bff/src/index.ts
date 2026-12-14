@@ -102,9 +102,15 @@ export function createApi(options: ApiOptions) {
 		return (text ? JSON.parse(text) : undefined) as T;
 	}
 
-	/** Anonymous call, for sign-in, registration and public data. */
-	async function anonymous<T = unknown>(path: string, init: RequestInit = {}): Promise<{ ok: boolean; status: number; body: T }> {
-		const response = await raw(path, init);
+	/**
+	 * Anonymous call, for sign-in, registration and public data. Pass the browser's address (SvelteKit
+	 * getClientAddress) so the API rate-limits per client instead of per portal pod; the API trusts the
+	 * header only from networks it is configured to trust (ForwardedHeaders:TrustedNetworks).
+	 */
+	async function anonymous<T = unknown>(path: string, init: RequestInit = {}, clientAddress?: string): Promise<{ ok: boolean; status: number; body: T }> {
+		const headers = new Headers(init.headers);
+		if (clientAddress) headers.set('x-forwarded-for', clientAddress);
+		const response = await raw(path, { ...init, headers });
 		const text = await response.text();
 		let body: unknown = undefined;
 		try {

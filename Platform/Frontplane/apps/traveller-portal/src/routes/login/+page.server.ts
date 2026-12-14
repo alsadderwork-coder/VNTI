@@ -7,14 +7,14 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = ({ url }) => ({ verified: url.searchParams.has('verified'), email: url.searchParams.get('email') ?? '' });
 
 export const actions: Actions = {
-	default: async ({ request, cookies, locals }) => {
+	default: async ({ request, cookies, locals, getClientAddress }) => {
 		const { t } = i18n(locals.locale);
 		const form = await request.formData();
 		const email = String(form.get('email') ?? '');
 		const result = await api.anonymous<TokenResponse & { error?: string }>('/auth/v1/login', {
 			method: 'POST',
 			body: JSON.stringify({ email, password: form.get('password') })
-		});
+		}, getClientAddress());
 		if (!result.ok) return fail(result.status, { email, error: result.status === 429 ? t('login.tooMany') : t('login.failed') });
 		api.store(cookies, result.body);
 		redirect(303, '/applications');

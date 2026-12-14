@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Vnti.Api.Common.Federation;
 using Vnti.Core.Services;
@@ -13,6 +15,31 @@ namespace Vnti.Api.Common;
 /// <summary>Request pipeline pieces shared by the API hosts.</summary>
 public static class ApiPipeline
 {
+    /// <summary>
+    /// Takes the client address from X-Forwarded-For, but only from the networks listed in
+    /// ForwardedHeaders:TrustedNetworks (CIDR, for example the portal pods and the ingress). Rate limits are
+    /// partitioned by client address, so without this every request behind a proxy shares one bucket.
+    /// With no trusted network configured the header is ignored.
+    /// </summary>
+    public static void UseVntiForwardedHeaders(this IApplicationBuilder app, IConfiguration configuration)
+    {
+        var networks = configuration.GetSection("ForwardedHeaders:TrustedNetworks").Get<string[]>() ?? [];
+        if (networks.Length == 0)
+        {
+            return;
+        }
+
+        var options = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto };
+        options.KnownProxies.Clear();
+        options.KnownIPNetworks.Clear();
+        foreach (var network in networks)
+        {
+            options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+        }
+
+        app.UseForwardedHeaders(options);
+    }
+
     /// <summary>
     /// Transaction boundary at the edge: after the handler returns, every unit of work the request
     /// used is committed. An exception skips the commit and the scope disposal rolls back.

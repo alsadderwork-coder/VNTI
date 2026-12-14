@@ -23,6 +23,7 @@ if (builder.Configuration.GetValue<bool>("Seed:TrustMaterialFromSimulator"))
 }
 
 var app = builder.Build();
+app.UseVntiForwardedHeaders(app.Configuration);
 app.UseVntiProblems();
 app.UseAuthentication();
 app.UseRateLimiter();

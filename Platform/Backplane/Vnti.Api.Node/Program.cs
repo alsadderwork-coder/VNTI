@@ -18,6 +18,7 @@ if (seed is not null)
 }
 
 var app = builder.Build();
+app.UseVntiForwardedHeaders(app.Configuration);
 app.UseVntiProblems();
 app.UseAuthentication();
 app.UseNodeCountryContext();
