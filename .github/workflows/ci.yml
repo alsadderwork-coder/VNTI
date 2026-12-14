@@ -52,3 +52,11 @@ jobs:
         run: npm run build
       - name: Dependency audit
         run: npm audit --audit-level=low
+
+  deployment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Helm charts and ops scripts
+        run: scripts/check-helm.sh
