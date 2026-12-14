@@ -174,7 +174,7 @@ internal static class Verification
     /// <summary>Access tokens per verifier client, reused until a minute before they expire, as a real carrier system would.</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Token, DateTimeOffset ExpiresAt)> Tokens = new(StringComparer.Ordinal);
 
-    private static async Task<string> AskNodeAsync(VerifierClient verifier, string nodeUrl, IHttpClientFactory clients, string documentNumber, string issuingCountry)
+    private static async Task<string> AskNodeAsync(VerifierClient verifier, string nodeUrl, IHttpClientFactory clients, string documentNumber, string issuingCountry, bool retried = false)
     {
         var http = clients.CreateClient("nodes");
         var cacheKey = $"{verifier.ClientId}|{nodeUrl}";
@@ -225,9 +225,11 @@ internal static class Verification
         };
         check.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
         using var checkResponse = await http.SendAsync(check);
-        if (checkResponse.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        if (checkResponse.StatusCode == System.Net.HttpStatusCode.Unauthorized && !retried)
         {
+            // The cached token is no longer accepted (node restarted with new keys, or revoked): get a new one once.
             Tokens.TryRemove(cacheKey, out _);
+            return await AskNodeAsync(verifier, nodeUrl, clients, documentNumber, issuingCountry, retried: true);
         }
 
         if ((int)checkResponse.StatusCode >= 500)

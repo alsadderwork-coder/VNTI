@@ -374,6 +374,7 @@ public sealed class SourceAttestations(AttestationService service) : ISourceAtte
 public sealed partial class TrustBundleLoader(TrustRegistry registry, string path, string pinnedRootsPath, TimeSpan reloadInterval, IWebHostEnvironment environment, ILogger<TrustBundleLoader> logger) : IHostedService, IDisposable
 {
     private readonly CancellationTokenSource _stopping = new();
+    private bool _disposed;
     private string? _loadedHash;
     private Task? _loop;
 
@@ -445,6 +446,11 @@ public sealed partial class TrustBundleLoader(TrustRegistry registry, string pat
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         await _stopping.CancelAsync();
         if (_loop is not null)
         {
@@ -452,7 +458,11 @@ public sealed partial class TrustBundleLoader(TrustRegistry registry, string pat
         }
     }
 
-    public void Dispose() => _stopping.Dispose();
+    public void Dispose()
+    {
+        _disposed = true;
+        _stopping.Dispose();
+    }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Trust bundle loaded: {Entries} entries, {Revocations} revocations")]
     private static partial void LogLoaded(ILogger logger, int entries, int revocations);
