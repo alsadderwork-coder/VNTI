@@ -1,0 +1,69 @@
+# Running the VNTI pilot locally
+
+The local stack runs the P0 pilot on one machine with Docker: the Platform Hub, two synthetic National Nodes (destinations SA and AE), simulators for every external provider, the traveller portal, one government portal per destination and the platform operations console. Everything uses synthetic data and development keys generated on first start.
+
+## Requirements
+
+- Docker Desktop (or Docker Engine) with Compose v2.
+- About 4 GB of free memory. First build downloads the .NET 10 SDK, Node 22 and PostgreSQL 17 images.
+
+## Start
+
+From the repository root:
+
+```bash
+docker compose -f Platform/Cloud/docker-compose.yml up --build -d
+```
+
+Start order is handled by the compose file: `devsetup` writes keys, the trust bundle and per-service settings into `Platform/Cloud/secrets/` (git-ignored, kept between runs), PostgreSQL creates one database per store, `migrator` applies the SQL migrations, then the hub, nodes, simulators and web apps start. Each node seeds its sample product, officer accounts and two verifiers, and publishes the product to the hub catalogue.
+
+Sign-in details: `Platform/Cloud/secrets/credentials.txt`.
+
+| Address | What |
+|---|---|
+| http://localhost:3000 | Traveller portal |
+| http://localhost:3001 | Government portal, destination SA (every case goes to an officer) |
+| http://localhost:3002 | Government portal, destination AE (auto-grant when every finding is satisfied) |
+| http://localhost:5400 | Operations console (platform reviewer: duplicate review, audit) |
+| http://localhost:5300 | Simulators: mailbox, payment pages, outage switches, verifier |
+| http://localhost:5100, 5201, 5202 | Hub, node SA and node AE APIs |
+| localhost:5433 | PostgreSQL (user `vnti`, password in `secrets/postgres-password`) |
+
+## Walkthrough
+
+1. Traveller portal: create an account. The 6-digit code arrives in the simulator mailbox (http://localhost:5300/mailbox).
+2. Profile: enter personal details (3-letter nationality code, for example JOR), add a passport (3-letter issuing state, any number), then verify identity with any face token. The profile becomes Active.
+3. Apply: choose both destinations, answer the questions, give consent and submit. Each destination creates its own application and sends a quote.
+4. Applications: pay each one on the simulated checkout page. AE grants automatically when every rule is satisfied; SA goes to an officer.
+5. Government portal SA: sign in as the SA officer, open the case under Under Review, claim it, then grant, refuse or request information. The traveller sees the result and the signed credential.
+6. Verification: on http://localhost:5300/verifier choose a carrier or border verifier and enter the passport number and issuing state. Carriers get valid or not valid; border verifiers also get the authorisation number, product and holder name.
+7. Supervisor pages (sign in as a supervisor): revoke, suspend or reinstate authorisations, create and publish product versions, register verifiers, check the audit chain.
+
+## Test triggers in the simulators
+
+| Input | Effect |
+|---|---|
+| Passport number starting `FAKE` | Document authenticity fails |
+| Passport number starting `NOCHIP` | No chip present |
+| Passport number starting `BADCHIP` | Chip Passive Authentication fails |
+| Passport number starting `LOST` | SLTD match (reported lost or stolen) |
+| Surname containing `WATCH` | Screening possible match (officer review) |
+| Surname containing `SANCTION` | Screening match |
+| Face token containing `spoof` | Liveness fails |
+| Face token containing `lowmatch` / `nomatch` | Face match 0.82 / no match |
+| Same face token on two profiles | Duplicate review in the operations console |
+| http://localhost:5300/outages | Take a provider down: its checks become Unavailable, never clear |
+
+## Reset
+
+```bash
+docker compose -f Platform/Cloud/docker-compose.yml down -v   # stops and deletes the databases
+```
+
+Keep `Platform/Cloud/secrets/` unless you also delete the databases: new field keys make stored data unreadable. To regenerate everything, run `down -v` and delete `Platform/Cloud/secrets/`.
+
+## Notes
+
+- The portals build with `npm install` because the repository ignores `package-lock.json`; versions follow the ranges in each `package.json`.
+- The development secrets are readable by every container user (`chmod a+r`) so the non-root .NET user and PostgreSQL can read them. They are for local use only.
+- Running a service outside Docker: the hub, nodes and simulators read the same settings as the env files in `secrets/` (for example `dotnet run --project Platform/Backplane/Vnti.Api.Hub` with those variables set and host names changed to localhost).

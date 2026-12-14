@@ -1,6 +1,6 @@
 # ADR-023: Federation envelope v1 and trust entries
 
-Status: Proposed (M0b-1 spike result, 14 December 2026)
+Status: Proposed (M0b-1 spike result, 14 December 2026; implemented in the P0 pilot)
 Date: 14 December 2026
 Deciders: Ahmad (product owner and architect)
 
@@ -19,6 +19,13 @@ ADR-002 requires signed, replay-protected messages between the hub and nodes, ea
 ## Consequences
 
 Verified by unit tests (tests/Vnti.UnitTests/Federation): tampering, wrong recipient, expiry, excessive lifetime, replay, unknown sender, a key outside the sender's entry, operator substitution of a country entry and cross-country signing are all rejected. Open for M0b-2: mTLS transport, a shared replay store (PostgreSQL) for replicated deployments, agreement and purpose checks, entry revocation and root rotation procedure, and audit of every exchange on both sides.
+
+## Implementation notes (P0 pilot)
+
+- Message id: the relay uses `{sender deployment}-{outbox id}` as `jti`, so every retry of one outbox row carries the same id. A retry is signed again with a fresh `iat` and `exp`. This replaces the UUIDv7 `jti` of point 1.
+- Replay protection for `/federation/v1/messages` is the durable inbox of ADR-025 (`inbox_message`, keyed by sender and message id, written with the handler's transaction) instead of the in-memory cache of point 3. The lifetime check of point 3 still applies.
+- Trust bundle: each process loads its roots and signed entries from a trust bundle file at start (`Federation:TrustBundlePath`). The local stack generates one with `Vnti.DevSetup`.
+- Purpose and sender checks per handler are done (ADR-025 point 4). Still open for M8: mTLS, entry revocation, root rotation.
 
 ## Alternatives considered
 

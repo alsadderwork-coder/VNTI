@@ -32,3 +32,23 @@ jobs:
         run: scripts/test.sh architecture
       - name: Integration and isolation tests (PostgreSQL via Testcontainers)
         run: scripts/test.sh integration
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Platform/Frontplane
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Install
+        run: npm install --no-audit --no-fund
+      - name: Type check (svelte-check)
+        run: npm run check
+      - name: Build portals
+        run: npm run build
+      - name: Dependency audit
+        run: npm audit --audit-level=low
