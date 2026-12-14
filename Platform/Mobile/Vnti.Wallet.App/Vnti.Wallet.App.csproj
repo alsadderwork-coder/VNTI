@@ -7,6 +7,9 @@
     net10.0-ios on a Mac. Not in Vnti.slnx: the MAUI workload is not part of the server build.
   -->
   <PropertyGroup>
+    <!-- Directory.Build.props sets TargetFramework for the server projects; clear it so this project is truly
+         multi-targeted (otherwise restore sees only net10.0 settings and skips the Android runtimes). -->
+    <TargetFramework></TargetFramework>
     <TargetFrameworks>net10.0;net10.0-android</TargetFrameworks>
     <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('osx'))">$(TargetFrameworks);net10.0-ios</TargetFrameworks>
     <OutputType Condition="'$(TargetFramework)' != 'net10.0'">Exe</OutputType>
