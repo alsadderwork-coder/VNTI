@@ -10,6 +10,7 @@ public sealed partial class DependencyRuleTests
     private static readonly Assembly Infra = typeof(Vnti.Infra.Persistence.SqlMigrator).Assembly;
     private static readonly Assembly ApiCommon = typeof(Vnti.Api.Common.ApiEndpointExtensions).Assembly;
     private static readonly Assembly Federation = typeof(Vnti.Federation.EnvelopeSigner).Assembly;
+    private static readonly Assembly Credentials = typeof(Vnti.Credentials.SdJwt).Assembly;
 
     private static readonly string[] InfrastructurePackages = ["NHibernate", "Npgsql", "Microsoft.AspNetCore", "Confluent.Kafka", "StackExchange.Redis", "Microsoft.IdentityModel"];
 
@@ -25,10 +26,11 @@ public sealed partial class DependencyRuleTests
     }
 
     [Fact]
-    public void Infra_references_only_core_and_no_web_framework()
+    public void Infra_references_only_core_and_the_credential_formats_and_no_web_framework()
     {
+        // Vnti.Credentials is a protocol library with no VNTI dependency (ADR-026), like Vnti.Federation.
         var references = References(Infra);
-        Assert.Equal(["Vnti.Core"], references.Where(r => r.StartsWith("Vnti.", StringComparison.Ordinal)));
+        Assert.Equal(["Vnti.Core", "Vnti.Credentials"], references.Where(r => r.StartsWith("Vnti.", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
         Assert.DoesNotContain(references, r => r.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal));
     }
 
@@ -42,6 +44,12 @@ public sealed partial class DependencyRuleTests
     public void Federation_protocol_library_has_no_vnti_dependency()
     {
         Assert.DoesNotContain(References(Federation), r => r.StartsWith("Vnti.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Credential_format_library_has_no_vnti_dependency()
+    {
+        Assert.DoesNotContain(References(Credentials), r => r.StartsWith("Vnti.", StringComparison.Ordinal));
     }
 
     [Fact]

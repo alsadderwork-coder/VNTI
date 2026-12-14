@@ -43,6 +43,9 @@ public class DestinationDraft
     public virtual string? InformationRequest { get; set; }
     public virtual DateTimeOffset? RespondBy { get; set; }
     public virtual string? CredentialJws { get; set; }
+
+    /// <summary>The destination's current OpenID4VCI credential offer (ADR-026); cleared when the authorisation stops being valid.</summary>
+    public virtual string? WalletOffer { get; set; }
     public virtual DateTimeOffset? ValidUntil { get; set; }
     public virtual DateTimeOffset CreatedAt { get; protected set; }
     public virtual DateTimeOffset UpdatedAt { get; set; }

@@ -5,6 +5,7 @@
     <Project Path="Platform/Backplane/Vnti.Api.Hub/Vnti.Api.Hub.csproj" />
     <Project Path="Platform/Backplane/Vnti.Api.Node/Vnti.Api.Node.csproj" />
     <Project Path="Platform/Backplane/Vnti.Core/Vnti.Core.csproj" />
+    <Project Path="Platform/Backplane/Vnti.Credentials/Vnti.Credentials.csproj" />
     <Project Path="Platform/Backplane/Vnti.DevSetup/Vnti.DevSetup.csproj" />
     <Project Path="Platform/Backplane/Vnti.Di/Vnti.Di.csproj" />
     <Project Path="Platform/Backplane/Vnti.Federation/Vnti.Federation.csproj" />

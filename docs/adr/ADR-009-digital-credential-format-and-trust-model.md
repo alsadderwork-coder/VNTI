@@ -1,6 +1,6 @@
 # ADR-009: Digital credential format and trust model
 
-Status: Direction set by SRS v1.2 (14 December 2026); final decision due by end of Milestone 2 (one date, review M6)
+Status: Decided by ADR-026 (14 December 2026, as an assumption Ahmad can overturn)
 Date: 14 December 2026
 Deciders: Ahmad (product owner and architect)
 

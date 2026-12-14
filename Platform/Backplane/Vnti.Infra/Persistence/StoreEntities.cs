@@ -44,7 +44,7 @@ public static class StoreEntities
         .. Common, typeof(ProductVersion), typeof(DestinationApplication), typeof(ApplicationEvent), typeof(Decision),
         typeof(InformationRequest), typeof(PaymentOrder), typeof(PaymentEvent), typeof(WorkflowInstance),
         typeof(WorkflowStepLog), typeof(ReviewTask), typeof(ExternalCheck), typeof(AssessmentFinding),
-        typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(Verifier), typeof(CrossBorderRequest), typeof(ScreeningHit),
+        typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(WalletOffer), typeof(WalletNonce), typeof(Verifier), typeof(CrossBorderRequest), typeof(ScreeningHit),
         typeof(PassengerBooking), typeof(AirlineEvent), typeof(MovementEvent), typeof(MovementDiscrepancy),
     ];
 

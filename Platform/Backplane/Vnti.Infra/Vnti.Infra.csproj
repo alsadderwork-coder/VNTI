@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\Vnti.Core\Vnti.Core.csproj" />
+    <ProjectReference Include="..\Vnti.Credentials\Vnti.Credentials.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="NHibernate" />

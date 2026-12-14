@@ -33,7 +33,8 @@ public sealed record DraftView(
     string? CredentialJws,
     DateTimeOffset? ValidUntil,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? WalletOffer = null);
 
 /// <summary>
 /// Multi-destination submission (ADR-021, FR-APP-015): one submission becomes one independent
@@ -300,9 +301,19 @@ public sealed class SvcSubmissions(
             draft.CredentialJws = status.CredentialJws;
         }
 
+        if (status.WalletOffer is not null)
+        {
+            draft.WalletOffer = status.WalletOffer;
+        }
+
         if (newStatus is DraftStatus.Revoked or DraftStatus.RequiresRelink)
         {
             draft.CredentialJws = null;
+        }
+
+        if (newStatus is DraftStatus.Revoked or DraftStatus.RequiresRelink or DraftStatus.Expired)
+        {
+            draft.WalletOffer = null;
         }
 
         draft.ValidUntil = status.ValidUntil ?? draft.ValidUntil;
@@ -371,5 +382,6 @@ public sealed class SvcSubmissions(
         d.CredentialJws,
         d.ValidUntil,
         d.CreatedAt,
-        d.UpdatedAt);
+        d.UpdatedAt,
+        d.WalletOffer);
 }

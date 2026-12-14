@@ -28,5 +28,6 @@ app.MapGet("/.well-known/credential-jwks.json", (Vnti.Infra.Services.Node.Creden
     Results.Json(Vnti.Infra.Security.Tokens.JwksDocument.From(signer.Keys.VerificationKeys))).AllowAnonymous();
 app.MapFederationReceiver();
 app.MapNodeEndpoints();
+app.MapWalletIssuance();
 
 await app.RunAsync();

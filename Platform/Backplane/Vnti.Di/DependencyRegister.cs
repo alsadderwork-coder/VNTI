@@ -130,7 +130,8 @@ public static class DependencyRegister
         var credentialRetention = TimeSpan.FromDays(400);
         services.AddSingleton(sp => new CredentialSigner(
             CreateKeyRing(configuration["Credentials:SigningKeyPemPath"], builder.Environment, credentialRetention, sp.GetRequiredService<TimeProvider>(), allowEphemeralInDevelopment: false),
-            options.Issuer));
+            options.Issuer,
+            publicBaseUrl.ToString().TrimEnd('/')));
         services.AddSingleton<AssertionReplayGuard>();
         services.AddHttpClient("payments", ConfigureSimulator(configuration));
         services.AddTransient<IPaymentProvider>(sp => new SimulatorPaymentProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("payments"), country.Value));
@@ -141,6 +142,7 @@ public static class DependencyRegister
         services.AddScoped<SvcPayments>();
         services.AddScoped<SvcWorkflowRuntime>();
         services.AddScoped<SvcAuthorisations>();
+        services.AddScoped<SvcWalletIssuance>();
         services.AddScoped<SvcCaseReview>();
         services.AddScoped<SvcNodeReports>();
         services.AddScoped<SvcCrossBorder>();

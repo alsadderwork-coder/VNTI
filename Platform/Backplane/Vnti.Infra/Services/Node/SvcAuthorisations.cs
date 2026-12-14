@@ -19,7 +19,7 @@ public sealed record AuthorisationView(Guid Id, string AuthorisationNumber, Guid
 /// Granted authorisations (FR-CRE): issue with a signed credential bound to one travel document,
 /// revoke and suspend, and re-link to a new document after the traveller replaced it (SRS v1.2).
 /// </summary>
-public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, CredentialSigner signer, NodeSettings node, TimeProvider timeProvider)
+public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, CredentialSigner signer, SvcWalletIssuance wallet, NodeSettings node, TimeProvider timeProvider)
 {
     private const string NumberAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -41,6 +41,8 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
             validUntil,
             now);
         authorisation.CredentialJws = signer.Sign(authorisation, package.Document.Number, $"{package.Applicant.GivenNames} {package.Applicant.Surname}", now);
+        authorisation.DocumentNumberProtected = caseStatus.Protector.Protect(package.Document.Number);
+        await wallet.EnsureStatusIndexAsync(authorisation, cancellationToken);
 
         var session = unitOfWork.Session;
         await session.SaveAsync(authorisation, cancellationToken);
@@ -49,7 +51,8 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
         await caseStatus.MoveAsync(application, ApplicationStatus.Granted, actor, reason, cancellationToken, new StatusExtras(
             NextAction: "Your authorisation is ready",
             CredentialJws: authorisation.CredentialJws,
-            ValidUntil: validUntil));
+            ValidUntil: validUntil,
+            WalletOffer: await wallet.CreateOfferAsync(authorisation, cancellationToken)));
         return authorisation;
     }
 
@@ -88,6 +91,12 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
         }
 
         await SetStatusAsync(authorisation, status, actor, reason, cancellationToken);
+        var offer = status == AuthorisationStatus.Active ? await wallet.CreateOfferAsync(authorisation, cancellationToken) : null;
+        if (offer is null)
+        {
+            await wallet.WithdrawOffersAsync(authorisation.Id, cancellationToken);
+        }
+
         var application = await session.GetAsync<DestinationApplication>(authorisation.ApplicationId, cancellationToken);
         var travellerStatus = status switch
         {
@@ -100,7 +109,8 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
             ReasonCode: status == AuthorisationStatus.Active ? null : $"authorisation-{status.ToString().ToLowerInvariant()}",
             CredentialJws: status == AuthorisationStatus.Active ? authorisation.CredentialJws : null,
             ValidUntil: authorisation.ValidUntil,
-            TravellerStatus: travellerStatus), cancellationToken);
+            TravellerStatus: travellerStatus,
+            WalletOffer: offer), cancellationToken);
     }
 
     /// <summary>Marks an authorisation past its validity as Expired and tells the traveller (scheduled job).</summary>
@@ -116,6 +126,7 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
         }
 
         await SetStatusAsync(authorisation, AuthorisationStatus.Expired, "scheduler", "validity period ended", cancellationToken);
+        await wallet.WithdrawOffersAsync(authorisation.Id, cancellationToken);
         var application = await session.GetAsync<DestinationApplication>(authorisation.ApplicationId, cancellationToken);
         await caseStatus.NotifyHubAsync(application, new StatusExtras(
             NextAction: "This authorisation has expired. Apply again for a new trip.",
@@ -132,6 +143,7 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
         foreach (var authorisation in active)
         {
             await SetStatusAsync(authorisation, AuthorisationStatus.RequiresRelink, "hub", "travel document replaced", cancellationToken);
+            await wallet.WithdrawOffersAsync(authorisation.Id, cancellationToken);
             var application = await session.GetAsync<DestinationApplication>(authorisation.ApplicationId, cancellationToken);
             await caseStatus.NotifyHubAsync(application, new StatusExtras(
                 NextAction: "Your passport changed. Re-link this authorisation to the new passport.",
@@ -179,13 +191,15 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
         var package = caseStatus.ReadPackage(application);
         authorisation.ValidUntil = authorisation.ValidUntil < documentEnd ? authorisation.ValidUntil : documentEnd;
         authorisation.CredentialJws = signer.Sign(authorisation, request.Document.Number, $"{package.Applicant.GivenNames} {package.Applicant.Surname}", now);
+        authorisation.DocumentNumberProtected = caseStatus.Protector.Protect(request.Document.Number);
         authorisation.IssuedAt = now;
         await SetStatusAsync(authorisation, AuthorisationStatus.Active, "hub", "re-linked to replacement document", cancellationToken);
         await caseStatus.NotifyHubAsync(application, new StatusExtras(
             NextAction: "Your authorisation is linked to your new passport",
             CredentialJws: authorisation.CredentialJws,
             ValidUntil: authorisation.ValidUntil,
-            TravellerStatus: DraftStatus.Granted), cancellationToken);
+            TravellerStatus: DraftStatus.Granted,
+            WalletOffer: await wallet.CreateOfferAsync(authorisation, cancellationToken)), cancellationToken);
     }
 
     private async Task SetStatusAsync(Authorisation authorisation, AuthorisationStatus status, string actor, string reason, CancellationToken cancellationToken)

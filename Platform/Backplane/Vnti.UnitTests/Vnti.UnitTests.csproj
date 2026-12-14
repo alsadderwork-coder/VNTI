@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Vnti.Infra\Vnti.Infra.csproj" />
     <ProjectReference Include="..\Vnti.Federation\Vnti.Federation.csproj" />
+    <ProjectReference Include="..\Vnti.Credentials\Vnti.Credentials.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Persistence\Snapshots\*.hbm.xml" CopyToOutputDirectory="PreserveNewest" />

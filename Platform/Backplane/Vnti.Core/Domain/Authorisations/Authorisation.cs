@@ -33,6 +33,12 @@ public class Authorisation
     /// <summary>Days added to each permitted stay by a destination-granted extension (FR-MOV-009).</summary>
     public virtual int StayExtensionDays { get; set; }
 
+    /// <summary>Position in the node's Token Status List (ADR-026); assigned once at issue, never reused.</summary>
+    public virtual int? StatusListIndex { get; set; }
+
+    /// <summary>The bound document number, field-encrypted, for wallet issuance after a re-link (ADR-026).</summary>
+    public virtual string? DocumentNumberProtected { get; set; }
+
     protected Authorisation()
     {
     }

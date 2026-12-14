@@ -7,7 +7,7 @@
 	import CardContent from '@vnti/ui/card-content.svelte';
 	import Textarea from '@vnti/ui/textarea.svelte';
 	import Label from '@vnti/ui/label.svelte';
-	import Button from '@vnti/ui/button.svelte';
+	import Button, { buttonClass } from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
 	import { credentialClaims, statusVariant } from '#lib/index.js';
@@ -106,6 +106,17 @@
 							<pre class="mt-2 overflow-x-auto text-xs" dir="ltr">{JSON.stringify(claims, null, 2)}</pre>
 							<textarea readonly dir="ltr" aria-label={t('applications.credential')} class="mt-2 h-20 w-full rounded border bg-background p-2 font-mono text-xs">{d.credentialJws}</textarea>
 						</details>
+						{#if d.walletOffer}
+							<div class="mt-3 grid gap-2 border-t pt-3">
+								<div class="font-medium">{t('applications.wallet.title')}</div>
+								<p class="text-xs text-muted-foreground">{t('applications.wallet.body')}</p>
+								<div><a class={buttonClass('outline', 'sm')} href={d.walletOffer}>{t('applications.wallet.open')}</a></div>
+								<details>
+									<summary class="cursor-pointer text-xs text-muted-foreground">{t('applications.wallet.copy')}</summary>
+									<textarea readonly dir="ltr" aria-label={t('applications.wallet.copy')} class="mt-2 h-16 w-full rounded border bg-background p-2 font-mono text-xs">{d.walletOffer}</textarea>
+								</details>
+							</div>
+						{/if}
 					</div>
 				{/if}
 

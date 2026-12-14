@@ -163,7 +163,8 @@ public sealed record StatusChangedV1(
     string? ReasonCode,
     string? CredentialJws,
     DateTimeOffset? ValidUntil,
-    DateTimeOffset OccurredAt);
+    DateTimeOffset OccurredAt,
+    string? WalletOffer = null);
 
 public sealed record ApplicantResponseV1(Guid DraftId, Guid InformationRequestId, string Response);
 

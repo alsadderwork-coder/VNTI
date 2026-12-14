@@ -21,7 +21,8 @@ public sealed record StatusExtras(
     string? ReasonCode = null,
     string? CredentialJws = null,
     DateTimeOffset? ValidUntil = null,
-    DraftStatus? TravellerStatus = null);
+    DraftStatus? TravellerStatus = null,
+    string? WalletOffer = null);
 
 /// <summary>
 /// Moves applications through their lifecycle (only allowed transitions), keeps the status history
@@ -72,7 +73,8 @@ public sealed class SvcCaseStatus(UnitOfWork unitOfWork, SvcAudit audit, FieldPr
             extras.ReasonCode,
             extras.CredentialJws,
             extras.ValidUntil,
-            timeProvider.GetUtcNow());
+            timeProvider.GetUtcNow(),
+            extras.WalletOffer);
         return unitOfWork.Session.EnqueueAsync(Deployments.Hub, MessageTypes.StatusChanged, MessagePurposes.StatusNotification, application.HubDraftId.ToString(), payload, timeProvider.GetUtcNow(), cancellationToken);
     }
 

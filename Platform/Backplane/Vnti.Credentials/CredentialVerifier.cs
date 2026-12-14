@@ -1,0 +1,154 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+
+namespace Vnti.Credentials;
+
+/// <summary>A verified OpenID4VCI key proof: the holder's public key and the nonce it answered.</summary>
+public sealed record VerifiedProof(JsonObject HolderJwk, string Thumbprint, string Nonce);
+
+/// <summary>The status reference of a credential (draft-ietf-oauth-status-list section 6.2).</summary>
+public sealed record StatusReference(string Uri, int Index);
+
+/// <summary>A verified presentation: the always-visible claims, the claims the holder chose to disclose, and where to check status.</summary>
+public sealed record VerifiedPresentation(string Issuer, string Vct, DateTimeOffset? ValidFrom, DateTimeOffset? ValidUntil, IReadOnlyDictionary<string, JsonNode?> Visible, IReadOnlyDictionary<string, JsonNode?> Disclosed, StatusReference? Status);
+
+public static class CredentialVerifier
+{
+    /// <summary>How far a proof or KB-JWT iat may be from the verifier's clock.</summary>
+    public static readonly TimeSpan IatWindow = TimeSpan.FromMinutes(5);
+
+    private static readonly string[] HolderAlgorithms = [SecurityAlgorithms.EcdsaSha256];
+    private static readonly string[] IssuerAlgorithms = [SecurityAlgorithms.RsaSha256, SecurityAlgorithms.EcdsaSha256];
+    private static readonly HashSet<string> RegisteredClaims = ["iss", "iat", "nbf", "exp", "vct", "cnf", "status", "_sd", "_sd_alg"];
+
+    /// <summary>Checks an OpenID4VCI jwt key proof. The caller checks that the nonce is one it issued and has not been used.</summary>
+    public static async Task<VerifiedProof> VerifyProofAsync(string proof, string credentialIssuer, DateTimeOffset now)
+    {
+        JsonWebToken unverified;
+        try
+        {
+            unverified = new JsonWebToken(proof);
+        }
+        catch (ArgumentException)
+        {
+            throw new CredentialException("invalid_proof", "the proof is not a JWT");
+        }
+
+        if (!unverified.TryGetHeaderValue<JsonElement>("jwk", out var jwkElement) || jwkElement.ValueKind != JsonValueKind.Object)
+        {
+            throw new CredentialException("invalid_proof", "the proof must carry the holder key in the jwk header");
+        }
+
+        var jwk = JsonNode.Parse(jwkElement.GetRawText())!.AsObject();
+        var key = EcJwk.ReadPublic(jwk);
+        var result = await new JsonWebTokenHandler().ValidateTokenAsync(proof, new TokenValidationParameters
+        {
+            IssuerSigningKey = key,
+            ValidTypes = [CredentialProtocol.ProofType],
+            ValidAlgorithms = HolderAlgorithms,
+            ValidAudience = credentialIssuer,
+            ValidateIssuer = false,
+            ValidateLifetime = false,
+            RequireExpirationTime = false,
+        });
+        if (!result.IsValid)
+        {
+            throw new CredentialException("invalid_proof", "the proof signature, type or audience is not valid");
+        }
+
+        var payload = SdJwt.PayloadOf((JsonWebToken)result.SecurityToken);
+        RequireRecent(payload, now, "invalid_proof");
+        var nonce = payload["nonce"]?.GetValue<string>();
+        if (string.IsNullOrEmpty(nonce))
+        {
+            throw new CredentialException("invalid_proof", "the proof does not contain a c_nonce value");
+        }
+
+        return new VerifiedProof(EcJwk.PublicJwk(key.ECDsa), EcJwk.Thumbprint(jwk), nonce);
+    }
+
+    /// <summary>
+    /// Verifies an SD-JWT VC presentation: issuer signature, type, validity, vct, disclosures, and the
+    /// Key Binding JWT (holder key from cnf, audience, nonce, iat, sd_hash). Status is returned, not checked.
+    /// </summary>
+    public static async Task<VerifiedPresentation> VerifyPresentationAsync(string presentation, IEnumerable<SecurityKey> issuerKeys, string expectedIssuer, string expectedVct, string audience, string nonce, DateTimeOffset now)
+    {
+        var parts = SdJwtParts.Parse(presentation);
+        if (parts.KeyBindingJwt is null)
+        {
+            throw new CredentialException("invalid_presentation", "a Key Binding JWT is required");
+        }
+
+        var issued = await new JsonWebTokenHandler().ValidateTokenAsync(parts.IssuerJwt, new TokenValidationParameters
+        {
+            IssuerSigningKeys = issuerKeys,
+            ValidTypes = [CredentialProtocol.SdJwtVcType],
+            ValidAlgorithms = IssuerAlgorithms,
+            ValidIssuer = expectedIssuer,
+            ValidateAudience = false,
+            RequireExpirationTime = true,
+            LifetimeValidator = (notBefore, expires, _, _) => (notBefore is null || notBefore.Value <= now.UtcDateTime.AddMinutes(1)) && expires is not null && expires.Value > now.UtcDateTime,
+        });
+        if (!issued.IsValid)
+        {
+            throw new CredentialException("invalid_credential", $"the credential is not valid: {issued.Exception?.GetType().Name}");
+        }
+
+        var payload = SdJwt.PayloadOf((JsonWebToken)issued.SecurityToken);
+        if (payload["vct"]?.GetValue<string>() != expectedVct)
+        {
+            throw new CredentialException("invalid_credential", "unexpected credential type");
+        }
+
+        var disclosed = SdJwt.ResolveDisclosures(payload, parts.Disclosures);
+        var holderKey = EcJwk.ReadPublic(payload["cnf"]?["jwk"]);
+        var kb = await new JsonWebTokenHandler().ValidateTokenAsync(parts.KeyBindingJwt, new TokenValidationParameters
+        {
+            IssuerSigningKey = holderKey,
+            ValidTypes = [CredentialProtocol.KeyBindingType],
+            ValidAlgorithms = HolderAlgorithms,
+            ValidAudience = audience,
+            ValidateIssuer = false,
+            ValidateLifetime = false,
+            RequireExpirationTime = false,
+        });
+        if (!kb.IsValid)
+        {
+            throw new CredentialException("invalid_presentation", "the Key Binding JWT signature, type or audience is not valid");
+        }
+
+        var kbPayload = SdJwt.PayloadOf((JsonWebToken)kb.SecurityToken);
+        RequireRecent(kbPayload, now, "invalid_presentation");
+        if (kbPayload["nonce"]?.GetValue<string>() != nonce)
+        {
+            throw new CredentialException("invalid_presentation", "the presentation answers another nonce");
+        }
+
+        if (kbPayload["sd_hash"]?.GetValue<string>() != SdJwt.Digest(parts.WithoutKeyBinding))
+        {
+            throw new CredentialException("invalid_presentation", "sd_hash does not match the presented SD-JWT");
+        }
+
+        var visible = payload.Where(p => !RegisteredClaims.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value?.DeepClone());
+        var status = payload["status"]?["status_list"] is JsonObject s ? new StatusReference(s["uri"]!.GetValue<string>(), s["idx"]!.GetValue<int>()) : null;
+        return new VerifiedPresentation(
+            expectedIssuer,
+            expectedVct,
+            payload["nbf"] is { } nbf ? DateTimeOffset.FromUnixTimeSeconds(nbf.GetValue<long>()) : null,
+            payload["exp"] is { } exp ? DateTimeOffset.FromUnixTimeSeconds(exp.GetValue<long>()) : null,
+            visible,
+            disclosed,
+            status);
+    }
+
+    private static void RequireRecent(JsonObject payload, DateTimeOffset now, string code)
+    {
+        var iat = payload["iat"]?.GetValue<long>() ?? throw new CredentialException(code, "iat is missing");
+        if (Math.Abs((now - DateTimeOffset.FromUnixTimeSeconds(iat)).TotalSeconds) > IatWindow.TotalSeconds)
+        {
+            throw new CredentialException(code, "iat is outside the accepted window");
+        }
+    }
+}

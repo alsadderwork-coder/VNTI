@@ -125,4 +125,6 @@ export interface DraftView {
 	validUntil: string | null;
 	createdAt: string;
 	updatedAt: string;
+	/** OpenID4VCI credential offer from the destination (openid-credential-offer://...), single use. */
+	walletOffer: string | null;
 }

@@ -464,6 +464,10 @@
     </property>
     <property name="IssuedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="issued_at" not-null="true" />
     <property name="StayExtensionDays" column="stay_extension_days" not-null="true" />
+    <property name="StatusListIndex" column="status_list_index" />
+    <property name="DocumentNumberProtected">
+      <column name="document_number_protected" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="Vnti.Core.Domain.Authorisations.AuthorisationStatusEvent" table="authorisation_status_event" mutable="false">
     <id name="Id" column="id" type="Guid">
@@ -480,6 +484,38 @@
       <column name="reason" unique="false" sql-type="text" />
     </property>
     <property name="OccurredAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Authorisations.WalletOffer" table="wallet_offer">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="AuthorisationId" column="authorisation_id" not-null="true" />
+    <property name="CodeHash">
+      <column name="code_hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="ExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
+    <property name="RedeemedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="redeemed_at" />
+    <property name="AccessTokenHash">
+      <column name="access_token_hash" unique="false" sql-type="text" />
+    </property>
+    <property name="AccessTokenExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="access_token_expires_at" />
+    <property name="CredentialIssuedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="credential_issued_at" />
+    <property name="HolderKeyThumbprint">
+      <column name="holder_key_thumbprint" unique="false" sql-type="text" />
+    </property>
+    <property name="WithdrawnAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="withdrawn_at" />
+  </class>
+  <class name="Vnti.Core.Domain.Authorisations.WalletNonce" table="wallet_nonce">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="NonceHash">
+      <column name="nonce_hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
+    <property name="UsedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="used_at" />
   </class>
   <class name="Vnti.Core.Domain.Authorisations.Verifier" table="verifier">
     <id name="Id" column="id" type="Guid">
