@@ -1,0 +1,2706 @@
+# VNTI --- Software Requirements Specification and Implementation Blueprint
+
+**Document ID:** VNTI-SRS-001\
+**Version:** 1.1 --- AMAN-informed implementation baseline\
+**Date:** 14 December 2026\
+**Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
+**Audience:** Product owner, solution architect, engineering team,
+security team, government stakeholders, and Claude Code\
+**Intended implementation assistant:** Claude Code\
+**Normative language:** "MUST", "MUST NOT", "SHOULD", "SHOULD NOT", and
+"MAY" express requirement priority.
+
+------------------------------------------------------------------------
+
+# 1. Executive summary
+
+VNTI is a federated, multi-country traveller identity, verification,
+destination pre-clearance, and travel-compliance network. It enables a
+traveller to establish a reusable identity profile, then submit
+independent applications to participating destination countries. Each
+destination country configures its own eligibility rules, required
+checks, documents, fees, workflows, assessment authority, validity
+periods, and final decision.
+
+VNTI is inspired by the operational pattern of the APEC Business Travel
+Card (ABTC): a common framework, participating governments,
+destination-specific pre-clearance, a digital credential, and a
+border-verifiable status. It deliberately differs from ABTC in its
+application and data model:
+
+1.  A traveller creates one reusable VNTI profile.
+2.  The traveller chooses one destination country at a time (or
+    optionally multiple countries through a future basket).
+3.  Each destination application is a separate legal/business
+    transaction.
+4.  Each destination charges its own configured application fee,
+    independently of other destinations.
+5.  Each destination runs its own workflow and makes its own decision.
+6.  A country cannot browse another country's applications or national
+    records.
+7.  Existing evidence may be reused only when it is valid, within
+    purpose, legally shareable, and accepted by the destination.
+8.  VNTI may maintain a limited central trust/credential layer, but
+    national source records remain under national control.
+9.  A destination authorisation is not a guarantee of admission. The
+    destination retains its sovereign right to make border decisions.
+
+VNTI MUST NOT issue a universal "safe person", "non-threat", or
+"globally cleared" designation. It records verified evidence, evidence
+quality, destination-specific assessments, and signed authorisations. A
+positive result in one country does not bind another country.
+
+The system is designed as a government-grade platform with a modular
+architecture, a federated national data model, a configurable workflow
+and policy engine, auditable decisions, provider adapters, and a digital
+traveller credential. It is not to be implemented initially as dozens of
+microservices. The recommended first implementation is a modular
+monolith with explicit module boundaries and independently deployable
+integration workers where justified.
+
+## 1.1 Product positioning
+
+**Product name:** VNTI\
+**Recommended descriptor:** Global Traveller Identity, Verification and
+Pre-Clearance Network
+
+Avoid using "Verified Non-Threat Individual" as the product promise. No
+system can establish that a person is universally non-threatening. The
+platform must communicate bounded facts such as:
+
+-   Identity evidence verified.
+-   Biometric verification completed.
+-   Financial evidence assessed for a specified application.
+-   Travel-compliance history verified for named participating
+    jurisdictions and a stated coverage period.
+-   Destination X granted a pre-clearance authorisation valid under its
+    own conditions.
+
+## 1.2 Primary product outcomes
+
+-   Reuse valid identity and verification evidence instead of repeatedly
+    collecting it.
+-   Allow each destination to operate independent application, payment,
+    assessment, and authorisation processes.
+-   Give participating governments a secure, purpose-limited way to
+    request or validate permitted attestations.
+-   Preserve national data sovereignty and decision authority.
+-   Improve the quality and explainability of traveller assessments.
+-   Provide verifiable digital authorisations and status checks.
+-   Build an extensible foundation for API/PNR, border movement,
+    immigration compliance, financial verification, KYC, and biometric
+    integrations.
+
+## 1.3 Relationship to the existing AMAN platform
+
+AMAN is an existing product/codebase available to the development team. It already provides at least authentication/login, a dynamic workflow capability, and a risk-matrix capability. The exact implementation, maturity, extension points, licensing, security posture, and portability of each capability must be established by source-code inspection; this SRS does not assume that every AMAN feature is production-ready or directly reusable.
+
+The VNTI project MUST use AMAN as an architectural, UX, and code-reuse reference. It MUST NOT automatically copy the entire AMAN repository, duplicate existing capabilities without a documented reason, or couple VNTI runtime deployments to AMAN databases/services. The first engineering activity is a structured AMAN capability assessment and reuse decision.
+
+The assessment must classify each relevant AMAN capability as one of:
+- **Reuse as-is:** stable, sufficiently generic, secure, tested, and compatible with VNTI requirements.
+- **Adapt/extract:** valuable implementation exists but requires decoupling from AMAN domain assumptions or changes for country federation and VNTI governance.
+- **Reimplement:** existing capability is tightly coupled, unsuitable, incomplete, or more expensive/risky to adapt than to replace.
+- **Reference only:** use its design patterns, UI conventions, or lessons without importing code.
+
+Every reuse decision must be recorded with evidence, dependencies, estimated effort, security implications, ownership/licensing, and an ADR.
+
+------------------------------------------------------------------------
+
+# 2. APEC ABTC research baseline and VNTI design decisions
+
+## 2.1 What ABTC does
+
+The APEC Business Travel Card scheme facilitates short-term business
+travel among participating APEC economies. An applicant generally
+applies through the home economy. The home economy assesses the
+application against its eligibility criteria. If accepted, the
+application information is sent to participating economies for their own
+pre-clearance assessment. Each destination decides independently whether
+to grant pre-clearance. The card displays the economies that granted it.
+
+The ABTC is not a passport. A valid passport remains required. A
+destination's pre-clearance does not remove its right to determine who
+may travel to, enter, or remain in that economy. Fully participating
+economies provide pre-clearance; transitional members have a different
+arrangement and do not provide reciprocal pre-clearance. The ABTC is
+principally for frequent business travellers and eligible government
+officials, not a universal tourist credential.
+
+The current APEC description states a maximum five-year card validity,
+with short-term business stays commonly up to 60 or 90 days depending on
+the destination. The APEC FAQ states that economies may issue cards with
+a maximum validity of five years. Passport replacement can require
+renewal or re-linking depending on the issuing economy's rules. The
+virtual ABTC provides a digital alternative to the physical card, but
+does not fundamentally change the border admission decision.
+
+## 2.2 Operational lessons to carry forward
+
+VNTI SHOULD adopt these ABTC strengths:
+
+-   Destination-by-destination government assessment.
+-   A shared framework with independent national authority.
+-   A clear status tracker for the applicant.
+-   A credential that lists or represents destination-specific
+    permissions.
+-   Nationally configurable eligibility and application requirements.
+-   Independent processing timelines and decisions.
+-   Digital credential support.
+-   A common operating model and standard exchange protocol.
+-   A clear distinction between fast-track facilitation, pre-clearance,
+    and actual admission.
+
+VNTI SHOULD address ABTC pain points identified in the 2025 performance
+review:
+
+-   Reduce manual handling through configurable workflows and complete
+    application packages.
+-   Avoid repeated collection of information during renewals and
+    destination applications.
+-   Make status and pending actions visible.
+-   Standardise exchange messages, identifiers, audit fields, and
+    operational states.
+-   Support secure offline verification of digital credentials where the
+    destination authorises it.
+-   Make fraud detection, credential revocation, and cyber resilience
+    first-class requirements.
+-   Provide training and operational reporting for national officers.
+-   Keep a consistent relationship between application identifiers,
+    credential identifiers, and passport identity references.
+-   Support passport changes and identity-document replacement as
+    controlled lifecycle events.
+
+## 2.3 Explicit differences between ABTC and VNTI
+
+  ------------------------------------------------------------------------
+  Area                    ABTC pattern            VNTI requirement
+  ----------------------- ----------------------- ------------------------
+  Initial application     Usually submitted       Traveller creates
+                          through home economy    reusable VNTI profile;
+                                                  destination application
+                                                  is initiated directly
+
+  Destination selection   Home application can be Traveller selects each
+                          distributed to          destination and submits
+                          participating economies a separate application
+                          for pre-clearance       
+
+  Fees                    Set by each home        Each destination defines
+                          economy's national      and collects its own
+                          process; fee            application fee
+                          arrangements differ     
+
+  Assessment              Each destination        Each destination
+                          independently           independently assesses
+                          pre-clears              and decides
+
+  Target population       Frequent business       Initially selected
+                          travellers and eligible eligible categories;
+                          officials               architecture supports
+                                                  broader traveller
+                                                  categories
+
+  Verification            National checks under   Identity, biometric,
+                          economy rules           security, financial,
+                                                  KYC, travel and
+                                                  compliance evidence, as
+                                                  configured per
+                                                  destination
+
+  Data access             Shared ABTC scheme      Strict federated access;
+                          information             no unrestricted
+                                                  passenger search across
+                                                  countries
+
+  Movement history        Not the core ABTC       Verified entry/exit and
+                          purpose                 immigration compliance
+                                                  are core VNTI
+                                                  capabilities
+
+  Financial assessment    Not a defining ABTC     Optional,
+                          pillar                  destination-configured
+                                                  financial capacity and
+                                                  reliability assessment
+
+  Credential              Physical and virtual    VNTI digital
+                          ABTC                    credential/wallet with
+                                                  destination-scoped
+                                                  authorisations
+
+  Admission               Destination retains     Destination retains
+                          border authority        border authority; VNTI
+                                                  pre-clearance is not
+                                                  guaranteed admission
+  ------------------------------------------------------------------------
+
+## 2.4 Critical product rule
+
+A Saudi application and a UAE application are separate transactions:
+
+-   Saudi application ID, fee, workflow, evidence requirements,
+    assessment, decision, and authorisation are owned by Saudi Arabia.
+-   UAE application ID, fee, workflow, evidence requirements,
+    assessment, decision, and authorisation are owned by the UAE.
+-   The traveller profile is reusable.
+-   A Saudi officer cannot open the UAE case.
+-   UAE may request a specific permitted attestation from Saudi or
+    another participating source only if a valid agreement, purpose, and
+    legal basis allow it.
+-   No country receives unrestricted access to another country's
+    traveller database.
+
+------------------------------------------------------------------------
+
+# 3. Scope
+
+## 3.1 In scope
+
+- AMAN codebase discovery, capability mapping, and reuse/adaptation decisions.
+- Reuse or extraction of the existing AMAN authentication, workflow, risk-matrix, UI, audit, and platform capabilities where they pass the defined assessment.
+- A separate VNTI development environment and repository/workspace for Claude Code Cloud, with controlled read access to AMAN as a reference and write access limited to VNTI.
+
+1.  Traveller registration and reusable profile.
+2.  Identity document capture and verification.
+3.  Biometric enrolment/verification and liveness-provider integration.
+4.  Optional external KYC and national KYC integrations.
+5.  Security/intelligence source integrations through authorised
+    adapters.
+6.  Financial document OCR and analysis.
+7.  Destination country catalogue and application configuration.
+8.  Independent destination applications and application fees.
+9.  Payment processing, settlement records, refunds, and reconciliation.
+10. Dynamic workflow engine.
+11. Country policy studio and explainable assessment rules.
+12. Human review queues, tasks, escalations, and decision recording.
+13. Digital VNTI credential and destination authorisations.
+14. Credential verification, suspension, revocation, and expiry.
+15. Federated country data sovereignty and secure exchange.
+16. API/PNR ingestion and expected movement.
+17. National border-control integration and actual movement ingestion.
+18. Traveller movement reconciliation and immigration compliance.
+19. Travel Compliance Attestations with explicit coverage.
+20. Audit, consent, privacy, retention, and data-subject request
+    handling.
+21. Government, officer, traveller, and platform-administration portals.
+22. Integration simulators and demo data for development.
+23. Reporting, operational dashboards, monitoring, and alerting.
+24. Deployment, CI/CD, security hardening, and operational
+    documentation.
+
+## 3.2 Out of scope for initial release
+
+-   Replacing a country's passport, visa, or immigration case-management
+    system.
+-   Replacing national border admission authority.
+-   A global watchlist or a universal "non-threat" score.
+-   Direct access to INTERPOL or restricted government systems without
+    formal authorisation.
+-   Global unrestricted biometric search.
+-   Automatic denial based only on an algorithmic risk score.
+-   Automatic inference of an immigration violation from a missing exit
+    event.
+-   Global sharing of raw bank statements or raw biometric templates.
+-   A global payments wallet holding government funds without an
+    approved settlement model.
+-   A fully decentralised blockchain architecture.
+-   A public marketplace for confidential intelligence rules.
+-   Nationwide production integration before legal, security, and
+    data-sharing agreements are signed.
+
+## 3.3 Product phases
+
+**Phase 1 --- Core VNTI pilot** - One platform operator. - Two or three
+pilot countries, subject to government agreements. - Traveller profile,
+identity verification, destination applications, country fee
+configuration, payment sandbox, configurable workflow, officer review,
+destination decision, digital credential, audit. - Mock
+identity/KYC/security/financial providers. - Federated exchange
+simulator. - Country-isolated data access.
+
+**Phase 2 --- Verification and intelligence** - Real KYC provider
+adapters. - Biometric provider adapter. - Official and commercial
+screening integrations where legally authorised. - Financial OCR and
+statement analysis. - Country-specific policy and risk matrix.
+
+**Phase 3 --- Movement and compliance** - API/PNR connectors. - National
+border movement connectors. - Event reconciliation. - Stay-duration
+calculation. - Travel Compliance Attestation.
+
+**Phase 4 --- Multi-country scale** - Additional national instances. -
+National key management and data residency. - Multi-region disaster
+recovery. - Credential offline verification. - High-availability and
+performance certification. - Additional traveller categories and
+destination application basket.
+
+------------------------------------------------------------------------
+
+# 4. Stakeholders and actors
+
+  -----------------------------------------------------------------------
+  Actor                               Responsibilities
+  ----------------------------------- -----------------------------------
+  Traveller                           Creates profile, provides evidence,
+                                      selects destinations, pays
+                                      destination fees, manages consent,
+                                      views cases and credentials
+
+  Traveller representative            Acts under verified delegation,
+                                      guardian, sponsor, or legal
+                                      authority
+
+  Home/issuing country authority      May verify national identity or
+                                      issue source attestations; does not
+                                      automatically own all VNTI
+                                      applications
+
+  Destination authority               Defines eligibility, checks, fees,
+                                      workflow, assessment and final
+                                      pre-clearance decision
+
+  Immigration officer                 Reviews applications and evidence,
+                                      requests information, records
+                                      findings and decisions within
+                                      delegated authority
+
+  Security/intelligence officer       Resolves authorised screening
+                                      results and possible matches
+
+  Financial assessment officer        Reviews financial evidence and
+                                      exceptions
+
+  Biometric/KYC provider              Performs contracted verification
+                                      and returns evidence and confidence
+                                      metadata
+
+  Border-control system               Supplies authoritative entry/exit
+                                      events under national authority
+
+  Airline/API/PNR source              Supplies passenger and itinerary
+                                      data under applicable legal
+                                      agreements
+
+  VNTI operator                       Operates shared technology,
+                                      exchange services, platform
+                                      configuration and support; cannot
+                                      override sovereign decisions
+
+  Country administrator               Manages a country's users,
+                                      policies, workflows, integrations,
+                                      fees and data access
+
+  Platform security administrator     Manages platform-level
+                                      infrastructure and security,
+                                      without default access to national
+                                      case content
+
+  Auditor                             Accesses permitted audit records
+                                      under an approved audit mandate
+
+  Payment provider                    Processes payment and returns
+                                      transaction status; does not make
+                                      immigration decisions
+  -----------------------------------------------------------------------
+
+------------------------------------------------------------------------
+
+# 5. Core domain concepts
+
+The implementation MUST keep the following concepts separate.
+
+## 5.1 Traveller Profile
+
+A reusable VNTI profile representing a traveller's account and verified
+identity claims. It is not a country application and does not itself
+grant travel rights.
+
+Contains: - VNTI internal traveller identifier (random, opaque,
+non-semantic). - Account and contact details. - Identity claims and
+documents. - Identity verification status. - Biometric verification
+references/attestations. - Consent and privacy preferences. - Profile
+completeness. - Identity-link history. - Profile status and
+risk-independent administrative state.
+
+## 5.2 Identity and identity continuity
+
+A traveller may hold multiple passports or replace a passport. A
+passport number MUST NOT be the VNTI global primary key. Identity
+continuity must be based on a controlled identity-resolution process
+using authoritative document data, biometric evidence where authorised,
+and human review for uncertain links.
+
+The system must support: - Multiple travel documents. - Document issue
+and expiry dates. - Document replacement and cancellation. -
+Previous-document linkage. - Names in multiple scripts. -
+Transliteration variants. - Date-of-birth and nationality history where
+lawfully maintained. - Identity merge and split operations with dual
+control and audit. - Uncertain identity links that remain unresolved
+until reviewed.
+
+## 5.3 Evidence
+
+An Evidence record is a source-backed assertion or document used in one
+or more assessments.
+
+Evidence metadata MUST include: - Evidence type and category. -
+Issuing/source organisation. - Source jurisdiction. - Subject
+reference. - Collected/observed timestamp. - Valid-from and valid-until
+where applicable. - Purpose and permitted uses. - Legal basis/consent
+reference. - Verification method. - Confidence and quality metadata. -
+Integrity hash. - Provenance and source reference. - Classification and
+sensitivity. - Retention category. - Revocation/correction status.
+
+Evidence is not itself a decision.
+
+## 5.4 Destination Application
+
+A legally and commercially independent request by a traveller to a
+specific destination country for a configured travel authorisation or
+pre-clearance product.
+
+Each application has: - Destination country. - Application
+product/type. - Applicant and travel-document references. - Application
+version. - Submitted data snapshot. - Required evidence list. - Fee
+quote and payment reference. - Workflow instance. - Policy version. -
+Assessment outcomes. - Officer decisions. - Status and timestamps. -
+Appeal/reconsideration state.
+
+## 5.5 Destination Authorisation
+
+A destination-issued permission or pre-clearance record. It is
+independent from the VNTI profile and from authorisations issued by
+other countries.
+
+Contains: - Issuing country. - Authorisation type. - Subject identity
+reference. - Linked travel document(s). - Validity period. - Entry count
+/ multiple-entry rule. - Permitted purpose/category. - Maximum stay or
+conditions, if applicable. - Status: active, suspended, revoked,
+expired, superseded. - Issuing authority. - Signed credential
+reference. - Policy and decision references.
+
+## 5.6 VNTI Credential
+
+A digitally verifiable representation of identity assurance and
+destination authorisations. The credential must not imply a universal
+guarantee of admissibility.
+
+It may include: - VNTI credential identifier. - Subject pseudonymous
+identifier. - Credential issuer. - Credential issue/expiry dates. -
+Identity assurance level. - Destination authorisation summaries. -
+Status/revocation reference. - Issuer signature. - Credential schema
+version.
+
+Raw sensitive data should not be embedded unless strictly required.
+Prefer signed claims and references.
+
+## 5.7 Assessment dimensions
+
+VNTI uses separate dimensions, not a single universal score:
+
+1.  Identity assurance.
+2.  Biometric assurance.
+3.  Security and compliance screening.
+4.  Financial capacity.
+5.  Financial reliability.
+6.  Immigration and travel compliance.
+7.  Document authenticity and fraud indicators.
+8.  Evidence quality and source reliability.
+
+The destination's policy determines which dimensions are required and
+how they affect the outcome.
+
+------------------------------------------------------------------------
+
+# 6. Functional requirements
+
+Priority: **P0** required for pilot; **P1** required for controlled
+expansion; **P2** future capability.
+
+## 6.1 Identity, account and traveller profile
+
+**FR-ID-001 (P0):** The system MUST allow a traveller to register using
+a verified email address or supported national identity provider.
+
+**FR-ID-002 (P0):** The system MUST support MFA for traveller and
+officer accounts. Government accounts MUST support stronger
+authentication policies, including federated identity and/or
+hardware-backed MFA where required.
+
+**FR-ID-003 (P0):** The system MUST create a random VNTI Traveller ID
+that is not derived from passport number, national ID, email, or date of
+birth.
+
+**FR-ID-004 (P0):** The system MUST capture traveller names, date of
+birth, nationality/citizenship, contact details, residence country, and
+other fields required by the configured country application.
+
+**FR-ID-005 (P0):** The system MUST support multiple names/scripts and
+configurable transliteration fields.
+
+**FR-ID-006 (P0):** The system MUST support multiple identity documents
+per traveller, including passport, national identity document, residence
+permit, and other configurable document types.
+
+**FR-ID-007 (P0):** The system MUST store document validity, issuing
+authority, issuing country, document number in protected form, MRZ/OCR
+data, and document-image references.
+
+**FR-ID-008 (P0):** The system MUST support identity verification
+through a provider adapter and manual government verification.
+
+**FR-ID-009 (P0):** The system MUST distinguish document capture,
+document validation, identity verification, biometric verification, and
+government identity attestation.
+
+**FR-ID-010 (P0):** The system MUST support identity document expiry,
+replacement, cancellation, and re-linking without silently overwriting
+the historical document.
+
+**FR-ID-011 (P1):** The system SHOULD support identity continuity
+resolution across passport renewals and changes in nationality/name,
+with human review for ambiguous cases.
+
+**FR-ID-012 (P0):** The system MUST prevent duplicate accounts where a
+high-confidence identity match exists, while avoiding automatic account
+merges based solely on name/date-of-birth similarity.
+
+**FR-ID-013 (P0):** The system MUST support profile correction requests
+and preserve before/after audit history.
+
+**FR-ID-014 (P0):** The system MUST allow travellers to view their
+profile data and verification status, subject to legal restrictions and
+data classification.
+
+## 6.2 Biometric assurance
+
+**FR-BIO-001 (P1):** The system MUST expose a provider-agnostic
+biometric verification interface.
+
+**FR-BIO-002 (P1):** The system SHOULD support face, fingerprint, and
+iris verification, depending on provider and national law.
+
+**FR-BIO-003 (P1):** The system MUST record liveness/presentation-attack
+detection outcome separately from biometric matching outcome.
+
+**FR-BIO-004 (P1):** The system MUST store provider reference IDs,
+method, modality, timestamps, quality, confidence, and result; raw
+biometric templates MUST remain in an approved biometric system unless a
+documented legal and technical design explicitly permits otherwise.
+
+**FR-BIO-005 (P1):** The system MUST NOT perform cross-country 1:N
+biometric search by default. Any such search requires explicit legal
+authority, purpose, approved architecture, and audit.
+
+**FR-BIO-006 (P1):** The system MUST support a biometric evidence
+expiry/reverification policy per destination.
+
+**FR-BIO-007 (P1):** The system MUST route low-quality, inconclusive, or
+suspected spoof results to manual review or a retry workflow rather than
+automatically treating them as identity fraud.
+
+## 6.3 KYC integration hub
+
+**FR-KYC-001 (P1):** The system MUST support optional external KYC and
+national KYC adapters.
+
+**FR-KYC-002 (P1):** KYC providers MUST be configurable by country,
+application type, traveller category, and workflow step.
+
+**FR-KYC-003 (P1):** The first implementation MUST provide a mock KYC
+adapter and a provider-neutral contract.
+
+**FR-KYC-004 (P1):** The adapter model SHOULD support providers such as
+Sumsub, Veriff, Entrust, Jumio, and country-specific identity services,
+subject to procurement and legal approval.
+
+**FR-KYC-005 (P1):** KYC results MUST be treated as evidence, not as an
+automatic government decision.
+
+**FR-KYC-006 (P1):** Provider timeout, outage, incomplete result, and
+callback duplication MUST be handled safely and idempotently.
+
+## 6.4 Security and intelligence screening
+
+**FR-SEC-001 (P1):** The system MUST support authorised screening
+adapters for official sanctions lists, national watchlists,
+law-enforcement sources, and approved commercial risk data.
+
+**FR-SEC-002 (P1):** The system MUST distinguish confirmed matches,
+possible matches, false positives, stale records, and unresolved
+matches.
+
+**FR-SEC-003 (P1):** A possible name/date-of-birth match MUST NOT
+automatically produce a denial.
+
+**FR-SEC-004 (P1):** The system MUST preserve source, list version,
+match attributes, confidence, timestamp, and officer resolution.
+
+**FR-SEC-005 (P1):** Commercial PEP/adverse-media data MUST be
+supplemental and MUST NOT replace official government or legally
+designated sources.
+
+**FR-SEC-006 (P1):** The system MUST apply destination-specific rules
+and access controls to security information.
+
+**FR-SEC-007 (P1):** The system MUST not expose sensitive source details
+to the traveller where disclosure is prohibited; it MUST still provide
+legally required notices and review/appeal routes.
+
+**FR-SEC-008 (P1):** Screening source unavailability MUST be represented
+as "not checked / unavailable", never as "clear".
+
+## 6.5 Financial capacity and reliability
+
+Financial assessment consists of two distinct dimensions.
+
+**Financial capacity:** whether the traveller can reasonably fund the
+declared trip under the destination's rules.
+
+**Financial reliability:** optional, legally permitted information about
+financial obligations and repayment history. It is not a proxy for
+security or moral character.
+
+**FR-FIN-001 (P1):** The system MUST support financial verification as
+optional and configurable by destination policy.
+
+**FR-FIN-002 (P1):** A destination MUST be able to require financial
+checks for all applicants, selected categories, or only cases triggered
+by a rule.
+
+**FR-FIN-003 (P1):** The system MUST support bank statements, salary
+certificates, payslips, tax documents, sponsorship documents, and
+approved open-banking evidence.
+
+**FR-FIN-004 (P1):** The Financial Document Intelligence Service MUST
+support PDF, scanned PDF, JPEG, and PNG input.
+
+**FR-FIN-005 (P1):** The service MUST classify documents before
+extraction.
+
+**FR-FIN-006 (P1):** The service MUST extract structured statement data
+including account holder, bank, masked account reference, currency,
+statement period, opening balance, transactions, debits, credits,
+running balances, and closing balance.
+
+**FR-FIN-007 (P1):** Every extracted field MUST carry confidence and
+provenance metadata.
+
+**FR-FIN-008 (P1):** The service MUST validate arithmetic and statement
+consistency, including opening balance plus credits minus debits against
+closing balance, where statement structure allows.
+
+**FR-FIN-009 (P1):** The service MUST detect duplicate transactions,
+missing pages, suspicious date ranges, inconsistent currencies, and
+anomalies.
+
+**FR-FIN-010 (P1):** OCR confidence MUST NOT be treated as proof of
+document authenticity.
+
+**FR-FIN-011 (P1):** The service SHOULD assess authenticity indicators
+including PDF metadata, layout anomalies, image manipulation indicators,
+duplicate document hashes, and provider validation where available.
+
+**FR-FIN-012 (P1):** The service SHOULD calculate income regularity,
+recurring salary, average/available balance, cash-flow patterns, and
+declared-trip affordability where permitted by policy.
+
+**FR-FIN-013 (P1):** Financial reliability checks such as credit bureau
+data MUST require explicit destination configuration, lawful purpose,
+and any required consent.
+
+**FR-FIN-014 (P1):** Low credit score, lack of credit history, or
+ordinary debt MUST NOT be a universal automatic rejection condition.
+
+**FR-FIN-015 (P1):** The system MUST support country-specific data
+minimisation so destinations receive only the financial assertions they
+are authorised to receive.
+
+**FR-FIN-016 (P1):** The system SHOULD prefer authorised direct
+bank/open-banking verification where available, with OCR as a fallback.
+
+## 6.6 Destination catalogue and application marketplace
+
+**FR-DST-001 (P0):** The system MUST provide a public destination
+catalogue showing participating countries and available application
+products.
+
+**FR-DST-002 (P0):** Each destination MUST configure its own application
+types, eligible nationalities, traveller categories, required evidence,
+questions, fee, currency, payment rules, SLA target, validity rules,
+permitted travel purpose, stay duration, renewal rules, and contact
+details.
+
+**FR-DST-003 (P0):** Each destination MUST be able to enable or disable
+new applications without affecting other countries.
+
+**FR-DST-004 (P0):** Each destination MUST be able to configure whether
+it accepts previously verified evidence from VNTI or requires fresh
+verification.
+
+**FR-DST-005 (P0):** The catalogue MUST display whether a destination is
+accepting applications, temporarily unavailable, or in pilot mode.
+
+**FR-DST-006 (P1):** The catalogue SHOULD support multiple application
+products per destination, such as business visitor, frequent traveller,
+professional visitor, or other government-defined category.
+
+## 6.7 Destination applications and workflow
+
+**FR-APP-001 (P0):** A traveller MUST be able to start an application
+for one destination without applying to any other destination.
+
+**FR-APP-002 (P0):** Each destination application MUST receive a unique
+application ID and independent lifecycle.
+
+**FR-APP-003 (P0):** The application MUST bind to a specific
+destination, application product, applicant, and travel document.
+
+**FR-APP-004 (P0):** The system MUST capture an immutable application
+submission snapshot, including the form schema and policy/configuration
+version.
+
+**FR-APP-005 (P0):** The system MUST reuse existing evidence only when
+the destination policy accepts it, the evidence is still valid, the
+purpose is permitted, and the necessary consent/legal authority exists.
+
+**FR-APP-006 (P0):** The system MUST identify missing, expired,
+insufficient, or non-shareable evidence before submission.
+
+**FR-APP-007 (P0):** The system MUST support draft, submitted,
+payment-pending, paid, validation, in-review, awaiting-applicant,
+awaiting-external-check, escalated, approved, rejected, withdrawn,
+cancelled, and closed states.
+
+**FR-APP-008 (P0):** A destination officer MUST be able to request
+additional information with a deadline and an auditable reason.
+
+**FR-APP-009 (P0):** The traveller MUST be able to respond to a request
+for information without creating a new application.
+
+**FR-APP-010 (P0):** The system MUST support configurable review stages,
+parallel checks, timers, escalations, retries, and manual tasks.
+
+**FR-APP-011 (P0):** Workflow changes MUST be versioned. Existing
+applications MUST remain bound to the workflow version under which they
+were submitted unless an authorised migration is performed.
+
+**FR-APP-012 (P0):** The system MUST record every state transition,
+actor, timestamp, reason, and correlation ID.
+
+**FR-APP-013 (P0):** The destination authority MUST retain final
+approval/rejection authority.
+
+**FR-APP-014 (P0):** The system MUST support reconsideration and appeal
+processes where configured by destination law.
+
+**FR-APP-015 (P1):** The system SHOULD support an optional
+multi-destination basket in a later phase, but each country application
+and fee must remain separate ledger items and independently decided.
+
+## 6.8 Destination-specific fees and payments
+
+**FR-PAY-001 (P0):** Every destination MUST configure its own
+application fee, currency, taxes, service charges, exemptions, payment
+provider, payment timing, and refund policy.
+
+**FR-PAY-002 (P0):** The traveller MUST see the destination fee and
+refund terms before payment.
+
+**FR-PAY-003 (P0):** The system MUST create a payment order linked to
+exactly one destination application and destination merchant/treasury
+configuration.
+
+**FR-PAY-004 (P0):** Payment success MUST be confirmed by a trusted
+provider callback or reconciliation query, not by browser redirect
+alone.
+
+**FR-PAY-005 (P0):** Payment callbacks MUST be idempotent.
+
+**FR-PAY-006 (P0):** The system MUST support pending, authorised,
+captured, failed, cancelled, refunded, partially refunded, disputed, and
+chargeback states as supported by the provider.
+
+**FR-PAY-007 (P0):** A payment for Saudi Arabia MUST NOT be reused to
+pay a UAE application.
+
+**FR-PAY-008 (P0):** Country government fees and VNTI platform/service
+revenue MUST be accounted for separately.
+
+**FR-PAY-009 (P1):** The platform SHOULD support per-country settlement
+reports, taxes, exemptions, refunds, chargebacks, reconciliation, and
+treasury export.
+
+**FR-PAY-010 (P0):** Payment provider credentials MUST be isolated by
+country and stored in a secret manager.
+
+**FR-PAY-011 (P0):** The system MUST NOT store raw card PAN or CVV. Use
+hosted checkout/tokenisation from a PCI-compliant payment provider.
+
+**FR-PAY-012 (P0):** Country configuration MUST define whether the fee
+is due on submission, after initial validation, or at another stage.
+
+## 6.9 Country policy studio and assessment engine
+
+**FR-POL-001 (P0):** Each country MUST be able to configure policy
+requirements without a software deployment.
+
+**FR-POL-002 (P0):** Policies MUST support conditions based on
+nationality, application type, traveller category, purpose, evidence
+state, prior authorisations, and lawful movement/compliance facts.
+
+**FR-POL-003 (P0):** Policies MUST be versioned, effective-dated,
+approved, and auditable.
+
+**FR-POL-004 (P0):** The assessment engine MUST distinguish evidence
+quality from policy outcome.
+
+**FR-POL-005 (P0):** The system MUST explain which rule produced an
+outcome and which evidence supported it.
+
+**FR-POL-006 (P0):** The system MUST support outcomes such as pass,
+fail, needs-review, missing-evidence, inconclusive, and not-applicable.
+
+**FR-POL-007 (P0):** The system MUST support hard legal constraints and
+discretionary review separately.
+
+**FR-POL-008 (P0):** A risk score MUST NOT automatically reject an
+applicant unless the destination has an explicitly authorised and
+legally approved rule that permits that outcome. Ambiguous matches MUST
+route to review.
+
+**FR-POL-009 (P0):** The system MUST support manual override only for
+authorised roles, with mandatory reason and immutable audit.
+
+**FR-POL-010 (P1):** The system SHOULD provide policy simulation using
+synthetic cases before publication.
+
+## 6.10 Digital credential and authorisation
+
+**FR-CRE-001 (P0):** The system MUST issue a digital VNTI credential
+after the relevant profile and/or destination authorisation conditions
+are satisfied.
+
+**FR-CRE-002 (P0):** A destination authorisation MUST be represented
+separately from the reusable traveller profile.
+
+**FR-CRE-003 (P0):** The credential MUST identify the issuing authority
+and destination scope.
+
+**FR-CRE-004 (P0):** The credential MUST include validity dates and
+current status verification information.
+
+**FR-CRE-005 (P0):** The credential MUST be cryptographically signed by
+an authorised issuer key.
+
+**FR-CRE-006 (P0):** The system MUST support credential suspension,
+revocation, expiry, and supersession.
+
+**FR-CRE-007 (P0):** The system MUST provide a verification API for
+border systems and authorised verifiers.
+
+**FR-CRE-008 (P1):** The system SHOULD support QR/NFC presentation and a
+mobile wallet.
+
+**FR-CRE-009 (P1):** The system SHOULD support offline verification
+through signed, time-bounded status data or an approved trust list, with
+clear stale-status limitations.
+
+**FR-CRE-010 (P0):** A valid VNTI credential MUST NOT be described as a
+guarantee of admission or exemption from all border checks.
+
+## 6.11 Federated national data sovereignty
+
+**FR-FED-001 (P0):** The system MUST enforce country isolation at API,
+application service, data access, search, cache, messaging, file
+storage, and audit layers.
+
+**FR-FED-002 (P0):** A country user MUST NOT search another country's
+traveller records or applications by passport number, name, biometric,
+or other identifier.
+
+**FR-FED-003 (P0):** Cross-country data access MUST be initiated by a
+specific authorised request linked to an application, purpose, legal
+basis, and data scope.
+
+**FR-FED-004 (P0):** The source country MUST decide whether a request is
+allowed under its agreements and law.
+
+**FR-FED-005 (P0):** The source country MUST return only the permitted
+data or signed attestation.
+
+**FR-FED-006 (P0):** The platform MUST record requester, source, subject
+reference, purpose, legal basis, data fields requested, response, and
+decision.
+
+**FR-FED-007 (P0):** Raw bank statements, raw biometric templates, and
+full national immigration records MUST NOT be shared by default.
+
+**FR-FED-008 (P0):** National encryption keys MUST be separable by
+country, with key rotation and revocation.
+
+**FR-FED-009 (P1):** The platform MUST support dedicated national
+deployment or logically isolated national tenant deployment according to
+each country's sovereignty requirement.
+
+**FR-FED-010 (P0):** Platform support staff MUST have no default
+permission to read national case content.
+
+## 6.12 Traveller movement and immigration compliance
+
+**FR-MOV-001 (P1):** The system MUST distinguish expected itinerary
+data, airline operational events, and actual border entry/exit events.
+
+**FR-MOV-002 (P1):** API data and PNR data MUST be modelled separately.
+
+**FR-MOV-003 (P1):** A booking or PNR record MUST NOT be treated as
+proof that travel occurred.
+
+**FR-MOV-004 (P1):** Airline departure/arrival/no-show/cancellation
+events MUST NOT be treated as proof of border crossing.
+
+**FR-MOV-005 (P1):** Actual movement events MUST be sourced from an
+authorised national border-control system or other explicitly accepted
+authoritative source.
+
+**FR-MOV-006 (P1):** Each movement event MUST store source, event type,
+event time, source time zone, ingestion time, checkpoint, country,
+document reference, identity verification reference, and
+correction/reversal state.
+
+**FR-MOV-007 (P1):** The ingestion pipeline MUST be idempotent and
+tolerate duplicate, delayed, corrected, reversed, and out-of-order
+events.
+
+**FR-MOV-008 (P1):** The reconciliation engine MUST compare expected
+movement with actual movement and create discrepancies for review; a
+discrepancy alone is not a violation.
+
+**FR-MOV-009 (P1):** The compliance engine MUST calculate stay duration
+according to destination-specific rules, including multiple entries,
+extensions, grace periods, visa types, and local legal counting rules.
+
+**FR-MOV-010 (P1):** Missing exit data MUST NOT automatically create an
+overstay finding.
+
+**FR-MOV-011 (P1):** Only a violation established by an authorised
+source or reviewed under destination rules may be labelled as an
+established violation.
+
+**FR-MOV-012 (P1):** The system MUST support corrections and disputes to
+movement history.
+
+**FR-MOV-013 (P1):** The system MUST support a Travel Compliance
+Attestation that states jurisdictions covered, coverage period, source
+completeness, verification timestamp, and known limitations.
+
+**FR-MOV-014 (P1):** The attestation MUST NOT claim global compliance
+when only a subset of participating countries supplies data.
+
+**FR-MOV-015 (P1):** A destination MUST receive a summary or signed
+attestation rather than raw movement history unless its legal agreement
+explicitly permits more detailed data.
+
+## 6.13 API/PNR and integration hub
+
+**FR-INT-001 (P0):** All external integrations MUST use adapter
+interfaces and must not leak vendor-specific models into the domain
+layer.
+
+**FR-INT-002 (P1):** The integration hub MUST support API/PNR, KYC,
+biometric, document verification, financial verification, security
+screening, payment, notification, and national border-system adapters.
+
+**FR-INT-003 (P1):** Each adapter MUST declare supported operations,
+data categories, country availability, authentication method, timeout,
+retry policy, and data-retention constraints.
+
+**FR-INT-004 (P1):** External calls MUST use correlation IDs and
+structured audit events.
+
+**FR-INT-005 (P1):** Webhooks MUST be authenticated, replay-protected,
+idempotent, and schema-versioned.
+
+**FR-INT-006 (P1):** The system MUST support sandbox/mock adapters for
+every integration category.
+
+**FR-INT-007 (P1):** Failed integrations MUST be visible in operational
+dashboards and workflow state.
+
+## 6.14 Audit, privacy and governance
+
+**FR-AUD-001 (P0):** The system MUST record security-relevant actions
+and all application, evidence, policy, payment, decision, credential,
+and data-sharing state changes.
+
+**FR-AUD-002 (P0):** Audit records MUST be append-only and
+tamper-evident.
+
+**FR-AUD-003 (P0):** Audit records MUST identify actor, role, country,
+action, target, timestamp, reason, correlation ID, and outcome.
+
+**FR-AUD-004 (P0):** The system MUST support configurable retention
+policies by data category and jurisdiction.
+
+**FR-AUD-005 (P0):** The system MUST support consent records with
+purpose, version, timestamp, method, scope, and withdrawal status.
+
+**FR-AUD-006 (P0):** Consent MUST NOT be treated as a substitute for
+legal authority where the law requires another basis.
+
+**FR-AUD-007 (P0):** The system MUST support data access, correction,
+export, and deletion/retention restriction requests subject to
+applicable legal obligations.
+
+**FR-AUD-008 (P0):** Sensitive data MUST be encrypted in transit and at
+rest.
+
+**FR-AUD-009 (P0):** The system MUST use least privilege and separation
+of duties.
+
+**FR-AUD-010 (P0):** The system MUST support dual control for critical
+operations such as identity merge, key rotation, policy publication, and
+exceptional data disclosure.
+
+## 6.15 Notifications and applicant experience
+
+**FR-NOT-001 (P0):** The system MUST notify applicants of submission,
+payment status, additional-information requests, status changes,
+decisions, and credential issuance.
+
+**FR-NOT-002 (P0):** Notifications MUST be configurable by country,
+language, channel, and template version.
+
+**FR-NOT-003 (P0):** Sensitive decision or intelligence details MUST NOT
+be sent through insecure notification channels.
+
+**FR-NOT-004 (P0):** The traveller portal MUST show per-destination
+application status and next required action.
+
+**FR-NOT-005 (P0):** The portal MUST distinguish "submitted", "under
+assessment", "approved", "rejected", and "authorisation active".
+
+**FR-NOT-006 (P1):** The platform SHOULD support Arabic and English
+initially, with localisation infrastructure for further languages.
+
+## 6.16 Administration, dashboards and reporting
+
+**FR-ADM-001 (P0):** Country administrators MUST manage country users,
+roles, application products, fee schedules, workflows, policies,
+integrations, and notification templates.
+
+**FR-ADM-002 (P0):** Platform administrators MUST manage platform-wide
+configuration without unrestricted access to national case content.
+
+**FR-ADM-003 (P0):** Dashboards MUST show application volumes,
+processing time, queue age, pending external checks, payment failures,
+decisions, credential status, and integration health.
+
+**FR-ADM-004 (P0):** Reports MUST be country-scoped and
+permission-controlled.
+
+**FR-ADM-005 (P1):** The platform SHOULD support aggregated, anonymised
+programme metrics for the VNTI operator, subject to country agreements.
+
+------------------------------------------------------------------------
+
+# 7. Business workflows
+
+## 7.1 Traveller onboarding
+
+1.  Traveller creates VNTI account.
+2.  Traveller verifies email/phone and completes MFA setup.
+3.  Traveller enters profile information.
+4.  Traveller adds travel document(s).
+5.  System performs document capture and configured identity checks.
+6.  Traveller completes biometric or KYC checks if required or
+    voluntarily initiated.
+7.  System records evidence and confidence, not a universal pass/fail.
+8.  Profile becomes one of: incomplete, identity-pending,
+    identity-verified, verification-expired, suspended, or
+    correction-required.
+9.  Traveller can browse destination products even if profile is not yet
+    fully verified; application requirements determine whether
+    submission is possible.
+
+## 7.2 Destination-on-demand application
+
+Example: traveller applies to Saudi Arabia first, then UAE later.
+
+1.  Traveller opens destination catalogue.
+2.  Traveller selects Saudi Arabia and a specific product.
+3.  System loads Saudi Arabia's published application schema, fee,
+    eligibility rules, evidence requirements, and workflow.
+4.  System checks reusable evidence for validity, purpose, destination
+    acceptance, and consent/legal basis.
+5.  System asks for missing Saudi-specific evidence.
+6.  Traveller completes Saudi application.
+7.  System displays Saudi fee and terms.
+8.  Traveller pays Saudi fee through Saudi-configured payment
+    provider/treasury route.
+9.  Payment is confirmed server-to-server.
+10. Saudi application is submitted and enters Saudi workflow.
+11. Saudi officers assess it and may request additional information.
+12. Saudi authority approves, rejects, or otherwise disposes of the
+    application.
+13. If approved, Saudi issues a destination-specific authorisation and
+    signed credential claim.
+14. Later, traveller selects UAE.
+15. System creates a new UAE application, with a separate application
+    ID, fee, policy version, and workflow.
+16. UAE decides which previous evidence it accepts and what new evidence
+    it requires.
+17. Traveller pays UAE fee.
+18. UAE performs its own assessment.
+19. Saudi officers cannot access the UAE case; UAE officers cannot
+    access the Saudi case.
+20. Traveller's wallet can display both destination authorisations, each
+    with its own validity and status.
+
+## 7.3 Cross-country evidence request
+
+1.  A destination workflow identifies a specific evidence requirement.
+2.  The workflow creates a purpose-bound exchange request.
+3.  Request includes destination, application ID, subject pseudonymous
+    reference, requested attestation type, purpose, legal
+    basis/agreement reference, fields requested, expiry, and nonce.
+4.  Source country validates the requester's identity, agreement,
+    purpose, scope, and subject matching authority.
+5.  Source country accepts, rejects, or requests clarification.
+6.  If accepted, source country returns a signed attestation or
+    permitted data.
+7.  Destination validates signature, issuer trust, validity, and scope.
+8.  Request/response is audited by both parties.
+9.  No general database search is enabled.
+
+## 7.4 Financial verification workflow
+
+1.  Country policy determines whether financial verification is
+    required.
+2.  Traveller provides bank statement, payslip, salary certificate,
+    sponsor documents, or authorised bank connection.
+3.  Document service classifies file and performs OCR/extraction.
+4.  Extraction returns fields with confidence and provenance.
+5.  Validation engine checks arithmetic, date coverage, currency
+    consistency, and completeness.
+6.  Authenticity analysis checks available integrity signals.
+7.  Financial analysis calculates policy-specific indicators.
+8.  Low confidence, suspicious manipulation, or inconsistent records
+    route to a human review task.
+9.  Destination receives only the fields/assertions it is authorised to
+    see.
+10. The decision records policy version, evidence references, officer,
+    and explanation.
+
+## 7.5 Movement and compliance workflow
+
+1.  Airline/API/PNR sources send expected passenger and itinerary data
+    under authorised agreements.
+2.  VNTI stores expected movement separately from actual movement.
+3.  National border systems send entry/exit events.
+4.  VNTI validates source authentication, schema, and idempotency key.
+5.  Movement event is stored with source and correction state.
+6.  Reconciliation engine compares expected and actual events.
+7.  Unmatched or contradictory events become discrepancies, not
+    violations.
+8.  Compliance engine evaluates stay periods using destination-specific
+    rules.
+9.  A possible overstay is marked provisional/inconclusive until
+    authoritative evidence and applicable review requirements are
+    satisfied.
+10. Confirmed compliance findings are stored with source, decision
+    authority, legal rule, and effective dates.
+11. Travel Compliance Attestation includes jurisdiction coverage and
+    data completeness.
+
+## 7.6 Renewal and passport replacement
+
+1.  Traveller starts renewal or passport replacement.
+2.  Existing profile and evidence are loaded.
+3.  System determines which evidence remains valid and which must be
+    refreshed.
+4.  Existing destination authorisations remain unchanged unless
+    destination policy says passport replacement requires re-issuance or
+    re-linking.
+5.  A new document is added; the old document remains in history with
+    status superseded/expired/revoked.
+6.  Destination authority reviews any required identity continuity or
+    authorisation update.
+7.  Credential is reissued or superseded.
+8.  All changes are audited.
+
+## 7.7 Suspension and revocation
+
+1.  Authorised country officer or source authority initiates a
+    suspension/revocation request.
+2.  System requires reason, authority, scope, and effective time.
+3.  Dual approval is required for configured critical actions.
+4.  Credential status is updated and a signed status event is issued.
+5.  Border verification endpoint returns current status or a controlled
+    offline status.
+6.  Traveller is notified where legally permitted.
+7.  Reinstatement requires a new authorised action and audit.
+
+------------------------------------------------------------------------
+
+# 8. Workflow engine requirements
+
+**AMAN reuse requirement:** VNTI must not assume it needs a new workflow engine. The existing AMAN dynamic workflow engine is the primary candidate for reuse or extraction. Claude Code must inspect its definition model, execution runtime, persistence, versioning, conditional branching, parallel execution, timers, human tasks, external actions, retries, audit trail, and authoring UI. It must then demonstrate how the engine can support VNTI destination-specific workflows, isolated country configuration, workflow version pinning per application, and safe execution of untrusted/external integration outcomes. If gaps exist, prefer extending the engine through explicit generic extension points over building a second workflow platform. Do not modify AMAN itself as part of VNTI implementation unless explicitly authorised.
+
+The workflow engine is a core platform capability. It should follow the
+flexible workflow approach used in AMAN-style systems, without
+hardcoding each country's journey.
+
+## 8.1 Supported workflow elements
+
+-   Start/end.
+-   Sequential action.
+-   Parallel branch/join.
+-   Conditional branch.
+-   Human task.
+-   External service call.
+-   Evidence/document request.
+-   Wait for callback.
+-   Timer/deadline.
+-   Retry with bounded policy.
+-   Escalation.
+-   Sub-workflow.
+-   Decision evaluation.
+-   Manual override with authorisation.
+-   Suspend/resume/cancel.
+-   Compensation action for reversible external operations.
+
+## 8.2 Workflow design rules
+
+-   Workflow definitions are versioned and immutable after publication.
+-   Each application stores the workflow definition version used.
+-   Workflow transitions are persisted.
+-   External calls are idempotent.
+-   Long-running workflows survive application restart and deployment.
+-   Human tasks have assignment, queue, due date, SLA, priority, and
+    escalation.
+-   A workflow cannot silently skip a mandatory legal check.
+-   Workflow execution must be observable and explainable.
+-   Workflow engine must not become a general-purpose programming
+    language. Use a constrained declarative definition.
+
+## 8.3 Illustrative country workflow
+
+``` yaml
+workflow:
+  code: DESTINATION_PRE_CLEARANCE
+  version: 1
+  steps:
+    - id: validate_submission
+      type: system
+      action: application.validate
+
+    - id: identity_assurance
+      type: system
+      action: identity.assess
+
+    - id: parallel_checks
+      type: parallel
+      branches:
+        - security_screening
+        - financial_assessment
+        - travel_compliance
+        - national_checks
+
+    - id: resolve_possible_matches
+      type: human_task
+      condition: "security.possible_match == true"
+
+    - id: policy_evaluation
+      type: decision
+      action: destination_policy.evaluate
+
+    - id: final_review
+      type: human_task
+      condition: "policy.requires_human_decision == true"
+
+    - id: issue_authorisation
+      type: system
+      condition: "decision == APPROVED"
+      action: credential.issue
+```
+
+This is illustrative. Claude Code must implement a typed workflow schema
+and validator rather than evaluating arbitrary user-supplied code.
+
+------------------------------------------------------------------------
+
+# 9. Architecture and technology baseline
+
+## 9.1 Architectural approach
+
+**AMAN-informed approach:** before selecting the final VNTI solution structure, inspect AMAN and identify reusable building blocks. The VNTI architecture remains a modular monolith for the initial product, with
+independently deployable background workers and integration adapters
+where justified.
+
+Do not begin with a large microservice fleet. The initial product has
+substantial domain complexity and uncertain national integration
+constraints. A modular monolith reduces operational overhead while
+preserving boundaries. Extract a module into a separate service only
+when there is a demonstrated need for independent scaling, security
+isolation, deployment cadence, or country residency.
+
+## 9.1.1 AMAN reference architecture and reuse strategy
+
+AMAN is the primary internal reference for implementation patterns and existing capabilities. Claude Code must inspect the actual source rather than infer its architecture from product documentation or naming. The following areas must be assessed at minimum:
+
+| AMAN capability | VNTI treatment | Required assessment |
+|---|---|---|
+| Authentication/login | Prefer reuse or extraction | OIDC/OAuth support, account lifecycle, MFA, password/session handling, external identity providers, tenant/country context, secure recovery, audit |
+| Authorisation/RBAC/ABAC | Prefer reuse/adapt | Permission model, resource scoping, policy evaluation, country boundaries, service-to-service identities, default-deny behaviour |
+| Dynamic workflow engine | Strong reuse candidate | Definition schema, runtime, versioning, persistence, branching, parallel checks, timers, manual tasks, retries, compensation, audit, migration |
+| Risk matrix | Reuse/adapt as assessment capability | Dimensions, scoring/decision rules, explainability, policy versioning, evidence provenance, human review, overrides, threshold configuration |
+| Policy Studio | Reuse/adapt if present | Country-level configuration, approvals, publication, version pinning, rollback, simulation and testing |
+| UI design system | Prefer reuse of visual language/components | Svelte/Tailwind versions, tokens, components, accessibility, RTL/localisation, responsive patterns |
+| Audit and operational logging | Prefer reuse/adapt | Immutable or tamper-evident audit, actor/resource/purpose, retention, correlation, sensitive-data redaction |
+| Integration framework | Reuse/adapt where generic | Adapter contracts, secrets, retries, timeouts, idempotency, health, circuit breakers, mapping/versioning |
+| Shared .NET foundation | Reuse selectively | Service base, validation, exception handling, API conventions, NHibernate conventions, telemetry, testing |
+| Deployment/CI templates | Reuse/adapt | Container hardening, Helm, secrets, environment promotion, migrations, rollback, observability |
+
+### Reuse constraints
+
+1. VNTI MUST have its own source repository (or a clearly isolated VNTI project boundary in an explicitly approved repository), database, configuration, secrets, deployment pipeline, and environments. The default recommendation is a separate VNTI repository.
+2. AMAN MUST remain unchanged by default. VNTI work must not introduce regressions, new dependencies, or domain changes into AMAN. Any shared-library extraction or AMAN modification requires explicit approval and a separate impact assessment.
+3. Do not copy AMAN's entire codebase into VNTI. Reuse only specific components with understood ownership, dependencies, tests, and security properties.
+4. Prefer extracting generic capabilities into versioned shared packages only when the boundary is genuinely stable and both products benefit. Avoid creating a shared package for a single call site or a speculative abstraction.
+5. If direct package extraction is not practical, implement a VNTI-owned adapter or a clean-room VNTI implementation informed by AMAN behaviour. Do not create hidden database sharing between products.
+6. AMAN-specific concepts (airport, eGate, passenger inspection, national border workflow, AMAN roles, or AMAN database entities) MUST NOT leak into VNTI domain models unless a documented VNTI requirement needs them.
+7. VNTI country isolation and federated data sovereignty take precedence over any AMAN tenancy assumptions. A reused capability must pass VNTI's country-isolation tests.
+8. The existing AMAN risk matrix must be treated as configurable decision support. VNTI must preserve separate evidence dimensions and destination policy outcomes; it must not collapse all evidence into a universal threat score or global non-threat label.
+9. Reuse does not waive security review, dependency scanning, licence review, test coverage, threat modelling, or documentation.
+
+### Required AMAN assessment deliverables
+
+Before Milestone 0 implementation approval, produce:
+- `docs/aman-reference/aman-repository-assessment.md` — repository structure, technology versions, modules, dependencies, build/test instructions, and architectural conventions.
+- `docs/aman-reference/aman-capability-matrix.md` — capability-by-capability reuse/adapt/reimplement/reference-only decision with evidence.
+- `docs/aman-reference/aman-workflow-assessment.md` — workflow schema/runtime assessment and VNTI gap analysis.
+- `docs/aman-reference/aman-risk-matrix-assessment.md` — current risk-matrix model, explainability, and VNTI adaptation design.
+- `docs/aman-reference/aman-identity-access-assessment.md` — authentication, authorisation, roles, permissions, and country-context gaps.
+- `docs/architecture/aman-vnti-boundary.md` — approved dependency direction and separation rules.
+- ADRs for every material reuse, extraction, or reimplementation decision.
+
+The assessment must identify exact source projects/classes/packages and their dependencies, but must not paste large source files into the SRS or duplicate source code in documentation.
+
+### Preferred dependency direction
+
+`VNTI application/domain modules -> VNTI-owned interfaces -> selected reusable generic packages/adapters`. VNTI domain logic must not depend on AMAN database schemas, AMAN web applications, or AMAN-specific service APIs. If a shared service is selected, it must expose a documented, versioned contract and enforce VNTI tenant/country/purpose context.
+
+## 9.2 Technology stack
+
+  -----------------------------------------------------------------------
+  Layer                               Baseline
+  ----------------------------------- -----------------------------------
+  Backend                             .NET 10, C# 14
+
+  Architecture                        Clean Architecture / Service
+                                      Architecture
+
+  Domain                              Explicit domain models, properties
+                                      and factories; business rules in
+                                      application/domain services
+
+  ORM                                 NHibernate with custom
+                                      automapping/mapping conventions
+
+  Database                            PostgreSQL
+
+  Search                              OpenSearch, only for approved
+                                      searchable data
+
+  Cache                               Redis
+
+  Messaging                           Kafka
+
+  Frontend                            SvelteKit, TypeScript, Tailwind CSS
+                                      4
+
+  Authentication                      OAuth 2.1/OIDC; national identity
+                                      federation where applicable
+
+  Authorisation                       RBAC plus ABAC/policy enforcement
+
+  APIs                                REST/JSON, OpenAPI, signed webhooks
+
+  Cryptography                        TLS 1.2+ (prefer TLS 1.3), mTLS for
+                                      government integrations, managed
+                                      signing keys
+
+  Deployment                          Kubernetes, Helm
+
+  Observability                       OpenTelemetry, metrics, logs,
+                                      traces, Grafana-compatible stack
+
+  CI/CD                               Azure DevOps
+
+  File storage                        S3-compatible/object storage with
+                                      country-scoped encryption and
+                                      retention controls
+
+  Secrets                             External secret manager / KMS / HSM
+                                      where required
+  -----------------------------------------------------------------------
+
+Architecture constraints: - Do not introduce CQRS or mediator
+libraries. - Do not use EF Core. - Do not generate NHibernate mappings
+at runtime from arbitrary domain metadata. - Use explicit mapping
+conventions and reviewable mapping configuration. - Do not put business
+rules in controllers or entities. - Keep domain models free from
+infrastructure dependencies. - Avoid speculative abstractions and
+unnecessary design patterns. - Use
+Strategy/Factory/Specification/Decorator only when there is a concrete
+variability or extension requirement. - Prefer direct APIs for
+synchronous request/response; use Kafka for asynchronous events and
+long-running integrations.
+
+## 9.3 Logical modules
+
+1.  Identity & Access.
+2.  Traveller Profile.
+3.  Identity Verification.
+4.  Biometric Assurance.
+5.  KYC Integration Hub.
+6.  Security & Intelligence.
+7.  Financial Document Intelligence.
+8.  Destination Catalogue.
+9.  Application Management.
+10. Payment & Settlement.
+11. Workflow Engine.
+12. Policy Studio / Assessment Engine.
+13. Evidence & Document Management.
+14. Credential & Authorisation.
+15. Federated Exchange Gateway.
+16. Movement Intelligence.
+17. API/PNR Integration.
+18. Immigration Compliance.
+19. Notification Service.
+20. Audit & Governance.
+21. Country Administration.
+22. Platform Operations and Reporting.
+
+## 9.4 Suggested solution structure
+
+The final structure must be reconciled with AMAN conventions after the repository assessment. Do not impose this tree if AMAN already has a better-proven convention; document any deviation. Reuse must remain explicit and must not cause VNTI to reference AMAN application projects directly.
+
+``` text
+src/
+  Vnti.Domain/
+    Identity/
+    Travellers/
+    Evidence/
+    Applications/
+    Destinations/
+    Payments/
+    Assessments/
+    Authorisations/
+    Credentials/
+    Movement/
+    Compliance/
+    Federation/
+    Shared/
+
+  Vnti.Application/
+    Travellers/
+    IdentityVerification/
+    Applications/
+    Destinations/
+    Payments/
+    Assessments/
+    Workflows/
+    Credentials/
+    Federation/
+    Movement/
+    Compliance/
+    Reporting/
+
+  Vnti.Infrastructure/
+    Persistence/
+      NHibernate/
+      Mappings/
+      Repositories/
+    Messaging/
+    Cache/
+    Search/
+    ObjectStorage/
+    Cryptography/
+    Observability/
+
+  Vnti.Integrations/
+    Contracts/
+    Kyc/
+    Biometrics/
+    DocumentVerification/
+    SecurityScreening/
+    Financial/
+    Payments/
+    ApiPnr/
+    BorderControl/
+    Notifications/
+    Simulators/
+
+  Vnti.Api/
+  Vnti.Workers/
+  Vnti.Web/
+  Vnti.Admin.Web/
+
+tests/
+  Vnti.UnitTests/
+  Vnti.IntegrationTests/
+  Vnti.ArchitectureTests/
+  Vnti.ContractTests/
+  Vnti.SecurityTests/
+  Vnti.EndToEndTests/
+
+deploy/
+  helm/
+  environments/
+  observability/
+  scripts/
+
+docs/
+  architecture/
+  adr/
+  api/
+  operations/
+  security/
+  workflows/
+  country-onboarding/
+```
+
+This is a starting structure. Claude Code must not create an assembly
+for every small feature. Keep the number of projects manageable.
+
+## 9.5 Country isolation model
+
+The system must support two deployment patterns:
+
+**Pattern A --- Dedicated national deployment** - Country operates its
+own VNTI national instance. - Country data and encryption keys remain in
+its approved environment. - Instance connects to the shared VNTI
+exchange using mTLS and signed messages. - Best for strict sovereignty,
+residency, and government security requirements.
+
+**Pattern B --- Shared platform with logical national isolation** -
+Country data stored in a shared platform environment but partitioned by
+country. - Every query is scoped to an authenticated country context. -
+Database row-level security may be used as defence-in-depth, not as the
+only control. - Country-specific encryption keys, object-storage paths,
+search indexes, and cache namespaces. - Requires formal security
+approval by each country.
+
+The product must support both; do not hardcode a single tenancy model.
+
+## 9.6 Data access enforcement
+
+Country identity is derived from authenticated service/user claims and
+server-side grants, never from a caller-supplied `countryId` alone.
+
+Every country-scoped operation must enforce: - Authenticated
+principal. - Country membership. - Role and action permission. -
+Resource country ownership. - Purpose and application binding where
+cross-border access is requested. - Data classification. - Field-level
+disclosure policy.
+
+Search indexes and caches must enforce the same country scoping. A
+global search endpoint must not exist for national case data.
+
+## 9.7 Messaging and event contracts
+
+Use versioned event envelopes:
+
+``` json
+{
+  "eventId": "uuid",
+  "eventType": "Application.Submitted",
+  "schemaVersion": 1,
+  "occurredAt": "2026-12-14T10:00:00Z",
+  "producer": "vnti.application",
+  "countryCode": "SA",
+  "aggregateType": "DestinationApplication",
+  "aggregateId": "uuid",
+  "correlationId": "uuid",
+  "causationId": "uuid",
+  "dataClassification": "restricted",
+  "payload": {}
+}
+```
+
+Requirements: - Event IDs are unique. - Consumers are idempotent. -
+Event schemas are versioned. - Sensitive payloads are minimised; use
+secure references where possible. - No raw biometric templates or bank
+statements in Kafka messages. - Failed messages go to a controlled
+dead-letter process with redaction and replay controls. - Events that
+cross countries are signed and transmitted through the federation
+gateway, not broadcast to all tenants.
+
+------------------------------------------------------------------------
+
+# 10. Initial data model
+
+The following is a conceptual model, not a final SQL migration. Use
+UUID/ULID identifiers, UTC timestamps, explicit country ownership, and
+immutable history where appropriate.
+
+## 10.1 Core entities
+
+-   `Traveller`
+-   `TravellerAccount`
+-   `TravellerContact`
+-   `TravellerIdentity`
+-   `TravelDocument`
+-   `IdentityLink`
+-   `VerificationSession`
+-   `VerificationEvidence`
+-   `BiometricAttestation`
+-   `KycCheck`
+-   `ConsentRecord`
+-   `EvidenceArtifact`
+-   `EvidenceAssertion`
+-   `EvidenceSource`
+-   `DestinationCountry`
+-   `DestinationApplicationProduct`
+-   `DestinationPolicy`
+-   `DestinationPolicyVersion`
+-   `ApplicationSchemaVersion`
+-   `DestinationApplication`
+-   `ApplicationEvidence`
+-   `ApplicationStatusHistory`
+-   `ApplicationTask`
+-   `ApplicationDecision`
+-   `Assessment`
+-   `AssessmentFinding`
+-   `ScreeningMatch`
+-   `FinancialAnalysis`
+-   `FinancialTransactionExtract`
+-   `WorkflowDefinition`
+-   `WorkflowDefinitionVersion`
+-   `WorkflowInstance`
+-   `WorkflowExecution`
+-   `WorkflowTask`
+-   `FeeSchedule`
+-   `PaymentOrder`
+-   `PaymentTransaction`
+-   `Refund`
+-   `SettlementBatch`
+-   `DestinationAuthorisation`
+-   `Credential`
+-   `CredentialStatusEvent`
+-   `FederationAgreement`
+-   `FederationRequest`
+-   `FederationResponse`
+-   `TrustedIssuer`
+-   `SigningKeyReference`
+-   `ExpectedMovement`
+-   `AirlineOperationalEvent`
+-   `ActualBorderMovement`
+-   `MovementDiscrepancy`
+-   `StayCalculation`
+-   `ComplianceFinding`
+-   `TravelComplianceAttestation`
+-   `AuditEvent`
+-   `Notification`
+-   `CountryUser`
+-   `Role`
+-   `Permission`
+-   `CountryIntegrationConfiguration`
+
+## 10.2 Key database rules
+
+-   All country-owned records have `country_id` or an explicit
+    owner/source country.
+-   `traveller_id` is opaque and not a passport number.
+-   Passport/document numbers are encrypted or tokenised; use a keyed
+    HMAC for exact matching only where authorised.
+-   Do not use unsalted plain hashes of passport numbers.
+-   Sensitive document files use object storage with encryption and
+    scoped access.
+-   Evidence records are immutable; corrections create a new version and
+    supersession link.
+-   Application submission snapshot is immutable.
+-   Workflow and policy versions are immutable after publication.
+-   Payment ledger entries are append-only; never overwrite financial
+    history.
+-   Movement events are append-only with correction/reversal events.
+-   Audit events are append-only and tamper-evident.
+-   Retention is configured by data category, country, and legal
+    agreement.
+-   Avoid a global OpenSearch index containing raw cross-country
+    passenger information.
+
+## 10.3 Example relational constraints
+
+-   Unique `(country_id, application_number)`.
+-   Unique payment provider transaction ID within provider/account
+    scope.
+-   Unique `(source_system, source_event_id)` for movement event
+    idempotency.
+-   Unique credential ID.
+-   Unique active signing key identifier per issuer/key purpose.
+-   Foreign keys enforce application-to-destination and
+    authorisation-to-application relationships.
+-   Cross-country references use opaque IDs and signed attestations, not
+    direct foreign keys into another country's private schema.
+
+------------------------------------------------------------------------
+
+# 11. API specification baseline
+
+All endpoints must be versioned under `/api/v1`. Use standard HTTP
+semantics, Problem Details for errors, pagination, correlation IDs, and
+OpenAPI.
+
+## 11.1 Traveller APIs
+
+``` text
+POST   /api/v1/travellers
+GET    /api/v1/travellers/me
+PATCH  /api/v1/travellers/me
+POST   /api/v1/travellers/me/documents
+GET    /api/v1/travellers/me/documents
+POST   /api/v1/travellers/me/verification-sessions
+GET    /api/v1/travellers/me/evidence
+GET    /api/v1/travellers/me/credentials
+POST   /api/v1/travellers/me/consents
+GET    /api/v1/travellers/me/consents
+POST   /api/v1/travellers/me/data-correction-requests
+```
+
+## 11.2 Destination catalogue and applications
+
+``` text
+GET    /api/v1/destinations
+GET    /api/v1/destinations/{countryCode}/products
+GET    /api/v1/destinations/{countryCode}/products/{productCode}
+POST   /api/v1/destinations/{countryCode}/applications
+GET    /api/v1/applications/{applicationId}
+PATCH  /api/v1/applications/{applicationId}/draft
+POST   /api/v1/applications/{applicationId}/submit
+POST   /api/v1/applications/{applicationId}/withdraw
+GET    /api/v1/applications/{applicationId}/requirements
+POST   /api/v1/applications/{applicationId}/evidence
+POST   /api/v1/applications/{applicationId}/responses
+GET    /api/v1/applications/{applicationId}/timeline
+```
+
+## 11.3 Payment APIs
+
+``` text
+POST   /api/v1/applications/{applicationId}/payment-orders
+GET    /api/v1/payment-orders/{paymentOrderId}
+POST   /api/v1/payments/webhooks/{providerCode}
+GET    /api/v1/countries/{countryCode}/finance/settlements
+POST   /api/v1/countries/{countryCode}/finance/refunds
+```
+
+A payment order must be created from server-side destination
+configuration. The caller cannot supply an arbitrary amount or merchant
+account.
+
+## 11.4 Officer APIs
+
+``` text
+GET    /api/v1/officer/queues
+GET    /api/v1/officer/applications/{applicationId}
+POST   /api/v1/officer/applications/{applicationId}/assign
+POST   /api/v1/officer/applications/{applicationId}/request-information
+POST   /api/v1/officer/applications/{applicationId}/findings
+POST   /api/v1/officer/applications/{applicationId}/decisions
+POST   /api/v1/officer/applications/{applicationId}/escalate
+POST   /api/v1/officer/applications/{applicationId}/reconsider
+```
+
+Every officer endpoint must enforce the destination country boundary.
+
+## 11.5 Federation APIs
+
+``` text
+POST   /api/v1/federation/requests
+GET    /api/v1/federation/requests/{requestId}
+POST   /api/v1/federation/requests/{requestId}/approve
+POST   /api/v1/federation/requests/{requestId}/reject
+POST   /api/v1/federation/responses
+GET    /api/v1/federation/trust/issuers
+GET    /api/v1/federation/trust/keys
+```
+
+Federation endpoints require mTLS, signed payloads, replay protection,
+trusted issuer validation, purpose and agreement validation, and
+complete audit.
+
+## 11.6 Credential APIs
+
+``` text
+GET    /api/v1/credentials/{credentialId}
+POST   /api/v1/credentials/verify
+GET    /api/v1/credentials/{credentialId}/status
+POST   /api/v1/countries/{countryCode}/authorisations/{id}/suspend
+POST   /api/v1/countries/{countryCode}/authorisations/{id}/revoke
+```
+
+The verification API should return only the claims the verifier is
+authorised to see.
+
+## 11.7 Movement APIs
+
+``` text
+POST   /api/v1/integrations/{sourceCode}/api-passengers
+POST   /api/v1/integrations/{sourceCode}/pnr-records
+POST   /api/v1/integrations/{sourceCode}/airline-events
+POST   /api/v1/integrations/{sourceCode}/border-movements
+GET    /api/v1/countries/{countryCode}/movement/discrepancies
+GET    /api/v1/countries/{countryCode}/compliance/findings
+POST   /api/v1/countries/{countryCode}/compliance/attestations
+```
+
+The source must be authenticated and authorised for the country and data
+type. API/PNR and actual border movement must not be merged into one
+event type.
+
+## 11.8 API conventions
+
+-   Use `Idempotency-Key` for create/payment/webhook operations where
+    applicable.
+-   Use `X-Correlation-ID` or trace context.
+-   Return `202 Accepted` for asynchronous work.
+-   Return `409 Conflict` for invalid state transitions.
+-   Return `403 Forbidden` for cross-country access attempts.
+-   Return `404 Not Found` where resource disclosure itself is sensitive
+    and policy requires non-disclosure.
+-   Use rate limits and abuse protection.
+-   Never expose provider secrets or internal stack traces.
+-   Use DTOs distinct from persistence/domain models.
+-   Validate every inbound DTO.
+
+------------------------------------------------------------------------
+
+# 12. Security requirements
+
+## 12.1 Identity and access management
+
+-   OIDC/OAuth 2.1.
+-   MFA for all users; stronger assurance for government officers.
+-   RBAC for role capabilities and ABAC for country, case, purpose,
+    classification, and resource scope.
+-   Short-lived access tokens and refresh-token rotation.
+-   Service-to-service mTLS.
+-   Workload identity for Kubernetes services.
+-   No shared officer accounts.
+-   Privileged access management for production administration.
+-   Periodic access recertification.
+
+## 12.2 Data protection
+
+-   TLS 1.2 minimum; TLS 1.3 preferred.
+-   Encryption at rest for database, object storage, backups, and
+    message storage.
+-   Country-specific encryption keys where required.
+-   Field-level encryption for highly sensitive identifiers.
+-   HMAC-based matching tokens where needed and approved.
+-   Data masking in logs, traces, support tools, and non-production.
+-   No production personal data in development/test environments.
+-   Secrets stored outside source control.
+-   Key rotation and emergency revocation procedures.
+
+## 12.3 Application security
+
+-   OWASP ASVS-aligned verification.
+-   OWASP API Security Top 10 controls.
+-   CSRF protection for browser sessions.
+-   Content Security Policy.
+-   Secure upload validation and malware scanning.
+-   File size/type limits and decompression-bomb protection.
+-   SSRF protections for document and provider callbacks.
+-   Rate limiting and bot protection.
+-   Dependency and container scanning.
+-   SAST, DAST, secret scanning, SBOM generation.
+-   Signed builds and controlled deployment provenance.
+
+## 12.4 Threat model
+
+Threat scenarios MUST include: - Cross-country data leakage. -
+Compromised officer account. - Insider browsing. - Forged identity
+document. - Biometric presentation attack. - Fake or manipulated bank
+statement. - Payment webhook forgery/replay. - Credential screenshot/QR
+forgery. - Stolen traveller account. - Compromised external provider. -
+Malicious workflow or policy publication. - Message replay or event
+poisoning. - Search-index or cache tenant leakage. - Key compromise. -
+Denial of service. - Data exfiltration through logs or exports. -
+Incorrect identity merge. - False positive leading to unlawful adverse
+action.
+
+Each threat must have mitigation, detection, response, owner, and test
+evidence.
+
+------------------------------------------------------------------------
+
+# 13. Non-functional requirements
+
+## 13.1 Availability and resilience
+
+**NFR-AVL-001:** Pilot target availability: 99.5% monthly for
+traveller-facing core functions, excluding agreed maintenance and
+external provider outages.
+
+**NFR-AVL-002:** Production target should be configurable by deployment
+and government SLA; 99.9% or higher may be required for critical
+national deployments.
+
+**NFR-AVL-003:** External provider failure must not corrupt application
+state.
+
+**NFR-AVL-004:** The system must support retries with backoff, circuit
+breakers, timeout budgets, and dead-letter handling.
+
+**NFR-AVL-005:** Recovery procedures must be tested, not only
+documented.
+
+## 13.2 Performance targets (initial engineering targets)
+
+These are proposed design targets and must be validated through load
+testing with realistic workloads.
+
+-   Traveller profile read: p95 under 500 ms.
+-   Application detail read: p95 under 700 ms.
+-   Standard API write: p95 under 800 ms excluding external provider
+    calls.
+-   Credential online verification: p95 under 500 ms under normal load.
+-   Officer queue query: p95 under 1 second for expected pilot volumes.
+-   Workflow event processing: 95% within 5 seconds for internal events.
+-   Payment callback processing: durable acknowledgement within 2
+    seconds after validation.
+-   Search must be country-scoped and must not expose raw protected
+    identifiers.
+-   OCR processing is asynchronous; provide status and progress rather
+    than blocking the API request.
+
+Do not promise a production passenger throughput or 1:N biometric
+performance until the selected biometric provider, national environment,
+and load profile are known.
+
+## 13.3 Scalability
+
+-   Horizontal scale for API and worker components.
+-   Partition Kafka topics by aggregate/country where useful.
+-   Database indexing and partitioning based on measured workloads.
+-   Country-specific scaling and deployment options.
+-   Avoid premature sharding.
+-   Search and analytics workloads must not impair transactional
+    processing.
+
+## 13.4 Observability
+
+-   Distributed traces across APIs, workflow, Kafka, and provider calls.
+-   Structured logs with correlation IDs.
+-   Metrics for latency, throughput, queue age, retries, failures, and
+    country partition.
+-   No raw PII, passport numbers, biometrics, or financial transactions
+    in logs.
+-   Alerting for security anomalies, integration outages, delayed
+    workflows, payment reconciliation gaps, and credential status
+    propagation.
+
+## 13.5 Accessibility and localisation
+
+-   Responsive web interfaces.
+-   Arabic and English at pilot, with RTL support.
+-   WCAG 2.2 AA target for traveller-facing interfaces.
+-   Locale-aware date, number, and currency formatting.
+-   Store timestamps in UTC and display in user/country time zone.
+-   Do not use localised text as identifiers.
+
+## 13.6 Maintainability
+
+-   Automated unit, integration, contract, architecture, security, and
+    end-to-end tests.
+-   Code formatting and analyzers.
+-   Versioned OpenAPI and event schemas.
+-   Architecture decision records.
+-   Migration scripts reviewed and tested.
+-   No hidden runtime schema generation.
+-   Keep modules cohesive and avoid circular dependencies.
+
+------------------------------------------------------------------------
+
+# 14. User interface requirements
+
+## 14.1 Traveller portal
+
+Primary navigation: - Overview - My Profile - Identity & Verification -
+Apply to a Destination - My Applications - My Authorisations - Travel
+History (only if enabled and legally visible) - Documents -
+Notifications - Privacy & Consent - Support
+
+Overview should show: - Profile completion and identity assurance
+status. - Active authorisations by destination. - Applications requiring
+action. - Expiring documents and authorisations. - Recent application
+activity. - Clear distinction between VNTI profile verification and
+destination approval.
+
+## 14.2 Country officer portal
+
+Primary modules: - Work Queue - Applications - Screening - Evidence
+Review - Financial Review - Movement/Compliance - Authorisations -
+Appeals/Reconsideration - Reports
+
+Officer case view should show: - Application summary and status. -
+Applicant identity and linked travel document. - Evidence timeline and
+provenance. - Assessment dimensions and source quality. - Outstanding
+tasks. - Workflow execution history. - Policy version and rule
+explanations. - Decision controls based on officer permissions. - Audit
+trail.
+
+## 14.3 Country administration portal
+
+-   Country profile and branding.
+-   Application products.
+-   Eligibility rules.
+-   Dynamic forms.
+-   Fee schedules and payment integration.
+-   Workflow definitions.
+-   Policy/risk matrix.
+-   KYC/biometric/screening adapters.
+-   User/role management.
+-   Notifications and languages.
+-   Retention and disclosure policies.
+-   Federation agreements and exchange permissions.
+-   Reporting and operational health.
+
+## 14.4 Platform operations portal
+
+-   Deployment/instance health.
+-   Country onboarding status.
+-   Integration health without unrestricted national case access.
+-   Signing key status.
+-   Certificate/trust registry status.
+-   Platform-level audit.
+-   Support tickets and operational incidents.
+-   Aggregated metrics only where approved.
+
+------------------------------------------------------------------------
+
+# 15. Country onboarding and configuration
+
+A country is not activated merely by creating a tenant. It must complete
+a controlled onboarding checklist.
+
+1.  Signed participation agreement and legal basis.
+2.  Data-sharing and federation agreement.
+3.  Data controller/processor/operator roles documented.
+4.  Data residency and deployment model approved.
+5.  Country authority and decision roles identified.
+6.  Application products and eligibility rules supplied.
+7.  Required evidence and document templates supplied.
+8.  Fees, currency, taxes, payment provider and refund rules approved.
+9.  Workflow and policy configuration approved.
+10. KYC/biometric/security/financial sources approved.
+11. Border/API/PNR integration scope approved.
+12. Signing keys, certificates, and trust relationships established.
+13. Officer accounts and MFA provisioned.
+14. Retention, correction, appeal, and disclosure policies configured.
+15. Integration contract tests passed.
+16. Security assessment and penetration test completed.
+17. Operational runbooks and training completed.
+18. Pilot acceptance signed by the country authority.
+
+Each country configuration must be versioned and effective-dated.
+
+------------------------------------------------------------------------
+
+# 16. Test strategy and acceptance criteria
+
+## 16.1 Required test layers
+
+1.  Unit tests for domain and application services.
+2.  NHibernate mapping and repository integration tests against
+    PostgreSQL.
+3.  API contract tests.
+4.  Workflow engine definition and execution tests.
+5.  Policy engine tests with known scenarios.
+6.  Payment provider simulator and webhook replay tests.
+7.  Federation signature, trust, consent, and purpose tests.
+8.  Tenant isolation and cross-country penetration tests.
+9.  File upload, OCR, malware, and document integrity tests.
+10. Movement idempotency, out-of-order, correction, and reconciliation
+    tests.
+11. Credential signing, expiry, revocation, and offline verification
+    tests.
+12. End-to-end traveller and officer journeys.
+13. Load and resilience tests.
+14. Disaster recovery tests.
+15. Accessibility and localisation tests.
+
+## 16.2 Mandatory pilot acceptance scenarios
+
+**AT-001 --- Reusable profile:** A traveller creates one VNTI profile
+and adds a valid passport. The profile can be reused for a second
+destination application without creating a second traveller identity.
+
+**AT-002 --- Independent destination applications:** The traveller
+applies to Saudi Arabia and pays the Saudi fee. A separate UAE
+application can later be created with a separate UAE fee and workflow.
+
+**AT-003 --- No payment leakage:** Saudi payment cannot satisfy UAE
+payment. Each application has its own payment order, merchant/treasury
+configuration, and reconciliation record.
+
+**AT-004 --- Country isolation:** Saudi officer cannot view UAE
+application or UAE national records. UAE officer cannot view Saudi
+application or Saudi national records.
+
+**AT-005 --- Controlled evidence reuse:** UAE can reuse a valid identity
+attestation if UAE policy accepts it and the purpose/legal basis
+permits. UAE cannot access raw source data merely because it exists in
+VNTI.
+
+**AT-006 --- Country-specific policy:** Saudi and UAE can require
+different documents, checks, fees, and validity periods without a
+software deployment.
+
+**AT-007 --- Human resolution:** A possible security match routes to an
+authorised officer and cannot automatically deny the traveller.
+
+**AT-008 --- Evidence confidence:** OCR extraction confidence is
+displayed separately from authenticity assessment.
+
+**AT-009 --- Workflow versioning:** An application started under
+workflow version 1 remains on version 1 after version 2 is published,
+unless explicitly migrated.
+
+**AT-010 --- Credential revocation:** A revoked destination
+authorisation is reflected by the online verification endpoint and by
+the approved offline status mechanism within its defined freshness
+window.
+
+**AT-011 --- Movement distinction:** A PNR booking is not recorded as
+actual entry or exit.
+
+**AT-012 --- No inferred overstay:** Missing exit data creates a
+discrepancy or inconclusive state, not an established overstay.
+
+**AT-013 --- Compliance coverage:** A Travel Compliance Attestation
+lists the countries and time period covered and does not claim global
+coverage.
+
+**AT-014 --- Auditability:** An auditor can reconstruct who accessed or
+changed a case, why, and under which policy/workflow version.
+
+**AT-015 --- Country boundary negative tests:** Attempts to bypass
+country scope through direct API calls, query parameters, cache keys,
+search, export, or message subscriptions are denied and logged.
+
+## 16.3 Definition of done
+
+A feature is not complete unless: - Requirements and acceptance criteria
+are met. - Tests cover positive, negative, and permission scenarios. -
+API/event contracts are documented. - Audit events are implemented. -
+Error and retry behaviour is defined. - Country isolation is tested
+where relevant. - Telemetry is present without leaking PII. - Database
+migrations are included. - Security review is complete for sensitive
+flows. - User-facing and officer-facing behaviour is documented.
+
+------------------------------------------------------------------------
+
+# 17. Implementation roadmap for Claude Code
+
+The project must be implemented incrementally. Claude Code must not
+attempt to generate the entire platform in one pass.
+
+## Milestone 0 --- AMAN assessment, repository strategy, and architecture baseline
+
+This milestone is a mandatory discovery and design gate. It must happen before generating a new VNTI solution or implementing replacement versions of capabilities that may already exist in AMAN.
+
+Deliver:
+- Read-only assessment of the AMAN repository and its build/test process.
+- AMAN capability matrix covering authentication/login, authorisation, dynamic workflow, risk matrix, policy studio, UI design system, audit, integration patterns, shared .NET foundation, and deployment/CI.
+- Reuse/adapt/reimplement/reference-only recommendations with source evidence and ADRs.
+- A VNTI repository and Claude Code Cloud development-environment plan, isolated from AMAN production and development environments.
+- Approved VNTI module boundaries and dependency rules.
+- Buildable VNTI baseline only after the reuse decisions are approved.
+- PostgreSQL/NHibernate baseline, API conventions, observability, local development environment, CI pipeline, and environment configuration.
+- Authentication baseline that reuses or adapts AMAN only if the assessment approves it; otherwise document the replacement rationale.
+- Workflow and risk-matrix integration plan that explicitly reuses/adapts AMAN candidates before creating new engines.
+
+Acceptance:
+- AMAN remains unchanged.
+- The VNTI repository can build and test independently.
+- No VNTI runtime dependency on AMAN databases or undocumented AMAN endpoints exists.
+- Reuse decisions are documented and approved.
+- Country isolation, identity boundaries, and dependency rules have automated tests or an approved test plan.
+- No EF Core, CQRS, mediator, or unapproved architecture packages are introduced.
+
+## Milestone 1 --- Identity and traveller profile
+
+Deliver: - Traveller account and profile. - Document metadata and secure
+upload. - Identity verification mock adapter. - Consent records. -
+Profile status. - Traveller portal profile pages. - Audit.
+
+Acceptance: - Traveller can register, verify account, create profile,
+add document, and see verification state. - Sensitive values are
+protected. - No country can browse another country's profile.
+
+## Milestone 2 --- Destination catalogue and application lifecycle
+
+Deliver: - Country/product catalogue. - Country application
+configuration. - Dynamic form schema. - Draft/submission lifecycle. -
+Evidence requirement evaluation. - Application timeline. - Officer queue
+and case detail. - Integrate the approved AMAN workflow capability or implement only the documented VNTI-specific gaps; do not create a second workflow engine by default.
+
+Acceptance: - Country A and Country B can publish different application
+products and requirements. - One traveller can create separate
+applications to both. - Application state and snapshots are persisted.
+
+## Milestone 3 --- Fees and payments
+
+Deliver: - Fee schedules. - Payment order. - Payment simulator. -
+Webhook processing. - Refund and reconciliation foundation. -
+Country-specific finance configuration.
+
+Acceptance: - Separate application fees are charged per destination. -
+Duplicate callbacks do not duplicate payment. - A client cannot alter
+the amount or destination merchant.
+
+## Milestone 4 --- Policy studio and officer assessment
+
+Deliver: - VNTI country policy definitions and versioning. - Assessment findings. - Explainable rule outcomes. - Manual tasks and escalations. - Decision and reconsideration workflows. - Integrate the approved AMAN risk-matrix capability or adapt it to VNTI dimensions and destination-specific policy outcomes; do not build a parallel risk matrix without an approved ADR.
+
+Acceptance: - Country policies can be changed without deployment. -
+Possible matches route to human review. - Decision provenance is
+complete.
+
+## Milestone 5 --- Credential and federation
+
+Deliver: - Digital credential schema. - Signing and verification. -
+Status/revocation. - Federation agreements. - Signed request/response
+protocol. - Two-country federation simulator.
+
+Acceptance: - A destination can request one purpose-bound attestation. -
+Source country can approve/deny. - No unrestricted cross-country search
+exists. - Credential signature and status are verifiable.
+
+## Milestone 6 --- KYC, biometrics, security and financial evidence
+
+Deliver: - Provider-neutral adapters. - Mock KYC and biometric
+providers. - Security screening adapter contract. - Financial document
+OCR pipeline. - Financial evidence review. - Provider outage and retry
+handling.
+
+Acceptance: - Provider-specific logic remains outside core domain. - OCR
+confidence and authenticity are separate. - Country-specific policies
+select providers and checks.
+
+## Milestone 7 --- API/PNR and movement compliance
+
+Deliver: - API and PNR schemas. - Airline event schemas. - National
+border movement adapter. - Event reconciliation. - Stay calculation
+engine. - Compliance findings and attestations.
+
+Acceptance: - Expected movement is distinct from actual movement. -
+Duplicate and out-of-order events are handled. - Missing exit does not
+create automatic overstay. - Attestation states coverage and
+limitations.
+
+## Milestone 8 --- Pilot hardening and country onboarding
+
+Deliver: - Security threat model. - Penetration test remediation. - Load
+and resilience tests. - Backup/restore and disaster recovery. - Country
+onboarding runbook. - Operational dashboards. - Officer training
+material. - Production deployment manifests. - Pilot acceptance report.
+
+Acceptance: - Country authority signs off the workflow, policies,
+integrations, data governance, and border verification process. - No
+unresolved critical/high security issues. - Operational support and
+incident response are tested.
+
+## Indicative schedule
+
+A realistic pilot may require approximately 9--15 months depending on
+team size, national agreements, provider procurement, integration
+access, and security approval. Software development is not the only
+critical path; legal and government integration agreements may dominate.
+
+  Workstream                                Indicative duration
+  --------------------------------------- ---------------------
+  Foundation and architecture                        4--6 weeks
+  Profile and identity                               6--8 weeks
+  Destination applications and workflow             8--12 weeks
+  Payment and policy                                 6--8 weeks
+  Credential and federation                         8--10 weeks
+  Verification integrations                         8--12 weeks
+  Movement/compliance                               8--12 weeks
+  Pilot hardening                                   6--10 weeks
+
+Some workstreams can overlap after interfaces and contracts stabilise.
+Do not use these durations as a contractual estimate without sizing the
+team and integration scope.
+
+------------------------------------------------------------------------
+
+# 18. Claude Code execution instructions
+
+The following instructions are part of the implementation handoff.
+
+## 18.1 Operating rules
+
+1. Read this SRS completely before changing the repository.
+2. Inspect the VNTI repository and the separately provided AMAN reference repository. Treat AMAN as read-only unless the user explicitly authorises changes.
+3. Complete the AMAN capability assessment before creating replacement authentication, workflow, or risk-matrix implementations.
+4. Do not overwrite or restructure existing code without first explaining the impact.
+5. Create `docs/` and record this SRS as the baseline.
+6. Produce an implementation plan and ADRs before major coding.
+7. Implement one milestone at a time.
+8. Keep the solution buildable and tests green after each milestone.
+9. Do not invent government integration endpoints, provider credentials, or legal permissions.
+10. Use simulators and clearly labelled mock adapters until real contracts and credentials are supplied.
+11. Never use real personal data in seed data or tests.
+12. Do not use EF Core, CQRS, mediator patterns, or arbitrary microservice decomposition.
+13. Use NHibernate with explicit, reviewable mappings.
+14. Keep domain models simple; put business rules in services.
+15. Enforce country isolation in every access path.
+16. Add automated negative tests for cross-country access.
+17. Keep country policies and workflows configurable and versioned.
+18. Do not implement a global risk score or "non-threat" status.
+19. Do not automatically reject possible matches or incomplete evidence.
+20. Do not infer an overstay from missing movement data.
+21. Do not embed raw bank statements or biometric templates in events or credentials.
+22. Ask for clarification only when an unresolved decision blocks safe implementation; otherwise use the documented provisional assumption and record it.
+23. Keep `docs/implementation-status.md` updated with completed work, outstanding work, risks, and next milestone.
+24. Do not copy the AMAN repository wholesale, share databases, reuse production secrets, or create an undocumented runtime dependency on AMAN.
+25. All code reuse must identify its source, version, owner, licence, dependencies, tests, and VNTI-specific changes.
+
+## 18.2 Required first response from Claude Code
+
+Before coding, Claude Code must return:
+- AMAN repository access/build assessment and technology inventory.
+- Capability matrix for authentication/login, authorisation, workflow engine, risk matrix, UI system, audit, integrations, and deployment.
+- Exact reuse/adapt/reimplement/reference-only recommendation for each capability.
+- Gaps between AMAN capabilities and VNTI requirements.
+- Proposed repository and Claude Code Cloud environment boundaries.
+- Proposed VNTI module boundaries.
+- Proposed database strategy and country isolation model.
+- Proposed authentication/authorisation approach.
+- Initial ADR list.
+- Milestone 0 implementation plan.
+- Risks, unresolved decisions, and assumptions.
+
+It must not start implementing the entire product immediately.
+
+## 18.3 Claude Code Cloud development environment
+
+The user intends to develop VNTI in a dedicated Claude Code Cloud environment while AMAN remains available in the user's workspace as the reference product. The environment must be designed to make AMAN inspectable without allowing accidental changes to AMAN or access to production data.
+
+### Recommended repository arrangement
+
+- **VNTI repository:** separate repository; Claude Code has read/write access to the VNTI working branch and pull-request workflow.
+- **AMAN repository:** separately mounted/connected as a read-only reference wherever the cloud development product supports this. Claude Code may inspect source, tests, project files, and documentation, but must not commit, push, or modify AMAN.
+- **Shared packages:** only approved, versioned packages may be consumed by VNTI. If an AMAN capability must be extracted, perform that as a separately reviewed change in the appropriate repository and publish a versioned package.
+- **Environment:** isolated VNTI cloud development environment with its own database, object storage, message broker, cache, identity configuration, test accounts, and deployment namespace.
+
+If the cloud workspace cannot securely mount two repositories, provide Claude Code with a controlled AMAN reference checkout or a curated, sanitised architecture/code snapshot. Do not solve this by copying the whole AMAN source into the VNTI repository. The exact cloud workspace mechanism must be confirmed against the selected Claude Code product configuration; do not assume a feature or permission exists.
+
+### Environment separation and security
+
+1. Never provide production credentials, signing keys, HSM material, real traveller data, bank statements, biometric templates, or government integration secrets to the cloud development environment.
+2. Use synthetic data and mock integrations. Any sanitised sample must be reviewed to ensure re-identification is not possible.
+3. Use separate development credentials and least-privilege repository permissions. AMAN reference access must be read-only.
+4. Keep `.env` files, tokens, certificates, private keys, and secrets out of Git and prompt transcripts. Use the cloud platform's approved secret manager and rotate credentials if exposure is suspected.
+5. Do not connect the VNTI development environment to AMAN production databases, production message brokers, or live government endpoints.
+6. Use isolated database schemas/instances and separate object-storage buckets. Do not share AMAN databases or reuse AMAN production records.
+7. Require code review before merging; run unit, integration, architecture, dependency, secret-scanning, and security tests in CI.
+8. Use branch protection and prevent direct commits to protected branches.
+9. Record environment setup, dependency versions, and reproducible startup steps in `docs/development/cloud-environment.md`.
+10. The VNTI cloud environment is for development and testing only until security, residency, and government data-processing approvals explicitly permit a production deployment model.
+
+### Cloud environment acceptance criteria
+
+- Claude Code can inspect approved AMAN source and documentation without write permission.
+- Claude Code can modify and test only the VNTI repository.
+- VNTI builds and tests without requiring an AMAN production service or database.
+- All external services are local containers, development instances, or mocks.
+- No secrets or personal data are present in repository history, test fixtures, logs, or prompts.
+- A clean environment can be recreated from documented steps.
+
+## 18.4 Required ADRs
+
+At minimum: - ADR-000 AMAN reuse, extraction, and reference boundary. - ADR-001 Modular monolith for initial release. - ADR-002
+Federated national data sovereignty. - ADR-003 Country-scoped
+authorisation and data access. - ADR-004 Traveller identity and
+pseudonymous VNTI ID. - ADR-005 Evidence provenance and immutable
+history. - ADR-006 Destination-on-demand applications and independent
+payments. - ADR-007 Workflow definition and execution model. - ADR-008
+Policy versioning and explainable assessment. - ADR-009 Digital
+credential format and trust model. - ADR-010 NHibernate mapping
+conventions. - ADR-011 Kafka event envelope and idempotency. - ADR-012
+API/PNR versus actual border movement model. - ADR-013 Financial
+document processing and data minimisation. - ADR-014 Audit, retention,
+and data-subject rights. - ADR-015 Deployment options: dedicated
+national instance versus isolated shared tenant. - ADR-016 VNTI/AMAN repository and runtime separation. - ADR-017 Claude Code Cloud development environment and repository permissions. - ADR-018 Workflow engine reuse/adaptation decision. - ADR-019 Risk matrix reuse/adaptation decision. - ADR-020 Authentication and authorisation reuse/adaptation decision.
+
+## 18.5 First prompt to Claude Code
+
+``` text
+You are the lead software architect and implementation engineer for VNTI.
+
+Read the complete VNTI-SRS-001 document before making changes. You have access to two distinct codebases: (1) the VNTI repository, which is the only repository you may modify, and (2) the AMAN repository, which is a read-only reference unless the user explicitly authorises otherwise.
+
+IMPORTANT: AMAN already contains capabilities including authentication/login, dynamic workflows, and a risk matrix. Do not create replacements before inspecting these capabilities. Your first milestone is discovery and architecture, not feature implementation.
+
+First, inspect AMAN and produce a capability assessment for:
+- Authentication, login, identity lifecycle, and MFA.
+- Authorisation, roles, permissions, and resource/country scoping.
+- Dynamic workflow definitions and execution runtime.
+- Risk matrix, assessment dimensions, explainability, and human review.
+- Policy Studio/configuration, if present.
+- UI design system, components, tokens, localisation, and accessibility.
+- Audit, integration adapters, shared .NET foundation, NHibernate conventions, CI/CD, and deployment.
+
+For each capability, recommend reuse as-is, adapt/extract, reimplement, or reference-only. Identify exact source projects and dependencies, test coverage, security gaps, AMAN-specific assumptions, VNTI gaps, and the reason for your recommendation. Do not copy the whole AMAN repository. Do not modify AMAN. Do not connect to AMAN production databases or services.
+
+Then propose the VNTI architecture and an isolated Claude Code Cloud development environment. VNTI must have its own repository, database, configuration, secrets, deployment pipeline, and test data. Give read-only access to AMAN and write access only to VNTI. If the cloud environment cannot mount both repositories safely, propose a curated read-only reference snapshot rather than copying AMAN wholesale. Use synthetic data and mocks only.
+
+Technical constraints:
+- .NET 10 and C# 14.
+- Clean Architecture / Service Architecture.
+- PostgreSQL and NHibernate, using explicit reviewable mapping conventions.
+- SvelteKit, TypeScript, and Tailwind CSS 4 for the web client, subject to the AMAN UI assessment.
+- Kafka for asynchronous integration events.
+- Redis only where justified.
+- Kubernetes and Helm for deployment.
+- No EF Core.
+- No CQRS or mediator.
+- No speculative microservices.
+- Domain models should remain simple; business rules belong in services.
+- All country-owned resources must be isolated and authorised server-side.
+- Do not invent external government APIs, provider credentials, legal authority, or data-sharing permissions.
+- Do not create a new workflow engine or risk matrix unless the assessment proves reuse/adaptation is unsuitable and an ADR explains why.
+
+Deliver the assessment documents listed in Section 9.1.1, the cloud environment plan in Section 18.3, the initial ADRs, and a Milestone 0 task breakdown with acceptance tests. Report all assumptions and blockers. Do not start feature implementation until the user approves the assessment and architecture.
+```
+
+## 18.6 Subsequent milestone prompt template
+
+``` text
+Continue VNTI implementation using VNTI-SRS-001 and the approved ADRs.
+
+Implement Milestone [N] only.
+
+Before coding:
+1. Review implementation-status.md.
+2. Review the relevant requirements and ADRs.
+3. Identify dependencies and any unresolved decisions.
+4. Propose a concise task breakdown.
+
+During implementation:
+- Preserve existing approved architecture.
+- Add tests for business rules, country isolation, state transitions, and failure paths.
+- Use mock adapters where real integrations are not authorised or available.
+- Add database migrations and API/event documentation.
+- Do not implement unrelated future features.
+
+At completion:
+1. Run the full relevant test suite.
+2. Report changed files and migrations.
+3. Report test results.
+4. Update implementation-status.md.
+5. Record risks and incomplete items.
+6. State whether the milestone acceptance criteria are satisfied.
+Do not silently mark incomplete work as done.
+```
+
+------------------------------------------------------------------------
+
+# 19. Provisional decisions and unresolved governance questions
+
+These questions do not prevent Claude Code from building the technical
+foundation, but they must be resolved before production deployment.
+
+  ----------------------------------------------------------------------------
+  Decision                Provisional recommendation   Must be approved by
+  ----------------------- ---------------------------- -----------------------
+  Operator model          Public-private partnership   Participating
+                          or government-authorised     governments
+                          operator                     
+
+  Initial traveller scope Selected categories for      Pilot country
+                          pilot; design for expansion  authorities
+
+  Data architecture       Federated/hybrid; national   Each country
+                          raw records retained locally 
+
+  Financial verification  Optional by destination,     Destination authority
+                          with risk-triggered checks   and legal counsel
+
+  KYC                     External and national KYC    Country authority and
+                          adapters                     procurement
+
+  Pilot geography         Bilateral pilot first;       Participating
+                          Jordan/UAE/Saudi can be a    governments
+                          target if agreements are     
+                          secured                      
+
+  Traveller profile fee   Prefer free profile          Commercial/government
+                          creation; charge destination model
+                          application and optional     
+                          paid services only if        
+                          approved                     
+
+  VNTI platform fee       Separate from national       Operator and country
+                          government application fee   agreements
+
+  Credential legal effect Pre-clearance/facilitation   Destination
+                          only as defined by each      legislation/authority
+                          destination                  
+
+  Data retention          Per country and data         Data controller/legal
+                          category                     authority
+
+  Biometric storage       Prefer source-system storage National biometric
+                          and signed                   authority
+                          attestation/reference        
+
+  Cross-border movement   Summary attestations by      Participating countries
+  sharing                 default                      
+  ----------------------------------------------------------------------------
+
+------------------------------------------------------------------------
+
+# 20. Key risks and mitigations
+
+  -----------------------------------------------------------------------
+  Risk                    Why it matters          Required mitigation
+  ----------------------- ----------------------- -----------------------
+  No legal basis for      Technical capability    Agreements, purpose
+  exchange                does not authorise      limitation,
+                          government data sharing source-country approval
+
+  Country sovereignty     Centralised raw data    Dedicated deployments
+  objection               may block adoption      and federated exchange
+
+  False identity linkage  Could contaminate       Confidence thresholds,
+                          multiple countries'     human review,
+                          decisions               reversible identity
+                                                  links
+
+  False positive          Can unfairly block a    Match resolution,
+  watchlist match         traveller               source provenance,
+                                                  appeal/correction
+
+  Financial data          Bank/credit data is     Optional checks,
+  overreach               highly sensitive and    minimisation,
+                          context-specific        consent/legal basis,
+                                                  separate
+                                                  capacity/reliability
+
+  OCR manipulation        Extracted values may be Authenticity
+                          fabricated              assessment, direct bank
+                                                  evidence, manual review
+
+  Incomplete movement     Could create false      Coverage disclosure,
+  feeds                   overstay claims         reconciliation, no
+                                                  inference from missing
+                                                  exit
+
+  Provider outage         Blocks applications or  Retry, timeout, pending
+                          leaves checks           states, alternative
+                          incomplete              providers
+
+  Credential compromise   Could enable            Signing keys/HSM,
+                          unauthorised travel     revocation, status
+                          claims                  checks, anti-replay
+
+  Payment reconciliation  Financial and           Idempotent ledger,
+  gap                     government audit        provider
+                          exposure                reconciliation,
+                                                  separate treasury
+                                                  accounts
+
+  Workflow                Could apply wrong       Versioning, simulation,
+  misconfiguration        country rules           approval, effective
+                                                  dates
+
+  Cross-country leakage   Severe trust and legal  Isolation at every
+                          impact                  layer, penetration
+                                                  testing, negative tests
+
+  Overambitious scope     Long delivery time and  Modular monolith,
+                          unmanageable            staged roadmap, pilot
+                          integration risk        scope control
+  -----------------------------------------------------------------------
+
+------------------------------------------------------------------------
+
+# 21. Final product principles
+
+- Reuse proven AMAN capabilities where the code, security model, and boundaries support VNTI; do not rebuild them by default.
+- Keep VNTI independently deployable and operationally isolated from AMAN.
+- Treat AMAN as read-only reference material during VNTI cloud development unless a separately approved change is authorised.
+
+1.  **No universal clearance:** VNTI verifies evidence and issues
+    destination-scoped authorisations; it does not certify a person as
+    universally safe.
+2.  **Sovereign decisions:** Each destination controls its rules, fees,
+    workflow, decision, validity, suspension, and revocation.
+3.  **Separate destination transactions:** One destination application
+    and payment do not create or pay for another.
+4.  **Reusable profile, not reusable approval:** Identity evidence can
+    be reused where permitted; destination approval cannot be assumed to
+    transfer.
+5.  **Federated data sovereignty:** Countries retain control of their
+    national records and approve purpose-bound disclosures.
+6.  **Evidence before inference:** Store source, quality, confidence,
+    validity, and provenance. Distinguish missing data from negative
+    facts.
+7.  **Human review for ambiguity:** Possible matches, uncertain identity
+    links, and suspicious documents require appropriate review.
+8.  **Explainable assessment:** Every outcome must trace to a policy
+    version, evidence, and authorised decision.
+9.  **Privacy by design:** Share the minimum necessary assertion, not
+    raw records by default.
+10. **Incremental delivery:** Build a working, tested core before
+    integrating every external source.
+
+------------------------------------------------------------------------
+
+# 22. Research references
+
+The following official materials were used to establish the ABTC
+reference model and its operational lessons. These are research
+references, not legal advice or a substitute for bilateral/multilateral
+agreements.
+
+1.  APEC, **APEC Business Travel Card (ABTC and virtual ABTC)**,
+    programme description and application process (page updated May
+    2026):\
+    https://www.apec.org/what-we-do/committee-on-trade-and-investment/business-mobility-group/apec-business-travel-card-abtc-and-virtual-abtc
+
+2.  APEC, **Frequently Asked Questions for APEC Business Travel Card
+    Clients**:\
+    https://www.apec.org/groups/committee-on-trade-and-investment/business-mobility-group/faq
+
+3.  APEC Business Mobility Group, **Performance Review Study of the APEC
+    Business Travel Card (ABTC) Scheme --- Final Report**, May 2025:\
+    https://www.apec.org/publications/2025/05/performance-review-study-of-the-apec-business-travel-card-%28abtc%29-scheme---final-report
+
+4.  Australian Department of Home Affairs, **Apply for an ABTC**:\
+    https://immi.homeaffairs.gov.au/entering-and-leaving-australia/business-travel-card/applying-for-an-abtc
+
+5.  Australian Department of Home Affairs, **ABTC costs**:\
+    https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/fees-and-charges-for-other-services/apec-business-travel-card-costs
+
+6.  Australian Department of Home Affairs, **ABTC Charging Arrangement
+    2024**:\
+    https://immi.homeaffairs.gov.au/entering-leaving-subsite/files/abtc-charging-arrangement.pdf
+
+7.  Singapore Immigration & Checkpoints Authority, **APEC Business
+    Travel Card for Singapore Citizens**:\
+    https://www.ica.gov.sg/information-and-e-services/entry-and-departure/departing-singapore/apec-business-travel-card-for-singapore-citizens
+
+8.  APEC ABTC System, **Application Status Check**:\
+    https://abtc-aps.org/abtc-core/status/check.html
+
+------------------------------------------------------------------------
+
+**End of VNTI-SRS-001**

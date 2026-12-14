@@ -1,0 +1,179 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.IdentityModel.Tokens;
+using Vnti.Federation;
+
+namespace Vnti.UnitTests.Federation;
+
+/// <summary>
+/// Federation protocol spike: per-process signing, country-root trust entries, replay protection.
+/// Synthetic deployments: hub, node:SA, node:AE. No real keys or data.
+/// </summary>
+public sealed class FederationEnvelopeTests
+{
+    private readonly ManualTimeProvider _time = new(new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.Zero));
+    private static readonly Party _operatorRoot = Party.Create("operator-root");
+    private static readonly Party _saRoot = Party.Create("sa-root");
+    private static readonly Party _aeRoot = Party.Create("ae-root");
+    private static readonly Party _hub = Party.Create("hub-key");
+    private static readonly Party _saNode = Party.Create("sa-node-key");
+    private static readonly Party _aeNode = Party.Create("ae-node-key");
+
+    private static readonly FederationMessage Message = new(
+        "Application.SubmissionPackage",
+        "pre-clearance-application",
+        "corr-1",
+        JsonSerializer.SerializeToElement(new { draftId = "d-1", version = 1, fields = new { givenName = "SYNTHETIC" } }));
+
+    private string Entry(Party root, string authority, string deploymentId, string? country, Party deploymentKey) =>
+        TrustEntryIssuer.Sign(authority, deploymentId, country, [deploymentKey.PublicJwk], _time.GetUtcNow().AddMinutes(-1), _time.GetUtcNow().AddDays(30), root.Credentials);
+
+    private async Task<TrustRegistry> RegistryAsync()
+    {
+        var registry = new TrustRegistry(_time);
+        registry.PinRoot(FederationProtocol.OperatorAuthority, [_operatorRoot.PublicKey]);
+        registry.PinRoot("SA", [_saRoot.PublicKey]);
+        registry.PinRoot("AE", [_aeRoot.PublicKey]);
+        Assert.Null(await registry.AddSignedEntryAsync(Entry(_operatorRoot, FederationProtocol.OperatorAuthority, FederationProtocol.HubDeploymentId, null, _hub)));
+        Assert.Null(await registry.AddSignedEntryAsync(Entry(_saRoot, "SA", "node:SA", "SA", _saNode)));
+        Assert.Null(await registry.AddSignedEntryAsync(Entry(_aeRoot, "AE", "node:AE", "AE", _aeNode)));
+        return registry;
+    }
+
+    private EnvelopeSigner HubSigner(Party? key = null) => new(FederationProtocol.HubDeploymentId, (key ?? _hub).Credentials, _time);
+
+    private async Task<EnvelopeVerifier> SaVerifierAsync() =>
+        new("node:SA", await RegistryAsync(), new InMemoryReplayCache(_time), _time);
+
+    [Fact]
+    public async Task Hub_to_node_message_verifies_and_round_trips_the_payload()
+    {
+        var verifier = await SaVerifierAsync();
+        var result = await verifier.VerifyAsync(HubSigner().Sign("node:SA", Message));
+
+        Assert.True(result.IsValid, result.Detail);
+        Assert.Equal("hub", result.Message!.Sender);
+        Assert.Equal("Application.SubmissionPackage", result.Message.Message.MessageType);
+        Assert.Equal("SYNTHETIC", result.Message.Message.Payload.GetProperty("fields").GetProperty("givenName").GetString());
+    }
+
+    [Fact]
+    public async Task Tampered_payload_fails_the_signature()
+    {
+        var envelope = HubSigner().Sign("node:SA", Message);
+        var parts = envelope.Split('.');
+        var payload = Encoding.UTF8.GetString(Base64UrlEncoder.DecodeBytes(parts[1])).Replace("SYNTHETIC", "TAMPERED", StringComparison.Ordinal);
+        var tampered = $"{parts[0]}.{Base64UrlEncoder.Encode(Encoding.UTF8.GetBytes(payload))}.{parts[2]}";
+
+        var result = await (await SaVerifierAsync()).VerifyAsync(tampered);
+        Assert.Equal(EnvelopeRejection.BadSignature, result.Rejection);
+    }
+
+    [Fact]
+    public async Task Message_for_another_node_is_rejected()
+    {
+        var result = await (await SaVerifierAsync()).VerifyAsync(HubSigner().Sign("node:AE", Message));
+        Assert.Equal(EnvelopeRejection.WrongRecipient, result.Rejection);
+    }
+
+    [Fact]
+    public async Task Replayed_message_is_rejected()
+    {
+        var verifier = await SaVerifierAsync();
+        var envelope = HubSigner().Sign("node:SA", Message);
+        Assert.True((await verifier.VerifyAsync(envelope)).IsValid);
+        Assert.Equal(EnvelopeRejection.Replayed, (await verifier.VerifyAsync(envelope)).Rejection);
+    }
+
+    [Fact]
+    public async Task Expired_message_is_rejected()
+    {
+        var verifier = await SaVerifierAsync();
+        var envelope = HubSigner().Sign("node:SA", Message, TimeSpan.FromMinutes(1));
+        _time.Advance(TimeSpan.FromMinutes(1) + FederationProtocol.ClockSkew + TimeSpan.FromSeconds(1));
+        Assert.Equal(EnvelopeRejection.Expired, (await verifier.VerifyAsync(envelope)).Rejection);
+    }
+
+    [Fact]
+    public async Task Lifetime_above_protocol_maximum_is_rejected()
+    {
+        var result = await (await SaVerifierAsync()).VerifyAsync(HubSigner().Sign("node:SA", Message, TimeSpan.FromHours(1)));
+        Assert.Equal(EnvelopeRejection.LifetimeTooLong, result.Rejection);
+    }
+
+    [Fact]
+    public async Task Message_signed_with_a_key_not_in_the_senders_trust_entry_is_rejected()
+    {
+        // For example a shared gateway key, or a key the operator holds for a country.
+        var result = await (await SaVerifierAsync()).VerifyAsync(HubSigner(Party.Create("rogue")).Sign("node:SA", Message));
+        Assert.Equal(EnvelopeRejection.BadSignature, result.Rejection);
+    }
+
+    [Fact]
+    public async Task Unknown_sender_is_rejected()
+    {
+        var signer = new EnvelopeSigner("node:QA", Party.Create("qa").Credentials, _time);
+        var result = await (await SaVerifierAsync()).VerifyAsync(signer.Sign("node:SA", Message));
+        Assert.Equal(EnvelopeRejection.UnknownSender, result.Rejection);
+    }
+
+    [Fact]
+    public async Task Node_can_send_to_hub_with_its_own_key()
+    {
+        var verifier = new EnvelopeVerifier("hub", await RegistryAsync(), new InMemoryReplayCache(_time), _time);
+        var signer = new EnvelopeSigner("node:AE", _aeNode.Credentials, _time);
+        Assert.True((await verifier.VerifyAsync(signer.Sign("hub", Message))).IsValid);
+    }
+
+    [Fact]
+    public async Task Operator_root_cannot_publish_or_replace_a_country_entry()
+    {
+        var registry = await RegistryAsync();
+        var substitute = Party.Create("operator-substitute");
+        var rejection = await registry.AddSignedEntryAsync(Entry(_operatorRoot, FederationProtocol.OperatorAuthority, "node:SA", "SA", substitute));
+        Assert.NotNull(rejection);
+
+        // The pinned SA entry still holds the SA node's own key only.
+        Assert.Equal([_saNode.PublicKey.KeyId], registry.KeysFor("node:SA").Select(k => k.KeyId));
+    }
+
+    [Fact]
+    public async Task One_country_root_cannot_sign_another_countrys_entry()
+    {
+        var registry = await RegistryAsync();
+        Assert.NotNull(await registry.AddSignedEntryAsync(Entry(_aeRoot, "AE", "node:SA", "SA", Party.Create("x"))));
+        Assert.NotNull(await registry.AddSignedEntryAsync(Entry(_aeRoot, "SA", "node:SA", "SA", Party.Create("y"))));
+    }
+
+    [Fact]
+    public async Task Entry_without_a_pinned_root_is_rejected()
+    {
+        var registry = new TrustRegistry(_time);
+        Assert.NotNull(await registry.AddSignedEntryAsync(Entry(_saRoot, "SA", "node:SA", "SA", _saNode)));
+        Assert.Empty(registry.KeysFor("node:SA"));
+    }
+
+    [Fact]
+    public void Trust_entries_refuse_private_keys()
+    {
+        var privateJwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(new RsaSecurityKey(RSA.Create(3072)));
+        Assert.Throws<ArgumentException>(() => TrustEntryIssuer.Sign("SA", "node:SA", "SA", [privateJwk], _time.GetUtcNow(), _time.GetUtcNow().AddDays(1), _saRoot.Credentials));
+    }
+
+    private sealed record Party(RsaSecurityKey PublicKey, JsonWebKey PublicJwk, SigningCredentials Credentials)
+    {
+        public static Party Create(string name)
+        {
+            var rsa = RSA.Create(3072);
+            var publicKey = new RsaSecurityKey(rsa.ExportParameters(false));
+            var publicJwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(publicKey);
+            var kid = $"{name}-{Base64UrlEncoder.Encode(publicJwk.ComputeJwkThumbprint())}";
+            publicKey.KeyId = kid;
+            publicJwk.Kid = kid;
+            publicJwk.Alg = SecurityAlgorithms.RsaSha256;
+            var privateKey = new RsaSecurityKey(rsa) { KeyId = kid };
+            return new Party(publicKey, publicJwk, new SigningCredentials(privateKey, SecurityAlgorithms.RsaSha256));
+        }
+    }
+}

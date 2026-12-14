@@ -61,3 +61,11 @@ StrykerOutput/
 # Client material kept on a developer machine only (for example the Angola design drawings behind the
 # NBJ-BC1 demo site, ARV-139c): never committed.
 /.private/
+
+# VNTI: never commit key material or local environment files
+*.pem
+*.pfx
+*.key
+.env
+.env.*
+/artifacts/

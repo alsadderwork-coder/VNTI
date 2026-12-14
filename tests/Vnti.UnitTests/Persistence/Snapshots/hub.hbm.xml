@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<hibernate-mapping xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" namespace="Vnti.Domain.Audit" assembly="Vnti.Domain, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" xmlns="urn:nhibernate-mapping-2.2">
+  <class name="AuditEvent" table="audit_event" mutable="false">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="Sequence" column="sequence" not-null="true" />
+    <property name="OccurredAt" type="Vnti.Infrastructure.Persistence.UtcTimestampType, Vnti.Infrastructure, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
+    <property name="CountryCode">
+      <column name="country_code" unique="false" sql-type="text" />
+    </property>
+    <property name="ActorId">
+      <column name="actor_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ActorRole">
+      <column name="actor_role" unique="false" sql-type="text" />
+    </property>
+    <property name="Action">
+      <column name="action" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="TargetType">
+      <column name="target_type" unique="false" sql-type="text" />
+    </property>
+    <property name="TargetId">
+      <column name="target_id" unique="false" sql-type="text" />
+    </property>
+    <property name="Outcome">
+      <column name="outcome" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Reason">
+      <column name="reason" unique="false" sql-type="text" />
+    </property>
+    <property name="Purpose">
+      <column name="purpose" unique="false" sql-type="text" />
+    </property>
+    <property name="CorrelationId">
+      <column name="correlation_id" unique="false" sql-type="text" />
+    </property>
+    <property name="PreviousHash">
+      <column name="previous_hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Hash">
+      <column name="hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+  </class>
+  <class name="AuditChainHead" table="audit_chain_head">
+    <id name="Id" column="id" type="Int32">
+      <generator class="assigned" />
+    </id>
+    <property name="LastSequence" column="last_sequence" not-null="true" />
+    <property name="LastHash">
+      <column name="last_hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+  </class>
+</hibernate-mapping>
