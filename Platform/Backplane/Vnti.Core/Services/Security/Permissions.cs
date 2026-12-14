@@ -1,9 +1,53 @@
 namespace Vnti.Core.Services.Security;
 
-/// <summary>Permission catalogue. Grows module by module; names are stable API.</summary>
+/// <summary>Permission catalogue. Names are stable API.</summary>
 public static class Permissions
 {
     public const string AuditRead = "audit.read";
+
+    // Traveller (hub)
+    public const string ProfileSelf = "profile.self";
+
+    // Platform staff (hub)
+    public const string DuplicateReview = "dedup.review";
+
+    // Officers (node)
+    public const string ApplicationsRead = "applications.read";
+    public const string ApplicationsDecide = "applications.decide";
+    public const string AuthorisationsManage = "authorisations.manage";
+    public const string ProductsManage = "products.manage";
+    public const string VerifiersManage = "verifiers.manage";
+
+    // Relying parties (node)
+    public const string VerifyAuthorisation = "authorisations.verify";
+}
+
+/// <summary>Roles and the permissions they carry. A role belongs to one kind of account.</summary>
+public static class Roles
+{
+    public const string Traveller = "traveller";
+    public const string PlatformReviewer = "platform-reviewer";
+    public const string Officer = "officer";
+    public const string Supervisor = "supervisor";
+    public const string Verifier = "verifier";
+
+    private static readonly Dictionary<string, string[]> Grants = new(StringComparer.Ordinal)
+    {
+        [Traveller] = [Permissions.ProfileSelf],
+        [PlatformReviewer] = [Permissions.DuplicateReview, Permissions.AuditRead],
+        [Officer] = [Permissions.ApplicationsRead, Permissions.ApplicationsDecide],
+        [Supervisor] =
+        [
+            Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.AuthorisationsManage,
+            Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.AuditRead,
+        ],
+        [Verifier] = [Permissions.VerifyAuthorisation],
+    };
+
+    public static IReadOnlyList<string> PermissionsOf(string role) =>
+        Grants.TryGetValue(role, out var permissions) ? permissions : [];
+
+    public static bool Exists(string role) => Grants.ContainsKey(role);
 }
 
 /// <summary>Claim names in VNTI access tokens (ADR-020).</summary>
@@ -12,4 +56,5 @@ public static class VntiClaims
     public const string Country = "ctry";
     public const string Role = "role";
     public const string Permission = "perm";
+    public const string ClaimSet = "claimset";
 }

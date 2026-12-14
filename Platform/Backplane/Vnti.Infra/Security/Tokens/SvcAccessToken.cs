@@ -11,15 +11,16 @@ public sealed record TokenIssuerOptions(string Issuer, string Audience, TimeSpan
 }
 
 /// <summary>
-/// Issues and validates the access tokens of one deployment (ADR-020). Spike scope for M0b: issuing
-/// and validation, JWKS and rotation. Login, refresh rotation, lockout and the second-factor
-/// extension point arrive with M1.
+/// Issues and validates the access tokens of one deployment (ADR-020): issuing and validation, JWKS
+/// and rotation. Sign-in, refresh rotation and lockout live in SvcAccountAuth.
 /// </summary>
 public sealed class SvcAccessToken(SigningKeyRing keyRing, TokenIssuerOptions options, TimeProvider timeProvider)
 {
     private readonly JsonWebTokenHandler _handler = new() { SetDefaultTimesOnTokenCreation = false };
 
-    public string Issue(string subjectId, string? countryCode, string? role, IEnumerable<string> permissions)
+    public TimeSpan Lifetime => options.AccessTokenLifetime;
+
+    public string Issue(string subjectId, string? countryCode, string? role, IEnumerable<string> permissions, IReadOnlyDictionary<string, object>? extraClaims = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subjectId);
         var now = timeProvider.GetUtcNow().UtcDateTime;
@@ -37,6 +38,11 @@ public sealed class SvcAccessToken(SigningKeyRing keyRing, TokenIssuerOptions op
         if (role is not null)
         {
             claims[VntiClaims.Role] = role;
+        }
+
+        foreach (var (name, value) in extraClaims ?? new Dictionary<string, object>())
+        {
+            claims.TryAdd(name, value);
         }
 
         var descriptor = new SecurityTokenDescriptor

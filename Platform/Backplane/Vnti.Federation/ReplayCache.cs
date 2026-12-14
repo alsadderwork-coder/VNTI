@@ -31,3 +31,13 @@ public sealed class InMemoryReplayCache(TimeProvider timeProvider) : IReplayCach
         return _seen.TryAdd(key, expiresAt);
     }
 }
+
+/// <summary>
+/// Used by hosts whose durable inbox enforces at-most-once processing inside the handling
+/// transaction (ADR-023 addendum). A redelivered message passes envelope verification and is then
+/// recognised by its stable message id, which survives restarts and works across replicas.
+/// </summary>
+public sealed class DurableInboxReplayPolicy : IReplayCache
+{
+    public bool TryRegister(string key, DateTimeOffset expiresAt) => true;
+}

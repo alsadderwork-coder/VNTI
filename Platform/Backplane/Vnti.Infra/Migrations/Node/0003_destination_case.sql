@@ -45,7 +45,7 @@ CREATE TABLE destination_application (
     status text NOT NULL,
     package_protected text NOT NULL,
     document_number_lookup text NOT NULL,
-    applicant_name text NOT NULL,
+    applicant_name_protected text NOT NULL,
     nationality text NOT NULL,
     received_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL,

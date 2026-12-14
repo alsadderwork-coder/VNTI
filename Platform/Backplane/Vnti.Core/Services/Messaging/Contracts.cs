@@ -1,0 +1,110 @@
+namespace Vnti.Core.Services.Messaging;
+
+/// <summary>Federation and local message types, versioned by name (ADR-023). Payload records below.</summary>
+public static class MessageTypes
+{
+    public const string SubmissionPackage = "Application.SubmissionPackage.v1";
+    public const string StatusChanged = "Application.StatusChanged.v1";
+    public const string ApplicantResponse = "Application.ApplicantResponse.v1";
+    public const string Withdraw = "Application.Withdraw.v1";
+    public const string ProductPublished = "Catalogue.ProductPublished.v1";
+    public const string DocumentChanged = "Traveller.DocumentChanged.v1";
+    public const string RelinkRequest = "Authorisation.RelinkRequest.v1";
+
+    /// <summary>Local only: continue an application's workflow after the triggering transaction commits.</summary>
+    public const string WorkflowAdvance = "Workflow.Advance.v1";
+}
+
+/// <summary>Purposes carried in every envelope and checked by the receiver (FR-FED purpose binding).</summary>
+public static class MessagePurposes
+{
+    public const string ApplicationProcessing = "application-processing";
+    public const string StatusNotification = "status-notification";
+    public const string CataloguePublication = "catalogue-publication";
+    public const string AuthorisationMaintenance = "authorisation-maintenance";
+}
+
+public sealed record ApplicantData(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality);
+
+public sealed record DocumentData(string DocumentType, string IssuingCountry, string Number, DateOnly ExpiresOn, string ChipStatus);
+
+/// <summary>Evidence summary disclosed to a destination: outcome, confidence and provenance, never the raw biometric.</summary>
+public sealed record EvidenceSummary(string Kind, string Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt);
+
+/// <summary>
+/// Hub to node: one destination application from a multi-destination submission (ADR-021). Carries
+/// only the fields the traveller consented to disclose, under the destination's subject id.
+/// </summary>
+public sealed record SubmissionPackageV1(
+    Guid DraftId,
+    Guid SubmissionId,
+    string SubjectId,
+    string ProductCode,
+    int ProductVersion,
+    bool Expedited,
+    ApplicantData Applicant,
+    DocumentData Document,
+    IReadOnlyList<EvidenceSummary> Evidence,
+    IReadOnlyDictionary<string, string> Answers,
+    Guid ConsentId,
+    IReadOnlyList<string> DisclosedFields);
+
+public sealed record FeeLineQuote(string Code, string Label, decimal Amount);
+
+public sealed record FeeQuote(string Currency, IReadOnlyList<FeeLineQuote> Lines, decimal Total);
+
+public sealed record InformationRequestView(Guid Id, string Question, DateTimeOffset RespondBy);
+
+/// <summary>Node to hub: the traveller-visible state of one application. Internal findings never travel.</summary>
+public sealed record StatusChangedV1(
+    Guid DraftId,
+    string ApplicationNumber,
+    string Status,
+    string? NextAction,
+    FeeQuote? Quote,
+    string? CheckoutUrl,
+    InformationRequestView? InformationRequest,
+    string? ReasonCode,
+    string? CredentialJws,
+    DateTimeOffset? ValidUntil,
+    DateTimeOffset OccurredAt);
+
+public sealed record ApplicantResponseV1(Guid DraftId, Guid InformationRequestId, string Response);
+
+public sealed record WithdrawV1(Guid DraftId, string Reason);
+
+public sealed record FeeLineDefinition(string Code, string Label, decimal Amount, string AppliesWhen);
+
+/// <summary>The public part of a product version, mirrored in the hub catalogue.</summary>
+public sealed record ProductPublication(
+    string Description,
+    string Currency,
+    IReadOnlyList<FeeLineDefinition> Fees,
+    IReadOnlyList<QuestionDefinition> Questions,
+    int ValidityDays,
+    int MaxStayDays,
+    bool ExpediteAvailable);
+
+public sealed record QuestionDefinition(string Id, string Label, string Kind, bool Required);
+
+public sealed record ProductPublishedV1(string Destination, string ProductCode, int Version, string Name, ProductPublication Publication, DateTimeOffset PublishedAt);
+
+/// <summary>Hub to node: the traveller's document was replaced; authorisations bound to the old one need re-link.</summary>
+public sealed record DocumentChangedV1(string SubjectId, DateTimeOffset OccurredAt);
+
+/// <summary>Hub to node: the traveller consents to bind an authorisation to a new document.</summary>
+public sealed record RelinkRequestV1(Guid DraftId, string SubjectId, DocumentData Document, IReadOnlyList<EvidenceSummary> Evidence, Guid ConsentId);
+
+public sealed record WorkflowAdvanceV1(Guid ApplicationId);
+
+/// <summary>Deployment ids used as outbox recipients; identical to the federation protocol's ids (ADR-023).</summary>
+public static class Deployments
+{
+    public const string Hub = "hub";
+
+    public static string Node(string countryCode) => $"node:{countryCode.ToUpperInvariant()}";
+
+    public static bool IsNode(string deploymentId) => deploymentId.StartsWith("node:", StringComparison.Ordinal);
+
+    public static string? CountryOf(string deploymentId) => IsNode(deploymentId) ? deploymentId[5..] : null;
+}

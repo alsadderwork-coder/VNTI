@@ -1,0 +1,117 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Vnti.Core.Domain.Assessments;
+using Vnti.Core.Services.Assessments;
+using Vnti.Core.Services.Providers;
+
+namespace Vnti.Infra.Providers;
+
+// HTTP bindings of the provider ports to the VNTI simulators (synthetic data only, CLAUDE.md
+// section 4). A production deployment replaces these bindings, not the ports.
+
+public sealed class SimulatorScreeningProvider(HttpClient http) : IScreeningProvider
+{
+    public const string Name = "simulator-screening";
+
+    public async Task<CheckResult> ScreenAsync(ScreeningRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await http.PostAsJsonAsync("screening/v1/checks", request, SimulatorJson.Options, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            var body = await response.Content.ReadFromJsonAsync<SimulatorCheckResponse>(SimulatorJson.Options, cancellationToken);
+            return new CheckResult(CheckKindNames.Screening, CheckStatus.Completed, body!.Result, body.Reference);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return new CheckResult(CheckKindNames.Screening, CheckStatus.Unavailable, CheckResultCodes.Unavailable, null);
+        }
+    }
+}
+
+public sealed class SimulatorSltdProvider(HttpClient http) : ISltdProvider
+{
+    public const string Name = "simulator-sltd";
+
+    public async Task<CheckResult> CheckAsync(DocumentCheckRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await http.PostAsJsonAsync("sltd/v1/checks", request, SimulatorJson.Options, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            var body = await response.Content.ReadFromJsonAsync<SimulatorCheckResponse>(SimulatorJson.Options, cancellationToken);
+            return new CheckResult(CheckKindNames.Sltd, CheckStatus.Completed, body!.Result, body.Reference);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return new CheckResult(CheckKindNames.Sltd, CheckStatus.Unavailable, CheckResultCodes.Unavailable, null);
+        }
+    }
+}
+
+public sealed class SimulatorPaymentProvider(HttpClient http, string merchantId) : IPaymentProvider
+{
+    public async Task<Checkout> CreateCheckoutAsync(CheckoutRequest request, CancellationToken cancellationToken)
+    {
+        using var response = await http.PostAsJsonAsync("payments/v1/checkouts", new
+        {
+            request.OrderId,
+            request.Amount,
+            request.Currency,
+            request.Description,
+            ReturnUrl = request.ReturnUrl.ToString(),
+            WebhookUrl = request.WebhookUrl.ToString(),
+            Merchant = merchantId,
+        }, SimulatorJson.Options, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadFromJsonAsync<CheckoutResponse>(SimulatorJson.Options, cancellationToken);
+        return new Checkout(body!.CheckoutId, new Uri(body.CheckoutUrl));
+    }
+
+    private sealed record CheckoutResponse(string CheckoutId, string CheckoutUrl);
+}
+
+public sealed class SimulatorIdentityVerificationProvider(HttpClient http) : IIdentityVerificationProvider
+{
+    public async Task<IdentityVerificationResult> VerifyAsync(IdentityVerificationRequest request, CancellationToken cancellationToken)
+    {
+        using var response = await http.PostAsJsonAsync("kyc/v1/verifications", request, SimulatorJson.Options, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<IdentityVerificationResult>(SimulatorJson.Options, cancellationToken))!;
+    }
+}
+
+public sealed class SimulatorDeduplicationProvider(HttpClient http) : IDeduplicationProvider
+{
+    public async Task<IReadOnlyList<DuplicateCandidate>> SearchAndEnrolAsync(Guid travellerId, string faceToken, CancellationToken cancellationToken)
+    {
+        using var response = await http.PostAsJsonAsync("dedup/v1/search-and-enrol", new { travellerId, faceToken }, SimulatorJson.Options, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadFromJsonAsync<DedupResponse>(SimulatorJson.Options, cancellationToken);
+        return body!.Candidates;
+    }
+
+    private sealed record DedupResponse(IReadOnlyList<DuplicateCandidate> Candidates);
+}
+
+public sealed class SimulatorNotificationProvider(HttpClient http) : INotificationProvider
+{
+    public async Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken)
+    {
+        using var response = await http.PostAsJsonAsync("notifications/v1/messages", new { to, subject, body }, SimulatorJson.Options, cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+}
+
+internal sealed record SimulatorCheckResponse(string Reference, string Result);
+
+internal static class SimulatorJson
+{
+    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
+}
+
+internal static class CheckKindNames
+{
+    public const string Screening = Core.Services.Catalogue.CheckKinds.Screening;
+    public const string Sltd = Core.Services.Catalogue.CheckKinds.Sltd;
+}

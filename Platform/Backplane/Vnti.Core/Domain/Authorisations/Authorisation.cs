@@ -25,7 +25,7 @@ public class Authorisation
     public virtual string DocumentNumberLookup { get; set; } = string.Empty;
     public virtual string DocumentIssuingCountry { get; set; } = string.Empty;
     public virtual DateTimeOffset ValidFrom { get; protected set; }
-    public virtual DateTimeOffset ValidUntil { get; protected set; }
+    public virtual DateTimeOffset ValidUntil { get; set; }
     public virtual AuthorisationStatus Status { get; set; }
     public virtual string CredentialJws { get; set; } = string.Empty;
     public virtual DateTimeOffset IssuedAt { get; set; }

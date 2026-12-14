@@ -9,8 +9,8 @@ namespace Vnti.Infra.Audit;
 /// <summary>
 /// Appends to the store's audit chain. The chain head row is locked (SELECT ... FOR UPDATE) so
 /// concurrent appends are serialised and every event links to exactly one predecessor.
-/// M0b scope: each append runs in its own session and transaction. Joining a business unit of work
-/// comes with the first module that writes business data (M1).
+/// Business changes append through the session overload so audit and change share one transaction;
+/// the session-less overload is for events with no business change (denials, sign-in failures).
 /// </summary>
 public sealed class SvcAudit(ISessionFactory sessionFactory, StoreKind store, CountryCode? nodeCountry, TimeProvider timeProvider)
     : ISvcAudit
@@ -19,14 +19,25 @@ public sealed class SvcAudit(ISessionFactory sessionFactory, StoreKind store, Co
 
     public async Task<AuditEvent> AppendAsync(AuditEntry entry, CancellationToken cancellationToken = default)
     {
+        using var session = sessionFactory.OpenSession();
+        using var transaction = session.BeginTransaction();
+        var auditEvent = await AppendAsync(session, entry, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return auditEvent;
+    }
+
+    /// <summary>
+    /// Appends inside the caller's transaction, so the audit record commits or rolls back with the
+    /// business change it describes. The head row lock is held until that transaction ends.
+    /// </summary>
+    public async Task<AuditEvent> AppendAsync(ISession session, AuditEntry entry, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(entry);
         if (store == StoreKind.Node && entry.CountryCode is null)
         {
             entry = entry with { CountryCode = nodeCountry!.Value.Value };
         }
-
-        using var session = sessionFactory.OpenSession();
-        using var transaction = session.BeginTransaction();
 
         var head = await session.GetAsync<AuditChainHead>(HeadId, LockMode.Upgrade, cancellationToken)
             ?? throw new InvalidOperationException("Audit chain head row is missing; run the store migrations.");
@@ -40,7 +51,7 @@ public sealed class SvcAudit(ISessionFactory sessionFactory, StoreKind store, Co
         await session.SaveAsync(auditEvent, cancellationToken);
         head.LastSequence = sequence;
         head.LastHash = hash;
-        await transaction.CommitAsync(cancellationToken);
+        await session.FlushAsync(cancellationToken);
         return auditEvent;
     }
 

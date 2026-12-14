@@ -8,6 +8,8 @@
     <!-- Persistence (ADR-010) -->
     <PackageVersion Include="NHibernate" Version="5.7.1" />
     <PackageVersion Include="Npgsql" Version="10.0.4" />
+    <!-- Structured logging in Infra services without referencing ASP.NET Core -->
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <!-- Tokens and JWS (ADR-020, federation envelope) -->
     <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />

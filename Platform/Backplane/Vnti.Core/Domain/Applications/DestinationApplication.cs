@@ -33,7 +33,7 @@ public class DestinationApplication
     public virtual ApplicationStatus Status { get; set; }
     public virtual string PackageProtected { get; protected set; } = string.Empty;
     public virtual string DocumentNumberLookup { get; set; } = string.Empty;
-    public virtual string ApplicantName { get; protected set; } = string.Empty;
+    public virtual string ApplicantNameProtected { get; protected set; } = string.Empty;
     public virtual string Nationality { get; protected set; } = string.Empty;
     public virtual DateTimeOffset ReceivedAt { get; protected set; }
     public virtual DateTimeOffset UpdatedAt { get; set; }
@@ -56,7 +56,7 @@ public class DestinationApplication
         bool expedited,
         string packageProtected,
         string documentNumberLookup,
-        string applicantName,
+        string applicantNameProtected,
         string nationality,
         DateTimeOffset now) => new()
     {
@@ -73,7 +73,7 @@ public class DestinationApplication
         Status = ApplicationStatus.Received,
         PackageProtected = packageProtected,
         DocumentNumberLookup = documentNumberLookup,
-        ApplicantName = applicantName,
+        ApplicantNameProtected = applicantNameProtected,
         Nationality = nationality,
         ReceivedAt = now,
         UpdatedAt = now,

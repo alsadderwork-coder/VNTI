@@ -1,0 +1,99 @@
+using System.Text.Json;
+using Vnti.Core.Domain.Applications;
+using Vnti.Core.Domain.Audit;
+using Vnti.Core.Domain.Travellers;
+using Vnti.Core.Services;
+using Vnti.Core.Services.Applications;
+using Vnti.Core.Services.Messaging;
+using Vnti.Infra.Audit;
+using Vnti.Infra.Messaging;
+using Vnti.Infra.Persistence;
+using Vnti.Infra.Security;
+
+namespace Vnti.Infra.Services.Node;
+
+/// <summary>What the traveller should see with a status change, beyond the status itself.</summary>
+public sealed record StatusExtras(
+    string? NextAction = null,
+    FeeQuote? Quote = null,
+    string? CheckoutUrl = null,
+    InformationRequestView? InformationRequest = null,
+    string? ReasonCode = null,
+    string? CredentialJws = null,
+    DateTimeOffset? ValidUntil = null,
+    DraftStatus? TravellerStatus = null);
+
+/// <summary>
+/// Moves applications through their lifecycle (only allowed transitions), keeps the status history
+/// and the audit chain, and tells the hub what the traveller may see. Also decrypts the package.
+/// </summary>
+public sealed class SvcCaseStatus(UnitOfWork unitOfWork, SvcAudit audit, FieldProtector protector, TimeProvider timeProvider)
+{
+    public async Task MoveAsync(DestinationApplication application, ApplicationStatus to, string actor, string? reason, CancellationToken cancellationToken, StatusExtras? extras = null)
+    {
+        var from = application.Status;
+        if (!ApplicationLifecycle.CanMove(from, to))
+        {
+            throw ServiceProblemException.Conflict("bad-transition", $"an application in {from} cannot move to {to}");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        application.Status = to;
+        application.UpdatedAt = now;
+        if (ApplicationLifecycle.IsFinal(to))
+        {
+            application.DecidedAt = now;
+        }
+
+        var session = unitOfWork.Session;
+        await session.SaveAsync(ApplicationEvent.Create(Guid.CreateVersion7(), application.Id, from, to, actor, reason, now), cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry(actor, "application.status-changed", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), Reason: $"{from} -> {to}{(reason is null ? string.Empty : $": {reason}")}", CorrelationId: application.HubDraftId.ToString()), cancellationToken);
+        await NotifyHubAsync(application, extras ?? new StatusExtras(), cancellationToken);
+    }
+
+    public async Task RecordInitialAsync(DestinationApplication application, string actor, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        await unitOfWork.Session.SaveAsync(ApplicationEvent.Create(Guid.CreateVersion7(), application.Id, null, application.Status, actor, "received from hub", now), cancellationToken);
+        await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "application.received", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: application.HubDraftId.ToString()), cancellationToken);
+    }
+
+    public Task NotifyHubAsync(DestinationApplication application, StatusExtras extras, CancellationToken cancellationToken)
+    {
+        var status = extras.TravellerStatus ?? ApplicationLifecycle.ToTravellerStatus(application.Status);
+        var payload = new StatusChangedV1(
+            application.HubDraftId,
+            application.ApplicationNumber,
+            status.ToString(),
+            extras.NextAction,
+            extras.Quote,
+            extras.CheckoutUrl,
+            extras.InformationRequest,
+            extras.ReasonCode,
+            extras.CredentialJws,
+            extras.ValidUntil,
+            timeProvider.GetUtcNow());
+        return unitOfWork.Session.EnqueueAsync(Deployments.Hub, MessageTypes.StatusChanged, MessagePurposes.StatusNotification, application.HubDraftId.ToString(), payload, timeProvider.GetUtcNow(), cancellationToken);
+    }
+
+    /// <summary>Notifies the hub about a submission the node did not accept (no application row exists).</summary>
+    public Task NotifyNotAcceptedAsync(SubmissionPackageV1 package, string reasonCode, string message, CancellationToken cancellationToken) =>
+        unitOfWork.Session.EnqueueAsync(
+            Deployments.Hub,
+            MessageTypes.StatusChanged,
+            MessagePurposes.StatusNotification,
+            package.DraftId.ToString(),
+            new StatusChangedV1(package.DraftId, string.Empty, DraftStatus.NotAccepted.ToString(), message, null, null, null, reasonCode, null, null, timeProvider.GetUtcNow()),
+            timeProvider.GetUtcNow(),
+            cancellationToken);
+
+    public SubmissionPackageV1 ReadPackage(DestinationApplication application) =>
+        JsonSerializer.Deserialize<SubmissionPackageV1>(protector.Unprotect(application.PackageProtected), Outbox.JsonOptions)
+        ?? throw new InvalidOperationException("Empty package.");
+
+    public string ProtectPackage(SubmissionPackageV1 package) => protector.Protect(JsonSerializer.Serialize(package, Outbox.JsonOptions));
+
+    public string ApplicantName(DestinationApplication application) => protector.Unprotect(application.ApplicantNameProtected);
+
+    public FieldProtector Protector => protector;
+}

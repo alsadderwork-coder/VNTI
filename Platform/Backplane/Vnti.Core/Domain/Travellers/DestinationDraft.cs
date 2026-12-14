@@ -14,6 +14,7 @@ public enum DraftStatus
     Withdrawn,
     RequiresRelink,
     Revoked,
+    NotAccepted,
 }
 
 /// <summary>

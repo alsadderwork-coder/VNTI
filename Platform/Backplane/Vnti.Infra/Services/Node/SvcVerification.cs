@@ -1,0 +1,206 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+using NHibernate.Linq;
+using Vnti.Core.Domain.Audit;
+using Vnti.Core.Domain.Authorisations;
+using Vnti.Core.Services;
+using Vnti.Core.Services.Security;
+using Vnti.Infra.Audit;
+using Vnti.Infra.Persistence;
+using Vnti.Infra.Security.Tokens;
+
+namespace Vnti.Infra.Services.Node;
+
+public static class ClaimSets
+{
+    /// <summary>Carriers learn only whether the traveller is authorised and until when.</summary>
+    public const string Carrier = "carrier";
+
+    /// <summary>Border authorities also see the authorisation number, product and holder name.</summary>
+    public const string Border = "border";
+
+    public static bool Exists(string claimSet) => claimSet is Carrier or Border;
+}
+
+public sealed record VerifierView(Guid Id, string ClientId, string Name, string ClaimSet, bool Active, DateTimeOffset CreatedAt);
+
+public sealed record VerificationRequest(string DocumentNumber, string IssuingCountry);
+
+public sealed record VerificationResult(string Result, DateTimeOffset? ValidUntil, string? AuthorisationNumber, string? ProductCode, string? HolderName, DateTimeOffset CheckedAt);
+
+/// <summary>Remembers client assertion ids until they expire, so an assertion is used once (RFC 7523 section 3).</summary>
+public sealed class AssertionReplayGuard(TimeProvider timeProvider)
+{
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _seen = new(StringComparer.Ordinal);
+
+    public bool TryUse(string key, DateTimeOffset expiresAt)
+    {
+        var now = timeProvider.GetUtcNow();
+        foreach (var (seenKey, expiry) in _seen)
+        {
+            if (expiry < now)
+            {
+                _seen.TryRemove(seenKey, out _);
+            }
+        }
+
+        return _seen.TryAdd(key, expiresAt);
+    }
+}
+
+/// <summary>
+/// Relying-party verification (FR-VER): registered verifiers authenticate with a private-key JWT
+/// client assertion (RFC 7523), receive a short access token carrying their claim set, and query by
+/// document. Answers follow the claim set (minimum disclosure). Every check is audited.
+/// </summary>
+public sealed class SvcVerification(
+    UnitOfWork unitOfWork,
+    SvcAudit audit,
+    SvcAccessToken tokens,
+    SvcCaseStatus caseStatus,
+    AssertionReplayGuard replayGuard,
+    NodeSettings node,
+    TimeProvider timeProvider)
+{
+    public const string ClientAssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+    public static readonly TimeSpan MaxAssertionLifetime = TimeSpan.FromMinutes(5);
+    private readonly JsonWebTokenHandler _handler = new();
+
+    public Uri TokenEndpoint => new(node.PublicBaseUrl, "/api/verification/v1/token");
+
+    public async Task<IReadOnlyList<VerifierView>> ListAsync(CancellationToken cancellationToken) =>
+        (await unitOfWork.Session.Query<Verifier>().OrderBy(v => v.Name).ToListAsync(cancellationToken))
+        .Select(v => new VerifierView(v.Id, v.ClientId, v.Name, v.ClaimSet, v.Active, v.CreatedAt)).ToList();
+
+    public async Task<VerifierView> RegisterAsync(string clientId, string name, string claimSet, string publicJwkJson, string actor, CancellationToken cancellationToken)
+    {
+        if (!ClaimSets.Exists(claimSet))
+        {
+            throw ServiceProblemException.Invalid("claim-set", $"unknown claim set '{claimSet}'");
+        }
+
+        JsonWebKey key;
+        try
+        {
+            key = new JsonWebKey(publicJwkJson);
+        }
+        catch (ArgumentException)
+        {
+            throw ServiceProblemException.Invalid("jwk", "public key must be a JWK");
+        }
+
+        if (key.HasPrivateKey || key.Kty != "RSA")
+        {
+            throw ServiceProblemException.Invalid("jwk", "register a public RSA key only");
+        }
+
+        var session = unitOfWork.Session;
+        if (await session.Query<Verifier>().AnyAsync(v => v.ClientId == clientId, cancellationToken))
+        {
+            throw ServiceProblemException.Conflict("client-id", "client id already registered");
+        }
+
+        var verifier = Verifier.Create(Guid.CreateVersion7(), clientId, name, claimSet, publicJwkJson, timeProvider.GetUtcNow());
+        await session.SaveAsync(verifier, cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry(actor, "verifier.registered", AuditOutcomes.Succeeded, TargetType: nameof(Verifier), TargetId: clientId, Reason: claimSet), cancellationToken);
+        return new VerifierView(verifier.Id, verifier.ClientId, verifier.Name, verifier.ClaimSet, verifier.Active, verifier.CreatedAt);
+    }
+
+    public async Task<(string? AccessToken, string? Error)> ExchangeAsync(string? assertionType, string? assertion, CancellationToken cancellationToken)
+    {
+        if (assertionType != ClientAssertionType || string.IsNullOrEmpty(assertion))
+        {
+            return (null, "invalid_client");
+        }
+
+        JsonWebToken unverified;
+        try
+        {
+            unverified = new JsonWebToken(assertion);
+        }
+        catch (ArgumentException)
+        {
+            return (null, "invalid_client");
+        }
+
+        var clientId = unverified.Issuer;
+        var session = unitOfWork.Session;
+        var verifier = await session.Query<Verifier>().SingleOrDefaultAsync(v => v.ClientId == clientId && v.Active, cancellationToken);
+        if (verifier is null)
+        {
+            await DenyAsync(clientId, "unknown or inactive verifier", cancellationToken);
+            return (null, "invalid_client");
+        }
+
+        var result = await _handler.ValidateTokenAsync(assertion, new TokenValidationParameters
+        {
+            ValidIssuer = clientId,
+            ValidAudience = TokenEndpoint.ToString(),
+            IssuerSigningKey = new JsonWebKey(verifier.PublicJwk),
+            ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
+            RequireExpirationTime = true,
+            ClockSkew = TimeSpan.FromSeconds(30),
+            LifetimeValidator = (notBefore, expires, _, _) =>
+            {
+                var now = timeProvider.GetUtcNow().UtcDateTime;
+                return expires is not null && now <= expires.Value.AddSeconds(30) && expires.Value - now <= MaxAssertionLifetime
+                    && (notBefore is null || now.AddSeconds(30) >= notBefore.Value);
+            },
+        });
+        if (!result.IsValid || unverified.Subject != clientId || string.IsNullOrEmpty(unverified.Id)
+            || !replayGuard.TryUse($"{clientId}|{unverified.Id}", new DateTimeOffset(unverified.ValidTo, TimeSpan.Zero)))
+        {
+            await DenyAsync(clientId, "client assertion rejected", cancellationToken);
+            return (null, "invalid_client");
+        }
+
+        await audit.AppendAsync(session, new AuditEntry($"verifier:{clientId}", "verifier.token-issued", AuditOutcomes.Succeeded, ActorRole: Roles.Verifier), cancellationToken);
+        var token = tokens.Issue($"verifier:{clientId}", node.CountryValue, Roles.Verifier, Roles.PermissionsOf(Roles.Verifier), new Dictionary<string, object> { [VntiClaims.ClaimSet] = verifier.ClaimSet });
+        return (token, null);
+    }
+
+    public async Task<VerificationResult> CheckAsync(string verifierSubject, string claimSet, VerificationRequest request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.DocumentNumber) || string.IsNullOrWhiteSpace(request.IssuingCountry))
+        {
+            throw ServiceProblemException.Invalid("document", "document number and issuing country are required");
+        }
+
+        var session = unitOfWork.Session;
+        var now = timeProvider.GetUtcNow();
+        var lookup = caseStatus.Protector.Lookup(request.DocumentNumber);
+        var country = request.IssuingCountry.Trim().ToUpperInvariant();
+        var candidates = await session.Query<Authorisation>()
+            .Where(a => a.DocumentNumberLookup == lookup && a.DocumentIssuingCountry == country)
+            .OrderByDescending(a => a.ValidUntil)
+            .ToListAsync(cancellationToken);
+        var current = candidates.FirstOrDefault(a => a.Status == AuthorisationStatus.Active && a.ValidFrom <= now && a.ValidUntil > now);
+        var relink = candidates.FirstOrDefault(a => a.Status == AuthorisationStatus.RequiresRelink);
+
+        VerificationResult answer;
+        if (current is null)
+        {
+            var result = claimSet == ClaimSets.Border && relink is not null ? "requires-relink" : "not-authorised";
+            answer = new VerificationResult(result, null, null, null, null, now);
+        }
+        else if (claimSet == ClaimSets.Border)
+        {
+            var application = await session.GetAsync<Core.Domain.Applications.DestinationApplication>(current.ApplicationId, cancellationToken);
+            answer = new VerificationResult("authorised", current.ValidUntil, current.AuthorisationNumber, current.ProductCode, caseStatus.ApplicantName(application), now);
+        }
+        else
+        {
+            answer = new VerificationResult("authorised", current.ValidUntil, null, null, null, now);
+        }
+
+        await audit.AppendAsync(session, new AuditEntry(verifierSubject, "authorisation.verified", AuditOutcomes.Succeeded, ActorRole: Roles.Verifier, TargetType: "document-lookup", TargetId: lookup[..16], Reason: answer.Result, Purpose: $"verification:{claimSet}"), cancellationToken);
+        return answer;
+    }
+
+    private Task DenyAsync(string? clientId, string reason, CancellationToken cancellationToken) =>
+        audit.AppendAsync(unitOfWork.Session, new AuditEntry($"verifier:{clientId}", "verifier.token-denied", AuditOutcomes.Denied, ActorRole: Roles.Verifier, Reason: reason), cancellationToken);
+
+    public static string SerializeJwk(JsonWebKey key) => JsonSerializer.Serialize(new { kty = key.Kty, n = key.N, e = key.E, kid = key.Kid, alg = key.Alg, use = "sig" });
+}

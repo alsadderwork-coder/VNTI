@@ -9,7 +9,11 @@ public sealed class EnvelopeSigner(string deploymentId, SigningCredentials crede
 {
     private readonly JsonWebTokenHandler _handler = new() { SetDefaultTimesOnTokenCreation = false };
 
-    public string Sign(string recipient, FederationMessage message, TimeSpan? lifetime = null)
+    /// <param name="messageId">
+    /// Stable id of the logical message (the outbox row id). A retry re-signs with the same id, so the
+    /// receiver's durable inbox recognises it. Omitted, a new id is generated.
+    /// </param>
+    public string Sign(string recipient, FederationMessage message, TimeSpan? lifetime = null, string? messageId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(recipient);
         ArgumentNullException.ThrowIfNull(message);
@@ -26,7 +30,7 @@ public sealed class EnvelopeSigner(string deploymentId, SigningCredentials crede
             SigningCredentials = credentials,
             Claims = new Dictionary<string, object>
             {
-                [JwtRegisteredClaimNames.Jti] = Guid.CreateVersion7().ToString("N"),
+                [JwtRegisteredClaimNames.Jti] = messageId ?? Guid.CreateVersion7().ToString("N"),
                 [FederationProtocol.Claims.ProtocolVersion] = FederationProtocol.Version,
                 [FederationProtocol.Claims.MessageType] = message.MessageType,
                 [FederationProtocol.Claims.Purpose] = message.Purpose,
