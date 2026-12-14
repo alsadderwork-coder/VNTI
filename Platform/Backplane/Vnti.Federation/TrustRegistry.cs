@@ -9,15 +9,19 @@ namespace Vnti.Federation;
 /// public key is pinned at onboarding, out of band. An entry describing a node is accepted only when
 /// it is signed by the root of that node's own country; the operator root may sign only the hub's entry.
 /// So the operator can publish entries but cannot add or replace a country's keys.
+/// Rotation: a newer entry (later iat) replaces the one in force and may list old and new keys for an
+/// overlap period; an older entry never replaces a newer one. Revocation: a signed revocation by the same
+/// authority withdraws key ids for good, whatever entry carries them later.
 /// </summary>
 public sealed class TrustRegistry(TimeProvider timeProvider)
 {
     private readonly Dictionary<string, IReadOnlyList<SecurityKey>> _pinnedRoots = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TrustEntry> _entries = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _revoked = new(StringComparer.Ordinal);
     private readonly JsonWebTokenHandler _handler = new();
     private readonly Lock _gate = new();
 
-    public sealed record TrustEntry(string DeploymentId, string? CountryCode, IReadOnlyList<SecurityKey> Keys, DateTimeOffset NotAfter);
+    public sealed record TrustEntry(string DeploymentId, string? CountryCode, IReadOnlyList<SecurityKey> Keys, DateTimeOffset IssuedAt, DateTimeOffset NotAfter);
 
     /// <summary>Pins the root keys of an authority: a country code, or <see cref="FederationProtocol.OperatorAuthority"/>.</summary>
     public void PinRoot(string authority, IEnumerable<SecurityKey> rootKeys)
@@ -49,25 +53,9 @@ public sealed class TrustRegistry(TimeProvider timeProvider)
         }
 
         unverified.TryGetPayloadValue<string>(FederationProtocol.Claims.Country, out var country);
-
-        // Who may sign what: a country root signs only its own node; the operator signs only the hub.
-        var expectedAuthority = deploymentId == FederationProtocol.HubDeploymentId
-            ? FederationProtocol.OperatorAuthority
-            : country is not null && deploymentId == FederationProtocol.NodeDeploymentId(country) ? country : null;
-        if (expectedAuthority is null || expectedAuthority != authority)
+        if (RootKeysFor(authority, deploymentId, country, out var rootKeys) is { } refused)
         {
-            return $"authority '{authority}' may not sign an entry for '{deploymentId}'";
-        }
-
-        IReadOnlyList<SecurityKey>? rootKeys;
-        lock (_gate)
-        {
-            _pinnedRoots.TryGetValue(authority, out rootKeys);
-        }
-
-        if (rootKeys is null)
-        {
-            return $"no pinned root for '{authority}'";
+            return refused;
         }
 
         var result = await _handler.ValidateTokenAsync(signedEntry, new TokenValidationParameters
@@ -93,9 +81,104 @@ public sealed class TrustRegistry(TimeProvider timeProvider)
             return "entry has no keys";
         }
 
+        var issuedAt = new DateTimeOffset(unverified.IssuedAt, TimeSpan.Zero);
         lock (_gate)
         {
-            _entries[deploymentId] = new TrustEntry(deploymentId, country, keys, new DateTimeOffset(unverified.ValidTo, TimeSpan.Zero));
+            if (_entries.TryGetValue(deploymentId, out var current) && current.IssuedAt > issuedAt)
+            {
+                return $"entry for '{deploymentId}' is older than the entry in force";
+            }
+
+            _entries[deploymentId] = new TrustEntry(deploymentId, country, keys, issuedAt, new DateTimeOffset(unverified.ValidTo, TimeSpan.Zero));
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Verifies a signed revocation (typ vnti-trust-revocation+jwt) and withdraws its key ids from the
+    /// deployment. Revocations do not expire. Returns the reason when it is rejected.
+    /// </summary>
+    public async Task<string?> AddSignedRevocationAsync(string signedRevocation)
+    {
+        JsonWebToken unverified;
+        try
+        {
+            unverified = new JsonWebToken(signedRevocation);
+        }
+        catch (ArgumentException)
+        {
+            return "malformed revocation";
+        }
+
+        if (!unverified.TryGetPayloadValue<string>(FederationProtocol.Claims.Authority, out var authority)
+            || !unverified.TryGetPayloadValue<string>(FederationProtocol.Claims.DeploymentId, out var deploymentId))
+        {
+            return "revocation without authority or deployment";
+        }
+
+        unverified.TryGetPayloadValue<string>(FederationProtocol.Claims.Country, out var country);
+        if (RootKeysFor(authority, deploymentId, country, out var rootKeys) is { } refused)
+        {
+            return refused;
+        }
+
+        var result = await _handler.ValidateTokenAsync(signedRevocation, new TokenValidationParameters
+        {
+            ValidateIssuer = false,
+            ValidateAudience = false,
+            ValidateLifetime = false,
+            RequireExpirationTime = false,
+            ValidTypes = [FederationProtocol.TrustRevocationType],
+            ValidAlgorithms = [SecurityAlgorithms.RsaSha256, SecurityAlgorithms.EcdsaSha256],
+            IssuerSigningKeys = rootKeys,
+        });
+        if (!result.IsValid || unverified.IssuedAt == DateTime.MinValue || unverified.IssuedAt > timeProvider.GetUtcNow().UtcDateTime + FederationProtocol.ClockSkew)
+        {
+            return "revocation signature or iat is not valid";
+        }
+
+        if (!unverified.TryGetPayloadValue<JsonElement>(FederationProtocol.Claims.RevokedKeyIds, out var kids) || kids.ValueKind != JsonValueKind.Array || kids.GetArrayLength() == 0)
+        {
+            return "revocation lists no key ids";
+        }
+
+        lock (_gate)
+        {
+            if (!_revoked.TryGetValue(deploymentId, out var set))
+            {
+                _revoked[deploymentId] = set = new HashSet<string>(StringComparer.Ordinal);
+            }
+
+            foreach (var kid in kids.EnumerateArray().Select(k => k.GetString()).OfType<string>())
+            {
+                set.Add(kid);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Who may sign what: a country root signs only its own node; the operator signs only the hub.</summary>
+    private string? RootKeysFor(string authority, string deploymentId, string? country, out IReadOnlyList<SecurityKey> rootKeys)
+    {
+        rootKeys = [];
+        var expectedAuthority = deploymentId == FederationProtocol.HubDeploymentId
+            ? FederationProtocol.OperatorAuthority
+            : country is not null && deploymentId == FederationProtocol.NodeDeploymentId(country) ? country : null;
+        if (expectedAuthority is null || expectedAuthority != authority)
+        {
+            return $"authority '{authority}' may not sign for '{deploymentId}'";
+        }
+
+        lock (_gate)
+        {
+            if (!_pinnedRoots.TryGetValue(authority, out var pinned))
+            {
+                return $"no pinned root for '{authority}'";
+            }
+
+            rootKeys = pinned;
         }
 
         return null;
@@ -105,9 +188,14 @@ public sealed class TrustRegistry(TimeProvider timeProvider)
     {
         lock (_gate)
         {
-            return _entries.TryGetValue(deploymentId, out var entry) && entry.NotAfter > timeProvider.GetUtcNow()
-                ? entry.Keys
-                : [];
+            if (!_entries.TryGetValue(deploymentId, out var entry) || entry.NotAfter <= timeProvider.GetUtcNow())
+            {
+                return [];
+            }
+
+            return _revoked.TryGetValue(deploymentId, out var revoked)
+                ? entry.Keys.Where(k => k.KeyId is null || !revoked.Contains(k.KeyId)).ToList()
+                : entry.Keys;
         }
     }
 

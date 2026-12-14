@@ -6,6 +6,7 @@ public static class FederationProtocol
     public const int Version = 1;
     public const string EnvelopeType = "vnti-fed+jwt";
     public const string TrustEntryType = "vnti-trust+jwt";
+    public const string TrustRevocationType = "vnti-trust-revocation+jwt";
     public const string OperatorAuthority = "operator";
     public const string HubDeploymentId = "hub";
 
@@ -26,5 +27,6 @@ public static class FederationProtocol
         public const string DeploymentId = "vnti_deployment";
         public const string Country = "vnti_country";
         public const string Keys = "vnti_keys";
+        public const string RevokedKeyIds = "vnti_revoked_kids";
     }
 }

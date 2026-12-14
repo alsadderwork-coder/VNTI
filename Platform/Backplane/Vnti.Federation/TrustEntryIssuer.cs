@@ -49,4 +49,36 @@ public static class TrustEntryIssuer
             SigningCredentials = rootCredentials,
         });
     }
+
+    /// <summary>
+    /// Produces a signed revocation of key ids of one deployment. Signed by the same root that may sign the
+    /// deployment's entry. Permanent: a revoked key id is never trusted again for that deployment.
+    /// </summary>
+    public static string Revoke(string authority, string deploymentId, string? countryCode, IEnumerable<string> keyIds, DateTimeOffset issuedAt, SigningCredentials rootCredentials)
+    {
+        var kids = keyIds.ToArray();
+        if (kids.Length == 0)
+        {
+            throw new ArgumentException("A revocation lists at least one key id.", nameof(keyIds));
+        }
+
+        var claims = new Dictionary<string, object>
+        {
+            [FederationProtocol.Claims.Authority] = authority,
+            [FederationProtocol.Claims.DeploymentId] = deploymentId,
+            [FederationProtocol.Claims.RevokedKeyIds] = kids,
+        };
+        if (countryCode is not null)
+        {
+            claims[FederationProtocol.Claims.Country] = countryCode;
+        }
+
+        return new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(new SecurityTokenDescriptor
+        {
+            TokenType = FederationProtocol.TrustRevocationType,
+            IssuedAt = issuedAt.UtcDateTime,
+            Claims = claims,
+            SigningCredentials = rootCredentials,
+        });
+    }
 }

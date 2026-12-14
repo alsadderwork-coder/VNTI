@@ -224,7 +224,7 @@ public static class DependencyRegister
         var federation = configuration.GetSection(FederationOptions.Section).Get<FederationOptions>() ?? new FederationOptions();
         services.AddSingleton(federation);
         services.AddSingleton(sp => new TrustRegistry(sp.GetRequiredService<TimeProvider>()));
-        services.AddHostedService(sp => new TrustBundleLoader(sp.GetRequiredService<TrustRegistry>(), federation.TrustBundlePath, builder.Environment, sp.GetRequiredService<ILogger<TrustBundleLoader>>()));
+        services.AddHostedService(sp => new TrustBundleLoader(sp.GetRequiredService<TrustRegistry>(), federation.TrustBundlePath, TimeSpan.FromSeconds(federation.TrustBundleReloadSeconds), builder.Environment, sp.GetRequiredService<ILogger<TrustBundleLoader>>()));
         services.AddSingleton(sp =>
         {
             var ring = CreateKeyRing(federation.SigningKeyPemPath, builder.Environment, TimeSpan.FromDays(1), sp.GetRequiredService<TimeProvider>(), allowEphemeralInDevelopment: false);
@@ -346,8 +346,17 @@ public sealed class SourceAttestations(AttestationService service) : ISourceAtte
     }
 }
 
-public sealed partial class TrustBundleLoader(TrustRegistry registry, string path, IWebHostEnvironment environment, ILogger<TrustBundleLoader> logger) : IHostedService
+/// <summary>
+/// Loads the trust bundle at start (the host does not serve before it is loaded) and reloads it when the
+/// file changes, so key rotation and revocation take effect without a restart. A bundle that fails to
+/// parse is logged and the previous state stays in force.
+/// </summary>
+public sealed partial class TrustBundleLoader(TrustRegistry registry, string path, TimeSpan reloadInterval, IWebHostEnvironment environment, ILogger<TrustBundleLoader> logger) : IHostedService, IDisposable
 {
+    private readonly CancellationTokenSource _stopping = new();
+    private string? _loadedHash;
+    private Task? _loop;
+
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -360,15 +369,71 @@ public sealed partial class TrustBundleLoader(TrustRegistry registry, string pat
             throw new InvalidOperationException("Federation:TrustBundlePath is required.");
         }
 
-        var bundle = TrustBundle.Parse(await File.ReadAllTextAsync(path, cancellationToken));
+        await LoadAsync(cancellationToken);
+        if (reloadInterval > TimeSpan.Zero)
+        {
+            _loop = ReloadLoopAsync(_stopping.Token);
+        }
+    }
+
+    /// <summary>Reads the bundle and applies it when its content changed. Public for tests.</summary>
+    public async Task<bool> LoadAsync(CancellationToken cancellationToken)
+    {
+        var json = await File.ReadAllTextAsync(path, cancellationToken);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(json)));
+        if (hash == _loadedHash)
+        {
+            return false;
+        }
+
+        var bundle = TrustBundle.Parse(json);
         var problems = await bundle.LoadIntoAsync(registry);
         foreach (var problem in problems)
         {
             LogRejected(logger, problem);
         }
+
+        _loadedHash = hash;
+        LogLoaded(logger, bundle.Entries.Count, bundle.Revocations?.Count ?? 0);
+        return true;
     }
 
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    private async Task ReloadLoopAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(reloadInterval, stoppingToken);
+                await LoadAsync(stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
+            {
+                LogReloadFailed(logger, e);
+            }
+        }
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await _stopping.CancelAsync();
+        if (_loop is not null)
+        {
+            await _loop.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+    }
+
+    public void Dispose() => _stopping.Dispose();
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Trust bundle loaded: {Entries} entries, {Revocations} revocations")]
+    private static partial void LogLoaded(ILogger logger, int entries, int revocations);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Trust bundle reload failed; the previous trust state stays in force")]
+    private static partial void LogReloadFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Trust entry rejected: {Problem}")]
     private static partial void LogRejected(ILogger logger, string problem);

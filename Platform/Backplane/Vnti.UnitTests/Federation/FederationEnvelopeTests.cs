@@ -161,6 +161,59 @@ public sealed class FederationEnvelopeTests
         Assert.Throws<ArgumentException>(() => TrustEntryIssuer.Sign("SA", "node:SA", "SA", [privateJwk], _time.GetUtcNow(), _time.GetUtcNow().AddDays(1), _saRoot.Credentials));
     }
 
+    [Fact]
+    public async Task A_newer_entry_rotates_keys_and_an_older_one_cannot_roll_back()
+    {
+        var registry = await RegistryAsync();
+        var rotated = Party.Create("sa-node-key-2");
+        _time.Advance(TimeSpan.FromHours(1));
+        var overlap = TrustEntryIssuer.Sign("SA", "node:SA", "SA", [_saNode.PublicJwk, rotated.PublicJwk], _time.GetUtcNow().AddMinutes(-1), _time.GetUtcNow().AddDays(30), _saRoot.Credentials);
+        Assert.Null(await registry.AddSignedEntryAsync(overlap));
+        Assert.Equal(2, registry.KeysFor("node:SA").Count);
+
+        _time.Advance(TimeSpan.FromHours(1));
+        var newOnly = TrustEntryIssuer.Sign("SA", "node:SA", "SA", [rotated.PublicJwk], _time.GetUtcNow().AddMinutes(-1), _time.GetUtcNow().AddDays(30), _saRoot.Credentials);
+        Assert.Null(await registry.AddSignedEntryAsync(newOnly));
+        Assert.Equal([rotated.PublicJwk.Kid], registry.KeysFor("node:SA").Select(k => k.KeyId));
+
+        var stale = TrustEntryIssuer.Sign("SA", "node:SA", "SA", [_saNode.PublicJwk], _time.GetUtcNow().AddHours(-3), _time.GetUtcNow().AddDays(30), _saRoot.Credentials);
+        Assert.Contains("older", await registry.AddSignedEntryAsync(stale), StringComparison.Ordinal);
+        Assert.Equal([rotated.PublicJwk.Kid], registry.KeysFor("node:SA").Select(k => k.KeyId));
+    }
+
+    [Fact]
+    public async Task A_revoked_key_is_never_trusted_again_and_only_the_country_can_revoke_it()
+    {
+        var registry = await RegistryAsync();
+        var byOperator = TrustEntryIssuer.Revoke(FederationProtocol.OperatorAuthority, "node:SA", "SA", [_saNode.PublicJwk.Kid], _time.GetUtcNow(), _operatorRoot.Credentials);
+        Assert.NotNull(await registry.AddSignedRevocationAsync(byOperator));
+        Assert.Single(registry.KeysFor("node:SA"));
+
+        var bySa = TrustEntryIssuer.Revoke("SA", "node:SA", "SA", [_saNode.PublicJwk.Kid], _time.GetUtcNow(), _saRoot.Credentials);
+        Assert.Null(await registry.AddSignedRevocationAsync(bySa));
+        Assert.Empty(registry.KeysFor("node:SA"));
+
+        // A later entry that still carries the revoked key does not bring it back.
+        _time.Advance(TimeSpan.FromMinutes(10));
+        var replacement = Party.Create("sa-node-key-3");
+        Assert.Null(await registry.AddSignedEntryAsync(TrustEntryIssuer.Sign("SA", "node:SA", "SA", [_saNode.PublicJwk, replacement.PublicJwk], _time.GetUtcNow().AddMinutes(-1), _time.GetUtcNow().AddDays(30), _saRoot.Credentials)));
+        Assert.Equal([replacement.PublicJwk.Kid], registry.KeysFor("node:SA").Select(k => k.KeyId));
+        Assert.Throws<ArgumentException>(() => TrustEntryIssuer.Revoke("SA", "node:SA", "SA", [], _time.GetUtcNow(), _saRoot.Credentials));
+    }
+
+    [Fact]
+    public async Task A_bundle_applies_revocations_before_entries()
+    {
+        var bundle = new TrustBundle(
+            [new TrustBundle.Root("SA", [JsonSerializer.SerializeToElement(JsonWebKeyConverter.ConvertFromRSASecurityKey(_saRoot.PublicKey))])],
+            [Entry(_saRoot, "SA", "node:SA", "SA", _saNode)],
+            [TrustEntryIssuer.Revoke("SA", "node:SA", "SA", [_saNode.PublicJwk.Kid], _time.GetUtcNow(), _saRoot.Credentials)]);
+        var registry = new TrustRegistry(_time);
+        Assert.Empty(await TrustBundle.Parse(bundle.ToJson()).LoadIntoAsync(registry));
+        Assert.Empty(registry.KeysFor("node:SA"));
+        Assert.Null(TrustBundle.Parse("""{"roots":[],"entries":[]}""").Revocations);
+    }
+
     private sealed record Party(RsaSecurityKey PublicKey, JsonWebKey PublicJwk, SigningCredentials Credentials)
     {
         public static Party Create(string name)

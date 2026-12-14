@@ -8,6 +8,9 @@ public sealed class FederationOptions
     public string SigningKeyPemPath { get; set; } = string.Empty;
     public string TrustBundlePath { get; set; } = string.Empty;
 
+    /// <summary>How often the trust bundle file is checked for changes (rotation, revocation). 0 turns reloading off.</summary>
+    public int TrustBundleReloadSeconds { get; set; } = 60;
+
     /// <summary>Deployment id ("hub", "node:SA") to base URL.</summary>
     public Dictionary<string, string> Peers { get; set; } = new(StringComparer.Ordinal);
 

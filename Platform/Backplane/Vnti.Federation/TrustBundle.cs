@@ -11,7 +11,8 @@ namespace Vnti.Federation;
 /// </summary>
 public sealed record TrustBundle(
     [property: JsonPropertyName("roots")] IReadOnlyList<TrustBundle.Root> Roots,
-    [property: JsonPropertyName("entries")] IReadOnlyList<string> Entries)
+    [property: JsonPropertyName("entries")] IReadOnlyList<string> Entries,
+    [property: JsonPropertyName("revocations")] IReadOnlyList<string>? Revocations = null)
 {
     public sealed record Root(
         [property: JsonPropertyName("authority")] string Authority,
@@ -24,7 +25,7 @@ public sealed record TrustBundle(
 
     public string ToJson() => JsonSerializer.Serialize(this, Indented);
 
-    /// <summary>Pins the roots and adds every entry. Returns the rejection reasons; an empty list means all entries were accepted.</summary>
+    /// <summary>Pins the roots, applies revocations, then adds every entry. Returns the rejection reasons; an empty list means everything was accepted.</summary>
     public async Task<IReadOnlyList<string>> LoadIntoAsync(TrustRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
@@ -34,6 +35,15 @@ public sealed record TrustBundle(
         }
 
         var problems = new List<string>();
+        foreach (var revocation in Revocations ?? [])
+        {
+            var problem = await registry.AddSignedRevocationAsync(revocation);
+            if (problem is not null)
+            {
+                problems.Add(problem);
+            }
+        }
+
         foreach (var entry in Entries)
         {
             var problem = await registry.AddSignedEntryAsync(entry);
