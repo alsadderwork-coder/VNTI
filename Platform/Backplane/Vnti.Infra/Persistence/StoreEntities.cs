@@ -1,5 +1,14 @@
+using Vnti.Core.Domain.Applications;
+using Vnti.Core.Domain.Assessments;
 using Vnti.Core.Domain.Audit;
+using Vnti.Core.Domain.Authorisations;
+using Vnti.Core.Domain.Catalogue;
+using Vnti.Core.Domain.Identity;
+using Vnti.Core.Domain.Messaging;
+using Vnti.Core.Domain.Payments;
 using Vnti.Core.Domain.Shared;
+using Vnti.Core.Domain.Travellers;
+using Vnti.Core.Domain.Workflow;
 
 namespace Vnti.Infra.Persistence;
 
@@ -10,13 +19,36 @@ namespace Vnti.Infra.Persistence;
 /// </summary>
 public static class StoreEntities
 {
-    private static readonly Type[] Common = [typeof(AuditEvent), typeof(AuditChainHead)];
+    private static readonly Type[] Common =
+    [
+        typeof(AuditEvent), typeof(AuditChainHead), typeof(OutboxMessage), typeof(InboxMessage),
+        typeof(UserAccount), typeof(RefreshToken),
+    ];
+
+    /// <summary>Hub store: platform staff accounts and the catalogue mirror. No traveller data.</summary>
+    private static readonly Type[] Hub = [.. Common, typeof(CatalogueEntry)];
+
+    /// <summary>Vault store: traveller accounts, profiles, documents, evidence, consent and drafts.</summary>
+    private static readonly Type[] Vault =
+    [
+        .. Common, typeof(Traveller), typeof(TravelDocument), typeof(EvidenceRecord), typeof(DuplicateReview),
+        typeof(SubjectMapping), typeof(ConsentRecord), typeof(DestinationDraft),
+    ];
+
+    /// <summary>Node store: one country's products, cases, payments, workflow, findings and authorisations.</summary>
+    private static readonly Type[] Node =
+    [
+        .. Common, typeof(ProductVersion), typeof(DestinationApplication), typeof(ApplicationEvent), typeof(Decision),
+        typeof(InformationRequest), typeof(PaymentOrder), typeof(PaymentEvent), typeof(WorkflowInstance),
+        typeof(WorkflowStepLog), typeof(ReviewTask), typeof(ExternalCheck), typeof(AssessmentFinding),
+        typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(Verifier),
+    ];
 
     public static IReadOnlyList<Type> For(StoreKind store) => store switch
     {
-        StoreKind.Hub => Common,
-        StoreKind.Vault => Common,
-        StoreKind.Node => Common,
+        StoreKind.Hub => Hub,
+        StoreKind.Vault => Vault,
+        StoreKind.Node => Node,
         _ => throw new ArgumentOutOfRangeException(nameof(store), store, null),
     };
 }

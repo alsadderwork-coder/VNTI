@@ -1,0 +1,95 @@
+namespace Vnti.Core.Domain.Travellers;
+
+/// <summary>Hub-side state of one destination application, as the traveller sees it.</summary>
+public enum DraftStatus
+{
+    Draft,
+    Submitting,
+    Submitted,
+    PaymentRequired,
+    InAssessment,
+    InformationRequested,
+    Granted,
+    Refused,
+    Withdrawn,
+    RequiresRelink,
+    Revoked,
+}
+
+/// <summary>
+/// One destination application within a submission (ADR-021). The hub keeps the draft and a
+/// traveller-visible projection of the node's status; the case itself lives in the node.
+/// </summary>
+public class DestinationDraft
+{
+    public virtual Guid Id { get; protected set; }
+    public virtual int Version { get; protected set; }
+    public virtual Guid SubmissionId { get; protected set; }
+    public virtual Guid TravellerId { get; protected set; }
+    public virtual Guid DocumentId { get; set; }
+    public virtual string Destination { get; protected set; } = string.Empty;
+    public virtual string ProductCode { get; protected set; } = string.Empty;
+    public virtual int ProductVersion { get; protected set; }
+    public virtual bool Expedited { get; protected set; }
+    public virtual string AnswersJson { get; protected set; } = "{}";
+    public virtual DraftStatus Status { get; set; }
+    public virtual string? ApplicationNumber { get; set; }
+    public virtual string? NextAction { get; set; }
+    public virtual string? QuoteJson { get; set; }
+    public virtual string? CheckoutUrl { get; set; }
+    public virtual string? InformationRequest { get; set; }
+    public virtual DateTimeOffset? RespondBy { get; set; }
+    public virtual string? CredentialJws { get; set; }
+    public virtual DateTimeOffset? ValidUntil { get; set; }
+    public virtual DateTimeOffset CreatedAt { get; protected set; }
+    public virtual DateTimeOffset UpdatedAt { get; set; }
+
+    protected DestinationDraft()
+    {
+    }
+
+    public static DestinationDraft Create(Guid id, Guid submissionId, Guid travellerId, Guid documentId, string destination, string productCode, int productVersion, bool expedited, string answersJson, DateTimeOffset now) => new()
+    {
+        Id = id,
+        SubmissionId = submissionId,
+        TravellerId = travellerId,
+        DocumentId = documentId,
+        Destination = destination,
+        ProductCode = productCode,
+        ProductVersion = productVersion,
+        Expedited = expedited,
+        AnswersJson = answersJson,
+        Status = DraftStatus.Draft,
+        CreatedAt = now,
+        UpdatedAt = now,
+    };
+}
+
+/// <summary>Published product as mirrored in the hub catalogue (read-only copy of a node publication).</summary>
+public class CatalogueEntry
+{
+    public virtual Guid Id { get; protected set; }
+    public virtual string Destination { get; protected set; } = string.Empty;
+    public virtual string ProductCode { get; protected set; } = string.Empty;
+    public virtual int ProductVersion { get; protected set; }
+    public virtual string Name { get; protected set; } = string.Empty;
+    public virtual string PublicationJson { get; protected set; } = string.Empty;
+    public virtual bool Current { get; set; }
+    public virtual DateTimeOffset PublishedAt { get; protected set; }
+
+    protected CatalogueEntry()
+    {
+    }
+
+    public static CatalogueEntry Create(Guid id, string destination, string productCode, int productVersion, string name, string publicationJson, DateTimeOffset publishedAt) => new()
+    {
+        Id = id,
+        Destination = destination,
+        ProductCode = productCode,
+        ProductVersion = productVersion,
+        Name = name,
+        PublicationJson = publicationJson,
+        Current = true,
+        PublishedAt = publishedAt,
+    };
+}

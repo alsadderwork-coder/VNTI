@@ -1,0 +1,46 @@
+namespace Vnti.Core.Domain.Catalogue;
+
+public enum ProductVersionStatus
+{
+    Draft,
+    Published,
+    Retired,
+}
+
+/// <summary>
+/// One version of a destination's authorisation product (SRS 8, FR-CAT). The definition (fees,
+/// questions, policy rules, workflow) is immutable once published; a change is a new version.
+/// Applications pin the version they were submitted against.
+/// </summary>
+public class ProductVersion
+{
+    public virtual Guid Id { get; protected set; }
+    public virtual int Version { get; protected set; }
+    public virtual string CountryCode { get; protected set; } = string.Empty;
+    public virtual string ProductCode { get; protected set; } = string.Empty;
+    public virtual int VersionNumber { get; protected set; }
+    public virtual string Name { get; set; } = string.Empty;
+    public virtual ProductVersionStatus Status { get; set; }
+    public virtual string DefinitionJson { get; set; } = "{}";
+    public virtual string CreatedBy { get; protected set; } = string.Empty;
+    public virtual DateTimeOffset CreatedAt { get; protected set; }
+    public virtual string? PublishedBy { get; set; }
+    public virtual DateTimeOffset? PublishedAt { get; set; }
+
+    protected ProductVersion()
+    {
+    }
+
+    public static ProductVersion Create(Guid id, string countryCode, string productCode, int versionNumber, string name, string definitionJson, string createdBy, DateTimeOffset now) => new()
+    {
+        Id = id,
+        CountryCode = countryCode,
+        ProductCode = productCode,
+        VersionNumber = versionNumber,
+        Name = name,
+        Status = ProductVersionStatus.Draft,
+        DefinitionJson = definitionJson,
+        CreatedBy = createdBy,
+        CreatedAt = now,
+    };
+}

@@ -1,0 +1,234 @@
+namespace Vnti.Core.Domain.Travellers;
+
+/// <summary>Profile lifecycle (SRS 7.1 step 8, FR-ID-012).</summary>
+public enum ProfileStatus
+{
+    Incomplete,
+    IdentityPending,
+    DuplicateReview,
+    Active,
+    CorrectionRequired,
+    Suspended,
+}
+
+/// <summary>
+/// The reusable traveller profile in the Hub vault. Id is the VNTI Traveller ID: random, not
+/// derived from any personal data (FR-ID-003). Personal fields are encrypted at field level.
+/// </summary>
+public class Traveller
+{
+    public virtual Guid Id { get; protected set; }
+    public virtual int Version { get; protected set; }
+    public virtual Guid AccountId { get; protected set; }
+    public virtual ProfileStatus Status { get; set; }
+    public virtual string? GivenNamesProtected { get; set; }
+    public virtual string? SurnameProtected { get; set; }
+    public virtual string? DateOfBirthProtected { get; set; }
+    public virtual string? Nationality { get; set; }
+    public virtual DateTimeOffset CreatedAt { get; protected set; }
+    public virtual DateTimeOffset UpdatedAt { get; set; }
+
+    protected Traveller()
+    {
+    }
+
+    public static Traveller Create(Guid id, Guid accountId, DateTimeOffset now) => new()
+    {
+        Id = id,
+        AccountId = accountId,
+        Status = ProfileStatus.Incomplete,
+        CreatedAt = now,
+        UpdatedAt = now,
+    };
+}
+
+public enum DocumentStatus
+{
+    Active,
+    Superseded,
+    Expired,
+    Cancelled,
+}
+
+/// <summary>Chip read outcome (FR-ID-015). Not present, not readable and not supported are not failures.</summary>
+public enum ChipStatus
+{
+    Verified,
+    Failed,
+    NotPresent,
+    NotReadable,
+    NotSupported,
+}
+
+/// <summary>
+/// A travel document of the traveller. The number is stored encrypted plus a keyed HMAC for exact
+/// matching (10.2); replacement creates a new record and supersedes the old one (FR-ID-010).
+/// </summary>
+public class TravelDocument
+{
+    public virtual Guid Id { get; protected set; }
+    public virtual Guid TravellerId { get; protected set; }
+    public virtual string DocumentType { get; protected set; } = string.Empty;
+    public virtual string IssuingCountry { get; protected set; } = string.Empty;
+    public virtual string NumberProtected { get; protected set; } = string.Empty;
+    public virtual string NumberLookup { get; protected set; } = string.Empty;
+    public virtual DateOnly ExpiresOn { get; protected set; }
+    public virtual DocumentStatus Status { get; set; }
+    public virtual ChipStatus ChipStatus { get; set; }
+    public virtual Guid? SupersededBy { get; set; }
+    public virtual DateTimeOffset AddedAt { get; protected set; }
+
+    protected TravelDocument()
+    {
+    }
+
+    public static TravelDocument Create(Guid id, Guid travellerId, string documentType, string issuingCountry, string numberProtected, string numberLookup, DateOnly expiresOn, DateTimeOffset now) => new()
+    {
+        Id = id,
+        TravellerId = travellerId,
+        DocumentType = documentType,
+        IssuingCountry = issuingCountry,
+        NumberProtected = numberProtected,
+        NumberLookup = numberLookup,
+        ExpiresOn = expiresOn,
+        Status = DocumentStatus.Active,
+        ChipStatus = ChipStatus.NotPresent,
+        AddedAt = now,
+    };
+}
+
+public enum EvidenceKind
+{
+    DocumentAuthenticity,
+    ChipPassiveAuthentication,
+    Liveness,
+    FaceMatch,
+    Deduplication,
+}
+
+/// <summary>Outcome of a check. Unavailable never means passed (FR-SEC-008, NFR-AVL-003).</summary>
+public enum EvidenceOutcome
+{
+    Passed,
+    Failed,
+    Inconclusive,
+    Unavailable,
+}
+
+/// <summary>Immutable evidence with provenance (ADR-005). Confidence is kept separate from the outcome.</summary>
+public class EvidenceRecord
+{
+    public virtual Guid Id { get; protected set; }
+    public virtual Guid TravellerId { get; protected set; }
+    public virtual Guid? DocumentId { get; protected set; }
+    public virtual EvidenceKind Kind { get; protected set; }
+    public virtual EvidenceOutcome Outcome { get; protected set; }
+    public virtual decimal? Confidence { get; protected set; }
+    public virtual string Provider { get; protected set; } = string.Empty;
+    public virtual string ProviderReference { get; protected set; } = string.Empty;
+    public virtual DateTimeOffset ObservedAt { get; protected set; }
+    public virtual DateTimeOffset? ValidUntil { get; protected set; }
+
+    protected EvidenceRecord()
+    {
+    }
+
+    public static EvidenceRecord Create(Guid id, Guid travellerId, Guid? documentId, EvidenceKind kind, EvidenceOutcome outcome, decimal? confidence, string provider, string providerReference, DateTimeOffset observedAt, DateTimeOffset? validUntil) => new()
+    {
+        Id = id,
+        TravellerId = travellerId,
+        DocumentId = documentId,
+        Kind = kind,
+        Outcome = outcome,
+        Confidence = confidence,
+        Provider = provider,
+        ProviderReference = providerReference,
+        ObservedAt = observedAt,
+        ValidUntil = validUntil,
+    };
+}
+
+public enum ReviewStatus
+{
+    Open,
+    ClearedDistinct,
+    ConfirmedDuplicate,
+}
+
+/// <summary>A candidate duplicate found by the Hub face deduplication (FR-ID-012, ADR-022). Never merged automatically.</summary>
+public class DuplicateReview
+{
+    public virtual Guid Id { get; protected set; }
+    public virtual int Version { get; protected set; }
+    public virtual Guid TravellerId { get; protected set; }
+    public virtual Guid CandidateTravellerId { get; protected set; }
+    public virtual decimal Score { get; protected set; }
+    public virtual ReviewStatus Status { get; set; }
+    public virtual string? ResolvedBy { get; set; }
+    public virtual string? Reason { get; set; }
+    public virtual DateTimeOffset CreatedAt { get; protected set; }
+    public virtual DateTimeOffset? ResolvedAt { get; set; }
+
+    protected DuplicateReview()
+    {
+    }
+
+    public static DuplicateReview Create(Guid id, Guid travellerId, Guid candidateTravellerId, decimal score, DateTimeOffset now) => new()
+    {
+        Id = id,
+        TravellerId = travellerId,
+        CandidateTravellerId = candidateTravellerId,
+        Score = score,
+        Status = ReviewStatus.Open,
+        CreatedAt = now,
+    };
+}
+
+/// <summary>Per-destination pseudonymous subject id (FR-ID-018). The mapping exists only in the vault.</summary>
+public class SubjectMapping
+{
+    public virtual Guid Id { get; protected set; }
+    public virtual Guid TravellerId { get; protected set; }
+    public virtual string Destination { get; protected set; } = string.Empty;
+    public virtual string SubjectId { get; protected set; } = string.Empty;
+
+    protected SubjectMapping()
+    {
+    }
+
+    public static SubjectMapping Create(Guid id, Guid travellerId, string destination, string subjectId) => new()
+    {
+        Id = id,
+        TravellerId = travellerId,
+        Destination = destination,
+        SubjectId = subjectId,
+    };
+}
+
+/// <summary>Consent for one destination application and purpose (FR-FED, SRS 4.1 consent).</summary>
+public class ConsentRecord
+{
+    public virtual Guid Id { get; protected set; }
+    public virtual Guid TravellerId { get; protected set; }
+    public virtual string Destination { get; protected set; } = string.Empty;
+    public virtual Guid DraftId { get; protected set; }
+    public virtual string Purpose { get; protected set; } = string.Empty;
+    public virtual string DisclosedFields { get; protected set; } = string.Empty;
+    public virtual DateTimeOffset GrantedAt { get; protected set; }
+    public virtual DateTimeOffset? WithdrawnAt { get; set; }
+
+    protected ConsentRecord()
+    {
+    }
+
+    public static ConsentRecord Create(Guid id, Guid travellerId, string destination, Guid draftId, string purpose, string disclosedFields, DateTimeOffset now) => new()
+    {
+        Id = id,
+        TravellerId = travellerId,
+        Destination = destination,
+        DraftId = draftId,
+        Purpose = purpose,
+        DisclosedFields = disclosedFields,
+        GrantedAt = now,
+    };
+}

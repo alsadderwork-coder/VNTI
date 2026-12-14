@@ -2,7 +2,12 @@ using System.Reflection;
 using System.Text;
 using NHibernate.Cfg.MappingSchema;
 using NHibernate.Mapping.ByCode;
+using NHibernate.Type;
+using Vnti.Core.Domain.Applications;
+using Vnti.Core.Domain.Assessments;
 using Vnti.Core.Domain.Audit;
+using Vnti.Core.Domain.Authorisations;
+using Vnti.Core.Domain.Workflow;
 
 namespace Vnti.Infra.Persistence;
 
@@ -12,6 +17,13 @@ namespace Vnti.Infra.Persistence;
 /// </summary>
 public static class VntiMappingConventions
 {
+    /// <summary>Entities whose rows are never updated by the application; the migrations add DB triggers too.</summary>
+    private static readonly Type[] AppendOnly =
+    [
+        typeof(AuditEvent), typeof(ApplicationEvent), typeof(Decision), typeof(WorkflowStepLog),
+        typeof(ExternalCheck), typeof(AssessmentFinding), typeof(AuthorisationStatusEvent),
+    ];
+
     public static HbmMapping Compile(IReadOnlyList<Type> entityTypes)
     {
         var entitySet = entityTypes.ToHashSet();
@@ -25,9 +37,22 @@ public static class VntiMappingConventions
         mapper.BeforeMapClass += (_, type, map) =>
         {
             map.Table(ToSnakeCase(type.Name));
+            if (AppendOnly.Contains(type))
+            {
+                map.Mutable(false);
+            }
+
+            var idIsString = type.GetProperty("Id")?.PropertyType == typeof(string);
             map.Id(id =>
             {
-                id.Column("id");
+                id.Column(c =>
+                {
+                    c.Name("id");
+                    if (idIsString)
+                    {
+                        c.SqlType("text");
+                    }
+                });
                 id.Generator(Generators.Assigned);
             });
         };
@@ -44,12 +69,23 @@ public static class VntiMappingConventions
             {
                 map.Type<UtcTimestampType>();
             }
+            else if (type == typeof(DateOnly) || type == typeof(DateOnly?))
+            {
+                map.Type<DateOnlyAsDateType>();
+            }
+            else if (type == typeof(decimal) || type == typeof(decimal?))
+            {
+                map.Column(c => c.SqlType("numeric(18,4)"));
+            }
+            else if ((Nullable.GetUnderlyingType(type) ?? type).IsEnum)
+            {
+                // Enums are stored by name, so reordering an enum never changes stored meaning.
+                map.Type(typeof(EnumStringType<>).MakeGenericType(Nullable.GetUnderlyingType(type) ?? type), null);
+                map.Column(c => c.SqlType("text"));
+            }
 
             map.NotNullable(!IsNullable(member.LocalMember));
         };
-
-        // Per-entity overrides.
-        mapper.Class<AuditEvent>(map => map.Mutable(false));
 
         return mapper.CompileMappingFor(entityTypes);
     }

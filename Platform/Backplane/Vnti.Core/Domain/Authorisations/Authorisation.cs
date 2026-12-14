@@ -1,0 +1,108 @@
+namespace Vnti.Core.Domain.Authorisations;
+
+public enum AuthorisationStatus
+{
+    Active,
+    Suspended,
+    Revoked,
+    Expired,
+    RequiresRelink,
+}
+
+/// <summary>
+/// A granted authorisation, bound to one travel document (FR-CRE, SRS v1.2 one passport per
+/// authorisation). Legal effect is the destination's (ADR-021).
+/// </summary>
+public class Authorisation
+{
+    public virtual Guid Id { get; protected set; }
+    public virtual int Version { get; protected set; }
+    public virtual string CountryCode { get; protected set; } = string.Empty;
+    public virtual Guid ApplicationId { get; protected set; }
+    public virtual string AuthorisationNumber { get; protected set; } = string.Empty;
+    public virtual string SubjectId { get; protected set; } = string.Empty;
+    public virtual string ProductCode { get; protected set; } = string.Empty;
+    public virtual string DocumentNumberLookup { get; set; } = string.Empty;
+    public virtual string DocumentIssuingCountry { get; set; } = string.Empty;
+    public virtual DateTimeOffset ValidFrom { get; protected set; }
+    public virtual DateTimeOffset ValidUntil { get; protected set; }
+    public virtual AuthorisationStatus Status { get; set; }
+    public virtual string CredentialJws { get; set; } = string.Empty;
+    public virtual DateTimeOffset IssuedAt { get; set; }
+
+    protected Authorisation()
+    {
+    }
+
+    public static Authorisation Create(Guid id, string countryCode, Guid applicationId, string authorisationNumber, string subjectId, string productCode, string documentNumberLookup, string documentIssuingCountry, DateTimeOffset validFrom, DateTimeOffset validUntil, DateTimeOffset now) => new()
+    {
+        Id = id,
+        CountryCode = countryCode,
+        ApplicationId = applicationId,
+        AuthorisationNumber = authorisationNumber,
+        SubjectId = subjectId,
+        ProductCode = productCode,
+        DocumentNumberLookup = documentNumberLookup,
+        DocumentIssuingCountry = documentIssuingCountry,
+        ValidFrom = validFrom,
+        ValidUntil = validUntil,
+        Status = AuthorisationStatus.Active,
+        IssuedAt = now,
+    };
+}
+
+/// <summary>Append-only status change of an authorisation (Token Status List source, FR-CRE status).</summary>
+public class AuthorisationStatusEvent
+{
+    public virtual Guid Id { get; protected set; }
+    public virtual Guid AuthorisationId { get; protected set; }
+    public virtual AuthorisationStatus Status { get; protected set; }
+    public virtual string Actor { get; protected set; } = string.Empty;
+    public virtual string? Reason { get; protected set; }
+    public virtual DateTimeOffset OccurredAt { get; protected set; }
+
+    protected AuthorisationStatusEvent()
+    {
+    }
+
+    public static AuthorisationStatusEvent Create(Guid id, Guid authorisationId, AuthorisationStatus status, string actor, string? reason, DateTimeOffset now) => new()
+    {
+        Id = id,
+        AuthorisationId = authorisationId,
+        Status = status,
+        Actor = actor,
+        Reason = reason,
+        OccurredAt = now,
+    };
+}
+
+/// <summary>
+/// A registered relying party (carrier, border authority) allowed to check authorisations (FR-VER).
+/// Authenticates with a signed client assertion; sees only its claim set.
+/// </summary>
+public class Verifier
+{
+    public virtual Guid Id { get; protected set; }
+    public virtual int Version { get; protected set; }
+    public virtual string ClientId { get; protected set; } = string.Empty;
+    public virtual string Name { get; set; } = string.Empty;
+    public virtual string ClaimSet { get; set; } = string.Empty;
+    public virtual string PublicJwk { get; set; } = string.Empty;
+    public virtual bool Active { get; set; }
+    public virtual DateTimeOffset CreatedAt { get; protected set; }
+
+    protected Verifier()
+    {
+    }
+
+    public static Verifier Create(Guid id, string clientId, string name, string claimSet, string publicJwk, DateTimeOffset now) => new()
+    {
+        Id = id,
+        ClientId = clientId,
+        Name = name,
+        ClaimSet = claimSet,
+        PublicJwk = publicJwk,
+        Active = true,
+        CreatedAt = now,
+    };
+}
