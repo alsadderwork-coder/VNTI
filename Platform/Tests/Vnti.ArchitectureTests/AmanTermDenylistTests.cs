@@ -32,11 +32,14 @@ public sealed partial class AmanTermDenylistTests
     [InlineData("ReportType", false)]
     [InlineData("SupportCase", false)]
     [InlineData("EGateLane", true)]
+    [InlineData("SourceTimeZone", false)]
+    [InlineData("ZoneCode", true)]
     public void Word_splitting_matches_whole_words_only(string name, bool expected) =>
         Assert.Equal(expected, Words(name).Any(w => Denylist.Contains(w)) || Denylist.Contains(string.Concat(Words(name).Take(2))));
 
+    // "TimeZone" is a calendar term (IANA time zone of a source clock), not an operational zone.
     private static string[] Words(string name) =>
-        PascalWords().Matches(name).Select(m => m.Value.ToLowerInvariant()).ToArray();
+        PascalWords().Matches(name.Replace("TimeZone", "Tz", StringComparison.Ordinal)).Select(m => m.Value.ToLowerInvariant()).ToArray();
 
     [GeneratedRegex(@"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")]
     private static partial Regex PascalWords();
