@@ -150,6 +150,7 @@ public sealed class PilotStack : IAsyncDisposable
         {
             builder.UseEnvironment("Testing");
             builder.UseSetting("Simulator:PublicBaseUrl", "http://simulators");
+            builder.UseSetting("Simulator:HubUrl", "http://hub");
             foreach (var node in secrets.Nodes)
             {
                 builder.UseSetting($"Simulator:WebhookSecrets:{node.Country}", node.WebhookSecret);

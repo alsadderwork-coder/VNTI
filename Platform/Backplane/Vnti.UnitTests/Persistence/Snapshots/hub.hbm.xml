@@ -158,6 +158,18 @@
     <property name="Current" column="current" not-null="true" />
     <property name="PublishedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="published_at" not-null="true" />
   </class>
+  <class name="Vnti.Core.Domain.Catalogue.CarrierPolicyEntry" table="carrier_policy_entry">
+    <id name="Id" type="String">
+      <column name="id" sql-type="text" />
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="PolicyVersion" column="policy_version" not-null="true" />
+    <property name="PolicyJson">
+      <column name="policy_json" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="PublishedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="published_at" not-null="true" />
+  </class>
   <class name="Vnti.Core.Domain.Trust.TrustAnchor" table="trust_anchor">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />

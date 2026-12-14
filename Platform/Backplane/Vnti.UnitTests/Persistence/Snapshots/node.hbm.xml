@@ -666,6 +666,32 @@
     </property>
     <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
   </class>
+  <class name="Vnti.Core.Domain.Authorisations.CarrierPolicy" table="carrier_policy">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="CountryCode">
+      <column name="country_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="PolicyVersion" column="policy_version" not-null="true" />
+    <property name="AvailabilityTargetPercent">
+      <column name="availability_target_percent" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="Fallback">
+      <column name="fallback" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Instructions">
+      <column name="instructions" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Contact">
+      <column name="contact" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedBy">
+      <column name="created_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+  </class>
   <class name="Vnti.Core.Domain.Movement.PassengerBooking" table="passenger_booking">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />

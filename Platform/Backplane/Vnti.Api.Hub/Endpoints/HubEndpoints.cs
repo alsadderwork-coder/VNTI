@@ -73,6 +73,10 @@ public static class HubEndpoints
         auth.MapPost("/platform/refresh", async (RefreshRequest request, SvcAccountAuth svc, CancellationToken ct) =>
             ApiPipeline.ToSignInResponse(await svc.RefreshAsync(request.RefreshToken, ct)));
 
+        // FR-CRE-012: carrier fallbacks are public, and served by the hub so they stay readable when a node is down.
+        app.MapGet("/carrier-policies", async (SvcCatalogue svc, CancellationToken ct) => Results.Ok(await svc.CarrierPoliciesAsync(ct)))
+            .AllowAnonymous().WithUnitOfWork();
+
         // Public catalogue mirror.
         app.MapGet("/catalogue", async (SvcCatalogue svc, CancellationToken ct) => Results.Ok(await svc.ListCurrentAsync(ct)))
             .AllowAnonymous().WithUnitOfWork();

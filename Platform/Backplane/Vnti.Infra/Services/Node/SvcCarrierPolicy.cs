@@ -1,0 +1,72 @@
+using NHibernate.Linq;
+using Vnti.Core.Domain.Audit;
+using Vnti.Core.Domain.Authorisations;
+using Vnti.Core.Services.Catalogue;
+using Vnti.Core.Services.Messaging;
+using Vnti.Infra.Audit;
+using Vnti.Infra.Messaging;
+using Vnti.Infra.Persistence;
+
+namespace Vnti.Infra.Services.Node;
+
+public sealed record CarrierPolicyInput(decimal AvailabilityTargetPercent, string Fallback, string Instructions, string Contact);
+
+public sealed record CarrierPolicyView(int Version, decimal AvailabilityTargetPercent, string Fallback, string Instructions, string Contact, string CreatedBy, DateTimeOffset CreatedAt);
+
+public sealed record CarrierPolicySettings(IReadOnlyList<string> Fallbacks, decimal MinimumAvailabilityPercent, CarrierPolicyView? Current);
+
+/// <summary>
+/// The destination's carrier check availability target and fallback (FR-CRE-012). Each save is a new
+/// version, published to the hub, which serves it publicly so carriers can read it while this node is down.
+/// </summary>
+public sealed class SvcCarrierPolicy(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, TimeProvider timeProvider)
+{
+    public async Task<CarrierPolicySettings> GetAsync(CancellationToken cancellationToken)
+    {
+        var current = await CurrentAsync(cancellationToken);
+        return new CarrierPolicySettings(CarrierPolicyRules.Fallbacks, CarrierPolicyRules.MinimumAvailabilityPercent, current is null ? null : View(current));
+    }
+
+    public async Task<CarrierPolicyView> SaveAsync(CarrierPolicyInput input, string actor, CancellationToken cancellationToken)
+    {
+        var instructions = input.Instructions.Trim();
+        var contact = (input.Contact ?? string.Empty).Trim();
+        CarrierPolicyRules.Validate(input.AvailabilityTargetPercent, input.Fallback, instructions, contact);
+        var session = unitOfWork.Session;
+        var latest = await session.Query<CarrierPolicy>().MaxAsync(p => (int?)p.PolicyVersion, cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        var policy = CarrierPolicy.Create(Guid.CreateVersion7(), node.CountryValue, (latest ?? 0) + 1, input.AvailabilityTargetPercent, input.Fallback, instructions, contact, actor, now);
+        await session.SaveAsync(policy, cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry(actor, "carrier-policy.saved", AuditOutcomes.Succeeded, TargetType: nameof(CarrierPolicy), TargetId: policy.Id.ToString(), Reason: $"v{policy.PolicyVersion} {policy.Fallback} {policy.AvailabilityTargetPercent}%"), cancellationToken);
+        await PublishAsync(policy, cancellationToken);
+        return View(policy);
+    }
+
+    /// <summary>Publishes the current policy again, for example after the hub was restored.</summary>
+    public async Task<bool> RepublishAsync(CancellationToken cancellationToken)
+    {
+        var current = await CurrentAsync(cancellationToken);
+        if (current is not null)
+        {
+            await PublishAsync(current, cancellationToken);
+        }
+
+        return current is not null;
+    }
+
+    private Task PublishAsync(CarrierPolicy policy, CancellationToken cancellationToken) =>
+        unitOfWork.Session.EnqueueAsync(
+            Deployments.Hub,
+            MessageTypes.CarrierPolicyPublished,
+            MessagePurposes.CataloguePublication,
+            policy.Id.ToString(),
+            new CarrierPolicyV1(node.CountryValue, policy.PolicyVersion, policy.AvailabilityTargetPercent, policy.Fallback, policy.Instructions, policy.Contact, policy.CreatedAt),
+            timeProvider.GetUtcNow(),
+            cancellationToken);
+
+    private async Task<CarrierPolicy?> CurrentAsync(CancellationToken cancellationToken) =>
+        await unitOfWork.Session.Query<CarrierPolicy>().OrderByDescending(p => p.PolicyVersion).FirstOrDefaultAsync(cancellationToken);
+
+    private static CarrierPolicyView View(CarrierPolicy p) =>
+        new(p.PolicyVersion, p.AvailabilityTargetPercent, p.Fallback, p.Instructions, p.Contact, p.CreatedBy, p.CreatedAt);
+}

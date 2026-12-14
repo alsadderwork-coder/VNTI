@@ -138,6 +138,7 @@ public static class DependencyRegister
 
         services.AddScoped<SvcProducts>();
         services.AddScoped<SvcNotificationTemplates>();
+        services.AddScoped<SvcCarrierPolicy>();
         services.AddScoped<SvcCaseStatus>();
         services.AddScoped<SvcIntake>();
         services.AddScoped<SvcPayments>();
@@ -205,6 +206,7 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, StatusChangedHandler>();
         services.AddScoped<IMessageHandler, DisclosureNoticeHandler>();
         services.AddScoped<IMessageHandler, ProductPublishedHandler>();
+        services.AddScoped<IMessageHandler, CarrierPolicyPublishedHandler>();
         services.AddScoped<IMessageHandler, DataAccessRequestHandler>();
         services.AddScoped<IMessageHandler, DataAccessResponseRouteHandler>();
         services.AddScoped<IMessageHandler>(sp => ActivatorUtilities.CreateInstance<NotifyTravellerHandler>(sp, sp.GetRequiredKeyedService<UnitOfWork>(VaultStoreKey)));

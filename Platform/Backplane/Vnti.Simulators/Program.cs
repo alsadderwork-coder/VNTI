@@ -266,14 +266,14 @@ app.MapGet("/verifier", (SimulatorOptions settings) =>
         </form>
         """), "text/html");
 });
-app.MapPost("/verifier", async (HttpRequest http, SimulatorOptions settings, IHttpClientFactory clients) =>
+app.MapPost("/verifier", async (HttpRequest http, SimulatorOptions settings, SimulatorState state, IHttpClientFactory clients) =>
 {
     var form = await http.ReadFormAsync();
-    var result = await Verification.CheckAsync(settings, clients, form["clientId"].ToString(), form["documentNumber"].ToString(), form["issuingCountry"].ToString());
+    var result = await Verification.CheckAsync(settings, state, clients, form["clientId"].ToString(), form["documentNumber"].ToString(), form["issuingCountry"].ToString());
     return Results.Content(Html.Page("Verification result", $"<pre>{WebUtility.HtmlEncode(result)}</pre><p><a href=\"/verifier\">Check another</a></p>"), "text/html");
 }).DisableAntiforgery();
-app.MapPost("/verifier/v1/check", async (VerifierCheckRequest request, SimulatorOptions settings, IHttpClientFactory clients) =>
-    Results.Content(await Verification.CheckAsync(settings, clients, request.ClientId, request.DocumentNumber, request.IssuingCountry), "application/json"));
+app.MapPost("/verifier/v1/check", async (VerifierCheckRequest request, SimulatorOptions settings, SimulatorState state, IHttpClientFactory clients) =>
+    Results.Content(await Verification.CheckAsync(settings, state, clients, request.ClientId, request.DocumentNumber, request.IssuingCountry), "application/json"));
 
 await app.RunAsync();
 

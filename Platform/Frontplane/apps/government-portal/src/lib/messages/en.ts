@@ -438,5 +438,17 @@ export const en = {
 	'dash.targets.description': 'Cases decided in the period within their tier\'s target, and open cases past their target now. Targets count from payment.',
 	'dash.targets.row': '{within} of {decided} decided within target · {overdue} open overdue',
 	'status.Standard': 'Standard',
-	'status.Expedited': 'Expedited'
+	'status.Expedited': 'Expedited',
+	'carrier.title': 'Carrier check service level',
+	'carrier.description': 'The availability this country commits to for the carrier check, and what carriers do when it does not answer. Each save is a new version, published through the platform so carriers can read it while this node is down.',
+	'carrier.current': 'Version {version}: {target}% availability, fallback {fallback}. Saved by {by}, {when}.',
+	'carrier.target': 'Availability target (%)',
+	'carrier.fallback': 'Fallback when the check does not answer',
+	'carrier.fallback.contact-destination': 'Contact this country before boarding',
+	'carrier.fallback.standard-document-checks': 'Board on the usual document checks',
+	'carrier.fallback.do-not-board': 'Do not board until the check answers',
+	'carrier.instructions': 'Instructions to carriers',
+	'carrier.contact': 'Contact (required to contact this country)',
+	'carrier.save': 'Save and publish',
+	'carrier.done': 'Saved as version {version} and sent to the platform.'
 };

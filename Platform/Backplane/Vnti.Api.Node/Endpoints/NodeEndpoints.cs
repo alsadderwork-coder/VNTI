@@ -196,6 +196,13 @@ public static class NodeEndpoints
         })
             .RequirePermission(Permissions.PaymentsRefund);
 
+        // Carrier check service level and fallback (FR-CRE-012), published to the hub.
+        country.MapGet("/carrier-policy", async (SvcCarrierPolicy svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(ct)))
+            .RequirePermission(Permissions.VerifiersManage);
+        country.MapPost("/carrier-policy", async (CarrierPolicyInput input, ClaimsPrincipal user, SvcCarrierPolicy svc, CancellationToken ct) =>
+            Results.Ok(await svc.SaveAsync(input, user.Subject(), ct)))
+            .RequirePermission(Permissions.VerifiersManage);
+
         // Traveller notification templates (FR-NOT-002, FR-ADM-001).
         country.MapGet("/notification-templates", async (SvcNotificationTemplates svc, CancellationToken ct) => Results.Ok(await svc.CatalogueAsync(ct)))
             .RequirePermission(Permissions.NotificationsManage);

@@ -3,13 +3,17 @@ import { message } from '@vnti/bff';
 import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
 import { requireConfiguration } from '#lib/server/supervisor.js';
-import type { VerifierView } from '#lib/types.js';
+import type { CarrierPolicySettings, VerifierView } from '#lib/types.js';
 import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	requireConfiguration(locals);
-	return { verifiers: await api.call<VerifierView[]>(cookies, countryPath('/verifiers')).catch(onSessionEnd) };
+	const [verifiers, carrierPolicy] = await Promise.all([
+		api.call<VerifierView[]>(cookies, countryPath('/verifiers')),
+		api.call<CarrierPolicySettings>(cookies, countryPath('/carrier-policy'))
+	]).catch(onSessionEnd);
+	return { verifiers, carrierPolicy };
 };
 
 export const actions: Actions = {
@@ -32,6 +36,24 @@ export const actions: Actions = {
 				})
 			});
 			return { done: i18n(locals.locale).t('ver.done.registered') };
+		} catch (error) {
+			return fail(400, { error: message(error) });
+		}
+	},
+	carrierPolicy: async ({ request, cookies, locals }) => {
+		requireConfiguration(locals);
+		const form = await request.formData();
+		try {
+			const saved = await api.call<{ version: number }>(cookies, countryPath('/carrier-policy'), {
+				method: 'POST',
+				body: JSON.stringify({
+					availabilityTargetPercent: Number(form.get('availabilityTargetPercent')),
+					fallback: String(form.get('fallback') ?? ''),
+					instructions: String(form.get('instructions') ?? ''),
+					contact: String(form.get('contact') ?? '')
+				})
+			});
+			return { done: i18n(locals.locale).t('carrier.done', { version: saved.version }) };
 		} catch (error) {
 			return fail(400, { error: message(error) });
 		}

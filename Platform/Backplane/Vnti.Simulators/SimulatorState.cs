@@ -5,6 +5,9 @@ namespace Vnti.Simulators;
 public sealed class SimulatorOptions
 {
     public string PublicBaseUrl { get; set; } = "http://localhost:5300";
+
+    /// <summary>The hub, for the public carrier fallbacks when a node does not answer.</summary>
+    public string HubUrl { get; set; } = "http://localhost:5100";
     public Dictionary<string, string> WebhookSecrets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> Nodes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<VerifierClient> Verifiers { get; set; } = [];

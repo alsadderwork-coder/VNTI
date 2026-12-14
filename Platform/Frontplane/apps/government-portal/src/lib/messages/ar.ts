@@ -440,5 +440,17 @@ export const ar = {
 	'dash.targets.description': 'الطلبات التي صدر فيها قرار خلال الفترة ضمن هدف فئتها، والطلبات المفتوحة التي تجاوزت هدفها الآن. تُحتسب الأهداف من وقت الدفع.',
 	'dash.targets.row': '{within} من {decided} ضمن الهدف · {overdue} مفتوح متأخر',
 	'status.Standard': 'عادي',
-	'status.Expedited': 'مستعجل'
+	'status.Expedited': 'مستعجل',
+	'carrier.title': 'مستوى خدمة فحص الناقلين',
+	'carrier.description': 'نسبة التوفر التي تلتزم بها هذه الدولة لفحص الناقلين، وما يفعله الناقلون عندما لا يجيب. كل حفظ إصدار جديد يُنشر عبر المنصة ليتمكن الناقلون من قراءته عند توقف هذه العقدة.',
+	'carrier.current': 'الإصدار {version}: توفر {target}٪، والبديل {fallback}. حفظه {by} في {when}.',
+	'carrier.target': 'هدف التوفر (٪)',
+	'carrier.fallback': 'البديل عند عدم استجابة الفحص',
+	'carrier.fallback.contact-destination': 'الاتصال بهذه الدولة قبل الصعود',
+	'carrier.fallback.standard-document-checks': 'الصعود وفق فحص الوثائق المعتاد',
+	'carrier.fallback.do-not-board': 'عدم الصعود حتى يجيب الفحص',
+	'carrier.instructions': 'تعليمات للناقلين',
+	'carrier.contact': 'جهة الاتصال (مطلوبة لخيار الاتصال بهذه الدولة)',
+	'carrier.save': 'حفظ ونشر',
+	'carrier.done': 'حُفظ كإصدار {version} وأُرسل إلى المنصة.'
 } satisfies Record<keyof typeof en, string>;

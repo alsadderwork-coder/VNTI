@@ -1,6 +1,12 @@
 {
   "productCode": "SA-VISIT-MULTI",
   "name": "Multiple-entry visit authorisation (synthetic pilot product)",
+  "carrierPolicy": {
+    "availabilityTargetPercent": 99.9,
+    "fallback": "contact-destination",
+    "instructions": "Synthetic pilot: when the SA check does not answer, call the SA operations desk before boarding passengers who need this authorisation.",
+    "contact": "SA operations desk (synthetic), +000 0000 0000"
+  },
   "definition": {
     "description": "Synthetic pilot product for Destination SA. Every application is reviewed by an officer.",
     "currency": "SAR",

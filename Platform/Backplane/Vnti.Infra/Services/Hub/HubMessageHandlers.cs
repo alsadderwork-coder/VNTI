@@ -37,6 +37,20 @@ public sealed class ProductPublishedHandler(SvcCatalogue catalogue) : IMessageHa
         catalogue.MirrorAsync(message.Sender, message.Read<ProductPublishedV1>(), cancellationToken);
 }
 
+public sealed class CarrierPolicyPublishedHandler(SvcCatalogue catalogue) : IMessageHandler
+{
+    public string MessageType => MessageTypes.CarrierPolicyPublished;
+
+    public string Purpose => MessagePurposes.CataloguePublication;
+
+    public StoreKind Store => StoreKind.Hub;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        catalogue.MirrorCarrierPolicyAsync(message.Sender, message.Read<CarrierPolicyV1>(), cancellationToken);
+}
+
 public sealed class DataAccessRequestHandler(SvcDataAccessRouting routing) : IMessageHandler
 {
     public string MessageType => MessageTypes.DataAccessRequest;

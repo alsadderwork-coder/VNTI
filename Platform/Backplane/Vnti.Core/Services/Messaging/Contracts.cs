@@ -9,6 +9,7 @@ public static class MessageTypes
     public const string Withdraw = "Application.Withdraw.v1";
     public const string ReconsiderationRequest = "Application.ReconsiderationRequest.v1";
     public const string ProductPublished = "Catalogue.ProductPublished.v1";
+    public const string CarrierPolicyPublished = "Catalogue.CarrierPolicyPublished.v1";
     public const string DocumentChanged = "Traveller.DocumentChanged.v1";
     public const string RelinkRequest = "Authorisation.RelinkRequest.v1";
 
@@ -316,3 +317,6 @@ public sealed record ProcessingTargets(int? StandardHours, int? ExpeditedHours)
 {
     public int? For(bool expedited) => expedited ? ExpeditedHours : StandardHours;
 }
+
+/// <summary>A destination's carrier check service level and fallback (FR-CRE-012), public by design.</summary>
+public sealed record CarrierPolicyV1(string Destination, int Version, decimal AvailabilityTargetPercent, string Fallback, string Instructions, string Contact, DateTimeOffset PublishedAt);

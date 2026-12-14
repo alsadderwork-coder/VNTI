@@ -104,7 +104,8 @@ public static class EnvFiles
 
         var simulators = new StringBuilder()
             .AppendLine("ASPNETCORE_ENVIRONMENT=Development")
-            .AppendLine("Simulator__PublicBaseUrl=http://localhost:5300");
+            .AppendLine("Simulator__PublicBaseUrl=http://localhost:5300")
+            .AppendLine("Simulator__HubUrl=http://hub:8080");
         var v = 0;
         foreach (var node in nodes)
         {

@@ -276,3 +276,9 @@ export interface NotificationTemplateCatalogue {
 	placeholders: string[];
 	current: NotificationTemplateView[];
 }
+
+export interface CarrierPolicySettings {
+	fallbacks: string[];
+	minimumAvailabilityPercent: number;
+	current: { version: number; availabilityTargetPercent: number; fallback: string; instructions: string; contact: string; createdBy: string; createdAt: string } | null;
+}

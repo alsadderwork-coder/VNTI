@@ -1,6 +1,12 @@
 {
   "productCode": "AE-VISIT-30",
   "name": "30-day visit authorisation (synthetic pilot product)",
+  "carrierPolicy": {
+    "availabilityTargetPercent": 99.5,
+    "fallback": "standard-document-checks",
+    "instructions": "Synthetic pilot: when the AE check does not answer, board on your usual document checks; the AE border decides on arrival.",
+    "contact": ""
+  },
   "definition": {
     "description": "Synthetic pilot product for Destination AE. Granted automatically when every finding is Satisfied; anything else goes to an officer.",
     "currency": "AED",

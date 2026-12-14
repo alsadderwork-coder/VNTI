@@ -69,6 +69,12 @@ public sealed class NodeSeeder(IServiceScopeFactory scopes, SeedOptions options,
             var draft = await products.CreateDraftAsync(root.GetProperty("productCode").GetString()!, root.GetProperty("name").GetString()!, root.GetProperty("definition").GetRawText(), "seed", cancellationToken);
             await products.RequestPublicationAsync(draft.Id, "seed:submitter", cancellationToken);
             await products.ApprovePublicationAsync(draft.Id, "seed:approver", cancellationToken);
+            if (root.TryGetProperty("carrierPolicy", out var carrier))
+            {
+                var policy = carrier.Deserialize<CarrierPolicyInput>(Infra.Messaging.Outbox.JsonOptions)!;
+                await services.GetRequiredService<SvcCarrierPolicy>().SaveAsync(policy, "seed", cancellationToken);
+            }
+
             await unitOfWork.CommitAsync(cancellationToken);
         }
 

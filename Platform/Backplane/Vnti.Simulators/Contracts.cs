@@ -13,7 +13,7 @@ public sealed class SimulatorsEntryPoint;
 
 internal static class Services
 {
-    public static readonly string[] Switchable = ["kyc", "dedup", "screening", "sltd", "notifications", "financial"];
+    public static readonly string[] Switchable = ["kyc", "dedup", "screening", "sltd", "notifications", "financial", "payments", "carrier-link"];
 }
 
 public sealed record KycRequest(string TravellerRef, string DocumentType, string IssuingCountry, string DocumentNumber, string GivenNames, string Surname, DateOnly DateOfBirth, string FaceToken);
@@ -129,13 +129,51 @@ public sealed record RefundRequestBody(string CheckoutId, decimal Amount, string
 
 internal static class Verification
 {
-    public static async Task<string> CheckAsync(SimulatorOptions settings, IHttpClientFactory clients, string clientId, string documentNumber, string issuingCountry)
+    /// <summary>
+    /// The carrier's view (FR-CRE-012): ask the destination node; when it does not answer (or the
+    /// "carrier-link" outage is on), read that destination's fallback from the hub and return it.
+    /// </summary>
+    public static async Task<string> CheckAsync(SimulatorOptions settings, SimulatorState state, IHttpClientFactory clients, string clientId, string documentNumber, string issuingCountry)
     {
         var verifier = settings.Verifiers.FirstOrDefault(v => v.ClientId == clientId);
         if (verifier is null || !settings.Nodes.TryGetValue(verifier.Country, out var nodeUrl))
         {
             return """{"error":"unknown relying party"}""";
         }
+
+        if (state.IsDown("carrier-link"))
+        {
+            return await FallbackAsync(settings, clients, verifier.Country);
+        }
+
+        try
+        {
+            return await AskNodeAsync(verifier, nodeUrl, clients, documentNumber, issuingCountry);
+        }
+        catch (HttpRequestException)
+        {
+            return await FallbackAsync(settings, clients, verifier.Country);
+        }
+    }
+
+    private static async Task<string> FallbackAsync(SimulatorOptions settings, IHttpClientFactory clients, string country)
+    {
+        JsonElement? policy = null;
+        try
+        {
+            var policies = await clients.CreateClient("nodes").GetFromJsonAsync<JsonElement>($"{settings.HubUrl.TrimEnd('/')}/carrier-policies");
+            policy = policies.EnumerateArray().Where(p => p.GetProperty("destination").GetString() == country).Select(p => (JsonElement?)p).FirstOrDefault();
+        }
+        catch (HttpRequestException)
+        {
+        }
+
+        return JsonSerializer.Serialize(new { result = "unavailable", destination = country, fallback = policy });
+    }
+
+    private static async Task<string> AskNodeAsync(VerifierClient verifier, string nodeUrl, IHttpClientFactory clients, string documentNumber, string issuingCountry)
+    {
+        var clientId = verifier.ClientId;
 
         using var rsa = RSA.Create();
         rsa.ImportFromPem(await File.ReadAllTextAsync(verifier.KeyPath));
@@ -160,6 +198,11 @@ internal static class Verification
             ["client_assertion"] = assertion,
         }));
         var tokenBody = await tokenResponse.Content.ReadAsStringAsync();
+        if ((int)tokenResponse.StatusCode >= 500)
+        {
+            throw new HttpRequestException("node unavailable");
+        }
+
         if (!tokenResponse.IsSuccessStatusCode)
         {
             return tokenBody;
@@ -172,6 +215,11 @@ internal static class Verification
         };
         check.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
         using var checkResponse = await http.SendAsync(check);
+        if ((int)checkResponse.StatusCode >= 500)
+        {
+            throw new HttpRequestException("node unavailable");
+        }
+
         return await checkResponse.Content.ReadAsStringAsync();
     }
 }
