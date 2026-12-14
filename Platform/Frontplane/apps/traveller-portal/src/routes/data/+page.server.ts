@@ -18,13 +18,26 @@ export interface DataRequestView {
 	erasureDueAt: string | null;
 }
 
+/** One line of the disclosure log (FR-AUD-011). */
+export interface DisclosureLogEntry {
+	at: string;
+	recipientKind: 'Destination' | 'Country' | 'Verifier' | 'Carrier';
+	recipient: string;
+	destination: string;
+	purpose: string;
+	fields: string[];
+	legalBasis: string | null;
+	note: string | null;
+}
+
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	requireAccount(locals);
-	const [requests, profile] = await Promise.all([
+	const [requests, profile, disclosures] = await Promise.all([
 		api.call<DataRequestView[]>(cookies, '/api/traveller/data-requests').catch(onSessionEnd),
-		api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd)
+		api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd),
+		api.call<DisclosureLogEntry[]>(cookies, '/api/traveller/disclosures').catch(onSessionEnd)
 	]);
-	return { requests, personal: profile.personal };
+	return { requests, personal: profile.personal, disclosures };
 };
 
 export const actions: Actions = {

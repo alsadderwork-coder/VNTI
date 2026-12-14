@@ -3,7 +3,7 @@ import { message } from '@vnti/bff';
 import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
 import { requireConfiguration } from '#lib/server/supervisor.js';
-import type { ProductVersionView } from '#lib/types.js';
+import type { PolicySimulation, ProductVersionView } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
@@ -41,6 +41,15 @@ export const actions: Actions = {
 		try {
 			await api.call(cookies, countryPath(`/products/${form.get('id')}/publish`), { method: 'POST' });
 			return { done: 'Submitted. A second supervisor must approve it before it is published.' };
+		} catch (error) {
+			return fail(400, { error: message(error) });
+		}
+	},
+	simulate: async ({ request, cookies }) => {
+		const form = await request.formData();
+		try {
+			const simulation = await api.call<PolicySimulation>(cookies, countryPath(`/products/${form.get('id')}/simulate`), { method: 'POST' });
+			return { simulation };
 		} catch (error) {
 			return fail(400, { error: message(error) });
 		}

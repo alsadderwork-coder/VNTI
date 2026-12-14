@@ -475,4 +475,30 @@
     <property name="UploadedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="uploaded_at" not-null="true" />
     <property name="AnalysedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="analysed_at" />
   </class>
+  <class name="Vnti.Core.Domain.Travellers.DisclosureRecord" table="disclosure_record">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="TravellerId" column="traveller_id" not-null="true" />
+    <property name="Destination">
+      <column name="destination" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="RecipientKind">
+      <column name="recipient_kind" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Recipient">
+      <column name="recipient" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Purpose">
+      <column name="purpose" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Fields">
+      <column name="fields" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="OccurredAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
+    <property name="WithheldLegalBasis">
+      <column name="withheld_legal_basis" unique="false" sql-type="text" />
+    </property>
+    <property name="RecordedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="recorded_at" not-null="true" />
+  </class>
 </hibernate-mapping>

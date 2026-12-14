@@ -221,3 +221,29 @@ export type StaffAccount = {
 	locked: boolean;
 	createdAt: string;
 };
+
+export interface SimulationFinding {
+	dimension: string;
+	ruleId: string;
+	outcome: string;
+	explanation: string;
+}
+
+export interface SimulationResult {
+	caseId: string;
+	description: string;
+	route: 'AutoGrantEligible' | 'OfficerReview';
+	findings: SimulationFinding[];
+	currentRoute: string | null;
+	currentFindings: SimulationFinding[] | null;
+	changed: boolean;
+}
+
+/** FR-POL-010: synthetic cases evaluated against a version and the published one. */
+export interface PolicySimulation {
+	versionId: string;
+	productCode: string;
+	versionNumber: number;
+	comparedWithVersion: number | null;
+	results: SimulationResult[];
+}

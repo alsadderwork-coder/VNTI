@@ -6,8 +6,10 @@ using NHibernate.Linq;
 using Vnti.Core.Domain.Audit;
 using Vnti.Core.Domain.Authorisations;
 using Vnti.Core.Services;
+using Vnti.Core.Services.Messaging;
 using Vnti.Core.Services.Security;
 using Vnti.Infra.Audit;
+using Vnti.Infra.Messaging;
 using Vnti.Infra.Persistence;
 using Vnti.Infra.Security.Tokens;
 
@@ -27,6 +29,15 @@ public static class ClaimSets
 public sealed record VerifierView(Guid Id, string ClientId, string Name, string ClaimSet, bool Active, DateTimeOffset CreatedAt);
 
 public sealed record VerificationRequest(string DocumentNumber, string IssuingCountry);
+
+/// <summary>
+/// Which verification disclosures this destination's law requires to be withheld from the traveller's
+/// disclosure log, by claim set, with the legal basis (configuration "Disclosure:Withhold"). Empty by default.
+/// </summary>
+public sealed class DisclosurePolicy(IReadOnlyDictionary<string, string> withheld)
+{
+    public string? WithheldBasis(string claimSet) => withheld.TryGetValue(claimSet, out var basis) && !string.IsNullOrWhiteSpace(basis) ? basis : null;
+}
 
 public sealed record VerificationResult(string Result, DateTimeOffset? ValidUntil, string? AuthorisationNumber, string? ProductCode, string? HolderName, DateTimeOffset CheckedAt);
 
@@ -62,6 +73,7 @@ public sealed class SvcVerification(
     SvcCaseStatus caseStatus,
     AssertionReplayGuard replayGuard,
     NodeSettings node,
+    DisclosurePolicy disclosurePolicy,
     TimeProvider timeProvider)
 {
     public const string ClientAssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
@@ -195,8 +207,32 @@ public sealed class SvcVerification(
             answer = new VerificationResult("authorised", current.ValidUntil, null, null, null, now);
         }
 
+        if ((current ?? relink) is { } subjectAuthorisation)
+        {
+            await NoticeAsync(verifierSubject, claimSet, subjectAuthorisation.SubjectId, answer, now, cancellationToken);
+        }
+
         await audit.AppendAsync(session, new AuditEntry(verifierSubject, "authorisation.verified", AuditOutcomes.Succeeded, ActorRole: Roles.Verifier, TargetType: "document-lookup", TargetId: lookup[..16], Reason: answer.Result, Purpose: $"verification:{claimSet}"), cancellationToken);
         return answer;
+    }
+
+    /// <summary>Tells the Hub what this verifier received about the traveller (FR-AUD-011), or that the entry is withheld under the destination's law.</summary>
+    private async Task NoticeAsync(string verifierSubject, string claimSet, string subjectId, VerificationResult answer, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var clientId = verifierSubject.StartsWith("verifier:", StringComparison.Ordinal) ? verifierSubject["verifier:".Length..] : verifierSubject;
+        var name = await unitOfWork.Session.Query<Verifier>().Where(v => v.ClientId == clientId).Select(v => v.Name).FirstOrDefaultAsync(cancellationToken) ?? clientId;
+        IReadOnlyList<string> fields = answer.AuthorisationNumber is not null
+            ? ["authorisation.status", "authorisation.validity", "authorisation.number", "authorisation.product", "applicant.name"]
+            : answer.ValidUntil is not null ? ["authorisation.status", "authorisation.validity"] : ["authorisation.status"];
+        var notice = new DisclosureNoticeV1(
+            subjectId,
+            claimSet == ClaimSets.Border ? DisclosureRecipients.Verifier : DisclosureRecipients.Carrier,
+            name,
+            $"verification:{claimSet}",
+            fields,
+            now,
+            disclosurePolicy.WithheldBasis(claimSet));
+        await unitOfWork.Session.EnqueueAsync(Deployments.Hub, MessageTypes.DisclosureNotice, MessagePurposes.DisclosureLog, subjectId, notice, now, cancellationToken);
     }
 
     private Task DenyAsync(string? clientId, string reason, CancellationToken cancellationToken) =>

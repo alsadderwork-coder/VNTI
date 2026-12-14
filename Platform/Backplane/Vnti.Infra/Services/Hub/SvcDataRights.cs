@@ -32,7 +32,8 @@ public sealed record DataExport(
     IReadOnlyList<DataRequestView> Requests,
     IReadOnlyList<CrossBorderRouteView> CrossBorderRequests,
     string Notice,
-    IReadOnlyList<FinancialDocumentView>? FinancialEvidence = null);
+    IReadOnlyList<FinancialDocumentView>? FinancialEvidence = null,
+    IReadOnlyList<DisclosureLogEntry>? DisclosureLog = null);
 
 /// <summary>A request between two countries about the traveller, as the hub routed it (no released data).</summary>
 public sealed record CrossBorderRouteView(string RequesterCountry, string SourceCountry, string Purpose, string LegalBasis, IReadOnlyList<string> Scope, DateTimeOffset RequestedAt, string? Outcome, DateTimeOffset? AnsweredAt);
@@ -52,7 +53,7 @@ public sealed class RetentionOptions
 /// a platform reviewer decides. Destination copies are governed by each destination's law and are
 /// not changed from here; the export says so.
 /// </summary>
-public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, SvcSubmissions submissions, SvcFinancialEvidence financialEvidence, FieldProtector protector, RetentionOptions retention, TimeProvider timeProvider)
+public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, SvcSubmissions submissions, SvcFinancialEvidence financialEvidence, SvcDisclosureLog disclosureLog, FieldProtector protector, RetentionOptions retention, TimeProvider timeProvider)
 {
     private const string Purpose = "data-subject-rights";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -77,7 +78,8 @@ public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProf
             requests,
             routes.Select(r => new CrossBorderRouteView(r.RequesterCountry, r.SourceCountry, r.Purpose, r.LegalBasis, r.Scope.Split(',', StringSplitOptions.RemoveEmptyEntries), r.ForwardedAt, r.Outcome, r.RespondedAt)).ToList(),
             "This export holds what the VNTI Hub keeps about you. Each destination holds its own application records under its own law; ask that destination for them.",
-            await financialEvidence.ListAsync(accountId, cancellationToken));
+            await financialEvidence.ListAsync(accountId, cancellationToken),
+            await disclosureLog.ListAsync(accountId, cancellationToken));
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "data-subject.exported", AuditOutcomes.Succeeded, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Purpose: Purpose), cancellationToken);
         return export;
     }

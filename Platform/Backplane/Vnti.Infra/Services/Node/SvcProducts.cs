@@ -3,6 +3,7 @@ using NHibernate.Linq;
 using Vnti.Core.Domain.Audit;
 using Vnti.Core.Domain.Catalogue;
 using Vnti.Core.Services;
+using Vnti.Core.Services.Assessments;
 using Vnti.Core.Services.Catalogue;
 using Vnti.Core.Services.Messaging;
 using Vnti.Infra.Audit;
@@ -18,6 +19,8 @@ public sealed record ProductVersionView(Guid Id, string ProductCode, int Version
 /// definition, retires the previous published version of the same product and announces the new
 /// one to the hub catalogue. Published definitions are immutable (also enforced by a DB trigger).
 /// </summary>
+public sealed record PolicySimulationView(Guid VersionId, string ProductCode, int VersionNumber, int? ComparedWithVersion, IReadOnlyList<SimulationResult> Results);
+
 public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, TimeProvider timeProvider)
 {
     public async Task<IReadOnlyList<ProductVersionView>> ListAsync(CancellationToken cancellationToken) =>
@@ -133,6 +136,23 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         }
 
         return published.Count;
+    }
+
+    /// <summary>
+    /// Runs the synthetic cases against this version and the currently published one (FR-POL-010), so the
+    /// author and the approver see the effect of a change before publication. Nothing is stored but the audit entry.
+    /// </summary>
+    public async Task<PolicySimulationView> SimulateAsync(Guid id, string actor, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var version = await session.GetAsync<ProductVersion>(id, cancellationToken) ?? throw ServiceProblemException.NotFound("product version");
+        var current = await session.Query<ProductVersion>()
+            .Where(p => p.ProductCode == version.ProductCode && p.Status == ProductVersionStatus.Published && p.Id != version.Id)
+            .OrderByDescending(p => p.VersionNumber)
+            .FirstOrDefaultAsync(cancellationToken);
+        var results = PolicySimulation.Run(ProductDefinition.Parse(version.DefinitionJson), current is null ? null : ProductDefinition.Parse(current.DefinitionJson), timeProvider.GetUtcNow());
+        await audit.AppendAsync(session, new AuditEntry(actor, "product.simulated", AuditOutcomes.Succeeded, TargetType: nameof(ProductVersion), TargetId: version.Id.ToString(), Reason: $"{results.Count} synthetic cases, {results.Count(r => r.Changed)} changed against v{current?.VersionNumber.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"}"), cancellationToken);
+        return new PolicySimulationView(version.Id, version.ProductCode, version.VersionNumber, current?.VersionNumber, results);
     }
 
     public async Task<bool> AnyAsync(CancellationToken cancellationToken) => await unitOfWork.Session.Query<ProductVersion>().AnyAsync(cancellationToken);

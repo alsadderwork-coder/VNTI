@@ -139,6 +139,8 @@ public static class HubEndpoints
 
         traveller.MapGet("/data-export", async (ClaimsPrincipal user, SvcDataRights svc, CancellationToken ct) => Results.Ok(await svc.ExportAsync(user.AccountId(), ct)))
             .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapGet("/disclosures", async (ClaimsPrincipal user, SvcDisclosureLog svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(user.AccountId(), ct)))
+            .RequirePermission(Permissions.ProfileSelf);
         traveller.MapGet("/data-requests", async (ClaimsPrincipal user, SvcDataRights svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(user.AccountId(), ct)))
             .RequirePermission(Permissions.ProfileSelf);
         traveller.MapPost("/data-requests", async (DataRequestInput input, ClaimsPrincipal user, SvcDataRights svc, CancellationToken ct) => Results.Ok(await svc.CreateAsync(user.AccountId(), input, ct)))

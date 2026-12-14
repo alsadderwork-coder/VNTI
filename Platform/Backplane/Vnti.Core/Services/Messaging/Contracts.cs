@@ -21,6 +21,9 @@ public static class MessageTypes
     /// <summary>Source node to hub, and hub to requesting node: the source country's answer.</summary>
     public const string DataAccessResponse = "DataAccess.Response.v1";
 
+    /// <summary>Node to hub: a verifier or carrier received data about a traveller (FR-AUD-011 disclosure log).</summary>
+    public const string DisclosureNotice = "Traveller.DisclosureNotice.v1";
+
     /// <summary>Local only: continue an application's workflow after the triggering transaction commits.</summary>
     public const string WorkflowAdvance = "Workflow.Advance.v1";
 
@@ -37,6 +40,7 @@ public static class MessagePurposes
     public const string AuthorisationMaintenance = "authorisation-maintenance";
     public const string TravellerNotification = "traveller-notification";
     public const string CrossBorderDataRequest = "cross-border-data-request";
+    public const string DisclosureLog = "disclosure-log";
 }
 
 public sealed record ApplicantData(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, IReadOnlyList<NameVariantV1>? Names = null);
@@ -264,6 +268,21 @@ public sealed record DataAccessForwardV1(
 /// The source country's answer. Attestation is a JWS signed by the source node's federation key and
 /// addressed to the requesting node, so the hub relays it but cannot alter it (FR-FED-005).
 /// </summary>
+/// <summary>
+/// Node to hub: one disclosure to a verifier or carrier (FR-AUD-011). Carries the destination's subject id,
+/// never document data. WithheldLegalBasis is set when the destination's law requires the entry to be
+/// withheld from the traveller; the Hub then records it with that basis and does not show it.
+/// </summary>
+public sealed record DisclosureNoticeV1(string SubjectId, string RecipientKind, string Recipient, string Purpose, IReadOnlyList<string> Fields, DateTimeOffset OccurredAt, string? WithheldLegalBasis);
+
+public static class DisclosureRecipients
+{
+    public const string Destination = "Destination";
+    public const string Country = "Country";
+    public const string Verifier = "Verifier";
+    public const string Carrier = "Carrier";
+}
+
 public sealed record DataAccessResponseV1(Guid RequestId, string Outcome, string? Attestation, string? Note, DateTimeOffset RespondedAt);
 
 /// <summary>Notification content carries no personal data beyond what the recipient already holds.</summary>

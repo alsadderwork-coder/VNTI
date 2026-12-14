@@ -86,3 +86,17 @@ public sealed class NotifyTravellerHandler(UnitOfWork vault, INotificationProvid
         }
     }
 }
+
+public sealed class DisclosureNoticeHandler(SvcDisclosureLog log) : IMessageHandler
+{
+    public string MessageType => MessageTypes.DisclosureNotice;
+
+    public string Purpose => MessagePurposes.DisclosureLog;
+
+    public StoreKind Store => StoreKind.Vault;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        log.RecordAsync(message.Sender, message.Read<DisclosureNoticeV1>(), cancellationToken);
+}

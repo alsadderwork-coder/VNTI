@@ -161,6 +161,7 @@ public static class DependencyRegister
             services.AddHostedService(sp => sp.GetRequiredService<NodeJobsWorker>());
         }
         services.AddScoped<SvcVerification>();
+        services.AddSingleton(new DisclosurePolicy(configuration.GetSection("Disclosure:Withhold").Get<Dictionary<string, string>>() ?? []));
 
         services.AddScoped<IMessageHandler, SubmissionPackageHandler>();
         services.AddScoped<IMessageHandler, ApplicantResponseHandler>();
@@ -196,10 +197,12 @@ public static class DependencyRegister
         services.AddScoped(sp => StaffAccounts(sp, null));
         services.AddScoped(sp => Vault<SvcSubmissions>(sp));
         services.AddScoped(sp => Vault<SvcDataRights>(sp));
+        services.AddScoped(sp => Vault<SvcDisclosureLog>(sp));
         services.AddScoped(sp => Vault<SvcDataAccessRouting>(sp));
         services.AddScoped(sp => Vault<SvcFinancialEvidence>(sp));
 
         services.AddScoped<IMessageHandler, StatusChangedHandler>();
+        services.AddScoped<IMessageHandler, DisclosureNoticeHandler>();
         services.AddScoped<IMessageHandler, ProductPublishedHandler>();
         services.AddScoped<IMessageHandler, DataAccessRequestHandler>();
         services.AddScoped<IMessageHandler, DataAccessResponseRouteHandler>();

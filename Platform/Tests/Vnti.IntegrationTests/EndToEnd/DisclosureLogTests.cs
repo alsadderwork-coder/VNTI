@@ -1,0 +1,63 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Npgsql;
+
+namespace Vnti.IntegrationTests.EndToEnd;
+
+/// <summary>
+/// The traveller's disclosure log (FR-AUD-011): the destination application, a carrier check reported by
+/// the destination node, and a border check the destination's law withholds, recorded with its legal basis
+/// but not shown to the traveller.
+/// </summary>
+public sealed class DisclosureLogTests(PostgresFixture postgres)
+{
+    [Fact]
+    public async Task Traveller_sees_who_received_what_except_entries_withheld_by_law()
+    {
+        await using var stack = await PilotStack.StartAsync(postgres);
+        var ct = TestContext.Current.CancellationToken;
+        var hub = stack.Client("hub");
+        var sim = stack.Client("simulators");
+        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"log-{Guid.NewGuid():N}@example.test", ct));
+        var passport = $"DL{Random.Shared.Next(1000000, 9999999)}";
+        await TravellerFlow.ActivateProfileAsync(hub, "Rania", $"Log{Guid.NewGuid():N}"[..12], passport, ct);
+        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["AE"], ct);
+        await TravellerFlow.WaitForStatusAsync(hub, "AE", "Granted", ct);
+
+        foreach (var clientId in new[] { "carrier-ae", "border-ae" })
+        {
+            var check = await (await sim.PostAsJsonAsync("/verifier/v1/check", new { clientId, documentNumber = passport, issuingCountry = "JOR" }, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
+            Assert.Equal("authorised", check.GetProperty("result").GetString());
+        }
+
+        var log = await PilotStack.WaitForAsync(
+            async () => (await hub.GetFromJsonAsync<JsonElement>("/api/traveller/disclosures", ct)).EnumerateArray().ToList(),
+            l => l.Any(e => e.GetProperty("recipientKind").GetString() == "Carrier"),
+            "carrier disclosure");
+        var destination = log.Single(e => e.GetProperty("recipientKind").GetString() == "Destination");
+        Assert.Equal("AE", destination.GetProperty("recipient").GetString());
+        Assert.Contains(destination.GetProperty("fields").EnumerateArray(), f => f.GetString() == "document.number");
+
+        var carrier = log.Single(e => e.GetProperty("recipientKind").GetString() == "Carrier");
+        Assert.Equal("Synthetic Air", carrier.GetProperty("recipient").GetString());
+        Assert.Equal("verification:carrier", carrier.GetProperty("purpose").GetString());
+        Assert.Equal(["authorisation.status", "authorisation.validity"], carrier.GetProperty("fields").EnumerateArray().Select(f => f.GetString()));
+
+        // The border check was withheld: stored with its legal basis, absent from the traveller's view and export.
+        await PilotStack.WaitForAsync(() => WithheldAsync(stack, ct), basis => basis is not null, "withheld record");
+        Assert.Equal("AE synthetic border security exemption (test only)", await WithheldAsync(stack, ct));
+        Assert.DoesNotContain(log, e => e.GetProperty("recipientKind").GetString() == "Verifier");
+        var export = await hub.GetFromJsonAsync<JsonElement>("/api/traveller/data-export", ct);
+        Assert.DoesNotContain("Border authority", export.GetProperty("disclosureLog").GetRawText(), StringComparison.Ordinal);
+        Assert.DoesNotContain(passport, carrier.GetRawText(), StringComparison.Ordinal);
+    }
+
+    private static async Task<string?> WithheldAsync(PilotStack stack, CancellationToken ct)
+    {
+        await using var connection = new NpgsqlConnection(stack.VaultDatabase);
+        await connection.OpenAsync(ct);
+        await using var command = new NpgsqlCommand("SELECT withheld_legal_basis FROM disclosure_record WHERE recipient_kind = 'Verifier' AND withheld_legal_basis IS NOT NULL LIMIT 1", connection);
+        return await command.ExecuteScalarAsync(ct) as string;
+    }
+}

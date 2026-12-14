@@ -172,6 +172,11 @@ public static class NodeEndpoints
         country.MapPost("/products/{id:guid}/publish", async (Guid id, ClaimsPrincipal user, SvcProducts svc, CancellationToken ct) =>
             Results.Ok(await svc.RequestPublicationAsync(id, user.Subject(), ct)))
             .RequirePermission(Permissions.ProductsManage);
+
+        // FR-POL-010: synthetic cases against this version and the published one, before publication.
+        country.MapPost("/products/{id:guid}/simulate", async (Guid id, ClaimsPrincipal user, SvcProducts svc, CancellationToken ct) =>
+            Results.Ok(await svc.SimulateAsync(id, user.Subject(), ct)))
+            .RequirePermission(Permissions.ProductsManage);
         country.MapPost("/products/{id:guid}/approve", async (Guid id, ClaimsPrincipal user, SvcProducts svc, CancellationToken ct) =>
             Results.Ok(await svc.ApprovePublicationAsync(id, user.Subject(), ct)))
             .RequirePermission(Permissions.ProductsManage);

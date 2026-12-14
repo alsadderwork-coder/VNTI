@@ -33,6 +33,29 @@
 	</Card>
 
 	<Card>
+		<CardHeader><CardTitle>{t('data.log.title')}</CardTitle><CardDescription>{t('data.log.lead')}</CardDescription></CardHeader>
+		<CardContent>
+			<table class="w-full text-sm">
+				<thead class="text-start text-muted-foreground">
+					<tr><th class="py-1">{t('data.log.when')}</th><th>{t('data.log.recipient')}</th><th>{t('data.log.purpose')}</th><th>{t('data.log.fields')}</th></tr>
+				</thead>
+				<tbody>
+					{#each data.disclosures as d, i (i)}
+						<tr class="border-t align-top">
+							<td class="py-2 whitespace-nowrap">{f.dateTime(d.at)}</td>
+							<td><Badge variant="outline">{t(`data.log.kind.${d.recipientKind}`)}</Badge> <span dir="auto">{d.recipient}</span>{#if d.recipientKind !== 'Destination'} <span class="text-xs text-muted-foreground">({t('data.log.via', { destination: d.destination })})</span>{/if}</td>
+							<td class="text-xs">{d.purpose}{#if d.legalBasis}<div class="text-muted-foreground">{d.legalBasis}</div>{/if}{#if d.note}<div class="text-muted-foreground">{d.note}</div>{/if}</td>
+							<td class="font-mono text-xs" dir="ltr">{d.fields.join(', ')}</td>
+						</tr>
+					{:else}
+						<tr><td colspan="4" class="py-4 text-center text-muted-foreground">{t('data.log.none')}</td></tr>
+					{/each}
+				</tbody>
+			</table>
+		</CardContent>
+	</Card>
+
+	<Card>
 		<CardHeader><CardTitle>{t('data.request.title')}</CardTitle><CardDescription>{t('data.request.lead')}</CardDescription></CardHeader>
 		<CardContent>
 			<form method="POST" action="?/request" class="grid gap-4">

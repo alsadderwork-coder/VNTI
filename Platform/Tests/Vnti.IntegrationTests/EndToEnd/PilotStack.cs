@@ -29,6 +29,8 @@ public sealed class PilotStack : IAsyncDisposable
     /// <summary>Connection strings of the node databases, for tests that age data to make timed work due.</summary>
     public required IReadOnlyDictionary<string, string> NodeDatabases { get; init; }
 
+    public required string VaultDatabase { get; init; }
+
     public static async Task<PilotStack> StartAsync(PostgresFixture postgres)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
@@ -110,6 +112,12 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting("Crypto:Node:LookupKey", node.LookupKey);
                 builder.UseSetting("Payments:WebhookSecret", node.WebhookSecret);
                 builder.UseSetting("Seed:SampleProducts", "true");
+                if (node.Country == "AE")
+                {
+                    // FR-AUD-011: AE's (synthetic) law withholds border-authority checks from the traveller's log.
+                    builder.UseSetting("Disclosure:Withhold:border", "AE synthetic border security exemption (test only)");
+                }
+
                 builder.UseSetting("Seed:Accounts:0:Email", $"supervisor@{lower}.vnti.test");
                 builder.UseSetting("Seed:Accounts:0:Password", Password);
                 builder.UseSetting("Seed:Accounts:0:Role", "supervisor");
@@ -177,7 +185,7 @@ public sealed class PilotStack : IAsyncDisposable
             _ = factory.Server;
         }
 
-        return new PilotStack { Hub = hub, Nodes = nodes, Simulators = simulators, Secrets = secrets, NodeDatabases = nodeDbs };
+        return new PilotStack { Hub = hub, Nodes = nodes, Simulators = simulators, Secrets = secrets, NodeDatabases = nodeDbs, VaultDatabase = vaultDb };
     }
 
     public HttpClient Client(string host) => host switch
