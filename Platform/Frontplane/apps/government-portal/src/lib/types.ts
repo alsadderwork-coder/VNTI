@@ -93,6 +93,23 @@ export interface TargetRow {
 	openOverdue: number;
 }
 
+/** An integration adapter declaration (FR-INT-003). */
+export interface AdapterDeclaration {
+	id: string;
+	name: string;
+	categories: string[];
+	direction: string;
+	operations: string[];
+	dataCategories: string[];
+	availability: string[];
+	authentication: string;
+	timeoutSeconds: number;
+	retryPolicy: string;
+	retention: string;
+	processingLocations: string[];
+	storageLocations: string[];
+}
+
 export interface NodeReport {
 	targets?: TargetRow[] | null;
 	from: string;

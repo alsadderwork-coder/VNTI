@@ -452,5 +452,13 @@ export const ar = {
 	'carrier.instructions': 'تعليمات للناقلين',
 	'carrier.contact': 'جهة الاتصال (مطلوبة لخيار الاتصال بهذه الدولة)',
 	'carrier.save': 'حفظ ونشر',
-	'carrier.done': 'حُفظ كإصدار {version} وأُرسل إلى المنصة.'
+	'carrier.done': 'حُفظ كإصدار {version} وأُرسل إلى المنصة.',
+	'dash.adapters': 'محولات التكامل',
+	'dash.adapters.description': 'ما يرسله كل اتصال خارجي لهذه الدولة، وأين يُعالج، وكم ينتظر، وما يحتفظ به (FR-INT-003).',
+	'dash.adapters.name': 'المحول',
+	'dash.adapters.data': 'البيانات المرسلة',
+	'dash.adapters.where': 'مكان المعالجة',
+	'dash.adapters.timeout': 'مهلة الانتظار',
+	'dash.adapters.seconds': '{n} ث',
+	'dash.adapters.retention': 'الاحتفاظ'
 } satisfies Record<keyof typeof en, string>;

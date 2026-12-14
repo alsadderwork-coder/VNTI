@@ -1,0 +1,99 @@
+using Vnti.Core.Services.Providers;
+
+namespace Vnti.Infra.Providers;
+
+/// <summary>
+/// The adapter declarations of one deployment (FR-INT-003). The pilot declares its simulators; a real
+/// deployment replaces the list from configuration ("Integrations:Adapters") when it contracts a
+/// provider. HTTP timeouts of the outbound adapters come from here, so the declaration is what runs.
+/// </summary>
+public sealed class AdapterRegistry
+{
+    public const string Screening = "screening";
+    public const string Sltd = "sltd";
+    public const string Kyc = "kyc";
+    public const string Financial = "financial";
+    public const string Deduplication = "dedup";
+    public const string Notification = "notification";
+    public const string Payment = "payment";
+    public const string MovementFeeds = "movement-feeds";
+
+    public AdapterRegistry(IEnumerable<AdapterDeclaration> configured, string deployment)
+    {
+        var list = configured.ToList();
+        Declarations = (list.Count > 0 ? list : PilotDefaults()).Where(d => d.Availability.Contains(deployment, StringComparer.OrdinalIgnoreCase) || d.Availability.Contains("*")).ToList();
+        var problems = Declarations.SelectMany(d => d.Validate()).ToList();
+        if (problems.Count > 0)
+        {
+            throw new InvalidOperationException($"Invalid adapter declarations: {string.Join("; ", problems)}");
+        }
+    }
+
+    public IReadOnlyList<AdapterDeclaration> Declarations { get; }
+
+    public TimeSpan TimeoutFor(string id) =>
+        TimeSpan.FromSeconds(Declarations.FirstOrDefault(d => d.Id == id)?.TimeoutSeconds ?? 10);
+
+    private const string NoRetry = "none: an unavailable answer is recorded as unavailable (never as clear) and an officer decides";
+    private const string Simulated = "simulator: synthetic data only, held in memory, cleared on restart";
+
+    public static List<AdapterDeclaration> PilotDefaults() =>
+    [
+        new()
+        {
+            Id = Screening, Name = "Security screening (simulated official and commercial lists)", Categories = [AdapterCategories.Screening], Direction = "outbound",
+            Operations = ["screen-person"], DataCategories = ["name", "date-of-birth", "nationality", "document-number"], Availability = ["*"],
+            Authentication = "service network only (pilot); mTLS or OAuth client credentials in production", TimeoutSeconds = 10, RetryPolicy = NoRetry + "; re-screening job runs on the product's schedule",
+            Retention = Simulated, ProcessingLocations = ["destination country"], StorageLocations = ["destination country"],
+        },
+        new()
+        {
+            Id = Sltd, Name = "Lost and stolen documents through the national central bureau (simulated)", Categories = [AdapterCategories.Screening, AdapterCategories.DocumentVerification], Direction = "outbound",
+            Operations = ["check-document"], DataCategories = ["document-number", "issuing-country", "document-type"], Availability = ["*"],
+            Authentication = "service network only (pilot); national central bureau credentials in production", TimeoutSeconds = 10, RetryPolicy = NoRetry,
+            Retention = Simulated, ProcessingLocations = ["destination country"], StorageLocations = ["destination country"],
+        },
+        new()
+        {
+            Id = Kyc, Name = "Identity verification: document, chip, liveness, face match (simulated)", Categories = [AdapterCategories.Kyc, AdapterCategories.Biometric, AdapterCategories.DocumentVerification], Direction = "outbound",
+            Operations = ["verify-identity"], DataCategories = ["document-data", "face-image-reference", "chip-data"], Availability = ["hub"],
+            Authentication = "service network only (pilot); provider API key or mTLS in production", TimeoutSeconds = 20, RetryPolicy = "none: the traveller retries the step",
+            Retention = "per provider registration (Providers:Kyc), 7 to 30 days in the pilot", ProcessingLocations = ["EU", "AE"], StorageLocations = ["EU", "AE"],
+        },
+        new()
+        {
+            Id = Deduplication, Name = "Face deduplication gallery 1:N (simulated)", Categories = [AdapterCategories.Biometric], Direction = "outbound",
+            Operations = ["search-and-enrol"], DataCategories = ["face-template-reference"], Availability = ["hub"],
+            Authentication = "service network only (pilot)", TimeoutSeconds = 15, RetryPolicy = "none: enrolment waits and the traveller retries",
+            Retention = "gallery entry kept for the life of the profile (ADR-022, legal basis open)", ProcessingLocations = ["hub hosting country"], StorageLocations = ["hub hosting country"],
+        },
+        new()
+        {
+            Id = Financial, Name = "Financial document intelligence and open banking (simulated)", Categories = [AdapterCategories.Financial], Direction = "outbound",
+            Operations = ["analyse-document", "fetch-account-summary"], DataCategories = ["bank-statement", "account-balances", "income"], Availability = ["hub"],
+            Authentication = "service network only (pilot); provider credentials and traveller consent token in production", TimeoutSeconds = 30, RetryPolicy = "none: the traveller uploads again",
+            Retention = "provider deletes after analysis; the vault keeps the document until the traveller deletes it", ProcessingLocations = ["hub hosting country"], StorageLocations = ["hub hosting country"],
+        },
+        new()
+        {
+            Id = Notification, Name = "E-mail delivery (simulated mailbox)", Categories = [AdapterCategories.Notification], Direction = "outbound",
+            Operations = ["send-email"], DataCategories = ["email-address", "notification-text"], Availability = ["*"],
+            Authentication = "service network only (pilot); provider API key in production", TimeoutSeconds = 10, RetryPolicy = "outbox retry with exponential backoff, then parked for operations",
+            Retention = Simulated, ProcessingLocations = ["deployment country"], StorageLocations = ["deployment country"],
+        },
+        new()
+        {
+            Id = Payment, Name = "Hosted checkout, refunds and disputes (simulated)", Categories = [AdapterCategories.Payment], Direction = "outbound",
+            Operations = ["create-checkout", "refund", "webhook: checkout, refund and dispute events"], DataCategories = ["amount", "currency", "order-reference"], Availability = ["*"],
+            Authentication = "outbound: service network only (pilot); inbound webhooks: HMAC-SHA256 signature with a 5 minute tolerance", TimeoutSeconds = 10, RetryPolicy = "provider retries webhooks; each event is applied once by its id",
+            Retention = Simulated + "; no card data reaches VNTI", ProcessingLocations = ["destination country"], StorageLocations = ["destination country"],
+        },
+        new()
+        {
+            Id = MovementFeeds, Name = "Border crossings, airline events and bookings (API/PNR, simulated)", Categories = [AdapterCategories.ApiPnr, AdapterCategories.BorderSystem], Direction = "inbound",
+            Operations = ["border-event", "airline-event", "booking"], DataCategories = ["document-number", "flight", "crossing time and place"], Availability = ["*"],
+            Authentication = "HMAC-SHA256 signature per feed", TimeoutSeconds = 10, RetryPolicy = "sender retries; events are idempotent by source event id",
+            Retention = "Retention:MovementDays per destination", ProcessingLocations = ["destination country"], StorageLocations = ["destination country"],
+        },
+    ];
+}

@@ -184,6 +184,10 @@ public static class HubEndpoints
             await svc.GetAsync(user.AccountId(), ct) is { } account ? Results.Ok(account) : Results.NotFound())
             .RequirePermission(Permissions.PlatformStaff);
 
+        // Integration adapter declarations of this deployment (FR-INT-003).
+        platform.MapGet("/integrations", (Vnti.Infra.Providers.AdapterRegistry adapters) => Results.Ok(adapters.Declarations))
+            .RequirePermission(Permissions.PlatformStaff);
+
         // Platform staff administration (FR-ADM-002): platform accounts only, no case content exists here.
         platform.MapStaffAdministration();
 

@@ -196,6 +196,10 @@ public static class NodeEndpoints
         })
             .RequirePermission(Permissions.PaymentsRefund);
 
+        // Integration adapter declarations of this node (FR-INT-003): what leaves the country, where, and for how long.
+        country.MapGet("/integrations", (Vnti.Infra.Providers.AdapterRegistry adapters) => Results.Ok(adapters.Declarations))
+            .RequirePermission(Permissions.ReportsRead);
+
         // Carrier check service level and fallback (FR-CRE-012), published to the hub.
         country.MapGet("/carrier-policy", async (SvcCarrierPolicy svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(ct)))
             .RequirePermission(Permissions.VerifiersManage);

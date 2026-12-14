@@ -84,7 +84,9 @@ public static class DependencyRegister
         services.AddScoped<SvcAccountAuth>();
 
         AddFederation(builder, deploymentId, primaryStore);
-        AddProviders(builder);
+        var adapters = new AdapterRegistry(configuration.GetSection("Integrations:Adapters").Get<List<AdapterDeclaration>>() ?? [], country?.Value ?? "hub");
+        services.AddSingleton(adapters);
+        AddProviders(builder, adapters);
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
@@ -133,7 +135,7 @@ public static class DependencyRegister
             options.Issuer,
             publicBaseUrl.ToString().TrimEnd('/')));
         services.AddSingleton<AssertionReplayGuard>();
-        services.AddHttpClient("payments", ConfigureSimulator(configuration));
+        services.AddHttpClient("payments", (sp, client) => ConfigureSimulator(configuration, sp.GetRequiredService<AdapterRegistry>().TimeoutFor(AdapterRegistry.Payment))(client));
         services.AddTransient<IPaymentProvider>(sp => new SimulatorPaymentProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("payments"), country.Value));
 
         services.AddScoped<SvcProducts>();
@@ -269,22 +271,22 @@ public static class DependencyRegister
         sp.GetRequiredService<TimeProvider>(),
         countryCode);
 
-    private static void AddProviders(WebApplicationBuilder builder)
+    private static void AddProviders(WebApplicationBuilder builder, AdapterRegistry adapters)
     {
-        var configure = ConfigureSimulator(builder.Configuration);
+        var configuration = builder.Configuration;
         var services = builder.Services;
-        services.AddHttpClient<IScreeningProvider, SimulatorScreeningProvider>(configure);
-        services.AddHttpClient<ISltdProvider, SimulatorSltdProvider>(configure);
-        services.AddHttpClient<IIdentityVerificationProvider, SimulatorIdentityVerificationProvider>(configure);
-        services.AddHttpClient<IFinancialEvidenceProvider, SimulatorFinancialEvidenceProvider>(configure);
-        services.AddHttpClient<IDeduplicationProvider, SimulatorDeduplicationProvider>(configure);
-        services.AddHttpClient<INotificationProvider, SimulatorNotificationProvider>(configure);
+        services.AddHttpClient<IScreeningProvider, SimulatorScreeningProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Screening)));
+        services.AddHttpClient<ISltdProvider, SimulatorSltdProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Sltd)));
+        services.AddHttpClient<IIdentityVerificationProvider, SimulatorIdentityVerificationProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Kyc)));
+        services.AddHttpClient<IFinancialEvidenceProvider, SimulatorFinancialEvidenceProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Financial)));
+        services.AddHttpClient<IDeduplicationProvider, SimulatorDeduplicationProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Deduplication)));
+        services.AddHttpClient<INotificationProvider, SimulatorNotificationProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Notification)));
     }
 
-    private static Action<HttpClient> ConfigureSimulator(IConfiguration configuration) => client =>
+    private static Action<HttpClient> ConfigureSimulator(IConfiguration configuration, TimeSpan timeout) => client =>
     {
         client.BaseAddress = new Uri(configuration["Providers:SimulatorBaseUrl"] ?? "http://localhost:5300/");
-        client.Timeout = TimeSpan.FromSeconds(10);
+        client.Timeout = timeout;
     };
 
     private static FieldProtector CreateFieldProtector(IConfiguration configuration, IWebHostEnvironment environment, string section)

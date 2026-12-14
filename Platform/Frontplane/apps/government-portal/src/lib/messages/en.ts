@@ -450,5 +450,13 @@ export const en = {
 	'carrier.instructions': 'Instructions to carriers',
 	'carrier.contact': 'Contact (required to contact this country)',
 	'carrier.save': 'Save and publish',
-	'carrier.done': 'Saved as version {version} and sent to the platform.'
+	'carrier.done': 'Saved as version {version} and sent to the platform.',
+	'dash.adapters': 'Integration adapters',
+	'dash.adapters.description': 'What each external connection of this country sends, where it is processed, how long it waits and what it keeps (FR-INT-003).',
+	'dash.adapters.name': 'Adapter',
+	'dash.adapters.data': 'Data sent',
+	'dash.adapters.where': 'Processed in',
+	'dash.adapters.timeout': 'Timeout',
+	'dash.adapters.seconds': '{n} s',
+	'dash.adapters.retention': 'Retention'
 };

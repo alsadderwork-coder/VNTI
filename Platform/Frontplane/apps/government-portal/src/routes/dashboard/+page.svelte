@@ -87,4 +87,31 @@
 			</CardContent>
 		</Card>
 	</div>
+	<Card>
+		<CardHeader><CardTitle>{t('dash.adapters')}</CardTitle><CardDescription>{t('dash.adapters.description')}</CardDescription></CardHeader>
+		<CardContent class="overflow-x-auto">
+			<table class="w-full text-sm">
+				<thead class="text-muted-foreground">
+					<tr class="text-start">
+						<th class="p-2 text-start">{t('dash.adapters.name')}</th>
+						<th class="p-2 text-start">{t('dash.adapters.data')}</th>
+						<th class="p-2 text-start">{t('dash.adapters.where')}</th>
+						<th class="p-2 text-start">{t('dash.adapters.timeout')}</th>
+						<th class="p-2 text-start">{t('dash.adapters.retention')}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each data.adapters as a (a.id)}
+						<tr class="border-t align-top">
+							<td class="p-2"><div class="font-medium">{a.name}</div><div class="text-xs text-muted-foreground" dir="ltr">{a.direction} · {a.operations.join(', ')}</div></td>
+							<td class="p-2" dir="ltr">{a.dataCategories.join(', ')}</td>
+							<td class="p-2">{a.processingLocations.join(', ')}</td>
+							<td class="p-2">{t('dash.adapters.seconds', { n: a.timeoutSeconds })}</td>
+							<td class="p-2 text-xs">{a.retention}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</CardContent>
+	</Card>
 </div>
