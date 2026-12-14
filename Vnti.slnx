@@ -1,0 +1,20 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Vnti.Application/Vnti.Application.csproj" />
+    <Project Path="src/Vnti.Domain/Vnti.Domain.csproj" />
+    <Project Path="src/Vnti.Federation/Vnti.Federation.csproj" />
+    <Project Path="src/Vnti.Infrastructure/Vnti.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/hosts/">
+    <Project Path="src/hosts/Vnti.Hub.Api/Vnti.Hub.Api.csproj" />
+    <Project Path="src/hosts/Vnti.Node.Api/Vnti.Node.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/tools/">
+    <Project Path="src/tools/Vnti.Migrator/Vnti.Migrator.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Vnti.ArchitectureTests/Vnti.ArchitectureTests.csproj" />
+    <Project Path="tests/Vnti.IntegrationTests/Vnti.IntegrationTests.csproj" />
+    <Project Path="tests/Vnti.UnitTests/Vnti.UnitTests.csproj" />
+  </Folder>
+</Solution>

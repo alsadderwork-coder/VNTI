@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\hosts\Vnti.Hub.Api\Vnti.Hub.Api.csproj" />
+    <ProjectReference Include="..\..\src\hosts\Vnti.Node.Api\Vnti.Node.Api.csproj" />
+  </ItemGroup>
+</Project>
