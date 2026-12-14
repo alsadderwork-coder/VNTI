@@ -4,11 +4,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 configuration="${CONFIGURATION:-Release}"
-run() { dotnet test --project "tests/$1" --no-build --configuration "$configuration"; }
+run() { dotnet test --project "$2/$1" --no-build --configuration "$configuration"; }
 case "${1:-all}" in
-  unit) run Vnti.UnitTests ;;
-  architecture) run Vnti.ArchitectureTests ;;
-  integration) run Vnti.IntegrationTests ;;
-  all) run Vnti.UnitTests; run Vnti.ArchitectureTests; run Vnti.IntegrationTests ;;
+  unit) run Vnti.UnitTests Platform/Backplane ;;
+  architecture) run Vnti.ArchitectureTests Platform/Tests ;;
+  integration) run Vnti.IntegrationTests Platform/Tests ;;
+  all) run Vnti.UnitTests Platform/Backplane; run Vnti.ArchitectureTests Platform/Tests; run Vnti.IntegrationTests Platform/Tests ;;
   *) echo "Usage: $0 [unit|architecture|integration|all]" >&2; exit 2 ;;
 esac

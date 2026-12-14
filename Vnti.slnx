@@ -1,20 +1,18 @@
 <Solution>
-  <Folder Name="/src/">
-    <Project Path="src/Vnti.Application/Vnti.Application.csproj" />
-    <Project Path="src/Vnti.Domain/Vnti.Domain.csproj" />
-    <Project Path="src/Vnti.Federation/Vnti.Federation.csproj" />
-    <Project Path="src/Vnti.Infrastructure/Vnti.Infrastructure.csproj" />
+  <Folder Name="/Platform/" />
+  <Folder Name="/Platform/Backplane/">
+    <Project Path="Platform/Backplane/Vnti.Api.Common/Vnti.Api.Common.csproj" />
+    <Project Path="Platform/Backplane/Vnti.Api.Hub/Vnti.Api.Hub.csproj" />
+    <Project Path="Platform/Backplane/Vnti.Api.Node/Vnti.Api.Node.csproj" />
+    <Project Path="Platform/Backplane/Vnti.Core/Vnti.Core.csproj" />
+    <Project Path="Platform/Backplane/Vnti.Di/Vnti.Di.csproj" />
+    <Project Path="Platform/Backplane/Vnti.Federation/Vnti.Federation.csproj" />
+    <Project Path="Platform/Backplane/Vnti.Infra/Vnti.Infra.csproj" />
+    <Project Path="Platform/Backplane/Vnti.Migrator/Vnti.Migrator.csproj" />
+    <Project Path="Platform/Backplane/Vnti.UnitTests/Vnti.UnitTests.csproj" />
   </Folder>
-  <Folder Name="/src/hosts/">
-    <Project Path="src/hosts/Vnti.Hub.Api/Vnti.Hub.Api.csproj" />
-    <Project Path="src/hosts/Vnti.Node.Api/Vnti.Node.Api.csproj" />
-  </Folder>
-  <Folder Name="/src/tools/">
-    <Project Path="src/tools/Vnti.Migrator/Vnti.Migrator.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/Vnti.ArchitectureTests/Vnti.ArchitectureTests.csproj" />
-    <Project Path="tests/Vnti.IntegrationTests/Vnti.IntegrationTests.csproj" />
-    <Project Path="tests/Vnti.UnitTests/Vnti.UnitTests.csproj" />
+  <Folder Name="/Platform/Tests/">
+    <Project Path="Platform/Tests/Vnti.ArchitectureTests/Vnti.ArchitectureTests.csproj" />
+    <Project Path="Platform/Tests/Vnti.IntegrationTests/Vnti.IntegrationTests.csproj" />
   </Folder>
 </Solution>

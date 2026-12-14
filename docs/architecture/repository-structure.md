@@ -91,16 +91,19 @@ AMAN conventions retained: `Directory.*.props`, central packages, `Result<T>` st
 - No `SchemaUpdate` or `SchemaExport` in any host. Migrations are versioned SQL scripts per store, executed by `Vnti.Migrator` in a pipeline step or Kubernetes Job before deployment. Tool choice: a small VNTI runner (ordered embedded SQL scripts, checksum table, advisory lock, one transaction per script), no DbUp or FluentMigrator (decided at M0b-1; no dependency added).
 - A schema-validation test compares NHibernate mappings to the migrated schema in CI.
 
-## 4. What exists after M0b-1 (14 December 2026)
+## 4. Current layout (ADR-024, 14 December 2026)
+
+Sections 2 and 3 describe the original SRS 9.4 layout. Ahmad chose AMAN's layout and naming instead (ADR-024):
 
 ```text
 Vnti.slnx  global.json  Directory.Build.props  Directory.Packages.props  .editorconfig
-src/Vnti.Domain  src/Vnti.Application  src/Vnti.Infrastructure  src/Vnti.Federation
-src/hosts/Vnti.Hub.Api  src/hosts/Vnti.Node.Api  src/tools/Vnti.Migrator
-tests/Vnti.UnitTests  tests/Vnti.ArchitectureTests  tests/Vnti.IntegrationTests
-scripts/build.sh  scripts/test.sh  scripts/check-dependencies.sh  .github/workflows/ci.yml
+Platform/Backplane/  Vnti.Core  Vnti.Infra  Vnti.Di  Vnti.Api.Common  Vnti.Api.Hub  Vnti.Api.Node
+                     Vnti.Federation  Vnti.Migrator  Vnti.UnitTests
+Platform/Frontplane/ portals (SvelteKit)
+Platform/Cloud/      local stack, deployment
+Platform/Tests/      Vnti.ArchitectureTests  Vnti.IntegrationTests
+scripts/             build.sh  test.sh  check-dependencies.sh
+.github/workflows/   ci.yml
 ```
-
-Differences from section 2, by decision at M0b-1: country isolation tests live in `Vnti.IntegrationTests/Isolation` (they share the PostgreSQL fixture) instead of a separate `Vnti.IsolationTests`; `Vnti.Integrations`, the worker hosts, the gateway, the ops console, `Vnti.Seeder`, `web/` and `deploy/` are created when the first feature needs them. Shared web plumbing (authentication, country context, permission filter) sits in `Vnti.Infrastructure/Web`.
 
 Test dependencies (justification): xunit.v3 on Microsoft.Testing.Platform (the .NET 10 SDK no longer runs xunit.v3 through VSTest); Testcontainers.PostgreSql so integration tests own a disposable PostgreSQL on any machine with Docker; Microsoft.AspNetCore.Mvc.Testing to run the hub and node hosts in process.

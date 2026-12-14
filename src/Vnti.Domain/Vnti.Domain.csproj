@@ -1,3 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <!-- Domain references nothing: no VNTI project, no infrastructure package (module-boundaries.md section 3). -->
-</Project>
