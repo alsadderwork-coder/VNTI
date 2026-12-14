@@ -1,0 +1,41 @@
+import { fail, redirect } from '@sveltejs/kit';
+import { api } from '#lib/server/api.js';
+import { message } from '@vnti/bff';
+import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
+import type { CatalogueItem, ProfileView } from '#lib/types.js';
+import type { Actions, PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ locals, cookies }) => {
+	requireAccount(locals);
+	const [catalogue, profile] = await Promise.all([
+		api.anonymous<CatalogueItem[]>('/catalogue').then((r) => (r.ok ? r.body : [])),
+		api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd)
+	]);
+	return { catalogue, profileStatus: profile.status };
+};
+
+const key = (item: CatalogueItem) => `${item.destination}:${item.productCode}`;
+
+export const actions: Actions = {
+	default: async ({ request, cookies }) => {
+		const form = await request.formData();
+		const catalogue = await api.anonymous<CatalogueItem[]>('/catalogue').then((r) => (r.ok ? r.body : []));
+		const selected = new Set(form.getAll('product').map(String));
+		const items = catalogue
+			.filter((item) => selected.has(key(item)))
+			.map((item) => ({
+				destination: item.destination,
+				productCode: item.productCode,
+				expedited: form.get(`${key(item)}:expedite`) === 'on',
+				answers: Object.fromEntries(item.publication.questions.map((q) => [q.id, String(form.get(`${key(item)}:${q.id}`) ?? '').trim()]))
+			}));
+		if (items.length === 0) return fail(400, { error: 'Choose at least one destination.' });
+		if (form.get('consent') !== 'on') return fail(400, { error: 'Consent is required to share your profile with the chosen destinations.' });
+		try {
+			await api.call(cookies, '/api/traveller/submissions', { method: 'POST', body: JSON.stringify({ items, consentGiven: true }) });
+		} catch (error) {
+			return fail(400, { error: message(error) });
+		}
+		redirect(303, '/applications?submitted=1');
+	}
+};

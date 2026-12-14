@@ -1,0 +1,9 @@
+{
+	"name": "@vnti/bff",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "Server-side session handling for the VNTI portals: tokens live in HttpOnly cookies and never reach browser JavaScript.",
+	"exports": { ".": { "types": "./src/index.ts", "default": "./src/index.ts" } },
+	"peerDependencies": { "@sveltejs/kit": "^3.2.0" }
+}

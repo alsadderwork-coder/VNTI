@@ -1,0 +1,91 @@
+export interface PersonalDetails {
+	givenNames: string;
+	surname: string;
+	dateOfBirth: string;
+	nationality: string;
+}
+
+export interface DocumentView {
+	id: string;
+	documentType: string;
+	issuingCountry: string;
+	numberMasked: string;
+	expiresOn: string;
+	status: string;
+	chipStatus: string;
+	addedAt: string;
+}
+
+export interface EvidenceView {
+	id: string;
+	documentId: string | null;
+	kind: string;
+	outcome: string;
+	confidence: number | null;
+	provider: string;
+	observedAt: string;
+}
+
+export interface ProfileView {
+	travellerId: string;
+	status: string;
+	personal: PersonalDetails | null;
+	documents: DocumentView[];
+	evidence: EvidenceView[];
+}
+
+export interface FeeLineDefinition {
+	code: string;
+	label: string;
+	amount: number;
+	appliesWhen: string;
+}
+
+export interface QuestionDefinition {
+	id: string;
+	label: string;
+	kind: 'text' | 'number' | 'date';
+	required: boolean;
+}
+
+export interface CatalogueItem {
+	destination: string;
+	productCode: string;
+	version: number;
+	name: string;
+	publication: {
+		description: string;
+		currency: string;
+		fees: FeeLineDefinition[];
+		questions: QuestionDefinition[];
+		validityDays: number;
+		maxStayDays: number;
+		expediteAvailable: boolean;
+	};
+	publishedAt: string;
+}
+
+export interface FeeQuote {
+	currency: string;
+	lines: { code: string; label: string; amount: number }[];
+	total: number;
+}
+
+export interface DraftView {
+	id: string;
+	submissionId: string;
+	destination: string;
+	productCode: string;
+	productVersion: number;
+	expedited: boolean;
+	status: string;
+	applicationNumber: string | null;
+	nextAction: string | null;
+	quote: FeeQuote | null;
+	checkoutUrl: string | null;
+	informationRequest: { id: string; question: string; respondBy: string } | null;
+	credentialJws: string | null;
+	validUntil: string | null;
+	createdAt: string;
+	updatedAt: string;
+}
