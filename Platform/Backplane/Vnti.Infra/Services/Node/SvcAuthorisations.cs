@@ -103,6 +103,27 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
             TravellerStatus: travellerStatus), cancellationToken);
     }
 
+    /// <summary>Marks an authorisation past its validity as Expired and tells the traveller (scheduled job).</summary>
+    public async Task ExpireAsync(Guid authorisationId, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var authorisation = await session.GetAsync<Authorisation>(authorisationId, LockMode.Upgrade, cancellationToken);
+        if (authorisation is null
+            || authorisation.Status is AuthorisationStatus.Expired or AuthorisationStatus.Revoked
+            || authorisation.ValidUntil > timeProvider.GetUtcNow())
+        {
+            return;
+        }
+
+        await SetStatusAsync(authorisation, AuthorisationStatus.Expired, "scheduler", "validity period ended", cancellationToken);
+        var application = await session.GetAsync<DestinationApplication>(authorisation.ApplicationId, cancellationToken);
+        await caseStatus.NotifyHubAsync(application, new StatusExtras(
+            NextAction: "This authorisation has expired. Apply again for a new trip.",
+            ReasonCode: "authorisation-expired",
+            ValidUntil: authorisation.ValidUntil,
+            TravellerStatus: DraftStatus.Expired), cancellationToken);
+    }
+
     /// <summary>The traveller replaced the document: every active authorisation of the subject needs re-link.</summary>
     public async Task DocumentChangedAsync(DocumentChangedV1 notice, CancellationToken cancellationToken)
     {

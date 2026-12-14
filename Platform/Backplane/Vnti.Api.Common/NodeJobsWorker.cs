@@ -1,0 +1,77 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Vnti.Infra.Persistence;
+using Vnti.Infra.Services.Node;
+
+namespace Vnti.Api.Common;
+
+/// <summary>
+/// Runs a National Node's timed work: expiry of unanswered information requests, expiry of
+/// authorisations, and scheduled re-screening (FR-SEC-010). Every item runs in its own scope and
+/// transaction, so one failure never blocks the others; the next pass retries it.
+/// </summary>
+public sealed partial class NodeJobsWorker(IServiceScopeFactory scopes, TimeSpan interval, TimeProvider timeProvider, ILogger<NodeJobsWorker> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await RunOnceAsync(stoppingToken);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                LogFailure(logger, "pass", e);
+            }
+
+            try
+            {
+                await Task.Delay(interval, timeProvider, stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>One pass over every job. Public for tests.</summary>
+    public async Task RunOnceAsync(CancellationToken cancellationToken)
+    {
+        await RunAsync("information-request expiry", (jobs, ct) => jobs.DueInformationRequestsAsync(ct), (jobs, id, ct) => jobs.ExpireInformationRequestAsync(id, ct), cancellationToken);
+        await RunAsync("authorisation expiry", (jobs, ct) => jobs.DueExpiriesAsync(ct), (jobs, id, ct) => jobs.ExpireAuthorisationAsync(id, ct), cancellationToken);
+        await RunAsync("re-screening", (jobs, ct) => jobs.DueRescreeningsAsync(ct), (jobs, id, ct) => jobs.RescreenAsync(id, ct), cancellationToken);
+    }
+
+    private async Task RunAsync(
+        string job,
+        Func<SvcScheduledJobs, CancellationToken, Task<IReadOnlyList<Guid>>> due,
+        Func<SvcScheduledJobs, Guid, CancellationToken, Task> handle,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<Guid> ids;
+        using (var scope = scopes.CreateScope())
+        {
+            ids = await due(scope.ServiceProvider.GetRequiredService<SvcScheduledJobs>(), cancellationToken);
+        }
+
+        foreach (var id in ids)
+        {
+            try
+            {
+                using var scope = scopes.CreateScope();
+                await handle(scope.ServiceProvider.GetRequiredService<SvcScheduledJobs>(), id, cancellationToken);
+                await scope.ServiceProvider.GetRequiredService<UnitOfWork>().CommitAsync(cancellationToken);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                LogFailure(logger, job, e);
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Scheduled job {Job} failed")]
+    private static partial void LogFailure(ILogger logger, string job, Exception exception);
+}

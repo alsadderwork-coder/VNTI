@@ -30,7 +30,7 @@ app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", """
     <h2>Triggers</h2>
     <ul>
       <li>Passport number starting FAKE: document authenticity fails. NOCHIP: no chip. BADCHIP: chip Passive Authentication fails. LOST: SLTD match.</li>
-      <li>Surname containing WATCH: screening possible match. SANCTION: screening match.</li>
+      <li>Surname containing WATCH: possible match on the national watchlist. SANCTION: match on the sanctions list. PEP: commercial PEP match (supplemental: never more than a possible match). POST /screening/v1/watchlist {"surname": "..."} adds a surname for re-screening tests.</li>
       <li>Face capture reference containing spoof: liveness fails; lowmatch: face match 0.82; nomatch: face match fails. The same reference on two profiles: deduplication candidate.</li>
     </ul>
     """), "text/html"));
@@ -89,14 +89,46 @@ app.MapPost("/dedup/v1/search-and-enrol", (DedupRequest request, SimulatorState 
 
 app.MapPost("/screening/v1/checks", (ScreeningRequest request, SimulatorState state) =>
 {
-    if (state.IsDown("screening"))
+    // Three synthetic sources: an official sanctions list, a national watchlist and a commercial PEP
+    // feed. Each answers with its own list version; switching "screening" off takes the official ones down.
+    var officialDown = state.IsDown("screening");
+    var surname = request.Surname.ToUpperInvariant();
+    var attributes = $"name={request.GivenNames} {request.Surname}; dob={request.DateOfBirth:yyyy-MM-dd}; nationality={request.Nationality}";
+    var hits = new List<object>();
+    if (!officialDown && surname.Contains("SANCTION", StringComparison.Ordinal))
     {
-        return Results.StatusCode(503);
+        hits.Add(new { source = "sim-sanctions", sourceKind = "Official", listVersion = "2026-12-01", matchType = "match", confidence = 0.97m, matchAttributes = attributes });
     }
 
-    var surname = request.Surname.ToUpperInvariant();
-    var result = surname.Contains("SANCTION", StringComparison.Ordinal) ? "match" : surname.Contains("WATCH", StringComparison.Ordinal) ? "possibleMatch" : "clear";
-    return Results.Ok(new { reference = $"scr-{Guid.NewGuid():N}"[..20], result });
+    var watchlistVersion = state.WatchlistAdditions.IsEmpty ? "2026-12-10" : $"2026-12-10+{state.WatchlistAdditions.Count}";
+    if (!officialDown && (surname.Contains("WATCH", StringComparison.Ordinal) || state.WatchlistAdditions.ContainsKey(request.Surname)))
+    {
+        hits.Add(new { source = "sim-national-watchlist", sourceKind = "Official", listVersion = watchlistVersion, matchType = "possibleMatch", confidence = 0.71m, matchAttributes = $"name={request.Surname}; dob={request.DateOfBirth:yyyy-MM-dd}" });
+    }
+
+    if (surname.Contains("PEP", StringComparison.Ordinal))
+    {
+        hits.Add(new { source = "sim-commercial-pep", sourceKind = "Commercial", listVersion = "2026-12-12", matchType = "match", confidence = 0.88m, matchAttributes = attributes });
+    }
+
+    return Results.Ok(new
+    {
+        reference = $"scr-{Guid.NewGuid():N}"[..20],
+        sources = new object[]
+        {
+            new { source = "sim-sanctions", kind = "Official", listVersion = officialDown ? null : "2026-12-01", available = !officialDown },
+            new { source = "sim-national-watchlist", kind = "Official", listVersion = officialDown ? null : watchlistVersion, available = !officialDown },
+            new { source = "sim-commercial-pep", kind = "Commercial", listVersion = "2026-12-12", available = true },
+        },
+        hits,
+    });
+});
+
+// Adds a surname to the synthetic national watchlist, so a later re-screening finds a new possible match.
+app.MapPost("/screening/v1/watchlist", (WatchlistAddition addition, SimulatorState state) =>
+{
+    state.WatchlistAdditions[addition.Surname.Trim()] = DateTimeOffset.UtcNow;
+    return Results.Ok(new { listed = addition.Surname.Trim(), count = state.WatchlistAdditions.Count });
 });
 
 app.MapPost("/sltd/v1/checks", (SltdRequest request, SimulatorState state) =>

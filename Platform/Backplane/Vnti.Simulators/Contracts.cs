@@ -22,6 +22,8 @@ public sealed record DedupRequest(Guid TravellerId, string FaceToken);
 
 public sealed record ScreeningRequest(string SubjectRef, string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality);
 
+public sealed record WatchlistAddition(string Surname);
+
 public sealed record SltdRequest(string IssuingCountry, string DocumentType, string DocumentNumber);
 
 public sealed record CheckoutRequest(Guid OrderId, decimal Amount, string Currency, string Description, string ReturnUrl, string WebhookUrl, string Merchant);

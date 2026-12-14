@@ -7,10 +7,27 @@ namespace Vnti.Core.Services.Providers;
 
 public sealed record ScreeningRequest(string SubjectRef, string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality);
 
-/// <summary>Sanctions and watchlist screening inside the destination node (SRS v1.2 business activity).</summary>
+public enum ScreeningSourceKind
+{
+    /// <summary>Official sanctions lists, national watchlists, law-enforcement sources.</summary>
+    Official,
+
+    /// <summary>Approved commercial PEP and adverse-media data: supplemental only (FR-SEC-005).</summary>
+    Commercial,
+}
+
+/// <summary>One source consulted by a screening run, with the list version it used (FR-SEC-004).</summary>
+public sealed record ScreeningSourceStatus(string Source, ScreeningSourceKind Kind, string? ListVersion, bool Available);
+
+/// <summary>One candidate record returned by a source. MatchType is "match" or "possibleMatch".</summary>
+public sealed record ScreeningHitData(string Source, ScreeningSourceKind SourceKind, string ListVersion, string MatchType, decimal Confidence, string MatchAttributes);
+
+public sealed record ScreeningOutcome(CheckResult Result, IReadOnlyList<ScreeningSourceStatus> Sources, IReadOnlyList<ScreeningHitData> Hits);
+
+/// <summary>Sanctions and watchlist screening inside the destination node (SRS v1.2 business activity, FR-SEC-009).</summary>
 public interface IScreeningProvider
 {
-    Task<CheckResult> ScreenAsync(ScreeningRequest request, CancellationToken cancellationToken);
+    Task<ScreeningOutcome> ScreenAsync(ScreeningRequest request, CancellationToken cancellationToken);
 }
 
 public sealed record DocumentCheckRequest(string IssuingCountry, string DocumentType, string DocumentNumber);

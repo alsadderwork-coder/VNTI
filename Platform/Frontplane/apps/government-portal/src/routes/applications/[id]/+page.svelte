@@ -82,13 +82,41 @@
 							<tr class="border-t">
 								<td class="py-1.5">{c.checkKind}</td>
 								<td><Badge variant={c.status === 'Unavailable' ? 'warning' : statusVariant(c.resultCode) as never}>{c.status === 'Unavailable' ? 'Unavailable' : label(c.resultCode)}</Badge></td>
-								<td class="text-xs text-muted-foreground">{c.provider} {c.reference ?? ''}</td>
+								<td class="text-xs text-muted-foreground">{c.provider} {c.reference ?? ''} {when(c.completedAt)}{#if c.detail}<div>{c.detail}</div>{/if}</td>
 							</tr>
 						{:else}
 							<tr><td class="py-1.5 text-muted-foreground">None yet.</td></tr>
 						{/each}
 					</tbody>
 				</table>
+				{#if d.screeningHits.length}
+					<div class="mt-4 text-sm font-medium">Screening hits</div>
+					<p class="text-xs text-muted-foreground">Source details are for officers only and are never shown to the traveller. Commercial data is supplemental: it can raise a review, never a match on its own.</p>
+					{#each d.screeningHits as h (h.id)}
+						<div class="mt-2 rounded-md border p-2 text-sm">
+							<div class="flex flex-wrap items-center justify-between gap-2">
+								<span class="font-medium">{h.source} <span class="text-xs text-muted-foreground">({h.sourceKind}, list {h.listVersion})</span></span>
+								<Badge variant={(h.status === 'Unresolved' ? 'warning' : 'outline') as never}>{label(h.status)}</Badge>
+							</div>
+							<div class="text-xs">{label(h.matchType)}, confidence {h.confidence.toFixed(2)}, {when(h.observedAt)}</div>
+							<div class="font-mono text-xs">{h.matchAttributes}</div>
+							{#if h.status === 'Unresolved'}
+								<form method="POST" action="?/resolveHit" class="mt-2 flex flex-wrap gap-2">
+									<input type="hidden" name="hitId" value={h.id} />
+									<Select name="resolution" class="w-44">
+										<option value="FalsePositive">False positive</option>
+										<option value="Confirmed">Confirmed</option>
+										<option value="Stale">Stale record</option>
+									</Select>
+									<Input name="reason" required placeholder="Reason (audited)" class="flex-1" />
+									<Button type="submit" size="sm">Resolve</Button>
+								</form>
+							{:else}
+								<div class="text-xs text-muted-foreground">Resolved by {h.resolvedBy}: {h.resolution}</div>
+							{/if}
+						</div>
+					{/each}
+				{/if}
 			</CardContent>
 		</Card>
 	</div>

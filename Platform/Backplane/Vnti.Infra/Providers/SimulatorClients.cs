@@ -13,20 +13,29 @@ public sealed class SimulatorScreeningProvider(HttpClient http) : IScreeningProv
 {
     public const string Name = "simulator-screening";
 
-    public async Task<CheckResult> ScreenAsync(ScreeningRequest request, CancellationToken cancellationToken)
+    public async Task<ScreeningOutcome> ScreenAsync(ScreeningRequest request, CancellationToken cancellationToken)
     {
         try
         {
             using var response = await http.PostAsJsonAsync("screening/v1/checks", request, SimulatorJson.Options, cancellationToken);
             response.EnsureSuccessStatusCode();
-            var body = await response.Content.ReadFromJsonAsync<SimulatorCheckResponse>(SimulatorJson.Options, cancellationToken);
-            return new CheckResult(CheckKindNames.Screening, CheckStatus.Completed, body!.Result, body.Reference);
+            var body = await response.Content.ReadFromJsonAsync<SimulatorScreeningResponse>(SimulatorJson.Options, cancellationToken)
+                ?? throw new JsonException("empty screening response");
+            var sources = body.Sources.Select(s => new ScreeningSourceStatus(s.Source, s.Kind, s.ListVersion, s.Available)).ToList();
+            var hits = body.Hits.Select(h => new ScreeningHitData(h.Source, h.SourceKind, h.ListVersion, h.MatchType, h.Confidence, h.MatchAttributes)).ToList();
+            return new ScreeningOutcome(ScreeningAggregation.Combine(sources, hits, body.Reference), sources, hits);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
         {
-            return new CheckResult(CheckKindNames.Screening, CheckStatus.Unavailable, CheckResultCodes.Unavailable, null);
+            return new ScreeningOutcome(new CheckResult(CheckKindNames.Screening, CheckStatus.Unavailable, CheckResultCodes.Unavailable, null), [], []);
         }
     }
+
+    private sealed record SourceDto(string Source, ScreeningSourceKind Kind, string? ListVersion, bool Available);
+
+    private sealed record HitDto(string Source, ScreeningSourceKind SourceKind, string ListVersion, string MatchType, decimal Confidence, string MatchAttributes);
+
+    private sealed record SimulatorScreeningResponse(string Reference, IReadOnlyList<SourceDto> Sources, IReadOnlyList<HitDto> Hits);
 }
 
 public sealed class SimulatorSltdProvider(HttpClient http) : ISltdProvider
@@ -107,7 +116,7 @@ internal sealed record SimulatorCheckResponse(string Reference, string Result);
 
 internal static class SimulatorJson
 {
-    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
+    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
 }
 
 internal static class CheckKindNames

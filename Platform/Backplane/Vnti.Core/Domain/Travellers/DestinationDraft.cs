@@ -16,6 +16,7 @@ public enum DraftStatus
     RequiresRelink,
     Revoked,
     NotAccepted,
+    Expired,
 }
 
 /// <summary>

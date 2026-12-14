@@ -142,6 +142,17 @@ public static class DependencyRegister
         services.AddScoped<SvcCaseReview>();
         services.AddScoped<SvcNodeReports>();
         services.AddScoped<SvcCrossBorder>();
+        services.AddScoped<SvcScreening>();
+        services.AddScoped<SvcScheduledJobs>();
+        services.AddSingleton(sp => new NodeJobsWorker(
+            sp.GetRequiredService<IServiceScopeFactory>(),
+            TimeSpan.FromSeconds(configuration.GetValue("Jobs:IntervalSeconds", 60)),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<NodeJobsWorker>>()));
+        if (configuration.GetValue("Jobs:Enabled", true) && configuration.GetValue("Federation:RelayEnabled", true))
+        {
+            services.AddHostedService(sp => sp.GetRequiredService<NodeJobsWorker>());
+        }
         services.AddScoped<SvcVerification>();
 
         services.AddScoped<IMessageHandler, SubmissionPackageHandler>();

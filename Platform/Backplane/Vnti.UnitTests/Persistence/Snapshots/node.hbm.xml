@@ -548,4 +548,44 @@
     </property>
     <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
   </class>
+  <class name="Vnti.Core.Domain.Assessments.ScreeningHit" table="screening_hit">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="ApplicationId" column="application_id" not-null="true" />
+    <property name="CheckId" column="check_id" not-null="true" />
+    <property name="Source">
+      <column name="source" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SourceKind">
+      <column name="source_kind" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ListVersion">
+      <column name="list_version" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="MatchType">
+      <column name="match_type" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Confidence">
+      <column name="confidence" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="MatchAttributes">
+      <column name="match_attributes" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Signature">
+      <column name="signature" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ObservedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="observed_at" not-null="true" />
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Assessments.ScreeningHitStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ResolvedBy">
+      <column name="resolved_by" unique="false" sql-type="text" />
+    </property>
+    <property name="Resolution">
+      <column name="resolution" unique="false" sql-type="text" />
+    </property>
+    <property name="ResolvedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="resolved_at" />
+  </class>
 </hibernate-mapping>

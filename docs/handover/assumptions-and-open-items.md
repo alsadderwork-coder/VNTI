@@ -1,0 +1,24 @@
+# Assumptions and open items for hand-over
+
+Updated: 14 December 2026. One list of every assumption made while finishing the roadmap without Ahmad's step-by-step answers (his instruction of 14 December 2026: continue, decide on the recommended option after 30 minutes without a reply, record it here), and every item that cannot be finished without him or without real environments.
+
+Each assumption can be overturned; the "Change cost" column says what that would take.
+
+## Assumptions
+
+| # | Area | Assumption | Basis | Change cost |
+|---|---|---|---|---|
+| A1 | Messaging | Pilot runs on PostgreSQL outbox and signed HTTP federation, no Kafka or Redis (ADR-025) | Ahmad, 14 December 2026, "You can run it its fine" read as acceptance | Transport behind `IFederationTransport` and the outbox relay; a Kafka relay replaces the HTTP sender |
+| A2 | Screening | Three synthetic sources stand for official sanctions, national watchlist and commercial PEP data. Any official source unavailable makes the whole check Unavailable; commercial data alone never counts as screening and never produces more than a possible match | FR-SEC-005, FR-SEC-008 | Rules in `ScreeningAggregation` |
+| A3 | Re-screening | A hit counts as new when its source, match type and match attributes were not seen before for the application; a new list version alone does not reopen a review. Unavailable re-screening is retried on the next pass | FR-SEC-010 wording "new or changed match" | `ScreeningAggregation.Signature` |
+| A4 | Timers | An unanswered request for information returns the case to the officer (never a refusal); expired authorisations show as Expired to the traveller | FR-APP RFI deadlines, FR-CRE | `SvcScheduledJobs` |
+| A5 | Cross-country requests | Travellers see cross-country requests about them in their data export; requests are routed even when the traveller never applied to the source country | Transparency default; source country decides (FR-FED-004) | Export field and hub routing rule |
+
+## Open items that need Ahmad or real environments
+
+| # | Item | Why it cannot be finished here |
+|---|---|---|
+| O1 | Real provider contracts (KYC, deduplication, screening lists, SLTD through each NCB, payments, notifications) | Procurement and credentials; every port has a simulator |
+| O2 | Legal basis: vault controller, deduplication gallery, cross-country exchange agreements, retention periods per country | Legal and country agreements |
+| O3 | MFA for travellers and officers | Deferred by Ahmad (SRS deviation recorded) |
+| O4 | Production hardening (M8): mTLS, trust entry revocation and root rotation, threat model, penetration test, load tests, backup and restore drills | Needs real environments |

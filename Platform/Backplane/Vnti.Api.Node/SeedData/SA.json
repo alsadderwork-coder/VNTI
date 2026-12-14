@@ -18,6 +18,7 @@
     "validityDays": 365,
     "maxStayDays": 90,
     "reconsiderationDays": 30,
+    "rescreeningDays": 30,
     "expediteAvailable": true,
     "rules": [
       { "id": "doc-authentic", "dimension": "Identity", "kind": "evidencePassed", "evidence": "DocumentAuthenticity" },

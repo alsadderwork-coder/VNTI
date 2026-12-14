@@ -147,6 +147,11 @@ public static class NodeEndpoints
             Results.Ok(await svc.CheckAsync(user.Subject(), user.FindFirst(VntiClaims.ClaimSet)?.Value ?? ClaimSets.Carrier, input, ct)))
             .RequirePermission(Permissions.VerifyAuthorisation);
 
+        // Screening hits and their resolution (FR-SEC-002, 004).
+        country.MapPost("/applications/{id:guid}/screening-hits/{hitId:guid}/resolve", async (Guid id, Guid hitId, ScreeningResolutionInput input, ClaimsPrincipal user, SvcScreening svc, CancellationToken ct) =>
+            Results.Ok(await svc.ResolveAsync(id, hitId, input, user.Subject(), ct)))
+            .RequirePermission(Permissions.ApplicationsDecide);
+
         // Cross-country data requests (FR-FED-003..006).
         country.MapGet("/applications/{id:guid}/cross-border-requests", async (Guid id, SvcCrossBorder svc, CancellationToken ct) =>
             Results.Ok(await svc.ForApplicationAsync(id, ct)))

@@ -20,7 +20,8 @@ public sealed record ProductDefinition(
     bool ExpediteAvailable,
     IReadOnlyList<RuleDefinition> Rules,
     WorkflowDefinition Workflow,
-    int? ReconsiderationDays = null)
+    int? ReconsiderationDays = null,
+    int? RescreeningDays = null)
 {
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -88,6 +89,11 @@ public sealed record ProductDefinition(
         foreach (var rule in Rules)
         {
             problems.AddRange(rule.Validate(questionIds));
+        }
+
+        if (RescreeningDays is < 1 or > 365)
+        {
+            problems.Add("rescreeningDays must be between 1 and 365 when set");
         }
 
         if (ReconsiderationDays is < 1 or > 365)

@@ -42,7 +42,7 @@ public static class StoreEntities
         .. Common, typeof(ProductVersion), typeof(DestinationApplication), typeof(ApplicationEvent), typeof(Decision),
         typeof(InformationRequest), typeof(PaymentOrder), typeof(PaymentEvent), typeof(WorkflowInstance),
         typeof(WorkflowStepLog), typeof(ReviewTask), typeof(ExternalCheck), typeof(AssessmentFinding),
-        typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(Verifier), typeof(CrossBorderRequest),
+        typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(Verifier), typeof(CrossBorderRequest), typeof(ScreeningHit),
     ];
 
     public static IReadOnlyList<Type> For(StoreKind store) => store switch

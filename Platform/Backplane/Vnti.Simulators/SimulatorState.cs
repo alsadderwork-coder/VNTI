@@ -35,5 +35,8 @@ public sealed class SimulatorState
     public ConcurrentDictionary<string, bool> Outages { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Lock GalleryGate { get; } = new();
 
+    /// <summary>Surnames added to the synthetic national watchlist at run time, to exercise re-screening.</summary>
+    public ConcurrentDictionary<string, DateTimeOffset> WatchlistAdditions { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public bool IsDown(string service) => Outages.TryGetValue(service, out var down) && down;
 }

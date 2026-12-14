@@ -20,7 +20,7 @@ public sealed record CaseSummary(Guid Id, string ApplicationNumber, string Appli
 
 public sealed record FindingView(int Round, AssessmentDimension Dimension, string RuleId, FindingOutcome Outcome, string Explanation, string? EvidenceRef);
 
-public sealed record CheckView(string CheckKind, CheckStatus Status, string ResultCode, string Provider, string? Reference, DateTimeOffset CompletedAt);
+public sealed record CheckView(string CheckKind, CheckStatus Status, string ResultCode, string Provider, string? Reference, DateTimeOffset CompletedAt, string? Detail);
 
 public sealed record EventView(ApplicationStatus? From, ApplicationStatus To, string Actor, string? Reason, DateTimeOffset OccurredAt);
 
@@ -42,7 +42,8 @@ public sealed record CaseDetail(
     IReadOnlyList<RequestView> InformationRequests,
     DecisionView? Decision,
     PaymentView? Payment,
-    AuthorisationView? Authorisation);
+    AuthorisationView? Authorisation,
+    IReadOnlyList<ScreeningHitView> ScreeningHits);
 
 public sealed record DecisionInput(DecisionOutcome Outcome, string ReasonCode, string? ReasonText);
 
@@ -94,19 +95,21 @@ public sealed class SvcCaseReview(
         var payment = await session.Query<PaymentOrder>().SingleOrDefaultAsync(p => p.ApplicationId == id, cancellationToken);
         var authorisation = await session.Query<Authorisation>().SingleOrDefaultAsync(a => a.ApplicationId == id, cancellationToken);
 
+        var hits = await session.Query<ScreeningHit>().Where(h => h.ApplicationId == id).OrderBy(h => h.ObservedAt).ToListAsync(cancellationToken);
         await audit.AppendAsync(session, new AuditEntry(actor, "application.viewed", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: id.ToString(), Purpose: MessagePurposes.ApplicationProcessing), cancellationToken);
 
         return new CaseDetail(
             Summarise(application, task),
             caseStatus.ReadPackage(application),
             findings.Select(f => new FindingView(f.Round, f.Dimension, f.RuleId, f.Outcome, f.Explanation, f.EvidenceRef)).ToList(),
-            checks.Select(c => new CheckView(c.CheckKind, c.Status, c.ResultCode, c.Provider, c.ProviderReference, c.CompletedAt)).ToList(),
+            checks.Select(c => new CheckView(c.CheckKind, c.Status, c.ResultCode, c.Provider, c.ProviderReference, c.CompletedAt, c.Detail)).ToList(),
             events.Select(e => new EventView(e.FromStatus, e.ToStatus, e.Actor, e.Reason, e.OccurredAt)).ToList(),
             log.Select(l => new StepLogView(l.StepId, l.StepType, l.Outcome, l.Detail, l.OccurredAt)).ToList(),
             requests.Select(r => new RequestView(r.Id, r.Question, r.Status, r.RequestedAt, r.RespondBy, r.Response, r.RespondedAt)).ToList(),
             decision is null ? null : new DecisionView(decision.Outcome, decision.Automated, decision.DecidedBy, decision.ReasonCode, decision.ReasonText, decision.ProductVersionNumber, decision.DecidedAt, decision.Stage),
             payment is null ? null : new PaymentView(payment.Amount, payment.Currency, payment.Status, payment.CompletedAt),
-            authorisation is null ? null : new AuthorisationView(authorisation.Id, authorisation.AuthorisationNumber, authorisation.ApplicationId, application.ApplicationNumber, authorisation.ProductCode, authorisation.Status, authorisation.ValidFrom, authorisation.ValidUntil, authorisation.IssuedAt));
+            authorisation is null ? null : new AuthorisationView(authorisation.Id, authorisation.AuthorisationNumber, authorisation.ApplicationId, application.ApplicationNumber, authorisation.ProductCode, authorisation.Status, authorisation.ValidFrom, authorisation.ValidUntil, authorisation.IssuedAt),
+            hits.Select(h => new ScreeningHitView(h.Id, h.Source, h.SourceKind, h.ListVersion, h.MatchType, h.Confidence, h.MatchAttributes, h.ObservedAt, h.Status, h.ResolvedBy, h.Resolution, h.ResolvedAt)).ToList());
     }
 
     public async Task ClaimAsync(Guid applicationId, string actor, string role, CancellationToken cancellationToken)

@@ -26,6 +26,9 @@ public sealed class PilotStack : IAsyncDisposable
     public required WebApplicationFactory<SimulatorsEntryPoint> Simulators { get; init; }
     public required DevSecretSet Secrets { get; init; }
 
+    /// <summary>Connection strings of the node databases, for tests that age data to make timed work due.</summary>
+    public required IReadOnlyDictionary<string, string> NodeDatabases { get; init; }
+
     public static async Task<PilotStack> StartAsync(PostgresFixture postgres)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
@@ -47,6 +50,7 @@ public sealed class PilotStack : IAsyncDisposable
             builder.UseSetting("Security:PasswordIterations", "1000");
             builder.UseSetting("Security:SignInPerMinute", "1000");
             builder.UseSetting("Federation:RelayPollMilliseconds", "100");
+            builder.UseSetting("Jobs:Enabled", "false");
             builder.UseSetting("Federation:TrustBundlePath", secrets.TrustBundlePath);
             builder.UseSetting("Providers:SimulatorBaseUrl", "http://simulators/");
             builder.ConfigureTestServices(services => services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router))));
@@ -160,7 +164,7 @@ public sealed class PilotStack : IAsyncDisposable
             _ = factory.Server;
         }
 
-        return new PilotStack { Hub = hub, Nodes = nodes, Simulators = simulators, Secrets = secrets };
+        return new PilotStack { Hub = hub, Nodes = nodes, Simulators = simulators, Secrets = secrets, NodeDatabases = nodeDbs };
     }
 
     public HttpClient Client(string host) => host switch

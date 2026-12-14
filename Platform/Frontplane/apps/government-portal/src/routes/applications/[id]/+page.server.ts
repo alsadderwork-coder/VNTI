@@ -38,6 +38,15 @@ export const actions: Actions = {
 			'Decision recorded.'
 		);
 	},
+	resolveHit: async ({ request, cookies, params }) => {
+		const form = await request.formData();
+		return post(
+			cookies,
+			`/applications/${params.id}/screening-hits/${form.get('hitId')}/resolve`,
+			{ resolution: form.get('resolution'), reason: String(form.get('reason') ?? '').trim() },
+			'Screening hit resolved.'
+		);
+	},
 	ask: async ({ request, cookies, params }) => {
 		const form = await request.formData();
 		return post(

@@ -26,7 +26,8 @@ export interface CaseDetail {
 		disclosedFields: string[];
 	};
 	findings: { round: number; dimension: string; ruleId: string; outcome: string; explanation: string; evidenceRef: string | null }[];
-	checks: { checkKind: string; status: string; resultCode: string; provider: string; reference: string | null; completedAt: string }[];
+	checks: { checkKind: string; status: string; resultCode: string; provider: string; reference: string | null; completedAt: string; detail: string | null }[];
+	screeningHits: ScreeningHit[];
 	events: { from: string | null; to: string; actor: string; reason: string | null; occurredAt: string }[];
 	workflowLog: { stepId: string; stepType: string; outcome: string; detail: string | null; occurredAt: string }[];
 	informationRequests: { id: string; question: string; status: string; requestedAt: string; respondBy: string; response: string | null; respondedAt: string | null }[];
@@ -125,3 +126,18 @@ export interface CrossBorderView {
 }
 
 export const scopeLabel = (value: string) => crossBorderScopes.find((s) => s.value === value)?.label ?? value;
+
+export interface ScreeningHit {
+	id: string;
+	source: string;
+	sourceKind: 'Official' | 'Commercial';
+	listVersion: string;
+	matchType: string;
+	confidence: number;
+	matchAttributes: string;
+	observedAt: string;
+	status: 'Unresolved' | 'Confirmed' | 'FalsePositive' | 'Stale';
+	resolvedBy: string | null;
+	resolution: string | null;
+	resolvedAt: string | null;
+}

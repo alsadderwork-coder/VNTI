@@ -26,7 +26,7 @@ public sealed class SvcWorkflowRuntime(
     SvcAudit audit,
     SvcCaseStatus caseStatus,
     SvcAuthorisations authorisations,
-    IScreeningProvider screening,
+    SvcScreening screening,
     ISltdProvider sltd,
     TimeProvider timeProvider)
 {
@@ -68,11 +68,18 @@ public sealed class SvcWorkflowRuntime(
             switch (step.Type)
             {
                 case StepTypes.ExternalCheck:
-                    var result = step.Check == CheckKinds.Screening
-                        ? await screening.ScreenAsync(new ScreeningRequest(package.SubjectId, package.Applicant.GivenNames, package.Applicant.Surname, package.Applicant.DateOfBirth, package.Applicant.Nationality), cancellationToken)
-                        : await sltd.CheckAsync(new DocumentCheckRequest(package.Document.IssuingCountry, package.Document.DocumentType, package.Document.Number), cancellationToken);
-                    await session.SaveAsync(ExternalCheck.Create(Guid.CreateVersion7(), application.Id, result.CheckKind, result.Status, step.Check!, result.Reference, result.ResultCode, null, timeProvider.GetUtcNow()), cancellationToken);
-                    await LogAsync(instance, step, result.Status == CheckStatus.Completed ? result.ResultCode : "unavailable", null, cancellationToken);
+                    if (step.Check == CheckKinds.Screening)
+                    {
+                        var (check, hits) = await screening.RunAsync(application, package, cancellationToken);
+                        await LogAsync(instance, step, check.Status == CheckStatus.Completed ? check.ResultCode : "unavailable", hits.Count == 0 ? null : $"{hits.Count} hit(s)", cancellationToken);
+                    }
+                    else
+                    {
+                        var result = await sltd.CheckAsync(new DocumentCheckRequest(package.Document.IssuingCountry, package.Document.DocumentType, package.Document.Number), cancellationToken);
+                        await session.SaveAsync(ExternalCheck.Create(Guid.CreateVersion7(), application.Id, result.CheckKind, result.Status, "node-sltd", result.Reference, result.ResultCode, null, timeProvider.GetUtcNow()), cancellationToken);
+                        await LogAsync(instance, step, result.Status == CheckStatus.Completed ? result.ResultCode : "unavailable", null, cancellationToken);
+                    }
+
                     instance.CurrentStepId = step.Next!;
                     break;
 
