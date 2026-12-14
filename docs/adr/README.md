@@ -29,4 +29,4 @@ Date: 14 December 2026. All records are drafts for approval unless marked otherw
 | [ADR-022](ADR-022-hub-face-deduplication-gallery.md) | Hub face deduplication gallery | Accepted as direction; legal basis open |
 | [ADR-023](ADR-023-federation-envelope-v1-and-trust-entries.md) | Federation envelope v1 and trust entries | Proposed (M0b-1 spike) |
 | [ADR-024](ADR-024-aman-solution-layout-and-naming.md) | AMAN solution layout and naming | Accepted by Ahmad |
-| [ADR-025](ADR-025-pilot-messaging-without-kafka-and-redis.md) | Pilot messaging without Kafka and Redis | Proposed (implemented in the P0 pilot) |
+| [ADR-025](ADR-025-pilot-messaging-without-kafka-and-redis.md) | Pilot messaging without Kafka and Redis | Accepted for the P0 pilot |

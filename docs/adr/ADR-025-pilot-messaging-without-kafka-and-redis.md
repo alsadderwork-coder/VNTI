@@ -1,6 +1,6 @@
 # ADR-025: Pilot messaging without Kafka and Redis
 
-Status: Proposed (implemented in the P0 pilot, 14 December 2026)
+Status: Accepted for the P0 pilot (Ahmad, 14 December 2026, "You can run it its fine"); implemented in the P0 pilot
 Date: 14 December 2026
 Deciders: Ahmad (product owner and architect)
 

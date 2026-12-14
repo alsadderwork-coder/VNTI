@@ -36,7 +36,7 @@ Done means implemented and covered by tests or the browser walkthrough. Partial 
 
 ## Known limits of the pilot
 
-- Messaging is the PostgreSQL outbox and signed HTTP federation, no Kafka or Redis (ADR-025, proposed).
+- Messaging is the PostgreSQL outbox and signed HTTP federation, no Kafka or Redis (ADR-025, accepted for the pilot).
 - Federation transport has no mTLS; trust entries cannot yet be revoked or rotated (ADR-023 notes).
 - The verifier assertion replay guard is in memory: one node replica only.
 - No timers yet: information requests do not expire, authorisations are not marked expired by a job (verification still checks the validity dates), re-screening (P1) is not scheduled.
