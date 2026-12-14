@@ -48,6 +48,19 @@ app.MapPost("/duplicates/{id:guid}/resolve", async (Guid id, [FromForm] string d
     }
 });
 
+app.MapPost("/data-requests/{id:guid}/decide", async (Guid id, [FromForm] string decision, [FromForm] string note, HubSession session, CancellationToken ct) =>
+{
+    try
+    {
+        await session.PostAsync($"/api/platform/data-requests/{id}/decide", new { approve = decision == "approve", note }, ct);
+        return Results.LocalRedirect("/data-requests?decided=1");
+    }
+    catch (HubApiException ex)
+    {
+        return Results.LocalRedirect($"/data-requests?error={Uri.EscapeDataString(ex.Message)}");
+    }
+});
+
 app.MapRazorComponents<App>();
 
 await app.RunAsync();

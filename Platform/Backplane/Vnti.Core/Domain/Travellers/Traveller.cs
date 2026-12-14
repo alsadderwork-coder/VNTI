@@ -70,8 +70,8 @@ public class TravelDocument
     public virtual Guid TravellerId { get; protected set; }
     public virtual string DocumentType { get; protected set; } = string.Empty;
     public virtual string IssuingCountry { get; protected set; } = string.Empty;
-    public virtual string NumberProtected { get; protected set; } = string.Empty;
-    public virtual string NumberLookup { get; protected set; } = string.Empty;
+    public virtual string NumberProtected { get; set; } = string.Empty;
+    public virtual string NumberLookup { get; set; } = string.Empty;
     public virtual DateOnly ExpiresOn { get; protected set; }
     public virtual DocumentStatus Status { get; set; }
     public virtual ChipStatus ChipStatus { get; set; }

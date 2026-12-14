@@ -170,6 +170,7 @@ public static class DependencyRegister
         services.AddScoped(sp => Vault<SvcDuplicateReview>(sp));
         services.AddScoped<SvcCatalogue>();
         services.AddScoped(sp => Vault<SvcSubmissions>(sp));
+        services.AddScoped(sp => Vault<SvcDataRights>(sp));
 
         services.AddScoped<IMessageHandler, StatusChangedHandler>();
         services.AddScoped<IMessageHandler, ProductPublishedHandler>();
@@ -203,6 +204,21 @@ public static class DependencyRegister
         if (configuration.GetValue("Federation:RelayEnabled", true))
         {
             services.AddHostedService(sp => sp.GetRequiredService<OutboxRelay>());
+        }
+
+        var retention = configuration.GetSection("Retention").Get<RetentionOptions>() ?? new RetentionOptions();
+        services.AddSingleton(retention);
+        if (configuration.GetValue("Retention:Enabled", true) && configuration.GetValue("Federation:RelayEnabled", true))
+        {
+            services.AddHostedService(sp => new RetentionWorker(
+                primaryStore == StoreKind.Hub
+                    ? [sp.GetRequiredService<ISessionFactory>(), sp.GetRequiredKeyedService<ISessionFactory>(VaultStoreKey)]
+                    : [sp.GetRequiredService<ISessionFactory>()],
+                sp.GetRequiredService<IServiceScopeFactory>(),
+                retention,
+                TimeSpan.FromMinutes(configuration.GetValue("Retention:IntervalMinutes", 60)),
+                sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<ILogger<RetentionWorker>>()));
         }
     }
 

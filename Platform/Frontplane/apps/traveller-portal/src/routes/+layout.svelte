@@ -21,6 +21,7 @@
 					<Button variant="ghost" size="sm" href="/profile">Profile</Button>
 					<Button variant="ghost" size="sm" href="/apply">Apply</Button>
 					<Button variant="ghost" size="sm" href="/applications">Applications</Button>
+					<Button variant="ghost" size="sm" href="/data">Your data</Button>
 					<form method="POST" action="/logout"><Button type="submit" variant="outline" size="sm">Sign out</Button></form>
 				{:else}
 					<Button variant="ghost" size="sm" href="/login">Sign in</Button>

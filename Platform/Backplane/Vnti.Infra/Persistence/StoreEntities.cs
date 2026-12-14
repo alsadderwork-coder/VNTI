@@ -32,7 +32,7 @@ public static class StoreEntities
     private static readonly Type[] Vault =
     [
         .. Common, typeof(Traveller), typeof(TravelDocument), typeof(EvidenceRecord), typeof(DuplicateReview),
-        typeof(SubjectMapping), typeof(ConsentRecord), typeof(DestinationDraft),
+        typeof(SubjectMapping), typeof(ConsentRecord), typeof(DestinationDraft), typeof(DataSubjectRequest),
     ];
 
     /// <summary>Node store: one country's products, cases, payments, workflow, findings and authorisations.</summary>

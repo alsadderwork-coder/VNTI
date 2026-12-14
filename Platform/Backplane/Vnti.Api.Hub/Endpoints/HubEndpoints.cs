@@ -26,6 +26,8 @@ public sealed record RespondRequest(Guid InformationRequestId, string Response);
 
 public sealed record ReconsiderationInput(string Grounds);
 
+public sealed record DecideDataRequest(bool Approve, string Note);
+
 public sealed record ResolveDuplicateRequest(bool Duplicate, string Reason);
 
 /// <summary>Platform Hub HTTP API: traveller self-service and platform staff work.</summary>
@@ -107,7 +109,22 @@ public static class HubEndpoints
             return Results.NoContent();
         }).RequirePermission(Permissions.ProfileSelf);
 
+        traveller.MapGet("/data-export", async (ClaimsPrincipal user, SvcDataRights svc, CancellationToken ct) => Results.Ok(await svc.ExportAsync(user.AccountId(), ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapGet("/data-requests", async (ClaimsPrincipal user, SvcDataRights svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(user.AccountId(), ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/data-requests", async (DataRequestInput input, ClaimsPrincipal user, SvcDataRights svc, CancellationToken ct) => Results.Ok(await svc.CreateAsync(user.AccountId(), input, ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+
         var platform = app.MapGroup("/api/platform").WithUnitOfWork();
+        platform.MapGet("/data-requests", async (bool? openOnly, ClaimsPrincipal user, SvcDataRights svc, CancellationToken ct) =>
+            Results.Ok(await svc.ReviewListAsync(openOnly ?? true, user.Subject(), ct)))
+            .RequirePermission(Permissions.DataRequestsDecide);
+        platform.MapPost("/data-requests/{id:guid}/decide", async (Guid id, DecideDataRequest input, ClaimsPrincipal user, SvcDataRights svc, CancellationToken ct) =>
+        {
+            await svc.DecideAsync(id, input.Approve, input.Note, user.Subject(), ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.DataRequestsDecide);
         platform.MapGet("/duplicates", async (bool? openOnly, ClaimsPrincipal user, SvcDuplicateReview svc, CancellationToken ct) =>
             Results.Ok(await svc.ListAsync(openOnly ?? true, user.Subject(), ct)))
             .RequirePermission(Permissions.DuplicateReview);

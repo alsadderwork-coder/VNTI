@@ -14,6 +14,10 @@ public sealed record DuplicateParty(Guid TravellerId, string Status, string? Nam
 
 public sealed record DuplicateCase(Guid Id, decimal Score, string Status, DateTimeOffset CreatedAt, DuplicateParty Traveller, DuplicateParty Candidate, string? ProposedBy, string? ProposedReason, string? ResolvedBy, string? Reason);
 
+public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality);
+
+public sealed record DataRequestCase(Guid Id, Guid TravellerId, string Kind, string Status, string Reason, PersonalDetails? Current, PersonalDetails? Proposed, DateTimeOffset CreatedAt, string? DecidedBy, string? DecisionNote);
+
 public sealed record ChainVerification(bool IsIntact, long EventsChecked, long? FirstBrokenSequence, string? Problem);
 
 public sealed record AuditVerification(ChainVerification Hub, ChainVerification Vault);

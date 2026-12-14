@@ -10,6 +10,7 @@ public static class Permissions
 
     // Platform staff (hub)
     public const string DuplicateReview = "dedup.review";
+    public const string DataRequestsDecide = "data-requests.decide";
 
     // Officers (node)
     public const string ApplicationsRead = "applications.read";
@@ -35,7 +36,7 @@ public static class Roles
     private static readonly Dictionary<string, string[]> Grants = new(StringComparer.Ordinal)
     {
         [Traveller] = [Permissions.ProfileSelf],
-        [PlatformReviewer] = [Permissions.DuplicateReview, Permissions.AuditRead],
+        [PlatformReviewer] = [Permissions.DuplicateReview, Permissions.DataRequestsDecide, Permissions.AuditRead],
         [Officer] = [Permissions.ApplicationsRead, Permissions.ApplicationsDecide],
         [Supervisor] =
         [

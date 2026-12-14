@@ -1,0 +1,98 @@
+@page "/data-requests"
+@inject HubSession Session
+@inject NavigationManager Navigation
+
+<h1>Data subject requests</h1>
+<p class="muted">Travellers ask here to correct their details, restrict processing or delete their profile. Approving a correction changes the vault record and keeps the previous values encrypted for audit. Approving a deletion suspends the profile now and erases the vault's personal data after the hold period. Decisions already taken by a destination country are not changed.</p>
+
+@if (Decided == 1)
+{
+    <div class="alert">Decision recorded.</div>
+}
+@if (!string.IsNullOrEmpty(Error))
+{
+    <div class="alert danger">@Error</div>
+}
+
+<p>
+    <a href="/data-requests?all=@(All ? 0 : 1)">@(All ? "Show open requests only" : "Show decided requests too")</a>
+</p>
+
+@if (requests is { Count: 0 })
+{
+    <div class="card">No requests.</div>
+}
+else if (requests is not null)
+{
+    @foreach (var r in requests)
+    {
+        <div class="card">
+            <div style="display:flex;justify-content:space-between">
+                <strong>@r.Kind requested @r.CreatedAt.ToString("u")</strong>
+                <span class="badge @(r.Status == "Open" ? "warn" : "")">@r.Status</span>
+            </div>
+            <p>Traveller's reason: @r.Reason</p>
+            @if (r.Kind == "Correction" && r.Proposed is not null)
+            {
+                <table>
+                    <thead><tr><th></th><th>Given names</th><th>Surname</th><th>Date of birth</th><th>Nationality</th></tr></thead>
+                    <tbody>
+                        <tr><td>Current</td><td>@r.Current?.GivenNames</td><td>@r.Current?.Surname</td><td>@r.Current?.DateOfBirth</td><td>@r.Current?.Nationality</td></tr>
+                        <tr><td>Proposed</td><td>@r.Proposed.GivenNames</td><td>@r.Proposed.Surname</td><td>@r.Proposed.DateOfBirth</td><td>@r.Proposed.Nationality</td></tr>
+                    </tbody>
+                </table>
+            }
+            else if (r.Current is not null)
+            {
+                <p class="muted">Profile: @r.Current.GivenNames @r.Current.Surname, born @r.Current.DateOfBirth, @r.Current.Nationality</p>
+            }
+            @if (r.Status == "Open")
+            {
+                <form method="post" action="/data-requests/@r.Id/decide" class="inline" style="margin-top:12px">
+                    <AntiforgeryToken />
+                    <select name="decision">
+                        <option value="approve">Approve</option>
+                        <option value="reject">Reject</option>
+                    </select>
+                    <input name="note" required placeholder="Decision note (shown to the traveller, audited)" style="flex:1" />
+                    <button type="submit">Record</button>
+                </form>
+            }
+            else
+            {
+                <p class="muted">Decided by @r.DecidedBy: @r.DecisionNote</p>
+            }
+        </div>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery] private int Decided { get; set; }
+    [SupplyParameterFromQuery] private string? Error { get; set; }
+    [SupplyParameterFromQuery(Name = "all")] private int AllFlag { get; set; }
+
+    private bool All => AllFlag == 1;
+    private List<DataRequestCase>? requests;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Session.Account is null)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        try
+        {
+            requests = await Session.GetAsync<List<DataRequestCase>>($"/api/platform/data-requests?openOnly={(!All).ToString().ToLowerInvariant()}", CancellationToken.None);
+        }
+        catch (HubApiException ex) when (ex.Status == HttpStatusCode.Unauthorized)
+        {
+            Navigation.NavigateTo("/login");
+        }
+        catch (HubApiException ex)
+        {
+            Error = ex.Message;
+        }
+    }
+}
