@@ -5,6 +5,9 @@ public static class Permissions
 {
     public const string AuditRead = "audit.read";
 
+    /// <summary>Manage staff accounts of the same deployment (FR-ADM-001, FR-ADM-002). Not traveller accounts.</summary>
+    public const string UsersManage = "users.manage";
+
     // Traveller (hub)
     public const string ProfileSelf = "profile.self";
 
@@ -36,13 +39,14 @@ public static class Roles
     public const string PlatformAdmin = "platform-admin";
     public const string Officer = "officer";
     public const string Supervisor = "supervisor";
+    public const string CountryAdmin = "country-admin";
     public const string Verifier = "verifier";
 
     private static readonly Dictionary<string, string[]> Grants = new(StringComparer.Ordinal)
     {
         [Traveller] = [Permissions.ProfileSelf],
         [PlatformReviewer] = [Permissions.PlatformStaff, Permissions.DuplicateReview, Permissions.DataRequestsDecide, Permissions.AuditRead],
-        [PlatformAdmin] = [Permissions.PlatformStaff, Permissions.TrustStoreManage, Permissions.AuditRead],
+        [PlatformAdmin] = [Permissions.PlatformStaff, Permissions.TrustStoreManage, Permissions.UsersManage, Permissions.AuditRead],
         [Officer] = [Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.CrossBorderRequest],
         [Supervisor] =
         [
@@ -50,8 +54,17 @@ public static class Roles
             Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.AuditRead, Permissions.ReportsRead,
             Permissions.CrossBorderRequest, Permissions.CrossBorderDecide,
         ],
+        // Administers the country deployment without reading case content (FR-ADM-001).
+        [CountryAdmin] = [Permissions.UsersManage, Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.AuditRead, Permissions.ReportsRead],
         [Verifier] = [Permissions.VerifyAuthorisation],
     };
+
+    /// <summary>Roles a staff administrator may assign in a deployment of this kind.</summary>
+    public static IReadOnlyList<string> StaffRolesFor(bool platform) =>
+        platform ? [PlatformReviewer, PlatformAdmin] : [Officer, Supervisor, CountryAdmin];
+
+    /// <summary>The administrator role of a deployment; at least one active holder must remain.</summary>
+    public static string AdminRoleFor(bool platform) => platform ? PlatformAdmin : CountryAdmin;
 
     public static IReadOnlyList<string> PermissionsOf(string role) =>
         Grants.TryGetValue(role, out var permissions) ? permissions : [];

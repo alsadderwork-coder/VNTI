@@ -15,6 +15,6 @@ export const actions: Actions = {
 		const accountCountry = result.body.account?.countryCode?.toUpperCase();
 		if (accountCountry && accountCountry !== country) return fail(403, { email, error: `This account belongs to destination ${accountCountry}.` });
 		api.store(cookies, result.body);
-		redirect(303, '/applications');
+		redirect(303, '/');
 	}
 };

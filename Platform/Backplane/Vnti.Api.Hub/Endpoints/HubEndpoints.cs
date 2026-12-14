@@ -75,6 +75,8 @@ public static class HubEndpoints
         app.MapGet("/catalogue", async (SvcCatalogue svc, CancellationToken ct) => Results.Ok(await svc.ListCurrentAsync(ct)))
             .AllowAnonymous().WithUnitOfWork();
 
+        auth.MapAcceptInvitation("/platform/accept-invitation");
+
         var traveller = app.MapGroup("/api/traveller").WithUnitOfWork();
         traveller.MapGet("/profile", async (ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(user.AccountId(), ct)))
             .RequirePermission(Permissions.ProfileSelf);
@@ -162,6 +164,9 @@ public static class HubEndpoints
         platform.MapGet("/me", async (ClaimsPrincipal user, SvcAccountAuth svc, CancellationToken ct) =>
             await svc.GetAsync(user.AccountId(), ct) is { } account ? Results.Ok(account) : Results.NotFound())
             .RequirePermission(Permissions.PlatformStaff);
+
+        // Platform staff administration (FR-ADM-002): platform accounts only, no case content exists here.
+        platform.MapStaffAdministration();
 
         // CSCA trust store (FR-ID-016): import by one administrator, approval by a second.
         platform.MapGet("/trust-anchors", async (SvcTrustStore svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(ct)))

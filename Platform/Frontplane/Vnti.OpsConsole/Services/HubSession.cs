@@ -22,6 +22,25 @@ public sealed record ChainVerification(bool IsIntact, long EventsChecked, long? 
 
 public sealed record AuditVerification(ChainVerification Hub, ChainVerification Vault);
 
+public sealed record TrustAnchor(
+    Guid Id, string IssuingCountry, string Subject, string Thumbprint, DateTimeOffset NotBefore, DateTimeOffset NotAfter, string Source, string Status,
+    string ImportedBy, DateTimeOffset ImportedAt, string? ApprovedBy, DateTimeOffset? ApprovedAt, DateTimeOffset? CrlThisUpdate, DateTimeOffset? CrlNextUpdate, int RevokedCount);
+
+public sealed record StaffAccount(Guid Id, string Email, string DisplayName, string Role, bool Active, bool InvitationPending, bool Locked, DateTimeOffset CreatedAt);
+
+public static class Roles
+{
+    public const string Reviewer = "platform-reviewer";
+    public const string Admin = "platform-admin";
+
+    public static string Label(string role) => role switch
+    {
+        Reviewer => "Platform reviewer",
+        Admin => "Platform administrator",
+        _ => role,
+    };
+}
+
 public sealed class HubApiException(HttpStatusCode status, string message) : Exception(message)
 {
     public HttpStatusCode Status { get; } = status;
@@ -93,13 +112,32 @@ public sealed class HubSession(HttpClient http, IHttpContextAccessor accessor, I
         }
 
         var tokens = await response.Content.ReadFromJsonAsync<TokenResponse>(Json, cancellationToken);
-        if (tokens?.Account?.Role != "platform-reviewer")
+        if (tokens?.Account?.Role is not (Roles.Reviewer or Roles.Admin))
         {
-            return "This console is for platform reviewers.";
+            return "This console is for platform staff.";
         }
 
         Store(tokens);
         return null;
+    }
+
+    /// <summary>Accepts a staff invitation; returns an error message, or null when the password is set.</summary>
+    public async Task<string?> AcceptInvitationAsync(string email, string code, string password, CancellationToken cancellationToken)
+    {
+        HttpResponseMessage response;
+        try
+        {
+            response = await http.PostAsJsonAsync("/auth/v1/platform/accept-invitation", new { email, code, password }, Json, cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            return Unreachable;
+        }
+
+        using var _ = response;
+        return response.IsSuccessStatusCode ? null
+            : response.StatusCode == HttpStatusCode.TooManyRequests ? "Too many attempts. Wait a minute."
+            : await ReadProblemAsync(response, cancellationToken);
     }
 
     public void SignOut()

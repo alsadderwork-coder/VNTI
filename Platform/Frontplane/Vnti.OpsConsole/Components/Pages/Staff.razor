@@ -1,0 +1,115 @@
+@page "/staff"
+@inject HubSession Session
+@inject NavigationManager Navigation
+
+<h1>Platform staff</h1>
+<p class="muted">Platform accounts only. Officers are managed by each country's administrator in that country's deployment. New staff receive a code by e-mail and choose their own password. Every change is audited with its reason.</p>
+
+@if (!string.IsNullOrEmpty(Done))
+{
+    <div class="alert">@Done</div>
+}
+@if (!string.IsNullOrEmpty(Error))
+{
+    <div class="alert danger">@Error</div>
+}
+
+<div class="card">
+    <h2>Invite</h2>
+    <form method="post" action="/staff/invite" class="inline">
+        <AntiforgeryToken />
+        <input name="email" type="email" required placeholder="Email" />
+        <input name="displayName" required maxlength="100" placeholder="Name" />
+        <select name="role">
+            <option value="@Roles.Reviewer">@Roles.Label(Roles.Reviewer)</option>
+            <option value="@Roles.Admin">@Roles.Label(Roles.Admin)</option>
+        </select>
+        <button type="submit">Send invitation</button>
+    </form>
+</div>
+
+@if (staff is not null)
+{
+    <div class="card">
+        <table>
+            <thead><tr><th>Account</th><th>Role</th><th>State</th><th>Change</th></tr></thead>
+            <tbody>
+                @foreach (var u in staff)
+                {
+                    <tr>
+                        <td>@u.DisplayName<br /><span class="muted">@u.Email</span></td>
+                        <td>@Roles.Label(u.Role)</td>
+                        <td>
+                            <span class="badge">@(u.Active ? "Active" : "Deactivated")</span>
+                            @if (u.InvitationPending) { <span class="badge warn">Invitation pending</span> }
+                            @if (u.Locked) { <span class="badge warn">Locked</span> }
+                        </td>
+                        <td>
+                            @if (u.Id.ToString() == me)
+                            {
+                                <span class="muted">Your own account is changed by another administrator.</span>
+                            }
+                            else
+                            {
+                                <form method="post" action="/staff/@u.Id/role" class="inline">
+                                    <AntiforgeryToken />
+                                    <select name="role">
+                                        <option value="@Roles.Reviewer" selected="@(u.Role == Roles.Reviewer)">@Roles.Label(Roles.Reviewer)</option>
+                                        <option value="@Roles.Admin" selected="@(u.Role == Roles.Admin)">@Roles.Label(Roles.Admin)</option>
+                                    </select>
+                                    <input name="reason" required placeholder="Reason" />
+                                    <button class="secondary" type="submit">Change role</button>
+                                </form>
+                                <form method="post" action="/staff/@u.Id/active" class="inline" style="margin-top:6px">
+                                    <AntiforgeryToken />
+                                    <input type="hidden" name="active" value="@(!u.Active)" />
+                                    <input name="reason" required placeholder="Reason" />
+                                    <button class="secondary" type="submit">@(u.Active ? "Deactivate" : "Reactivate")</button>
+                                </form>
+                                @if (u.Locked)
+                                {
+                                    <form method="post" action="/staff/@u.Id/unlock" class="inline" style="margin-top:6px"><AntiforgeryToken /><button class="secondary" type="submit">Unlock</button></form>
+                                }
+                                @if (u.InvitationPending)
+                                {
+                                    <form method="post" action="/staff/@u.Id/reinvite" class="inline" style="margin-top:6px"><AntiforgeryToken /><button class="secondary" type="submit">Send a new code</button></form>
+                                }
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery] private string? Done { get; set; }
+    [SupplyParameterFromQuery] private string? Error { get; set; }
+
+    private List<StaffAccount>? staff;
+    private string? me;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Session.Account is null)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        me = Session.Account.Id.ToString();
+        try
+        {
+            staff = await Session.GetAsync<List<StaffAccount>>("/api/platform/users", CancellationToken.None);
+        }
+        catch (HubApiException ex) when (ex.Status == HttpStatusCode.Unauthorized)
+        {
+            Navigation.NavigateTo("/login");
+        }
+        catch (HubApiException ex)
+        {
+            Error = ex.Message;
+        }
+    }
+}

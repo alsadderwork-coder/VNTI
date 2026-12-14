@@ -84,6 +84,12 @@ else if (cases is not null)
             return;
         }
 
+        if (Session.Account.Role == Roles.Admin)
+        {
+            Navigation.NavigateTo("/trust-store");
+            return;
+        }
+
         me = Session.Account.Id.ToString();
         try
         {

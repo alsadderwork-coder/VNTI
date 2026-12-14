@@ -8,6 +8,7 @@
 	import Label from '@vnti/ui/label.svelte';
 	import Button from '@vnti/ui/button.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
+	import { page } from '$app/state';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -21,9 +22,11 @@
 	<CardContent>
 		<form method="POST" class="grid gap-4">
 			{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+			{#if page.url.searchParams.get('accepted')}<Alert>Invitation accepted. Sign in with your new password.</Alert>{/if}
 			<Label>Email<Input name="email" type="email" required autocomplete="username" value={form?.email ?? ''} /></Label>
 			<Label>Password<Input name="password" type="password" required autocomplete="current-password" /></Label>
 			<Button type="submit">Sign in</Button>
+			<a class="text-center text-sm underline" href="/accept-invitation">I have an invitation code</a>
 		</form>
 	</CardContent>
 </Card>

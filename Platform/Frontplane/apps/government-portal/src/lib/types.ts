@@ -202,3 +202,14 @@ export type MovementHistory = {
 	airlineEvents: { flight: string; eventType: string; eventTime: string }[];
 	discrepancies: MovementDiscrepancy[];
 };
+
+export type StaffAccount = {
+	id: string;
+	email: string;
+	displayName: string;
+	role: string;
+	active: boolean;
+	invitationPending: boolean;
+	locked: boolean;
+	createdAt: string;
+};

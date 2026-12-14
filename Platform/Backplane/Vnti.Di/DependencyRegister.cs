@@ -125,6 +125,7 @@ public static class DependencyRegister
         }
 
         services.AddSingleton(new NodeSettings(country, publicBaseUrl, returnUrl, webhookSecret));
+        services.AddScoped(sp => StaffAccounts(sp, sp.GetRequiredService<NodeSettings>().CountryValue));
         var credentialRetention = TimeSpan.FromDays(400);
         services.AddSingleton(sp => new CredentialSigner(
             CreateKeyRing(configuration["Credentials:SigningKeyPemPath"], builder.Environment, credentialRetention, sp.GetRequiredService<TimeProvider>(), allowEphemeralInDevelopment: false),
@@ -186,6 +187,7 @@ public static class DependencyRegister
         services.AddScoped(sp => Vault<SvcDuplicateReview>(sp));
         services.AddScoped<SvcCatalogue>();
         services.AddScoped<SvcTrustStore>();
+        services.AddScoped(sp => StaffAccounts(sp, null));
         services.AddScoped(sp => Vault<SvcSubmissions>(sp));
         services.AddScoped(sp => Vault<SvcDataRights>(sp));
         services.AddScoped(sp => Vault<SvcDataAccessRouting>(sp));
@@ -245,6 +247,15 @@ public static class DependencyRegister
                 sp.GetRequiredService<ILogger<RetentionWorker>>()));
         }
     }
+
+    // Staff administration works on the deployment's primary store (node, or hub for platform staff).
+    private static SvcStaffAccounts StaffAccounts(IServiceProvider sp, string? countryCode) => new(
+        sp.GetRequiredService<UnitOfWork>(),
+        sp.GetRequiredService<SvcAudit>(),
+        sp.GetRequiredService<PasswordHasher>(),
+        sp.GetRequiredService<INotificationProvider>(),
+        sp.GetRequiredService<TimeProvider>(),
+        countryCode);
 
     private static void AddProviders(WebApplicationBuilder builder)
     {

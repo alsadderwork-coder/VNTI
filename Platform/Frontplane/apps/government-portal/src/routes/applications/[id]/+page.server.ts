@@ -1,12 +1,13 @@
 import { fail } from '@sveltejs/kit';
 import { message } from '@vnti/bff';
 import { api, countryPath } from '#lib/server/api.js';
-import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
+import { onSessionEnd } from '#lib/server/guard.js';
+import { requireCaseworker } from '#lib/server/supervisor.js';
 import type { CaseDetail, CrossBorderView } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies, params }) => {
-	const account = requireAccount(locals);
+	const account = requireCaseworker(locals);
 	const [detail, crossBorder] = await Promise.all([
 		api.call<CaseDetail>(cookies, countryPath(`/applications/${params.id}`)),
 		api.call<CrossBorderView[]>(cookies, countryPath(`/applications/${params.id}/cross-border-requests`))

@@ -53,6 +53,7 @@ public static class NodeEndpoints
             await svc.SignOutAsync(request.RefreshToken, ct);
             return Results.NoContent();
         });
+        auth.MapAcceptInvitation("/accept-invitation");
 
         // Relying-party token endpoint (RFC 7523 private_key_jwt, client credentials).
         app.MapPost("/verification/v1/token", async ([FromForm(Name = "grant_type")] string? grantType, [FromForm(Name = "client_assertion_type")] string? assertionType, [FromForm(Name = "client_assertion")] string? assertion, SvcVerification svc, SvcAccessToken tokens, CancellationToken ct) =>
@@ -98,6 +99,9 @@ public static class NodeEndpoints
             MovementFeedAsync<BookingInput>(http, svc, "movement.pnr-feed-rejected", svc.IngestBookingsAsync, ct)).AllowAnonymous().WithUnitOfWork();
 
         var country = app.MapCountryGroup().WithUnitOfWork();
+
+        // Country staff administration (FR-ADM-001): officers of this node only.
+        country.MapStaffAdministration();
 
         country.MapGet("/movement/discrepancies", async (DiscrepancyStatus? status, SvcMovement svc, CancellationToken ct) => Results.Ok(await svc.DiscrepanciesAsync(status, ct)))
             .RequirePermission(Permissions.ApplicationsRead);

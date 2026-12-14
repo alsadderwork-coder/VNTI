@@ -2,12 +2,12 @@ import { fail } from '@sveltejs/kit';
 import { message } from '@vnti/bff';
 import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
-import { requireSupervisor } from '#lib/server/supervisor.js';
+import { requireConfiguration } from '#lib/server/supervisor.js';
 import type { VerifierView } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
-	requireSupervisor(locals);
+	requireConfiguration(locals);
 	return { verifiers: await api.call<VerifierView[]>(cookies, countryPath('/verifiers')).catch(onSessionEnd) };
 };
 

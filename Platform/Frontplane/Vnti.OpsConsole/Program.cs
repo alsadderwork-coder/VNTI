@@ -61,6 +61,49 @@ app.MapPost("/data-requests/{id:guid}/decide", async (Guid id, [FromForm] string
     }
 });
 
+app.MapPost("/accept-invitation", async ([FromForm] string email, [FromForm] string code, [FromForm] string password, [FromForm] string confirm, HubSession session, CancellationToken ct) =>
+{
+    var error = password != confirm ? "The passwords do not match." : await session.AcceptInvitationAsync(email, code, password, ct);
+    return error is null ? Results.LocalRedirect("/login?accepted=1") : Results.LocalRedirect($"/accept-invitation?error={Uri.EscapeDataString(error)}");
+});
+
+// Platform administrators: trust store (FR-ID-016) and staff (FR-ADM-002). The Hub enforces the permissions.
+static async Task<IResult> Act(string back, string done, Func<Task> call)
+{
+    try
+    {
+        await call();
+        return Results.LocalRedirect($"{back}?done={Uri.EscapeDataString(done)}");
+    }
+    catch (HubApiException ex)
+    {
+        return Results.LocalRedirect($"{back}?error={Uri.EscapeDataString(ex.Message)}");
+    }
+}
+
+// Accepts PEM or bare base64 DER and returns base64 DER.
+static string Der(string text) => string.Concat(text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("-----", StringComparison.Ordinal)));
+
+app.MapPost("/trust-store/import", ([FromForm] string issuingCountry, [FromForm] string source, [FromForm] string certificate, HubSession session, CancellationToken ct) =>
+    Act("/trust-store", "Imported. A second administrator must approve it.", () => session.PostAsync("/api/platform/trust-anchors", new { issuingCountry = issuingCountry.Trim().ToUpperInvariant(), certificate = Der(certificate), source }, ct)));
+app.MapPost("/trust-store/{id:guid}/approve", (Guid id, IFormCollection form, HubSession session, CancellationToken ct) =>
+    Act("/trust-store", "Approved. Passive Authentication now uses this CSCA.", () => session.PostAsync($"/api/platform/trust-anchors/{id}/approve", new { }, ct)));
+app.MapPost("/trust-store/{id:guid}/withdraw", (Guid id, [FromForm] string reason, HubSession session, CancellationToken ct) =>
+    Act("/trust-store", "Withdrawn.", () => session.PostAsync($"/api/platform/trust-anchors/{id}/withdraw", new { reason }, ct)));
+app.MapPost("/trust-store/{id:guid}/crl", (Guid id, [FromForm] string crl, HubSession session, CancellationToken ct) =>
+    Act("/trust-store", "CRL verified and imported.", () => session.PostAsync($"/api/platform/trust-anchors/{id}/crl", new { crl = Der(crl) }, ct)));
+
+app.MapPost("/staff/invite", ([FromForm] string email, [FromForm] string displayName, [FromForm] string role, HubSession session, CancellationToken ct) =>
+    Act("/staff", $"Invitation sent to {email}.", () => session.PostAsync("/api/platform/users", new { email, displayName, role }, ct)));
+app.MapPost("/staff/{id:guid}/role", (Guid id, [FromForm] string role, [FromForm] string reason, HubSession session, CancellationToken ct) =>
+    Act("/staff", "Role changed.", () => session.PostAsync($"/api/platform/users/{id}/role", new { role, reason }, ct)));
+app.MapPost("/staff/{id:guid}/active", (Guid id, [FromForm] bool active, [FromForm] string reason, HubSession session, CancellationToken ct) =>
+    Act("/staff", active ? "Reactivated." : "Deactivated.", () => session.PostAsync($"/api/platform/users/{id}/active", new { active, reason }, ct)));
+app.MapPost("/staff/{id:guid}/unlock", (Guid id, IFormCollection form, HubSession session, CancellationToken ct) =>
+    Act("/staff", "Unlocked.", () => session.PostAsync($"/api/platform/users/{id}/unlock", new { }, ct)));
+app.MapPost("/staff/{id:guid}/reinvite", (Guid id, IFormCollection form, HubSession session, CancellationToken ct) =>
+    Act("/staff", "A new invitation code was sent.", () => session.PostAsync($"/api/platform/users/{id}/reinvite", new { }, ct)));
+
 app.MapRazorComponents<App>();
 
 await app.RunAsync();

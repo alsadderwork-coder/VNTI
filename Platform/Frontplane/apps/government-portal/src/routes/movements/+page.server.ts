@@ -1,15 +1,15 @@
 import { fail } from '@sveltejs/kit';
 import { message } from '@vnti/bff';
 import { api, countryPath } from '#lib/server/api.js';
-import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
-import { requireSupervisor } from '#lib/server/supervisor.js';
+import { onSessionEnd } from '#lib/server/guard.js';
+import { requireSupervisor, requireCaseworker } from '#lib/server/supervisor.js';
 import type { MovementDiscrepancy, MovementHistory } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
 const statuses = ['Open', 'Dismissed', 'Established'];
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
-	requireAccount(locals);
+	requireCaseworker(locals);
 	const status = statuses.includes(url.searchParams.get('status') ?? '') ? url.searchParams.get('status')! : 'Open';
 	const number = (url.searchParams.get('authorisation') ?? '').trim();
 	const discrepancies = await api.call<MovementDiscrepancy[]>(cookies, countryPath(`/movement/discrepancies?status=${status}`)).catch(onSessionEnd);

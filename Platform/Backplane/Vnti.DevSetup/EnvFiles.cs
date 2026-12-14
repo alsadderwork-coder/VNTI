@@ -84,7 +84,11 @@ public static class EnvFiles
                 .AppendLine($"Seed__Accounts__2__Email=supervisor2@{lower}.vnti.test")
                 .AppendLine($"Seed__Accounts__2__Password={node.SupervisorPassword}")
                 .AppendLine("Seed__Accounts__2__Role=supervisor")
-                .AppendLine($"Seed__Accounts__2__DisplayName=Second supervisor {node.Country}");
+                .AppendLine($"Seed__Accounts__2__DisplayName=Second supervisor {node.Country}")
+                .AppendLine($"Seed__Accounts__3__Email=admin@{lower}.vnti.test")
+                .AppendLine($"Seed__Accounts__3__Password={node.SupervisorPassword}")
+                .AppendLine("Seed__Accounts__3__Role=country-admin")
+                .AppendLine($"Seed__Accounts__3__DisplayName=Country administrator {node.Country}");
             var index = 0;
             foreach (var verifier in set.Verifiers.Where(v => v.Country == node.Country))
             {
@@ -132,7 +136,8 @@ public static class EnvFiles
         {
             var lower = node.Country.ToLowerInvariant();
             notes.AppendLine($"Node {node.Country} supervisors (government portal): supervisor@{lower}.vnti.test and supervisor2@{lower}.vnti.test / {node.SupervisorPassword}")
-                .AppendLine($"Node {node.Country} officer (government portal):    officer@{lower}.vnti.test / {node.OfficerPassword}");
+                .AppendLine($"Node {node.Country} officer (government portal):    officer@{lower}.vnti.test / {node.OfficerPassword}")
+                .AppendLine($"Node {node.Country} country administrator (government portal: users, products): admin@{lower}.vnti.test / {node.SupervisorPassword}");
         }
 
         notes.AppendLine().AppendLine("Travellers register themselves in the traveller portal (http://localhost:3000); verification codes appear in the simulator mailbox (http://localhost:5300/mailbox).");

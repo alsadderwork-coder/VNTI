@@ -122,6 +122,10 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting("Seed:Accounts:2:Password", Password);
                 builder.UseSetting("Seed:Accounts:2:Role", "supervisor");
                 builder.UseSetting("Seed:Accounts:2:DisplayName", "Second supervisor");
+                builder.UseSetting("Seed:Accounts:3:Email", $"admin@{lower}.vnti.test");
+                builder.UseSetting("Seed:Accounts:3:Password", Password);
+                builder.UseSetting("Seed:Accounts:3:Role", "country-admin");
+                builder.UseSetting("Seed:Accounts:3:DisplayName", "Country administrator");
                 var index = 0;
                 foreach (var verifier in secrets.Verifiers.Where(v => v.Country == node.Country))
                 {

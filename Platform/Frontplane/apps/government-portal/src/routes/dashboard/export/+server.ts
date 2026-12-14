@@ -1,5 +1,5 @@
 import { onSessionEnd } from '#lib/server/guard.js';
-import { requireSupervisor } from '#lib/server/supervisor.js';
+import { requireConfiguration } from '#lib/server/supervisor.js';
 import { loadReport, period } from '#lib/server/report.js';
 import { country } from '#lib/server/api.js';
 import type { RequestHandler } from './$types';
@@ -12,7 +12,7 @@ const cell = (value: unknown) => {
 
 /** Period report as CSV (FR-ADM-004): counts only, this destination only. */
 export const GET: RequestHandler = async ({ locals, cookies, url }) => {
-	requireSupervisor(locals);
+	requireConfiguration(locals);
 	const r = await loadReport(cookies, period(url).query).catch(onSessionEnd);
 	const rows: unknown[][] = [
 		['section', 'item', 'value'],

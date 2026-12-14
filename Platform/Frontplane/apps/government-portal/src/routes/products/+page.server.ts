@@ -2,12 +2,12 @@ import { fail } from '@sveltejs/kit';
 import { message } from '@vnti/bff';
 import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
-import { requireSupervisor } from '#lib/server/supervisor.js';
+import { requireConfiguration } from '#lib/server/supervisor.js';
 import type { ProductVersionView } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
-	const account = requireSupervisor(locals);
+	const account = requireConfiguration(locals);
 	return { products: await api.call<ProductVersionView[]>(cookies, countryPath('/products')).catch(onSessionEnd), me: account.id };
 };
 

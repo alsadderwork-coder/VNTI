@@ -6,7 +6,9 @@
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
-	const supervisor = $derived(data.account?.role === 'supervisor');
+	const role = $derived(data.account?.role);
+	const supervisor = $derived(role === 'supervisor');
+	const admin = $derived(role === 'country-admin');
 </script>
 
 <svelte:head>
@@ -22,12 +24,19 @@
 			</a>
 			<nav class="flex items-center gap-1 text-sm">
 				{#if data.account}
-					<Button variant="ghost" size="sm" href="/applications">Applications</Button>
-					<Button variant="ghost" size="sm" href="/movements">Movements</Button>
+					{#if !admin}
+						<Button variant="ghost" size="sm" href="/applications">Applications</Button>
+						<Button variant="ghost" size="sm" href="/movements">Movements</Button>
+					{/if}
 					{#if supervisor}
-						<Button variant="ghost" size="sm" href="/dashboard">Dashboard</Button>
 						<Button variant="ghost" size="sm" href="/cross-border">Country requests</Button>
 						<Button variant="ghost" size="sm" href="/authorisations">Authorisations</Button>
+					{/if}
+					{#if admin}
+						<Button variant="ghost" size="sm" href="/users">Staff</Button>
+					{/if}
+					{#if supervisor || admin}
+						<Button variant="ghost" size="sm" href="/dashboard">Dashboard</Button>
 						<Button variant="ghost" size="sm" href="/products">Products</Button>
 						<Button variant="ghost" size="sm" href="/verifiers">Verifiers</Button>
 						<Button variant="ghost" size="sm" href="/audit">Audit</Button>
