@@ -4,6 +4,7 @@ import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
 import { requireCountryAdmin } from '#lib/server/supervisor.js';
 import type { StaffAccount } from '#lib/types.js';
+import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
@@ -25,27 +26,27 @@ export const actions: Actions = {
 		requireCountryAdmin(locals);
 		const f = await request.formData();
 		const email = String(f.get('email') ?? '').trim();
-		return post(cookies, '/users', { email, displayName: String(f.get('displayName') ?? '').trim(), role: f.get('role') }, `Invitation sent to ${email}.`);
+		return post(cookies, '/users', { email, displayName: String(f.get('displayName') ?? '').trim(), role: f.get('role') }, i18n(locals.locale).t('staff.done.invited', { email }));
 	},
 	role: async ({ request, cookies, locals }) => {
 		requireCountryAdmin(locals);
 		const f = await request.formData();
-		return post(cookies, `/users/${f.get('id')}/role`, { role: f.get('role'), reason: String(f.get('reason') ?? '').trim() }, `Role of ${f.get('email')} changed.`);
+		return post(cookies, `/users/${f.get('id')}/role`, { role: f.get('role'), reason: String(f.get('reason') ?? '').trim() }, i18n(locals.locale).t('staff.done.role', { email: String(f.get('email')) }));
 	},
 	active: async ({ request, cookies, locals }) => {
 		requireCountryAdmin(locals);
 		const f = await request.formData();
 		const active = f.get('active') === 'true';
-		return post(cookies, `/users/${f.get('id')}/active`, { active, reason: String(f.get('reason') ?? '').trim() }, `${f.get('email')} ${active ? 'reactivated' : 'deactivated'}.`);
+		return post(cookies, `/users/${f.get('id')}/active`, { active, reason: String(f.get('reason') ?? '').trim() }, i18n(locals.locale).t(active ? 'staff.done.reactivated' : 'staff.done.deactivated', { email: String(f.get('email')) }));
 	},
 	unlock: async ({ request, cookies, locals }) => {
 		requireCountryAdmin(locals);
 		const f = await request.formData();
-		return post(cookies, `/users/${f.get('id')}/unlock`, {}, `${f.get('email')} unlocked.`);
+		return post(cookies, `/users/${f.get('id')}/unlock`, {}, i18n(locals.locale).t('staff.done.unlocked', { email: String(f.get('email')) }));
 	},
 	reinvite: async ({ request, cookies, locals }) => {
 		requireCountryAdmin(locals);
 		const f = await request.formData();
-		return post(cookies, `/users/${f.get('id')}/reinvite`, {}, `A new invitation code was sent to ${f.get('email')}.`);
+		return post(cookies, `/users/${f.get('id')}/reinvite`, {}, i18n(locals.locale).t('staff.done.reinvited', { email: String(f.get('email')) }));
 	}
 };

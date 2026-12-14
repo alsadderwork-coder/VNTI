@@ -4,6 +4,7 @@ import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
 import { requireCaseworker } from '#lib/server/supervisor.js';
 import type { CaseDetail, CrossBorderView } from '#lib/types.js';
+import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies, params }) => {
@@ -15,7 +16,7 @@ export const load: PageServerLoad = async ({ locals, cookies, params }) => {
 	return { detail, crossBorder, me: account.id };
 };
 
-async function post(cookies: Parameters<typeof api.call>[0], path: string, body?: unknown, done = 'Done.') {
+async function post(cookies: Parameters<typeof api.call>[0], path: string, body: unknown, done: string) {
 	try {
 		await api.call(cookies, countryPath(path), { method: 'POST', body: JSON.stringify(body ?? {}) });
 		return { done };
@@ -25,13 +26,13 @@ async function post(cookies: Parameters<typeof api.call>[0], path: string, body?
 }
 
 export const actions: Actions = {
-	legalHold: async ({ request, cookies, params }) => {
+	legalHold: async ({ request, cookies, params, locals }) => {
 		const form = await request.formData();
 		const hold = form.get('hold') === 'true';
-		return post(cookies, `/applications/${params.id}/legal-hold`, { hold, reason: String(form.get('reason') ?? '').trim() }, hold ? 'Legal hold placed.' : 'Legal hold lifted.');
+		return post(cookies, `/applications/${params.id}/legal-hold`, { hold, reason: String(form.get('reason') ?? '').trim() }, i18n(locals.locale).t(hold ? 'case.done.holdPlaced' : 'case.done.holdLifted'));
 	},
-	claim: ({ cookies, params }) => post(cookies, `/applications/${params.id}/claim`, undefined, 'Case claimed.'),
-	decide: async ({ request, cookies, params }) => {
+	claim: ({ cookies, params, locals }) => post(cookies, `/applications/${params.id}/claim`, undefined, i18n(locals.locale).t('case.done.claimed')),
+	decide: async ({ request, cookies, params, locals }) => {
 		const form = await request.formData();
 		return post(
 			cookies,
@@ -41,19 +42,19 @@ export const actions: Actions = {
 				reasonCode: String(form.get('reasonCode') ?? '').trim(),
 				reasonText: String(form.get('reasonText') ?? '').trim() || null
 			},
-			'Decision recorded.'
+			i18n(locals.locale).t('case.done.decided')
 		);
 	},
-	resolveHit: async ({ request, cookies, params }) => {
+	resolveHit: async ({ request, cookies, params, locals }) => {
 		const form = await request.formData();
 		return post(
 			cookies,
 			`/applications/${params.id}/screening-hits/${form.get('hitId')}/resolve`,
 			{ resolution: form.get('resolution'), reason: String(form.get('reason') ?? '').trim() },
-			'Screening hit resolved.'
+			i18n(locals.locale).t('case.done.hitResolved')
 		);
 	},
-	ask: async ({ request, cookies, params }) => {
+	ask: async ({ request, cookies, params, locals }) => {
 		const form = await request.formData();
 		return post(
 			cookies,
@@ -64,16 +65,16 @@ export const actions: Actions = {
 				legalBasis: String(form.get('legalBasis') ?? '').trim(),
 				scope: form.getAll('scope').map(String)
 			},
-			'Request sent. The other country decides what, if anything, to release.'
+			i18n(locals.locale).t('case.done.asked')
 		);
 	},
-	rfi: async ({ request, cookies, params }) => {
+	rfi: async ({ request, cookies, params, locals }) => {
 		const form = await request.formData();
 		return post(
 			cookies,
 			`/applications/${params.id}/information-requests`,
 			{ question: String(form.get('question') ?? '').trim(), respondWithinDays: Number(form.get('days') ?? 7) },
-			'Request sent to the traveller.'
+			i18n(locals.locale).t('case.done.rfi')
 		);
 	}
 };

@@ -15,6 +15,8 @@ export function i18n(locale: Locale) {
 			const key = `status.${value ?? 'Unknown'}`;
 			const text = t(key);
 			return text === key ? (value ?? '').replace(/([a-z])([A-Z])/g, '$1 $2') : text;
-		}
+		},
+		/** A cross-border data scope. */
+		scope: (value: string) => t(`scope.${value}`)
 	};
 }

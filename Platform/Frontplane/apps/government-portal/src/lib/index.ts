@@ -22,8 +22,6 @@ export const statusVariant = (status: string) =>
 		Unknown: 'secondary'
 	})[status] ?? 'secondary';
 
-export const label = (value: string | null | undefined) => (value ?? '').replace(/([a-z])([A-Z])/g, '$1 $2');
 
-export const when = (value: string | null | undefined) => (value ? new Date(value).toLocaleString() : '');
 
 export const dimensions = ['Identity', 'Biometric', 'SecurityCompliance', 'Financial', 'ImmigrationTravel'] as const;

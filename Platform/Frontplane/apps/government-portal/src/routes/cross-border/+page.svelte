@@ -9,68 +9,69 @@
 	import Button from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
-	import { label, when } from '#lib/index.js';
-	import { scopeLabel } from '#lib/types.js';
+	import { page } from '$app/state';
+	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+	const { t, f: fmt, status, scope } = $derived(i18n(page.data.locale));
+	const when = (value: string | null | undefined) => fmt.dateTime(value);
+	const scopes = (values: string[]) => values.map(scope).join(t('common.listSeparator'));
 </script>
 
 <div class="grid gap-6">
 	<div>
-		<h1 class="text-2xl font-semibold">Requests from other countries</h1>
-		<p class="text-sm text-muted-foreground">
-			Another participating country asks about one of its applicants who is also known here. You decide under this country's agreements and law. Release only the scopes you allow; the answer is signed by this node and both sides keep an audit record.
-		</p>
+		<h1 class="text-2xl font-semibold">{t('xb.title')}</h1>
+		<p class="text-sm text-muted-foreground">{t('xb.description')}</p>
 	</div>
 
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 
-	<a class="text-sm underline" href={data.all ? '/cross-border' : '/cross-border?all=1'}>{data.all ? 'Show pending only' : 'Show decided requests too'}</a>
+	<a class="text-sm underline" href={data.all ? '/cross-border' : '/cross-border?all=1'}>{data.all ? t('xb.pendingOnly') : t('xb.showDecided')}</a>
 
 	{#each data.requests as r (r.id)}
 		<Card>
 			<CardHeader>
 				<div class="flex flex-wrap items-center justify-between gap-2">
-					<CardTitle>From {r.counterpartCountry}, about their application {r.applicationNumber}</CardTitle>
-					<Badge variant={(r.status === 'Pending' ? 'warning' : 'outline') as never}>{label(r.status)}</Badge>
+					<CardTitle>{t('xb.from', { country: r.counterpartCountry, number: r.applicationNumber })}</CardTitle>
+					<Badge variant={(r.status === 'Pending' ? 'warning' : 'outline') as never}>{status(r.status)}</Badge>
 				</div>
-				<CardDescription>Received {when(r.requestedAt)}.</CardDescription>
+				<CardDescription>{t('xb.received', { when: when(r.requestedAt) })}</CardDescription>
 			</CardHeader>
 			<CardContent class="grid gap-3 text-sm">
 				<div class="grid grid-cols-[8rem_1fr] gap-1">
-					<div class="text-muted-foreground">Purpose</div><div>{r.purpose}</div>
-					<div class="text-muted-foreground">Legal basis</div><div>{r.legalBasis}</div>
-					<div class="text-muted-foreground">Asked for</div><div>{r.scope.map(scopeLabel).join(', ')}</div>
-					<div class="text-muted-foreground">Requested by</div><div class="font-mono text-xs">{r.requestedBy}</div>
+					<div class="text-muted-foreground">{t('case.ask.purpose')}</div><div dir="auto">{r.purpose}</div>
+					<div class="text-muted-foreground">{t('case.ask.legalBasis')}</div><div dir="auto">{r.legalBasis}</div>
+					<div class="text-muted-foreground">{t('xb.askedFor')}</div><div>{scopes(r.scope)}</div>
+					<div class="text-muted-foreground">{t('xb.requestedBy')}</div><div class="font-mono text-xs">{r.requestedBy}</div>
 				</div>
 				{#if r.status === 'Pending'}
 					<form method="POST" action="?/decide" class="grid gap-3 border-t pt-3">
 						<input type="hidden" name="id" value={r.id} />
 						<fieldset class="grid gap-1">
-							<legend class="mb-1 font-medium">Scopes to release (records held here)</legend>
+							<legend class="mb-1 font-medium">{t('xb.scopes')}</legend>
 							{#each r.scope as sc (sc)}
-								<label class="flex items-center gap-2"><input type="checkbox" name="scope" value={sc} /> {scopeLabel(sc)} ({r.availableRecords?.[sc] ?? 0})</label>
+								<label class="flex items-center gap-2"><input type="checkbox" name="scope" value={sc} /> {scope(sc)} ({r.availableRecords?.[sc] ?? 0})</label>
 							{/each}
 						</fieldset>
 						<div class="flex flex-wrap gap-2">
 							<Select name="decision" class="w-48">
-								<option value="release">Release selected scopes</option>
-								<option value="refuse">Refuse</option>
+								<option value="release">{t('xb.release')}</option>
+								<option value="refuse">{t('xb.refuse')}</option>
 							</Select>
-							<Input name="note" required maxlength={500} placeholder="Note to the requesting country (audited)" class="flex-1" />
-							<Button type="submit">Record</Button>
+							<Input name="note" required maxlength={500} placeholder={t('xb.note')} class="flex-1" />
+							<Button type="submit">{t('xb.record')}</Button>
 						</div>
 					</form>
 				{:else}
 					<div class="text-muted-foreground">
-						{label(r.status)} {when(r.decidedAt)}{r.releasedScope.length ? `: ${r.releasedScope.map(scopeLabel).join(', ')}` : ''}. {r.decisionNote ?? ''}
+						{status(r.status)} {when(r.decidedAt)}{r.releasedScope.length ? `: ${scopes(r.releasedScope)}` : ''}. {r.decisionNote ?? ''}
 					</div>
 				{/if}
 			</CardContent>
 		</Card>
 	{:else}
-		<Card><CardContent class="py-6 text-sm text-muted-foreground">No requests.</CardContent></Card>
+		<Card><CardContent class="py-6 text-sm text-muted-foreground">{t('xb.none')}</CardContent></Card>
 	{/each}
 </div>

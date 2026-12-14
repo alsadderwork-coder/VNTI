@@ -4,6 +4,7 @@ import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
 import { requireSupervisor } from '#lib/server/supervisor.js';
 import type { CrossBorderView } from '#lib/types.js';
+import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
@@ -29,7 +30,7 @@ export const actions: Actions = {
 					note: String(form.get('note') ?? '').trim()
 				})
 			});
-			return { done: release ? 'Released. The answer is signed by this node and sent through the hub.' : 'Refusal sent.' };
+			return { done: i18n(locals.locale).t(release ? 'xb.done.released' : 'xb.done.refused') };
 		} catch (error) {
 			return fail(400, { error: message(error) });
 		}

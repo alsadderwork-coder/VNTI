@@ -14,9 +14,6 @@
 	const admin = $derived(role === 'country-admin');
 	const { t } = $derived(i18n(data.locale));
 	const next = $derived(page.url.pathname + page.url.search);
-	/** Routes whose text is translated; the rest stay English for now (hand-over A12). */
-	const translated = ['/', '/login', '/accept-invitation', '/applications'];
-	const englishOnly = $derived(data.locale !== 'en' && !translated.includes(page.url.pathname));
 </script>
 
 <svelte:head>
@@ -60,8 +57,7 @@
 		</div>
 	</header>
 	<main class="mx-auto max-w-6xl px-4 py-8">
-		{#if englishOnly}<p class="mb-4 text-xs text-muted-foreground">{t('app.englishOnly')}</p>{/if}
-		<div dir={englishOnly ? 'ltr' : undefined} lang={englishOnly ? 'en' : undefined}>{@render children()}</div>
+		{@render children()}
 	</main>
 	<footer class="mx-auto max-w-6xl px-4 pb-8 text-xs text-muted-foreground">{t('app.footer')}</footer>
 </div>
