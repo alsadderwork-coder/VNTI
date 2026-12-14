@@ -171,50 +171,65 @@ internal static class Verification
         return JsonSerializer.Serialize(new { result = "unavailable", destination = country, fallback = policy });
     }
 
+    /// <summary>Access tokens per verifier client, reused until a minute before they expire, as a real carrier system would.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Token, DateTimeOffset ExpiresAt)> Tokens = new(StringComparer.Ordinal);
+
     private static async Task<string> AskNodeAsync(VerifierClient verifier, string nodeUrl, IHttpClientFactory clients, string documentNumber, string issuingCountry)
     {
-        var clientId = verifier.ClientId;
-
-        using var rsa = RSA.Create();
-        rsa.ImportFromPem(await File.ReadAllTextAsync(verifier.KeyPath));
-        var tokenEndpoint = $"{nodeUrl.TrimEnd('/')}/verification/v1/token";
-        var now = DateTime.UtcNow;
-        var assertion = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
-        {
-            Issuer = clientId,
-            Audience = tokenEndpoint,
-            IssuedAt = now,
-            NotBefore = now,
-            Expires = now.AddMinutes(2),
-            Claims = new Dictionary<string, object> { ["sub"] = clientId, ["jti"] = Guid.NewGuid().ToString("N") },
-            SigningCredentials = new SigningCredentials(new RsaSecurityKey(rsa.ExportParameters(true)), SecurityAlgorithms.RsaSha256),
-        });
-
         var http = clients.CreateClient("nodes");
-        using var tokenResponse = await http.PostAsync(tokenEndpoint, new FormUrlEncodedContent(new Dictionary<string, string>
+        var cacheKey = $"{verifier.ClientId}|{nodeUrl}";
+        string? accessToken = Tokens.TryGetValue(cacheKey, out var cached) && cached.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1) ? cached.Token : null;
+        if (accessToken is null)
         {
-            ["grant_type"] = "client_credentials",
-            ["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-            ["client_assertion"] = assertion,
-        }));
-        var tokenBody = await tokenResponse.Content.ReadAsStringAsync();
-        if ((int)tokenResponse.StatusCode >= 500)
-        {
-            throw new HttpRequestException("node unavailable");
+            var clientId = verifier.ClientId;
+            using var rsa = RSA.Create();
+            rsa.ImportFromPem(await File.ReadAllTextAsync(verifier.KeyPath));
+            var tokenEndpoint = $"{nodeUrl.TrimEnd('/')}/verification/v1/token";
+            var now = DateTime.UtcNow;
+            var assertion = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+            {
+                Issuer = clientId,
+                Audience = tokenEndpoint,
+                IssuedAt = now,
+                NotBefore = now,
+                Expires = now.AddMinutes(2),
+                Claims = new Dictionary<string, object> { ["sub"] = clientId, ["jti"] = Guid.NewGuid().ToString("N") },
+                SigningCredentials = new SigningCredentials(new RsaSecurityKey(rsa.ExportParameters(true)), SecurityAlgorithms.RsaSha256),
+            });
+
+            using var tokenResponse = await http.PostAsync(tokenEndpoint, new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = "client_credentials",
+                ["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+                ["client_assertion"] = assertion,
+            }));
+            var tokenBody = await tokenResponse.Content.ReadAsStringAsync();
+            if ((int)tokenResponse.StatusCode >= 500)
+            {
+                throw new HttpRequestException("node unavailable");
+            }
+
+            if (!tokenResponse.IsSuccessStatusCode)
+            {
+                return tokenBody;
+            }
+
+            var token = JsonDocument.Parse(tokenBody).RootElement;
+            accessToken = token.GetProperty("access_token").GetString()!;
+            Tokens[cacheKey] = (accessToken, DateTimeOffset.UtcNow.AddSeconds(token.GetProperty("expires_in").GetInt32()));
         }
 
-        if (!tokenResponse.IsSuccessStatusCode)
-        {
-            return tokenBody;
-        }
-
-        var accessToken = JsonDocument.Parse(tokenBody).RootElement.GetProperty("access_token").GetString();
         using var check = new HttpRequestMessage(HttpMethod.Post, $"{nodeUrl.TrimEnd('/')}/api/countries/{verifier.Country}/verification/check")
         {
             Content = JsonContent.Create(new { documentNumber, issuingCountry }),
         };
         check.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
         using var checkResponse = await http.SendAsync(check);
+        if (checkResponse.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            Tokens.TryRemove(cacheKey, out _);
+        }
+
         if ((int)checkResponse.StatusCode >= 500)
         {
             throw new HttpRequestException("node unavailable");
