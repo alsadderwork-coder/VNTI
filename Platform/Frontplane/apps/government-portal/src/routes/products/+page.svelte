@@ -13,16 +13,23 @@
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
 	import type { ProductVersionView } from '#lib/types.js';
+	import WorkflowDesigner from '#lib/WorkflowDesigner.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	const { t, f: fmt, status } = $derived(i18n(page.data.locale));
 	const when = (value: string | null | undefined) => fmt.dateTime(value);
-	let editing = $state<{ id: string; productCode: string; name: string; definition: string } | null>(null);
+	let editing = $state<{ id: string; productCode: string; name: string } | null>(null);
+	// The definition text: the JSON view and the workflow designer edit the same document.
+	let definition = $state('');
+	$effect(() => {
+		if (form?.definition) definition = form.definition;
+	});
 
 	const pretty = (json: string) => JSON.stringify(JSON.parse(json), null, 2);
 	function edit(p: ProductVersionView) {
-		editing = { id: p.status === 'Draft' ? p.id : '', productCode: p.productCode, name: p.name, definition: pretty(p.definitionJson) };
+		editing = { id: p.status === 'Draft' ? p.id : '', productCode: p.productCode, name: p.name };
+		definition = pretty(p.definitionJson);
 	}
 </script>
 
@@ -118,7 +125,14 @@
 						<Label>{t('prod.code')}<Input name="productCode" required readonly={!!editing?.id} value={editing?.productCode ?? form?.productCode ?? ''} /></Label>
 						<Label>{t('case.name')}<Input name="name" required value={editing?.name ?? form?.name ?? ''} /></Label>
 					</div>
-					<Label>{t('prod.definition')}<Textarea name="definition" class="h-96 font-mono text-xs" required value={editing?.definition ?? form?.definition ?? ''} /></Label>
+					<div class="grid gap-2">
+						<h3 class="text-sm font-medium">{t('wf.title')}</h3>
+						<WorkflowDesigner bind:definition {t} />
+					</div>
+					<details>
+						<summary class="cursor-pointer text-sm font-medium">{t('prod.definition')}</summary>
+						<Textarea name="definition" class="mt-2 h-96 font-mono text-xs" required bind:value={definition} />
+					</details>
 					<div class="flex gap-2"><Button type="submit">{t('prod.save')}</Button><Button type="button" variant="ghost" onclick={() => (editing = null)}>{t('common.cancel')}</Button></div>
 				</form>
 			</CardContent>
