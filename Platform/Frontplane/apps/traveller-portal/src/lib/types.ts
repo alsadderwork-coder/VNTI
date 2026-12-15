@@ -75,25 +75,23 @@ export interface FeeLineDefinition {
 	label: string;
 	amount: number;
 	appliesWhen: string;
-	/** ADR-040: Arabic label and an explanation for the traveller. */
-	labelAr?: string | null;
-	description?: string | null;
+	/** ADR-040: translations of the label, and an explanation for the traveller. */
+	labels?: LocalText | null;
+	description?: LocalText | null;
 	taxRatePercent?: number | null;
 	exemptNationalities?: string[] | null;
 }
 
-/** ADR-040: service content in English and Arabic. */
-export interface LocalText {
-	en: string;
-	ar?: string | null;
-}
+/** ADR-040: service content in any number of languages; rich sections are document trees, never HTML. */
+import type { LocalText, RichText } from '@vnti/ui/content-languages';
+export type { LocalText, RichText };
 
 export interface ServiceContent {
 	summary?: LocalText | null;
-	eligibility?: LocalText | null;
-	howToApply?: LocalText | null;
-	processing?: LocalText | null;
-	faq?: { question: LocalText; answer: LocalText }[] | null;
+	eligibility?: RichText | null;
+	howToApply?: RichText | null;
+	processing?: RichText | null;
+	faq?: { question: LocalText; answer: RichText }[] | null;
 }
 
 export interface AttachmentRequirement {
@@ -156,6 +154,7 @@ export interface CatalogueItem {
 		attachments?: AttachmentRequirement[] | null;
 		maxEntries?: number | null;
 		platformFee?: { label: string; amount: number; expeditedAmount: number | null; scheduleVersion: string } | null;
+		defaultLanguage?: string | null;
 	};
 	publishedAt: string;
 }
@@ -274,4 +273,21 @@ export interface CardView {
 	physicalCards: boolean;
 	canReprint: boolean;
 	printOrders: CardPrintOrderView[];
+}
+
+/** ADR-041: a trip the traveller declared and the destination's pre-travel answer. */
+export interface TripView {
+	id: string;
+	draftId: string;
+	destination: string;
+	applicationNumber: string | null;
+	mode: 'air' | 'sea' | 'land';
+	carrier: string | null;
+	serviceNumber: string | null;
+	arrivalDate: string;
+	bookingReference: string | null;
+	status: 'checking' | 'clear' | 'actionNeeded' | 'cancelled';
+	reasons: string[];
+	checkedAt: string | null;
+	createdAt: string;
 }

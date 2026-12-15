@@ -3,7 +3,11 @@
 	import Badge from '@vnti/ui/badge.svelte';
 	import Button from '@vnti/ui/button.svelte';
 	import { ArrowLeft, Paperclip, Repeat, CalendarClock, Hourglass, Receipt, CircleHelp } from '@lucide/svelte';
-	import { text, feeLabel, indicativeTotal, typeNames } from '#lib/services.js';
+	import RichTextView from '@vnti/ui/rich-text.svelte';
+	import { dirOf, languageName, pick, pickedLanguage } from '@vnti/ui/content-languages';
+	import { untrack } from 'svelte';
+	import { Languages } from '@lucide/svelte';
+	import { text, feeLabel, indicativeTotal, typeNames, contentLanguagesOf, defaultLanguageOf } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
@@ -14,6 +18,11 @@
 	const c = $derived(p.content ?? {});
 	const sections = ['eligibility', 'howToApply', 'processing'] as const;
 	let expedited = $state(false);
+	// ADR-040: content may exist in more languages than the portal's interface; the reader can switch.
+	const languages = $derived(contentLanguagesOf(item));
+	const main = $derived(defaultLanguageOf(item));
+	let lang = $state(untrack(() => (contentLanguagesOf(data.item).includes(data.locale) ? data.locale : defaultLanguageOf(data.item))));
+	const tx = (v: Record<string, string> | null | undefined) => text(v, lang, main);
 </script>
 
 <div class="grid gap-6">
@@ -25,7 +34,15 @@
 				<Badge variant="outline">{item.destination}</Badge>
 				{#if p.kind === 'laneEnrolment'}<Badge variant="outline">{t('apply.laneEnrolment')}</Badge>{/if}
 			</div>
-			<p class="mt-1 text-muted-foreground">{text(c.summary, locale) || p.description}</p>
+			<p class="mt-1 text-muted-foreground" lang={pickedLanguage(c.summary, lang, main)} dir={dirOf(pickedLanguage(c.summary, lang, main))}>{tx(c.summary) || p.description}</p>
+			{#if languages.length > 1}
+				<div class="mt-3 flex flex-wrap items-center gap-1.5 text-sm" role="group" aria-label={t('svc.contentLanguage')}>
+					<Languages class="size-4 text-muted-foreground" />
+					{#each languages as l (l)}
+						<button type="button" class={`rounded-full border px-2.5 py-0.5 text-xs transition ${l === lang ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-muted'}`} aria-pressed={l === lang} lang={l} onclick={() => (lang = l)}>{languageName(l, l)}</button>
+					{/each}
+				</div>
+			{/if}
 		</div>
 		{#if data.account}<Button href="/apply">{t('svc.apply')}</Button>{:else}<Button href="/register">{t('svc.registerToApply')}</Button>{/if}
 	</div>
@@ -40,8 +57,10 @@
 	<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
 		<div class="grid content-start gap-6">
 			{#each sections as key (key)}
-				{#if text(c[key], locale)}
-					<section class="animate-enter"><h2 class="mb-1 font-semibold">{t(`svc.content.${key}`)}</h2><p class="whitespace-pre-line text-sm leading-relaxed">{text(c[key], locale)}</p></section>
+				{@const doc = pick(c[key], lang, main)}
+				{#if doc}
+					{@const shown = pickedLanguage(c[key], lang, main)}
+					<section class="animate-enter"><h2 class="mb-1 font-semibold">{t(`svc.content.${key}`)}</h2><RichTextView {doc} class="text-sm leading-relaxed" lang={shown} dir={dirOf(shown)} /></section>
 				{/if}
 			{/each}
 			{#if p.targets?.standardHours || p.targets?.expeditedHours}
@@ -56,8 +75,8 @@
 							<li class="flex items-start gap-3 rounded-xl border bg-card p-3 text-sm">
 								<Paperclip class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
 								<div class="flex-1">
-									<div class="font-medium">{text(a.label, locale) || a.code}</div>
-									{#if text(a.hint, locale)}<div class="text-xs text-muted-foreground">{text(a.hint, locale)}</div>{/if}
+									<div class="font-medium">{tx(a.label) || a.code}</div>
+									{#if tx(a.hint)}<div class="text-xs text-muted-foreground">{tx(a.hint)}</div>{/if}
 									<div class="text-xs text-muted-foreground">{t('svc.fileRule', { types: typeNames(a), size: Math.round(a.maxSizeKb / 1024 * 10) / 10 })}</div>
 								</div>
 								<Badge variant={a.required ? 'warning' : 'secondary'}>{a.required ? t('svc.required') : t('svc.optional')}</Badge>
@@ -74,7 +93,8 @@
 				<section class="grid gap-2">
 					<h2 class="flex items-center gap-2 font-semibold"><CircleHelp class="size-4" />{t('svc.faq')}</h2>
 					{#each c.faq as q, i (i)}
-						<details class="rounded-xl border bg-card p-3 text-sm"><summary class="cursor-pointer font-medium">{text(q.question, locale)}</summary><p class="mt-2 whitespace-pre-line text-muted-foreground">{text(q.answer, locale)}</p></details>
+						{@const shown = pickedLanguage(q.answer, lang, main)}
+						<details class="rounded-xl border bg-card p-3 text-sm" lang={shown} dir={dirOf(shown)}><summary class="cursor-pointer font-medium">{tx(q.question)}</summary><RichTextView doc={pick(q.answer, lang, main)} class="mt-2 text-muted-foreground" /></details>
 					{/each}
 				</section>
 			{/if}
@@ -88,8 +108,8 @@
 			<ul class="grid gap-2 text-sm">
 				{#each p.fees as fee (fee.code)}
 					<li class:opacity-50={fee.appliesWhen === 'expedited' && !expedited}>
-						<div class="flex justify-between gap-2"><span>{feeLabel(fee, locale)}{fee.appliesWhen === 'expedited' ? ` ${t('apply.ifExpedited')}` : ''}</span><span class="font-mono">{f.money(fee.amount, p.currency)}</span></div>
-						{#if fee.description}<div class="text-xs text-muted-foreground">{fee.description}</div>{/if}
+						<div class="flex justify-between gap-2"><span>{feeLabel(fee, lang)}{fee.appliesWhen === 'expedited' ? ` ${t('apply.ifExpedited')}` : ''}</span><span class="font-mono">{f.money(fee.amount, p.currency)}</span></div>
+						{#if tx(fee.description)}<div class="text-xs text-muted-foreground">{tx(fee.description)}</div>{/if}
 						{#if fee.taxRatePercent}<div class="text-xs text-muted-foreground">{t('svc.taxIncluded', { rate: fee.taxRatePercent })}</div>{/if}
 						{#if fee.exemptNationalities?.length}<div class="text-xs text-muted-foreground">{t('svc.exempt', { list: fee.exemptNationalities.join(', ') })}</div>{/if}
 					</li>

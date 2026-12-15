@@ -3,17 +3,19 @@ import { message } from '@vnti/bff';
 import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
 import { requireCaseworker } from '#lib/server/supervisor.js';
-import type { CaseDetail, CrossBorderView } from '#lib/types.js';
+import type { CaseDetail, CrossBorderView, TripCheckView } from '#lib/types.js';
 import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies, params }) => {
 	const account = requireCaseworker(locals);
-	const [detail, crossBorder] = await Promise.all([
+	const [detail, crossBorder, trips] = await Promise.all([
 		api.call<CaseDetail>(cookies, countryPath(`/applications/${params.id}`)),
-		api.call<CrossBorderView[]>(cookies, countryPath(`/applications/${params.id}/cross-border-requests`))
+		api.call<CrossBorderView[]>(cookies, countryPath(`/applications/${params.id}/cross-border-requests`)),
+		// ADR-041: pre-travel checks of trips the traveller declared; an older node without the endpoint shows none.
+		api.call<TripCheckView[]>(cookies, countryPath(`/applications/${params.id}/trips`)).catch(() => [] as TripCheckView[])
 	]).catch(onSessionEnd);
-	return { detail, crossBorder, me: account.id };
+	return { detail, crossBorder, trips, me: account.id };
 };
 
 async function post(cookies: Parameters<typeof api.call>[0], path: string, body: unknown, done: string) {

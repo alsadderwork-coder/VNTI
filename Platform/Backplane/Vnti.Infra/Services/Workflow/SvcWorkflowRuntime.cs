@@ -40,6 +40,7 @@ public sealed class SvcWorkflowRuntime(
     SvcDestinationIdentity destinationIdentity,
     SvcWorkflowFacts facts,
     SvcWorkflowHttp http,
+    SvcTripChecks trips,
     Settings.SvcCountrySettings settings,
     NodeSettings node,
     TimeProvider timeProvider)
@@ -131,8 +132,7 @@ public sealed class SvcWorkflowRuntime(
 
                 case StepTypes.Block:
                     // Blocks are copied in when a version is submitted; a pinned version never holds one.
-                    instance.Status = WorkflowStatus.Failed;
-                    await LogAsync(instance, step, "failed", "block steps must be expanded before publication", cancellationToken);
+                    await FailAsync(run, step, "block steps must be expanded before publication", cancellationToken);
                     return;
 
                 case StepTypes.HumanTask:
@@ -158,12 +158,21 @@ public sealed class SvcWorkflowRuntime(
                 case StepTypes.End:
                     instance.Status = WorkflowStatus.Completed;
                     instance.UpdatedAt = timeProvider.GetUtcNow();
-                    await LogAsync(instance, step, "completed", null, cancellationToken);
+                    await LogAsync(instance, step, "completed", instance.TripCheckId is null ? null : "trip check answered", cancellationToken);
+                    if (instance.TripCheckId is null)
+                    {
+                        // ADR-041: a trip declared while the application's own run was still going starts now.
+                        await trips.StartQueuedAsync(application, cancellationToken);
+                    }
+                    else
+                    {
+                        await trips.CompleteRunAsync(application, instance, failed: false, cancellationToken);
+                    }
+
                     return;
 
                 default:
-                    instance.Status = WorkflowStatus.Failed;
-                    await LogAsync(instance, step, "failed", $"unknown step type {step.Type}", cancellationToken);
+                    await FailAsync(run, step, $"unknown step type {step.Type}", cancellationToken);
                     return;
             }
 
@@ -172,6 +181,15 @@ public sealed class SvcWorkflowRuntime(
 
         instance.Status = WorkflowStatus.Failed;
         await audit.AppendAsync(session, new AuditEntry(Actor, "workflow.step-limit", AuditOutcomes.Failed, TargetType: nameof(WorkflowInstance), TargetId: instance.Id.ToString()), cancellationToken);
+        await trips.CompleteRunAsync(application, instance, failed: true, cancellationToken);
+    }
+
+    /// <summary>A run that cannot continue fails; a trip run answers "action needed" and closes again (ADR-041).</summary>
+    private async Task FailAsync(Run run, WorkflowStep step, string detail, CancellationToken cancellationToken)
+    {
+        run.Instance.Status = WorkflowStatus.Failed;
+        await LogAsync(run.Instance, step, "failed", detail, cancellationToken);
+        await trips.CompleteRunAsync(run.Application, run.Instance, failed: true, cancellationToken);
     }
 
     /// <summary>
@@ -251,7 +269,8 @@ public sealed class SvcWorkflowRuntime(
         var application = await session.GetAsync<DestinationApplication>(wait.ApplicationId, cancellationToken);
         wait.ResolvedAt = now;
         wait.ResolvedBy = actor;
-        if (instance.Status is WorkflowStatus.Completed or WorkflowStatus.Failed || ApplicationLifecycle.IsFinal(application.Status))
+        // A granted case is final, but its run may be reopened for a trip (ADR-041).
+        if (instance.Status is WorkflowStatus.Completed or WorkflowStatus.Failed || (ApplicationLifecycle.IsFinal(application.Status) && instance.TripCheckId is null))
         {
             wait.Status = WorkflowWaitStatus.Cancelled;
             return;
@@ -260,10 +279,14 @@ public sealed class SvcWorkflowRuntime(
         wait.Status = result;
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
         var step = ProductDefinition.Parse(product.DefinitionJson).Workflow.Get(wait.StepId);
-        var next = result == WorkflowWaitStatus.TimedOut ? step.OnTimeout! : step.Next!;
+        var next = result == WorkflowWaitStatus.TimedOut && step.Type == StepTypes.WaitForEvent ? step.OnTimeout! : step.Next!;
         if (step.ActivityName == WorkflowActivities.Payment)
         {
             await RecordAsync(application, WorkflowActivities.Payment, CheckStatus.Completed, ActivityResults.Passed, "payment confirmed by the provider", cancellationToken);
+        }
+        else if (step.ActivityName == WorkflowActivities.ConsultIssuer && result == WorkflowWaitStatus.TimedOut)
+        {
+            await trips.RecordIssuerTimeoutAsync(application, cancellationToken);
         }
 
         await LogAsync(instance, step, result == WorkflowWaitStatus.TimedOut ? "timed out" : step.Type == StepTypes.Timer ? "elapsed" : "received", wait.EventName, cancellationToken);
@@ -477,6 +500,19 @@ public sealed class SvcWorkflowRuntime(
 
                 outcome = "unavailable";
                 detail = "the identity provider could not be reached; an officer decides";
+                break;
+
+            case WorkflowActivities.ConsultIssuer:
+                if (await trips.ConsultIssuerAsync(application, run.Instance, cancellationToken))
+                {
+                    var now = timeProvider.GetUtcNow();
+                    await unitOfWork.Session.SaveAsync(WorkflowWait.Create(Guid.CreateVersion7(), run.Instance.Id, application.Id, branch?.Id, step.Id, WorkflowWaitKind.Event, SystemEvents.IssuerAnswered, now.Add(SvcTripChecks.IssuerTimeout), now), cancellationToken);
+                    await LogAsync(run.Instance, step, "waiting", $"{application.HomeDeployment} re-confirms the record", cancellationToken);
+                    return true;
+                }
+
+                outcome = "unavailable";
+                detail = "no instrument allows consulting the traveller's home country for a trip";
                 break;
 
             case WorkflowActivities.CardIssuance:

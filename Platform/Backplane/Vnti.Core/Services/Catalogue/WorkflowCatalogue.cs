@@ -62,6 +62,7 @@ public static class WorkflowCatalogue
         new(WorkflowActivities.HomeAttestation, "attestation", new("Home attestation", "شهادة البلد الأم"), new("Re-verifies the home country's attestation in the package.", "يعيد التحقق من شهادة البلد الأم في الحزمة."), [ActivityResults.Passed, ActivityResults.Review, ActivityResults.Failed, ActivityResults.Skipped], false, true),
         new(WorkflowActivities.DestinationIdentity, "face", new("Destination identity check", "تحقق الوجهة من الهوية"), new("The traveller completes this country's identity session (chip, selfie, liveness).", "يكمل المسافر جلسة التحقق من الهوية لهذه الدولة (الشريحة، صورة ذاتية، الحيوية)."), [ActivityResults.Passed, ActivityResults.Review, ActivityResults.Failed, "unavailable"], true, false),
         new(WorkflowActivities.CardIssuance, "card", new("Card issuance", "إصدار البطاقة"), new("After a grant, the home service puts the authorisation on the traveller's card.", "بعد المنح، تضيف خدمة البلد الأم التفويض إلى بطاقة المسافر."), [ActivityResults.Requested, ActivityResults.Skipped, "unavailable"], false, true),
+        new(WorkflowActivities.ConsultIssuer, "issuer", new("Consult issuer", "استشارة جهة الإصدار"), new("Before a trip, asks the traveller's home country whether profile, passport, identity evidence and card still stand.", "قبل الرحلة، يسأل بلد المسافر الأم إن كانت بيانات الملف والجواز وأدلة الهوية والبطاقة لا تزال سارية."), [ActivityResults.Passed, ActivityResults.Review, ActivityResults.Failed, "unavailable"], true, false),
     ];
 
     /// <summary>The facts a condition can use in this definition: static ones, one per activity and dimension, the product's questions and HTTP outputs.</summary>
@@ -76,6 +77,8 @@ public static class WorkflowCatalogue
             new(WorkflowFacts.Priority, FactTypes.Boolean, "application", new("Priority application", "طلب ذو أولوية")),
             new(WorkflowFacts.HomeAttestation, FactTypes.Boolean, "application", new("Home attestation attached", "شهادة البلد الأم مرفقة")),
             new(WorkflowFacts.AllSatisfied, FactTypes.Boolean, "assessment", new("Every finding Satisfied", "جميع النتائج مستوفاة")),
+            new(WorkflowFacts.TripMode, FactTypes.Choice, "trip", new("Trip: mode of travel", "الرحلة: وسيلة السفر"), WorkflowFacts.TripModes),
+            new(WorkflowFacts.TripDaysToArrival, FactTypes.Number, "trip", new("Trip: days until arrival", "الرحلة: الأيام حتى الوصول")),
         };
 
         facts.AddRange(Activities.Select(a => new FactDescriptor(WorkflowFacts.ActivityPrefix + a.Code, FactTypes.Choice, "activity", a.Name, a.Results)));

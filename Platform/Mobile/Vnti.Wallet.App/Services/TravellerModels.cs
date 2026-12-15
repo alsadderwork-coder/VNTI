@@ -81,3 +81,19 @@ public sealed record AnswerKeys(bool SealedAnswers, IReadOnlyList<AnswerKeyView>
 
 /// <summary>EF.SOD and DG1, base64, as the home service's verify-identity request takes them (ADR-027).</summary>
 public sealed record ChipDataInput(string Sod, Dictionary<int, string> DataGroups);
+
+/// <summary>ADR-041: a declared trip; status is checking, clear or actionNeeded, with reason codes.</summary>
+public sealed record TripView(
+    Guid Id,
+    Guid DraftId,
+    string Destination,
+    string? ApplicationNumber,
+    string Mode,
+    string? Carrier,
+    string? ServiceNumber,
+    DateOnly ArrivalDate,
+    string? BookingReference,
+    string Status,
+    IReadOnlyList<string> Reasons,
+    DateTimeOffset? CheckedAt,
+    DateTimeOffset CreatedAt);

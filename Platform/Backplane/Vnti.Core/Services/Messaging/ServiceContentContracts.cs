@@ -1,48 +1,150 @@
 namespace Vnti.Core.Services.Messaging;
 
-/// <summary>Text in English and, optionally, Arabic (ADR-040). Plain text with paragraphs; never HTML.</summary>
-public sealed record LocalText(string En, string? Ar = null)
+/// <summary>
+/// Content languages (ADR-040 amendment): any number of languages, keyed by a lowercase ISO 639 code with an optional
+/// region ("en", "ar", "fr", "pt-BR"). One of them is the product's default language, which must always be filled.
+/// </summary>
+public static class ContentLanguages
+{
+    public const string Default = "en";
+    public const int MaxLanguages = 12;
+
+    public static bool IsValidTag(string? tag) =>
+        tag is { Length: >= 2 and <= 8 }
+        && tag.Split('-') is var parts && parts.Length <= 2
+        && parts[0].Length is 2 or 3 && parts[0].All(char.IsAsciiLetterLower)
+        && (parts.Length == 1 || (parts[1].Length == 2 && parts[1].All(char.IsAsciiLetterUpper)));
+
+    /// <summary>The value in <paramref name="language"/>, else in the default language, else any.</summary>
+    public static T? Pick<T>(IReadOnlyDictionary<string, T>? values, string? language, string defaultLanguage)
+    {
+        if (values is null || values.Count == 0)
+        {
+            return default;
+        }
+
+        return language is not null && values.TryGetValue(language, out var v) ? v
+            : values.TryGetValue(defaultLanguage, out var d) ? d
+            : values.Values.First();
+    }
+
+    internal static IEnumerable<string> CheckKeys(IEnumerable<string> keys, string field, string defaultLanguage, bool requireDefault)
+    {
+        var list = keys.ToList();
+        if (list.FirstOrDefault(k => !IsValidTag(k)) is { } bad)
+        {
+            yield return $"{field}: '{bad}' is not a language code (use ISO 639, for example en, ar, fr, pt-BR)";
+        }
+
+        if (list.Count > MaxLanguages)
+        {
+            yield return $"{field}: at most {MaxLanguages} languages";
+        }
+
+        if (requireDefault && !list.Contains(defaultLanguage))
+        {
+            yield return $"{field}: text in the default language '{defaultLanguage}' is required";
+        }
+    }
+}
+
+/// <summary>Plain text per language (labels, questions, hints). Never HTML.</summary>
+public sealed class LocalText : Dictionary<string, string>
 {
     public const int MaxLength = 4000;
 
-    public string For(string? locale) => locale == "ar" && !string.IsNullOrWhiteSpace(Ar) ? Ar : En;
-
-    internal IEnumerable<string> Validate(string field, int max = MaxLength)
+    public LocalText() : base(StringComparer.Ordinal)
     {
-        if (string.IsNullOrWhiteSpace(En))
+    }
+
+    public LocalText(string language, string text) : this() => this[language] = text;
+
+    public static LocalText Of(params (string Language, string Text)[] values)
+    {
+        var result = new LocalText();
+        foreach (var (language, text) in values)
         {
-            yield return $"{field}: English text is required";
+            result[language] = text;
         }
 
-        if (En?.Length > max || Ar?.Length > max)
+        return result;
+    }
+
+    public string For(string? language, string defaultLanguage = ContentLanguages.Default) => ContentLanguages.Pick(this, language, defaultLanguage) ?? string.Empty;
+
+    internal IEnumerable<string> Validate(string field, string defaultLanguage, int max = MaxLength)
+    {
+        foreach (var problem in ContentLanguages.CheckKeys(Keys, field, defaultLanguage, requireDefault: true))
+        {
+            yield return problem;
+        }
+
+        if (TryGetValue(defaultLanguage, out var main) && string.IsNullOrWhiteSpace(main))
+        {
+            yield return $"{field}: text in the default language '{defaultLanguage}' is required";
+        }
+
+        if (Values.Any(v => v?.Length > max))
         {
             yield return $"{field}: at most {max} characters per language";
         }
     }
 }
 
-public sealed record FaqItem(LocalText Question, LocalText Answer);
+/// <summary>Formatted text per language, as rich-text documents (see <see cref="RichDocument"/>).</summary>
+public sealed class RichText : Dictionary<string, System.Text.Json.JsonElement>
+{
+    public RichText() : base(StringComparer.Ordinal)
+    {
+    }
+
+    internal IEnumerable<string> Validate(string field, string defaultLanguage)
+    {
+        foreach (var problem in ContentLanguages.CheckKeys(Keys, field, defaultLanguage, requireDefault: true))
+        {
+            yield return problem;
+        }
+
+        foreach (var (language, doc) in this)
+        {
+            foreach (var problem in RichDocument.Validate(doc, $"{field}.{language}"))
+            {
+                yield return problem;
+            }
+        }
+
+        if (TryGetValue(defaultLanguage, out var main) && RichDocument.IsBlank(main))
+        {
+            yield return $"{field}: text in the default language '{defaultLanguage}' is required";
+        }
+    }
+}
+
+public sealed record FaqItem(LocalText Question, RichText Answer);
 
 /// <summary>What a destination tells travellers about a service (ADR-040 decision 1). Published with the version.</summary>
 public sealed record ServiceContent(
     LocalText? Summary = null,
-    LocalText? Eligibility = null,
-    LocalText? HowToApply = null,
-    LocalText? Processing = null,
+    RichText? Eligibility = null,
+    RichText? HowToApply = null,
+    RichText? Processing = null,
     IReadOnlyList<FaqItem>? Faq = null)
 {
     public const int MaxFaq = 20;
 
-    public IEnumerable<string> Validate()
+    public IEnumerable<string> Validate(string defaultLanguage)
     {
-        foreach (var (field, text) in new[] { ("content.summary", Summary), ("content.eligibility", Eligibility), ("content.howToApply", HowToApply), ("content.processing", Processing) })
+        if (Summary is not null)
         {
-            if (text is null)
+            foreach (var problem in Summary.Validate("content.summary", defaultLanguage, 600))
             {
-                continue;
+                yield return problem;
             }
+        }
 
-            foreach (var problem in text.Validate(field))
+        foreach (var (field, text) in new[] { ("content.eligibility", Eligibility), ("content.howToApply", HowToApply), ("content.processing", Processing) })
+        {
+            foreach (var problem in text?.Validate(field, defaultLanguage) ?? [])
             {
                 yield return problem;
             }
@@ -55,7 +157,8 @@ public sealed record ServiceContent(
 
         foreach (var (item, index) in (Faq ?? []).Select((f, i) => (f, i)))
         {
-            foreach (var problem in (item.Question?.Validate($"content.faq[{index}].question", 300) ?? ["content.faq: question required"]).Concat(item.Answer?.Validate($"content.faq[{index}].answer") ?? ["content.faq: answer required"]))
+            foreach (var problem in (item.Question?.Validate($"content.faq[{index}].question", defaultLanguage, 300) ?? ["content.faq: question required"])
+                .Concat(item.Answer?.Validate($"content.faq[{index}].answer", defaultLanguage) ?? ["content.faq: answer required"]))
             {
                 yield return problem;
             }
@@ -81,7 +184,7 @@ public sealed record AttachmentRequirement(
 
     public IReadOnlyList<string> AcceptedMediaTypes => MediaTypes is { Count: > 0 } ? MediaTypes : SupportedMediaTypes;
 
-    public IEnumerable<string> Validate()
+    public IEnumerable<string> Validate(string defaultLanguage = ContentLanguages.Default)
     {
         if (string.IsNullOrWhiteSpace(Code) || Code.Length > 40 || !char.IsAsciiLetterLower(Code[0]) || !Code.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-'))
         {
@@ -94,7 +197,7 @@ public sealed record AttachmentRequirement(
         }
         else
         {
-            foreach (var problem in Label.Validate($"attachment '{Code}' label", 120))
+            foreach (var problem in Label.Validate($"attachment '{Code}' label", defaultLanguage, 120))
             {
                 yield return problem;
             }
@@ -102,7 +205,7 @@ public sealed record AttachmentRequirement(
 
         if (Hint is not null)
         {
-            foreach (var problem in Hint.Validate($"attachment '{Code}' hint", 500))
+            foreach (var problem in Hint.Validate($"attachment '{Code}' hint", defaultLanguage, 500))
             {
                 yield return problem;
             }

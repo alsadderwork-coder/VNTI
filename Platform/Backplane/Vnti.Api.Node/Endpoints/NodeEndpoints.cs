@@ -196,6 +196,9 @@ public static class NodeEndpoints
             var (fileName, mediaType, content) = await svc.OpenAttachmentAsync(id, attachmentId, user.Subject(), ct);
             return Results.File(content, mediaType, fileName);
         }).RequirePermission(Permissions.ApplicationsRead);
+        // ADR-041: pre-travel checks of trips the traveller declared under this application.
+        country.MapGet("/applications/{id:guid}/trips", async (Guid id, SvcTripChecks svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(id, ct)))
+            .RequirePermission(Permissions.ApplicationsRead);
         // Retention (FR-AUD-004): the destination's policy, and legal holds on individual cases.
         country.MapGet("/retention", async (SvcCaseRetention svc, CancellationToken ct) => Results.Ok(await svc.PolicyAsync(ct)))
             .RequirePermission(Permissions.ReportsRead);

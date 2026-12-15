@@ -1,20 +1,18 @@
 /** Service content, documents, entries and fee breakdown (ADR-040). Mirrors the node's contracts. */
 
-export interface LocalText {
-	en: string;
-	ar?: string | null;
-}
+import { isBlankDoc, type LocalText, type RichDoc, type RichText } from '@vnti/ui/content-languages';
+export type { LocalText, RichDoc, RichText };
 
 export interface FaqItem {
 	question: LocalText;
-	answer: LocalText;
+	answer: RichText;
 }
 
 export interface ServiceContent {
 	summary?: LocalText | null;
-	eligibility?: LocalText | null;
-	howToApply?: LocalText | null;
-	processing?: LocalText | null;
+	eligibility?: RichText | null;
+	howToApply?: RichText | null;
+	processing?: RichText | null;
 	faq?: FaqItem[] | null;
 }
 
@@ -36,8 +34,9 @@ export interface FeeLine {
 	accountCode?: string | null;
 	taxRatePercent?: number | null;
 	exemptNationalities?: string[] | null;
-	labelAr?: string | null;
-	description?: string | null;
+	/** Translations of the label; `label` is the default language's. */
+	labels?: LocalText | null;
+	description?: LocalText | null;
 }
 
 /** The parts of a product definition the services editor changes; everything else is kept as it is. */
@@ -51,6 +50,7 @@ export interface ServiceDefinition {
 	maxEntries?: number | null;
 	content?: ServiceContent | null;
 	attachments?: AttachmentRequirement[] | null;
+	defaultLanguage?: string | null;
 	[key: string]: unknown;
 }
 
@@ -72,8 +72,8 @@ export interface FeeQuote {
 export interface FeeBreakdownLine {
 	code: string;
 	label: string;
-	labelAr: string | null;
-	description: string | null;
+	labels: LocalText | null;
+	description: LocalText | null;
 	amount: number;
 	appliesWhen: string;
 	recipient: string;
@@ -107,29 +107,49 @@ export const MEDIA_TYPES = [
 	{ value: 'image/png', label: 'PNG' }
 ] as const;
 
-export const text = (value: LocalText | null | undefined, locale: string) => (locale === 'ar' && value?.ar ? value.ar : (value?.en ?? ''));
+/** Every content language a definition uses, the default language first. */
+export function contentLanguages(d: ServiceDefinition): string[] {
+	const found = new Set<string>([d.defaultLanguage || 'en']);
+	const add = (v?: Record<string, unknown> | null) => Object.keys(v ?? {}).forEach((k) => found.add(k));
+	const c = d.content ?? {};
+	[c.summary, c.eligibility, c.howToApply, c.processing].forEach(add);
+	(c.faq ?? []).forEach((q) => (add(q.question), add(q.answer)));
+	(d.attachments ?? []).forEach((a) => (add(a.label), add(a.hint)));
+	d.fees.forEach((f) => (add(f.labels), add(f.description)));
+	return [...found];
+}
 
-/** Drops empty optional text so the node does not see blank sections. */
+/** Drops empty languages and sections so the node sees only what was written. */
 export function tidy(definition: ServiceDefinition): ServiceDefinition {
-	const keep = (t?: LocalText | null) => (t && t.en.trim() ? { en: t.en.trim(), ar: t.ar?.trim() || null } : null);
+	const plain = (t?: LocalText | null) => {
+		const kept = Object.fromEntries(Object.entries(t ?? {}).map(([k, v]) => [k, (v ?? '').trim()]).filter(([, v]) => v));
+		return Object.keys(kept).length ? kept : null;
+	};
+	const rich = (t?: RichText | null) => {
+		const kept = Object.fromEntries(Object.entries(t ?? {}).filter(([, v]) => v && !isBlankDoc(v)));
+		return Object.keys(kept).length ? kept : null;
+	};
 	const c = definition.content ?? {};
-	const faq = (c.faq ?? []).filter((q) => q.question.en.trim() && q.answer.en.trim()).map((q) => ({ question: keep(q.question)!, answer: keep(q.answer)! }));
-	const content: ServiceContent = { summary: keep(c.summary), eligibility: keep(c.eligibility), howToApply: keep(c.howToApply), processing: keep(c.processing), faq: faq.length ? faq : null };
+	const faq = (c.faq ?? []).map((q) => ({ question: plain(q.question), answer: rich(q.answer) })).filter((q) => q.question && q.answer) as FaqItem[];
+	const content: ServiceContent = { summary: plain(c.summary), eligibility: rich(c.eligibility), howToApply: rich(c.howToApply), processing: rich(c.processing), faq: faq.length ? faq : null };
 	const empty = Object.values(content).every((v) => v === null);
 	return {
 		...definition,
+		defaultLanguage: definition.defaultLanguage && definition.defaultLanguage !== 'en' ? definition.defaultLanguage : null,
 		content: empty ? null : content,
 		attachments: definition.attachments?.length
-			? definition.attachments.map((a) => ({ ...a, code: a.code.trim(), label: keep(a.label) ?? { en: a.code, ar: null }, hint: keep(a.hint), mediaTypes: a.mediaTypes?.length ? a.mediaTypes : null }))
+			? definition.attachments.map((a) => ({ ...a, code: a.code.trim(), label: plain(a.label) ?? { [definition.defaultLanguage || 'en']: a.code }, hint: plain(a.hint), mediaTypes: a.mediaTypes?.length ? a.mediaTypes : null }))
 			: null,
 		maxEntries: definition.maxEntries ? Number(definition.maxEntries) : null,
 		fees: definition.fees.map((f) => ({
 			...f,
 			amount: Number(f.amount),
 			taxRatePercent: f.taxRatePercent === null || f.taxRatePercent === undefined || (f.taxRatePercent as unknown) === '' ? null : Number(f.taxRatePercent),
-			labelAr: f.labelAr?.trim() || null,
-			description: f.description?.trim() || null,
+			labels: plain(f.labels),
+			description: plain(f.description),
 			exemptNationalities: f.exemptNationalities?.length ? f.exemptNationalities : null
 		}))
 	};
 }
+
+export { pick } from '@vnti/ui/content-languages';

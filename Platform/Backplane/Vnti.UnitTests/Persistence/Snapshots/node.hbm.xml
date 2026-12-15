@@ -391,6 +391,7 @@
     <property name="FactsJson">
       <column name="facts_json" unique="false" sql-type="text" />
     </property>
+    <property name="TripCheckId" column="trip_check_id" />
   </class>
   <class name="Vnti.Core.Domain.Workflow.WorkflowStepLog" table="workflow_step_log" mutable="false">
     <id name="Id" column="id" type="Guid">
@@ -1317,5 +1318,32 @@
       <column name="activated_by" unique="false" sql-type="text" />
     </property>
     <property name="ActivatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="activated_at" />
+  </class>
+  <class name="Vnti.Core.Domain.Trips.TripCheck" table="trip_check">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="ApplicationId" column="application_id" not-null="true" />
+    <property name="HomeTripId" column="home_trip_id" not-null="true" />
+    <property name="Mode">
+      <column name="mode" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Carrier">
+      <column name="carrier" unique="false" sql-type="text" />
+    </property>
+    <property name="ServiceNumber">
+      <column name="service_number" unique="false" sql-type="text" />
+    </property>
+    <property name="ArrivalDate" type="NHibernate.Type.DateOnlyAsDateType, NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4" column="arrival_date" not-null="true" />
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Trips.TripCheckStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Reasons">
+      <column name="reasons" unique="false" sql-type="text" />
+    </property>
+    <property name="RequestedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="requested_at" not-null="true" />
+    <property name="StartedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="started_at" />
+    <property name="CompletedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" />
   </class>
 </hibernate-mapping>

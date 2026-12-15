@@ -70,6 +70,7 @@ public static class DemoCountries
         foreach (var other in members.Select(m => m.ToUpperInvariant()).Where(m => m != code).Distinct().Order(StringComparer.Ordinal))
         {
             settings.Add(new($"Node:LegalBasis:Exchange:{other}", $"SYNTHETIC {code}-{other} data exchange arrangement (development only)"));
+            settings.Add(new($"Node:LegalBasis:TripReconfirmation:{other}", $"SYNTHETIC {code}-{other} pre-travel reconfirmation arrangement (development only)"));
         }
 
         return settings;

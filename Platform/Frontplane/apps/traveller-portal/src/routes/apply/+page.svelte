@@ -112,7 +112,7 @@
 						<input type="checkbox" name="product" value={key(item)} bind:group={chosen} class="mt-1 size-4" aria-label={`${item.destination}: ${item.name}`} />
 						<div class="grid gap-1">
 							<CardTitle>{item.destination}: {item.name}</CardTitle>
-							<CardDescription>{text(item.publication.content?.summary, locale) || item.publication.description} <a class="font-medium text-primary underline-offset-4 hover:underline" href={`/services/${item.destination}/${item.productCode}`}>{t('apply.details')}</a></CardDescription>
+							<CardDescription>{text(item.publication.content?.summary, locale, item.publication.defaultLanguage) || item.publication.description} <a class="font-medium text-primary underline-offset-4 hover:underline" href={`/services/${item.destination}/${item.productCode}`}>{t('apply.details')}</a></CardDescription>
 							<div class="flex flex-wrap gap-2 pt-1">
 								<Badge variant="outline">{t('apply.validDays', { days: item.publication.validityDays })}</Badge>
 								<Badge variant="outline">{t('apply.stayDays', { days: item.publication.maxStayDays })}</Badge>
@@ -156,8 +156,8 @@
 									<div class="flex flex-wrap items-center gap-2 rounded-md bg-muted/30 p-2">
 										<Paperclip class="size-4 shrink-0 text-muted-foreground" />
 										<div class="min-w-0 flex-1">
-											<div>{text(r.label, locale) || r.code} <Badge variant={r.required ? 'warning' : 'secondary'}>{r.required ? t('svc.required') : t('svc.optional')}</Badge></div>
-											<div class="text-xs text-muted-foreground">{text(r.hint, locale) ? `${text(r.hint, locale)} · ` : ''}{t('svc.fileRule', { types: typeNames(r), size: Math.round((r.maxSizeKb / 1024) * 10) / 10 })}</div>
+											<div>{text(r.label, locale, item.publication.defaultLanguage) || r.code} <Badge variant={r.required ? 'warning' : 'secondary'}>{r.required ? t('svc.required') : t('svc.optional')}</Badge></div>
+											<div class="text-xs text-muted-foreground">{text(r.hint, locale, item.publication.defaultLanguage) ? `${text(r.hint, locale, item.publication.defaultLanguage)} · ` : ''}{t('svc.fileRule', { types: typeNames(r), size: Math.round((r.maxSizeKb / 1024) * 10) / 10 })}</div>
 										</div>
 										{#if u}
 											<span class="max-w-48 truncate text-xs" dir="auto" title={u.fileName}>{u.fileName}</span>
@@ -214,7 +214,7 @@
 					</label>
 					{#if blocked.length}
 						<Alert variant="destructive" title={t('apply.docs.missing')}>
-							{#each blocked as i (key(i))}<div>{i.destination}: {missing(i).map((r) => text(r.label, locale) || r.code).join(', ')}</div>{/each}
+							{#each blocked as i (key(i))}<div>{i.destination}: {missing(i).map((r) => text(r.label, locale, i.publication.defaultLanguage) || r.code).join(', ')}</div>{/each}
 						</Alert>
 					{/if}
 					<div><Button type="submit" disabled={chosen.length === 0 || data.profileStatus !== 'Active' || blocked.length > 0}>{chosen.length === 0 ? t('apply.submitNone') : chosen.length === 1 ? t('apply.submitOne') : t('apply.submitMany', { count: chosen.length })}</Button></div>
