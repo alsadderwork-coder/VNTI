@@ -25,6 +25,9 @@ export const en = {
 	'field.nationality': 'Nationality (3-letter code, e.g. JOR)',
 	'field.nationalityShort': 'Nationality (3-letter code)',
 	'profile.personal.latestVisit': 'Only if your country is not a member: {country} is the member country I visited last. Your identity check is done with {country}.',
+	'profile.personal.nonMember': 'Your nationality and the member countries',
+	'profile.personal.member': 'My country is a member country (or I am registering with my own country).',
+	'profile.personal.firstVisit': 'Only if your country is not a member and you have never visited one: {country} is the member country I will visit first. Each destination verifies your identity itself, and fast-track lanes come after your first entry.',
 	'field.code': 'Code',
 	'field.reason': 'Reason',
 
@@ -149,6 +152,8 @@ export const en = {
 	'applications.updated': 'updated {when}',
 	'applications.total': 'Total',
 	'applications.pay': 'Pay {amount}',
+	'applications.identityCheck': '{destination} verifies your identity itself: read your passport chip and take a selfie in its verification session. Your application continues when it is done.',
+	'applications.identityCheck.open': 'Verify my identity',
 	'applications.asks': 'The destination asks:',
 	'applications.respondBy': 'Respond by {when}',
 	'applications.answer': 'Your answer',

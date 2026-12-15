@@ -199,6 +199,26 @@ public sealed class SimulatorBorderSystemProvider(HttpClient http) : IBorderSyst
     private sealed record BorderAck(string Reference, int Revision);
 }
 
+public sealed class SimulatorIdentitySessionProvider(HttpClient http, string country) : IIdentitySessionProvider
+{
+    public async Task<IdentitySession> StartAsync(IdentitySessionRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await http.PostAsJsonAsync($"identity/v1/{Uri.EscapeDataString(country)}/sessions", request, SimulatorJson.Options, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            var body = await response.Content.ReadFromJsonAsync<SessionAck>(SimulatorJson.Options, cancellationToken);
+            return body is { SessionId: { } id, SessionUrl: { } url } ? new IdentitySession(id, new Uri(url)) : throw new JsonException("empty identity session");
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            throw new ProviderUnavailableException(AdapterRegistry.IdentitySession, e);
+        }
+    }
+
+    private sealed record SessionAck(string? SessionId, string? SessionUrl);
+}
+
 public sealed class SimulatorNationalAuthorisationProvider(HttpClient http, string country) : INationalAuthorisationProvider
 {
     public async Task<string> RegisterAsync(NationalAuthorisationRecord record, CancellationToken cancellationToken)

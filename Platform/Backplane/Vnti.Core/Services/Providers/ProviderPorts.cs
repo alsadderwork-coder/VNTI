@@ -88,6 +88,31 @@ public interface INationalAuthorisationProvider
     Task<string> RegisterAsync(NationalAuthorisationRecord record, CancellationToken cancellationToken);
 }
 
+/// <summary>ADR-034: what the destination's identity provider needs to open a session for one application.</summary>
+public sealed record IdentitySessionRequest(
+    string Reference,
+    string DocumentType,
+    string IssuingCountry,
+    string DocumentNumber,
+    string GivenNames,
+    string Surname,
+    DateOnly DateOfBirth,
+    string Nationality,
+    Uri ResultUrl);
+
+public sealed record IdentitySession(string SessionId, Uri SessionUrl);
+
+/// <summary>
+/// ADR-034: the destination's own identity verification for a traveller (chip read, selfie with liveness matched
+/// to the chip photo), done in a session the provider hosts. The traveller's images and chip face stay with the
+/// provider; it posts the outcomes to <see cref="IdentitySessionRequest.ResultUrl"/>, signed.
+/// </summary>
+public interface IIdentitySessionProvider
+{
+    /// <summary>Throws <see cref="ProviderUnavailableException"/> when the provider cannot be reached.</summary>
+    Task<IdentitySession> StartAsync(IdentitySessionRequest request, CancellationToken cancellationToken);
+}
+
 public sealed record CheckoutRequest(Guid OrderId, decimal Amount, string Currency, string Description, Uri ReturnUrl, Uri WebhookUrl);
 
 public sealed record Checkout(string CheckoutId, Uri CheckoutUrl);

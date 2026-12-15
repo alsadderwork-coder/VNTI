@@ -419,7 +419,16 @@ public static class WorkflowActivities
     /// <summary>ADR-028: the destination re-verifies the home-country attestation in the package.</summary>
     public const string HomeAttestation = "homeAttestation";
 
-    public static readonly IReadOnlyList<string> All = [Screening, Sltd, ChipVerification, IdentityEvidence, FinancialEvidence, Payment, HomeAttestation];
+    /// <summary>
+    /// ADR-034: the destination verifies the traveller itself with its own identity provider (chip, selfie with
+    /// liveness against the chip photo). The traveller completes the provider's session; the run waits for its result.
+    /// </summary>
+    public const string DestinationIdentity = "destinationIdentity";
+
+    public static readonly IReadOnlyList<string> All = [Screening, Sltd, ChipVerification, IdentityEvidence, FinancialEvidence, Payment, HomeAttestation, DestinationIdentity];
+
+    /// <summary>Activities that wait for something outside the run; they cannot sit in a parallel branch.</summary>
+    public static bool Waits(string? activity) => activity is Payment or DestinationIdentity;
 }
 
 public static class ActivityResults
@@ -434,7 +443,10 @@ public static class SystemEvents
 {
     public const string PaymentConfirmed = "paymentConfirmed";
 
-    public static bool IsReserved(string name) => name == PaymentConfirmed;
+    /// <summary>ADR-034: the destination's identity provider returned its result.</summary>
+    public const string IdentityVerified = "identityVerified";
+
+    public static bool IsReserved(string name) => name is PaymentConfirmed or IdentityVerified;
 }
 
 public static class BranchConditions
@@ -444,6 +456,9 @@ public static class BranchConditions
 
     /// <summary>True when the named activity's latest result is passed (screening and SLTD: clear).</summary>
     public const string ActivityPassed = "activityPassed";
+
+    /// <summary>ADR-034: true when the applicant is a first-time visitor (vetting basis firstVisit).</summary>
+    public const string FirstVisit = "firstVisit";
 }
 
 /// <summary>
@@ -536,7 +551,7 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps)
                 case StepTypes.Branch when step.When == BranchConditions.ActivityPassed && !WorkflowActivities.All.Contains(step.Activity ?? string.Empty):
                     problems.Add($"step '{step.Id}': activityPassed needs an activity");
                     break;
-                case StepTypes.Branch when step.When is not (BranchConditions.AllSatisfied or BranchConditions.ActivityPassed):
+                case StepTypes.Branch when step.When is not (BranchConditions.AllSatisfied or BranchConditions.ActivityPassed or BranchConditions.FirstVisit):
                     problems.Add($"step '{step.Id}': unknown condition '{step.When}'");
                     break;
                 case StepTypes.HumanTask when string.IsNullOrWhiteSpace(step.Role):
@@ -630,9 +645,9 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps)
                 foreach (var id in Walk(start, parallel.Join!))
                 {
                     var step = Get(id);
-                    if (!StepTypes.InBranch.Contains(step.Type) || step is { Type: StepTypes.Activity, Activity: WorkflowActivities.Payment })
+                    if (!StepTypes.InBranch.Contains(step.Type) || (step.Type == StepTypes.Activity && WorkflowActivities.Waits(step.Activity)))
                     {
-                        yield return $"step '{id}' in a branch of '{parallel.Id}': only activities (not payment), timers and waits may run in parallel, and each branch must reach the join '{parallel.Join}'";
+                        yield return $"step '{id}' in a branch of '{parallel.Id}': only activities (not payment or destination identity), timers and waits may run in parallel, and each branch must reach the join '{parallel.Join}'";
                     }
 
                     if (!owner.TryAdd(id, $"{parallel.Id}/{start}") && owner[id] != $"{parallel.Id}/{start}")

@@ -182,6 +182,7 @@
 								<Select value={selected.when ?? ''} onchange={(e) => set('when', e.currentTarget.value)}>
 									<option value="allSatisfied">{t('wf.when.allSatisfied')}</option>
 									<option value="activityPassed">{t('wf.when.activityPassed')}</option>
+									<option value="firstVisit">{t('wf.when.firstVisit')}</option>
 								</Select>
 							</Label>
 						{/if}

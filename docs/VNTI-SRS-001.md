@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 1.8, market entry changes and Caribbean demo countries (supersedes 1.7; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 1.9, first-time visitors verified by the destination (supersedes 1.8; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 15 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -25,6 +25,7 @@ security team, government stakeholders, and Claude Code\
 | 1.6 | 15 December 2026 | Ahmad (08:34 UTC "ignore the hub and go just like APEC, each country will call the other country node for information and validation"; 08:36 UTC "APEC card related to traveller home country, and can be used outside, we can do the same") | No central Hub (ADR-031, supersedes the Hub parts of ADR-002 and ADR-030 decisions 3 and 4): each member country runs a traveller home service for its own nationals (for a non-member national, the member country visited last) next to its National Node; nodes answer the home service that sent the application; publications go to every member listed in a thin signed member directory that holds no traveller data. New section 2.6; FR-ID-012, FR-ID-018, FR-KYC-002, FR-KYC-008, FR-KYC-009, FR-SEC-011, FR-PRG-001, FR-PRG-003, FR-PRG-004, FR-PRG-006, FR-PRG-009, 3.2, 9.3, 10.2, AT-017, AT-023, AT-028, AT-029, AT-031 and section 19 reworded. Assumptions A58 to A63 |
 | 1.7 | 15 December 2026 | Ahmad (09:28 UTC "we will take the fee ... all the fees will be from our side ... and we will add our fees also"; "each country will have the ability to assemble, sign and distribute the list of members and their keys ... verify the other countries' keys by integration"; 09:33 UTC "each country has its own merchant ... a business folder ... for each country a project that will handle its own integration services"; agreed key verification by country root) | ADR-032: section 2.6 member directory replaced by member lists each deployment publishes and verifies; new section 2.7 and FR-INT-008 (country integration projects); FR-PAY-001, FR-PAY-008 and FR-PAY-009 amended (country merchant, operator-signed platform fee, signed platform statement). Assumptions A64 to A71 |
 | 1.8 | 15 December 2026 | Ahmad (09:48 UTC decision card "Approve R1-R5 and D1"; 09:56 UTC "lets start with actual potential countries like Caribbean 8 countries"; 09:58 UTC "start with all Caribbean countries") | ADR-033: new section 2.8, FR-MKT-001 to FR-MKT-006 (national ID card as travel document, link to the national ETA or eVisa, legal-basis go-live gate, lane enrolment without visa effect, per-country lane recognition) and AT-032 to AT-036; demo countries are the eight Caribbean targets (Jamaica and Trinidad and Tobago replace the earlier synthetic SA and AE). Assumptions A72 to A80 |
+| 1.9 | 15 December 2026 | Ahmad (11:10 UTC "okay apply it, but again this should be a step in the dynamic workflow, just like AMAN scanned passport step") | ADR-034: FR-KYC-009 amended (a non-member national who never visited a member may register as a first-time visitor), FR-KYC-010 rewritten (activity `destinationIdentity` with the destination's own provider session, branch condition `firstVisit`), new FR-KYC-011 (lower assurance and upgrade at first entry), AT-037 and AT-038. Assumptions A81 to A87 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -918,18 +919,34 @@ participating country MUST register with the participating country they
 travelled to most recently and declare that it is that country; it acts
 as the vetting country under FR-KYC-008. A national of a participating
 country MUST register with their own country's home service. No separate proof of the
-visit is required: the vetting country's KYC stands for it. A traveller
-who names none is not eligible. The evidence MUST record the vetting
-country and whether it is the home or a visited country.
+visit is required: the vetting country's KYC stands for it. (v1.9) A
+traveller who has never visited a participating country MAY register
+with the participating country they will visit first, declaring a first
+visit; their vetting basis is `firstVisit` and destinations verify them
+under FR-KYC-010. The evidence MUST record the vetting country and
+whether it is the home country, a visited country or a first visit.
 
-**FR-KYC-010 (P1) (v1.5):** A destination MAY run its own identity
-verification on an application through the `identityVerification`
-workflow activity: the traveller is asked for a fresh capture, the
-destination's node calls its own provider, and the run continues on the
-result or on a timeout path. Branch conditions `firstApplication` (no
-earlier application of the traveller to this destination) and
-`homeVerified` (activation evidence came from the home country) let the
-destination decide when to run it.
+**FR-KYC-010 (P1) (v1.5, v1.9):** A destination MAY run its own identity
+verification on an application as a step of its dynamic workflow, the
+`destinationIdentity` activity: the destination's node opens a session
+with its own identity provider, the traveller completes the chip read
+and the selfie with liveness in that session through a link on the
+application, and the provider returns signed outcomes that become the
+activity's result (passed, review or failed; an officer decides anything
+short of passed). Images and chip data stay with the provider. The
+branch condition `firstVisit` lets the destination run it only for
+first-time visitors; placed without it, it runs for everyone. The step
+cannot run in a parallel branch. (A timeout path, and the conditions
+`firstApplication` and `homeVerified` named in v1.5, are not built.)
+
+**FR-KYC-011 (P1) (v1.9):** A first-time visitor has a lower assurance
+level. Each destination MUST be able to refuse first-time visitors at
+intake and to decide whether they get fast-track lanes (default: no
+lanes, no lane enrolment). The authorisation MUST record the first
+visit and border verification MUST tell the officer it is the first
+arrival. The first entry recorded by the destination's border feed MUST
+clear the first-visit flag and, where the traveller's service belongs to
+that country, change the traveller's basis to `visited`.
 
 ## 6.4 Security and intelligence screening
 
@@ -2815,6 +2832,19 @@ answers lane enrolment, not authorised.
 **AT-036 --- Lane recognition (v1.8):** A lane credential issued by a
 recognised member is accepted at another member's border for lanes
 only; after the issuer suspends it, it is not lane eligible.
+
+**AT-037 --- First-time visitor (v1.9):** A non-member national who never
+visited a member registers as a first-time visitor and applies; the
+destination's workflow branches on `firstVisit` to its identity step,
+waits for the provider's signed result, and an officer grants; border
+verification answers authorised without fast-track lanes and flags the
+first arrival; after the recorded entry the flag is cleared and the
+traveller's basis becomes `visited`. A forged provider result is
+rejected.
+
+**AT-038 --- First-time visitors not accepted (v1.9):** A destination that
+does not accept first-time visitors refuses their application at
+intake with a reason the traveller sees.
 
 ## 16.3 Definition of done
 

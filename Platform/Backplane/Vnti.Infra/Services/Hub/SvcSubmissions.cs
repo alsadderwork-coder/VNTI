@@ -37,7 +37,8 @@ public sealed record DraftView(
     DateTimeOffset UpdatedAt,
     string? WalletOffer = null,
     bool Priority = false,
-    Guid? RenewsDraftId = null);
+    Guid? RenewsDraftId = null,
+    string? IdentityCheckUrl = null);
 
 /// <summary>One valid destination on the combined card (ADR-028): each signed by its own destination.</summary>
 public sealed record CardDestination(string Destination, string ProductCode, string? AuthorisationReference, DateTimeOffset? ValidUntil, bool FastTrack, string? FastTrackLanes, string? CredentialJws);
@@ -238,7 +239,7 @@ public sealed class SvcSubmissions(
                 disclosed = [.. disclosed, "employer"];
             }
 
-            var applicant = new ApplicantData(personal.GivenNames, personal.Surname, personal.DateOfBirth, personal.Nationality, sentNames.Count == 0 ? null : sentNames);
+            var applicant = new ApplicantData(personal.GivenNames, personal.Surname, personal.DateOfBirth, personal.Nationality, sentNames.Count == 0 ? null : sentNames, traveller.VettingBasis);
 
             var answers = product.Publication.Questions.Where(q => item.Answers.ContainsKey(q.Id)).ToDictionary(q => q.Id, q => item.Answers[q.Id].Trim());
             var mapping = await SubjectForAsync(traveller.Id, destination, cancellationToken);
@@ -379,6 +380,8 @@ public sealed class SvcSubmissions(
         draft.NextAction = status.NextAction;
         draft.QuoteJson = status.Quote is null ? draft.QuoteJson : JsonSerializer.Serialize(status.Quote, Outbox.JsonOptions);
         draft.CheckoutUrl = newStatus == DraftStatus.PaymentRequired ? status.CheckoutUrl ?? draft.CheckoutUrl : null;
+        // ADR-034: the destination's identity session link stays until the destination sends any other update.
+        draft.IdentityCheckUrl = status.IdentityCheckUrl;
         draft.InformationRequest = status.InformationRequest is null ? null : JsonSerializer.Serialize(status.InformationRequest, Outbox.JsonOptions);
         draft.RespondBy = status.InformationRequest?.RespondBy;
         if (status.CredentialJws is not null)
@@ -644,5 +647,6 @@ public sealed class SvcSubmissions(
         d.UpdatedAt,
         d.WalletOffer,
         d.Priority,
-        d.RenewsDraftId);
+        d.RenewsDraftId,
+        d.IdentityCheckUrl);
 }

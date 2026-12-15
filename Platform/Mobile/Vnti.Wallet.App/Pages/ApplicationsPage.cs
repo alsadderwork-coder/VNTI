@@ -93,6 +93,14 @@ public sealed class ApplicationPage : ContentPage
             stack.Children.Add(new Label { Text = $"Total {quote.Total.ToString("0.00", CultureInfo.InvariantCulture)} {quote.Currency}", FontAttributes = FontAttributes.Bold });
         }
 
+        if (draft.IdentityCheckUrl is { } identityCheck)
+        {
+            // ADR-034: the destination verifies the traveller in its own provider's session.
+            var verify = new Button { Text = $"Verify my identity for {draft.Destination}" };
+            verify.Clicked += async (_, _) => await Ui.RunAsync(this, verify, () => Browser.Default.OpenAsync(new Uri(identityCheck), BrowserLaunchMode.SystemPreferred));
+            stack.Children.Add(verify);
+        }
+
         if (draft.Status == "PaymentRequired" && draft.CheckoutUrl is { } checkout)
         {
             var pay = new Button { Text = "Pay" };

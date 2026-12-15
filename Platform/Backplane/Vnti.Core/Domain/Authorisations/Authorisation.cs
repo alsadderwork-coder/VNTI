@@ -61,6 +61,9 @@ public class Authorisation
     /// <summary>False for a lane enrolment: lane entitlement only, no permission to travel (ADR-033 R4).</summary>
     public virtual bool VisaEffect { get; set; } = true;
 
+    /// <summary>ADR-034: granted to a first-time visitor; cleared when the border records their first entry.</summary>
+    public virtual bool FirstVisit { get; set; }
+
     /// <summary>The product is linked to the destination's national ETA or eVisa system (ADR-033 R2).</summary>
     public virtual bool NationalLinked { get; set; }
 

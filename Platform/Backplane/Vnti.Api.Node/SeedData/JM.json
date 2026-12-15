@@ -47,6 +47,8 @@
     ],
     "workflow": {
       "steps": [
+        { "id": "first", "type": "branch", "when": "firstVisit", "then": "verify", "else": "screen" },
+        { "id": "verify", "type": "activity", "activity": "destinationIdentity", "next": "screen" },
         { "id": "screen", "type": "externalCheck", "check": "screening", "next": "sltd" },
         { "id": "sltd", "type": "externalCheck", "check": "sltd", "next": "assess" },
         { "id": "assess", "type": "policy", "next": "review" },

@@ -41,9 +41,9 @@ public sealed class DisclosurePolicy(IReadOnlyDictionary<string, string> withhel
 /// <summary>
 /// The answer to a verifier. Result: authorised, not-authorised, requires-relink, pending-national (a linked
 /// grant the national ETA or eVisa system has not yet registered) or lane-enrolment (lanes only, no visa
-/// effect). VisaEffect and NationalReference are set for the border claim set (ADR-033 R2, R4).
+/// effect). VisaEffect and NationalReference are set for the border claim set (ADR-033 R2, R4); FirstVisit tells the officer this is a first-time visitor's first arrival (ADR-034): confirm the person against the passport and capture fingerprints where the law requires.
 /// </summary>
-public sealed record VerificationResult(string Result, DateTimeOffset? ValidUntil, string? AuthorisationNumber, string? ProductCode, string? HolderName, DateTimeOffset CheckedAt, bool? FastTrack = null, bool? VisaEffect = null, string? NationalReference = null);
+public sealed record VerificationResult(string Result, DateTimeOffset? ValidUntil, string? AuthorisationNumber, string? ProductCode, string? HolderName, DateTimeOffset CheckedAt, bool? FastTrack = null, bool? VisaEffect = null, string? NationalReference = null, bool? FirstVisit = null);
 
 /// <summary>
 /// Remembers client assertion ids until they expire, so an assertion is used once (RFC 7523 section 3).
@@ -208,7 +208,7 @@ public sealed class SvcVerification(
             if (claimSet == ClaimSets.Border)
             {
                 var application = await session.GetAsync<Core.Domain.Applications.DestinationApplication>(current.ApplicationId, cancellationToken);
-                answer = new VerificationResult(result, current.ValidUntil, current.AuthorisationNumber, current.ProductCode, caseStatus.ApplicantName(application), now, current.FastTrack, current.VisaEffect, current.NationalReference);
+                answer = new VerificationResult(result, current.ValidUntil, current.AuthorisationNumber, current.ProductCode, caseStatus.ApplicantName(application), now, current.FastTrack, current.VisaEffect, current.NationalReference, current.FirstVisit);
             }
             else
             {

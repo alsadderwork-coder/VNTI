@@ -131,6 +131,8 @@ export interface DraftView {
 	nextAction: string | null;
 	quote: FeeQuote | null;
 	checkoutUrl: string | null;
+	/** ADR-034: the destination's identity session to complete, while its workflow waits. */
+	identityCheckUrl?: string | null;
 	informationRequest: { id: string; question: string; respondBy: string } | null;
 	credentialJws: string | null;
 	validUntil: string | null;

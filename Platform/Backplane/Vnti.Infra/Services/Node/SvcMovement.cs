@@ -1,3 +1,5 @@
+using Vnti.Core.Services.Messaging;
+using Vnti.Infra.Messaging;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -99,6 +101,20 @@ public sealed class SvcMovement(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
         return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), Encoding.ASCII.GetBytes(signature));
     }
 
+    /// <summary>
+    /// ADR-034 decision 5: the first recorded entry of a first-time visitor. The authorisation stops being a first visit
+    /// (the officer confirmed the person at the border) and the traveller's service is told, so it can upgrade the basis.
+    /// </summary>
+    private async Task FirstEntryAsync(Authorisation authorisation, DateTimeOffset enteredAt, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        authorisation.FirstVisit = false;
+        var application = await session.GetAsync<Core.Domain.Applications.DestinationApplication>(authorisation.ApplicationId, cancellationToken);
+        await session.EnqueueAsync(application.HomeDeployment, MessageTypes.FirstEntryRecorded, MessagePurposes.StatusNotification, application.HubDraftId.ToString(),
+            new FirstEntryRecordedV1(application.HubDraftId, node.CountryValue, enteredAt), timeProvider.GetUtcNow(), cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry("border-feed", "authorisation.first-entry", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), CorrelationId: application.HubDraftId.ToString()), cancellationToken);
+    }
+
     public static string Sign(string secret, string timestamp, string body) =>
         Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes($"movement.{timestamp}.{body}")));
 
@@ -166,6 +182,10 @@ public sealed class SvcMovement(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
             {
                 linked++;
                 touched.Add(authorisation.Id);
+                if (authorisation.FirstVisit && direction == MovementDirection.Entry && !input.Reversal && input.CorrectsSourceEventId is null)
+                {
+                    await FirstEntryAsync(authorisation, row.EventTime, cancellationToken);
+                }
             }
 
             if (original?.AuthorisationId is { } originalAuthorisation)

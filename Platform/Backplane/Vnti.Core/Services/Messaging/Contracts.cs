@@ -25,6 +25,9 @@ public static class MessageTypes
     /// <summary>Node to hub: a verifier or carrier received data about a traveller (FR-AUD-011 disclosure log).</summary>
     public const string DisclosureNotice = "Traveller.DisclosureNotice.v1";
 
+    /// <summary>Node to the traveller's service: a first-time visitor's first entry was recorded (ADR-034).</summary>
+    public const string FirstEntryRecorded = "Traveller.FirstEntryRecorded.v1";
+
     /// <summary>Local only: continue an application's workflow after the triggering transaction commits.</summary>
     public const string WorkflowAdvance = "Workflow.Advance.v1";
     public const string BorderWriteBack = "Border.WriteBack.v1";
@@ -62,7 +65,8 @@ public static class MessagePurposes
     public const string HomeAttestation = "home-attestation";
 }
 
-public sealed record ApplicantData(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, IReadOnlyList<NameVariantV1>? Names = null);
+/// <param name="VettingBasis">ADR-030 and ADR-034: home, visited or firstVisit; what stands behind the traveller's identity verification.</param>
+public sealed record ApplicantData(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, IReadOnlyList<NameVariantV1>? Names = null, string? VettingBasis = null);
 
 /// <summary>A self-declared name variant (FR-ID-005), sent only in the scripts the product asks for.</summary>
 public sealed record NameVariantV1(string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme);
@@ -203,7 +207,14 @@ public sealed record StatusChangedV1(
     DateTimeOffset OccurredAt,
     string? WalletOffer = null,
     IReadOnlyList<RenderedNotice>? Notices = null,
-    string? WalletTxCode = null);
+    string? WalletTxCode = null,
+    string? IdentityCheckUrl = null);
+
+/// <summary>
+/// Node to the traveller's service (ADR-034 decision 5): the destination's border recorded the first entry of a
+/// first-time visitor under this application. The service upgrades the traveller's basis when it is that country's.
+/// </summary>
+public sealed record FirstEntryRecordedV1(Guid DraftId, string Country, DateTimeOffset EnteredAt);
 
 /// <summary>
 /// The destination's own notification text for a status change, one per language and channel it has

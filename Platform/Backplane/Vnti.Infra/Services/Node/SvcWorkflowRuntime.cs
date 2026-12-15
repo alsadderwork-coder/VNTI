@@ -35,6 +35,7 @@ public sealed class SvcWorkflowRuntime(
     SvcFeeCheckout fees,
     ISltdProvider sltd,
     ISourceAttestations attestations,
+    SvcDestinationIdentity destinationIdentity,
     TimeProvider timeProvider)
 {
     public const string Actor = "workflow";
@@ -111,9 +112,12 @@ public sealed class SvcWorkflowRuntime(
                     break;
 
                 case StepTypes.Branch:
-                    var satisfied = step.When == BranchConditions.ActivityPassed
-                        ? await ActivityPassedAsync(application.Id, step.Activity!, cancellationToken)
-                        : PolicyEvaluator.AllSatisfied(await LatestOutcomesAsync(application.Id, cancellationToken));
+                    var satisfied = step.When switch
+                    {
+                        BranchConditions.ActivityPassed => await ActivityPassedAsync(application.Id, step.Activity!, cancellationToken),
+                        BranchConditions.FirstVisit => SvcDestinationIdentity.IsFirstVisit(run.Package),
+                        _ => PolicyEvaluator.AllSatisfied(await LatestOutcomesAsync(application.Id, cancellationToken)),
+                    };
                     await LogAsync(instance, step, satisfied ? "then" : "else", step.When == BranchConditions.ActivityPassed ? $"{step.When} {step.Activity}" : step.When, cancellationToken);
                     instance.CurrentStepId = satisfied ? step.Then! : step.Else!;
                     break;
@@ -338,7 +342,7 @@ public sealed class SvcWorkflowRuntime(
 
     /// <summary>
     /// Runs one business activity and records its result as an external check, so policy rules and
-    /// branch conditions can read it. Returns true when the run must wait (payment).
+    /// branch conditions can read it. Returns true when the run must wait (payment, destination identity).
     /// </summary>
     private async Task<bool> RunActivityAsync(Run run, WorkflowStep step, WorkflowBranch? branch, CancellationToken cancellationToken)
     {
@@ -403,6 +407,18 @@ public sealed class SvcWorkflowRuntime(
                 outcome = ActivityResults.Passed;
                 detail = "no fee due";
                 await RecordAsync(application, WorkflowActivities.Payment, CheckStatus.Completed, outcome, detail, cancellationToken);
+                break;
+
+            case WorkflowActivities.DestinationIdentity:
+                if (await destinationIdentity.StartAsync(application, package, cancellationToken))
+                {
+                    await unitOfWork.Session.SaveAsync(WorkflowWait.Create(Guid.CreateVersion7(), run.Instance.Id, application.Id, branch?.Id, step.Id, WorkflowWaitKind.Event, SystemEvents.IdentityVerified, null, timeProvider.GetUtcNow()), cancellationToken);
+                    await LogAsync(run.Instance, step, "waiting", "the traveller completes the destination's identity session", cancellationToken);
+                    return true;
+                }
+
+                outcome = "unavailable";
+                detail = "the identity provider could not be reached; an officer decides";
                 break;
 
             default:

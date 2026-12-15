@@ -13,7 +13,7 @@ public sealed class SimulatorsEntryPoint;
 
 internal static class Services
 {
-    public static readonly string[] Switchable = ["kyc", "screening", "sltd", "notifications", "financial", "payments", "carrier-link", "border", "national"];
+    public static readonly string[] Switchable = ["kyc", "screening", "sltd", "notifications", "financial", "payments", "carrier-link", "border", "national", "identity"];
 }
 
 /// <summary>An authorisation as the simulated national border system keeps it: the latest revision only.</summary>

@@ -30,6 +30,9 @@ export const ar = {
 	'field.nationality': 'الجنسية (رمز من 3 أحرف، مثل JOR)',
 	'field.nationalityShort': 'الجنسية (رمز من 3 أحرف)',
 	'profile.personal.latestVisit': 'فقط إذا لم تكن دولتك عضوًا: {country} هي آخر دولة عضو قمت بزيارتها. يتم التحقق من هويتك لدى {country}.',
+	'profile.personal.nonMember': 'جنسيتك والدول الأعضاء',
+	'profile.personal.member': 'دولتي عضو (أو أسجل لدى دولتي).',
+	'profile.personal.firstVisit': 'فقط إذا لم تكن دولتك عضوًا ولم تزر أي دولة عضو: {country} هي أول دولة عضو سأزورها. تتحقق كل وجهة من هويتك بنفسها، وتتاح المسارات السريعة بعد دخولك الأول.',
 	'field.code': 'الرمز',
 	'field.reason': 'السبب',
 
@@ -154,6 +157,8 @@ export const ar = {
 	'applications.updated': 'آخر تحديث {when}',
 	'applications.total': 'الإجمالي',
 	'applications.pay': 'ادفع {amount}',
+	'applications.identityCheck': 'تتحقق {destination} من هويتك بنفسها: اقرأ شريحة جواز سفرك والتقط صورة ذاتية في جلسة التحقق الخاصة بها. يستمر طلبك بعد إكمالها.',
+	'applications.identityCheck.open': 'تحقق من هويتي',
 	'applications.asks': 'تسأل الوجهة:',
 	'applications.respondBy': 'الرد قبل {when}',
 	'applications.answer': 'إجابتك',

@@ -8,6 +8,7 @@ using Vnti.Core.Domain.Identity;
 using Vnti.Core.Domain.Movement;
 using Vnti.Core.Services;
 using Vnti.Core.Services.Audit;
+using Vnti.Core.Services.Catalogue;
 using Vnti.Core.Services.Security;
 using Vnti.Di;
 using Vnti.Infra.Security.Tokens;
@@ -117,6 +118,32 @@ public static class NodeEndpoints
             }
 
             return await authorisations.NationalRevocationAsync(national, input, ct) ? Results.Ok() : Results.NotFound();
+        }).AllowAnonymous().WithUnitOfWork();
+
+        // Destination identity provider callback (ADR-034): the outcomes of a traveller's session, authenticated by HMAC signature.
+        app.MapPost("/identity/v1/sessions/result", async (HttpContext http, SvcDestinationIdentity identity, SvcWorkflowRuntime workflow, CancellationToken ct) =>
+        {
+            using var reader = new StreamReader(http.Request.Body);
+            var body = await reader.ReadToEndAsync(ct);
+            if (!identity.VerifySignature(http.Request.Headers[SvcDestinationIdentity.SignatureHeader], body))
+            {
+                await AccessDenial.AuditAsync(http, "identity.callback-rejected", "signature missing, wrong or outside tolerance");
+                return Results.Unauthorized();
+            }
+
+            var input = JsonSerializer.Deserialize<IdentitySessionResult>(body, FeedJson);
+            if (input is null || string.IsNullOrWhiteSpace(input.Reference) || string.IsNullOrWhiteSpace(input.SessionId))
+            {
+                return Results.BadRequest();
+            }
+
+            if (await identity.ApplyResultAsync(input with { Checks = input.Checks ?? [] }, ct) is not { } applicationId)
+            {
+                return Results.NotFound();
+            }
+
+            await workflow.SignalAsync(applicationId, SystemEvents.IdentityVerified, SvcDestinationIdentity.Actor, system: true, ct);
+            return Results.Ok();
         }).AllowAnonymous().WithUnitOfWork();
 
         // Movement feeds (FR-MOV): border system, carrier API and PNR, authenticated by HMAC signature.

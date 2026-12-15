@@ -154,6 +154,8 @@ public static class DependencyRegister
         services.AddHttpClient<StatusListFetcher>(client => client.Timeout = TimeSpan.FromSeconds(10));
         services.AddHttpClient("national-authorisation", ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.NationalAuthorisation));
         services.AddTransient<INationalAuthorisationProvider>(sp => new SimulatorNationalAuthorisationProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("national-authorisation"), country.Value));
+        services.AddHttpClient("identity-session", ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.IdentitySession));
+        services.AddTransient<IIdentitySessionProvider>(sp => new SimulatorIdentitySessionProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("identity-session"), country.Value));
 
         services.AddScoped<SvcProducts>();
         services.AddScoped<SvcNotificationTemplates>();
@@ -171,6 +173,7 @@ public static class DependencyRegister
         services.AddScoped<SvcAuthorisations>();
         services.AddScoped<SvcBorderWriteBack>();
         services.AddScoped<SvcNationalAuthorisation>();
+        services.AddScoped<SvcDestinationIdentity>();
         services.AddSingleton(configuration.GetSection(WalletIssuanceOptions.Section).Get<WalletIssuanceOptions>() ?? new WalletIssuanceOptions());
         services.AddScoped<SvcWalletIssuance>();
         services.AddScoped<SvcCaseReview>();
@@ -281,6 +284,7 @@ public static class DependencyRegister
 
         services.AddScoped<IMessageHandler, StatusChangedHandler>();
         services.AddScoped<IMessageHandler, DisclosureNoticeHandler>();
+        services.AddScoped<IMessageHandler, FirstEntryRecordedHandler>();
         services.AddScoped<IMessageHandler, ProductPublishedHandler>();
         services.AddScoped<IMessageHandler, CarrierPolicyPublishedHandler>();
         services.AddScoped<IMessageHandler, DataAccessRequestHandler>();

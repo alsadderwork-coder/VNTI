@@ -57,6 +57,22 @@ public sealed class SvcIntake(
             return;
         }
 
+        // ADR-034: first-time visitors from non-member countries, at the lower assurance level this country allows.
+        if (SvcDestinationIdentity.IsFirstVisit(package))
+        {
+            if (!node.Programme.FirstVisit.Accept)
+            {
+                await caseStatus.NotifyNotAcceptedAsync(package, home, "first-visit-not-accepted", "This country does not yet take applications from first-time visitors who have not travelled to a member country.", cancellationToken);
+                return;
+            }
+
+            if (publication.IsLaneEnrolment && !node.Programme.FirstVisit.FastTrack)
+            {
+                await caseStatus.NotifyNotAcceptedAsync(package, home, "first-visit-no-lanes", "Fast-track lane enrolment is available after your first entry to a member country.", cancellationToken);
+                return;
+            }
+        }
+
         // ADR-033 R1: the application rides on a travel document the product accepts.
         if (!publication.AcceptedTravelDocuments.Contains(package.Document.DocumentType))
         {

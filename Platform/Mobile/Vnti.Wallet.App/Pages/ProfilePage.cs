@@ -87,12 +87,17 @@ public sealed class PersonalDetailsPage : ContentPage
         var nationality = Ui.Field("Nationality (3 letters, e.g. JOR)", current?.Nationality);
         var visited = new CheckBox();
         var visitedRow = new HorizontalStackLayout { Spacing = 8, Children = { visited, new Label { Text = $"My country is not a member; {AppSettings.HomeCountry} is the member country I visited last.", VerticalOptions = LayoutOptions.Center } } };
+        // ADR-034: never visited a member; destinations verify the traveller themselves.
+        var first = new CheckBox();
+        var firstRow = new HorizontalStackLayout { Spacing = 8, Children = { first, new Label { Text = $"My country is not a member and I have never visited one; {AppSettings.HomeCountry} is the first I will visit.", VerticalOptions = LayoutOptions.Center } } };
+        visited.CheckedChanged += (_, e) => { if (e.Value) { first.IsChecked = false; } };
+        first.CheckedChanged += (_, e) => { if (e.Value) { visited.IsChecked = false; } };
         var save = new Button { Text = "Save" };
         save.Clicked += async (_, _) => await Ui.RunAsync(this, save, async () =>
         {
-            await hub.SavePersonalAsync(new PersonalDetails(given.Text?.Trim() ?? string.Empty, surname.Text?.Trim() ?? string.Empty, DateOnly.FromDateTime(birth.Date ?? DateTime.Today), nationality.Text?.Trim().ToUpperInvariant() ?? string.Empty, visited.IsChecked), CancellationToken.None);
+            await hub.SavePersonalAsync(new PersonalDetails(given.Text?.Trim() ?? string.Empty, surname.Text?.Trim() ?? string.Empty, DateOnly.FromDateTime(birth.Date ?? DateTime.Today), nationality.Text?.Trim().ToUpperInvariant() ?? string.Empty, visited.IsChecked, first.IsChecked), CancellationToken.None);
             await Navigation.PopAsync();
         });
-        Content = Ui.Page(given, surname, new Label { Text = "Date of birth" }, birth, nationality, visitedRow, save);
+        Content = Ui.Page(given, surname, new Label { Text = "Date of birth" }, birth, nationality, visitedRow, firstRow, save);
     }
 }

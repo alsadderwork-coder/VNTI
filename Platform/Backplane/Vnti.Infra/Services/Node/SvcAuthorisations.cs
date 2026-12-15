@@ -27,7 +27,8 @@ public sealed record AuthorisationView(
     bool FastTrack = false,
     string DocumentType = "P",
     bool VisaEffect = true,
-    NationalSyncView? National = null);
+    NationalSyncView? National = null,
+    bool FirstVisit = false);
 
 /// <summary>Where the national border system stands on this authorisation (FR-INT-002, FR-INT-007).</summary>
 public sealed record BorderSyncView(BorderSyncState State, int Revision, int? SyncedRevision, DateTimeOffset? SyncedAt, int Attempts, DateTimeOffset? NextAttemptAt, string? Error)
@@ -61,7 +62,9 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
             now,
             validUntil,
             now);
-        authorisation.FastTrack = definition.Benefits?.FastTrackLanes == true;
+        // ADR-034: a first-time visitor has the lower assurance level; fast-track lanes only where the country allows it.
+        authorisation.FirstVisit = SvcDestinationIdentity.IsFirstVisit(package);
+        authorisation.FastTrack = definition.Benefits?.FastTrackLanes == true && (!authorisation.FirstVisit || node.Programme.FirstVisit.FastTrack);
         authorisation.DocumentType = package.Document.DocumentType;
         authorisation.VisaEffect = definition.Kind != ProductKinds.LaneEnrolment;
         authorisation.NationalLinked = definition.NationalAuthorisation == NationalAuthorisationModes.Linked;
@@ -370,5 +373,5 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
     }
 
     private static AuthorisationView ToView(Authorisation a, string applicationNumber) =>
-        new(a.Id, a.AuthorisationNumber, a.ApplicationId, applicationNumber, a.ProductCode, a.Status, a.ValidFrom, a.ValidUntil, a.IssuedAt, BorderSyncView.Of(a), a.FastTrack, a.DocumentType, a.VisaEffect, NationalSyncView.Of(a));
+        new(a.Id, a.AuthorisationNumber, a.ApplicationId, applicationNumber, a.ProductCode, a.Status, a.ValidFrom, a.ValidUntil, a.IssuedAt, BorderSyncView.Of(a), a.FastTrack, a.DocumentType, a.VisaEffect, NationalSyncView.Of(a), a.FirstVisit);
 }

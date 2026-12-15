@@ -32,6 +32,17 @@ public sealed record NodeSettings(
 /// How a country takes part (ADR-028), from configuration section <c>Node:Programme</c>. A governance
 /// setting agreed between countries, so it is deployment configuration, not a portal setting.
 /// </summary>
+/// <summary>
+/// ADR-034: a first-time visitor (vetting basis firstVisit) has a lower assurance level. Accept false refuses them at
+/// intake; FastTrack false (the default) grants without fast-track lanes and refuses lane enrolment products.
+/// </summary>
+public sealed class FirstVisitPolicy
+{
+    public bool Accept { get; set; } = true;
+
+    public bool FastTrack { get; set; }
+}
+
 public sealed class CountryProgramme
 {
     public string Participation { get; set; } = ParticipationTiers.Full;
@@ -53,6 +64,9 @@ public sealed class CountryProgramme
     /// fast-track lanes (ADR-033 R5). One-directional, agreed bilaterally, never implied by bloc membership.
     /// </summary>
     public List<string> LaneRecognition { get; set; } = [];
+
+    /// <summary>What a first-time visitor from a non-member country may get here (ADR-034 decision 4).</summary>
+    public FirstVisitPolicy FirstVisit { get; set; } = new();
 
     public bool TakesApplications => Participation == ParticipationTiers.Full;
 

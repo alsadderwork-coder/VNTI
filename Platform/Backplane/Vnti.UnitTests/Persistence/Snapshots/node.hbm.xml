@@ -574,6 +574,7 @@
       <column name="document_type" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="VisaEffect" column="visa_effect" not-null="true" />
+    <property name="FirstVisit" column="first_visit" not-null="true" />
     <property name="NationalLinked" column="national_linked" not-null="true" />
     <property name="NationalReference">
       <column name="national_reference" unique="false" sql-type="text" />
