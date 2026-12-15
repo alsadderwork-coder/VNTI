@@ -36,3 +36,4 @@ Date: 14 December 2026. All records are drafts for approval unless marked otherw
 | [ADR-029](ADR-029-aman-design-system-test-users-and-demo-data.md) | AMAN design system, sign-in test users and demo data | Accepted for implementation (requested by Ahmad; gating choices are assumptions A54 to A57) |
 | [ADR-030](ADR-030-home-country-kyc-and-no-hub-face-gallery.md) | Home-country KYC and no face gallery | Partly superseded by ADR-031; destination identity check (decision 5) not built |
 | [ADR-031](ADR-031-node-to-node-without-hub.md) | Node-to-node without a central Hub | Accepted for implementation (Ahmad, 15 December 2026); directory and app choices are assumptions A58 to A63 |
+| [ADR-032](ADR-032-operator-payments-and-per-country-member-lists.md) | Operator fee, per-country integrations and member lists kept by each country | Accepted for implementation (Ahmad, 15 December 2026); details are assumptions A64 to A71 |
