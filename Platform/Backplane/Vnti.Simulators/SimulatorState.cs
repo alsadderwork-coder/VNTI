@@ -27,6 +27,10 @@ public sealed record CheckoutRecord(string CheckoutId, Guid OrderId, decimal Amo
     public string Status { get; set; } = "open";
 
     public decimal Refunded { get; set; }
+
+    public bool ChargedBack { get; set; }
+
+    public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 }
 
 public sealed record MailMessage(DateTimeOffset SentAt, string To, string Subject, string Body);

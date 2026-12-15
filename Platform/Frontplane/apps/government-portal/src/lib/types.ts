@@ -314,3 +314,19 @@ export interface CarrierPolicySettings {
 	minimumAvailabilityPercent: number;
 	current: { version: number; availabilityTargetPercent: number; fallback: string; instructions: string; contact: string; createdBy: string; createdAt: string } | null;
 }
+
+/** FR-PAY-008, 009: fee ledger for a period, by recipient and account code, with provider reconciliation. */
+export interface SettlementReport {
+	country: string;
+	from: string;
+	to: string;
+	generatedAt: string;
+	lines: { recipient: string; lineCode: string; accountCode: string | null; currency: string; collected: number; refunded: number; chargedBack: number; net: number; tax: number; exemptions: number; exemptedAmount: number }[];
+	totals: { recipient: string; currency: string; collected: number; refunded: number; chargedBack: number; net: number; tax: number }[];
+	reconciliation: {
+		providerAvailable: boolean;
+		orders: number;
+		matched: number;
+		issues: { orderId: string; checkoutId: string | null; issue: string; vntiAmount: number | null; providerAmount: number | null; vntiStatus: string | null; providerStatus: string | null }[];
+	};
+}

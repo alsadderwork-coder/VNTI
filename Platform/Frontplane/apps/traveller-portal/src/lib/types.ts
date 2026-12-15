@@ -105,7 +105,7 @@ export interface CatalogueItem {
 
 export interface FeeQuote {
 	currency: string;
-	lines: { code: string; label: string; amount: number }[];
+	lines: { code: string; label: string; amount: number; recipient?: string | null; exempted?: boolean }[];
 	total: number;
 }
 

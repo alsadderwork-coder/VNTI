@@ -60,7 +60,7 @@
 				{#if d.quote}
 					<div class="rounded-md border p-3 text-sm">
 						{#each d.quote.lines as line (line.code)}
-							<div class="flex justify-between"><span>{line.label}</span><span>{f.money(line.amount, d.quote.currency)}</span></div>
+							<div class="flex justify-between"><span>{line.label}{#if line.exempted} ({t('quote.exempt')}){/if}</span><span>{f.money(line.amount, d.quote.currency)}</span></div>
 						{/each}
 						<div class="mt-1 flex justify-between border-t pt-1 font-medium"><span>{t('applications.total')}</span><span>{f.money(d.quote.total, d.quote.currency)}</span></div>
 					</div>

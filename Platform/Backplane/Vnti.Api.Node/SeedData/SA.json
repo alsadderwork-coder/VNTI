@@ -11,9 +11,9 @@
     "description": "Synthetic pilot product for Destination SA. Every application is reviewed by an officer.",
     "currency": "SAR",
     "fees": [
-      { "code": "base", "label": "Authorisation fee", "amount": 300, "appliesWhen": "always" },
-      { "code": "service", "label": "Service fee", "amount": 20, "appliesWhen": "always" },
-      { "code": "expedite", "label": "Expedited processing", "amount": 150, "appliesWhen": "expedited" }
+      { "code": "base", "label": "Authorisation fee", "amount": 300, "appliesWhen": "always", "recipient": "government", "accountCode": "SA-GOV-VISA-01" },
+      { "code": "service", "label": "VNTI service fee", "amount": 20, "appliesWhen": "always", "recipient": "platform", "accountCode": "SA-PLT-SVC-01" },
+      { "code": "expedite", "label": "Expedited processing", "amount": 150, "appliesWhen": "expedited", "recipient": "government", "accountCode": "SA-GOV-EXP-01" }
     ],
     "questions": [
       { "id": "purpose", "label": "Purpose of travel", "kind": "text", "required": true },

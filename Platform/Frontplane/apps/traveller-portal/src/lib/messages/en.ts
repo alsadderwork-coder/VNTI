@@ -1,5 +1,6 @@
 /** English text of the traveller portal. Keys are identifiers; every other language must have the same keys. */
 export const en = {
+	'quote.exempt': 'exempt',
 	'app.title': 'VNTI Traveller',
 	'app.brand': 'Traveller pre-clearance',
 	'app.footer': 'Pilot environment with synthetic data and simulated providers. Each destination decides independently under its own law; an authorisation is not a guarantee of entry.',

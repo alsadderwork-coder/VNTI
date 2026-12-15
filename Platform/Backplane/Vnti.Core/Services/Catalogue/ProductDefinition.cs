@@ -70,6 +70,27 @@ public sealed record ProductDefinition(
             {
                 problems.Add($"fee '{fee.Code}' has unknown condition '{fee.AppliesWhen}'");
             }
+
+            // FR-PAY-008, 009: who the line is for, where it settles, its included tax and exemptions.
+            if (fee.Recipient is not (null or FeeRecipients.Government or FeeRecipients.Platform))
+            {
+                problems.Add($"fee '{fee.Code}' recipient must be government or platform");
+            }
+
+            if (fee.AccountCode is { } code && (code.Length is < 1 or > 32 || !code.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_')))
+            {
+                problems.Add($"fee '{fee.Code}' account code must be 1 to 32 letters, digits, '-', '.' or '_'");
+            }
+
+            if (fee.TaxRatePercent is < 0 or > 100)
+            {
+                problems.Add($"fee '{fee.Code}' tax rate must be between 0 and 100 percent");
+            }
+
+            if (fee.ExemptNationalities?.FirstOrDefault(n => n.Length != 3 || !n.All(char.IsAsciiLetterUpper)) is { } nationality)
+            {
+                problems.Add($"fee '{fee.Code}' exempt nationality '{nationality}' is not an ICAO alpha-3 code");
+            }
         }
 
         if (Fees.Select(f => f.Code).Distinct(StringComparer.Ordinal).Count() != Fees.Count)

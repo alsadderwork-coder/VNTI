@@ -23,7 +23,7 @@ public sealed record PaymentWebhook(string EventId, string Type, string Checkout
 /// webhook secret, checked in constant time with a five minute tolerance. Each provider event is
 /// applied once (its id is the primary key); amount and currency must match the order.
 /// </summary>
-public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, SvcWorkflowRuntime workflow, IPaymentProvider payments, NodeSettings node, TimeProvider timeProvider)
+public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, SvcWorkflowRuntime workflow, SvcFeeLedger ledger, IPaymentProvider payments, NodeSettings node, TimeProvider timeProvider)
 {
     public const string SignatureHeader = "X-Vnti-Signature";
     public static readonly TimeSpan Tolerance = TimeSpan.FromMinutes(5);
@@ -75,6 +75,8 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
         var application = await session.GetAsync<DestinationApplication>(order.ApplicationId, NHibernate.LockMode.Upgrade, cancellationToken)
             ?? throw ServiceProblemException.NotFound("application");
         var correlation = application.HubDraftId.ToString();
+        var product = await session.GetAsync<ProductVersion>(application.ProductVersionId, cancellationToken);
+        var definition = Core.Services.Catalogue.ProductDefinition.Parse(product.DefinitionJson);
         switch (webhook.Type)
         {
             case PaymentEvents.CheckoutCompleted when PaymentLifecycle.AfterCheckout(order.Status, webhook.Type) is null:
@@ -83,11 +85,11 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
                 order.Status = PaymentStatus.Paid;
                 order.CompletedAt = timeProvider.GetUtcNow();
                 await AuditAsync(session, "payment.completed", AuditOutcomes.Succeeded, order, correlation, null, cancellationToken);
+                await ledger.CollectedAsync(order, definition, webhook.EventId, cancellationToken);
                 if (application.Status == ApplicationStatus.AwaitingPayment)
                 {
                     await caseStatus.MoveAsync(application, ApplicationStatus.InAssessment, Actor, "fee paid", cancellationToken);
-                    var product = await session.GetAsync<ProductVersion>(application.ProductVersionId, cancellationToken);
-                    if (application.DecisionDueAt is null && Core.Services.Catalogue.ProductDefinition.Parse(product!.DefinitionJson).Targets?.For(application.Expedited) is { } hours)
+                    if (application.DecisionDueAt is null && definition.Targets?.For(application.Expedited) is { } hours)
                     {
                         application.DecisionDueAt = order.CompletedAt!.Value.AddHours(hours);
                     }
@@ -95,7 +97,7 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
                     // FR-PAY-012: where the fee falls due inside the workflow, the waiting run resumes; otherwise the run starts now.
                     if (!await workflow.SignalAsync(application.Id, Core.Services.Catalogue.SystemEvents.PaymentConfirmed, Actor, system: true, cancellationToken))
                     {
-                        await workflow.StartAsync(application, product!, cancellationToken);
+                        await workflow.StartAsync(application, product, cancellationToken);
                     }
                 }
 
@@ -121,6 +123,7 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
                 }
 
                 await AuditAsync(session, "payment.refunded", AuditOutcomes.Succeeded, order, correlation, $"{webhook.Amount} {order.Currency}", cancellationToken);
+                await ledger.RefundedAsync(order, definition, webhook.Amount, webhook.EventId, cancellationToken);
                 break;
             case PaymentEvents.RefundSucceeded:
                 await AuditAsync(session, "payment.refund-mismatch", AuditOutcomes.Failed, order, correlation, "refund amount or currency does not fit the order", cancellationToken);
@@ -131,6 +134,11 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
                 break;
             case PaymentEvents.DisputeOpened or PaymentEvents.DisputeWon or PaymentEvents.DisputeLost
                 when PaymentLifecycle.AfterDispute(order.Status, webhook.Type, order.Amount, order.RefundedAmount) is { } disputed:
+                if (disputed == PaymentStatus.ChargedBack)
+                {
+                    await ledger.ChargedBackAsync(order, definition, order.Amount - order.RefundedAmount, webhook.EventId, cancellationToken);
+                }
+
                 order.Status = disputed;
                 // A dispute or chargeback is recorded for the destination's finance team; it does not change
                 // the application or the authorisation on its own (hand-over A17).

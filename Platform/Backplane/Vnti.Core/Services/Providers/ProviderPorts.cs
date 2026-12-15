@@ -75,7 +75,16 @@ public interface IPaymentProvider
     /// <summary>Asks for a refund; the outcome arrives later as a signed refund.succeeded or refund.failed webhook.</summary>
     /// <returns>The provider's refund reference.</returns>
     Task<string> RefundAsync(RefundRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The provider's own record of this merchant's checkouts created in the period, for reconciliation
+    /// (FR-PAY-009). Throws <see cref="ProviderUnavailableException"/> when the provider cannot answer.
+    /// </summary>
+    Task<IReadOnlyList<ProviderPaymentRecord>> SettlementAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
 }
+
+/// <summary>One checkout as the payment provider records it. Status "paid" means captured.</summary>
+public sealed record ProviderPaymentRecord(string CheckoutId, Guid OrderId, string Status, decimal Amount, string Currency, decimal Refunded, bool ChargedBack);
 
 /// <summary>The idempotency key makes a retried request refund once.</summary>
 public sealed record RefundRequest(string CheckoutId, decimal Amount, string Currency, string IdempotencyKey);

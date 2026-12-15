@@ -265,6 +265,10 @@ public static class NodeEndpoints
             Results.Ok(await svc.DecideAsync(id, input, user.Subject(), ct)))
             .RequirePermission(Permissions.CrossBorderDecide);
 
+        // FR-PAY-008, 009: fee ledger by recipient and account code, and reconciliation with the payment provider.
+        country.MapGet("/reports/settlement", async (DateTimeOffset? from, DateTimeOffset? to, SvcSettlement svc, CancellationToken ct) =>
+            Results.Ok(await svc.BuildAsync(from, to, ct)))
+            .RequirePermission(Permissions.ReportsRead);
         country.MapGet("/reports/operations", async (DateTimeOffset? from, DateTimeOffset? to, SvcNodeReports svc, CancellationToken ct) =>
             Results.Ok(await svc.BuildAsync(from, to, ct)))
             .RequirePermission(Permissions.ReportsRead);

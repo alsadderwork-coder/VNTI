@@ -42,6 +42,7 @@
 					{/if}
 					{#if supervisor || admin}
 						<Button variant="ghost" size="sm" href="/dashboard">{t('nav.dashboard')}</Button>
+						<Button variant="ghost" size="sm" href="/settlement">{t('nav.settlement')}</Button>
 						<Button variant="ghost" size="sm" href="/products">{t('nav.products')}</Button>
 						<Button variant="ghost" size="sm" href="/verifiers">{t('nav.verifiers')}</Button>
 						<Button variant="ghost" size="sm" href="/notifications">{t('nav.notifications')}</Button>

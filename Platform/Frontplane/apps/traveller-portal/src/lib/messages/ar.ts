@@ -5,6 +5,7 @@ import type { en } from './en.js';
  * reviewer of each participating country should check it before production.
  */
 export const ar = {
+	'quote.exempt': 'معفى',
 	'app.title': 'VNTI للمسافرين',
 	'app.brand': 'التصريح المسبق للمسافرين',
 	'app.footer': 'بيئة تجريبية ببيانات اصطناعية ومزوّدين محاكين. تقرّر كل دولة وجهة بشكل مستقل وفق قانونها، والتصريح لا يضمن الدخول.',

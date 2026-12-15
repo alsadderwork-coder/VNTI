@@ -15,6 +15,7 @@ namespace Vnti.Infra.Services.Node;
 public sealed class SvcFeeCheckout(
     UnitOfWork unitOfWork,
     SvcCaseStatus caseStatus,
+    SvcFeeLedger ledger,
     IPaymentProvider payments,
     NodeSettings node,
     TimeProvider timeProvider)
@@ -22,9 +23,10 @@ public sealed class SvcFeeCheckout(
     /// <summary>Prices the application; when a fee is due, opens the checkout and moves the case to AwaitingPayment. Returns the quote.</summary>
     public async Task<FeeQuote> OpenAsync(DestinationApplication application, ProductVersion product, ProductDefinition definition, string actor, CancellationToken cancellationToken)
     {
-        var quote = FeeCalculator.Quote(definition, application.Expedited);
+        var quote = FeeCalculator.Quote(definition, application.Expedited, application.Nationality);
         if (quote.Total <= 0)
         {
+            await ledger.RecordExemptionsAsync(application, definition, quote, null, cancellationToken);
             return quote;
         }
 
@@ -35,6 +37,7 @@ public sealed class SvcFeeCheckout(
         order.ProviderCheckoutId = checkout.CheckoutId;
         order.CheckoutUrl = checkout.CheckoutUrl.ToString();
         await unitOfWork.Session.SaveAsync(order, cancellationToken);
+        await ledger.RecordExemptionsAsync(application, definition, quote, order.Id, cancellationToken);
         await caseStatus.MoveAsync(application, ApplicationStatus.AwaitingPayment, actor, "fee due", cancellationToken, new StatusExtras(
             NextAction: "Pay the application fee",
             Quote: quote,

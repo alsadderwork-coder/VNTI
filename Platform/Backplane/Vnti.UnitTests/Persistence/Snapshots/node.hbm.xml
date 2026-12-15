@@ -331,6 +331,38 @@
     </property>
     <property name="ReceivedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
   </class>
+  <class name="Vnti.Core.Domain.Payments.FeeLedgerEntry" table="fee_ledger_entry">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="PaymentOrderId" column="payment_order_id" />
+    <property name="ApplicationId" column="application_id" not-null="true" />
+    <property name="Kind" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Payments.LedgerEntryKind, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="kind" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="LineCode">
+      <column name="line_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Recipient">
+      <column name="recipient" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="AccountCode">
+      <column name="account_code" unique="false" sql-type="text" />
+    </property>
+    <property name="Amount">
+      <column name="amount" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="TaxAmount">
+      <column name="tax_amount" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="Currency">
+      <column name="currency" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Reference">
+      <column name="reference" unique="false" sql-type="text" />
+    </property>
+    <property name="OccurredAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
+  </class>
   <class name="Vnti.Core.Domain.Workflow.WorkflowInstance" table="workflow_instance">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />

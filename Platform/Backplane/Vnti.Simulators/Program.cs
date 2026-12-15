@@ -256,11 +256,19 @@ app.MapPost("/pay/{id}", async (string id, HttpRequest http, SimulatorState stat
     return result.Checkout is null ? Results.NotFound() : Results.Redirect(result.Checkout.ReturnUrl);
 }).DisableAntiforgery();
 
-app.MapPost("/payments/v1/checkouts/{id}/complete", async (string id, string outcome, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients) =>
+app.MapPost("/payments/v1/checkouts/{id}/complete", async (string id, string outcome, bool? webhook, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients) =>
 {
-    var result = await Payments.CompleteAsync(id, outcome == "paid", state, settings, clients, json);
+    var result = await Payments.CompleteAsync(id, outcome == "paid", state, settings, clients, json, webhook ?? true);
     return result.Checkout is null ? Results.NotFound() : Results.Ok(new { status = result.Checkout.Status, webhookStatus = result.WebhookStatus });
 });
+
+// The provider's settlement view of one merchant, for reconciliation (FR-PAY-009).
+app.MapGet("/payments/v1/settlements", (string merchant, DateTimeOffset from, DateTimeOffset to, SimulatorState state) =>
+    state.IsDown("payments")
+        ? Results.StatusCode(503)
+        : Results.Ok(state.Checkouts.Values
+            .Where(c => c.Merchant == merchant && c.CreatedAt >= from && c.CreatedAt < to)
+            .Select(c => new { c.CheckoutId, c.OrderId, c.Status, c.Amount, c.Currency, c.Refunded, c.ChargedBack })));
 
 app.MapPost("/payments/v1/refunds", (RefundRequestBody request, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients) =>
     Payments.Refund(request, state, settings, clients, json));

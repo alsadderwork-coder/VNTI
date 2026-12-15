@@ -95,6 +95,19 @@ public sealed class SimulatorPaymentProvider(HttpClient http, string merchantId)
         return body!.RefundId;
     }
 
+    public async Task<IReadOnlyList<ProviderPaymentRecord>> SettlementAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var path = $"payments/v1/settlements?merchant={Uri.EscapeDataString(merchantId)}&from={Uri.EscapeDataString(from.ToString("O"))}&to={Uri.EscapeDataString(to.ToString("O"))}";
+            return await http.GetFromJsonAsync<List<ProviderPaymentRecord>>(path, SimulatorJson.Options, cancellationToken) ?? [];
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            throw new ProviderUnavailableException("payments", e);
+        }
+    }
+
     private sealed record CheckoutResponse(string CheckoutId, string CheckoutUrl);
 
     private sealed record RefundResponse(string RefundId);

@@ -39,7 +39,8 @@ public sealed record VerifierCheckRequest(string ClientId, string DocumentNumber
 
 internal static class Payments
 {
-    public static async Task<(CheckoutRecord? Checkout, int WebhookStatus)> CompleteAsync(string id, bool paid, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json)
+    /// <param name="webhook">False only in tests: the provider captures but the merchant never hears of it, for reconciliation.</param>
+    public static async Task<(CheckoutRecord? Checkout, int WebhookStatus)> CompleteAsync(string id, bool paid, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json, bool webhook = true)
     {
         if (!state.Checkouts.TryGetValue(id, out var checkout))
         {
@@ -47,7 +48,7 @@ internal static class Payments
         }
 
         checkout.Status = paid ? "paid" : "declined";
-        return (checkout, await SendAsync(checkout, paid ? "checkout.completed" : "checkout.failed", checkout.Amount, settings, clients, json));
+        return (checkout, webhook ? await SendAsync(checkout, paid ? "checkout.completed" : "checkout.failed", checkout.Amount, settings, clients, json) : 0);
     }
 
     /// <summary>
@@ -99,6 +100,7 @@ internal static class Payments
             return Results.NotFound();
         }
 
+        checkout.ChargedBack = outcome == "lost";
         return Results.Ok(new { webhookStatus = await SendAsync(checkout, $"dispute.{outcome}", checkout.Amount, settings, clients, json) });
     }
 

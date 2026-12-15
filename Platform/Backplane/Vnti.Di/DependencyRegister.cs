@@ -147,6 +147,8 @@ public static class DependencyRegister
         services.AddScoped<SvcCaseStatus>();
         services.AddScoped<SvcIntake>();
         services.AddScoped<SvcFeeCheckout>();
+        services.AddScoped<SvcFeeLedger>();
+        services.AddScoped<SvcSettlement>();
         services.AddScoped<SvcPayments>();
         services.AddScoped<SvcWorkflowRuntime>();
         services.AddScoped<SvcAuthorisations>();

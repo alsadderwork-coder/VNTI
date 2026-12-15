@@ -11,7 +11,7 @@
     "description": "Synthetic pilot product for Destination AE. Granted automatically when every finding is Satisfied; anything else goes to an officer.",
     "currency": "AED",
     "fees": [
-      { "code": "base", "label": "Authorisation fee", "amount": 200, "appliesWhen": "always" }
+      { "code": "base", "label": "Authorisation fee", "amount": 200, "appliesWhen": "always", "recipient": "government", "accountCode": "AE-GOV-VISA-01" }
     ],
     "questions": [
       { "id": "purpose", "label": "Purpose of travel", "kind": "text", "required": true },
