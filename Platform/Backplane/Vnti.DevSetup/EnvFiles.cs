@@ -2,13 +2,44 @@ using System.Text;
 
 namespace Vnti.DevSetup;
 
+/// <summary>
+/// The addresses a browser or phone uses for the local stack. By default the host's own browser (localhost) and,
+/// for the nodes, the compose service names. With a public host (the computer's LAN address), every address a
+/// phone follows (issuer URLs, sign-in, checkout, portal) uses that host and the published ports.
+/// </summary>
+public sealed record PublicUrls(string Portal, string Simulator, string Hub, Func<string, string> Node)
+{
+    public static PublicUrls Default { get; } = new("http://localhost:3000", "http://localhost:5300", DevSecrets.ComposeHubBaseUrl, DevSecrets.ComposeNodeBaseUrl);
+
+    /// <summary>Published ports of docker-compose.yml: hub 5100, nodes from 5201 in the order given, simulators 5300, portal 3000.</summary>
+    public static PublicUrls ForHost(string host, IReadOnlyList<string> countries) => new(
+        $"http://{host}:3000",
+        $"http://{host}:5300",
+        $"http://{host}:5100",
+        country => $"http://{host}:{5201 + IndexOf(countries, country)}");
+
+    private static int IndexOf(IReadOnlyList<string> countries, string country)
+    {
+        for (var i = 0; i < countries.Count; i++)
+        {
+            if (string.Equals(countries[i], country, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        throw new ArgumentException($"{country} is not one of the generated countries", nameof(country));
+    }
+}
+
 /// <summary>Writes one env file per service of the local docker compose stack, plus a readable credentials note.</summary>
 public static class EnvFiles
 {
     public const string ContainerSecretsDirectory = "/secrets";
 
-    public static void Write(DevSecretSet set, string postgresPassword)
+    public static void Write(DevSecretSet set, string postgresPassword, PublicUrls? urls = null)
     {
+        urls ??= PublicUrls.Default;
         string InContainer(string path) => $"{ContainerSecretsDirectory}/{Path.GetFileName(path)}";
         var nodes = set.Nodes;
         var connection = (string db) => $"Host=postgres;Port=5432;Database={db};Username=vnti;Password={postgresPassword}";
@@ -26,7 +57,7 @@ public static class EnvFiles
             .AppendLine($"Crypto__Vault__FieldKey={set.Hub.FieldKey}")
             .AppendLine($"Crypto__Vault__LookupKey={set.Hub.LookupKey}")
             .AppendLine("Providers__SimulatorBaseUrl=http://simulators:8080/")
-            .AppendLine("Hub__TravellerPortalUrl=http://localhost:3000")
+            .AppendLine($"Hub__TravellerPortalUrl={urls.Portal}")
             .AppendLine("Seed__Accounts__0__Email=reviewer@platform.vnti.test")
             .AppendLine($"Seed__Accounts__0__Password={set.Hub.ReviewerPassword}")
             .AppendLine("Seed__Accounts__0__Role=platform-reviewer")
@@ -44,7 +75,7 @@ public static class EnvFiles
             .AppendLine("Seed__Accounts__3__Role=platform-admin")
             .AppendLine("Seed__Accounts__3__DisplayName=Second platform administrator")
             .AppendLine("Seed__TrustMaterialFromSimulator=true")
-            .AppendLine($"WalletProvider__Issuer={DevSecrets.ComposeHubBaseUrl}")
+            .AppendLine($"WalletProvider__Issuer={urls.Hub}")
             .AppendLine($"WalletProvider__SigningKeyPemPath={InContainer(set.Hub.WalletProviderKeyPath)}")
             .AppendLine($"WalletProvider__CertificateChainPemPath={InContainer(set.Hub.WalletProviderChainPath)}")
             .AppendLine($"WalletProvider__AndroidRootsPemPath={InContainer(set.Hub.AndroidRootsPath)}")
@@ -52,7 +83,7 @@ public static class EnvFiles
         foreach (var node in nodes)
         {
             hub.AppendLine($"Federation__Peers__node-{node.Country}=http://node-{node.Country.ToLowerInvariant()}:8080");
-            hub.AppendLine($"Wallet__CredentialIssuers__{node.Country}={DevSecrets.ComposeNodeBaseUrl(node.Country)}");
+            hub.AppendLine($"Wallet__CredentialIssuers__{node.Country}={urls.Node(node.Country)}");
         }
 
         File.WriteAllText(Path.Combine(set.Directory, "hub.env"), hub.ToString());
@@ -66,8 +97,8 @@ public static class EnvFiles
                 .AppendLine($"Deployment__Issuer=https://node-{lower}.vnti.local")
                 .AppendLine($"Deployment__Audience=vnti-node-{lower}")
                 .AppendLine($"Deployment__CountryCode={node.Country}")
-                .AppendLine($"Node__PublicBaseUrl={DevSecrets.ComposeNodeBaseUrl(node.Country)}")
-                .AppendLine("Node__PaymentReturnUrl=http://localhost:3000/applications")
+                .AppendLine($"Node__PublicBaseUrl={urls.Node(node.Country)}")
+                .AppendLine($"Node__PaymentReturnUrl={urls.Portal}/applications")
                 .AppendLine($"Tokens__SigningKeyPemPath={InContainer(node.TokenKeyPath)}")
                 .AppendLine($"Credentials__SigningKeyPemPath={InContainer(node.CredentialKeyPath)}")
                 .AppendLine($"Credentials__EcSigningKeyPemPath={InContainer(node.CredentialEcKeyPath)}")
@@ -82,7 +113,7 @@ public static class EnvFiles
                 .AppendLine("Providers__SimulatorBaseUrl=http://simulators:8080/")
                 .AppendLine("Seed__SampleProducts=true")
                 .AppendLine("Wallet__MinimumKeyStorage=software")
-                .AppendLine("Wallet__HubSignInUrl=http://localhost:3000/wallet/authorize")
+                .AppendLine($"Wallet__HubSignInUrl={urls.Portal}/wallet/authorize")
                 .AppendLine($"Seed__Accounts__0__Email=supervisor@{lower}.vnti.test")
                 .AppendLine($"Seed__Accounts__0__Password={node.SupervisorPassword}")
                 .AppendLine("Seed__Accounts__0__Role=supervisor")
@@ -114,7 +145,7 @@ public static class EnvFiles
 
         var simulators = new StringBuilder()
             .AppendLine("ASPNETCORE_ENVIRONMENT=Development")
-            .AppendLine("Simulator__PublicBaseUrl=http://localhost:5300")
+            .AppendLine($"Simulator__PublicBaseUrl={urls.Simulator}")
             .AppendLine("Simulator__HubUrl=http://hub:8080");
         var v = 0;
         foreach (var node in nodes)

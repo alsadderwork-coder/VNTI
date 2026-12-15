@@ -41,6 +41,11 @@ export const actions: Actions = {
 		const form = await request.formData();
 		return post(cookies, `/api/traveller/applications/${form.get('id')}/reconsideration`, { grounds: String(form.get('grounds') ?? '').trim() });
 	},
+	walletCode: async ({ request, cookies }) => {
+		const form = await request.formData();
+		const result = await post(cookies, `/api/traveller/applications/${form.get('id')}/wallet-code`);
+		return 'done' in result ? { walletCodeSent: String(form.get('id')) } : result;
+	},
 	relink: async ({ request, cookies }) => {
 		const form = await request.formData();
 		return post(cookies, `/api/traveller/applications/${form.get('id')}/relink`);

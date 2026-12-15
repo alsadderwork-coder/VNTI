@@ -111,6 +111,11 @@
 								<div class="font-medium">{t('applications.wallet.title')}</div>
 								<p class="text-xs text-muted-foreground">{t('applications.wallet.body')}</p>
 								<div><a class={buttonClass('outline', 'sm')} href={d.walletOffer}>{t('applications.wallet.open')}</a></div>
+								<form method="POST" action="?/walletCode" class="flex flex-wrap items-center gap-2">
+									<input type="hidden" name="id" value={d.id} />
+									<Button type="submit" variant="ghost" size="sm">{t('applications.wallet.emailCode')}</Button>
+									{#if form && 'walletCodeSent' in form && form.walletCodeSent === d.id}<span class="text-xs text-muted-foreground">{t('applications.wallet.codeSent')}</span>{/if}
+								</form>
 								<details>
 									<summary class="cursor-pointer text-xs text-muted-foreground">{t('applications.wallet.copy')}</summary>
 									<textarea readonly dir="ltr" aria-label={t('applications.wallet.copy')} class="mt-2 h-16 w-full rounded border bg-background p-2 font-mono text-xs">{d.walletOffer}</textarea>
