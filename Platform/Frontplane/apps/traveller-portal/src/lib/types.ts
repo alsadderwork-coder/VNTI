@@ -274,3 +274,20 @@ export interface CardView {
 	canReprint: boolean;
 	printOrders: CardPrintOrderView[];
 }
+
+/** ADR-041: a trip the traveller declared and the destination's pre-travel answer. */
+export interface TripView {
+	id: string;
+	draftId: string;
+	destination: string;
+	applicationNumber: string | null;
+	mode: 'air' | 'sea' | 'land';
+	carrier: string | null;
+	serviceNumber: string | null;
+	arrivalDate: string;
+	bookingReference: string | null;
+	status: 'checking' | 'clear' | 'actionNeeded' | 'cancelled';
+	reasons: string[];
+	checkedAt: string | null;
+	createdAt: string;
+}

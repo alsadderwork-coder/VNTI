@@ -44,3 +44,13 @@ A product version already carries fee lines, questions, validity, maximum stay a
 - Contracts gain optional fields only: `ProductPublication.Content`, `Attachments`, `MaxEntries`, `PlatformFee`; `FeeLineDefinition.LabelAr` and `Description`; `SubmissionPackageV1.Attachments`; `VerificationResult.EntriesAllowed` and `EntriesUsed`. Older messages still read.
 - Migrations: Vault 0022 (traveller attachments), Node 0029 (case attachments, authorisation entry limit, discrepancy kind).
 - Packages with attachments are larger. The federation request limit stays at the server default (30 MB), and the 10 MB cap per application keeps a signed envelope well under it.
+
+## Amendment (15 December 2026): rich text and any number of languages
+
+Ahmad (16:52 UTC): "For the content we could use an html editor, and make sure that would not be only for two language, it could be more."
+
+- **Editor and storage.** The government portal uses a WYSIWYG editor (Tiptap 3, MIT licence, `@tiptap/core`, `@tiptap/starter-kit`, `@tiptap/pm`). Content is stored as the editor's structured document (ProseMirror JSON), never as HTML, so no HTML sanitiser is needed and no markup reaches a browser unchecked.
+- **Allowlist.** `RichDocument` in Core accepts only: doc, paragraph, heading (levels 2 to 4), bullet and numbered lists, list items, quotation, horizontal rule, hard break and text; marks bold, italic, underline, strike and link with an `https:` or `mailto:` address; at most 2,000 nodes, depth 12, 20,000 characters. The node checks it when a version is validated and published; each home service checks it again when it mirrors the publication and refuses a publication that fails (defence in depth against a compromised or older node).
+- **Rendering.** Both portals render the document with their own component (`@vnti/ui/rich-text.svelte`), element by element; links open with `rel="noopener noreferrer"`.
+- **Languages.** Plain fields are `LocalText` and formatted fields `RichText`: dictionaries keyed by language tag (`en`, `fr`, `pt-BR`), at most 12. A product has a default language (English unless set) that is required; any other language falls back to it field by field. Fee labels (`labels`, replacing `labelAr`) and descriptions and document labels and hints use the same dictionaries. The traveller picks the content language on the service page. The portals' own interface stays English and Arabic.
+- Details are assumptions A129 and A130; A123 is amended. SRS 2.3 amends FR-DST-007 and adds AT-050.

@@ -3,7 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { ArrowLeft, Save, Send, CheckCheck, Undo2, FlaskConical, Braces, Workflow, Play, ShieldCheck, TriangleAlert } from '@lucide/svelte';
+	import { ArrowLeft, Save, Send, CheckCheck, Undo2, FlaskConical, Braces, Workflow, Play, ShieldCheck, TriangleAlert, Luggage } from '@lucide/svelte';
 	import Button, { buttonClass } from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
@@ -22,9 +22,11 @@
 	const version = $derived(data.version);
 	const editable = $derived(version.status === 'Draft');
 	// The designer edits the definition as designed: block steps stay blocks until the version is submitted.
-	const initial = untrack(() => JSON.parse(data.version.designJson ?? data.version.definitionJson) as Record<string, unknown> & { workflow?: { steps: Step[] } });
+	const initial = untrack(() => JSON.parse(data.version.designJson ?? data.version.definitionJson) as Record<string, unknown> & { workflow?: { steps: Step[]; tripEntry?: string | null } });
 	let definition = $state(initial);
 	let steps = $state<Step[]>(initial.workflow?.steps ?? []);
+	// ADR-041: where a declared trip reopens the run; none means the destination answers from its record alone.
+	let tripEntry = $state<string | null>(initial.workflow?.tripEntry ?? null);
 	let name = $state(untrack(() => data.version.name));
 	let tab = $state('design');
 	let validation = $state<Validation>({ issues: [], productProblems: [] });
@@ -35,7 +37,7 @@
 	let jsonText = $state('');
 
 	function current() {
-		return { ...$state.snapshot(definition), workflow: { ...(definition.workflow ?? {}), steps: $state.snapshot(steps) } };
+		return { ...$state.snapshot(definition), workflow: { ...(definition.workflow ?? {}), steps: $state.snapshot(steps), tripEntry: tripEntry || null } };
 	}
 
 	async function op<T>(body: Record<string, unknown>): Promise<T> {
@@ -50,6 +52,7 @@
 	let first = true;
 	$effect(() => {
 		JSON.stringify(steps);
+		void tripEntry;
 		if (first) first = false;
 		else dirty = true;
 		clearTimeout(timer);
@@ -104,6 +107,7 @@
 			const parsed = JSON.parse(jsonText);
 			definition = parsed;
 			steps = parsed.workflow?.steps ?? [];
+			tripEntry = parsed.workflow?.tripEntry ?? null;
 			toast.success(t('des.jsonApplied'));
 		} catch {
 			toast.error(t('prod.done.invalidJson'));
@@ -159,8 +163,16 @@
 		]} />
 
 	{#if tab === 'design'}
+		<div class="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-2.5 text-sm animate-enter">
+			<label class="flex items-center gap-2 font-medium" for="trip-entry"><Luggage class="size-4" />{t('des.trip.entry')}</label>
+			<select id="trip-entry" class="h-8 rounded-lg border bg-card px-2 text-sm" bind:value={tripEntry} disabled={!editable}>
+				<option value={null}>{t('des.trip.none')}</option>
+				{#each steps.slice(1).filter((s) => s.type !== 'end') as s (s.id)}<option value={s.id}>{s.name ?? s.id}</option>{/each}
+			</select>
+			<span class="text-xs text-muted-foreground">{t('des.trip.help')}</span>
+		</div>
 		<div class="h-[calc(100vh-15rem)] min-h-[34rem]">
-			<FlowDesigner bind:steps catalogue={data.catalogue} connections={data.connections} blocks={data.blocks} issues={validation.issues} {run} readonly={!editable} {locale} {t} />
+			<FlowDesigner {tripEntry} bind:steps catalogue={data.catalogue} connections={data.connections} blocks={data.blocks} issues={validation.issues} {run} readonly={!editable} {locale} {t} />
 		</div>
 		{#if validation.productProblems.length}
 			<Alert variant="destructive" title={t('des.productProblems')}>

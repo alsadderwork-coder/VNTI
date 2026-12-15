@@ -11,7 +11,7 @@
 	import { localeNames, locales } from '@vnti/ui/i18n';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
-	import { UserRound, SquarePen, FileText, IdCard, Database, LayoutList } from '@lucide/svelte';
+	import { UserRound, SquarePen, FileText, IdCard, Database, LayoutList, Luggage } from '@lucide/svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -25,6 +25,7 @@
 		{ href: '/services', label: t('nav.services'), icon: LayoutList },
 		{ href: '/apply', label: t('nav.apply'), icon: SquarePen },
 		{ href: '/applications', label: t('nav.applications'), icon: FileText },
+		{ href: '/trips', label: t('nav.trips'), icon: Luggage },
 		{ href: '/card', label: t('nav.card'), icon: IdCard },
 		{ href: '/data', label: t('nav.data'), icon: Database }
 	]);

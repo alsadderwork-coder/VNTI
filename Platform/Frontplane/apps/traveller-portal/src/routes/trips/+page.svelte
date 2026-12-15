@@ -1,0 +1,121 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { toast } from 'svelte-sonner';
+	import Card from '@vnti/ui/card.svelte';
+	import CardHeader from '@vnti/ui/card-header.svelte';
+	import CardTitle from '@vnti/ui/card-title.svelte';
+	import CardContent from '@vnti/ui/card-content.svelte';
+	import Button from '@vnti/ui/button.svelte';
+	import Badge from '@vnti/ui/badge.svelte';
+	import Alert from '@vnti/ui/alert.svelte';
+	import Input from '@vnti/ui/input.svelte';
+	import Label from '@vnti/ui/label.svelte';
+	import Select from '@vnti/ui/select.svelte';
+	import PageHeader from '@vnti/ui/page-header.svelte';
+	import EmptyState from '@vnti/ui/empty-state.svelte';
+	import { Plane, Ship, Car, Luggage, CircleCheck, TriangleAlert, LoaderCircle } from '@lucide/svelte';
+	import { i18n } from '#lib/i18n.js';
+	import type { PageProps } from './$types';
+
+	let { data, form }: PageProps = $props();
+	const { t, f } = $derived(i18n(data.locale));
+	const today = new Date().toISOString().slice(0, 10);
+	const icons = { air: Plane, sea: Ship, land: Car } as const;
+	const checking = $derived(data.trips.some((trip) => trip.status === 'checking'));
+	const known = new Set([
+		'not-authorised', 'requires-relink', 'not-yet-valid', 'expires-before-arrival', 'entries-used', 'profile-not-active', 'document-replaced',
+		'document-expired', 'identity-evidence-expired', 'card-cancelled', 'issuer-unavailable', 'issuer-failed', 'issuer-review',
+		'assessment-not-satisfied', 'check-not-passed', 'check-unavailable'
+	]);
+	const reason = (code: string) => t((known.has(code) ? `trips.reason.${code}` : 'trips.reason.other') as Parameters<typeof t>[0]);
+
+	// While a destination is still checking, look again every few seconds.
+	onMount(() => {
+		const timer = setInterval(() => checking && invalidateAll(), 5000);
+		return () => clearInterval(timer);
+	});
+
+	$effect(() => {
+		if (form?.added) toast.success(t('trips.added'));
+		if (form?.removed) toast.success(t('trips.removed'));
+	});
+</script>
+
+<div class="grid gap-6">
+	<PageHeader title={t('trips.title')} subtitle={t('trips.lead')} icon={Luggage} />
+
+	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+
+	<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+		<section class="grid content-start gap-3" aria-label={t('trips.title')}>
+			{#each data.trips as trip, i (trip.id)}
+				{@const Icon = icons[trip.mode] ?? Plane}
+				<Card class="animate-enter" style={`animation-delay:${i * 40}ms`}>
+					<CardContent class="grid gap-3">
+						<div class="flex flex-wrap items-start gap-3">
+							<span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted"><Icon class="size-5" /></span>
+							<div class="min-w-0 flex-1">
+								<p class="font-semibold">{trip.destination}{trip.serviceNumber ? ` · ${trip.serviceNumber}` : ''}{trip.carrier ? ` · ${trip.carrier}` : ''}</p>
+								<p class="text-sm text-muted-foreground">{t('trips.arriving', { when: f.date(trip.arrivalDate) })}{trip.applicationNumber ? ` · ${trip.applicationNumber}` : ''}</p>
+							</div>
+							{#if trip.status === 'clear'}
+								<Badge variant="success"><CircleCheck class="size-3.5" />{t('trips.status.clear')}</Badge>
+							{:else if trip.status === 'actionNeeded'}
+								<Badge variant="destructive"><TriangleAlert class="size-3.5" />{t('trips.status.actionNeeded')}</Badge>
+							{:else}
+								<Badge variant="outline"><LoaderCircle class="size-3.5 animate-spin" />{t('trips.status.checking')}</Badge>
+							{/if}
+						</div>
+						{#if trip.status === 'clear'}
+							<p class="text-sm text-muted-foreground">{t('trips.clearNote')}</p>
+						{:else if trip.status === 'actionNeeded'}
+							<ul class="grid gap-1 text-sm">
+								{#each trip.reasons.length ? trip.reasons : ['other'] as code (code)}<li class="flex gap-2"><TriangleAlert class="mt-0.5 size-4 shrink-0 text-destructive" />{reason(code)}</li>{/each}
+							</ul>
+						{/if}
+						<div class="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+							<span>{trip.checkedAt ? t('trips.checkedAt', { when: f.dateTime(trip.checkedAt) }) : ''}</span>
+							<form method="POST" action="?/remove" use:enhance>
+								<input type="hidden" name="id" value={trip.id} />
+								<Button type="submit" variant="ghost" size="sm">{t('trips.remove')}</Button>
+							</form>
+						</div>
+					</CardContent>
+				</Card>
+			{:else}
+				<EmptyState title={t('trips.empty')} description={t('trips.emptyHint')} icon={Luggage} />
+			{/each}
+		</section>
+
+		<Card class="self-start">
+			<CardHeader><CardTitle>{t('trips.add')}</CardTitle></CardHeader>
+			<CardContent>
+				{#if data.granted.length === 0}
+					<p class="text-sm text-muted-foreground">{t('trips.noGranted')}</p>
+				{:else}
+					<form method="POST" action="?/add" use:enhance class="grid gap-3">
+						<Label>{t('trips.application')}
+							<Select name="draftId" required>
+								{#each data.granted as a (a.id)}<option value={a.id}>{a.destination} · {a.applicationNumber ?? a.productCode}</option>{/each}
+							</Select>
+						</Label>
+						<Label>{t('trips.mode')}
+							<Select name="mode" required>
+								<option value="air">{t('trips.mode.air')}</option>
+								<option value="sea">{t('trips.mode.sea')}</option>
+								<option value="land">{t('trips.mode.land')}</option>
+							</Select>
+						</Label>
+						<Label>{t('trips.arrival')}<Input type="date" name="arrivalDate" min={today} required /></Label>
+						<Label>{t('trips.carrier')}<Input name="carrier" maxlength={40} autocomplete="off" /></Label>
+						<Label>{t('trips.service')}<Input name="serviceNumber" maxlength={12} autocomplete="off" dir="ltr" /></Label>
+						<Label>{t('trips.booking')}<Input name="bookingReference" maxlength={12} autocomplete="off" dir="ltr" /></Label>
+						<Button type="submit">{t('trips.submit')}</Button>
+					</form>
+				{/if}
+			</CardContent>
+		</Card>
+	</div>
+</div>

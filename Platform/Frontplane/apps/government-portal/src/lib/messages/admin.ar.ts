@@ -384,5 +384,18 @@ export const adminAr: Record<keyof typeof adminEn, string> = {
 	'svc.lang.add': 'إضافة لغة',
 	'svc.lang.other': 'رمز آخر…',
 	'svc.lang.code': 'رمز اللغة، مثل pt-BR',
-	'svc.lang.help': '{language} مطلوبة، وتُعرض بدلاً من اللغات الأخرى عند غيابها.'
+	'svc.lang.help': '{language} مطلوبة، وتُعرض بدلاً من اللغات الأخرى عند غيابها.',
+	'des.trip.entry': "مدخل الرحلة",
+	'des.trip.none': "لا شيء (فحص السجل فقط)",
+	'des.trip.help': "عندما يعلن المسافر عن رحلة، يُعاد فتح التشغيل المنتهي من هذه الخطوة. لا يجوز لمسار الرحلة أن يقرر أو يحصّل رسوماً أو يصدر بطاقة أو يبدأ جلسة تحقق من الهوية.",
+	'des.trip.badge': "مدخل الرحلة",
+	'case.trips': "الرحلات المعلنة",
+	'case.trips.description': "فحوص ما قبل السفر للرحلات التي أعلنها المسافر. النتيجة ليست ضماناً للدخول أبداً.",
+	'case.trips.mode.air': "جواً",
+	'case.trips.mode.sea': "بحراً",
+	'case.trips.mode.land': "براً",
+	'case.trips.status.Queued': "في الانتظار",
+	'case.trips.status.Running': "قيد التحقق",
+	'case.trips.status.Clear': "سليم",
+	'case.trips.status.ActionNeeded': "إجراء مطلوب"
 };
