@@ -105,6 +105,26 @@
 			</CardContent>
 		</Card>
 
+		{#if data.trips.length}
+			<Card>
+				<CardHeader><CardTitle>{t('case.trips')}</CardTitle><CardDescription>{t('case.trips.description')}</CardDescription></CardHeader>
+				<CardContent>
+					<table class="w-full text-sm">
+						<tbody>
+							{#each data.trips as trip (trip.id)}
+								<tr class="border-t first:border-0 align-top">
+									<td class="py-1.5">{t(`case.trips.mode.${trip.mode}`)}{trip.serviceNumber ? ` · ${trip.serviceNumber}` : ''}{trip.carrier ? ` · ${trip.carrier}` : ''}</td>
+									<td class="py-1.5" dir="ltr">{trip.arrivalDate}</td>
+									<td class="py-1.5"><Badge variant={trip.status === 'Clear' ? 'success' : trip.status === 'ActionNeeded' ? 'destructive' : 'outline'}>{t(`case.trips.status.${trip.status}`)}</Badge></td>
+									<td class="py-1.5 font-mono text-xs text-muted-foreground">{trip.reasons.join(', ')}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</CardContent>
+			</Card>
+		{/if}
+
 		<Card>
 			<CardHeader><CardTitle>{t('case.evidence')}</CardTitle><CardDescription>{t('case.evidence.description')}</CardDescription></CardHeader>
 			<CardContent>

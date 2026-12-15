@@ -113,6 +113,14 @@ public sealed class HomeApi(HttpClient http)
     /// <summary>ADR-028: lost or replaced phone; every destination cancels wallet copies and sends a fresh offer.</summary>
     public Task ResetWalletAsync(CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Post, "/api/traveller/wallet/reset", null, ct);
 
+    /// <summary>ADR-041: the traveller's declared trips and the destinations' pre-travel answers.</summary>
+    public Task<List<TripView>> TripsAsync(CancellationToken ct) => GetAsync<List<TripView>>("/api/traveller/trips", ct);
+
+    public Task<TripView> AddTripAsync(Guid draftId, string mode, string? carrier, string? serviceNumber, DateOnly arrivalDate, string? bookingReference, CancellationToken ct) =>
+        SendAsync<TripView>(HttpMethod.Post, "/api/traveller/trips", new { draftId, mode, carrier, serviceNumber, arrivalDate = arrivalDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), bookingReference }, ct);
+
+    public Task RemoveTripAsync(Guid id, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Delete, $"/api/traveller/trips/{id}", null, ct);
+
     public Task EmailWalletCodeAsync(Guid id, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/applications/{id}/wallet-code", null, ct);
 
     private static Uri Url(string path) => new(BaseUrl, path);

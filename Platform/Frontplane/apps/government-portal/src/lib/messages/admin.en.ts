@@ -382,5 +382,18 @@ export const adminEn = {
 	'svc.lang.add': 'Add a language',
 	'svc.lang.other': 'Other code…',
 	'svc.lang.code': 'Language code, for example pt-BR',
-	'svc.lang.help': '{language} is required; other languages fall back to it.'
+	'svc.lang.help': '{language} is required; other languages fall back to it.',
+	'des.trip.entry': "Trip entry",
+	'des.trip.none': "None (record check only)",
+	'des.trip.help': "When a traveller declares a trip, the finished run reopens at this step. The trip path may not decide, take payment, issue a card or start an identity session.",
+	'des.trip.badge': "Trip entry",
+	'case.trips': "Declared trips",
+	'case.trips.description': "Pre-travel checks of trips the traveller declared. The answer is never a guarantee of entry.",
+	'case.trips.mode.air': "Air",
+	'case.trips.mode.sea': "Sea",
+	'case.trips.mode.land': "Land",
+	'case.trips.status.Queued': "Queued",
+	'case.trips.status.Running': "Checking",
+	'case.trips.status.Clear': "Clear",
+	'case.trips.status.ActionNeeded': "Action needed"
 };

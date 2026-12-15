@@ -402,3 +402,16 @@ export interface LegalBasisView {
 	members: string[];
 	goLiveProblems: string[];
 }
+
+/** ADR-041: one pre-travel check of a trip the traveller declared. */
+export interface TripCheckView {
+	id: string;
+	mode: 'air' | 'sea' | 'land';
+	carrier: string | null;
+	serviceNumber: string | null;
+	arrivalDate: string;
+	status: 'Queued' | 'Running' | 'Clear' | 'ActionNeeded';
+	reasons: string[];
+	requestedAt: string;
+	completedAt: string | null;
+}

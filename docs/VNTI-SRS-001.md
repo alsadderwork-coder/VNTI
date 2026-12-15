@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 2.2, service content, fee breakdown, documents uploaded with the application and entry limits (supersedes 2.1; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 2.3, rich-text service content in any number of languages, and My trips with the pre-travel check (supersedes 2.2; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 15 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -29,6 +29,7 @@ security team, government stakeholders, and Claude Code\
 | 2.0 | 15 December 2026 | Ahmad (12:39 UTC "also what i would like to add is printing card simulation service, mock the card from APEC card, wallet card and physical card, you can mock the service for now, but it will be from the flow") | ADR-035: the "no physical card" choice of v1.4 is reversed. Workflow activity `cardIssuance`; the home service issues one card per traveller and travel document (wallet card always, printed card where the home country turns it on), print bureau port with a simulator, reprint on request. Section 2.5 note amended, new FR-PRG-012 to FR-PRG-015, AT-039 and AT-040. Assumptions A88 to A95 |
 | 2.1 | 15 December 2026 | Ahmad (15:04 UTC "make it a more latest modern ui/ux ... with animations"; 15:05 UTC "All, following aman workflow design"; 15:07 UTC "integration client with ip white listing"; 15:09 UTC "read aman configuration and user roles and permissions i want to make the same here"; 15:12 UTC "check what you can take from system preferences") | ADR-038 and ADR-039: new FR-ADM-006 to FR-ADM-009 and FR-WFA-001 to FR-WFA-006 (section 8.5), AT-041 to AT-045. Assumptions A105 to A120 |
 | 2.2 | 15 December 2026 | Ahmad (16:22 UTC "service setup fees page for each country with fees breakdown and a cms page that will be reflected on the client ... attachments required, fees, number of usage"; 16:23 UTC decision card "Upload with the application") | ADR-040: new FR-DST-007 to FR-DST-010 (service content, fee breakdown, documents uploaded with the application, entry limit) and AT-046 to AT-049. Assumptions A121 to A128, open item O14 |
+| 2.3 | 15 December 2026 | Ahmad (16:52 UTC "for the content we could use an html editor and make sure that would not be only for two language it could be more"; 16:59 UTC "we will add it but as an extra step in the workflow we will consult the issuer of that card / record to revalidate the risk assessment"; 17:02 UTC "you can implement this in the same PR") | ADR-040 amendment: FR-DST-007 amended (rich text, any number of languages). ADR-041: new FR-APP-017 to FR-APP-020 (declared trips, trip path, consultIssuer, pre-travel answer) and AT-050 to AT-053. Assumptions A129 to A137, open item O15 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -1097,11 +1098,19 @@ accepting applications, temporarily unavailable, or in pilot mode.
 products per destination, such as business visitor, frequent traveller,
 professional visitor, or other government-defined category.
 
-**FR-DST-007 (P1) (v2.2):** Each product version MAY carry traveller
-content in English and Arabic (summary, who can apply, how to apply,
-processing time, questions and answers). The content MUST be approved
+**FR-DST-007 (P1) (v2.2, amended v2.3):** Each product version MAY carry
+traveller content (summary, who can apply, how to apply, processing
+time, questions and answers) in any number of languages, at most twelve,
+one of which is the product's default language and is required. Fee
+labels and descriptions and document labels follow the same languages.
+Sections other than the summary MAY be formatted (headings, lists,
+emphasis, quotations, links to https or mailto addresses only). Formatted
+content MUST be stored as a structured document, never as HTML, and MUST
+be checked against the allowed elements when published by the node and
+again when mirrored by each home service. The content MUST be approved
 with the version under the same two-person rule and MUST be shown to
-travellers from the published catalogue, also before sign-in.
+travellers from the published catalogue, also before sign-in, in the
+traveller's language when present and otherwise in the default language.
 
 **FR-DST-008 (P1) (v2.2):** A destination MUST be able to see the fee
 breakdown of each product version: each government line with its
@@ -1186,6 +1195,38 @@ decision in the record and in the traveller notice. The system MUST NOT
 automatically refuse; any non-clear, inconclusive or "not checked"
 outcome MUST route to an officer. This rule applies in addition to
 FR-POL-008.
+
+**FR-APP-017 (P1) (v2.3):** A traveller MUST be able to declare a trip
+under a granted authorisation in the portal and the mobile app: mode
+(air, sea or land), arrival date (today to 365 days ahead) and
+optionally carrier, service number and booking reference. The system
+MUST NOT read the traveller's mailbox or calendar. The booking reference
+MUST stay in the traveller's home service; the destination receives the
+other fields only.
+
+**FR-APP-018 (P1) (v2.3):** On a declared trip the destination node MUST
+first check its own record: an active authorisation valid on the arrival
+date with entries left. When the product's workflow names a trip entry,
+the application's finished run MUST be reopened there and follow the
+trip path to its end. The trip path MUST NOT grant, refuse, open an
+officer task, take payment, issue a card or start an identity session;
+publication MUST be refused otherwise. One trip check runs at a time per
+application; later ones wait.
+
+**FR-APP-019 (P1) (v2.3):** The workflow activity consultIssuer MUST ask
+the traveller's home service, as issuer of the record, whether the
+profile, the travel document of the application, the identity evidence
+and the card still stand on the arrival date. The answer MUST carry a
+result (passed, review or failed) and reason codes only. The activity
+MUST make no call, and answer unavailable, when the node has no trip
+reconfirmation instrument with that country.
+
+**FR-APP-020 (P1) (v2.3):** The destination MUST answer each trip with
+"clear" or "action needed" and reason codes. A trip is clear when the
+record check passes, the issuer passed, and no check or assessment
+dimension on the trip path is worse than at the time of the grant. The
+traveller MUST see that the answer is not a guarantee of entry. A trip
+check carries no fee and MUST be counted for the destination's reports.
 
 ## 6.8 Destination-specific fees and payments
 
@@ -3003,6 +3044,27 @@ stored package holds no file content.
 **AT-049 --- Entry limit (v2.2):** With a limit of one entry, the
 second verification after a recorded entry answers `entries-used` and
 a second entry opens an `EntryLimitExceeded` discrepancy.
+
+**AT-050 --- Content languages and rich text (v2.3):** A product with
+English and French content publishes; a link to a `javascript:` address,
+an unknown element or attribute, or a heading level 1 is refused at the
+node and again by the home mirror; the traveller portal shows French
+content to a French reader and the default language otherwise.
+
+**AT-051 --- Declared trip (v2.3):** A trip cannot be declared before the
+grant. After the grant, two trips by air and by sea are both answered
+clear, the second after the first; the destination's trip list never
+contains the booking reference.
+
+**AT-052 --- Trip path rules (v2.3):** A trip path that reaches payment,
+card issuance, the destination identity check, automatic grant or the
+officer task is refused, as is a trip entry that names the first step
+or no step.
+
+**AT-053 --- Consult issuer (v2.3):** On each trip the case shows a
+consultIssuer result from the traveller's home service; without a trip
+reconfirmation instrument for that country the result is unavailable and
+the trip needs action.
 
 ## 16.3 Definition of done
 

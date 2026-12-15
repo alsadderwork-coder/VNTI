@@ -25,6 +25,7 @@
 		run = null,
 		readonly = false,
 		mode = 'product',
+		tripEntry = null,
 		locale,
 		t
 	}: {
@@ -37,6 +38,8 @@
 		run?: Map<string, { outcome: string; order: number }> | null;
 		readonly?: boolean;
 		mode?: 'product' | 'block';
+		/** ADR-041: the first step of the trip path, marked on the canvas. */
+		tripEntry?: string | null;
 		locale: 'en' | 'ar';
 		t: (key: string, params?: Record<string, string | number>) => string;
 	} = $props();
@@ -97,6 +100,8 @@
 					icon: d?.icon ?? 'activity',
 					tone: d?.tone ?? 'muted',
 					first,
+					trip: step.id === tripEntry,
+					tripLabel: t('des.trip.badge'),
 					issues: issuesFor(step.id).length,
 					run: travelled?.get(step.id) ?? null,
 					dimmed: !!travelled && !travelled.has(step.id)
