@@ -87,12 +87,16 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
                 {
                     await caseStatus.MoveAsync(application, ApplicationStatus.InAssessment, Actor, "fee paid", cancellationToken);
                     var product = await session.GetAsync<ProductVersion>(application.ProductVersionId, cancellationToken);
-                    if (Core.Services.Catalogue.ProductDefinition.Parse(product!.DefinitionJson).Targets?.For(application.Expedited) is { } hours)
+                    if (application.DecisionDueAt is null && Core.Services.Catalogue.ProductDefinition.Parse(product!.DefinitionJson).Targets?.For(application.Expedited) is { } hours)
                     {
                         application.DecisionDueAt = order.CompletedAt!.Value.AddHours(hours);
                     }
 
-                    await workflow.StartAsync(application, product, cancellationToken);
+                    // FR-PAY-012: where the fee falls due inside the workflow, the waiting run resumes; otherwise the run starts now.
+                    if (!await workflow.SignalAsync(application.Id, Core.Services.Catalogue.SystemEvents.PaymentConfirmed, Actor, system: true, cancellationToken))
+                    {
+                        await workflow.StartAsync(application, product!, cancellationToken);
+                    }
                 }
 
                 break;

@@ -33,6 +33,9 @@ public sealed class SvcScheduledJobs(
     /// <summary>Movement reconciliation (FR-MOV-008) runs in the same scheduled pass.</summary>
     public SvcMovement Movement => movement;
 
+    /// <summary>Workflow timers and wait timeouts (ADR-007) run in the same scheduled pass.</summary>
+    public SvcWorkflowRuntime Workflow => workflow;
+
     public const string Actor = "scheduler";
     private const int Batch = 50;
 

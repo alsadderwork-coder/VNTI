@@ -51,6 +51,7 @@ public static class PolicyEvaluator
             RuleKinds.ProviderAccepted => ProviderAccepted(rule, input.Package),
             RuleKinds.ChipVerified => ChipVerified(input),
             RuleKinds.CheckClear => CheckClear(rule, input.Checks),
+            RuleKinds.ActivityPassed => ActivityPassed(rule, input.Checks),
             RuleKinds.FundsPerDay => FundsPerDay(rule, input.Package),
             RuleKinds.DocumentValidity => DocumentValidity(rule, input.Package),
             RuleKinds.MaxStay => MaxStay(rule, input),
@@ -150,6 +151,37 @@ public static class PolicyEvaluator
             CheckResultCodes.Clear => (FindingOutcome.Satisfied, $"{rule.Check}: no match", check.Reference),
             CheckResultCodes.PossibleMatch => (FindingOutcome.ReviewRequired, $"{rule.Check}: possible match to be resolved by an officer", check.Reference),
             CheckResultCodes.Match => (FindingOutcome.NotSatisfied, $"{rule.Check}: match", check.Reference),
+            _ => (FindingOutcome.Unknown, $"{rule.Check}: unrecognised result '{check.ResultCode}'", check.Reference),
+        };
+    }
+
+    /// <summary>
+    /// The latest result of a workflow activity. Screening and SLTD keep their own result codes; an
+    /// activity that has not run or was unavailable is Unknown, never a clear result.
+    /// </summary>
+    private static (FindingOutcome, string, string?) ActivityPassed(RuleDefinition rule, IReadOnlyList<CheckResult> checks)
+    {
+        if (rule.Check is Catalogue.CheckKinds.Screening or Catalogue.CheckKinds.Sltd)
+        {
+            return CheckClear(rule, checks);
+        }
+
+        var check = checks.LastOrDefault(c => c.CheckKind == rule.Check);
+        if (check is null)
+        {
+            return (FindingOutcome.Unknown, $"{rule.Check} has not run", null);
+        }
+
+        if (check.Status == CheckStatus.Unavailable)
+        {
+            return (FindingOutcome.Unknown, $"{rule.Check} was unavailable; this is not a passed result", check.Reference);
+        }
+
+        return check.ResultCode switch
+        {
+            Catalogue.ActivityResults.Passed => (FindingOutcome.Satisfied, $"{rule.Check}: passed", check.Reference),
+            Catalogue.ActivityResults.Review => (FindingOutcome.ReviewRequired, $"{rule.Check}: needs an officer", check.Reference),
+            Catalogue.ActivityResults.Failed => (FindingOutcome.NotSatisfied, $"{rule.Check}: failed", check.Reference),
             _ => (FindingOutcome.Unknown, $"{rule.Check}: unrecognised result '{check.ResultCode}'", check.Reference),
         };
     }

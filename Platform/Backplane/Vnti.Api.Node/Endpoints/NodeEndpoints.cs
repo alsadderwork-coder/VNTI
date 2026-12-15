@@ -6,6 +6,7 @@ using Vnti.Core.Domain.Applications;
 using Vnti.Core.Domain.Authorisations;
 using Vnti.Core.Domain.Identity;
 using Vnti.Core.Domain.Movement;
+using Vnti.Core.Services;
 using Vnti.Core.Services.Audit;
 using Vnti.Core.Services.Security;
 using Vnti.Di;
@@ -36,6 +37,8 @@ public sealed record RefundInput(decimal Amount, string Reason);
 public sealed record LegalHoldRequest(bool Hold, string Reason);
 
 public sealed record RfiRequest(string Question, int RespondWithinDays);
+
+public sealed record WorkflowEventInput(string Event);
 
 public sealed record AuthorisationStatusRequest(AuthorisationStatus Status, string Reason);
 
@@ -149,6 +152,12 @@ public static class NodeEndpoints
             await svc.DecideAsync(id, input, user.Subject(), ct);
             return Results.NoContent();
         }).RequirePermission(Permissions.ApplicationsDecide);
+        // ADR-007: an officer signals a country-defined event that a waitForEvent step is waiting for.
+        country.MapPost("/applications/{id:guid}/workflow/events", async (Guid id, WorkflowEventInput input, ClaimsPrincipal user, SvcWorkflowRuntime svc, CancellationToken ct) =>
+            await svc.SignalAsync(id, input.Event, user.Subject(), system: false, ct)
+                ? Results.NoContent()
+                : throw ServiceProblemException.Conflict("not-waiting", $"the workflow is not waiting for '{input.Event}'"))
+            .RequirePermission(Permissions.ApplicationsDecide);
         country.MapPost("/applications/{id:guid}/information-requests", async (Guid id, RfiRequest input, ClaimsPrincipal user, SvcCaseReview svc, CancellationToken ct) =>
         {
             await svc.RequestInformationAsync(id, input.Question, input.RespondWithinDays, user.Subject(), ct);

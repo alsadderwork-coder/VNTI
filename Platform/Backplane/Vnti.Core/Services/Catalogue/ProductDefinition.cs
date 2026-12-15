@@ -27,7 +27,8 @@ public sealed record ProductDefinition(
     IReadOnlyList<string>? FinancialAssertions = null,
     Movement.StayRules? Stay = null,
     IdentityRequirements? Identity = null,
-    ProcessingTargets? Targets = null)
+    ProcessingTargets? Targets = null,
+    string? FeeDue = null)
 {
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -173,6 +174,23 @@ public sealed record ProductDefinition(
             problems.Add("identity.supportingDocuments cannot list the passport; it is always the travel document");
         }
 
+        // FR-PAY-012: the fee is due at submission (default) or at a payment activity placed in the workflow.
+        if (FeeDue is not (null or FeeDueStages.Submission or FeeDueStages.Workflow))
+        {
+            problems.Add("feeDue must be submission or workflow");
+        }
+
+        var paymentSteps = Workflow.Steps.Count(s => s.Type == StepTypes.Activity && s.Activity == WorkflowActivities.Payment);
+        if (FeeDue == FeeDueStages.Workflow && paymentSteps != 1)
+        {
+            problems.Add("feeDue workflow needs exactly one payment activity step");
+        }
+
+        if (FeeDue != FeeDueStages.Workflow && paymentSteps > 0)
+        {
+            problems.Add("a payment activity step needs feeDue workflow");
+        }
+
         problems.AddRange(Workflow.Validate());
         return problems;
     }
@@ -183,6 +201,12 @@ public static class FinancialEvidenceModes
     public const string None = "none";
     public const string Optional = "optional";
     public const string Required = "required";
+}
+
+public static class FeeDueStages
+{
+    public const string Submission = "submission";
+    public const string Workflow = "workflow";
 }
 
 public static class FeeConditions
@@ -204,6 +228,9 @@ public static class RuleKinds
     /// <summary>Evidence came from a provider whose declared processing location and assurance the destination accepts (FR-KYC-007).</summary>
     public const string ProviderAccepted = "providerAccepted";
     public const string FinancialEvidence = "financialEvidence";
+
+    /// <summary>The latest result of a workflow activity (chip, identity, financial, payment, screening, SLTD).</summary>
+    public const string ActivityPassed = "activityPassed";
 }
 
 /// <summary>One policy rule. Which optional fields apply depends on <see cref="Kind"/>.</summary>
@@ -239,6 +266,7 @@ public sealed record RuleDefinition(
             RuleKinds.EvidencePassed => Evidence is null || !Enum.TryParse<Domain.Travellers.EvidenceKind>(Evidence, out _) ? $"rule '{Id}': unknown evidence kind" : null,
             RuleKinds.ChipVerified => null,
             RuleKinds.CheckClear => Check is not (CheckKinds.Screening or CheckKinds.Sltd) ? $"rule '{Id}': unknown check" : null,
+            RuleKinds.ActivityPassed => !WorkflowActivities.All.Contains(Check ?? string.Empty) ? $"rule '{Id}': check must name an activity ({string.Join(", ", WorkflowActivities.All)})" : null,
             RuleKinds.FundsPerDay => NeedsAnswer(Answer, "answer") ?? NeedsAnswer(StayAnswer, "stayAnswer") ?? (MinPerDay is null ? $"rule '{Id}': minPerDay required" : null),
             RuleKinds.DocumentValidity => NeedsAnswer(Answer, "answer") ?? (MinMonths is null ? $"rule '{Id}': minMonths required" : null),
             RuleKinds.MaxStay => NeedsAnswer(Answer, "answer"),
@@ -263,32 +291,123 @@ public static class CheckKinds
 
 public static class StepTypes
 {
+    /// <summary>Kept as an alias of <see cref="Activity"/> for screening and SLTD (definitions published before activities).</summary>
     public const string ExternalCheck = "externalCheck";
+    public const string Activity = "activity";
     public const string Policy = "policy";
     public const string Branch = "branch";
     public const string HumanTask = "humanTask";
     public const string AutoGrant = "autoGrant";
+    public const string Timer = "timer";
+    public const string WaitForEvent = "waitForEvent";
+    public const string Parallel = "parallel";
     public const string End = "end";
+
+    /// <summary>Step types allowed inside a parallel branch: work that records results, and waits.</summary>
+    public static readonly IReadOnlySet<string> InBranch = new HashSet<string>(StringComparer.Ordinal) { ExternalCheck, Activity, Timer, WaitForEvent };
+}
+
+/// <summary>
+/// Business activities a country places in its workflow (SRS v1.2 business activities). Each records
+/// one result (passed, review, failed, or unavailable) that branch conditions and policy rules read.
+/// </summary>
+public static class WorkflowActivities
+{
+    public const string Screening = "screening";
+    public const string Sltd = "sltd";
+
+    /// <summary>The destination re-runs Passive Authentication on the disclosed SOD and DG1 (FR-ID-016).</summary>
+    public const string ChipVerification = "chipVerification";
+
+    /// <summary>The identity and biometric evidence in the package: every reported check passed.</summary>
+    public const string IdentityEvidence = "identityEvidence";
+
+    /// <summary>The financial assertions in the package are present and carry no validation issue.</summary>
+    public const string FinancialEvidence = "financialEvidence";
+
+    /// <summary>FR-PAY-012: the fee falls due here; the run waits for the payment to be confirmed.</summary>
+    public const string Payment = "payment";
+
+    public static readonly IReadOnlyList<string> All = [Screening, Sltd, ChipVerification, IdentityEvidence, FinancialEvidence, Payment];
+}
+
+public static class ActivityResults
+{
+    public const string Passed = "passed";
+    public const string Review = "review";
+    public const string Failed = "failed";
+}
+
+/// <summary>Events the system raises itself; a country may not signal them by hand.</summary>
+public static class SystemEvents
+{
+    public const string PaymentConfirmed = "paymentConfirmed";
+
+    public static bool IsReserved(string name) => name == PaymentConfirmed;
 }
 
 public static class BranchConditions
 {
     /// <summary>True when every finding of the latest assessment round is Satisfied.</summary>
     public const string AllSatisfied = "allSatisfied";
+
+    /// <summary>True when the named activity's latest result is passed (screening and SLTD: clear).</summary>
+    public const string ActivityPassed = "activityPassed";
 }
 
-public sealed record WorkflowStep(string Id, string Type, string? Next = null, string? Check = null, string? When = null, string? Then = null, string? Else = null, string? Role = null);
+/// <summary>
+/// One workflow step. Which optional fields apply depends on <see cref="Type"/>: activity names
+/// <see cref="Activity"/>; timer waits <see cref="Minutes"/>; waitForEvent waits for <see cref="Event"/>
+/// and, with <see cref="TimeoutMinutes"/>, goes to <see cref="OnTimeout"/> when it does not come;
+/// parallel runs <see cref="Branches"/> (first step ids) and continues at <see cref="Join"/> when all end.
+/// </summary>
+public sealed record WorkflowStep(
+    string Id,
+    string Type,
+    string? Next = null,
+    string? Check = null,
+    string? When = null,
+    string? Then = null,
+    string? Else = null,
+    string? Role = null,
+    string? Activity = null,
+    int? Minutes = null,
+    string? Event = null,
+    int? TimeoutMinutes = null,
+    string? OnTimeout = null,
+    IReadOnlyList<string>? Branches = null,
+    string? Join = null)
+{
+    /// <summary>The activity this step runs: the activity name, or the check of a legacy externalCheck step.</summary>
+    public string? ActivityName => Type == StepTypes.ExternalCheck ? Check : Activity;
+
+    /// <summary>Every step this step can continue to.</summary>
+    public IEnumerable<string?> Targets() => Type switch
+    {
+        StepTypes.Branch => [Then, Else],
+        StepTypes.End => [],
+        StepTypes.Parallel => [.. Branches ?? [], Join],
+        StepTypes.WaitForEvent when TimeoutMinutes is not null => [Next, OnTimeout],
+        _ => [Next],
+    };
+}
 
 /// <summary>
 /// A workflow: steps run from the first in order of their links. The graph must be acyclic and every
-/// path must end, so an instance always terminates. Business activities are the step types only.
+/// path must end, so an instance always terminates. A parallel step starts its branches together; each
+/// branch is a chain of activities and waits that ends at the parallel step's join.
 /// </summary>
 public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps)
 {
+    public const int MaxWaitMinutes = 525_600;
+    private static readonly System.Text.RegularExpressions.Regex EventName = new("^[a-zA-Z][a-zA-Z0-9]{0,63}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     public WorkflowStep First => Steps[0];
 
     public WorkflowStep Get(string id) => Steps.FirstOrDefault(s => s.Id == id)
         ?? throw new InvalidOperationException($"Workflow has no step '{id}'.");
+
+    public static bool IsEventName(string? name) => name is not null && EventName.IsMatch(name);
 
     public IReadOnlyList<string> Validate()
     {
@@ -307,13 +426,7 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps)
         var known = ids.ToHashSet(StringComparer.Ordinal);
         foreach (var step in Steps)
         {
-            IEnumerable<string?> targets = step.Type switch
-            {
-                StepTypes.Branch => [step.Then, step.Else],
-                StepTypes.End => [],
-                _ => [step.Next],
-            };
-            foreach (var target in targets)
+            foreach (var target in step.Targets())
             {
                 if (target is null || !known.Contains(target))
                 {
@@ -326,18 +439,45 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps)
                 case StepTypes.ExternalCheck when step.Check is not (CheckKinds.Screening or CheckKinds.Sltd):
                     problems.Add($"step '{step.Id}': unknown check '{step.Check}'");
                     break;
-                case StepTypes.Branch when step.When != BranchConditions.AllSatisfied:
+                case StepTypes.Activity when !WorkflowActivities.All.Contains(step.Activity ?? string.Empty):
+                    problems.Add($"step '{step.Id}': unknown activity '{step.Activity}' ({string.Join(", ", WorkflowActivities.All)})");
+                    break;
+                case StepTypes.Branch when step.When == BranchConditions.ActivityPassed && !WorkflowActivities.All.Contains(step.Activity ?? string.Empty):
+                    problems.Add($"step '{step.Id}': activityPassed needs an activity");
+                    break;
+                case StepTypes.Branch when step.When is not (BranchConditions.AllSatisfied or BranchConditions.ActivityPassed):
                     problems.Add($"step '{step.Id}': unknown condition '{step.When}'");
                     break;
                 case StepTypes.HumanTask when string.IsNullOrWhiteSpace(step.Role):
                     problems.Add($"step '{step.Id}': role required");
                     break;
-                case StepTypes.ExternalCheck or StepTypes.Policy or StepTypes.Branch or StepTypes.HumanTask or StepTypes.AutoGrant or StepTypes.End:
+                case StepTypes.Timer when step.Minutes is null or < 1 or > MaxWaitMinutes:
+                    problems.Add($"step '{step.Id}': minutes must be between 1 and {MaxWaitMinutes}");
+                    break;
+                case StepTypes.WaitForEvent when !IsEventName(step.Event) || SystemEvents.IsReserved(step.Event!):
+                    problems.Add($"step '{step.Id}': event must be a name of letters and digits, not a system event");
+                    break;
+                case StepTypes.WaitForEvent when step.TimeoutMinutes is < 1 or > MaxWaitMinutes:
+                    problems.Add($"step '{step.Id}': timeoutMinutes must be between 1 and {MaxWaitMinutes}");
+                    break;
+                case StepTypes.WaitForEvent when step.OnTimeout is not null && step.TimeoutMinutes is null:
+                    problems.Add($"step '{step.Id}': onTimeout needs timeoutMinutes");
+                    break;
+                case StepTypes.Parallel when step.Branches is not { Count: >= 2 } || step.Branches.Distinct(StringComparer.Ordinal).Count() != step.Branches.Count:
+                    problems.Add($"step '{step.Id}': a parallel step needs at least two distinct branches");
+                    break;
+                case StepTypes.ExternalCheck or StepTypes.Activity or StepTypes.Policy or StepTypes.Branch or StepTypes.HumanTask or StepTypes.AutoGrant
+                    or StepTypes.Timer or StepTypes.WaitForEvent or StepTypes.Parallel or StepTypes.End:
                     break;
                 default:
                     problems.Add($"step '{step.Id}': unknown type '{step.Type}'");
                     break;
             }
+        }
+
+        if (problems.Count == 0)
+        {
+            problems.AddRange(ValidateParallel());
         }
 
         if (problems.Count == 0 && HasCycle())
@@ -353,6 +493,79 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps)
         return problems;
     }
 
+    /// <summary>The steps of each branch of a parallel step, by parallel step id then branch start.</summary>
+    public IReadOnlyDictionary<string, IReadOnlySet<string>> BranchSteps()
+    {
+        var result = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
+        foreach (var parallel in Steps.Where(s => s.Type == StepTypes.Parallel))
+        {
+            foreach (var start in parallel.Branches!)
+            {
+                result[start] = Walk(start, parallel.Join!);
+            }
+        }
+
+        return result;
+    }
+
+    private HashSet<string> Walk(string start, string join)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<string>([start]);
+        while (pending.Count > 0 && seen.Count <= Steps.Count)
+        {
+            var id = pending.Pop();
+            if (id == join || !seen.Add(id))
+            {
+                continue;
+            }
+
+            foreach (var target in Get(id).Targets().OfType<string>())
+            {
+                pending.Push(target);
+            }
+        }
+
+        return seen;
+    }
+
+    private IEnumerable<string> ValidateParallel()
+    {
+        var owner = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var parallel in Steps.Where(s => s.Type == StepTypes.Parallel))
+        {
+            foreach (var start in parallel.Branches!)
+            {
+                foreach (var id in Walk(start, parallel.Join!))
+                {
+                    var step = Get(id);
+                    if (!StepTypes.InBranch.Contains(step.Type) || step is { Type: StepTypes.Activity, Activity: WorkflowActivities.Payment })
+                    {
+                        yield return $"step '{id}' in a branch of '{parallel.Id}': only activities (not payment), timers and waits may run in parallel, and each branch must reach the join '{parallel.Join}'";
+                    }
+
+                    if (!owner.TryAdd(id, $"{parallel.Id}/{start}") && owner[id] != $"{parallel.Id}/{start}")
+                    {
+                        yield return $"step '{id}' belongs to more than one parallel branch";
+                    }
+                }
+            }
+        }
+
+        // Nothing outside a branch may jump into one: a branch is entered only from its parallel step.
+        foreach (var step in Steps.Where(s => s.Type != StepTypes.Parallel))
+        {
+            owner.TryGetValue(step.Id, out var from);
+            foreach (var target in step.Targets().OfType<string>())
+            {
+                if (owner.TryGetValue(target, out var into) && into != from)
+                {
+                    yield return $"step '{step.Id}' links into a parallel branch at '{target}'";
+                }
+            }
+        }
+    }
+
     private bool HasCycle()
     {
         var state = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -364,14 +577,7 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps)
             }
 
             state[id] = 1;
-            var step = Get(id);
-            var next = step.Type switch
-            {
-                StepTypes.Branch => new[] { step.Then!, step.Else! },
-                StepTypes.End => [],
-                _ => [step.Next!],
-            };
-            if (next.Any(Visit))
+            if (Get(id).Targets().OfType<string>().Any(Visit))
             {
                 return true;
             }

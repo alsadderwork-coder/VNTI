@@ -9,7 +9,7 @@ public sealed class PolicyEvaluatorTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 14, 12, 0, 0, TimeSpan.Zero);
 
-    private static SubmissionPackageV1 Package(params EvidenceSummary[] evidence) => new(
+    internal static SubmissionPackageV1 Package(params EvidenceSummary[] evidence) => new(
         Guid.NewGuid(), Guid.NewGuid(), "sub-1", "P", 1, false,
         new ApplicantData("A", "B", new DateOnly(1990, 1, 1), "JOR"),
         new DocumentData("P", "JOR", "X1", new DateOnly(2034, 1, 1), "Verified"),

@@ -8,7 +8,7 @@ namespace Vnti.Api.Common;
 
 /// <summary>
 /// Runs a National Node's timed work: expiry of unanswered information requests, expiry of
-/// authorisations, and scheduled re-screening (FR-SEC-010). Every item runs in its own scope and
+/// authorisations, workflow timers and wait timeouts (ADR-007), and scheduled re-screening (FR-SEC-010). Every item runs in its own scope and
 /// transaction, so one failure never blocks the others; the next pass retries it. A cluster-wide
 /// lease (<see cref="JobLease"/>) keeps replicas from running the same pass twice.
 /// </summary>
@@ -50,6 +50,7 @@ public sealed partial class NodeJobsWorker(NHibernate.ISessionFactory store, ISe
 
         await RunAsync("information-request expiry", (jobs, ct) => jobs.DueInformationRequestsAsync(ct), (jobs, id, ct) => jobs.ExpireInformationRequestAsync(id, ct), cancellationToken);
         await RunAsync("authorisation expiry", (jobs, ct) => jobs.DueExpiriesAsync(ct), (jobs, id, ct) => jobs.ExpireAuthorisationAsync(id, ct), cancellationToken);
+        await RunAsync("workflow waits", (jobs, ct) => jobs.Workflow.DueWaitsAsync(ct), (jobs, id, ct) => jobs.Workflow.FireDueWaitAsync(id, ct), cancellationToken);
         await RunAsync("re-screening", (jobs, ct) => jobs.DueRescreeningsAsync(ct), (jobs, id, ct) => jobs.RescreenAsync(id, ct), cancellationToken);
         await RunAsync("movement reconciliation", (jobs, ct) => jobs.Movement.DueReconciliationsAsync(ct), async (jobs, id, ct) => await jobs.Movement.ReconcileAsync(id, ct), cancellationToken);
         await RunAsync("case retention", (jobs, ct) => jobs.Retention.DueRedactionsAsync(ct), (jobs, id, ct) => jobs.Retention.RedactAsync(id, ct), cancellationToken);
