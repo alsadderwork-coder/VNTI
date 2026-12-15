@@ -26,8 +26,74 @@ public sealed record SimulationCaseView(string Id, string Description);
 /// </summary>
 public sealed record PolicySimulationView(Guid VersionId, string ProductCode, int VersionNumber, int? ComparedWithVersion, IReadOnlyList<SimulationResult> Results);
 
-public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, IMemberDirectory directory, Workflow.SvcWorkflowBlocks blocks, Workflow.SvcWorkflowHttp http, TimeProvider timeProvider)
+/// <summary>One fee line as the fees page shows it (ADR-040 decision 2): the tax it includes is computed, not stored.</summary>
+public sealed record FeeBreakdownLine(string Code, string Label, string? LabelAr, string? Description, decimal Amount, string AppliesWhen, string Recipient, decimal? TaxRatePercent, decimal TaxIncluded, IReadOnlyList<string> ExemptNationalities, string? AccountCode);
+
+/// <summary>A version's fee breakdown with the operator's platform fee, priced by the same calculator as a real quote.</summary>
+public sealed record FeeBreakdownView(
+    Guid VersionId,
+    string ProductCode,
+    string Name,
+    int VersionNumber,
+    ProductVersionStatus Status,
+    string Currency,
+    IReadOnlyList<FeeBreakdownLine> Lines,
+    FeeBreakdownLine? PlatformLine,
+    decimal? PlatformExpeditedAmount,
+    string? PlatformNotApplied,
+    FeeQuote Standard,
+    FeeQuote? Expedited,
+    int? MaxEntries,
+    int ValidityDays,
+    int MaxStayDays);
+
+public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, IMemberDirectory directory, Workflow.SvcWorkflowBlocks blocks, Workflow.SvcWorkflowHttp http, Core.Services.Payments.IPlatformFeeSource platformFees, TimeProvider timeProvider)
 {
+    /// <summary>ADR-040: fee breakdown of one version, or of every current and draft version when <paramref name="id"/> is null.</summary>
+    public async Task<IReadOnlyList<FeeBreakdownView>> FeesAsync(Guid? id, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var versions = id is { } one
+            ? [await session.GetAsync<ProductVersion>(one, cancellationToken) ?? throw ServiceProblemException.NotFound("product version")]
+            : (await session.Query<ProductVersion>().Where(p => p.Status != ProductVersionStatus.Retired).OrderBy(p => p.ProductCode).ThenByDescending(p => p.VersionNumber).ToListAsync(cancellationToken));
+        var platform = await platformFees.CurrentAsync(cancellationToken);
+        var result = new List<FeeBreakdownView>();
+        foreach (var version in versions)
+        {
+            ProductDefinition definition;
+            try
+            {
+                definition = ProductDefinition.Parse(version.DefinitionJson);
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                continue;
+            }
+
+            result.Add(Breakdown(version, definition, platform));
+        }
+
+        return result;
+    }
+
+    public static FeeBreakdownView Breakdown(ProductVersion version, ProductDefinition definition, Core.Services.Payments.PlatformFee? platform)
+    {
+        static decimal TaxIn(decimal amount, decimal? rate) => rate is > 0 ? decimal.Round(amount * rate.Value / (100 + rate.Value), 2, MidpointRounding.ToEven) : 0;
+        var lines = definition.Fees.Select(f => new FeeBreakdownLine(f.Code, f.Label, f.LabelAr, f.Description, decimal.Round(f.Amount, 2, MidpointRounding.ToEven), f.AppliesWhen, FeeRecipients.Of(f.Recipient), f.TaxRatePercent,
+            TaxIn(f.Amount, f.TaxRatePercent), f.ExemptNationalities ?? [], f.AccountCode)).ToList();
+        var (standard, notApplied) = platform is null ? (FeeCalculator.Quote(definition, false), null) : platform.AddTo(FeeCalculator.Quote(definition, false), false);
+        FeeQuote? expedited = null;
+        if (definition.ExpediteAvailable)
+        {
+            (expedited, _) = platform is null ? (FeeCalculator.Quote(definition, true), null) : platform.AddTo(FeeCalculator.Quote(definition, true), true);
+        }
+
+        var platformLine = platform is null || notApplied is not null ? null
+            : new FeeBreakdownLine(Core.Services.Payments.PlatformFee.LineCode, platform.Label, null, null, platform.Amount, FeeConditions.Always, FeeRecipients.Platform, platform.TaxRatePercent, TaxIn(platform.Amount, platform.TaxRatePercent), [], platform.AccountCode);
+        return new FeeBreakdownView(version.Id, version.ProductCode, version.Name, version.VersionNumber, version.Status, definition.Currency, lines, platformLine, platformLine is null ? null : platform!.ExpeditedAmount, notApplied,
+            standard, expedited, definition.MaxEntries, definition.ValidityDays, definition.MaxStayDays);
+    }
+
     public async Task<IReadOnlyList<ProductVersionView>> ListAsync(CancellationToken cancellationToken) =>
         (await unitOfWork.Session.Query<ProductVersion>()
             .OrderBy(p => p.ProductCode).ThenByDescending(p => p.VersionNumber)
@@ -254,7 +320,12 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
     /// <summary>Announces the version to every member's traveller home service listed in the directory (ADR-031).</summary>
     private async Task AnnounceAsync(ProductVersion version, ProductDefinition definition, DateTimeOffset publishedAt, CancellationToken cancellationToken)
     {
-        var publication = new ProductPublishedV1(node.CountryValue, version.ProductCode, version.VersionNumber, version.Name, definition.ToPublication(), publishedAt);
+        // ADR-040: the platform fee in force is copied in, so travellers see an indicative total; the quote stays binding.
+        var platform = await platformFees.CurrentAsync(cancellationToken);
+        var snapshot = platform is null || !string.Equals(platform.Currency, definition.Currency, StringComparison.OrdinalIgnoreCase) || platform.Amount <= 0
+            ? null
+            : new PlatformFeeSnapshot(platform.Label, platform.Amount, platform.ExpeditedAmount, platform.Version);
+        var publication = new ProductPublishedV1(node.CountryValue, version.ProductCode, version.VersionNumber, version.Name, definition.ToPublication(snapshot), publishedAt);
         foreach (var home in directory.HomeServices())
         {
             await unitOfWork.Session.EnqueueAsync(home, MessageTypes.ProductPublished, MessagePurposes.CataloguePublication, version.Id.ToString(), publication, timeProvider.GetUtcNow(), cancellationToken);

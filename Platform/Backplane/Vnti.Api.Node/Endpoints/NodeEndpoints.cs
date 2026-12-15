@@ -190,6 +190,12 @@ public static class NodeEndpoints
         country.MapGet("/applications/{id:guid}", async (Guid id, ClaimsPrincipal user, SvcCaseReview svc, CancellationToken ct) =>
             Results.Ok(await svc.GetAsync(id, user.Subject(), ct)))
             .RequirePermission(Permissions.ApplicationsRead);
+        // ADR-040: one document received with the application, audited; served as a download, never rendered inline.
+        country.MapGet("/applications/{id:guid}/attachments/{attachmentId:guid}", async (Guid id, Guid attachmentId, ClaimsPrincipal user, SvcCaseReview svc, CancellationToken ct) =>
+        {
+            var (fileName, mediaType, content) = await svc.OpenAttachmentAsync(id, attachmentId, user.Subject(), ct);
+            return Results.File(content, mediaType, fileName);
+        }).RequirePermission(Permissions.ApplicationsRead);
         // Retention (FR-AUD-004): the destination's policy, and legal holds on individual cases.
         country.MapGet("/retention", async (SvcCaseRetention svc, CancellationToken ct) => Results.Ok(await svc.PolicyAsync(ct)))
             .RequirePermission(Permissions.ReportsRead);
@@ -226,6 +232,11 @@ public static class NodeEndpoints
         }).RequirePermission(Permissions.AuthorisationsManage);
 
         country.MapGet("/products", async (SvcProducts svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        // ADR-040: fee breakdown with the platform fee, priced by the quote calculator.
+        country.MapGet("/products/fees", async (SvcProducts svc, CancellationToken ct) => Results.Ok(await svc.FeesAsync(null, ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapGet("/products/{id:guid}/fees", async (Guid id, SvcProducts svc, CancellationToken ct) => Results.Ok((await svc.FeesAsync(id, ct))[0]))
             .RequirePermission(Permissions.ProductsManage);
         country.MapPost("/products", async (ProductRequest input, ClaimsPrincipal user, SvcProducts svc, CancellationToken ct) =>
             Results.Ok(await svc.CreateDraftAsync(input.ProductCode, input.Name, input.Definition.GetRawText(), user.Subject(), ct)))

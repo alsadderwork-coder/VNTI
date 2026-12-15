@@ -1,0 +1,105 @@
+<script lang="ts">
+	import Card from '@vnti/ui/card.svelte';
+	import Badge from '@vnti/ui/badge.svelte';
+	import Button from '@vnti/ui/button.svelte';
+	import { ArrowLeft, Paperclip, Repeat, CalendarClock, Hourglass, Receipt, CircleHelp } from '@lucide/svelte';
+	import { text, feeLabel, indicativeTotal, typeNames } from '#lib/services.js';
+	import { i18n } from '#lib/i18n.js';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+	const { t, f, locale } = $derived(i18n(data.locale));
+	const item = $derived(data.item);
+	const p = $derived(item.publication);
+	const c = $derived(p.content ?? {});
+	const sections = ['eligibility', 'howToApply', 'processing'] as const;
+	let expedited = $state(false);
+</script>
+
+<div class="grid gap-6">
+	<div class="flex items-start gap-3">
+		<a href="/services" class="mt-1 text-muted-foreground hover:text-foreground" aria-label={t('svc.title')}><ArrowLeft class="size-5 rtl:rotate-180" /></a>
+		<div class="flex-1">
+			<div class="flex flex-wrap items-center gap-2">
+				<h1 class="text-2xl font-semibold">{item.name}</h1>
+				<Badge variant="outline">{item.destination}</Badge>
+				{#if p.kind === 'laneEnrolment'}<Badge variant="outline">{t('apply.laneEnrolment')}</Badge>{/if}
+			</div>
+			<p class="mt-1 text-muted-foreground">{text(c.summary, locale) || p.description}</p>
+		</div>
+		{#if data.account}<Button href="/apply">{t('svc.apply')}</Button>{:else}<Button href="/register">{t('svc.registerToApply')}</Button>{/if}
+	</div>
+
+	<div class="grid gap-3 stagger sm:grid-cols-2 lg:grid-cols-4">
+		<Card class="p-4"><div class="flex items-center gap-1.5 text-xs text-muted-foreground"><Repeat class="size-3.5" />{t('svc.entries')}</div><div class="mt-1 font-semibold">{p.maxEntries ? t('svc.entries.count', { count: p.maxEntries }) : t('svc.entries.multiple')}</div></Card>
+		<Card class="p-4"><div class="flex items-center gap-1.5 text-xs text-muted-foreground"><CalendarClock class="size-3.5" />{t('svc.validity')}</div><div class="mt-1 font-semibold">{t('svc.days', { count: p.validityDays })}</div></Card>
+		<Card class="p-4"><div class="flex items-center gap-1.5 text-xs text-muted-foreground"><Hourglass class="size-3.5" />{t('svc.maxStay')}</div><div class="mt-1 font-semibold">{t('svc.days', { count: p.maxStayDays })}</div></Card>
+		<Card class="p-4"><div class="flex items-center gap-1.5 text-xs text-muted-foreground"><Receipt class="size-3.5" />{t('svc.fee')}</div><div class="mt-1 font-semibold">{f.money(indicativeTotal(item, false), p.currency)}</div></Card>
+	</div>
+
+	<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+		<div class="grid content-start gap-6">
+			{#each sections as key (key)}
+				{#if text(c[key], locale)}
+					<section class="animate-enter"><h2 class="mb-1 font-semibold">{t(`svc.content.${key}`)}</h2><p class="whitespace-pre-line text-sm leading-relaxed">{text(c[key], locale)}</p></section>
+				{/if}
+			{/each}
+			{#if p.targets?.standardHours || p.targets?.expeditedHours}
+				<p class="text-sm text-muted-foreground">{t('svc.targets', { standard: p.targets?.standardHours ?? '-', expedited: p.targets?.expeditedHours ?? '-' })}</p>
+			{/if}
+
+			<section class="grid gap-2">
+				<h2 class="font-semibold">{t('svc.documents')}</h2>
+				{#if p.attachments?.length}
+					<ul class="grid gap-2">
+						{#each p.attachments as a (a.code)}
+							<li class="flex items-start gap-3 rounded-xl border bg-card p-3 text-sm">
+								<Paperclip class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+								<div class="flex-1">
+									<div class="font-medium">{text(a.label, locale) || a.code}</div>
+									{#if text(a.hint, locale)}<div class="text-xs text-muted-foreground">{text(a.hint, locale)}</div>{/if}
+									<div class="text-xs text-muted-foreground">{t('svc.fileRule', { types: typeNames(a), size: Math.round(a.maxSizeKb / 1024 * 10) / 10 })}</div>
+								</div>
+								<Badge variant={a.required ? 'warning' : 'secondary'}>{a.required ? t('svc.required') : t('svc.optional')}</Badge>
+							</li>
+						{/each}
+					</ul>
+					<p class="text-xs text-muted-foreground">{t('svc.documentsPrivacy', { country: item.destination })}</p>
+				{:else}
+					<p class="text-sm text-muted-foreground">{t('svc.noDocuments')}</p>
+				{/if}
+			</section>
+
+			{#if c.faq?.length}
+				<section class="grid gap-2">
+					<h2 class="flex items-center gap-2 font-semibold"><CircleHelp class="size-4" />{t('svc.faq')}</h2>
+					{#each c.faq as q, i (i)}
+						<details class="rounded-xl border bg-card p-3 text-sm"><summary class="cursor-pointer font-medium">{text(q.question, locale)}</summary><p class="mt-2 whitespace-pre-line text-muted-foreground">{text(q.answer, locale)}</p></details>
+					{/each}
+				</section>
+			{/if}
+		</div>
+
+		<Card class="grid h-fit gap-3 p-5 lg:sticky lg:top-20">
+			<h2 class="font-semibold">{t('svc.fees', { currency: p.currency })}</h2>
+			{#if p.expediteAvailable}
+				<label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={expedited} class="size-4" />{t('apply.expedite')}</label>
+			{/if}
+			<ul class="grid gap-2 text-sm">
+				{#each p.fees as fee (fee.code)}
+					<li class:opacity-50={fee.appliesWhen === 'expedited' && !expedited}>
+						<div class="flex justify-between gap-2"><span>{feeLabel(fee, locale)}{fee.appliesWhen === 'expedited' ? ` ${t('apply.ifExpedited')}` : ''}</span><span class="font-mono">{f.money(fee.amount, p.currency)}</span></div>
+						{#if fee.description}<div class="text-xs text-muted-foreground">{fee.description}</div>{/if}
+						{#if fee.taxRatePercent}<div class="text-xs text-muted-foreground">{t('svc.taxIncluded', { rate: fee.taxRatePercent })}</div>{/if}
+						{#if fee.exemptNationalities?.length}<div class="text-xs text-muted-foreground">{t('svc.exempt', { list: fee.exemptNationalities.join(', ') })}</div>{/if}
+					</li>
+				{/each}
+				{#if p.platformFee}
+					<li class="flex justify-between gap-2 text-muted-foreground"><span>{p.platformFee.label}</span><span class="font-mono">{f.money(expedited && p.platformFee.expeditedAmount !== null ? p.platformFee.expeditedAmount : p.platformFee.amount, p.currency)}</span></li>
+				{/if}
+			</ul>
+			<div class="flex justify-between border-t pt-2 font-semibold"><span>{t('apply.total')}</span><span>{f.money(indicativeTotal(item, expedited), p.currency)}</span></div>
+			<p class="text-xs text-muted-foreground">{t('svc.feeNote')}</p>
+		</Card>
+	</div>
+</div>

@@ -437,7 +437,8 @@ public sealed class SvcMovement(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
             definition?.MaxStayDays ?? 30,
             authorisation.StayExtensionDays,
             rules,
-            timeProvider.GetUtcNow());
+            timeProvider.GetUtcNow(),
+            authorisation.MaxEntries);
         return (result, rules, events);
     }
 

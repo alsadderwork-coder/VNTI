@@ -11,44 +11,239 @@
     "description": "Synthetic pilot product for Destination TT. Granted automatically when every finding is Satisfied; anything else goes to an officer.",
     "currency": "TTD",
     "fees": [
-      { "code": "base", "label": "Authorisation fee", "amount": 200, "appliesWhen": "always", "recipient": "government", "accountCode": "TT-GOV-VISA-01" }
+      {
+        "code": "base",
+        "label": "Authorisation fee",
+        "amount": 200,
+        "appliesWhen": "always",
+        "recipient": "government",
+        "accountCode": "TT-GOV-VISA-01",
+        "labelAr": "رسوم التصريح",
+        "description": "Covers assessment of one application by the destination."
+      }
     ],
     "questions": [
-      { "id": "purpose", "label": "Purpose of travel", "kind": "text", "required": true },
-      { "id": "arrivalDate", "label": "Intended arrival date", "kind": "date", "required": true },
-      { "id": "stayDays", "label": "Length of stay (days)", "kind": "number", "required": true },
-      { "id": "funds", "label": "Funds available for the stay (USD)", "kind": "number", "required": true }
+      {
+        "id": "purpose",
+        "label": "Purpose of travel",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "id": "arrivalDate",
+        "label": "Intended arrival date",
+        "kind": "date",
+        "required": true
+      },
+      {
+        "id": "stayDays",
+        "label": "Length of stay (days)",
+        "kind": "number",
+        "required": true
+      },
+      {
+        "id": "funds",
+        "label": "Funds available for the stay (USD)",
+        "kind": "number",
+        "required": true
+      }
     ],
     "validityDays": 60,
-    "identity": { "supportingDocuments": ["RP"], "supportingDocumentsRequired": false },
+    "identity": {
+      "supportingDocuments": [
+        "RP"
+      ],
+      "supportingDocumentsRequired": false
+    },
     "maxStayDays": 30,
-    "stay": { "countingRule": "calendarDays", "graceDays": 0, "maxDaysInWindow": 90, "windowDays": 180 },
+    "stay": {
+      "countingRule": "calendarDays",
+      "graceDays": 0,
+      "maxDaysInWindow": 90,
+      "windowDays": 180
+    },
     "reconsiderationDays": 14,
     "expediteAvailable": false,
-    "targets": { "standardHours": 72 },
+    "targets": {
+      "standardHours": 72
+    },
     "rules": [
-      { "id": "doc-authentic", "dimension": "Identity", "kind": "evidencePassed", "evidence": "DocumentAuthenticity" },
-      { "id": "chip-pa", "dimension": "Identity", "kind": "chipVerified" },
-      { "id": "kyc-provider", "dimension": "Identity", "kind": "providerAccepted", "values": ["EU", "TT"], "minAssurance": 1 },
-      { "id": "liveness", "dimension": "Biometric", "kind": "evidencePassed", "evidence": "Liveness" },
-      { "id": "face-match", "dimension": "Biometric", "kind": "evidencePassed", "evidence": "FaceMatch", "minConfidence": 0.90, "minQuality": 0.5, "maxAgeDays": 365 },
-      { "id": "screening", "dimension": "SecurityCompliance", "kind": "checkClear", "check": "screening" },
-      { "id": "sltd", "dimension": "SecurityCompliance", "kind": "checkClear", "check": "sltd" },
-      { "id": "funds", "dimension": "Financial", "kind": "fundsPerDay", "answer": "funds", "stayAnswer": "stayDays", "minPerDay": 150 },
-      { "id": "doc-validity", "dimension": "ImmigrationTravel", "kind": "documentValidity", "answer": "arrivalDate", "minMonths": 6 },
-      { "id": "stay-length", "dimension": "ImmigrationTravel", "kind": "maxStay", "answer": "stayDays" }
+      {
+        "id": "doc-authentic",
+        "dimension": "Identity",
+        "kind": "evidencePassed",
+        "evidence": "DocumentAuthenticity"
+      },
+      {
+        "id": "chip-pa",
+        "dimension": "Identity",
+        "kind": "chipVerified"
+      },
+      {
+        "id": "kyc-provider",
+        "dimension": "Identity",
+        "kind": "providerAccepted",
+        "values": [
+          "EU",
+          "TT"
+        ],
+        "minAssurance": 1
+      },
+      {
+        "id": "liveness",
+        "dimension": "Biometric",
+        "kind": "evidencePassed",
+        "evidence": "Liveness"
+      },
+      {
+        "id": "face-match",
+        "dimension": "Biometric",
+        "kind": "evidencePassed",
+        "evidence": "FaceMatch",
+        "minConfidence": 0.9,
+        "minQuality": 0.5,
+        "maxAgeDays": 365
+      },
+      {
+        "id": "screening",
+        "dimension": "SecurityCompliance",
+        "kind": "checkClear",
+        "check": "screening"
+      },
+      {
+        "id": "sltd",
+        "dimension": "SecurityCompliance",
+        "kind": "checkClear",
+        "check": "sltd"
+      },
+      {
+        "id": "funds",
+        "dimension": "Financial",
+        "kind": "fundsPerDay",
+        "answer": "funds",
+        "stayAnswer": "stayDays",
+        "minPerDay": 150
+      },
+      {
+        "id": "doc-validity",
+        "dimension": "ImmigrationTravel",
+        "kind": "documentValidity",
+        "answer": "arrivalDate",
+        "minMonths": 6
+      },
+      {
+        "id": "stay-length",
+        "dimension": "ImmigrationTravel",
+        "kind": "maxStay",
+        "answer": "stayDays"
+      }
     ],
     "workflow": {
       "steps": [
-        { "id": "screen", "type": "externalCheck", "check": "screening", "next": "sltd" },
-        { "id": "sltd", "type": "externalCheck", "check": "sltd", "next": "assess" },
-        { "id": "assess", "type": "policy", "next": "route" },
-        { "id": "route", "type": "branch", "when": "allSatisfied", "then": "grant", "else": "review" },
-        { "id": "grant", "type": "autoGrant", "next": "card" },
-        { "id": "review", "type": "humanTask", "role": "officer", "next": "card" },
-        { "id": "card", "type": "activity", "activity": "cardIssuance", "next": "end" },
-        { "id": "end", "type": "end" }
+        {
+          "id": "screen",
+          "type": "externalCheck",
+          "check": "screening",
+          "next": "sltd"
+        },
+        {
+          "id": "sltd",
+          "type": "externalCheck",
+          "check": "sltd",
+          "next": "assess"
+        },
+        {
+          "id": "assess",
+          "type": "policy",
+          "next": "route"
+        },
+        {
+          "id": "route",
+          "type": "branch",
+          "when": "allSatisfied",
+          "then": "grant",
+          "else": "review"
+        },
+        {
+          "id": "grant",
+          "type": "autoGrant",
+          "next": "card"
+        },
+        {
+          "id": "review",
+          "type": "humanTask",
+          "role": "officer",
+          "next": "card"
+        },
+        {
+          "id": "card",
+          "type": "activity",
+          "activity": "cardIssuance",
+          "next": "end"
+        },
+        {
+          "id": "end",
+          "type": "end"
+        }
       ]
-    }
+    },
+    "content": {
+      "summary": {
+        "en": "A visit authorisation for Trinidad and Tobago under the VNTI programme (synthetic demo content). It is not a guarantee of entry; the border officer decides on arrival.",
+        "ar": "تصريح زيارة إلى Trinidad and Tobago ضمن برنامج VNTI (محتوى تجريبي). لا يضمن الدخول؛ يقرر ضابط الحدود عند الوصول."
+      },
+      "eligibility": {
+        "en": "You need a valid passport with a chip, a verified VNTI profile and a passport valid for at least six months after arrival.",
+        "ar": "تحتاج إلى جواز سفر ساري مزود بشريحة وملف VNTI موثّق وجواز صالح لستة أشهر على الأقل بعد الوصول."
+      },
+      "howToApply": {
+        "en": "Choose this service on the Apply page, answer the questions, attach the documents listed below and pay the fee. You can follow the decision under Applications.",
+        "ar": "اختر هذه الخدمة في صفحة التقديم، وأجب عن الأسئلة، وأرفق المستندات المذكورة أدناه، وادفع الرسوم. يمكنك متابعة القرار في صفحة الطلبات."
+      },
+      "processing": {
+        "en": "Most applications are decided within five working days. Expedited processing, where offered, is faster.",
+        "ar": "يُبت في معظم الطلبات خلال خمسة أيام عمل. المعالجة المستعجلة، حيث تتوفر، أسرع."
+      },
+      "faq": [
+        {
+          "question": {
+            "en": "Can I enter more than once?",
+            "ar": "هل يمكنني الدخول أكثر من مرة؟"
+          },
+          "answer": {
+            "en": "See \"Entries\" on this page. Each entry is recorded by the border.",
+            "ar": "راجع \"عدد مرات الدخول\" في هذه الصفحة. تسجل الحدود كل دخول."
+          }
+        },
+        {
+          "question": {
+            "en": "Is the fee refunded if I am refused?",
+            "ar": "هل تُسترد الرسوم في حال الرفض؟"
+          },
+          "answer": {
+            "en": "No. The fee pays for the assessment of the application.",
+            "ar": "لا. تغطي الرسوم تقييم الطلب."
+          }
+        }
+      ]
+    },
+    "attachments": [
+      {
+        "code": "return-ticket",
+        "label": {
+          "en": "Return or onward ticket",
+          "ar": "تذكرة العودة أو المتابعة"
+        },
+        "hint": {
+          "en": "PDF of the booking (synthetic test files only).",
+          "ar": "ملف PDF للحجز (ملفات اختبار فقط)."
+        },
+        "required": false,
+        "mediaTypes": [
+          "application/pdf"
+        ],
+        "maxSizeKb": 1024
+      }
+    ]
   }
 }

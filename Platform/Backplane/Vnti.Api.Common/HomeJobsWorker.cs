@@ -50,6 +50,8 @@ public sealed partial class HomeJobsWorker(NHibernate.ISessionFactory vaultStore
         var sent = await scope.ServiceProvider.GetRequiredService<SvcSubmissions>().SendExpiryRemindersAsync(cancellationToken);
         // ADR-035: submit print orders the bureau did not take and read the state of open ones.
         await scope.ServiceProvider.GetRequiredService<SvcCards>().RefreshOrdersAsync(null, cancellationToken);
+        // ADR-040: uploads that were never sent with an application are not kept.
+        await scope.ServiceProvider.GetRequiredService<SvcAttachments>().PurgeUnsentAsync(cancellationToken);
         await scope.ServiceProvider.GetRequiredKeyedService<UnitOfWork>(Federation.MessageDispatcher.VaultStoreKey).CommitAsync(cancellationToken);
         return sent;
     }

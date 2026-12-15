@@ -17,7 +17,9 @@
         "amount": 50,
         "appliesWhen": "always",
         "recipient": "government",
-        "accountCode": "BB-GOV-LANES-01"
+        "accountCode": "BB-GOV-LANES-01",
+        "labelAr": "رسوم التسجيل",
+        "description": "Enrolment in the fast-track lanes; no visa effect."
       }
     ],
     "questions": [
@@ -186,6 +188,20 @@
     "travelDocuments": [
       "P",
       "ID"
-    ]
+    ],
+    "content": {
+      "summary": {
+        "en": "Enrol in Barbados’s fast-track arrival lanes (synthetic demo content). Enrolment does not give permission to enter.",
+        "ar": "التسجيل في مسارات الوصول السريع في Barbados (محتوى تجريبي). لا يمنح التسجيل إذنًا بالدخول."
+      },
+      "eligibility": {
+        "en": "Holders of a valid authorisation from a member country who have travelled to the region before.",
+        "ar": "حاملو تصريح ساري من دولة عضو سبق لهم السفر إلى المنطقة."
+      },
+      "processing": {
+        "en": "Most enrolments are decided within two working days.",
+        "ar": "يُبت في معظم طلبات التسجيل خلال يومي عمل."
+      }
+    }
   }
 }

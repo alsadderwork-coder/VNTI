@@ -61,7 +61,8 @@ public static class StayCalculator
         int maxStayDays,
         int extensionDays,
         StayRules rules,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        int? maxEntries = null)
     {
         var permitted = maxStayDays + extensionDays;
         var limit = permitted + rules.GraceDays;
@@ -109,6 +110,15 @@ public static class StayCalculator
                 var departed = airline.Where(a => a.EventType == AirlineEventType.Departed && a.EventTime > openEntry.EventTime).OrderBy(a => a.EventTime).FirstOrDefault();
                 var hint = departed is null ? string.Empty : $"; an airline reported departure on flight {departed.Flight} on {departed.EventTime:yyyy-MM-dd} (not proof of exit)";
                 discrepancies.Add(new(DiscrepancyKind.ExitNotRecorded, openEntry.EventId, $"entered on {entryDate:yyyy-MM-dd} and no exit is recorded after {days} days; permitted {permitted} plus {rules.GraceDays} grace{hint}"));
+            }
+        }
+
+        // ADR-040: each entry beyond the limit is its own discrepancy, keyed by the entry event.
+        if (maxEntries is { } allowed)
+        {
+            foreach (var extra in ordered.Where(e => e.Direction == MovementDirection.Entry).Skip(allowed))
+            {
+                discrepancies.Add(new(DiscrepancyKind.EntryLimitExceeded, extra.EventId, $"entry on {LocalDate(extra):yyyy-MM-dd} is beyond the {allowed} {(allowed == 1 ? "entry" : "entries")} the authorisation allows"));
             }
         }
 

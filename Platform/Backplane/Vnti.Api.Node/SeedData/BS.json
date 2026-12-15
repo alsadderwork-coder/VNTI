@@ -17,7 +17,9 @@
         "amount": 200,
         "appliesWhen": "always",
         "recipient": "government",
-        "accountCode": "BS-GOV-VISA-01"
+        "accountCode": "BS-GOV-VISA-01",
+        "labelAr": "رسوم التصريح",
+        "description": "Covers assessment of one application by the destination."
       }
     ],
     "questions": [
@@ -184,6 +186,47 @@
           "type": "end"
         }
       ]
-    }
+    },
+    "content": {
+      "summary": {
+        "en": "A visit authorisation for The Bahamas under the VNTI programme (synthetic demo content). It is not a guarantee of entry; the border officer decides on arrival.",
+        "ar": "تصريح زيارة إلى The Bahamas ضمن برنامج VNTI (محتوى تجريبي). لا يضمن الدخول؛ يقرر ضابط الحدود عند الوصول."
+      },
+      "eligibility": {
+        "en": "You need a valid passport with a chip, a verified VNTI profile and a passport valid for at least six months after arrival.",
+        "ar": "تحتاج إلى جواز سفر ساري مزود بشريحة وملف VNTI موثّق وجواز صالح لستة أشهر على الأقل بعد الوصول."
+      },
+      "howToApply": {
+        "en": "Choose this service on the Apply page, answer the questions, attach the documents listed below and pay the fee. You can follow the decision under Applications.",
+        "ar": "اختر هذه الخدمة في صفحة التقديم، وأجب عن الأسئلة، وأرفق المستندات المذكورة أدناه، وادفع الرسوم. يمكنك متابعة القرار في صفحة الطلبات."
+      },
+      "processing": {
+        "en": "Most applications are decided within five working days. Expedited processing, where offered, is faster.",
+        "ar": "يُبت في معظم الطلبات خلال خمسة أيام عمل. المعالجة المستعجلة، حيث تتوفر، أسرع."
+      },
+      "faq": [
+        {
+          "question": {
+            "en": "Can I enter more than once?",
+            "ar": "هل يمكنني الدخول أكثر من مرة؟"
+          },
+          "answer": {
+            "en": "See \"Entries\" on this page. Each entry is recorded by the border.",
+            "ar": "راجع \"عدد مرات الدخول\" في هذه الصفحة. تسجل الحدود كل دخول."
+          }
+        },
+        {
+          "question": {
+            "en": "Is the fee refunded if I am refused?",
+            "ar": "هل تُسترد الرسوم في حال الرفض؟"
+          },
+          "answer": {
+            "en": "No. The fee pays for the assessment of the application.",
+            "ar": "لا. تغطي الرسوم تقييم الطلب."
+          }
+        }
+      ]
+    },
+    "maxEntries": 1
   }
 }

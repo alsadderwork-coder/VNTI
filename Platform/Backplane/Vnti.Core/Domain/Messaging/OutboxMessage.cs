@@ -24,6 +24,9 @@ public class OutboxMessage
     {
     }
 
+    /// <summary>Replaces the payload once delivered, to drop content the sender must not keep (ADR-040 attachments).</summary>
+    public virtual void ReplacePayload(string payloadJson) => PayloadJson = payloadJson;
+
     public static OutboxMessage Create(Guid id, string recipient, string messageType, string purpose, string correlationId, string payloadJson, DateTimeOffset now) => new()
     {
         Id = id,

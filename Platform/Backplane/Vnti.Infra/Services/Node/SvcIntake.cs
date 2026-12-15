@@ -121,8 +121,17 @@ public sealed class SvcIntake(
             return;
         }
 
+        // ADR-040: every required document is there, in a format and size the requirement accepts, and matches its hash.
+        if (AttachmentProblem(definition.Attachments, package.Attachments) is { } attachmentProblem)
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "attachments-invalid", attachmentProblem, cancellationToken);
+            return;
+        }
+
         var now = timeProvider.GetUtcNow();
         var protector = caseStatus.Protector;
+        var received = package.Attachments ?? [];
+        package = package with { Attachments = received.Count == 0 ? null : received.Select(a => a with { ContentBase64 = null }).ToList() };
         var application = DestinationApplication.Create(
             Guid.CreateVersion7(),
             node.CountryValue,
@@ -142,6 +151,13 @@ public sealed class SvcIntake(
         application.Priority = package.Priority;
         application.HomeDeployment = home;
         await session.SaveAsync(application, cancellationToken);
+        foreach (var file in received)
+        {
+            var attachment = Core.Domain.Attachments.CaseAttachment.Create(Guid.CreateVersion7(), application.Id, file.Code, file.FileName, file.MediaType, file.SizeBytes, file.Sha256, now);
+            attachment.ContentProtected = protector.Protect(file.ContentBase64!);
+            await session.SaveAsync(attachment, cancellationToken);
+        }
+
         await caseStatus.RecordInitialAsync(application, Actor, cancellationToken);
 
         // FR-PAY-012: a product may place the fee in its workflow; the payment activity then opens the checkout.
@@ -172,4 +188,42 @@ public sealed class SvcIntake(
     /// <summary>Destination prefix, year and 8 random characters (no ambiguous letters). Never derived from personal data.</summary>
     private string NewApplicationNumber(DateTimeOffset now) =>
         $"{node.CountryValue}-{now.Year}-{RandomNumberGenerator.GetString(NumberAlphabet, 8)}";
+
+    /// <summary>ADR-040: what is wrong with the documents of a package, for the traveller; null when nothing.</summary>
+    public static string? AttachmentProblem(IReadOnlyList<AttachmentRequirement>? requirements, IReadOnlyList<AttachmentV1>? files)
+    {
+        var sent = files ?? [];
+        var asked = requirements ?? [];
+        if (asked.Where(r => r.Required && !sent.Any(f => f.Code == r.Code)).Select(r => r.Label.En).ToList() is { Count: > 0 } missing)
+        {
+            return $"Missing documents: {string.Join(", ", missing)}";
+        }
+
+        foreach (var file in sent)
+        {
+            var requirement = asked.FirstOrDefault(r => r.Code == file.Code);
+            if (requirement is null || sent.Count(f => f.Code == file.Code) > 1)
+            {
+                return $"Document '{file.Code}' was not asked for, or was sent twice.";
+            }
+
+            byte[] content;
+            try
+            {
+                content = Convert.FromBase64String(file.ContentBase64 ?? string.Empty);
+            }
+            catch (FormatException)
+            {
+                return $"Document '{requirement.Label.En}' could not be read.";
+            }
+
+            if (content.Length == 0 || content.Length != file.SizeBytes || content.Length > requirement.MaxSizeKb * 1024 || !requirement.AcceptedMediaTypes.Contains(file.MediaType)
+                || !string.Equals(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(content)), file.Sha256, StringComparison.Ordinal))
+            {
+                return $"Document '{requirement.Label.En}' is not in an accepted format or size, or was damaged on the way.";
+            }
+        }
+
+        return null;
+    }
 }

@@ -71,6 +71,7 @@ public sealed class SvcSubmissions(
     SvcCatalogue catalogue,
     SvcTrustStore trustStore,
     SvcFinancialEvidence financialEvidence,
+    SvcAttachments attachments,
     FieldProtector protector,
     HomeProgrammeOptions programme,
     HomeSettings settings,
@@ -249,11 +250,18 @@ public sealed class SvcSubmissions(
             draft.NextAction = "Waiting for the destination to acknowledge";
             await session.SaveAsync(draft, cancellationToken);
 
+            // ADR-040: the documents this service asks for, sent to this destination only.
+            var sentAttachments = await attachments.TakeForAsync(traveller, destination, product.ProductCode, product.Publication.Attachments, draft, renewing?.Id, cancellationToken);
+            if (sentAttachments is not null)
+            {
+                disclosed = [.. disclosed, "attachments"];
+            }
+
             var consent = ConsentRecord.Create(Guid.CreateVersion7(), traveller.Id, destination, draft.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), now, ConsentNotices.SubmissionHomeVisibility);
             await session.SaveAsync(consent, cancellationToken);
 
             var package = new SubmissionPackageV1(draft.Id, submissionId, mapping.SubjectId, product.ProductCode, product.Version, item.Expedited, applicant, carryingData, evidence, answers, consent.Id, disclosed, disclosedFinancial, supportingData,
-                item.Priority, sentAttestation, sentEmployer, renewing?.ApplicationNumber, sealedAnswers);
+                item.Priority, sentAttestation, sentEmployer, renewing?.ApplicationNumber, sealedAnswers, sentAttachments);
             await session.EnqueueAsync(Deployments.Node(destination), MessageTypes.SubmissionPackage, MessagePurposes.ApplicationProcessing, draft.Id.ToString(), package, now, cancellationToken);
             await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "application.submitted", AuditOutcomes.Succeeded, destination, TargetType: nameof(DestinationDraft), TargetId: draft.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: draft.Id.ToString()), cancellationToken);
             drafts.Add(draft);

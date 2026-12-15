@@ -87,6 +87,12 @@ public sealed class SvcCaseRetention(UnitOfWork unitOfWork, SvcAudit audit, SvcC
             request.Response = "(removed under the retention policy)";
         }
 
+        // ADR-040: the documents go with the rest of the content; the list of what was received stays.
+        foreach (var attachment in await session.Query<Core.Domain.Attachments.CaseAttachment>().Where(a => a.ApplicationId == applicationId && a.ContentProtected != null).ToListAsync(cancellationToken))
+        {
+            attachment.ContentProtected = null;
+        }
+
         await audit.AppendAsync(session, new AuditEntry(Actor, "retention.case-content-redacted", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(DestinationApplication), TargetId: applicationId.ToString(), Reason: $"case-content after {options.CaseContentDays} days"), cancellationToken);
     }
 

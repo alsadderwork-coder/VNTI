@@ -155,6 +155,9 @@ public enum DiscrepancyKind
 
     /// <summary>Recorded stays exceed the permitted stay. Not a violation until reviewed (FR-MOV-011).</summary>
     OverstayCandidate,
+
+    /// <summary>An entry beyond the product's entry limit (ADR-040). Not a violation until reviewed.</summary>
+    EntryLimitExceeded,
 }
 
 public enum DiscrepancyStatus

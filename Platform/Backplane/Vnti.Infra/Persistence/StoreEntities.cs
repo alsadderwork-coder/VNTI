@@ -37,6 +37,7 @@ public static class StoreEntities
     [
         .. Common, typeof(Traveller), typeof(TravelDocument), typeof(TravellerName), typeof(EvidenceRecord), typeof(DuplicateReview),
         typeof(SubjectMapping), typeof(ConsentRecord), typeof(DestinationDraft), typeof(DataSubjectRequest), typeof(IdentityContinuityCase), typeof(DataAccessRoute), typeof(FinancialDocument), typeof(DisclosureRecord), typeof(HomeAttestationRecord), typeof(TravellerCard), typeof(CardPrintOrder),
+        typeof(Core.Domain.Attachments.TravellerAttachment),
     ];
 
     /// <summary>Node store: one country's products, cases, payments, workflow, findings and authorisations.</summary>
@@ -47,7 +48,7 @@ public static class StoreEntities
         typeof(WorkflowStepLog), typeof(ReviewTask), typeof(WorkflowBranch), typeof(WorkflowWait), typeof(ExternalCheck), typeof(AssessmentFinding),
         typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(WalletOffer), typeof(WalletNonce), typeof(WalletAuthorization), typeof(WalletAccessToken), typeof(PresentationSession), typeof(Verifier), typeof(CrossBorderRequest), typeof(ScreeningHit), typeof(NotificationTemplate), typeof(CarrierPolicy), typeof(Core.Domain.Integrations.AdapterSettingChange),
         typeof(PassengerBooking), typeof(AirlineEvent), typeof(MovementEvent), typeof(MovementDiscrepancy),
-        typeof(RetiredStatusIndex), typeof(HomeAttestationCase),
+        typeof(RetiredStatusIndex), typeof(HomeAttestationCase), typeof(Core.Domain.Attachments.CaseAttachment),
         typeof(WorkflowBlock), typeof(StaffRole), typeof(PermissionOverride), typeof(IntegrationClient), typeof(Core.Domain.Settings.CountrySettingsVersion),
     ];
 

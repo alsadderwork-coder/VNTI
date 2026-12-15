@@ -638,4 +638,35 @@
     <property name="RequestedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="requested_at" not-null="true" />
     <property name="UpdatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
   </class>
+  <class name="Vnti.Core.Domain.Attachments.TravellerAttachment" table="traveller_attachment">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="TravellerId" column="traveller_id" not-null="true" />
+    <property name="Destination">
+      <column name="destination" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ProductCode">
+      <column name="product_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="RequirementCode">
+      <column name="requirement_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="FileName">
+      <column name="file_name" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="MediaType">
+      <column name="media_type" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SizeBytes" column="size_bytes" not-null="true" />
+    <property name="Sha256">
+      <column name="sha256" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ContentProtected">
+      <column name="content_protected" unique="false" sql-type="text" />
+    </property>
+    <property name="DraftId" column="draft_id" />
+    <property name="UploadedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="uploaded_at" not-null="true" />
+    <property name="SentAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="sent_at" />
+  </class>
 </hibernate-mapping>

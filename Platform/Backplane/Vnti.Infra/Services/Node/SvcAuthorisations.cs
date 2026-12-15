@@ -64,6 +64,7 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
             now);
         // ADR-034: a first-time visitor has the lower assurance level; fast-track lanes only where the country allows it.
         authorisation.FirstVisit = SvcDestinationIdentity.IsFirstVisit(package);
+        authorisation.MaxEntries = definition.MaxEntries;
         authorisation.FastTrack = definition.Benefits?.FastTrackLanes == true && (!authorisation.FirstVisit || node.Programme.FirstVisit.FastTrack);
         authorisation.DocumentType = package.Document.DocumentType;
         authorisation.VisaEffect = definition.Kind != ProductKinds.LaneEnrolment;

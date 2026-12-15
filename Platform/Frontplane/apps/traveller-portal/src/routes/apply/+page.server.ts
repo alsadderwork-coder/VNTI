@@ -2,16 +2,18 @@ import { fail, redirect } from '@sveltejs/kit';
 import { api } from '#lib/server/api.js';
 import { message } from '@vnti/bff';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
-import type { CatalogueItem, CountryProfile, ProfileView } from '#lib/types.js';
+import type { CatalogueItem, CountryProfile, ProfileView, TravellerAttachment } from '#lib/types.js';
 import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	requireAccount(locals);
-	const [catalogue, profile, countries] = await Promise.all([
+	const [catalogue, profile, countries, uploads] = await Promise.all([
 		api.anonymous<CatalogueItem[]>('/catalogue').then((r) => (r.ok ? r.body : [])),
 		api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd),
-		api.anonymous<CountryProfile[]>('/country-profiles').then((r) => (r.ok ? r.body : []))
+		api.anonymous<CountryProfile[]>('/country-profiles').then((r) => (r.ok ? r.body : [])),
+		// ADR-040: documents uploaded for a service and not yet sent.
+		api.call<TravellerAttachment[]>(cookies, '/api/traveller/attachments').catch(() => [] as TravellerAttachment[])
 	]);
 	// ADR-028: a lanes-only country takes no visa applications; ADR-033 R4: it may offer a lane enrolment product.
 	const lanesOnly = countries.filter((c) => c.participation === 'lanesOnly');
@@ -22,7 +24,9 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		catalogue: catalogue.filter((c) => !closed.has(c.destination) || c.publication.kind === 'laneEnrolment'),
 		lanesOnly,
 		heldDocuments,
-		profileStatus: profile.status
+		profileStatus: profile.status,
+		nationality: profile.personal?.nationality ?? null,
+		uploads
 	};
 };
 

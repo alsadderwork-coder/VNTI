@@ -122,7 +122,8 @@ public sealed record SubmissionPackageV1(
     HomeAttestationV1? HomeAttestation = null,
     EmployerV1? Employer = null,
     string? RenewsApplicationNumber = null,
-    string? SealedAnswers = null);
+    string? SealedAnswers = null,
+    IReadOnlyList<AttachmentV1>? Attachments = null);
 
 /// <summary>The traveller's employer or sponsoring organisation (ADR-028), sent only where the product asks for it.</summary>
 public sealed record EmployerV1(string Organisation, string Role, string Country, string? RegistrationNumber);
@@ -251,7 +252,9 @@ public sealed record FeeLineDefinition(
     string? Recipient = null,
     string? AccountCode = null,
     decimal? TaxRatePercent = null,
-    IReadOnlyList<string>? ExemptNationalities = null);
+    IReadOnlyList<string>? ExemptNationalities = null,
+    string? LabelAr = null,
+    string? Description = null);
 
 public static class FeeRecipients
 {
@@ -279,7 +282,11 @@ public sealed record ProductPublication(
     ProductBenefits? Benefits = null,
     IReadOnlyList<string>? TravelDocuments = null,
     string? NationalAuthorisation = null,
-    string? Kind = null)
+    string? Kind = null,
+    ServiceContent? Content = null,
+    IReadOnlyList<AttachmentRequirement>? Attachments = null,
+    int? MaxEntries = null,
+    PlatformFeeSnapshot? PlatformFee = null)
 {
     /// <summary>The travel documents the product accepts (ADR-033 R1); the passport when the product names none.</summary>
     public IReadOnlyList<string> AcceptedTravelDocuments => TravelDocuments is { Count: > 0 } ? TravelDocuments : [Vnti.Core.Services.Identity.DocumentTypes.Passport];

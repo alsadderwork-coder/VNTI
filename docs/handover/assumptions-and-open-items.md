@@ -128,6 +128,14 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A118 | Settings content | Branding, case-handling defaults (review due time, information request reply time), minimum face-match confidence | ADR-039 decision 4 | More items |
 | A119 | Branding delivery | Public `GET /settings/v1/branding`, one-minute cache in the service and the portals | ADR-039 | Signed-in only |
 | A120 | Demo connection | Each node in the generated stack has one connection, `national-register`, to the simulated national register; no secret | ADR-039 | More demo connections |
+| A121 | Number of usage | Read as the number of entries an authorisation allows (`maxEntries`, 1 to 999); absent means multiple entries | ADR-040 | Count something else (applications per year, days used) |
+| A122 | Where the entry limit bites | The verification answer returns `entries-used` once active entry events reach the limit, and the movement record opens an `EntryLimitExceeded` discrepancy for each entry beyond it; the border system's own decision is unchanged | ADR-040 | Refuse at the gate write-back as well |
+| A123 | Service content | Plain text in English and Arabic (summary, who can apply, how to apply, processing time, up to 20 questions and answers) kept in the product version and approved with it by a second supervisor; no rich text, images or separate CMS publishing | ADR-040 | A separate content workflow or rich text |
+| A124 | Fee breakdown | Tax is shown as included in each line's amount; the platform fee comes from the signed schedule and is copied into the publication at approval, so the traveller sees an indicative figure; the destination's quote stays authoritative | ADR-040 | Tax added on top, or live platform fee lookup |
+| A125 | Document limits | Up to 8 document requirements per service, each up to 5 MB (default 2 MB), at most 10 MB per application, PDF, JPEG or PNG checked by file signature | ADR-040 | Other limits or types |
+| A126 | Unsent uploads | Uploaded and not submitted within 7 days are deleted; a renewal reuses the documents of the renewed application unless the traveller uploads new ones | ADR-040 | Longer or shorter lifetime |
+| A127 | Who sees documents | The home service keeps them encrypted until submission and strips the file content from its outbox after delivery; the destination keeps them encrypted apart from the package; officers with `applications.read` open them and each opening is audited; retention removes them with the case content | ADR-040 | Narrower permission, or view-only in the browser |
+| A128 | Page access | Government pages Services and Service fees need `products.manage`; the traveller service pages are public, like the potential countries page | ADR-040 | Sign-in required |
 ## Open items that need Ahmad or real environments
 
 | # | Item | Why it cannot be finished here |
@@ -145,3 +153,4 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O11 | Domain for the hosted demo, the VPS itself, and a first run with real Let's Encrypt certificates (only a local CA was used here) | Needs Ahmad's domain and Hostinger account |
 | O12 | Closed 15 December 2026: Ahmad chose the per-country option; built (ADR-037 decision 2). Each home country's agreement stays a negotiation item | Closed |
 | O13 | The app takes a destination's key for sealed answers from its home service; it should check the signed entry against country roots pinned in the app build | Needs the root distribution for the app (build-time pinning or an operator-signed list) |
+| O14 | Uploaded documents are checked by type signature and size only; a malware scanner (and the decision whether it runs at home, at the destination, or both) is not built | Needs a scanner choice per country; a placeholder hook can be added when chosen |

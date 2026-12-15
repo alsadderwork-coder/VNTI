@@ -76,6 +76,8 @@ export interface CaseDetail {
 	/** Officer outcomes the workflow's review step allows now (ADR-038); null = every outcome. */
 	allowedOutcomes?: string[] | null;
 	taskDueAt?: string | null;
+	/** ADR-040: documents the traveller uploaded; opening one is audited. */
+	attachments?: { id: string; requirementCode: string; label: string | null; fileName: string; mediaType: string; sizeBytes: number; sha256: string; receivedAt: string; available: boolean }[] | null;
 }
 
 export interface AuthorisationView {

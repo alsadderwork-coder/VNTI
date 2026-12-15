@@ -64,6 +64,9 @@ public class Authorisation
     /// <summary>ADR-034: granted to a first-time visitor; cleared when the border records their first entry.</summary>
     public virtual bool FirstVisit { get; set; }
 
+    /// <summary>Entries the authorisation allows (ADR-040), copied from the product at grant; null for multiple entries.</summary>
+    public virtual int? MaxEntries { get; set; }
+
     /// <summary>The product is linked to the destination's national ETA or eVisa system (ADR-033 R2).</summary>
     public virtual bool NationalLinked { get; set; }
 

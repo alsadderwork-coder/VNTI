@@ -83,6 +83,15 @@
 					</div>
 				{/if}
 
+				{#if data.sent.some((x) => x.draftId === d.id)}
+					<div class="rounded-md border p-3 text-sm">
+						<div class="mb-1 font-medium">{t('applications.documents')}</div>
+						{#each data.sent.filter((x) => x.draftId === d.id) as doc (doc.id)}
+							<div class="flex justify-between gap-2 text-xs"><span dir="auto" class="truncate">{doc.fileName}</span><span class="text-muted-foreground">{doc.sentAt ? f.dateTime(doc.sentAt) : ''}</span></div>
+						{/each}
+					</div>
+				{/if}
+
 				{#if d.identityCheckUrl}
 					<div class="grid gap-2 rounded-md border border-primary/40 bg-primary/5 p-3 text-sm">
 						<span>{t('applications.identityCheck', { destination: d.destination })}</span>

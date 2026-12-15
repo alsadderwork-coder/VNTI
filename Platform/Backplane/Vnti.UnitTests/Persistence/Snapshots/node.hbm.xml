@@ -585,6 +585,7 @@
     </property>
     <property name="VisaEffect" column="visa_effect" not-null="true" />
     <property name="FirstVisit" column="first_visit" not-null="true" />
+    <property name="MaxEntries" column="max_entries" />
     <property name="NationalLinked" column="national_linked" not-null="true" />
     <property name="NationalReference">
       <column name="national_reference" unique="false" sql-type="text" />
@@ -1131,6 +1132,29 @@
     <property name="HomeDeployment">
       <column name="home_deployment" not-null="true" unique="false" sql-type="text" />
     </property>
+  </class>
+  <class name="Vnti.Core.Domain.Attachments.CaseAttachment" table="case_attachment">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="ApplicationId" column="application_id" not-null="true" />
+    <property name="RequirementCode">
+      <column name="requirement_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="FileName">
+      <column name="file_name" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="MediaType">
+      <column name="media_type" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SizeBytes" column="size_bytes" not-null="true" />
+    <property name="Sha256">
+      <column name="sha256" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ContentProtected">
+      <column name="content_protected" unique="false" sql-type="text" />
+    </property>
+    <property name="ReceivedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
   </class>
   <class name="Vnti.Core.Domain.Workflow.WorkflowBlock" table="workflow_block">
     <id name="Id" column="id" type="Guid">
