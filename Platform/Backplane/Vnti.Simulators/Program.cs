@@ -18,6 +18,11 @@ builder.Services.AddHttpClient("webhooks", c => c.Timeout = TimeSpan.FromSeconds
 builder.Services.AddHttpClient("nodes", c => c.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.ConfigureHttpJsonOptions(json => json.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
 
+// Demo data (local stack only): off unless the dev secrets tool turns it on.
+builder.Services.AddSingleton(builder.Configuration.GetSection("Simulator:Seed").Get<DemoSeedOptions>() ?? new DemoSeedOptions());
+builder.Services.AddSingleton<DemoSeeder>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<DemoSeeder>());
+
 var app = builder.Build();
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
@@ -27,6 +32,7 @@ app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", """
       <li><a href="/mailbox">Notification mailbox</a></li>
       <li><a href="/verifier">Carrier and border verification</a></li>
       <li><a href="/outages">Provider outages</a></li>
+      <li><a href="/seed">Demo data</a></li>
     </ul>
     <h2>Triggers</h2>
     <ul>
@@ -39,6 +45,23 @@ app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", """
     """), "text/html"));
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+
+// Demo data: status, and a manual re-run (idempotent: existing demo travellers are skipped).
+app.MapGet("/seed", (DemoSeeder seeder, DemoSeedOptions seed) => Results.Content(Html.Page("Demo data", $"""
+    <p>Status: {WebUtility.HtmlEncode(seeder.LastRunStatus)}</p>
+    <p>{(seed.Enabled ? $"{seed.Travellers} synthetic travellers (demo01@travellers.vnti.test and on) are created through the hub's public APIs at start-up. Their sign-in details are on the traveller portal's sign-in page." : "Demo data is off (Simulator__Seed__Enabled).")}</p>
+    <form method="post" action="/seed/v1/demo"><button>Run again</button></form>
+    """), "text/html"));
+app.MapPost("/seed/v1/demo", async (DemoSeeder seeder, DemoSeedOptions seed, CancellationToken ct) =>
+{
+    if (!seed.Enabled || string.IsNullOrEmpty(seed.TravellerPassword))
+    {
+        return Results.Conflict(new { error = "demo data is off" });
+    }
+
+    var seeded = await seeder.RunAsync(ct);
+    return Results.Ok(new { seeded, status = seeder.LastRunStatus });
+});
 
 // KYC: document authenticity, chip PA, liveness, face match and injection detection, as two
 // registered simulated providers (query "provider"). Liveness, matching and injection detection are

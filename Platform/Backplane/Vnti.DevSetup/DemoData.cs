@@ -1,0 +1,95 @@
+using System.Text;
+using System.Text.Json;
+
+namespace Vnti.DevSetup;
+
+/// <summary>
+/// Demo data and sign-in page test users for the local stack (ADR-029). Runs on every start, also when the secrets
+/// already exist, so a stack created before this feature gets it without regenerating keys. Each portal reads only its
+/// own file, and only outside production unless VNTI_ALLOW_TEST_USERS is set (the compose stack sets it; Helm does not).
+/// </summary>
+public static class DemoData
+{
+    public const int Travellers = 12;
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+
+    public static void Write(string directory)
+    {
+        var simulatorsEnv = Path.Combine(directory, "simulators.env");
+        if (!File.Exists(simulatorsEnv))
+        {
+            return;
+        }
+
+        foreach (var nodeEnv in Directory.GetFiles(directory, "node-*.env"))
+        {
+            var country = Path.GetFileNameWithoutExtension(nodeEnv)["node-".Length..];
+            WriteUsers(Path.Combine(directory, $"test-users-{country}.json"), StaffAccounts(ReadEnv(nodeEnv)));
+        }
+
+        var hubEnv = Path.Combine(directory, "hub.env");
+        if (File.Exists(hubEnv))
+        {
+            WriteUsers(Path.Combine(directory, "test-users-hub.json"), StaffAccounts(ReadEnv(hubEnv)));
+        }
+
+        var simulators = ReadEnv(simulatorsEnv);
+        if (!simulators.TryGetValue("Simulator__Seed__TravellerPassword", out var travellerPassword))
+        {
+            travellerPassword = DevSecrets.Password();
+            var lines = new StringBuilder()
+                .AppendLine("Simulator__Seed__Enabled=true")
+                .AppendLine($"Simulator__Seed__Travellers={Travellers}")
+                .AppendLine($"Simulator__Seed__TravellerPassword={travellerPassword}");
+
+            // The SA officer decides some seeded cases, so the queue, decisions and the traveller's card have content.
+            var saEnv = Path.Combine(directory, "node-sa.env");
+            if (File.Exists(saEnv) && StaffAccounts(ReadEnv(saEnv)).FirstOrDefault(a => a.Role == "officer") is { } officer)
+            {
+                lines.AppendLine($"Simulator__Seed__Officers__SA__Email={officer.Email}")
+                    .AppendLine($"Simulator__Seed__Officers__SA__Password={officer.Password}");
+            }
+
+            var existing = File.ReadAllText(simulatorsEnv);
+            File.WriteAllText(simulatorsEnv, (existing.EndsWith('\n') || existing.Length == 0 ? existing : existing + "\n") + lines);
+        }
+
+        var travellers = Enumerable.Range(1, Travellers)
+            .Select(i => new TestUser($"Demo traveller {i:D2}", $"demo{i:D2}@travellers.vnti.test", travellerPassword, "traveller"))
+            .ToList();
+        WriteUsers(Path.Combine(directory, "test-users-traveller.json"), travellers);
+
+        var credentials = Path.Combine(directory, "credentials.txt");
+        if (File.Exists(credentials) && !File.ReadAllText(credentials).Contains("Demo travellers", StringComparison.Ordinal))
+        {
+            File.AppendAllText(credentials, $"{Environment.NewLine}Demo travellers (traveller portal, created by the simulators at start-up): demo01@travellers.vnti.test to demo{Travellers:D2}@travellers.vnti.test / {travellerPassword}{Environment.NewLine}The sign-in pages list these accounts (development only).{Environment.NewLine}");
+        }
+    }
+
+    private static List<TestUser> StaffAccounts(Dictionary<string, string> env)
+    {
+        var accounts = new List<TestUser>();
+        for (var i = 0; env.TryGetValue($"Seed__Accounts__{i}__Email", out var email); i++)
+        {
+            accounts.Add(new TestUser(
+                env.GetValueOrDefault($"Seed__Accounts__{i}__DisplayName") ?? email,
+                email,
+                env.GetValueOrDefault($"Seed__Accounts__{i}__Password") ?? string.Empty,
+                env.GetValueOrDefault($"Seed__Accounts__{i}__Role") ?? string.Empty));
+        }
+
+        return accounts;
+    }
+
+    private static Dictionary<string, string> ReadEnv(string path) =>
+        File.ReadAllLines(path)
+            .Where(l => l.Length > 0 && !l.StartsWith('#') && l.Contains('='))
+            .Select(l => (Key: l[..l.IndexOf('=')], Value: l[(l.IndexOf('=') + 1)..]))
+            .GroupBy(p => p.Key)
+            .ToDictionary(g => g.Key, g => g.Last().Value);
+
+    private static void WriteUsers(string path, List<TestUser> users) => File.WriteAllText(path, JsonSerializer.Serialize(users, Json));
+
+    private sealed record TestUser(string Name, string Email, string Password, string Role);
+}

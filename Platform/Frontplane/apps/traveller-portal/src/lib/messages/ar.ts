@@ -304,5 +304,9 @@ export const ar = {
 	'profile.attestation.consent': "أوافق على إرسال اسمي وتاريخ ميلادي وجنسيتي وبيانات جوازي وملخص التحقق من الهوية إلى {country} لهذا الطلب.",
 	'profile.attestation.request': "طلب شهادة",
 	'status.Requested': "مطلوب",
-	'status.Issued': "صادر"
+	'status.Issued': "صادر",
+	'login.lead': "سجّل الدخول إلى حساب المسافر.",
+	'login.noAccount': "ليس لديك حساب؟ أنشئ حساباً",
+	'login.testUsers': "مستخدمو الاختبار",
+	'login.testUsersHint': "للتطوير المحلي فقط. انقر لتعبئة النموذج."
 } satisfies Record<keyof typeof en, string>;

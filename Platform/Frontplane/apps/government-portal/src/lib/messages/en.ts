@@ -634,5 +634,13 @@ export const en = {
 	'ha.done.issued': "Attestation issued and sent to the traveller.",
 	'ha.done.refused': "Request refused; the traveller is told.",
 	'ha.done.revoked': "Attestation revoked; destinations that verify it from now on see it as revoked.",
-	'status.Issued': "Issued"
+	'status.Issued': "Issued",
+	'nav.group.cases': "Cases",
+	'nav.group.configuration': "Configuration",
+	'role.officer': "officer",
+	'login.brand': "Destination officer portal",
+	'login.tagline': "Assess applications under your country's own rules. Findings support the officer; the decision stays with the destination.",
+	'login.lead': "Sign in with your staff account.",
+	'login.testUsers': "Test users",
+	'login.testUsersHint': "Local development only. Click to fill the form."
 };

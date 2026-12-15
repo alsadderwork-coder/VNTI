@@ -33,3 +33,4 @@ Date: 14 December 2026. All records are drafts for approval unless marked otherw
 | [ADR-026](ADR-026-wallet-issuance-and-mobile-app.md) | Wallet issuance profile and mobile app framework | Accepted as assumption (A13) |
 | [ADR-027](ADR-027-haip-alignment-and-android-traveller-app.md) | HAIP alignment and the Android traveller app | Accepted for implementation (mobile round, 15 December 2026) |
 | [ADR-028](ADR-028-abtc-feature-alignment.md) | APEC Business Travel Card feature alignment | Accepted for implementation (SRS v1.4); home attestation decided by Ahmad, other choices are assumptions A46 to A53 |
+| [ADR-029](ADR-029-aman-design-system-test-users-and-demo-data.md) | AMAN design system, sign-in test users and demo data | Accepted for implementation (requested by Ahmad; gating choices are assumptions A54 to A57) |

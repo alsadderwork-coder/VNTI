@@ -104,6 +104,8 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Hub__BaseUrl: http://hub:8080
+      # Development only: the sign-in page lists the platform staff test users (ADR-029).
+      TestUsers__File: /secrets/test-users-hub.json
     ports:
       - "5400:8080"
     depends_on:
@@ -121,10 +123,18 @@ services:
       ORIGIN: http://localhost:3000
       # Financial evidence uploads are up to 5 MB (FR-FIN-004); adapter-node's default body limit is 512 KB.
       BODY_SIZE_LIMIT: 8M
+      # Development only: the sign-in page lists the demo travellers (ADR-029). Never set in Helm.
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
     ports:
       - "3000:3000"
     depends_on:
-      - hub
+      devsetup:
+        condition: service_completed_successfully
+      hub:
+        condition: service_started
     restart: unless-stopped
 
   government-portal-sa:
@@ -138,10 +148,17 @@ services:
       NODE_API_URL: http://node-sa:8080
       COUNTRY: SA
       ORIGIN: http://localhost:3001
+      VNTI_TEST_USERS_FILE: /secrets/test-users-sa.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
     ports:
       - "3001:3000"
     depends_on:
-      - node-sa
+      devsetup:
+        condition: service_completed_successfully
+      node-sa:
+        condition: service_started
     restart: unless-stopped
 
   government-portal-ae:
@@ -151,11 +168,19 @@ services:
       NODE_API_URL: http://node-ae:8080
       COUNTRY: AE
       ORIGIN: http://localhost:3002
+      VNTI_TEST_USERS_FILE: /secrets/test-users-ae.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
     ports:
       - "3002:3000"
     depends_on:
-      - node-ae
-      - government-portal-sa
+      devsetup:
+        condition: service_completed_successfully
+      node-ae:
+        condition: service_started
+      government-portal-sa:
+        condition: service_started
     restart: unless-stopped
 
 volumes:

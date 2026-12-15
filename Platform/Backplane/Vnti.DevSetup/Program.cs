@@ -21,11 +21,13 @@ var urls = publicHost is null ? PublicUrls.Default : PublicUrls.ForHost(publicHo
 if (File.Exists(Path.Combine(output, "trust-bundle.json")) && !force)
 {
     Console.WriteLine($"Secrets already exist in {output}. Use --force to regenerate (then reset the local databases).");
+    DemoData.Write(output);
     return 0;
 }
 
 var set = DevSecrets.Generate(output, countries, nodeBaseUrl: urls.Node, hubBaseUrl: urls.Hub);
 EnvFiles.Write(set, DevSecrets.Password(), urls);
+DemoData.Write(output);
 Console.WriteLine($"Development secrets written to {output}");
 Console.WriteLine($"Sign-ins: {Path.Combine(output, "credentials.txt")}");
 return 0;

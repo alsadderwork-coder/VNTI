@@ -1,27 +1,49 @@
-/* Theme tokens in the shadcn-svelte convention (neutral base). Import after tailwindcss. */
+/*
+ * Theme tokens in the shadcn-svelte convention. Colours, radius and font follow the AMAN design system's
+ * light brand theme (reference only, ADR-024): navy text on a soft grey canvas, white cards and sidebar,
+ * blue primary actions, red for destructive. Import after tailwindcss, together with fonts.css.
+ */
 :root {
 	--radius: 0.625rem;
-	--background: oklch(1 0 0);
-	--foreground: oklch(0.145 0 0);
-	--card: oklch(1 0 0);
-	--card-foreground: oklch(0.145 0 0);
-	--primary: oklch(0.205 0 0);
-	--primary-foreground: oklch(0.985 0 0);
-	--secondary: oklch(0.97 0 0);
-	--secondary-foreground: oklch(0.205 0 0);
-	--muted: oklch(0.97 0 0);
-	--muted-foreground: oklch(0.556 0 0);
-	--accent: oklch(0.97 0 0);
-	--accent-foreground: oklch(0.205 0 0);
-	--destructive: oklch(0.577 0.245 27.325);
-	--success: oklch(0.6 0.13 150);
-	--warning: oklch(0.75 0.15 75);
-	--border: oklch(0.922 0 0);
-	--input: oklch(0.922 0 0);
-	--ring: oklch(0.708 0 0);
+	--background: #f0f0f2;
+	--foreground: #030519;
+	--card: #ffffff;
+	--card-foreground: #030519;
+	--popover: #ffffff;
+	--popover-foreground: #030519;
+	--primary: #2563eb;
+	--primary-foreground: #ffffff;
+	--secondary: #dfe1ea;
+	--secondary-foreground: #585c7c;
+	--muted: #f6f6f9;
+	--muted-foreground: #6d767f;
+	--accent: #f2f5f8;
+	--accent-foreground: #030519;
+	--destructive: #c8102e;
+	--success: #1e8e5a;
+	--success-subtle: #dbfce7;
+	--warning: #f17f0f;
+	--warning-subtle: #fef8ea;
+	--info: #1d4ed8;
+	--info-subtle: #e6f0ff;
+	--border: #e6e7ec;
+	--input: #e6e7ec;
+	--ring: #2563eb;
+	--sidebar: #ffffff;
+	--sidebar-foreground: #030519;
+	--sidebar-primary: #033069;
+	--sidebar-primary-foreground: #ffffff;
+	--sidebar-accent: #e6f0ff;
+	--sidebar-accent-foreground: #033069;
+	--sidebar-border: #e6e7ec;
+	--sidebar-muted: #6d767f;
+	--brand-navy: #0d2b5e;
+	/* Sign-in page sky. */
+	--login-sky: #dbe7ff;
 }
 
 @theme inline {
+	--font-sans: 'DM Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 	--radius-sm: calc(var(--radius) - 4px);
 	--radius-md: calc(var(--radius) - 2px);
 	--radius-lg: var(--radius);
@@ -30,6 +52,8 @@
 	--color-foreground: var(--foreground);
 	--color-card: var(--card);
 	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
 	--color-primary: var(--primary);
 	--color-primary-foreground: var(--primary-foreground);
 	--color-secondary: var(--secondary);
@@ -40,10 +64,24 @@
 	--color-accent-foreground: var(--accent-foreground);
 	--color-destructive: var(--destructive);
 	--color-success: var(--success);
+	--color-success-subtle: var(--success-subtle);
 	--color-warning: var(--warning);
+	--color-warning-subtle: var(--warning-subtle);
+	--color-info: var(--info);
+	--color-info-subtle: var(--info-subtle);
 	--color-border: var(--border);
 	--color-input: var(--input);
 	--color-ring: var(--ring);
+	--color-sidebar: var(--sidebar);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar-primary: var(--sidebar-primary);
+	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+	--color-sidebar-accent: var(--sidebar-accent);
+	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+	--color-sidebar-border: var(--sidebar-border);
+	--color-sidebar-muted: var(--sidebar-muted);
+	--color-brand-navy: var(--brand-navy);
+	--color-login-sky: var(--login-sky);
 }
 
 @layer base {
@@ -51,6 +89,6 @@
 		@apply border-border outline-ring/50;
 	}
 	body {
-		@apply bg-background text-foreground antialiased;
+		@apply bg-background font-sans text-foreground antialiased;
 	}
 }

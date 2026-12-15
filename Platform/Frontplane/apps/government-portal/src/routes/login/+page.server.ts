@@ -1,8 +1,12 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { loadTestUsers } from '@vnti/bff';
 import type { TokenResponse } from '@vnti/bff';
 import { api, country } from '#lib/server/api.js';
 import { i18n } from '#lib/i18n.js';
-import type { Actions } from './$types';
+import type { Actions, PageServerLoad } from './$types';
+
+// Local development only (see loadTestUsers): the seeded staff accounts of this country.
+export const load: PageServerLoad = async () => ({ testUsers: await loadTestUsers(process.env) });
 
 export const actions: Actions = {
 	default: async ({ request, cookies, locals, getClientAddress }) => {
