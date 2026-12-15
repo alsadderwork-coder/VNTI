@@ -29,6 +29,8 @@ Start order is handled by the compose file: `devsetup` writes keys, the trust bu
 
 Sign-in details: `Platform/Cloud/secrets/credentials.txt`, and on each sign-in page under "Test users" (development only, ADR-029): choose one to fill the form. Each destination has an officer and two supervisors, and the platform has two reviewers, so dual-control steps can be tried.
 
+Country seed packs (ADR-042): DevSetup sets `Seed__CountryPack=true`, so each node also publishes the extra services of its seed file's `pack` (for example JM-VISA-PTA and JM-TRANSIT, TT-EVISA, BB-FFM, SR-ENTRY-FEE) with their lookups and notification templates. Their HTTP steps call the simulated national register (`/national/v1/{country}/history`, `/entry-fee`, `/free-movement`, `/arrival-card`). The content says which rules come from which public source; fees, documents and translations are synthetic.
+
 Demo data: about four minutes after start the simulators have created 12 demo travellers (demo01@travellers.vnti.test to demo12@travellers.vnti.test) with applications to JM, TT or both; most are paid, the JM officer has granted three and refused one, and the rest wait in the queues (one with a possible watchlist match). Progress and a re-run button: http://localhost:5300/seed. Turn it off with `Simulator__Seed__Enabled=false` in `secrets/simulators.env`.
 
 If you started an earlier version of the stack, run the reset below (`down -v` and delete `Platform/Cloud/secrets/`) once: the second supervisor and reviewer accounts are only written when the secrets are generated.

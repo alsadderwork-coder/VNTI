@@ -8,6 +8,7 @@
 	import Alert from '@vnti/ui/alert.svelte';
 	import { statusVariant } from '#lib/index.js';
 	import { page } from '$app/state';
+	import Pager from '#lib/Pager.svelte';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
@@ -57,4 +58,5 @@
 			</table>
 		</CardContent>
 	</Card>
+	<Pager page={data.paging.page} size={data.paging.size} total={data.paging.total} />
 </div>

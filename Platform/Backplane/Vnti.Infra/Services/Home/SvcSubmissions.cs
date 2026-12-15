@@ -57,6 +57,9 @@ public sealed class HomeProgrammeOptions
 
     /// <summary>Days before an authorisation expires when the traveller is reminded once.</summary>
     public int ExpiryReminderDays { get; set; } = 90;
+
+    /// <summary>Days before a declared trip's arrival when the traveller is reminded once with its current answer (O15); 0 turns it off.</summary>
+    public int TripReminderDays { get; set; } = 2;
 }
 
 /// <summary>
@@ -172,7 +175,7 @@ public sealed class SvcSubmissions(
                 carryingData = await DocumentDataAsync(carrying, cancellationToken);
             }
 
-            var (answers, sealedAnswers) = AnswersFor(destination, product.ProductCode, product.Publication.Questions, item);
+            var (answers, sealedAnswers) = AnswersFor(destination, product.ProductCode, product.Publication.Questions, product.Publication.Lookups, item);
 
             // FR-FIN-002, 015: a product may require financial evidence; it receives only its authorised assertion groups.
             if (product.Publication.FinancialEvidence == FinancialEvidenceModes.Required && financial is null)
@@ -601,7 +604,7 @@ public sealed class SvcSubmissions(
     /// The answers to send (ADR-037). Answers the app sealed are checked only for the destination's current key: the
     /// destination checks them on intake. Clear answers are checked here, then sealed when this country seals answers.
     /// </summary>
-    private (Dictionary<string, string> Answers, string? Sealed) AnswersFor(string destination, string productCode, IReadOnlyList<QuestionDefinition> questions, SubmissionItem item)
+    private (Dictionary<string, string> Answers, string? Sealed) AnswersFor(string destination, string productCode, IReadOnlyList<QuestionDefinition> questions, IReadOnlyDictionary<string, IReadOnlyList<LookupOption>>? lookups, SubmissionItem item)
     {
         if (!string.IsNullOrWhiteSpace(item.SealedAnswers))
         {
@@ -632,6 +635,11 @@ public sealed class SvcSubmissions(
         }
 
         var answers = questions.Where(q => item.Answers.ContainsKey(q.Id)).ToDictionary(q => q.Id, q => item.Answers[q.Id].Trim());
+        if (Lookup.InvalidChoice(questions, lookups, answers) is { } invalid)
+        {
+            throw ServiceProblemException.Invalid("answers", $"{destination}: choose one of the listed answers for {invalid}");
+        }
+
         if (!settings.SealedAnswers)
         {
             return (answers, null);

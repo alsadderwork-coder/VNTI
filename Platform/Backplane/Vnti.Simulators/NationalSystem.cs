@@ -29,3 +29,69 @@ public static class NationalSystem
         return Results.Content(text, "application/json", statusCode: (int)response.StatusCode);
     }
 }
+
+/// <summary>What a workflow HTTP step sends to the simulated national register (ADR-042 seed packs): case references and nationality only.</summary>
+public sealed record NationalCaseRequest(string? ApplicationNumber, string? Nationality);
+
+/// <summary>
+/// Simulated national register answers for the country seed packs (ADR-042). Every answer is synthetic and derived
+/// only from the application number and nationality, so a demo run is repeatable. The rule tables mirror the public
+/// sources named in each seed pack and are not authoritative.
+/// </summary>
+public static class NationalRegister
+{
+    /// <summary>CARICOM members (alpha-3). Haiti is a member but is visa-restricted almost everywhere, so callers decide separately.</summary>
+    private static readonly HashSet<string> Caricom = ["ATG", "BHS", "BRB", "BLZ", "DMA", "GRD", "GUY", "HTI", "JAM", "KNA", "LCA", "VCT", "SUR", "TTO", "MSR"];
+
+    /// <summary>The four-country full free movement regime from 1 October 2025 (Government of Belize press release PR184-25).</summary>
+    private static readonly HashSet<string> FullFreeMovement = ["BRB", "BLZ", "DMA", "VCT"];
+
+    /// <summary>Previous travel band: regular (earlier compliant entries), first (no record) or review (an earlier overstay).</summary>
+    public static object History(string country, NationalCaseRequest request)
+    {
+        var bucket = Bucket(request.ApplicationNumber);
+        var band = bucket < 60 ? "regular" : bucket < 90 ? "first" : "review";
+        return new
+        {
+            country = country.ToUpperInvariant(),
+            band,
+            previousEntries = band == "first" ? 0 : 1 + (bucket % 6),
+            overstays = band == "review" ? 1 : 0,
+            source = "simulated national movement register",
+        };
+    }
+
+    /// <summary>Suriname-style prepaid entry fee (USD 50 from 15 May 2024, gov.sr notice of 27 March 2024); CARICOM exemption as reported, unverified.</summary>
+    public static object EntryFee(string country, NationalCaseRequest request)
+    {
+        var nationality = request.Nationality?.ToUpperInvariant() ?? string.Empty;
+        var exempt = Caricom.Contains(nationality) && nationality != "HTI";
+        return new
+        {
+            country = country.ToUpperInvariant(),
+            status = exempt ? "exempt" : "paid",
+            voucher = exempt ? null : $"SIM-EF-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.ApplicationNumber ?? string.Empty)))[..8]}",
+            amount = exempt ? 0 : 50,
+            currency = "USD",
+        };
+    }
+
+    /// <summary>Whether the nationality is in the four-country full free movement regime, for the destinations that are in it.</summary>
+    public static object FreeMovement(string country, NationalCaseRequest request)
+    {
+        var destination = country.ToUpperInvariant();
+        var nationality = request.Nationality?.ToUpperInvariant() ?? string.Empty;
+        var eligible = destination is "BB" or "BZ" && FullFreeMovement.Contains(nationality);
+        return new { country = destination, eligible, regime = eligible ? "caricom-full-free-movement" : "none", stay = eligible ? "indefinite" : null };
+    }
+
+    /// <summary>The destination's online arrival card: required, or already on file for half of the applications.</summary>
+    public static object ArrivalCard(string country, NationalCaseRequest request) =>
+        new { country = country.ToUpperInvariant(), status = Bucket(request.ApplicationNumber) % 2 == 0 ? "submitted" : "required" };
+
+    private static int Bucket(string? value)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(value ?? string.Empty));
+        return hash[0] % 100;
+    }
+}

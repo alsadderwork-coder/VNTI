@@ -18,7 +18,22 @@ public partial class App : Application
 
     protected override Window CreateWindow(IActivationState? activationState)
     {
-        _window = new Window(new ContentPage { Content = new ActivityIndicator { IsRunning = true, VerticalOptions = LayoutOptions.Center } });
+        // Shown while the saved session is restored: the brand mark on the brand gradient, continuing the splash screen.
+        _window = new Window(new ContentPage
+        {
+            Background = Pages.Ui.BrandGradient,
+            Content = new VerticalStackLayout
+            {
+                Spacing = 24,
+                VerticalOptions = LayoutOptions.Center,
+                HorizontalOptions = LayoutOptions.Center,
+                Children =
+                {
+                    new Image { Source = "vnti_mark.png", HeightRequest = 96, WidthRequest = 96 },
+                    new ActivityIndicator { IsRunning = true, Color = Colors.White },
+                },
+            },
+        }) { Title = "VNTI" };
         _window.Created += async (_, _) =>
         {
             var restored = false;

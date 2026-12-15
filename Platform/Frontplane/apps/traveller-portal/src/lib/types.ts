@@ -120,8 +120,18 @@ export interface TravellerAttachment {
 export interface QuestionDefinition {
 	id: string;
 	label: string;
-	kind: 'text' | 'number' | 'date';
+	kind: 'text' | 'number' | 'date' | 'choice';
 	required: boolean;
+	/** ADR-042: the label per language, a hint, and for a choice question the lookup it takes a code from. */
+	labels?: LocalText | null;
+	hint?: LocalText | null;
+	lookup?: string | null;
+}
+
+/** ADR-042: one entry of a destination's lookup. */
+export interface LookupOption {
+	code: string;
+	label: LocalText;
 }
 
 export interface CatalogueItem {
@@ -155,6 +165,7 @@ export interface CatalogueItem {
 		maxEntries?: number | null;
 		platformFee?: { label: string; amount: number; expeditedAmount: number | null; scheduleVersion: string } | null;
 		defaultLanguage?: string | null;
+		lookups?: Record<string, LookupOption[]> | null;
 	};
 	publishedAt: string;
 }

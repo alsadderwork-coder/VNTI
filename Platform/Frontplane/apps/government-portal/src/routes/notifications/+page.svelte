@@ -11,7 +11,7 @@
 	import Button from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
-	import { localeNames, isLocale } from '@vnti/ui/i18n';
+	import { languageName as nameOf } from '@vnti/ui/content-languages';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
 	import type { NotificationTemplateView } from '#lib/types.js';
@@ -21,7 +21,7 @@
 	const { t, f: fmt, status } = $derived(i18n(page.data.locale));
 	const c = $derived(data.catalogue);
 	const eventName = (key: string) => (key === 'default' ? t('notif.default') : status(key));
-	const languageName = (code: string) => (isLocale(code) ? localeNames[code] : code);
+	const languageName = (code: string) => `${nameOf(code, page.data.locale)} (${code})`;
 	let draft = $state({ eventKey: 'default', language: 'en', channel: 'email', subject: '', body: '' });
 	$effect(() => {
 		if (form?.error) draft = { eventKey: form.eventKey, language: form.language, channel: form.channel, subject: form.subject, body: form.body };

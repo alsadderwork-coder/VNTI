@@ -31,9 +31,12 @@ public static class TravellerNotices
     /// </summary>
     public static (string Subject, string Body, int? TemplateVersion) ForStatus(string language, IReadOnlyList<RenderedNotice>? notices, string reference, string destination, string status, string? nextAction)
     {
-        language = Normalise(language);
         var email = (notices ?? []).Where(n => n.Channel == NotificationTemplateRules.Email).ToList();
-        var chosen = email.FirstOrDefault(n => n.Language == language) ?? email.FirstOrDefault(n => n.Language == "en");
+        var primary = language?.Split('-')[0];
+        var chosen = email.FirstOrDefault(n => n.Language == language)
+            ?? email.FirstOrDefault(n => n.Language.Split('-')[0] == primary)
+            ?? email.FirstOrDefault(n => n.Language == "en");
+        language = Normalise(language);
         if (chosen is not null)
         {
             return (chosen.Subject, chosen.Body, chosen.TemplateVersion);

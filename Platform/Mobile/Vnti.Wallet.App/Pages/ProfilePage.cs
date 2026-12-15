@@ -27,19 +27,19 @@ public sealed class ProfilePage : ContentPage
     {
         var profile = await _home.ProfileAsync(CancellationToken.None);
         _body.Children.Clear();
-        _body.Children.Add(Ui.Heading(profile.Personal is { } p ? $"{p.GivenNames} {p.Surname}" : "Your profile"));
-        _body.Children.Add(new Label { Text = $"Status: {Describe(profile.Status)}" });
+        _body.Children.Add(Ui.Hero(profile.Personal is { } p ? $"{p.GivenNames} {p.Surname}" : "Your profile", "VNTI profile", Describe(profile.Status)));
+        _body.Children.Add(Ui.TitleWithChip("Status", profile.Status, Ui.ToneOf(profile.Status)));
 
-        var details = new Button { Text = profile.Personal is null ? "Add personal details" : "Edit personal details" };
+        var details = new Button { Text = profile.Personal is null ? "Add personal details" : "Edit personal details", Style = profile.Personal is null ? null : Ui.Style("SecondaryButton") };
         details.Clicked += async (_, _) => await Navigation.PushAsync(new PersonalDetailsPage(_home, profile.Personal));
         _body.Children.Add(details);
 
         foreach (var document in profile.Documents)
         {
             _body.Children.Add(Ui.Card(
-                new Label { Text = $"Passport {document.IssuingCountry} {document.NumberMasked}", FontAttributes = FontAttributes.Bold },
-                Ui.Note($"Expires {document.ExpiresOn:d MMM yyyy} · {document.Status}"),
-                Ui.Note($"Chip: {document.ChipStatus}")));
+                Ui.TitleWithChip($"Passport {document.IssuingCountry} {document.NumberMasked}", document.Status, document.Status == "Active" ? "Success" : "Chip"),
+                Ui.Row("Expires", document.ExpiresOn.ToString("d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture), muted: true),
+                Ui.Row("Chip", document.ChipStatus, muted: true)));
         }
 
         var passport = new Button { Text = profile.Documents.Count == 0 ? "Add passport" : "Add a new passport" };
@@ -55,12 +55,14 @@ public sealed class ProfilePage : ContentPage
 
         if (profile.Evidence.Count > 0)
         {
-            _body.Children.Add(new Label { Text = "Checks", FontAttributes = FontAttributes.Bold });
+            var checks = new List<IView> { Ui.SectionTitle("Checks") };
             foreach (var group in profile.Evidence.GroupBy(e => e.Kind))
             {
                 var latest = group.OrderByDescending(e => e.ObservedAt).First();
-                _body.Children.Add(Ui.Note($"{latest.Kind}: {latest.Outcome}"));
+                checks.Add(Ui.Row(latest.Kind, latest.Outcome, muted: latest.Outcome != "Passed"));
             }
+
+            _body.Children.Add(Ui.Card([.. checks]));
         }
     }
 

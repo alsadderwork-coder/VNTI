@@ -291,6 +291,15 @@ public static class DependencyRegister
         services.AddScoped(sp => Vault<SvcDisclosureLog>(sp));
         services.AddScoped(sp => Vault<SvcDataAccessRouting>(sp));
         services.AddScoped(sp => Vault<SvcFinancialEvidence>(sp));
+        // O14: the malware scanner for uploads; "none" until a country chooses an engine (its Business project may replace it).
+        var scanOptions = configuration.GetSection(AttachmentScanOptions.Section).Get<AttachmentScanOptions>() ?? new AttachmentScanOptions();
+        services.AddSingleton(scanOptions);
+        services.AddSingleton<IDocumentScanner>(scanOptions.Scanner switch
+        {
+            "simulator" => new SimulatedDocumentScanner(),
+            "none" => new NoDocumentScanner(),
+            var other => throw new InvalidOperationException($"Attachments:Scanner '{other}' is not known (none, simulator)."),
+        });
         services.AddScoped(sp => Vault<SvcAttachments>(sp));
         services.AddSingleton(configuration.GetSection(CardOptions.Section).Get<CardOptions>() ?? new CardOptions());
         services.AddHttpClient("card-print", ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.CardPrint));

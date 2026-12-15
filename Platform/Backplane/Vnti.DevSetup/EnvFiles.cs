@@ -181,6 +181,7 @@ public static class EnvFiles
                 .AppendLine("Workflow__Connections__national-register__Description=Simulated national register (demo)")
                 .AppendLine("Workflow__AllowedHosts__0=simulators")
                 .AppendLine("Seed__SampleProducts=true")
+                .AppendLine("Seed__CountryPack=true")
                 .AppendLine("Wallet__MinimumKeyStorage=software")
                 .AppendLine($"Seed__Accounts__0__Email=supervisor@{lower}.vnti.test")
                 .AppendLine($"Seed__Accounts__0__Password={node.SupervisorPassword}")

@@ -76,8 +76,14 @@ public sealed class SvcCaseReview(
 {
     public const int MaxRfiDays = 30;
 
-    public async Task<IReadOnlyList<CaseSummary>> QueueAsync(ApplicationStatus? status, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<CaseSummary>> QueueAsync(ApplicationStatus? status, CancellationToken cancellationToken) =>
+        (await QueuePageAsync(status, 1, 200, cancellationToken)).Items;
+
+    /// <summary>One page of the queue in queue order, with the total; size 1 to 200.</summary>
+    public async Task<(IReadOnlyList<CaseSummary> Items, int Total)> QueuePageAsync(ApplicationStatus? status, int page, int size, CancellationToken cancellationToken)
     {
+        page = Math.Max(1, page);
+        size = Math.Clamp(size, 1, 200);
         var session = unitOfWork.Session;
         var query = session.Query<DestinationApplication>();
         if (status is not null)
@@ -85,15 +91,18 @@ public sealed class SvcCaseReview(
             query = query.Where(a => a.Status == status);
         }
 
+        var total = await query.CountAsync(cancellationToken);
+
         // Soonest decision target first, then the traveller's priority destinations (ADR-028), then expedited, then oldest (FR-PAY-014).
-        var applications = await query.OrderBy(a => a.DecisionDueAt == null).ThenBy(a => a.DecisionDueAt).ThenByDescending(a => a.Priority).ThenByDescending(a => a.Expedited).ThenBy(a => a.ReceivedAt).Take(200).ToListAsync(cancellationToken);
+        var applications = await query.OrderBy(a => a.DecisionDueAt == null).ThenBy(a => a.DecisionDueAt).ThenByDescending(a => a.Priority).ThenByDescending(a => a.Expedited).ThenBy(a => a.ReceivedAt).ThenBy(a => a.Id)
+            .Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);
         var ids = applications.Select(a => a.Id).ToList();
         var tasks = await session.Query<ReviewTask>().Where(t => ids.Contains(t.ApplicationId) && t.Status != ReviewTaskStatus.Completed).ToListAsync(cancellationToken);
-        return applications.Select(a =>
+        return (applications.Select(a =>
         {
             var task = tasks.FirstOrDefault(t => t.ApplicationId == a.Id);
             return Summarise(a, task);
-        }).ToList();
+        }).ToList(), total);
     }
 
     public async Task<CaseDetail> GetAsync(Guid id, string actor, CancellationToken cancellationToken)

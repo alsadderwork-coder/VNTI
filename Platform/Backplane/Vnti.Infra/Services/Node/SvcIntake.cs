@@ -103,6 +103,13 @@ public sealed class SvcIntake(
             return;
         }
 
+        // ADR-042: a choice answer must be one of the lookup's codes (sealed answers are opened before this point).
+        if (Lookup.InvalidChoice(definition.Questions, definition.Lookups, package.Answers) is { } invalid)
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "answers-invalid", $"Not one of the listed answers: {invalid}", cancellationToken);
+            return;
+        }
+
         if (package.Expedited && !definition.ExpediteAvailable)
         {
             await caseStatus.NotifyNotAcceptedAsync(package, home, "expedite-unavailable", "Expedited processing is not offered for this product.", cancellationToken);

@@ -668,6 +668,12 @@
     <property name="DraftId" column="draft_id" />
     <property name="UploadedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="uploaded_at" not-null="true" />
     <property name="SentAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="sent_at" />
+    <property name="ScanVerdict">
+      <column name="scan_verdict" unique="false" sql-type="text" />
+    </property>
+    <property name="ScanEngine">
+      <column name="scan_engine" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="Vnti.Core.Domain.Trips.TravellerTrip" table="traveller_trip">
     <id name="Id" column="id" type="Guid">
@@ -699,6 +705,7 @@
       <column name="reasons" unique="false" sql-type="text" />
     </property>
     <property name="CheckedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="checked_at" />
+    <property name="ReminderSentAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="reminder_sent_at" />
     <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="UpdatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
   </class>

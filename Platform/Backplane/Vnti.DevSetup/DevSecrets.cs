@@ -171,6 +171,8 @@ public static class DevSecrets
 
         var bundlePath = Path.Combine(directory, "trust-bundle.json");
         File.WriteAllText(bundlePath, new TrustBundle(roots, entries, null, certificateRoots).ToJson());
+        // O13: the country roots the mobile app builds in (public keys only); Vnti.Wallet.App.csproj picks this file up.
+        File.WriteAllText(Path.Combine(directory, "app-pinned-roots.json"), new TrustBundle(roots.Where(r => r.Authority != FederationProtocol.OperatorAuthority).ToList(), []).ToJson());
         return new DevSecretSet(directory, bundlePath, homes, nodes, verifiers, android, feeFiles);
     }
 

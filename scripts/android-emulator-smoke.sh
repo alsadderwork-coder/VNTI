@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Installs the debug wallet APK on a running Android emulator, starts it, and checks that it stays up and shows its
+# first screen without a crash. Run inside reactivecircus/android-emulator-runner (CI job android-emulator).
+# Usage: scripts/android-emulator-smoke.sh <apk> <package> <output-dir>
+set -euo pipefail
+apk=$1 package=$2 out=$3
+mkdir -p "$out"
+adb wait-for-device
+adb shell 'while [[ -z $(getprop sys.boot_completed) ]]; do sleep 2; done'
+adb logcat -c
+adb install -r "$apk"
+adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
+sleep 25
+adb exec-out screencap -p > "$out/first-screen.png"
+adb logcat -d > "$out/logcat.txt"
+if ! adb shell pidof "$package" > /dev/null; then
+  echo "The app is not running 25 seconds after launch." >&2
+  grep -n -A20 "FATAL EXCEPTION" "$out/logcat.txt" >&2 || true
+  exit 1
+fi
+if grep -q "FATAL EXCEPTION" "$out/logcat.txt"; then
+  grep -n -A20 "FATAL EXCEPTION" "$out/logcat.txt" >&2
+  exit 1
+fi
+echo "The app started and is running; screenshot in $out/first-screen.png"

@@ -40,10 +40,28 @@ export interface FeeLine {
 }
 
 /** The parts of a product definition the services editor changes; everything else is kept as it is. */
+/** ADR-042: a question; choice questions take a code from one of the service's lookups. */
+export interface Question {
+	id: string;
+	label: string;
+	kind: 'text' | 'number' | 'date' | 'choice';
+	required: boolean;
+	labels?: LocalText | null;
+	hint?: LocalText | null;
+	lookup?: string | null;
+}
+
+export interface LookupOption {
+	code: string;
+	label: LocalText;
+}
+
 export interface ServiceDefinition {
 	description: string;
 	currency: string;
 	fees: FeeLine[];
+	questions?: Question[];
+	lookups?: Record<string, LookupOption[]> | null;
 	validityDays: number;
 	maxStayDays: number;
 	expediteAvailable: boolean;
@@ -116,6 +134,8 @@ export function contentLanguages(d: ServiceDefinition): string[] {
 	(c.faq ?? []).forEach((q) => (add(q.question), add(q.answer)));
 	(d.attachments ?? []).forEach((a) => (add(a.label), add(a.hint)));
 	d.fees.forEach((f) => (add(f.labels), add(f.description)));
+	(d.questions ?? []).forEach((q) => (add(q.labels), add(q.hint)));
+	Object.values(d.lookups ?? {}).forEach((options) => options.forEach((o) => add(o.label)));
 	return [...found];
 }
 
@@ -141,6 +161,10 @@ export function tidy(definition: ServiceDefinition): ServiceDefinition {
 			? definition.attachments.map((a) => ({ ...a, code: a.code.trim(), label: plain(a.label) ?? { [definition.defaultLanguage || 'en']: a.code }, hint: plain(a.hint), mediaTypes: a.mediaTypes?.length ? a.mediaTypes : null }))
 			: null,
 		maxEntries: definition.maxEntries ? Number(definition.maxEntries) : null,
+		questions: (definition.questions ?? []).map((q) => ({ ...q, id: q.id.trim(), labels: plain(q.labels), hint: plain(q.hint), lookup: q.kind === 'choice' ? q.lookup || null : null })),
+		lookups: Object.keys(definition.lookups ?? {}).length
+			? Object.fromEntries(Object.entries(definition.lookups ?? {}).map(([k, options]) => [k.trim(), options.map((o) => ({ code: o.code.trim(), label: plain(o.label) ?? { [definition.defaultLanguage || 'en']: o.code } }))]))
+			: null,
 		fees: definition.fees.map((f) => ({
 			...f,
 			amount: Number(f.amount),

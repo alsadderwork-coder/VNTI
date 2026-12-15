@@ -39,6 +39,9 @@ public class TravellerTrip
     /// <summary>Comma-separated reason codes from the destination when action is needed.</summary>
     public virtual string? Reasons { get; set; }
     public virtual DateTimeOffset? CheckedAt { get; set; }
+
+    /// <summary>When the traveller was reminded before arrival (O15); one reminder per trip.</summary>
+    public virtual DateTimeOffset? ReminderSentAt { get; set; }
     public virtual DateTimeOffset CreatedAt { get; protected set; }
     public virtual DateTimeOffset UpdatedAt { get; set; }
 

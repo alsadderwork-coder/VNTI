@@ -184,8 +184,13 @@ public static class NodeEndpoints
             await svc.GetAsync(user.AccountId(), ct) is { } account ? Results.Ok(account) : Results.NotFound())
             .RequirePermission(Permissions.ApplicationsRead);
 
-        country.MapGet("/applications", async (ApplicationStatus? status, SvcCaseReview svc, CancellationToken ct) =>
-            Results.Ok(await svc.QueueAsync(status, ct)))
+        // Paged when page is given: the body stays a list and X-Total-Count carries the total (compatible with older clients).
+        country.MapGet("/applications", async (ApplicationStatus? status, int? page, int? size, HttpResponse response, SvcCaseReview svc, CancellationToken ct) =>
+        {
+            var (items, total) = await svc.QueuePageAsync(status, page ?? 1, size ?? 200, ct);
+            response.Headers["X-Total-Count"] = total.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return Results.Ok(items);
+        })
             .RequirePermission(Permissions.ApplicationsRead);
         country.MapGet("/applications/{id:guid}", async (Guid id, ClaimsPrincipal user, SvcCaseReview svc, CancellationToken ct) =>
             Results.Ok(await svc.GetAsync(id, user.Subject(), ct)))
@@ -226,7 +231,12 @@ public static class NodeEndpoints
             return Results.NoContent();
         }).RequirePermission(Permissions.ApplicationsDecide);
 
-        country.MapGet("/authorisations", async (SvcAuthorisations svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(ct)))
+        country.MapGet("/authorisations", async (int? page, int? size, HttpResponse response, SvcAuthorisations svc, CancellationToken ct) =>
+        {
+            var (items, total) = await svc.ListPageAsync(page ?? 1, size ?? 200, ct);
+            response.Headers["X-Total-Count"] = total.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return Results.Ok(items);
+        })
             .RequirePermission(Permissions.AuthorisationsManage);
         country.MapPost("/authorisations/{id:guid}/status", async (Guid id, AuthorisationStatusRequest input, ClaimsPrincipal user, SvcAuthorisations svc, CancellationToken ct) =>
         {

@@ -79,7 +79,7 @@
 	}
 
 	// Dry run (ADR-038 C8)
-	let script = $state({ caseId: untrack(() => data.cases[0]?.id ?? 'baseline'), firstVisit: false, expedited: false, humanOutcome: 'grant', activities: {} as Record<string, string>, httpStatus: {} as Record<string, number>, timedOut: [] as string[] });
+	let script = $state({ caseId: untrack(() => data.cases[0]?.id ?? 'baseline'), firstVisit: false, expedited: false, humanOutcome: 'grant', activities: {} as Record<string, string>, httpStatus: {} as Record<string, number>, timedOut: [] as string[], tripMode: '' });
 	let result = $state<DryRunResult | null>(null);
 	let showRun = $state(true);
 	const run = $derived(showRun && result ? new Map(result.steps.map((s) => [s.stepId.split(':')[0], { outcome: s.outcome, order: s.order }])) : null);
@@ -87,7 +87,8 @@
 	async function dryRun() {
 		if (dirty && editable) await save();
 		try {
-			result = await op<DryRunResult>({ op: 'dryRun', script: $state.snapshot(script) });
+			const snapshot = $state.snapshot(script);
+			result = await op<DryRunResult>({ op: 'dryRun', script: { ...snapshot, tripMode: snapshot.tripMode || null } });
 			showRun = true;
 			toast.success(t('des.dryRunDone', { status: result.status }));
 		} catch (e) {
@@ -213,6 +214,16 @@
 						{#each data.catalogue.outcomes as o (o)}<option value={o}>{t(`des.outcome.${o}`)}</option>{/each}
 					</select>
 				</label>
+				{#if tripEntry}
+					<!-- ADR-041, O15: after the grant, follow a declared trip down the trip path. -->
+					<label class="grid gap-1 text-xs font-medium">
+						{t('des.tripDry')}
+						<select class="h-8 rounded-md border bg-background px-2 text-sm" bind:value={script.tripMode}>
+							<option value="">{t('des.tripDryNone')}</option>
+							{#each ['air', 'sea', 'land'] as m (m)}<option value={m}>{t(`des.tripMode.${m}`)}</option>{/each}
+						</select>
+					</label>
+				{/if}
 				<Button onclick={dryRun}><Play class="size-4" />{t('des.runDry')}</Button>
 			</div>
 			<div class="grid content-start gap-3">

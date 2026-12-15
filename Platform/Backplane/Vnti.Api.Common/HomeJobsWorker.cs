@@ -48,6 +48,8 @@ public sealed partial class HomeJobsWorker(NHibernate.ISessionFactory vaultStore
 
         using var scope = scopes.CreateScope();
         var sent = await scope.ServiceProvider.GetRequiredService<SvcSubmissions>().SendExpiryRemindersAsync(cancellationToken);
+        // O15: one reminder per declared trip shortly before arrival, with the destination's current answer.
+        sent += await scope.ServiceProvider.GetRequiredService<SvcTrips>().SendArrivalRemindersAsync(cancellationToken);
         // ADR-035: submit print orders the bureau did not take and read the state of open ones.
         await scope.ServiceProvider.GetRequiredService<SvcCards>().RefreshOrdersAsync(null, cancellationToken);
         // ADR-040: uploads that were never sent with an application are not kept.

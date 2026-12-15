@@ -40,6 +40,7 @@ app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", """
       <li>Passport number starting FAKE: document authenticity fails. NOCHIP: no chip. BADCHIP: chip data altered (Passive Authentication fails). REVOKED: Document Signer revoked. FOREIGN: CSCA not in the trust store (unverifiable). LOST: SLTD match.</li>
       <li>Surname containing WATCH: possible match on the national watchlist. SANCTION: match on the sanctions list. PEP: commercial PEP match (supplemental: never more than a possible match). POST /screening/v1/watchlist {"surname": "..."} adds a surname for re-screening tests.</li>
       <li>Face capture reference containing spoof: liveness fails; lowmatch: face match 0.82; nomatch: face match fails; lowquality: capture quality 0.35; inject: injection attack detected; noinject: the provider returns no injection outcome (recorded as not checked). otherperson: on a renewed passport, the home country does not link it to the previous holder. Duplicate profiles are found by identical name, date of birth and nationality at the same home service.</li>
+      <li>National register for workflow HTTP steps (ADR-042, synthetic): POST /national/v1/{country}/history, /entry-fee, /free-movement and /arrival-card with {"applicationNumber","nationality"}.</li>
       <li>National ETA or eVisa system (ADR-033 R2): GET /national/v1/{country}/authorisations/{number}; POST /national/v1/{country}/authorisations/{number}/revoke {"reason","status":"revoked|suspended"} sends a signed revocation to the node.</li>
       <li>Destination identity provider (ADR-034): the link on a first-time visitor's application opens /identity/{id}; POST /identity/v1/sessions/{id}/complete?outcome=passed|review|failed completes it without the page.</li>
       <li>Card bureau (ADR-035): home services submit physical card orders to POST /print/v1/{country}/orders and poll GET /print/v1/orders/{id}; /print/{id} shows the card and moves the order on; POST /print/v1/orders/{id}/complete?status=printed|dispatched|delivered|failed does it without the page.</li>
@@ -294,6 +295,16 @@ app.MapGet("/national/v1/{country}/authorisations/{number}", (string country, st
     state.NationalAuthorisations.TryGetValue($"{country.ToUpperInvariant()}/{number}", out var record) ? Results.Ok(record) : Results.NotFound());
 app.MapPost("/national/v1/{country}/authorisations/{number}/revoke", (string country, string number, NationalRevokeRequest request, SimulatorOptions settings, IHttpClientFactory clients) =>
     NationalSystem.RevokeAsync(country, number, request, settings, clients, json));
+
+// Simulated national register lookups for the country seed packs' HTTP steps (ADR-042). Synthetic answers.
+app.MapPost("/national/v1/{country}/history", (string country, NationalCaseRequest request, SimulatorState state) =>
+    state.IsDown("national") ? Results.StatusCode(503) : Results.Ok(NationalRegister.History(country, request)));
+app.MapPost("/national/v1/{country}/entry-fee", (string country, NationalCaseRequest request, SimulatorState state) =>
+    state.IsDown("national") ? Results.StatusCode(503) : Results.Ok(NationalRegister.EntryFee(country, request)));
+app.MapPost("/national/v1/{country}/free-movement", (string country, NationalCaseRequest request, SimulatorState state) =>
+    state.IsDown("national") ? Results.StatusCode(503) : Results.Ok(NationalRegister.FreeMovement(country, request)));
+app.MapPost("/national/v1/{country}/arrival-card", (string country, NationalCaseRequest request, SimulatorState state) =>
+    state.IsDown("national") ? Results.StatusCode(503) : Results.Ok(NationalRegister.ArrivalCard(country, request)));
 
 // Destination identity provider (ADR-034): sessions for first-time visitors, results signed to the node.
 app.MapPost("/identity/v1/{country}/sessions", (string country, IdentitySessionStart request, SimulatorState state, SimulatorOptions settings) =>

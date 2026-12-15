@@ -79,6 +79,22 @@ export function createApi(options: ApiOptions) {
 
 	/** Calls the API as the signed-in user. Throws ApiError with the API's problem detail on failure. */
 	async function call<T = unknown>(cookies: Cookies, path: string, init: RequestInit = {}): Promise<T> {
+		const response = await send(cookies, path, init);
+		if (response.status === 204 || response.status === 202) return undefined as T;
+		const text = await response.text();
+		return (text ? JSON.parse(text) : undefined) as T;
+	}
+
+	/** A list the API pages with X-Total-Count; the total falls back to the items' count for unpaged APIs. */
+	async function paged<T = unknown>(cookies: Cookies, path: string): Promise<{ items: T[]; total: number }> {
+		const response = await send(cookies, path, {});
+		const text = await response.text();
+		const items = (text ? JSON.parse(text) : []) as T[];
+		const total = Number(response.headers.get('x-total-count') ?? items.length);
+		return { items, total: Number.isFinite(total) ? total : items.length };
+	}
+
+	async function send(cookies: Cookies, path: string, init: RequestInit): Promise<Response> {
 		let token = cookies.get(ACCESS) ?? (await refresh(cookies)) ?? undefined;
 		let response = await raw(path, init, token);
 		if (response.status === 401 && token) {
@@ -97,9 +113,7 @@ export function createApi(options: ApiOptions) {
 			}
 			throw new ApiError(response.status, message, code);
 		}
-		if (response.status === 204 || response.status === 202) return undefined as T;
-		const text = await response.text();
-		return (text ? JSON.parse(text) : undefined) as T;
+		return response;
 	}
 
 	/** Fetches a file as the signed-in user (ADR-040 attachments). Throws ApiError on failure. */
@@ -148,7 +162,7 @@ export function createApi(options: ApiOptions) {
 		clear(cookies);
 	}
 
-	return { call, file, anonymous, store, clear, account, signOut };
+	return { call, paged, file, anonymous, store, clear, account, signOut };
 }
 
 export function message(error: unknown): string {

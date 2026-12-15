@@ -342,7 +342,8 @@ public sealed record ProductPublication(
     IReadOnlyList<AttachmentRequirement>? Attachments = null,
     int? MaxEntries = null,
     PlatformFeeSnapshot? PlatformFee = null,
-    string? DefaultLanguage = null)
+    string? DefaultLanguage = null,
+    IReadOnlyDictionary<string, IReadOnlyList<LookupOption>>? Lookups = null)
 {
     /// <summary>The travel documents the product accepts (ADR-033 R1); the passport when the product names none.</summary>
     public IReadOnlyList<string> AcceptedTravelDocuments => TravelDocuments is { Count: > 0 } ? TravelDocuments : [Vnti.Core.Services.Identity.DocumentTypes.Passport];
@@ -360,7 +361,8 @@ public sealed record ProductPublication(
     public IReadOnlyList<string> ContentProblems()
     {
         var language = string.IsNullOrWhiteSpace(DefaultLanguage) ? ContentLanguages.Default : DefaultLanguage;
-        return (Content?.Validate(language) ?? []).Concat((Attachments ?? []).SelectMany(a => a.Validate(language))).ToList();
+        return (Content?.Validate(language) ?? []).Concat((Attachments ?? []).SelectMany(a => a.Validate(language)))
+            .Concat(Lookup.Validate(Questions, Lookups, language)).ToList();
     }
 }
 
@@ -403,7 +405,25 @@ public sealed record IdentityRequirements(
     bool Employer = false,
     bool EmployerRequired = false);
 
-public sealed record QuestionDefinition(string Id, string Label, string Kind, bool Required);
+/// <summary>
+/// A question the destination asks (FR-CAT). Kinds: text, number, date, choice. A choice question takes one code from the
+/// product's lookup named by <paramref name="Lookup"/>. <paramref name="Labels"/> and <paramref name="Hint"/> translate the
+/// label (ADR-042); <paramref name="Label"/> stays the default-language text.
+/// </summary>
+public sealed record QuestionDefinition(string Id, string Label, string Kind, bool Required, LocalText? Labels = null, LocalText? Hint = null, string? Lookup = null)
+{
+    public const string Text = "text";
+    public const string Number = "number";
+    public const string Date = "date";
+    public const string Choice = "choice";
+
+    public static readonly IReadOnlyList<string> Kinds = [Text, Number, Date, Choice];
+
+    public string LabelFor(string? language) => language is not null && Labels?.TryGetValue(language, out var l) == true && !string.IsNullOrWhiteSpace(l) ? l : Label;
+}
+
+/// <summary>One entry of a lookup (ADR-042): a stable code the answer carries and its label per language.</summary>
+public sealed record LookupOption(string Code, LocalText Label);
 
 public sealed record ProductPublishedV1(string Destination, string ProductCode, int Version, string Name, ProductPublication Publication, DateTimeOffset PublishedAt);
 
@@ -579,3 +599,92 @@ public sealed record WalletResetV1(Guid DraftId, string SubjectId, DateTimeOffse
 
 /// <summary>ADR-035: a destination's workflow asks the traveller's home service to put this grant on the card.</summary>
 public sealed record CardIssuanceRequestedV1(Guid DraftId, string Destination, string AuthorisationNumber, DateTimeOffset ValidUntil);
+
+/// <summary>Checks of questions and lookups shared by the node (publication) and the home (mirror, answers). ADR-042.</summary>
+public static class Lookup
+{
+    public const int MaxLookups = 30;
+    public const int MaxOptions = 300;
+
+    public static IEnumerable<string> Validate(IReadOnlyList<QuestionDefinition> questions, IReadOnlyDictionary<string, IReadOnlyList<LookupOption>>? lookups, string defaultLanguage)
+    {
+        lookups ??= new Dictionary<string, IReadOnlyList<LookupOption>>();
+        if (lookups.Count > MaxLookups)
+        {
+            yield return $"at most {MaxLookups} lookups";
+        }
+
+        foreach (var (name, options) in lookups)
+        {
+            if (!IsCode(name))
+            {
+                yield return $"lookup '{name}': name must be 1 to 40 lowercase letters, digits or '-'";
+            }
+
+            if (options is null || options.Count is 0 or > MaxOptions)
+            {
+                yield return $"lookup '{name}': 1 to {MaxOptions} options";
+                continue;
+            }
+
+            if (options.Select(o => o.Code).Distinct(StringComparer.Ordinal).Count() != options.Count)
+            {
+                yield return $"lookup '{name}': option codes must be unique";
+            }
+
+            foreach (var option in options)
+            {
+                if (string.IsNullOrWhiteSpace(option.Code) || option.Code.Length > 40 || !option.Code.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+                {
+                    yield return $"lookup '{name}': option code '{option.Code}' must be 1 to 40 letters, digits, '-' or '_'";
+                }
+
+                foreach (var problem in option.Label?.Validate($"lookup '{name}' option '{option.Code}'", defaultLanguage, 200) ?? [$"lookup '{name}' option '{option.Code}': label required"])
+                {
+                    yield return problem;
+                }
+            }
+        }
+
+        foreach (var question in questions)
+        {
+            if (!QuestionDefinition.Kinds.Contains(question.Kind))
+            {
+                yield return $"question '{question.Id}' has unknown kind '{question.Kind}'";
+            }
+
+            if (question.Kind == QuestionDefinition.Choice && (question.Lookup is null || !lookups.ContainsKey(question.Lookup)))
+            {
+                yield return $"question '{question.Id}': a choice question names one of the product's lookups";
+            }
+
+            if (question.Kind != QuestionDefinition.Choice && question.Lookup is not null)
+            {
+                yield return $"question '{question.Id}': only a choice question takes a lookup";
+            }
+
+            foreach (var problem in (question.Labels?.Validate($"question '{question.Id}' labels", defaultLanguage, 200) ?? []).Concat(question.Hint?.Validate($"question '{question.Id}' hint", defaultLanguage, 500) ?? []))
+            {
+                yield return problem;
+            }
+        }
+    }
+
+    /// <summary>The first answer that is not one of its lookup's codes, or null.</summary>
+    public static string? InvalidChoice(IReadOnlyList<QuestionDefinition> questions, IReadOnlyDictionary<string, IReadOnlyList<LookupOption>>? lookups, IReadOnlyDictionary<string, string> answers)
+    {
+        foreach (var question in questions.Where(q => q.Kind == QuestionDefinition.Choice))
+        {
+            if (answers.TryGetValue(question.Id, out var answer) && !string.IsNullOrWhiteSpace(answer)
+                && !(lookups?.GetValueOrDefault(question.Lookup ?? string.Empty)?.Any(o => o.Code == answer.Trim()) ?? false))
+            {
+                return question.Label;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsCode(string name) =>
+        name is { Length: >= 1 and <= 40 } && char.IsAsciiLetterLower(name[0]) && name.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
+}

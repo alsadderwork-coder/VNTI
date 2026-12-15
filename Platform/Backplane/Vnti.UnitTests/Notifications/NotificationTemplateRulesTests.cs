@@ -17,7 +17,7 @@ public sealed class NotificationTemplateRulesTests
 
     [Theory]
     [InlineData("Unknown", "en", "email")]
-    [InlineData("Granted", "fr", "email")]
+    [InlineData("Granted", "French", "email")]
     [InlineData("Granted", "en", "sms")]
     [InlineData("Draft", "en", "email")]
     public void Unknown_event_language_or_channel_is_refused(string eventKey, string language, string channel) =>
@@ -47,5 +47,8 @@ public sealed class NotificationTemplateRulesTests
         Assert.Null(builtIn.TemplateVersion);
         Assert.StartsWith("الطلب TT-1", builtIn.Subject, StringComparison.Ordinal);
         Assert.Equal("en", TravellerNotices.Normalise("xx"));
+        RenderedNotice[] creole = [notices[0], new("ht", "email", "HT subject", "HT body", 2)];
+        Assert.Equal("HT subject", TravellerNotices.ForStatus("ht", creole, "HT-1", "HT", "Granted", null).Subject);
+        NotificationTemplateRules.Validate("Granted", "ht", "email", "Subject", "Body");
     }
 }
