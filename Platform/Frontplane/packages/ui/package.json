@@ -32,6 +32,10 @@
 		"./branding": {
 			"types": "./src/branding.ts",
 			"default": "./src/branding.ts"
+		},
+		"./content-languages": {
+			"types": "./src/content-languages.ts",
+			"default": "./src/content-languages.ts"
 		}
 	},
 	"peerDependencies": {

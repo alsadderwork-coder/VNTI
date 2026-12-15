@@ -1,9 +1,15 @@
+import { pick } from '@vnti/ui/content-languages';
 import type { AttachmentRequirement, CatalogueItem, FeeLineDefinition, LocalText } from './types.js';
 
-/** ADR-040 helpers shared by the service page and the apply page. */
-export const text = (value: LocalText | null | undefined, locale: string) => (locale === 'ar' && value?.ar ? value.ar : (value?.en ?? ''));
+export { pick };
 
-export const feeLabel = (fee: FeeLineDefinition, locale: string) => (locale === 'ar' && fee.labelAr ? fee.labelAr : fee.label);
+/** ADR-040 helpers shared by the service page and the apply page. */
+/** Text in the reader's language, else the service's default language. */
+export const text = (value: LocalText | null | undefined, language: string, defaultLanguage?: string | null) => pick(value, language, defaultLanguage || 'en') ?? '';
+
+export const defaultLanguageOf = (item: CatalogueItem) => item.publication.defaultLanguage || 'en';
+
+export const feeLabel = (fee: FeeLineDefinition, language: string) => fee.labels?.[language] || fee.label;
 
 export const serviceKey = (item: Pick<CatalogueItem, 'destination' | 'productCode'>) => `${item.destination}:${item.productCode}`;
 
@@ -20,3 +26,11 @@ export const ALL_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
 export const accepts = (r: AttachmentRequirement) => (r.mediaTypes?.length ? r.mediaTypes : ALL_TYPES);
 
 export const typeNames = (r: AttachmentRequirement) => accepts(r).map((t) => (t === 'application/pdf' ? 'PDF' : t === 'image/png' ? 'PNG' : 'JPEG')).join(', ');
+
+/** Every language a service's content is written in, its default first. */
+export function contentLanguagesOf(item: CatalogueItem): string[] {
+	const found = new Set<string>([defaultLanguageOf(item)]);
+	const c = item.publication.content ?? {};
+	[c.summary, c.eligibility, c.howToApply, c.processing].forEach((v) => Object.keys(v ?? {}).forEach((k) => found.add(k)));
+	return [...found];
+}

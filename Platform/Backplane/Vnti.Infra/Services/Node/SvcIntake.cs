@@ -194,7 +194,7 @@ public sealed class SvcIntake(
     {
         var sent = files ?? [];
         var asked = requirements ?? [];
-        if (asked.Where(r => r.Required && !sent.Any(f => f.Code == r.Code)).Select(r => r.Label.En).ToList() is { Count: > 0 } missing)
+        if (asked.Where(r => r.Required && !sent.Any(f => f.Code == r.Code)).Select(r => r.Label.For(null)).ToList() is { Count: > 0 } missing)
         {
             return $"Missing documents: {string.Join(", ", missing)}";
         }
@@ -214,13 +214,13 @@ public sealed class SvcIntake(
             }
             catch (FormatException)
             {
-                return $"Document '{requirement.Label.En}' could not be read.";
+                return $"Document '{requirement.Label.For(null)}' could not be read.";
             }
 
             if (content.Length == 0 || content.Length != file.SizeBytes || content.Length > requirement.MaxSizeKb * 1024 || !requirement.AcceptedMediaTypes.Contains(file.MediaType)
                 || !string.Equals(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(content)), file.Sha256, StringComparison.Ordinal))
             {
-                return $"Document '{requirement.Label.En}' is not in an accepted format or size, or was damaged on the way.";
+                return $"Document '{requirement.Label.For(null)}' is not in an accepted format or size, or was damaged on the way.";
             }
         }
 

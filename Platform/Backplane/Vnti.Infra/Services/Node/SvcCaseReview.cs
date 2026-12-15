@@ -144,7 +144,7 @@ public sealed class SvcCaseReview(
 
         var product = await unitOfWork.Session.GetAsync<Core.Domain.Catalogue.ProductVersion>(application.ProductVersionId, cancellationToken);
         var requirements = product is null ? [] : ProductDefinition.Parse(product.DefinitionJson).Attachments ?? [];
-        return rows.Select(a => new CaseAttachmentView(a.Id, a.RequirementCode, requirements.FirstOrDefault(r => r.Code == a.RequirementCode)?.Label.En, a.FileName, a.MediaType, a.SizeBytes, a.Sha256, a.ReceivedAt, a.ContentProtected is not null)).ToList();
+        return rows.Select(a => new CaseAttachmentView(a.Id, a.RequirementCode, requirements.FirstOrDefault(r => r.Code == a.RequirementCode)?.Label.For(null), a.FileName, a.MediaType, a.SizeBytes, a.Sha256, a.ReceivedAt, a.ContentProtected is not null)).ToList();
     }
 
     /// <summary>ADR-040: one received document, for an officer of this destination. Every opening is audited.</summary>

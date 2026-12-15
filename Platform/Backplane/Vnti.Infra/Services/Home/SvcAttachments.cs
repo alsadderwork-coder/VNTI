@@ -153,7 +153,7 @@ public sealed class SvcAttachments(
         var missing = requirements.Where(r => r.Required && !files.Any(f => f.RequirementCode == r.Code)).ToList();
         if (missing.Count > 0)
         {
-            throw ServiceProblemException.Invalid("attachments", $"{destination} needs these documents for {productCode}: {string.Join(", ", missing.Select(m => m.Label.En))}");
+            throw ServiceProblemException.Invalid("attachments", $"{destination} needs these documents for {productCode}: {string.Join(", ", missing.Select(m => m.Label.For(null)))}");
         }
 
         if (files.Sum(f => (long)f.SizeBytes) > MaxBytesPerApplication)
