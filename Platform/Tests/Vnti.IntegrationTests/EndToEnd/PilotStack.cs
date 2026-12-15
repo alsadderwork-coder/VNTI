@@ -55,7 +55,8 @@ public sealed class PilotStack : IAsyncDisposable
     public required IReadOnlyDictionary<string, string> VaultDatabases { get; init; }
 
     /// <param name="configureNode">Extra settings per node, for example its programme (ADR-028).</param>
-    public static async Task<PilotStack> StartAsync(PostgresFixture postgres, Action<string, IWebHostBuilder>? configureNode = null)
+    /// <param name="configureHome">Extra settings per home service, for example sealed answers (ADR-037).</param>
+    public static async Task<PilotStack> StartAsync(PostgresFixture postgres, Action<string, IWebHostBuilder>? configureNode = null, Action<string, IWebHostBuilder>? configureHome = null)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var homeDbs = new Dictionary<string, string>();
@@ -130,6 +131,7 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting("WalletProvider:CertificateChainPemPath", home.WalletProviderChainPath);
                 builder.UseSetting("WalletProvider:AndroidRootsPemPath", secrets.Android.RootsPath);
                 builder.UseSetting("WalletProvider:AllowSoftwareKeys", "true");
+                configureHome?.Invoke(home.Country, builder);
             });
         }
 
@@ -150,6 +152,7 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting("Credentials:EcSigningKeyPemPath", node.CredentialEcKeyPath);
                 builder.UseSetting("Credentials:CertificateChainPemPath", node.CredentialChainPath);
                 builder.UseSetting("Federation:SigningKeyPemPath", node.FederationKeyPath);
+                builder.UseSetting("Federation:AnswerKeyPemPath", node.AnswerKeyPath);
                 builder.UseSetting("Federation:Peers:home-JM", "http://home-jm");
                 builder.UseSetting("Federation:Peers:home-TT", "http://home-tt");
                 // ADR-028, ADR-033 R3 and R5: the demo programme and the synthetic legal-basis register.

@@ -103,6 +103,8 @@ public static class EnvFiles
                 .AppendLine($"Deployment__Audience=vnti-home-{lower}")
                 .AppendLine($"Deployment__CountryCode={home.Country}")
                 .AppendLine($"Home__NationalityCode={Nationality(home.Country)}")
+                // ADR-037: per home country; the demo seals answers in Jamaica only, so both behaviours can be shown.
+                .AppendLine($"Home__SealedAnswers={(home.Country == "JM" ? "true" : "false")}")
                 .AppendLine($"Tokens__SigningKeyPemPath={InContainer(home.TokenKeyPath)}")
                 .AppendLine($"Federation__SigningKeyPemPath={InContainer(home.FederationKeyPath)}")
                 .AppendLine($"Federation__TrustBundlePath={InContainer(set.TrustBundlePath)}")
@@ -166,6 +168,7 @@ public static class EnvFiles
                 .AppendLine($"Credentials__EcSigningKeyPemPath={InContainer(node.CredentialEcKeyPath)}")
                 .AppendLine($"Credentials__CertificateChainPemPath={InContainer(node.CredentialChainPath)}")
                 .AppendLine($"Federation__SigningKeyPemPath={InContainer(node.FederationKeyPath)}")
+                .AppendLine($"Federation__AnswerKeyPemPath={InContainer(node.AnswerKeyPath)}")
                 .AppendLine($"Federation__TrustBundlePath={InContainer(set.TrustBundlePath)}")
                 .AppendLine($"Crypto__Node__KeyId={node.FieldKeyId}")
                 .AppendLine($"Crypto__Node__FieldKey={node.FieldKey}")

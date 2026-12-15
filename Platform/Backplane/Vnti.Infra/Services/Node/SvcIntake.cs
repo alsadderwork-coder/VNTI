@@ -20,6 +20,7 @@ public sealed class SvcIntake(
     SvcWorkflowRuntime workflow,
     SvcFeeCheckout fees,
     NodeSettings node,
+    NodeAnswerKey answerKey,
     TimeProvider timeProvider)
 {
     private const string Actor = "intake";
@@ -31,6 +32,20 @@ public sealed class SvcIntake(
         if (await session.Query<DestinationApplication>().AnyAsync(a => a.HomeDraftId == package.DraftId, cancellationToken))
         {
             return;
+        }
+
+        // ADR-037: answers sealed by the traveller's app or home service are opened here, with this node's key only.
+        if (package.SealedAnswers is not null)
+        {
+            try
+            {
+                package = answerKey.Open(package);
+            }
+            catch (Vnti.Credentials.CredentialException)
+            {
+                await caseStatus.NotifyNotAcceptedAsync(package, home, "answers-unreadable", "Your answers could not be opened by this country (its key may have changed). Apply again.", cancellationToken);
+                return;
+            }
         }
 
         // ADR-033 R3: no application from a home country without a data exchange instrument.

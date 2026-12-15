@@ -35,6 +35,9 @@ public class DestinationDraft
     public virtual int ProductVersion { get; protected set; }
     public virtual bool Expedited { get; protected set; }
     public virtual string AnswersJson { get; protected set; } = "{}";
+
+    /// <summary>ADR-037: the answers sealed to the destination node's key (a JWE this service cannot open); <see cref="AnswersJson"/> is then empty.</summary>
+    public virtual string? SealedAnswers { get; set; }
     public virtual DraftStatus Status { get; set; }
     public virtual string? ApplicationNumber { get; set; }
     public virtual string? NextAction { get; set; }

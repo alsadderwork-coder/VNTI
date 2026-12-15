@@ -10,7 +10,7 @@ namespace Vnti.DevSetup;
 /// <summary>Development credentials of one synthetic verifier (carrier or border authority).</summary>
 public sealed record DevVerifier(string Country, string ClientId, string Name, string ClaimSet, string PrivateKeyPath, string PublicJwkPath);
 
-public sealed record DevNode(string Country, string TokenKeyPath, string FederationKeyPath, string CredentialKeyPath, string CredentialEcKeyPath, string CredentialChainPath, string FieldKeyId, string FieldKey, string LookupKey, string WebhookSecret, string SupervisorPassword, string OfficerPassword);
+public sealed record DevNode(string Country, string TokenKeyPath, string FederationKeyPath, string CredentialKeyPath, string CredentialEcKeyPath, string CredentialChainPath, string FieldKeyId, string FieldKey, string LookupKey, string WebhookSecret, string SupervisorPassword, string OfficerPassword, string AnswerKeyPath = "");
 
 /// <summary>One country's traveller home service (ADR-031): its own keys, vault keys, staff password and wallet provider certificate.</summary>
 public sealed record DevHome(string Country, string TokenKeyPath, string FederationKeyPath, string FieldKeyId, string FieldKey, string LookupKey, string ReviewerPassword, string WalletProviderKeyPath, string WalletProviderChainPath);
@@ -73,6 +73,14 @@ public static class DevSecrets
             return jwk;
         }
 
+        static JsonWebKey AnswerJwk(ECDiffieHellman key)
+        {
+            var q = key.ExportParameters(false).Q;
+            var jwk = new JsonWebKey { Kty = JsonWebAlgorithmsKeyTypes.EllipticCurve, Crv = "P-256", X = Base64UrlEncoder.Encode(q.X), Y = Base64UrlEncoder.Encode(q.Y), Use = JsonWebKeyUseNames.Enc, Alg = "ECDH-ES" };
+            jwk.Kid = Base64UrlEncoder.Encode(jwk.ComputeJwkThumbprint());
+            return jwk;
+        }
+
         JsonElement RootElement(JsonWebKey jwk) => JsonSerializer.SerializeToElement(new { kty = jwk.Kty, n = jwk.N, e = jwk.E, kid = jwk.Kid, alg = jwk.Alg, use = "sig" });
 
         SigningCredentials Credentials(RSA rsa, JsonWebKey jwk) => new(new RsaSecurityKey(rsa) { KeyId = jwk.Kid }, SecurityAlgorithms.RsaSha256);
@@ -125,8 +133,12 @@ public static class DevSecrets
             var leaf = CertificateFactory.CreateLeaf(ca, caKey, issuerKey, $"VNTI {country} credential issuer (development)", nodeBaseUrl(country), now.AddMinutes(-5), notAfter);
             var credentialChain = Path.Combine(directory, $"node-{lower}-credential-chain.pem");
             File.WriteAllText(credentialChain, leaf.ExportCertificatePem());
-            entries.Add(TrustEntryIssuer.Sign(country, FederationProtocol.NodeDeploymentId(country), country, [PublicJwk(federationKey)], now.AddMinutes(-5), notAfter, Credentials(countryRoot, countryJwk)));
-            nodes.Add(new DevNode(country, token, federation, credential, credentialEc, credentialChain, "dev1", Secret(32), Secret(32), Secret(32), Password(), Password()));
+            // ADR-037: the node's P-256 key for sealed destination answers, published in its entry with use "enc".
+            using var answerKey = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+            var answerKeyPath = Path.Combine(directory, $"node-{lower}-answers-ec.pem");
+            File.WriteAllText(answerKeyPath, answerKey.ExportPkcs8PrivateKeyPem());
+            entries.Add(TrustEntryIssuer.Sign(country, FederationProtocol.NodeDeploymentId(country), country, [PublicJwk(federationKey), AnswerJwk(answerKey)], now.AddMinutes(-5), notAfter, Credentials(countryRoot, countryJwk)));
+            nodes.Add(new DevNode(country, token, federation, credential, credentialEc, credentialChain, "dev1", Secret(32), Secret(32), Secret(32), Password(), Password(), answerKeyPath));
 
             // The country's traveller home service (ADR-031), in the directory under the same country root.
             var homeToken = WriteKey($"home-{lower}-token.pem", out _);

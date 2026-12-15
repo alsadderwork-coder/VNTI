@@ -130,6 +130,8 @@ public static class DependencyRegister
             webhookSecret = RequireEphemeral(builder.Environment, "Payments:WebhookSecret");
         }
 
+        services.AddSingleton(_ => LoadAnswerKey(configuration["Federation:AnswerKeyPemPath"]));
+
         var programme = configuration.GetSection("Node:Programme").Get<CountryProgramme>() ?? new CountryProgramme();
         if (programme.Validate() is { Count: > 0 } programmeProblems)
         {
@@ -231,7 +233,7 @@ public static class DependencyRegister
             throw new InvalidOperationException("Home:NationalityCode must be the 3-letter nationality code (ICAO Doc 9303) of this country's nationals.");
         }
 
-        services.AddSingleton(new HomeSettings(new Uri(configuration["Home:TravellerPortalUrl"] ?? "http://localhost:3000"), homeCountry, nationalityCode));
+        services.AddSingleton(new HomeSettings(new Uri(configuration["Home:TravellerPortalUrl"] ?? "http://localhost:3000"), homeCountry, nationalityCode, configuration.GetValue("Home:SealedAnswers", false)));
 
         static T Vault<T>(IServiceProvider sp, params object[] extra) => ActivatorUtilities.CreateInstance<T>(
             sp,
@@ -442,6 +444,21 @@ public static class DependencyRegister
         return new FieldProtector("ephemeral", RandomNumberGenerator.GetBytes(32), RandomNumberGenerator.GetBytes(32));
     }
 
+    /// <summary>ADR-037: the node's key for sealed answers; its key id is the RFC 7638 thumbprint, as in the node's trust entry.</summary>
+    private static Vnti.Infra.Services.Node.NodeAnswerKey LoadAnswerKey(string? pemPath)
+    {
+        if (string.IsNullOrWhiteSpace(pemPath))
+        {
+            return new Vnti.Infra.Services.Node.NodeAnswerKey(null, null);
+        }
+
+        var key = System.Security.Cryptography.ECDiffieHellman.Create();
+        key.ImportFromPem(File.ReadAllText(pemPath));
+        var q = key.ExportParameters(false).Q;
+        var jwk = new JsonWebKey { Kty = JsonWebAlgorithmsKeyTypes.EllipticCurve, Crv = "P-256", X = Base64UrlEncoder.Encode(q.X), Y = Base64UrlEncoder.Encode(q.Y) };
+        return new Vnti.Infra.Services.Node.NodeAnswerKey(key, Base64UrlEncoder.Encode(jwk.ComputeJwkThumbprint()));
+    }
+
     private static string RequireEphemeral(IWebHostEnvironment environment, string setting) =>
         environment.IsEnvironment("Testing")
             ? Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
@@ -496,6 +513,20 @@ public sealed class TrustRegistryMemberDirectory(TrustRegistry registry) : IMemb
     public IReadOnlyList<string> HomeServices() => registry.Deployments().Where(Deployments.IsHome).ToList();
 
     public IReadOnlyList<string> Nodes() => registry.Deployments().Where(Deployments.IsNode).ToList();
+
+    public AnswerKey? AnswerKeyFor(string country)
+    {
+        var deployment = Deployments.Node(country.ToUpperInvariant());
+        var key = registry.EncryptionKeyFor(deployment);
+        var entry = registry.SignedEntryFor(deployment);
+        if (key?.Kid is null || entry is null)
+        {
+            return null;
+        }
+
+        var jwk = new System.Text.Json.Nodes.JsonObject { ["kty"] = key.Kty, ["crv"] = key.Crv, ["x"] = key.X, ["y"] = key.Y, ["use"] = key.Use, ["alg"] = key.Alg, ["kid"] = key.Kid };
+        return new AnswerKey(country.ToUpperInvariant(), key.Kid, jwk.ToJsonString(), entry);
+    }
 }
 
 /// <summary>This deployment's federation signing credentials, shared by envelopes and attestations.</summary>

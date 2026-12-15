@@ -25,7 +25,8 @@ public sealed class TrustRegistry(TimeProvider timeProvider)
     private readonly Lock _gate = new();
 
     /// <param name="SignedJwt">The entry as its root signed it, so this deployment can republish it in its member list (ADR-032).</param>
-    public sealed record TrustEntry(string DeploymentId, string? CountryCode, IReadOnlyList<SecurityKey> Keys, DateTimeOffset IssuedAt, DateTimeOffset NotAfter, string SignedJwt);
+    /// <param name="EncryptionKeys">Keys with use "enc" (ADR-037 sealed answers); never used to verify signatures.</param>
+    public sealed record TrustEntry(string DeploymentId, string? CountryCode, IReadOnlyList<SecurityKey> Keys, DateTimeOffset IssuedAt, DateTimeOffset NotAfter, string SignedJwt, IReadOnlyList<JsonWebKey>? EncryptionKeys = null);
 
     /// <summary>
     /// Two validly signed entries for the same deployment with the same issue time but different content (ADR-032 B3).
@@ -116,7 +117,7 @@ public sealed class TrustRegistry(TimeProvider timeProvider)
             return "entry signature or lifetime is not valid";
         }
 
-        var keys = ReadKeys(unverified);
+        var (keys, encryptionKeys) = ReadKeys(unverified);
         if (keys.Count == 0)
         {
             return "entry has no keys";
@@ -143,7 +144,7 @@ public sealed class TrustRegistry(TimeProvider timeProvider)
                 }
             }
 
-            _entries[deploymentId] = new TrustEntry(deploymentId, country, keys, issuedAt, new DateTimeOffset(unverified.ValidTo, TimeSpan.Zero), signedEntry);
+            _entries[deploymentId] = new TrustEntry(deploymentId, country, keys, issuedAt, new DateTimeOffset(unverified.ValidTo, TimeSpan.Zero), signedEntry, encryptionKeys);
         }
 
         return null;
@@ -294,6 +295,37 @@ public sealed class TrustRegistry(TimeProvider timeProvider)
         }
     }
 
+    /// <summary>
+    /// The deployment's current key for sealed destination answers (ADR-037): the first encryption key of the entry in
+    /// force that is not revoked, or null when it publishes none. The newest key comes first in a rotation overlap.
+    /// </summary>
+    public JsonWebKey? EncryptionKeyFor(string deploymentId) => EncryptionKeysFor(deploymentId) is { Count: > 0 } keys ? keys[0] : null;
+
+    /// <summary>Every unrevoked encryption key of the entry in force (ADR-037), newest first.</summary>
+    public IReadOnlyList<JsonWebKey> EncryptionKeysFor(string deploymentId)
+    {
+        lock (_gate)
+        {
+            if (!_entries.TryGetValue(deploymentId, out var entry) || entry.NotAfter <= timeProvider.GetUtcNow() || entry.EncryptionKeys is null)
+            {
+                return [];
+            }
+
+            return _revoked.TryGetValue(deploymentId, out var revoked)
+                ? entry.EncryptionKeys.Where(k => k.Kid is null || !revoked.Contains(k.Kid)).ToList()
+                : entry.EncryptionKeys;
+        }
+    }
+
+    /// <summary>The signed entry in force for a deployment, so a client can check it against the country root itself (ADR-037).</summary>
+    public string? SignedEntryFor(string deploymentId)
+    {
+        lock (_gate)
+        {
+            return _entries.TryGetValue(deploymentId, out var entry) && entry.NotAfter > timeProvider.GetUtcNow() ? entry.SignedJwt : null;
+        }
+    }
+
     private bool IsWithin(DateTime? notBefore, DateTime? expires)
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
@@ -302,16 +334,16 @@ public sealed class TrustRegistry(TimeProvider timeProvider)
             && (notBefore is null || now + FederationProtocol.ClockSkew >= notBefore.Value);
     }
 
-    private static List<SecurityKey> ReadKeys(JsonWebToken token)
+    private static (List<SecurityKey> Signing, List<JsonWebKey> Encryption) ReadKeys(JsonWebToken token)
     {
         if (!token.TryGetPayloadValue<JsonElement>(FederationProtocol.Claims.Keys, out var keysElement)
             || keysElement.ValueKind != JsonValueKind.Array)
         {
-            return [];
+            return ([], []);
         }
 
-        return keysElement.EnumerateArray()
-            .Select(k => (SecurityKey)new JsonWebKey(k.GetRawText()))
-            .ToList();
+        var all = keysElement.EnumerateArray().Select(k => new JsonWebKey(k.GetRawText())).ToList();
+        return (all.Where(k => k.Use != JsonWebKeyUseNames.Enc).Cast<SecurityKey>().ToList(),
+            all.Where(k => k.Use == JsonWebKeyUseNames.Enc && k.Kty == JsonWebAlgorithmsKeyTypes.EllipticCurve && k.Crv == "P-256").ToList());
     }
 }

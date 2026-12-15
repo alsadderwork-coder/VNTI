@@ -9,6 +9,12 @@ public sealed class FederationOptions
     public string TrustBundlePath { get; set; } = string.Empty;
 
     /// <summary>
+    /// National Node only (ADR-037): PKCS#8 PEM of the P-256 key for sealed destination answers. Its public half must be in
+    /// the node's trust entry with use "enc". Empty: the node refuses sealed answers.
+    /// </summary>
+    public string AnswerKeyPemPath { get; set; } = string.Empty;
+
+    /// <summary>
     /// Optional file in trust bundle format whose roots this deployment pins (entries in it are ignored).
     /// When set, the roots in the distributed bundle are ignored. Production sets it: each deployment's owner
     /// pins the roots it accepted out of band, so the bundle publisher cannot substitute a root.

@@ -14,7 +14,8 @@ using Vnti.Infra.Security;
 
 namespace Vnti.Infra.Services.Home;
 
-public sealed record SubmissionItem(string Destination, string ProductCode, bool Expedited, Dictionary<string, string> Answers, bool Priority = false, string? TravelDocument = null);
+/// <param name="SealedAnswers">ADR-037: answers the traveller's app sealed to the destination node's key, in place of <paramref name="Answers"/>.</param>
+public sealed record SubmissionItem(string Destination, string ProductCode, bool Expedited, Dictionary<string, string> Answers, bool Priority = false, string? TravelDocument = null, string? SealedAnswers = null);
 
 public sealed record SubmissionInput(IReadOnlyList<SubmissionItem> Items, bool ConsentGiven);
 
@@ -72,6 +73,8 @@ public sealed class SvcSubmissions(
     SvcFinancialEvidence financialEvidence,
     FieldProtector protector,
     HomeProgrammeOptions programme,
+    HomeSettings settings,
+    IMemberDirectory directory,
     TimeProvider timeProvider)
 {
     /// <summary>The fields every destination receives (FR-FED minimum disclosure for an application).</summary>
@@ -168,11 +171,7 @@ public sealed class SvcSubmissions(
                 carryingData = await DocumentDataAsync(carrying, cancellationToken);
             }
 
-            var missing = product.Publication.Questions.Where(q => q.Required && (!item.Answers.TryGetValue(q.Id, out var a) || string.IsNullOrWhiteSpace(a))).Select(q => q.Label).ToList();
-            if (missing.Count > 0)
-            {
-                throw ServiceProblemException.Invalid("answers", $"{destination}: missing {string.Join(", ", missing)}");
-            }
+            var (answers, sealedAnswers) = AnswersFor(destination, product.ProductCode, product.Publication.Questions, item);
 
             // FR-FIN-002, 015: a product may require financial evidence; it receives only its authorised assertion groups.
             if (product.Publication.FinancialEvidence == FinancialEvidenceModes.Required && financial is null)
@@ -241,10 +240,10 @@ public sealed class SvcSubmissions(
 
             var applicant = new ApplicantData(personal.GivenNames, personal.Surname, personal.DateOfBirth, personal.Nationality, sentNames.Count == 0 ? null : sentNames, traveller.VettingBasis);
 
-            var answers = product.Publication.Questions.Where(q => item.Answers.ContainsKey(q.Id)).ToDictionary(q => q.Id, q => item.Answers[q.Id].Trim());
             var mapping = await SubjectForAsync(traveller.Id, destination, cancellationToken);
             var draft = DestinationDraft.Create(Guid.CreateVersion7(), submissionId, traveller.Id, carrying.Id, destination, product.ProductCode, product.Version, item.Expedited, JsonSerializer.Serialize(answers, Outbox.JsonOptions), now);
             draft.Status = DraftStatus.Submitting;
+            draft.SealedAnswers = sealedAnswers;
             draft.Priority = item.Priority;
             draft.RenewsDraftId = renewing?.Id;
             draft.NextAction = "Waiting for the destination to acknowledge";
@@ -254,7 +253,7 @@ public sealed class SvcSubmissions(
             await session.SaveAsync(consent, cancellationToken);
 
             var package = new SubmissionPackageV1(draft.Id, submissionId, mapping.SubjectId, product.ProductCode, product.Version, item.Expedited, applicant, carryingData, evidence, answers, consent.Id, disclosed, disclosedFinancial, supportingData,
-                item.Priority, sentAttestation, sentEmployer, renewing?.ApplicationNumber);
+                item.Priority, sentAttestation, sentEmployer, renewing?.ApplicationNumber, sealedAnswers);
             await session.EnqueueAsync(Deployments.Node(destination), MessageTypes.SubmissionPackage, MessagePurposes.ApplicationProcessing, draft.Id.ToString(), package, now, cancellationToken);
             await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "application.submitted", AuditOutcomes.Succeeded, destination, TargetType: nameof(DestinationDraft), TargetId: draft.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: draft.Id.ToString()), cancellationToken);
             drafts.Add(draft);
@@ -438,8 +437,9 @@ public sealed class SvcSubmissions(
             throw ServiceProblemException.Conflict("renewal-open", "a renewal of this authorisation is already under way");
         }
 
-        var answers = JsonSerializer.Deserialize<Dictionary<string, string>>(draft.AnswersJson, Outbox.JsonOptions) ?? [];
-        return await SubmitAsync(accountId, new SubmissionInput([new SubmissionItem(draft.Destination, draft.ProductCode, false, answers, draft.Priority)], consentGiven), draft, cancellationToken);
+        // ADR-037: sealed answers are sent again as they are; this service cannot read them.
+        var answers = draft.SealedAnswers is null ? JsonSerializer.Deserialize<Dictionary<string, string>>(draft.AnswersJson, Outbox.JsonOptions) ?? [] : [];
+        return await SubmitAsync(accountId, new SubmissionInput([new SubmissionItem(draft.Destination, draft.ProductCode, false, answers, draft.Priority, SealedAnswers: draft.SealedAnswers)], consentGiven), draft, cancellationToken);
     }
 
     /// <summary>
@@ -587,6 +587,52 @@ public sealed class SvcSubmissions(
     {
         var mapping = await SubjectForAsync(travellerId, country, cancellationToken);
         return (mapping.SubjectId, await DocumentDataAsync(document, cancellationToken), await EvidenceForAsync(travellerId, document.Id, cancellationToken));
+    }
+
+    /// <summary>
+    /// The answers to send (ADR-037). Answers the app sealed are checked only for the destination's current key: the
+    /// destination checks them on intake. Clear answers are checked here, then sealed when this country seals answers.
+    /// </summary>
+    private (Dictionary<string, string> Answers, string? Sealed) AnswersFor(string destination, string productCode, IReadOnlyList<QuestionDefinition> questions, SubmissionItem item)
+    {
+        if (!string.IsNullOrWhiteSpace(item.SealedAnswers))
+        {
+            if (item.Answers.Count > 0)
+            {
+                throw ServiceProblemException.Invalid("answers", $"{destination}: send the answers either sealed or in clear, not both");
+            }
+
+            if (item.SealedAnswers.Length > Credentials.SealedAnswers.MaxLength)
+            {
+                throw ServiceProblemException.Invalid("sealed-answers", $"{destination}: the sealed answers are too large");
+            }
+
+            var current = directory.AnswerKeyFor(destination)
+                ?? throw ServiceProblemException.Invalid("sealed-answers", $"{destination} publishes no key for sealed answers");
+            if (Credentials.SealedAnswers.KeyIdOf(item.SealedAnswers) != current.KeyId)
+            {
+                throw ServiceProblemException.Conflict("sealed-answers-key", $"{destination} has changed its key for sealed answers: enter your answers again");
+            }
+
+            return ([], item.SealedAnswers);
+        }
+
+        var missing = questions.Where(q => q.Required && (!item.Answers.TryGetValue(q.Id, out var a) || string.IsNullOrWhiteSpace(a))).Select(q => q.Label).ToList();
+        if (missing.Count > 0)
+        {
+            throw ServiceProblemException.Invalid("answers", $"{destination}: missing {string.Join(", ", missing)}");
+        }
+
+        var answers = questions.Where(q => item.Answers.ContainsKey(q.Id)).ToDictionary(q => q.Id, q => item.Answers[q.Id].Trim());
+        if (!settings.SealedAnswers)
+        {
+            return (answers, null);
+        }
+
+        // Sealed on receipt: the clear answers are never stored or queued here (ADR-037 decision 2, portal path).
+        var key = directory.AnswerKeyFor(destination)
+            ?? throw ServiceProblemException.Conflict("sealed-answers-unavailable", $"{destination} has not published a key for sealed answers yet, and this service sends answers sealed only");
+        return ([], Credentials.SealedAnswers.Seal(productCode, answers, System.Text.Json.Nodes.JsonNode.Parse(key.Jwk)!.AsObject()));
     }
 
     private EmployerV1? ReadEmployer(Traveller traveller) =>

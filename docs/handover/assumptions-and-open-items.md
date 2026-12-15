@@ -108,6 +108,10 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A98 | Hosted environment | Services run as `Staging` (no developer error pages, demo seed on); demo users hidden on sign-in pages unless `VNTI_TEST_USERS_DIR` is set; optional shared basic-auth gate on portals, consoles and simulators, APIs open | Public internet exposure of a demo | `docker-compose.hosted.yml`, `demo-gate.caddy` |
 | A99 | Plan size | KVM 2 (2 vCPU, 8 GB) for three or eight countries, from measured idle memory of 1.2 GB and 2.9 GB | Measured 15 December 2026 | Larger plan for concurrent demos |
 | A100 | Hosted backups | Nightly `hosting/backup.sh` (all VNTI databases plus secrets, 7 days) by cron; Hostinger weekly backups as an extra copy; off-site copy is the operator's step | ADR-036 | Retention via `VNTI_BACKUP_KEEP` |
+| A101 | Sealed answers format | Compact JWE, ECDH-ES on P-256 with A256GCM, plaintext binds the product code; same primitives as OpenID4VP `direct_post.jwt` already in the code | ADR-037 | Another curve or a key-wrap mode |
+| A102 | Sealing switch | `Home:SealedAnswers` per home country, off by default; demo turns it on for Jamaica only | ADR-037 | Ahmad's choice of demo default |
+| A103 | App-sealed answers when the home does not seal | Accepted: the traveller may always send them sealed; the home checks only the destination's current key id | ADR-037 | Refuse them unless the home seals |
+| A104 | What is sealed | Destination question answers only; not the employer (held in the home profile), not information-request answers, not financial assertions | ADR-037 | Extend sealing to information-request answers |
 ## Open items that need Ahmad or real environments
 
 | # | Item | Why it cannot be finished here |
@@ -123,4 +127,5 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O9 | A real destination identity provider for first-time visitors (chip read and selfie with liveness in the provider's own app or web session), its contract and data protection terms per country, and whether a destination may keep the chip photo | Provider procurement and each country's law; simulated here |
 | O10 | A real card bureau per country (contract, card stock and security features, personalisation of the photo from the home country's own records, courier, card destruction on reprint) and whether a destination accepts the printed card as anything more than a convenience | Procurement and each country's decision; the bureau is simulated |
 | O11 | Domain for the hosted demo, the VPS itself, and a first run with real Let's Encrypt certificates (only a local CA was used here) | Needs Ahmad's domain and Hostinger account |
-| O12 | Sealed destination answers (ADR-037 decision 2): build it or not, and each home country's agreement | Ahmad's choice; partial protection in the portal |
+| O12 | Closed 15 December 2026: Ahmad chose the per-country option; built (ADR-037 decision 2). Each home country's agreement stays a negotiation item | Closed |
+| O13 | The app takes a destination's key for sealed answers from its home service; it should check the signed entry against country roots pinned in the app build | Needs the root distribution for the app (build-time pinning or an operator-signed list) |

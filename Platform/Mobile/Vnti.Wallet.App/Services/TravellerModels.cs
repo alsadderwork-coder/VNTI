@@ -70,7 +70,14 @@ public sealed record CardPrintOrder(Guid Id, int CardVersion, string Reason, str
 /// <summary>ADR-035: the traveller's pre-clearance card issued by the home service.</summary>
 public sealed record IssuedCard(string CardNumber, int CardVersion, string HomeCountry, string Status, DateTimeOffset IssuedAt, DateTimeOffset ValidUntil, bool PhysicalCards, bool CanReprint, IReadOnlyList<CardPrintOrder> PrintOrders);
 
-public sealed record SubmissionItem(string Destination, string ProductCode, bool Expedited, Dictionary<string, string> Answers, bool Priority = false);
+/// <param name="SealedAnswers">ADR-037: the answers sealed in the app to the destination node's key, in place of <paramref name="Answers"/>.</param>
+public sealed record SubmissionItem(string Destination, string ProductCode, bool Expedited, Dictionary<string, string> Answers, bool Priority = false, string? SealedAnswers = null);
+
+/// <summary>ADR-037: one destination node's key for sealed answers, with its root-signed trust entry.</summary>
+public sealed record AnswerKeyView(string Country, string KeyId, System.Text.Json.Nodes.JsonObject Jwk, string SignedEntry);
+
+/// <summary>ADR-037: whether the home country sends answers sealed, and each destination's key.</summary>
+public sealed record AnswerKeys(bool SealedAnswers, IReadOnlyList<AnswerKeyView> Keys);
 
 /// <summary>EF.SOD and DG1, base64, as the home service's verify-identity request takes them (ADR-027).</summary>
 public sealed record ChipDataInput(string Sod, Dictionary<int, string> DataGroups);

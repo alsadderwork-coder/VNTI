@@ -102,6 +102,7 @@ public sealed record EvidenceSummary(
 /// Home to node: one destination application from a multi-destination submission (ADR-021). Carries
 /// only the fields the traveller consented to disclose, under the destination's subject id.
 /// </summary>
+/// <remarks>ADR-037: where the home country seals answers, <c>Answers</c> is empty and <c>SealedAnswers</c> carries them as a JWE only the destination node can open.</remarks>
 public sealed record SubmissionPackageV1(
     Guid DraftId,
     Guid SubmissionId,
@@ -120,7 +121,8 @@ public sealed record SubmissionPackageV1(
     bool Priority = false,
     HomeAttestationV1? HomeAttestation = null,
     EmployerV1? Employer = null,
-    string? RenewsApplicationNumber = null);
+    string? RenewsApplicationNumber = null,
+    string? SealedAnswers = null);
 
 /// <summary>The traveller's employer or sponsoring organisation (ADR-028), sent only where the product asks for it.</summary>
 public sealed record EmployerV1(string Organisation, string Role, string Country, string? RegistrationNumber);
