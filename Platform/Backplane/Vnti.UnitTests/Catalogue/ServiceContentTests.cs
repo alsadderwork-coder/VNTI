@@ -24,7 +24,7 @@ public sealed class ServiceContentTests
     }
 
     private static AttachmentRequirement Ticket(bool required = true) =>
-        new("return-ticket", new LocalText("Return ticket", "تذكرة العودة"), Required: required, MediaTypes: ["application/pdf"], MaxSizeKb: 100);
+        new("return-ticket", LocalText.Of(("en", "Return ticket"), ("ar", "تذكرة العودة")), Required: required, MediaTypes: ["application/pdf"], MaxSizeKb: 100);
 
     [Theory]
     [InlineData("JM")]
@@ -35,7 +35,7 @@ public sealed class ServiceContentTests
     {
         var seed = Seed(country);
         Assert.Empty(seed.Validate());
-        Assert.NotNull(seed.Content?.Summary?.Ar);
+        Assert.True(seed.Content?.Summary?.ContainsKey("ar"));
         var publication = seed.ToPublication(new PlatformFeeSnapshot("VNTI service fee", 20, 30, "pilot-1"));
         Assert.Equal(seed.Content, publication.Content);
         Assert.Equal(seed.MaxEntries, publication.MaxEntries);
@@ -46,8 +46,11 @@ public sealed class ServiceContentTests
     public void Content_and_attachment_rules_are_enforced()
     {
         var seed = Seed();
-        Assert.Contains((seed with { Content = new ServiceContent(Summary: new LocalText(" ")) }).Validate(), p => p.Contains("content.summary", StringComparison.Ordinal));
-        Assert.Contains((seed with { Content = new ServiceContent(Summary: new LocalText(new string('x', 4001))) }).Validate(), p => p.Contains("at most 4000", StringComparison.Ordinal));
+        Assert.Contains((seed with { Content = new ServiceContent(Summary: new LocalText("en", " ")) }).Validate(), p => p.Contains("content.summary", StringComparison.Ordinal));
+        Assert.Contains((seed with { Content = new ServiceContent(Summary: new LocalText("en", new string('x', 601))) }).Validate(), p => p.Contains("at most 600", StringComparison.Ordinal));
+        Assert.Contains((seed with { Content = new ServiceContent(Summary: new LocalText("fr", "Bonjour")) }).Validate(), p => p.Contains("default language 'en'", StringComparison.Ordinal));
+        Assert.Empty((seed with { DefaultLanguage = "fr", Content = new ServiceContent(Summary: LocalText.Of(("fr", "Bonjour"), ("pt-BR", "Olá"))), Attachments = null, Fees = [.. seed.Fees.Select(f => f with { Description = null })] }).Validate());
+        Assert.Contains((seed with { Content = new ServiceContent(Summary: LocalText.Of(("en", "x"), ("EN_us", "y"))) }).Validate(), p => p.Contains("not a language code", StringComparison.Ordinal));
         Assert.Contains((seed with { Attachments = [Ticket() with { Code = "Bad Code" }] }).Validate(), p => p.Contains("lowercase", StringComparison.Ordinal));
         Assert.Contains((seed with { Attachments = [Ticket() with { MediaTypes = ["text/html"] }] }).Validate(), p => p.Contains("not supported", StringComparison.Ordinal));
         Assert.Contains((seed with { Attachments = [Ticket() with { MaxSizeKb = 6000 }] }).Validate(), p => p.Contains("maxSizeKb", StringComparison.Ordinal));
@@ -109,5 +112,33 @@ public sealed class ServiceContentTests
         var otherCurrency = SvcProducts.Breakdown(version, definition, platform with { Currency = "USD" });
         Assert.Null(otherCurrency.PlatformLine);
         Assert.NotNull(otherCurrency.PlatformNotApplied);
+    }
+
+    private static JsonElement Doc(string json) => JsonDocument.Parse(json).RootElement.Clone();
+
+    [Fact]
+    public void Rich_text_allows_formatting_and_refuses_anything_else()
+    {
+        const string ok = """{"type":"doc","content":[{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Fees"}]},{"type":"paragraph","content":[{"type":"text","marks":[{"type":"bold"},{"type":"link","attrs":{"href":"https://gov.example/fees","target":"_blank","rel":"noopener noreferrer nofollow","class":null}}],"text":"See"}]},{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"One"}]}]}]}]}""";
+        Assert.Empty(RichDocument.Validate(Doc(ok), "x"));
+        Assert.Equal("Fees\nSee\nOne\n\n", RichDocument.PlainText(Doc(ok)));
+        Assert.NotEmpty(RichDocument.Validate(Doc(ok.Replace("https://gov.example/fees", "javascript:alert(1)", StringComparison.Ordinal)), "x"));
+        Assert.NotEmpty(RichDocument.Validate(Doc(ok.Replace("\"bold\"", "\"script\"", StringComparison.Ordinal)), "x"));
+        Assert.NotEmpty(RichDocument.Validate(Doc(ok.Replace("\"bulletList\"", "\"iframe\"", StringComparison.Ordinal)), "x"));
+        Assert.NotEmpty(RichDocument.Validate(Doc(ok.Replace("\"level\":2", "\"level\":2,\"onclick\":\"x\"", StringComparison.Ordinal)), "x"));
+        Assert.NotEmpty(RichDocument.Validate(Doc(ok.Replace("\"level\":2", "\"level\":1", StringComparison.Ordinal)), "x"));
+        Assert.NotEmpty(RichDocument.Validate(Doc("\"<p>html</p>\""), "x"));
+        Assert.True(RichDocument.IsBlank(Doc("""{"type":"doc","content":[{"type":"paragraph"}]}""")));
+    }
+
+    [Fact]
+    public void Home_refuses_a_publication_with_unsafe_content()
+    {
+        var seed = Seed();
+        var bad = seed with { Content = new ServiceContent(Eligibility: new RichText { ["en"] = Doc("""{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}""") }) };
+        Assert.NotEmpty(bad.ToPublication().ContentProblems());
+        Assert.Empty(seed.ToPublication().ContentProblems());
+        Assert.Equal("رسوم التصريح", seed.Fees[0].LabelFor("ar"));
+        Assert.Equal(seed.Fees[0].Label, seed.Fees[0].LabelFor("fr"));
     }
 }

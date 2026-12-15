@@ -28,7 +28,7 @@
 							<div class="flex items-start gap-2">
 								<div class="flex-1">
 									<div class="font-semibold">{item.name}</div>
-									<p class="line-clamp-2 text-sm text-muted-foreground">{text(item.publication.content?.summary, locale) || item.publication.description}</p>
+									<p class="line-clamp-2 text-sm text-muted-foreground">{text(item.publication.content?.summary, locale, item.publication.defaultLanguage) || item.publication.description}</p>
 								</div>
 								<ArrowRight class="size-4 text-muted-foreground transition group-hover:translate-x-0.5 rtl:rotate-180" />
 							</div>

@@ -7,6 +7,7 @@
 	import { Receipt, LayoutList, Pencil } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
+	import { pick } from '#lib/services.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -48,8 +49,8 @@
 						{#each b.lines as l (l.code)}
 							<tr class="border-b align-top">
 								<td class="py-1.5">
-									<div>{locale === 'ar' && l.labelAr ? l.labelAr : l.label}</div>
-									{#if l.description}<div class="text-xs text-muted-foreground">{l.description}</div>{/if}
+									<div>{l.labels?.[locale] || l.label}</div>
+									{#if pick(l.description, locale)}<div class="text-xs text-muted-foreground">{pick(l.description, locale)}</div>{/if}
 									{#if l.exemptNationalities.length}<div class="text-xs text-muted-foreground">{t('svc.fees.exemptShort', { list: l.exemptNationalities.join(', ') })}</div>{/if}
 									{#if l.accountCode}<div class="font-mono text-[11px] text-muted-foreground">{l.accountCode}</div>{/if}
 								</td>

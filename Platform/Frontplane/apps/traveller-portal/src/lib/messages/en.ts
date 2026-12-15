@@ -383,5 +383,6 @@ export const en = {
 	'apply.docs.wrongType': 'This document must be {types}.',
 	'apply.docs.tooBig': 'This document must be at most {size} KB.',
 	'apply.docs.missing': 'Upload the required documents first',
-	'applications.documents': 'Documents sent'
+	'applications.documents': 'Documents sent',
+	'svc.contentLanguage': 'Content language'
 };

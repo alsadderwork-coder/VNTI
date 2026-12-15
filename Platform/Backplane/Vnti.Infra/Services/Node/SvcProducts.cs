@@ -27,7 +27,7 @@ public sealed record SimulationCaseView(string Id, string Description);
 public sealed record PolicySimulationView(Guid VersionId, string ProductCode, int VersionNumber, int? ComparedWithVersion, IReadOnlyList<SimulationResult> Results);
 
 /// <summary>One fee line as the fees page shows it (ADR-040 decision 2): the tax it includes is computed, not stored.</summary>
-public sealed record FeeBreakdownLine(string Code, string Label, string? LabelAr, string? Description, decimal Amount, string AppliesWhen, string Recipient, decimal? TaxRatePercent, decimal TaxIncluded, IReadOnlyList<string> ExemptNationalities, string? AccountCode);
+public sealed record FeeBreakdownLine(string Code, string Label, LocalText? Labels, LocalText? Description, decimal Amount, string AppliesWhen, string Recipient, decimal? TaxRatePercent, decimal TaxIncluded, IReadOnlyList<string> ExemptNationalities, string? AccountCode);
 
 /// <summary>A version's fee breakdown with the operator's platform fee, priced by the same calculator as a real quote.</summary>
 public sealed record FeeBreakdownView(
@@ -79,7 +79,7 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
     public static FeeBreakdownView Breakdown(ProductVersion version, ProductDefinition definition, Core.Services.Payments.PlatformFee? platform)
     {
         static decimal TaxIn(decimal amount, decimal? rate) => rate is > 0 ? decimal.Round(amount * rate.Value / (100 + rate.Value), 2, MidpointRounding.ToEven) : 0;
-        var lines = definition.Fees.Select(f => new FeeBreakdownLine(f.Code, f.Label, f.LabelAr, f.Description, decimal.Round(f.Amount, 2, MidpointRounding.ToEven), f.AppliesWhen, FeeRecipients.Of(f.Recipient), f.TaxRatePercent,
+        var lines = definition.Fees.Select(f => new FeeBreakdownLine(f.Code, f.Label, f.Labels, f.Description, decimal.Round(f.Amount, 2, MidpointRounding.ToEven), f.AppliesWhen, FeeRecipients.Of(f.Recipient), f.TaxRatePercent,
             TaxIn(f.Amount, f.TaxRatePercent), f.ExemptNationalities ?? [], f.AccountCode)).ToList();
         var (standard, notApplied) = platform is null ? (FeeCalculator.Quote(definition, false), null) : platform.AddTo(FeeCalculator.Quote(definition, false), false);
         FeeQuote? expedited = null;

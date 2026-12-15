@@ -18,8 +18,12 @@
         "appliesWhen": "always",
         "recipient": "government",
         "accountCode": "BB-GOV-LANES-01",
-        "labelAr": "رسوم التسجيل",
-        "description": "Enrolment in the fast-track lanes; no visa effect."
+        "description": {
+          "en": "Enrolment in the fast-track lanes; no visa effect."
+        },
+        "labels": {
+          "ar": "رسوم التسجيل"
+        }
       }
     ],
     "questions": [
@@ -195,12 +199,64 @@
         "ar": "التسجيل في مسارات الوصول السريع في Barbados (محتوى تجريبي). لا يمنح التسجيل إذنًا بالدخول."
       },
       "eligibility": {
-        "en": "Holders of a valid authorisation from a member country who have travelled to the region before.",
-        "ar": "حاملو تصريح ساري من دولة عضو سبق لهم السفر إلى المنطقة."
+        "en": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Holders of a valid authorisation from a member country who have travelled to the region before."
+                }
+              ]
+            }
+          ]
+        },
+        "ar": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "حاملو تصريح ساري من دولة عضو سبق لهم السفر إلى المنطقة."
+                }
+              ]
+            }
+          ]
+        }
       },
       "processing": {
-        "en": "Most enrolments are decided within two working days.",
-        "ar": "يُبت في معظم طلبات التسجيل خلال يومي عمل."
+        "en": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Most enrolments are decided within two working days."
+                }
+              ]
+            }
+          ]
+        },
+        "ar": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "يُبت في معظم طلبات التسجيل خلال يومي عمل."
+                }
+              ]
+            }
+          ]
+        }
       }
     }
   }

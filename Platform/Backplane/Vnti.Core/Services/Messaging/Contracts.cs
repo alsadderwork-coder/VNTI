@@ -253,8 +253,12 @@ public sealed record FeeLineDefinition(
     string? AccountCode = null,
     decimal? TaxRatePercent = null,
     IReadOnlyList<string>? ExemptNationalities = null,
-    string? LabelAr = null,
-    string? Description = null);
+    LocalText? Labels = null,
+    LocalText? Description = null)
+{
+    /// <summary>The label in <paramref name="language"/> where translated; otherwise <see cref="Label"/>.</summary>
+    public string LabelFor(string? language) => language is not null && Labels?.TryGetValue(language, out var l) == true && !string.IsNullOrWhiteSpace(l) ? l : Label;
+}
 
 public static class FeeRecipients
 {
@@ -286,7 +290,8 @@ public sealed record ProductPublication(
     ServiceContent? Content = null,
     IReadOnlyList<AttachmentRequirement>? Attachments = null,
     int? MaxEntries = null,
-    PlatformFeeSnapshot? PlatformFee = null)
+    PlatformFeeSnapshot? PlatformFee = null,
+    string? DefaultLanguage = null)
 {
     /// <summary>The travel documents the product accepts (ADR-033 R1); the passport when the product names none.</summary>
     public IReadOnlyList<string> AcceptedTravelDocuments => TravelDocuments is { Count: > 0 } ? TravelDocuments : [Vnti.Core.Services.Identity.DocumentTypes.Passport];
@@ -296,6 +301,16 @@ public sealed record ProductPublication(
 
     /// <summary>True when a grant is registered in the destination's national ETA or eVisa system (ADR-033 R2).</summary>
     public bool IsNationallyLinked => NationalAuthorisation == NationalAuthorisationModes.Linked;
+
+    /// <summary>
+    /// Problems in what a traveller's browser renders (ADR-040): a home service checks another country's publication
+    /// again before mirroring it, so a faulty or hostile publisher cannot reach travellers with unsafe content.
+    /// </summary>
+    public IReadOnlyList<string> ContentProblems()
+    {
+        var language = string.IsNullOrWhiteSpace(DefaultLanguage) ? ContentLanguages.Default : DefaultLanguage;
+        return (Content?.Validate(language) ?? []).Concat((Attachments ?? []).SelectMany(a => a.Validate(language))).ToList();
+    }
 }
 
 /// <summary>What a grant of the product is (ADR-033 R4).</summary>

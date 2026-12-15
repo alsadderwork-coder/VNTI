@@ -3,14 +3,17 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { ArrowLeft, Save, Send, CheckCheck, Undo2, BookOpenText, Paperclip, Receipt, Repeat, Eye, Plus, Trash2, ChevronUp, ChevronDown, Workflow } from '@lucide/svelte';
+	import { ArrowLeft, Save, Send, CheckCheck, Undo2, BookOpenText, Paperclip, Receipt, Repeat, Eye, Plus, Trash2, ChevronUp, ChevronDown, Workflow, Languages, Star, X } from '@lucide/svelte';
 	import Button, { buttonClass } from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import Tabs from '@vnti/ui/tabs.svelte';
 	import Dialog from '@vnti/ui/dialog.svelte';
-	import { MEDIA_TYPES, text, tidy, type AttachmentRequirement, type FeeLine, type LocalText, type ServiceContent, type ServiceDefinition } from '#lib/services.js';
+	import RichTextView from '@vnti/ui/rich-text.svelte';
+	import { COMMON_LANGUAGES, dirOf, isLanguageTag, languageName } from '@vnti/ui/content-languages';
+	import RichEditor from '#lib/content/RichEditor.svelte';
+	import { MEDIA_TYPES, contentLanguages, pick, tidy, type AttachmentRequirement, type FaqItem, type FeeLine, type LocalText, type RichText, type ServiceDefinition } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
@@ -19,31 +22,37 @@
 
 	const version = $derived(data.version);
 	const editable = $derived(version.status === 'Draft');
-	const blank = (): LocalText => ({ en: '', ar: '' });
-	const fill = (v: LocalText | null | undefined): LocalText => ({ en: v?.en ?? '', ar: v?.ar ?? '' });
-
 	// The editor changes the definition as designed, so workflow blocks stay blocks (ADR-038).
 	const parsed = untrack(() => JSON.parse(data.version.designJson ?? data.version.definitionJson) as ServiceDefinition);
 	let definition = $state<ServiceDefinition>({
 		...parsed,
-		fees: parsed.fees ?? [],
-		attachments: (parsed.attachments ?? []).map((a) => ({ ...a, label: fill(a.label), hint: fill(a.hint), mediaTypes: a.mediaTypes ?? [] })),
+		defaultLanguage: parsed.defaultLanguage || 'en',
+		fees: (parsed.fees ?? []).map((f) => ({ ...f, labels: { ...(f.labels ?? {}) }, description: { ...(f.description ?? {}) } })),
+		attachments: (parsed.attachments ?? []).map((a) => ({ ...a, label: { ...a.label }, hint: { ...(a.hint ?? {}) }, mediaTypes: a.mediaTypes ?? [] })),
 		content: {
-			summary: fill(parsed.content?.summary),
-			eligibility: fill(parsed.content?.eligibility),
-			howToApply: fill(parsed.content?.howToApply),
-			processing: fill(parsed.content?.processing),
-			faq: (parsed.content?.faq ?? []).map((q) => ({ question: fill(q.question), answer: fill(q.answer) }))
+			summary: { ...(parsed.content?.summary ?? {}) },
+			eligibility: { ...(parsed.content?.eligibility ?? {}) },
+			howToApply: { ...(parsed.content?.howToApply ?? {}) },
+			processing: { ...(parsed.content?.processing ?? {}) },
+			faq: (parsed.content?.faq ?? []).map((q) => ({ question: { ...q.question }, answer: { ...q.answer } }))
 		}
 	});
+	// ADR-040 amendment: content in any number of languages; one is the default and must always be filled.
+	let languages = $state<string[]>(untrack(() => contentLanguages(definition)));
+	let active = $state(untrack(() => definition.defaultLanguage || 'en'));
+	let adding = $state('');
+	const main = $derived(definition.defaultLanguage || 'en');
+	const uiLocale = $derived(page.data.locale as string);
+	const lname = (l: string) => languageName(l, uiLocale);
 	let name = $state(untrack(() => data.version.name));
 	let tab = $state('content');
-	let previewLocale = $state<'en' | 'ar'>('en');
+	let previewLanguage = $state(untrack(() => parsed.defaultLanguage || 'en'));
 	let dirty = $state(false);
 	let submitOpen = $state(false);
 	let returnOpen = $state(false);
 
-	const content = $derived(definition.content as Required<ServiceContent> & { faq: { question: LocalText; answer: LocalText }[] });
+	type Content = { summary: LocalText; eligibility: RichText; howToApply: RichText; processing: RichText; faq: FaqItem[] };
+	const content = $derived(definition.content as unknown as Content);
 	const attachments = $derived(definition.attachments as AttachmentRequirement[]);
 	const serialised = $derived(JSON.stringify(tidy($state.snapshot(definition) as ServiceDefinition)));
 
@@ -55,18 +64,54 @@
 	});
 
 	const touch = () => (dirty = true);
-	const sections = ['summary', 'eligibility', 'howToApply', 'processing'] as const;
+	const richSections = ['eligibility', 'howToApply', 'processing'] as const;
 
+	function addLanguage(code: string) {
+		const tag = code.trim();
+		if (!isLanguageTag(tag) || languages.includes(tag) || languages.length >= 12) return;
+		languages = [...languages, tag];
+		active = tag;
+		adding = '';
+	}
+	/** Removes a language and everything written in it. The default language cannot be removed. */
+	function removeLanguage(code: string) {
+		if (code === main) return;
+		const drop = (v?: Record<string, unknown> | null) => v && delete v[code];
+		[content.summary, content.eligibility, content.howToApply, content.processing].forEach(drop);
+		content.faq.forEach((q) => (drop(q.question), drop(q.answer)));
+		attachments.forEach((a) => (drop(a.label), drop(a.hint)));
+		definition.fees.forEach((f) => (drop(f.labels), drop(f.description)));
+		languages = languages.filter((l) => l !== code);
+		if (active === code) active = main;
+		touch();
+	}
+	function makeDefault(code: string) {
+		// The fee label field holds the default language's text; keep the old one as a translation.
+		for (const f of definition.fees) {
+			f.labels = { ...(f.labels ?? {}), [main]: f.label };
+			f.label = f.labels[code] || f.label;
+			delete f.labels[code];
+		}
+		definition.defaultLanguage = code;
+		languages = [code, ...languages.filter((l) => l !== code)];
+		touch();
+	}
 	function addFaq() {
-		content.faq.push({ question: blank(), answer: blank() });
+		content.faq.push({ question: {}, answer: {} });
 		touch();
 	}
 	function addDocument() {
-		attachments.push({ code: `document-${attachments.length + 1}`, label: blank(), hint: blank(), required: true, mediaTypes: [], maxSizeKb: 2048 });
+		attachments.push({ code: `document-${attachments.length + 1}`, label: {}, hint: {}, required: true, mediaTypes: [], maxSizeKb: 2048 });
 		touch();
 	}
 	function addFee() {
-		definition.fees.push({ code: `fee-${definition.fees.length + 1}`, label: '', labelAr: '', description: '', amount: 0, appliesWhen: 'always', taxRatePercent: null, exemptNationalities: [] });
+		definition.fees.push({ code: `fee-${definition.fees.length + 1}`, label: '', labels: {}, description: {}, amount: 0, appliesWhen: 'always', taxRatePercent: null, exemptNationalities: [] });
+		touch();
+	}
+	const feeLabel = (f: FeeLine, l: string) => (l === main ? f.label : (f.labels?.[l] ?? ''));
+	function setFeeLabel(f: FeeLine, l: string, v: string) {
+		if (l === main) f.label = v;
+		else f.labels = { ...(f.labels ?? {}), [l]: v };
 		touch();
 	}
 	function move<T>(list: T[], i: number, by: number) {
@@ -87,19 +132,51 @@
 	const area = 'min-h-20 w-full rounded-md border bg-background p-2 text-sm disabled:opacity-70';
 </script>
 
-{#snippet bilingual(label: string, value: LocalText, multiline: boolean, help?: string)}
+{#snippet field(label: string, value: LocalText, multiline: boolean, max: number)}
+	<label class="grid gap-1.5">
+		<span class="flex items-center gap-2 text-sm font-medium">{label}<span class="text-xs font-normal text-muted-foreground">{lname(active)}</span></span>
+		{#if multiline}
+			<textarea class={area} dir={dirOf(active)} lang={active} maxlength={max} value={value[active] ?? ''} oninput={(e) => ((value[active] = e.currentTarget.value), touch())} disabled={!editable} placeholder={active !== main ? pick(value, main) : ''}></textarea>
+		{:else}
+			<input class={input} dir={dirOf(active)} lang={active} maxlength={max} value={value[active] ?? ''} oninput={(e) => ((value[active] = e.currentTarget.value), touch())} disabled={!editable} placeholder={active !== main ? pick(value, main) : ''} />
+		{/if}
+	</label>
+{/snippet}
+
+{#snippet rich(label: string, value: RichText)}
 	<div class="grid gap-1.5">
-		<span class="text-sm font-medium">{label}</span>
-		{#if help}<span class="text-xs text-muted-foreground">{help}</span>{/if}
-		<div class="grid gap-2 md:grid-cols-2">
-			{#if multiline}
-				<textarea class={area} bind:value={value.en} oninput={touch} disabled={!editable} placeholder="English" aria-label={`${label} (English)`}></textarea>
-				<textarea class={area} dir="rtl" bind:value={value.ar} oninput={touch} disabled={!editable} placeholder="العربية" aria-label={`${label} (العربية)`}></textarea>
-			{:else}
-				<input class={input} bind:value={value.en} oninput={touch} disabled={!editable} placeholder="English" aria-label={`${label} (English)`} />
-				<input class={input} dir="rtl" bind:value={value.ar} oninput={touch} disabled={!editable} placeholder="العربية" aria-label={`${label} (العربية)`} />
+		<span class="flex items-center gap-2 text-sm font-medium">{label}<span class="text-xs font-normal text-muted-foreground">{lname(active)}</span></span>
+		{#key active}
+			<RichEditor bind:value={value[active]} language={active} {label} {editable} onchange={touch} {t} />
+		{/key}
+	</div>
+{/snippet}
+
+{#snippet languageBar()}
+	<div class="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2">
+		<Languages class="ms-1 size-4 text-muted-foreground" />
+		{#each languages as l (l)}
+			<span class={`inline-flex items-center rounded-lg border text-sm transition ${l === active ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-muted'}`}>
+				<button type="button" class="flex items-center gap-1 px-2.5 py-1" onclick={() => (active = l)} aria-pressed={l === active}>
+					{#if l === main}<Star class="size-3 fill-current" aria-label={t('svc.lang.default')} />{/if}{lname(l)} <code class="text-[10px] opacity-60">{l}</code>
+				</button>
+				{#if editable && l !== main}
+					<button type="button" class="px-1 py-1 opacity-60 hover:opacity-100" title={t('svc.lang.makeDefault')} aria-label={t('svc.lang.makeDefault')} onclick={() => makeDefault(l)}><Star class="size-3" /></button>
+					<button type="button" class="pe-1.5 py-1 opacity-60 hover:opacity-100" title={t('svc.lang.remove')} aria-label={t('svc.lang.remove')} onclick={() => removeLanguage(l)}><X class="size-3" /></button>
+				{/if}
+			</span>
+		{/each}
+		{#if editable && languages.length < 12}
+			<select class="h-8 rounded-md border bg-background px-2 text-sm" bind:value={adding} onchange={() => adding !== 'other' && addLanguage(adding)} aria-label={t('svc.lang.add')}>
+				<option value="">{t('svc.lang.add')}</option>
+				{#each COMMON_LANGUAGES.filter((l) => !languages.includes(l)) as l (l)}<option value={l}>{lname(l)} ({l})</option>{/each}
+				<option value="other">{t('svc.lang.other')}</option>
+			</select>
+			{#if adding === 'other'}
+				<input class="h-8 w-28 rounded-md border bg-background px-2 font-mono text-sm" placeholder="pt-BR" aria-label={t('svc.lang.code')} onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), addLanguage(e.currentTarget.value))} />
 			{/if}
-		</div>
+		{/if}
+		<span class="ms-auto px-2 text-xs text-muted-foreground">{t('svc.lang.help', { language: lname(main) })}</span>
 	</div>
 {/snippet}
 
@@ -149,11 +226,14 @@
 			{ value: 'preview', label: t('svc.tab.preview'), icon: Eye }
 		]} />
 
+	{#if tab !== 'entries' && tab !== 'preview'}{@render languageBar()}{/if}
+
 	{#if tab === 'content'}
 		<Card class="grid gap-5 p-5 animate-enter">
 			<p class="text-sm text-muted-foreground">{t('svc.content.help')}</p>
-			{#each sections as key (key)}
-				{@render bilingual(t(`svc.content.${key}`), content[key] as LocalText, true)}
+			{@render field(t('svc.content.summary'), content.summary, true, 600)}
+			{#each richSections as key (key)}
+				{@render rich(t(`svc.content.${key}`), content[key])}
 			{/each}
 			<div class="grid gap-3">
 				<div class="flex items-center justify-between">
@@ -170,8 +250,8 @@
 								<Button size="sm" variant="ghost" onclick={() => { content.faq.splice(i, 1); touch(); }} aria-label={t('svc.remove')}><Trash2 class="size-4" /></Button>
 							{/if}
 						</div>
-						{@render bilingual(t('svc.faq.question'), q.question, false)}
-						{@render bilingual(t('svc.faq.answer'), q.answer, true)}
+						{@render field(t('svc.faq.question'), q.question, false, 300)}
+						{@render rich(t('svc.faq.answer'), q.answer)}
 					</div>
 				{:else}
 					<p class="text-sm text-muted-foreground">{t('svc.faq.none')}</p>
@@ -204,8 +284,8 @@
 						{/if}
 					</div>
 					<p class="text-xs text-muted-foreground">{t('svc.docs.typesHelp')}</p>
-					{@render bilingual(t('svc.docs.label'), a.label, false)}
-					{@render bilingual(t('svc.docs.hint'), a.hint as LocalText, false)}
+					{@render field(t('svc.docs.label'), a.label, false, 120)}
+					{@render field(t('svc.docs.hint'), a.hint as LocalText, false, 500)}
 				</div>
 			{:else}
 				<p class="text-sm text-muted-foreground">{t('svc.docs.none')}</p>
@@ -234,11 +314,11 @@
 							</label>
 							<label class="grid gap-1 text-xs font-medium">{t('svc.fees.tax')}<input class={input} type="number" min="0" max="100" step="0.01" bind:value={line.taxRatePercent} oninput={touch} disabled={!editable} /></label>
 						</div>
-						<div class="grid gap-3 md:grid-cols-2">
-							<label class="grid gap-1 text-xs font-medium">{t('svc.fees.label')}<input class={input} bind:value={line.label} oninput={touch} disabled={!editable} /></label>
-							<label class="grid gap-1 text-xs font-medium">{t('svc.fees.labelAr')}<input class={input} dir="rtl" bind:value={line.labelAr} oninput={touch} disabled={!editable} /></label>
-						</div>
-						<label class="grid gap-1 text-xs font-medium">{t('svc.fees.description')}<textarea class={area} bind:value={line.description} oninput={touch} disabled={!editable}></textarea></label>
+						<label class="grid gap-1 text-xs font-medium">
+							<span>{t('svc.fees.label')} <span class="font-normal text-muted-foreground">{lname(active)}</span></span>
+							<input class={input} dir={dirOf(active)} lang={active} maxlength="120" value={feeLabel(line, active)} placeholder={active !== main ? line.label : ''} oninput={(e) => setFeeLabel(line, active, e.currentTarget.value)} disabled={!editable} />
+						</label>
+						{@render field(t('svc.fees.description'), line.description as LocalText, true, 500)}
 						<div class="flex flex-wrap items-end gap-3">
 							<label class="grid flex-1 gap-1 text-xs font-medium">{t('svc.fees.exempt')}
 								<input class="{input} font-mono uppercase" value={(line.exemptNationalities ?? []).join(', ')} disabled={!editable} placeholder="JAM, TTO"
@@ -291,10 +371,11 @@
 		<div class="grid gap-3 animate-enter">
 			<div class="flex items-center gap-2">
 				<p class="flex-1 text-sm text-muted-foreground">{t('svc.preview.help')}</p>
-				<Button size="sm" variant={previewLocale === 'en' ? 'default' : 'outline'} onclick={() => (previewLocale = 'en')}>English</Button>
-				<Button size="sm" variant={previewLocale === 'ar' ? 'default' : 'outline'} onclick={() => (previewLocale = 'ar')}>العربية</Button>
+				{#each languages as l (l)}
+					<Button size="sm" variant={previewLanguage === l ? 'default' : 'outline'} onclick={() => (previewLanguage = l)}>{languageName(l, l)}</Button>
+				{/each}
 			</div>
-			{@render preview(previewLocale)}
+			{@render preview(previewLanguage)}
 		</div>
 	{/if}
 </div>
@@ -305,7 +386,7 @@
 			{#each b.lines as l (l.code)}
 				<tr class="border-b">
 					<td class="py-1.5">
-						<div>{l.label}</div>
+						<div>{active === main ? l.label : (l.labels?.[active] ?? l.label)}</div>
 						<div class="text-xs text-muted-foreground">
 							{l.appliesWhen === 'expedited' ? t('svc.fees.expedited') : t('svc.fees.always')}
 							{#if l.taxRatePercent}· {t('svc.fees.taxIncluded', { rate: l.taxRatePercent, amount: f.money(l.taxIncluded, b.currency) })}{/if}
@@ -333,21 +414,24 @@
 	</table>
 {/snippet}
 
-{#snippet preview(lang: 'en' | 'ar')}
-	{@const L = i18n(lang)}
-	<Card class="grid gap-5 p-6" dir={L.dir} lang={lang}>
+{#snippet preview(lang: string)}
+	<!-- The traveller portal's labels stay in its own languages; the content is shown in the language chosen. -->
+	{@const L = i18n(lang === 'ar' || lang === 'en' ? lang : (uiLocale as 'en' | 'ar'))}
+	{@const tx = (v: LocalText | null | undefined) => pick(v, lang, main) ?? ''}
+	<Card class="grid gap-5 p-6" dir={dirOf(lang)} lang={lang}>
 		<div>
 			<div class="text-xl font-semibold">{name}</div>
-			<p class="text-sm text-muted-foreground">{text(content.summary, lang) || definition.description}</p>
+			<p class="text-sm text-muted-foreground">{tx(content.summary) || definition.description}</p>
 		</div>
 		<div class="grid gap-2 sm:grid-cols-3">
 			<div class="rounded-lg border p-3"><div class="text-xs text-muted-foreground">{L.t('svc.entries')}</div><div class="font-medium">{definition.maxEntries ? L.t('svc.entries.count', { count: definition.maxEntries }) : L.t('svc.entries.multiple')}</div></div>
 			<div class="rounded-lg border p-3"><div class="text-xs text-muted-foreground">{L.t('svc.validity')}</div><div class="font-medium">{L.t('svc.days', { count: definition.validityDays })}</div></div>
 			<div class="rounded-lg border p-3"><div class="text-xs text-muted-foreground">{L.t('svc.maxStay')}</div><div class="font-medium">{L.t('svc.days', { count: definition.maxStayDays })}</div></div>
 		</div>
-		{#each sections.slice(1) as key (key)}
-			{#if text(content[key], lang)}
-				<section><h3 class="mb-1 font-medium">{L.t(`svc.content.${key}`)}</h3><p class="whitespace-pre-line text-sm">{text(content[key], lang)}</p></section>
+		{#each richSections as key (key)}
+			{@const doc = pick(content[key], lang, main)}
+			{#if doc}
+				<section><h3 class="mb-1 font-medium">{L.t(`svc.content.${key}`)}</h3><RichTextView {doc} class="text-sm" /></section>
 			{/if}
 		{/each}
 		{#if attachments.length}
@@ -357,7 +441,7 @@
 					{#each attachments as a (a.code)}
 						<li class="flex items-start gap-2 rounded-lg border p-2 text-sm">
 							<Paperclip class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-							<div class="flex-1"><div>{text(a.label, lang) || a.code}</div>{#if text(a.hint, lang)}<div class="text-xs text-muted-foreground">{text(a.hint, lang)}</div>{/if}</div>
+							<div class="flex-1"><div>{tx(a.label) || a.code}</div>{#if tx(a.hint)}<div class="text-xs text-muted-foreground">{tx(a.hint)}</div>{/if}</div>
 							<Badge variant={a.required ? 'warning' : 'secondary'}>{a.required ? L.t('svc.docs.required') : L.t('svc.docs.optional')}</Badge>
 						</li>
 					{/each}
@@ -368,7 +452,10 @@
 			<h3 class="mb-2 font-medium">{L.t('svc.tab.fees')}</h3>
 			<ul class="grid gap-1 text-sm">
 				{#each definition.fees as l (l.code)}
-					<li class="flex justify-between gap-2 border-b py-1"><span>{lang === 'ar' && l.labelAr ? l.labelAr : l.label}{#if l.appliesWhen === 'expedited'} <Badge variant="secondary">{L.t('svc.fees.expedited')}</Badge>{/if}</span><span class="font-mono">{L.f.money(Number(l.amount) || 0, definition.currency || 'USD')}</span></li>
+					<li class="border-b py-1">
+						<div class="flex justify-between gap-2"><span>{lang === main ? l.label : l.labels?.[lang] || l.label}{#if l.appliesWhen === 'expedited'} <Badge variant="secondary">{L.t('svc.fees.expedited')}</Badge>{/if}</span><span class="font-mono" dir="ltr">{L.f.money(Number(l.amount) || 0, definition.currency || 'USD')}</span></div>
+						{#if tx(l.description)}<div class="text-xs text-muted-foreground">{tx(l.description)}</div>{/if}
+					</li>
 				{/each}
 			</ul>
 		</section>
@@ -376,7 +463,7 @@
 			<section class="grid gap-2">
 				<h3 class="font-medium">{L.t('svc.faq')}</h3>
 				{#each content.faq as q, i (i)}
-					<details class="rounded-lg border p-3 text-sm"><summary class="cursor-pointer font-medium">{text(q.question, lang)}</summary><p class="mt-2 whitespace-pre-line text-muted-foreground">{text(q.answer, lang)}</p></details>
+					<details class="rounded-lg border p-3 text-sm"><summary class="cursor-pointer font-medium">{tx(q.question)}</summary><RichTextView doc={pick(q.answer, lang, main)} class="mt-2 text-muted-foreground" /></details>
 				{/each}
 			</section>
 		{/if}

@@ -36,8 +36,12 @@ public sealed record ProductDefinition(
     string? Kind = null,
     ServiceContent? Content = null,
     IReadOnlyList<AttachmentRequirement>? Attachments = null,
-    int? MaxEntries = null)
+    int? MaxEntries = null,
+    string? DefaultLanguage = null)
 {
+    /// <summary>The language the content is always written in (ADR-040 amendment); English when not set.</summary>
+    public string ContentLanguage => string.IsNullOrWhiteSpace(DefaultLanguage) ? ContentLanguages.Default : DefaultLanguage;
+
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() },
@@ -46,7 +50,7 @@ public sealed record ProductDefinition(
 
     public ProductPublication ToPublication(PlatformFeeSnapshot? platformFee = null) =>
         new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions, Identity, Targets, HomeAttestation, Benefits, TravelDocuments, NationalAuthorisation, Kind,
-            Content, Attachments, MaxEntries, platformFee);
+            Content, Attachments, MaxEntries, platformFee, DefaultLanguage);
 
     public static ProductDefinition Parse(string json) =>
         JsonSerializer.Deserialize<ProductDefinition>(json, JsonOptions) ?? throw new JsonException("Empty product definition.");
@@ -111,7 +115,7 @@ public sealed record ProductDefinition(
         // ADR-040: what the traveller reads, the documents to attach and the entry limit.
         if (Content is not null)
         {
-            problems.AddRange(Content.Validate());
+            problems.AddRange(Content.Validate(ContentLanguage));
         }
 
         if (Attachments is { Count: > AttachmentRequirement.MaxCount })
@@ -121,7 +125,7 @@ public sealed record ProductDefinition(
 
         foreach (var attachment in Attachments ?? [])
         {
-            problems.AddRange(attachment.Validate());
+            problems.AddRange(attachment.Validate(ContentLanguage));
         }
 
         if (Attachments is not null && Attachments.Select(a => a.Code).Distinct(StringComparer.Ordinal).Count() != Attachments.Count)
@@ -134,9 +138,26 @@ public sealed record ProductDefinition(
             problems.Add("maxEntries must be between 1 and 999 when set; leave it empty for multiple entries");
         }
 
-        foreach (var fee in Fees.Where(f => f.LabelAr?.Length > 120 || f.Description?.Length > 500))
+        if (!ContentLanguages.IsValidTag(ContentLanguage))
         {
-            problems.Add($"fee '{fee.Code}': Arabic label at most 120 characters, description at most 500");
+            problems.Add($"defaultLanguage '{ContentLanguage}' is not a language code");
+        }
+
+        foreach (var fee in Fees)
+        {
+            if (fee.Labels is not null)
+            {
+                problems.AddRange(ContentLanguages.CheckKeys(fee.Labels.Keys, $"fee '{fee.Code}' labels", ContentLanguage, requireDefault: false));
+                if (fee.Labels.Values.Any(v => v?.Length > 120))
+                {
+                    problems.Add($"fee '{fee.Code}': labels at most 120 characters");
+                }
+            }
+
+            if (fee.Description is not null)
+            {
+                problems.AddRange(fee.Description.Validate($"fee '{fee.Code}' description", ContentLanguage, 500));
+            }
         }
 
         if (Fees.Select(f => f.Code).Distinct(StringComparer.Ordinal).Count() != Fees.Count)

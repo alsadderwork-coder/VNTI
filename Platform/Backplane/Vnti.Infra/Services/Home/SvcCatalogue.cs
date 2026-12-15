@@ -30,6 +30,11 @@ public sealed class SvcCatalogue(UnitOfWork home)
             throw new InvalidOperationException($"{sender} may not publish products for {published.Destination}.");
         }
 
+        if (published.Publication.ContentProblems() is { Count: > 0 } problems)
+        {
+            throw new InvalidOperationException($"{sender} published {published.ProductCode} v{published.Version} with content a traveller may not be shown: {problems[0]}");
+        }
+
         var session = home.Session;
         var existing = await session.Query<CatalogueEntry>().Where(e => e.Destination == published.Destination && e.ProductCode == published.ProductCode).ToListAsync(cancellationToken);
         if (existing.Any(e => e.ProductVersion > published.Version))

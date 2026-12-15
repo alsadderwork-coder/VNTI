@@ -388,5 +388,6 @@ export const ar = {
 	'apply.docs.wrongType': 'يجب أن يكون هذا المستند {types}.',
 	'apply.docs.tooBig': 'يجب ألا يتجاوز هذا المستند {size} كيلوبايت.',
 	'apply.docs.missing': 'ارفع المستندات المطلوبة أولاً',
-	'applications.documents': 'المستندات المرسلة'
+	'applications.documents': 'المستندات المرسلة',
+	'svc.contentLanguage': 'لغة المحتوى'
 } satisfies Record<keyof typeof en, string>;
