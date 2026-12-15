@@ -41,6 +41,13 @@ public sealed class SyntheticChipIssuer
     public IReadOnlyList<SyntheticTrustMaterial> TrustMaterial() =>
         PilotIssuers.Select(c => Pki(c)).Select(p => new SyntheticTrustMaterial(p.Country, Convert.ToBase64String(p.Csca.RawData), Convert.ToBase64String(p.Crl))).ToList();
 
+    /// <summary>The CSCA and CRL for one issuing state, created on first use (also outside the pilot set).</summary>
+    public SyntheticTrustMaterial TrustMaterialFor(string issuingCountry)
+    {
+        var pki = Pki(issuingCountry.ToUpperInvariant());
+        return new SyntheticTrustMaterial(pki.Country, Convert.ToBase64String(pki.Csca.RawData), Convert.ToBase64String(pki.Crl));
+    }
+
     public SyntheticChip Issue(string issuingCountry, string documentNumber, string surname, string givenNames, DateOnly dateOfBirth, string faceToken)
     {
         var number = documentNumber.ToUpperInvariant();
