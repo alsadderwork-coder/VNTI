@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { api } from '#lib/server/api.js';
 import { message } from '@vnti/bff';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
-import type { DocumentTypeView, FinancialDocumentView, NameView, ProfileView } from '#lib/types.js';
+import type { DocumentTypeView, Employer, FinancialDocumentView, HomeAttestationState, NameView, ProfileView } from '#lib/types.js';
 import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -11,7 +11,11 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const profile = await api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd);
 	const financial = await api.call<FinancialDocumentView[]>(cookies, '/api/traveller/financial').catch(() => []);
 	const documentTypes = await api.call<DocumentTypeView[]>(cookies, '/api/traveller/document-types').catch(() => [{ code: 'P', label: 'Passport', travelDocument: true }]);
-	return { profile, financial, documentTypes };
+	const [employer, attestations] = await Promise.all([
+		api.call<{ employer: Employer | null }>(cookies, '/api/traveller/profile/employer').then((r) => r.employer).catch(() => null),
+		api.call<HomeAttestationState>(cookies, '/api/traveller/home-attestations').catch(() => null)
+	]);
+	return { profile, financial, documentTypes, employer, attestations };
 };
 
 export const actions: Actions = {
@@ -99,6 +103,35 @@ export const actions: Actions = {
 			return { section: 'financial', saved: true };
 		} catch (error) {
 			return fail(400, { section: 'financial', error: message(error) });
+		}
+	},
+	// ADR-028: shared only with destinations whose product asks for it, and only with consent.
+	employer: async ({ request, cookies }) => {
+		const form = await request.formData();
+		const remove = form.get('remove') === '1';
+		const employer = remove
+			? null
+			: {
+					organisation: String(form.get('organisation') ?? '').trim(),
+					role: String(form.get('role') ?? '').trim(),
+					country: String(form.get('country') ?? '').trim().toUpperCase(),
+					registrationNumber: String(form.get('registrationNumber') ?? '').trim() || null
+				};
+		try {
+			const result = await api.call<{ informed: string[] }>(cookies, '/api/traveller/profile/employer', { method: 'PUT', body: JSON.stringify({ employer }) });
+			return { section: 'employer', saved: true, informed: result.informed };
+		} catch (error) {
+			return fail(400, { section: 'employer', error: message(error) });
+		}
+	},
+	// ADR-028: ask the home country (the country of nationality) to attest the traveller; optional.
+	homeAttestation: async ({ request, cookies }) => {
+		const form = await request.formData();
+		try {
+			await api.call(cookies, '/api/traveller/home-attestations', { method: 'POST', body: JSON.stringify({ consentGiven: form.get('consent') === 'on' }) });
+			return { section: 'attestation', saved: true };
+		} catch (error) {
+			return fail(400, { section: 'attestation', error: message(error) });
 		}
 	},
 	identity: async ({ request, cookies }) => {

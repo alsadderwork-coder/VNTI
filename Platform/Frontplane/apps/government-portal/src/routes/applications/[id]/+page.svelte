@@ -34,7 +34,7 @@
 		<div>
 			<a href="/applications" class="text-sm text-muted-foreground underline">{t('apps.title')}</a>
 			<h1 class="font-mono text-2xl font-semibold">{s.applicationNumber}</h1>
-			<p class="text-sm text-muted-foreground">{s.productCode} v{s.productVersion}{s.expedited ? ` · ${t('case.expedited')}` : ''} · {t('case.received', { when: when(s.receivedAt) })}</p>
+			<p class="text-sm text-muted-foreground">{s.productCode} v{s.productVersion}{s.expedited ? ` · ${t('case.expedited')}` : ''}{s.priority ? ` · ${t('apps.priority')}` : ''}{d.package?.renewsApplicationNumber ? ` · ${t('case.renews', { number: d.package.renewsApplicationNumber })}` : ''} · {t('case.received', { when: when(s.receivedAt) })}</p>
 		</div>
 		<div class="flex items-center gap-2">
 			<Badge variant={statusVariant(s.status) as never}>{status(s.status)}</Badge>
@@ -48,6 +48,16 @@
 
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
+	{#if s.openTaskStep === 'employer-change'}
+		<Alert title={t('case.employer.changed')}>
+			<p class="text-sm">{t('case.employer.changedText')}</p>
+			{#if d.package?.employer}<p class="mt-1 text-sm font-medium">{d.package.employer.organisation} · {d.package.employer.role} · {d.package.employer.country}</p>{:else}<p class="mt-1 text-sm">{t('case.employer.removed')}</p>{/if}
+			<form method="POST" action="?/employerReview" class="mt-2 flex flex-wrap items-end gap-2">
+				<Input name="reason" required maxlength={1000} placeholder={t('case.employer.note')} class="w-80" />
+				<Button type="submit" size="sm">{t('case.employer.complete')}</Button>
+			</form>
+		</Alert>
+	{/if}
 	{#if d.retention?.contentRedactedAt}
 		<Alert title={t('case.redacted.title')}>{t('case.redacted.text', { when: when(d.retention.contentRedactedAt) })}</Alert>
 	{/if}
@@ -72,6 +82,14 @@
 				<div class="text-muted-foreground">{t('case.document')}</div><div class="font-mono" dir="ltr">{d.package?.document.documentType} {d.package?.document.issuingCountry} {d.package?.document.number}</div>
 				<div class="text-muted-foreground">{t('case.expires')}</div><div>{d.package?.document.expiresOn}</div>
 				<div class="text-muted-foreground">{t('case.chip')}</div><div>{status(d.package?.document.chipStatus)}</div>
+				{#if d.package?.employer}
+					<div class="text-muted-foreground">{t('case.employer')}</div>
+					<div dir="auto">{d.package.employer.organisation} · {d.package.employer.role} · {d.package.employer.country}{d.package.employer.registrationNumber ? ` · ${d.package.employer.registrationNumber}` : ''} <span class="text-xs text-muted-foreground">{t('case.selfDeclared')}</span></div>
+				{/if}
+				{#if d.package?.homeAttestation}
+					<div class="text-muted-foreground">{t('case.homeAttestation')}</div>
+					<div>{t('case.homeAttestation.from', { country: d.package.homeAttestation.issuingCountry })}</div>
+				{/if}
 				{#each d.package?.applicant.names ?? [] as n, i (i)}
 					<div class="text-muted-foreground">{t('case.nameIn', { script: n.script, purpose: n.purpose })}</div>
 					<div dir="auto">{n.givenNames} {n.surname}{#if n.transliterationScheme}<span class="text-xs text-muted-foreground"> ({n.transliterationScheme})</span>{/if} <span class="text-xs text-muted-foreground">{t('case.selfDeclared')}</span></div>
@@ -224,7 +242,7 @@
 				<Badge variant={d.decision.outcome === 'Grant' ? 'success' : 'destructive'}>{status(d.decision.outcome)}</Badge>
 				{t(d.decision.automated ? 'case.decision.automatedBy' : 'case.decision.officerBy', { name: d.decision.decidedBy, when: when(d.decision.decidedAt), reason: d.decision.reasonCode })}{d.decision.reasonText ? `: ${d.decision.reasonText}` : ''}. {t('case.decision.version', { version: d.decision.productVersionNumber })}
 				{#if d.authorisation}
-					<div class="mt-2">{t('case.decision.authorisation', { number: d.authorisation.authorisationNumber, status: status(d.authorisation.status), from: when(d.authorisation.validFrom), to: when(d.authorisation.validUntil) })}</div>
+					<div class="mt-2">{t('case.decision.authorisation', { number: d.authorisation.authorisationNumber, status: status(d.authorisation.status), from: when(d.authorisation.validFrom), to: when(d.authorisation.validUntil) })}{#if d.authorisation.fastTrack} <Badge variant="success">{t('case.fastTrack')}</Badge>{/if}</div>
 					{#if d.authorisation.border}
 						{@const b = d.authorisation.border}
 						<div class="mt-1 flex flex-wrap items-center gap-2">

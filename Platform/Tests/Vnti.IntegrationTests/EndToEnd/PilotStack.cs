@@ -43,7 +43,8 @@ public sealed class PilotStack : IAsyncDisposable
 
     public required string VaultDatabase { get; init; }
 
-    public static async Task<PilotStack> StartAsync(PostgresFixture postgres)
+    /// <param name="configureNode">Extra settings per node, for example its programme (ADR-028).</param>
+    public static async Task<PilotStack> StartAsync(PostgresFixture postgres, Action<string, IWebHostBuilder>? configureNode = null)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var hubDb = await postgres.CreateAndMigrateAsync($"e2e_hub_{suffix}", StoreKind.Hub, null);
@@ -166,6 +167,8 @@ public sealed class PilotStack : IAsyncDisposable
                     builder.UseSetting($"Seed:Verifiers:{index}:PublicJwkPath", verifier.PublicJwkPath);
                     index++;
                 }
+
+                configureNode?.Invoke(node.Country, builder);
             });
         }
 

@@ -17,6 +17,9 @@
 	let { data, form }: PageProps = $props();
 	const { t, f, status } = $derived(i18n(data.locale));
 	const terminal = new Set(['Granted', 'Refused', 'Withdrawn', 'Revoked', 'NotAccepted']);
+	const closedRenewal = new Set(['NotAccepted', 'Withdrawn', 'Refused']);
+	const renewing = $derived(new Set(data.drafts.filter((d) => d.renewsDraftId && !closedRenewal.has(d.status)).map((d) => d.renewsDraftId)));
+	const anyGranted = $derived(data.drafts.some((d) => d.status === 'Granted'));
 	const pending = $derived(data.drafts.some((d) => ['Submitting', 'Submitted', 'InAssessment', 'UnderReconsideration'].includes(d.status)));
 
 	// Applications move on the destination's side; refresh while any is in progress.
@@ -38,6 +41,20 @@
 
 	{#if data.submitted}<Alert>{t('applications.submitted')}</Alert>{/if}
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form && 'walletReset' in form}<Alert>{t('applications.walletReset.done')}</Alert>{/if}
+
+	{#if anyGranted}
+		<div class="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-background p-3 text-sm">
+			<div class="flex flex-wrap gap-2"><Button href="/card" variant="outline" size="sm">{t('applications.card')}</Button></div>
+			<details>
+				<summary class="cursor-pointer text-muted-foreground">{t('applications.walletReset.title')}</summary>
+				<form method="POST" action="?/walletReset" class="mt-2 grid gap-2">
+					<p class="max-w-md text-xs text-muted-foreground">{t('applications.walletReset.body')}</p>
+					<div><Button type="submit" variant="destructive" size="sm">{t('applications.walletReset.button')}</Button></div>
+				</form>
+			</details>
+		</div>
+	{/if}
 
 	{#each data.drafts as d (d.id)}
 		{@const claims = credentialClaims(d.credentialJws)}
@@ -48,7 +65,7 @@
 					<div>
 						<CardTitle>{d.destination}: {d.productCode} <span class="text-sm font-normal text-muted-foreground">v{d.productVersion}</span></CardTitle>
 						<CardDescription>
-							<span dir="ltr">{d.applicationNumber ?? t('applications.numberPending')}</span>{d.expedited ? ` · ${t('applications.expedited')}` : ''} · {t('applications.updated', { when: f.dateTime(d.updatedAt) })}
+							<span dir="ltr">{d.applicationNumber ?? t('applications.numberPending')}</span>{d.expedited ? ` · ${t('applications.expedited')}` : ''}{d.priority ? ` · ${t('applications.priority')}` : ''}{d.renewsDraftId ? ` · ${t('applications.renewal')}` : ''} · {t('applications.updated', { when: f.dateTime(d.updatedAt) })}
 						</CardDescription>
 					</div>
 					<Badge variant={statusVariant(d.status) as never}>{status(d.status)}</Badge>
@@ -123,6 +140,18 @@
 							</div>
 						{/if}
 					</div>
+				{/if}
+
+				{#if (d.status === 'Granted' || d.status === 'Expired') && !renewing.has(d.id)}
+					<details class="rounded-md border p-3">
+						<summary class="cursor-pointer text-sm font-medium">{t('applications.renew.title')}</summary>
+						<form method="POST" action="?/renew" class="mt-3 grid gap-3">
+							<input type="hidden" name="id" value={d.id} />
+							<p class="text-xs text-muted-foreground">{t('applications.renew.body', { destination: d.destination })}</p>
+							<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="consent" required class="mt-0.5 size-4" /><span>{t('apply.consent')}</span></label>
+							<div><Button type="submit" variant="outline">{t('applications.renew.button')}</Button></div>
+						</form>
+					</details>
 				{/if}
 
 				{#if !terminal.has(d.status) && d.status !== 'Submitting'}

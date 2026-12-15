@@ -36,6 +36,7 @@
 					{#if supervisor}
 						<Button variant="ghost" size="sm" href="/cross-border">{t('nav.crossBorder')}</Button>
 						<Button variant="ghost" size="sm" href="/authorisations">{t('nav.authorisations')}</Button>
+						<Button variant="ghost" size="sm" href="/home-attestations">{t('nav.homeAttestations')}</Button>
 					{/if}
 					{#if admin}
 						<Button variant="ghost" size="sm" href="/users">{t('nav.staff')}</Button>

@@ -11,6 +11,30 @@ export interface CaseSummary {
 	openTaskId: string | null;
 	claimedBy: string | null;
 	decisionDueAt?: string | null;
+	/** ADR-028: the traveller asked for this destination first among their own applications. */
+	priority?: boolean;
+	/** The step of the open task, for example employer-change (ADR-028). */
+	openTaskStep?: string | null;
+}
+
+/** ADR-028: this country, as home country, is asked to attest one of its citizens. */
+export interface HomeAttestationCase {
+	id: string;
+	requestId: string;
+	applicantName: string;
+	dateOfBirth: string;
+	nationality: string;
+	documentIssuingCountry: string;
+	documentNumber: string;
+	documentExpiresOn: string;
+	chipStatus: string;
+	evidence: { kind: string; outcome: string; confidence: number | null; provider: string; observedAt: string }[];
+	status: 'Pending' | 'Issued' | 'Refused' | 'Revoked';
+	receivedAt: string;
+	decidedBy: string | null;
+	reason: string | null;
+	decidedAt: string | null;
+	expiresAt: string | null;
 }
 
 export interface CaseDetail {
@@ -34,6 +58,10 @@ export interface CaseDetail {
 		answers: Record<string, string>;
 		disclosedFields: string[];
 		financial?: FinancialAssertions | null;
+		priority?: boolean;
+		employer?: { organisation: string; role: string; country: string; registrationNumber: string | null } | null;
+		homeAttestation?: { issuingCountry: string; attestation: string } | null;
+		renewsApplicationNumber?: string | null;
 	} | null;
 	findings: { round: number; dimension: string; ruleId: string; outcome: string; explanation: string; evidenceRef: string | null }[];
 	checks: { checkKind: string; status: string; resultCode: string; provider: string; reference: string | null; completedAt: string; detail: string | null }[];
@@ -57,6 +85,7 @@ export interface AuthorisationView {
 	validFrom: string;
 	validUntil: string;
 	issuedAt: string;
+	fastTrack?: boolean;
 	border?: { state: 'Pending' | 'Synced' | 'Failing'; revision: number; syncedRevision: number | null; syncedAt: string | null; attempts: number; nextAttemptAt: string | null; error: string | null } | null;
 }
 

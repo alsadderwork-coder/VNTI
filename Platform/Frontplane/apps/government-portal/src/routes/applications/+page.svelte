@@ -32,7 +32,7 @@
 				<tbody>
 					{#each data.cases as c (c.id)}
 						<tr class="border-t hover:bg-muted/50">
-							<td class="py-2"><a class="font-mono underline" href={`/applications/${c.id}`}>{c.applicationNumber}</a>{#if c.expedited}<Badge variant="warning" class="ms-2">{t('apps.expedited')}</Badge>{/if}</td>
+							<td class="py-2"><a class="font-mono underline" href={`/applications/${c.id}`}>{c.applicationNumber}</a>{#if c.expedited}<Badge variant="warning" class="ms-2">{t('apps.expedited')}</Badge>{/if}{#if c.priority}<Badge variant="outline" class="ms-2">{t('apps.priority')}</Badge>{/if}{#if c.openTaskStep === 'employer-change'}<Badge variant="warning" class="ms-2">{t('apps.employerChange')}</Badge>{/if}</td>
 							<td dir="auto">{c.applicantName}</td>
 							<td>{c.nationality}</td>
 							<td>{c.productCode} v{c.productVersion}</td>
