@@ -238,7 +238,7 @@ public sealed class SvcCaseReview(
         if (reason is not null)
         {
             await audit.AppendAsync(session, new AuditEntry("applicant", "application.reconsideration-requested", AuditOutcomes.Denied, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), Reason: reason), cancellationToken);
-            await caseStatus.NotifyHubAsync(application, new StatusExtras(NextAction: $"Reconsideration not opened: {reason}."), cancellationToken);
+            await caseStatus.NotifyHomeAsync(application, new StatusExtras(NextAction: $"Reconsideration not opened: {reason}."), cancellationToken);
             return;
         }
 

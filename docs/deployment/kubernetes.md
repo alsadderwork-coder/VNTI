@@ -6,9 +6,9 @@ Status: buildable and rendered with `helm template` and `helmfile template` (Hel
 
 | Path | Purpose |
 | --- | --- |
-| `Platform/Cloud/helm/charts/vnti-backplane` | One .NET process: Platform Hub (`Vnti.Api.Hub`), National Node (`Vnti.Api.Node`), operations console or simulators. Includes the migration job, probes, PodDisruptionBudget, NetworkPolicy, optional Ingress and optional backup CronJob. |
+| `Platform/Cloud/helm/charts/vnti-backplane` | One .NET process: a traveller home service (`Vnti.Api.Hub`, ADR-031), National Node (`Vnti.Api.Node`), operations console or simulators. Includes the migration job, probes, PodDisruptionBudget, NetworkPolicy, optional Ingress and optional backup CronJob. |
 | `Platform/Cloud/helm/charts/vnti-portal` | One SvelteKit portal (traveller portal or one destination's government portal). |
-| `Platform/Cloud/helm/helmfile.yaml.gotmpl` | Releases for the hub, the traveller portal, the operations console and, per country, the node and its government portal. |
+| `Platform/Cloud/helm/helmfile.yaml.gotmpl` | Releases per member country: the home service, its traveller portal and operations console (namespace `vnti-home-<cc>`), and the node with its government portal (`vnti-node-<cc>`). No central release (ADR-031). |
 | `Platform/Cloud/helm/environments/pilot.yaml` | Pilot values: host names (placeholders), image tags, countries, pod network. |
 | `Platform/Cloud/ops/backup.sh`, `restore.sh` | Database backup and restore (see backup-restore.md). |
 | `Platform/Backplane/Vnti.TrustTool` | Offline signing of trust entries and revocations (see country-onboarding-runbook.md). |
@@ -25,17 +25,17 @@ Each country's node and government portal are released into a namespace of their
 
 Per release namespace:
 
-| Object | Hub (`vnti-hub`) | Node (`vnti-node-<cc>`) |
+| Object | Home service (`vnti-home-<cc>`) | Node (`vnti-node-<cc>`) |
 | --- | --- | --- |
-| Secret `vnti-hub-env` / `vnti-node-env` (environment variables) | `ConnectionStrings__Hub`, `ConnectionStrings__Vault`, `Crypto__Vault__KeyId`, `Crypto__Vault__FieldKey`, `Crypto__Vault__LookupKey`, provider credentials | `ConnectionStrings__Node`, `Crypto__Node__KeyId`, `Crypto__Node__FieldKey`, `Crypto__Node__LookupKey`, `Payments__WebhookSecret`, provider credentials |
-| Secret `vnti-hub-keys` / `vnti-node-keys` (files, mounted at `/secrets`) | `hub-token.pem`, `hub-federation.pem` | `node-token.pem`, `node-credential.pem`, `node-federation.pem` |
-| ConfigMap `vnti-trust-bundle` (public, mounted at `/trust`, published by the operator) | `trust-bundle.json` | `trust-bundle.json` |
+| Secret `vnti-home-env` / `vnti-node-env` (environment variables) | `ConnectionStrings__Hub`, `ConnectionStrings__Vault`, `Crypto__Vault__KeyId`, `Crypto__Vault__FieldKey`, `Crypto__Vault__LookupKey`, provider credentials | `ConnectionStrings__Node`, `Crypto__Node__KeyId`, `Crypto__Node__FieldKey`, `Crypto__Node__LookupKey`, `Payments__WebhookSecret`, provider credentials |
+| Secret `vnti-home-keys` / `vnti-node-keys` (files, mounted at `/secrets`) | `home-token.pem`, `home-federation.pem`, `home-wallet-provider.pem`, `home-wallet-provider-chain.pem` | `node-token.pem`, `node-credential.pem`, `node-federation.pem` |
+| ConfigMap `vnti-trust-bundle` (public, mounted at `/trust`, the member directory, each entry signed by its country's root) | `trust-bundle.json` | `trust-bundle.json` |
 | ConfigMap `vnti-pinned-roots` (public, mounted at `/pinned`, owned by this deployment) | `pinned-roots.json`: the roots this deployment accepted out of band | same |
-| TLS secrets for the ingress hosts | `vnti-hub-tls`, `vnti-traveller-portal-tls`, `vnti-ops-console-tls` | `vnti-node-tls`, `vnti-government-portal-tls` |
+| TLS secrets for the ingress hosts | `vnti-home-tls`, `vnti-traveller-portal-tls`, `vnti-ops-console-tls` | `vnti-node-tls`, `vnti-government-portal-tls` |
 
 Keys are RSA 3072 or larger in PKCS#8 PEM. The migration job uses the same connection string keys; give it a role that may run DDL and give the application role DML only where the site's DBA separates them (set `migration.connectionSecretKeys` to other keys).
 
-PostgreSQL is not part of the charts. Use the site's managed PostgreSQL 17 (or an operator) with one database per store: `vnti_hub`, `vnti_vault`, and `vnti_node_<cc>` in the country's own cluster.
+PostgreSQL is not part of the charts. Use the site's managed PostgreSQL 17 (or an operator) with one database per store: `vnti_home_<cc>`, `vnti_vault_<cc>` and `vnti_node_<cc>`, all in the country's own cluster.
 
 ## Install
 
@@ -49,11 +49,11 @@ helmfile -e pilot apply
 
 ## Runtime behaviour that matters for operations
 
-- Replicas: hub and nodes run two replicas by default. Scheduled jobs (expiry, re-screening, reconciliation, retention) take a PostgreSQL advisory lock per pass, so only one replica runs each pass. The federation outbox claims rows with `FOR UPDATE SKIP LOCKED`. Verifier assertion ids are recorded in the node database.
+- Replicas: home services and nodes run two replicas by default. Scheduled jobs (expiry, re-screening, reconciliation, retention) take a PostgreSQL advisory lock per pass, so only one replica runs each pass. The federation outbox claims rows with `FOR UPDATE SKIP LOCKED`. Verifier assertion ids are recorded in the node database.
 - The operations console runs one replica: its antiforgery keys are per pod.
 - Trust bundle: the ConfigMap is mounted as a directory (not `subPath`) so an update reaches the pods; the hosts re-read the file every `Federation__TrustBundleReloadSeconds` (default 60). Rotation and revocation need no restart.
 - Client addresses: the APIs read `X-Forwarded-For` only from `ForwardedHeaders__TrustedNetworks__N` (set to the pod network). Portals read the browser's address from the ingress (`ADDRESS_HEADER`, `XFF_DEPTH`) and pass it on sign-in, so the sign-in rate limit applies per client.
-- Federation peers: `Federation__Peers__node_<CC>` (underscore form, valid as an environment variable everywhere) and `Federation__Peers__hub`.
+- Federation peers: `Federation__Peers__node_<CC>` (underscore form, valid as an environment variable everywhere) on home services; `Federation__Peers__home_<CC>` for every member's home service on nodes.
 - Optional federation mTLS: set `Federation__Mtls__ClientCertificatePath`, `ClientKeyPath` for outbound and `Federation__Mtls__Required=true` with `CaBundlePath` for inbound. Inbound needs TLS terminated in the pod; when the ingress or a service mesh terminates TLS, enforce mTLS there and leave `Required` off. Envelope signatures remain the primary control either way.
 - Pods run as non-root with a read-only root filesystem; `/tmp` is an `emptyDir` and `HOME=/tmp`.
 - NetworkPolicy admits traffic to the pods only from the same namespace and the namespaces in `ingressNamespaceSelector`. Egress is open (peers, providers, database); restrict it at the site's firewall.

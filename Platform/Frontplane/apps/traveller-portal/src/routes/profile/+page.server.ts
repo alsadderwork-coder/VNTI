@@ -15,7 +15,8 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		api.call<{ employer: Employer | null }>(cookies, '/api/traveller/profile/employer').then((r) => r.employer).catch(() => null),
 		api.call<HomeAttestationState>(cookies, '/api/traveller/home-attestations').catch(() => null)
 	]);
-	return { profile, financial, documentTypes, employer, attestations };
+	// ADR-031: this portal belongs to one member country's traveller service.
+	return { profile, financial, documentTypes, employer, attestations, homeCountry: process.env.HOME_COUNTRY ?? '' };
 };
 
 export const actions: Actions = {
@@ -25,7 +26,9 @@ export const actions: Actions = {
 			givenNames: String(form.get('givenNames') ?? '').trim(),
 			surname: String(form.get('surname') ?? '').trim(),
 			dateOfBirth: String(form.get('dateOfBirth') ?? ''),
-			nationality: String(form.get('nationality') ?? '').trim().toUpperCase()
+			nationality: String(form.get('nationality') ?? '').trim().toUpperCase(),
+			// ADR-030: a non-member national declares that this member is the one they visited last; no proof is asked.
+			declaresLatestVisit: form.get('declaresLatestVisit') === 'on'
 		};
 		try {
 			await api.call(cookies, '/api/traveller/profile/personal', { method: 'PUT', body: JSON.stringify(details) });

@@ -1,4 +1,5 @@
-# Pilot on one bare-metal cluster: hub plus two synthetic destinations. Host names are placeholders.
+# Pilot on one bare-metal cluster: two synthetic member countries, each with its home service and node (ADR-031).
+# Host names are placeholders.
 # Provider adapters stay on simulators until contracts exist (FR-INT-003); production replaces this file.
 ingressClass: nginx
 # Pod network of the cluster: the APIs trust X-Forwarded-For only from here (portal pods, ingress).
@@ -13,24 +14,26 @@ images:
   travellerPortal: { repository: registry.example.invalid/vnti/traveller-portal, tag: "0.1.0" }
   governmentPortal: { repository: registry.example.invalid/vnti/government-portal, tag: "0.1.0" }
 
-hub:
-  enabled: true
-  replicas: 2
-  host: hub.vnti.example.invalid
-travellerPortal:
-  host: travel.vnti.example.invalid
-opsConsole:
-  host: ops.vnti.example.invalid
 # SHA-256 (hex) of the Android app's signing certificate(s); empty accepts any signer of the package (pilot only).
 walletApp:
   signingCertificateDigests: []
 
 countries:
   - code: SA
+    nationalityCode: SAU
     replicas: 2
+    homeReplicas: 2
     nodeHost: node-sa.vnti.example.invalid
     portalHost: gov-sa.vnti.example.invalid
+    homeHost: home-sa.vnti.example.invalid
+    travellerPortalHost: travel-sa.vnti.example.invalid
+    opsConsoleHost: ops-sa.vnti.example.invalid
   - code: AE
+    nationalityCode: ARE
     replicas: 2
+    homeReplicas: 2
     nodeHost: node-ae.vnti.example.invalid
     portalHost: gov-ae.vnti.example.invalid
+    homeHost: home-ae.vnti.example.invalid
+    travellerPortalHost: travel-ae.vnti.example.invalid
+    opsConsoleHost: ops-ae.vnti.example.invalid

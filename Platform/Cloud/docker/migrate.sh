@@ -1,5 +1,5 @@
 #!/bin/sh
-# Applies the SQL migrations of every store of the local stack: hub, vault and one node per country.
+# Applies the SQL migrations of every store of the local stack: per country its home service (hub and vault stores) and its node.
 set -eu
 while IFS='=' read -r key value || [ -n "$key" ]; do
   case "$key" in ''|'#'*) continue ;; esac
@@ -11,9 +11,9 @@ migrate() {
     dotnet /app/Vnti.Migrator/Vnti.Migrator.dll "$2" ${3:-}
 }
 
-migrate vnti_hub hub
-migrate vnti_vault vault
 for country in $(echo "$VNTI_COUNTRIES" | tr ',' ' '); do
   lower=$(echo "$country" | tr 'A-Z' 'a-z')
+  migrate "vnti_home_$lower" hub
+  migrate "vnti_vault_$lower" vault
   migrate "vnti_node_$lower" node "$country"
 done

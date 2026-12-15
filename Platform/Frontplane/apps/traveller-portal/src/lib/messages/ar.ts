@@ -29,6 +29,7 @@ export const ar = {
 	'field.dateOfBirth': 'تاريخ الميلاد',
 	'field.nationality': 'الجنسية (رمز من 3 أحرف، مثل JOR)',
 	'field.nationalityShort': 'الجنسية (رمز من 3 أحرف)',
+	'profile.personal.latestVisit': 'فقط إذا لم تكن دولتك عضوًا: {country} هي آخر دولة عضو قمت بزيارتها. يتم التحقق من هويتك لدى {country}.',
 	'field.code': 'الرمز',
 	'field.reason': 'السبب',
 

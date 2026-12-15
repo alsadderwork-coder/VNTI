@@ -13,17 +13,18 @@ public sealed class SimulatorsEntryPoint;
 
 internal static class Services
 {
-    public static readonly string[] Switchable = ["kyc", "dedup", "screening", "sltd", "notifications", "financial", "payments", "carrier-link", "border"];
+    public static readonly string[] Switchable = ["kyc", "screening", "sltd", "notifications", "financial", "payments", "carrier-link", "border"];
 }
 
 /// <summary>An authorisation as the simulated national border system keeps it: the latest revision only.</summary>
 public sealed record BorderRecord(string AuthorisationNumber, int Revision, string Status, string ProductCode, DateTimeOffset ValidFrom, DateTimeOffset ValidUntil, int MaxStayDays, string DocumentType, string DocumentIssuingCountry, string DocumentNumber, string Nationality, bool FastTrack = false);
 
-public sealed record KycRequest(string TravellerRef, string DocumentType, string IssuingCountry, string DocumentNumber, string GivenNames, string Surname, DateOnly DateOfBirth, string FaceToken, IReadOnlyList<KycCapture>? AdditionalCaptures = null);
+public sealed record KycRequest(string TravellerRef, string DocumentType, string IssuingCountry, string DocumentNumber, string GivenNames, string Surname, DateOnly DateOfBirth, string FaceToken, IReadOnlyList<KycCapture>? AdditionalCaptures = null, KycPreviousDocument? PreviousDocument = null);
+
+public sealed record KycPreviousDocument(string DocumentType, string IssuingCountry, string DocumentNumber);
 
 public sealed record KycCapture(string Modality, string Token);
 
-public sealed record DedupRequest(Guid TravellerId, string FaceToken);
 
 public sealed record ScreeningRequest(string SubjectRef, string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality);
 
@@ -168,7 +169,8 @@ internal static class Verification
         JsonElement? policy = null;
         try
         {
-            var policies = await clients.CreateClient("nodes").GetFromJsonAsync<JsonElement>($"{settings.HubUrl.TrimEnd('/')}/carrier-policies");
+            var home = settings.Homes.Values.FirstOrDefault() ?? throw new HttpRequestException("no home service configured");
+            var policies = await clients.CreateClient("nodes").GetFromJsonAsync<JsonElement>($"{home.TrimEnd('/')}/carrier-policies");
             policy = policies.EnumerateArray().Where(p => p.GetProperty("destination").GetString() == country).Select(p => (JsonElement?)p).FirstOrDefault();
         }
         catch (HttpRequestException)

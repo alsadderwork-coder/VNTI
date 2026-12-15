@@ -47,7 +47,7 @@ public static class DependencyRegister
         ArgumentException.ThrowIfNullOrWhiteSpace(options.Issuer, "Deployment:Issuer");
         ArgumentException.ThrowIfNullOrWhiteSpace(options.Audience, "Deployment:Audience");
         var country = options.ParseCountry(primaryStore);
-        var deploymentId = country is null ? Deployments.Hub : Deployments.Node(country.Value.Value);
+        var deploymentId = options.DeploymentId(primaryStore);
         var services = builder.Services;
 
         services.AddSingleton(options);
@@ -133,7 +133,9 @@ public static class DependencyRegister
             throw new InvalidOperationException(string.Join("; ", programmeProblems));
         }
 
-        services.AddSingleton(new NodeSettings(country, publicBaseUrl, returnUrl, webhookSecret) { Programme = programme });
+        var returnUrls = (configuration.GetSection("Node:PaymentReturnUrls").Get<Dictionary<string, string>>() ?? [])
+            .ToDictionary(p => p.Key.ToUpperInvariant(), p => new Uri(p.Value), StringComparer.Ordinal);
+        services.AddSingleton(new NodeSettings(country, publicBaseUrl, returnUrl, webhookSecret) { Programme = programme, PaymentReturnUrls = returnUrls });
         services.AddScoped(sp => StaffAccounts(sp, sp.GetRequiredService<NodeSettings>().CountryValue));
         var credentialRetention = TimeSpan.FromDays(400);
         services.AddSingleton(sp => new CredentialSigner(
@@ -207,7 +209,14 @@ public static class DependencyRegister
     {
         var services = builder.Services;
         var configuration = builder.Configuration;
-        services.AddSingleton(new HubSettings(new Uri(configuration["Hub:TravellerPortalUrl"] ?? "http://localhost:3000")));
+        var homeCountry = (configuration["Deployment:CountryCode"] ?? string.Empty).ToUpperInvariant();
+        var nationalityCode = (configuration["Home:NationalityCode"] ?? string.Empty).ToUpperInvariant();
+        if (nationalityCode.Length != 3)
+        {
+            throw new InvalidOperationException("Home:NationalityCode must be the 3-letter nationality code (ICAO Doc 9303) of this country's nationals.");
+        }
+
+        services.AddSingleton(new HubSettings(new Uri(configuration["Hub:TravellerPortalUrl"] ?? "http://localhost:3000"), homeCountry, nationalityCode));
 
         static T Vault<T>(IServiceProvider sp, params object[] extra) => ActivatorUtilities.CreateInstance<T>(
             sp,
@@ -288,6 +297,7 @@ public static class DependencyRegister
         services.AddSingleton(sp => new EnvelopeSigner(deploymentId, sp.GetRequiredService<FederationSigningKey>().Credentials, sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(sp => new AttestationService(deploymentId, sp.GetRequiredService<FederationSigningKey>().Credentials, sp.GetRequiredService<TrustRegistry>(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<ISourceAttestations, SourceAttestations>();
+        services.AddSingleton<IMemberDirectory, TrustRegistryMemberDirectory>();
         services.AddSingleton(sp => new EnvelopeVerifier(deploymentId, sp.GetRequiredService<TrustRegistry>(), new DurableInboxReplayPolicy(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(sp => new FederationMtls(federation.Mtls, sp.GetRequiredService<TimeProvider>()));
         var clientCertificate = FederationMtls.LoadClientCertificate(federation.Mtls);
@@ -357,7 +367,6 @@ public static class DependencyRegister
         services.AddHttpClient<ISltdProvider, SimulatorSltdProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Sltd));
         services.AddHttpClient<IIdentityVerificationProvider, SimulatorIdentityVerificationProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Kyc));
         services.AddHttpClient<IFinancialEvidenceProvider, SimulatorFinancialEvidenceProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Financial));
-        services.AddHttpClient<IDeduplicationProvider, SimulatorDeduplicationProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Deduplication));
         services.AddHttpClient<INotificationProvider, SimulatorNotificationProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Notification));
     }
 
@@ -436,6 +445,14 @@ public sealed class TrustRegistryCertificateRoots(TrustRegistry registry) : ICer
     public IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2> For(string authority, string purpose) => registry.CertificateRootsFor(authority, purpose);
 
     public IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2> For(string purpose) => registry.CertificateRootsFor(purpose).Select(r => r.Root).ToList();
+}
+
+/// <summary>The member directory (ADR-031) read from the signed trust bundle.</summary>
+public sealed class TrustRegistryMemberDirectory(TrustRegistry registry) : IMemberDirectory
+{
+    public IReadOnlyList<string> HomeServices() => registry.Deployments().Where(Deployments.IsHome).ToList();
+
+    public IReadOnlyList<string> Nodes() => registry.Deployments().Where(Deployments.IsNode).ToList();
 }
 
 /// <summary>This deployment's federation signing credentials, shared by envelopes and attestations.</summary>

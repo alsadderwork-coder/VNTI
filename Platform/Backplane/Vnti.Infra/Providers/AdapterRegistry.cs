@@ -13,14 +13,13 @@ public sealed class AdapterRegistry
     public const string Sltd = "sltd";
     public const string Kyc = "kyc";
     public const string Financial = "financial";
-    public const string Deduplication = "dedup";
     public const string Notification = "notification";
     public const string Payment = "payment";
     public const string MovementFeeds = "movement-feeds";
     public const string BorderSystem = "border-system";
 
     /// <summary>Outbound adapters whose calls are counted for integration health (FR-INT-007).</summary>
-    public static readonly IReadOnlyList<string> Monitored = [Screening, Sltd, Kyc, Financial, Deduplication, Notification, Payment, BorderSystem];
+    public static readonly IReadOnlyList<string> Monitored = [Screening, Sltd, Kyc, Financial, Notification, Payment, BorderSystem];
 
     public AdapterRegistry(IEnumerable<AdapterDeclaration> configured, string deployment)
     {
@@ -60,16 +59,9 @@ public sealed class AdapterRegistry
         new()
         {
             Id = Kyc, Name = "Identity verification: document, chip, liveness, face match (simulated)", Categories = [AdapterCategories.Kyc, AdapterCategories.Biometric, AdapterCategories.DocumentVerification], Direction = "outbound",
-            Operations = ["verify-identity"], DataCategories = ["document-data", "face-image-reference", "chip-data"], Availability = ["hub"],
+            Operations = ["verify-identity", "link-previous-passport"], DataCategories = ["document-data", "face-image-reference", "chip-data", "previous-document-number"], Availability = ["hub"],
             Authentication = "service network only (pilot); provider API key or mTLS in production", TimeoutSeconds = 20, RetryPolicy = "none: the traveller retries the step",
             Retention = "per provider registration (Providers:Kyc), 7 to 30 days in the pilot", ProcessingLocations = ["EU", "AE"], StorageLocations = ["EU", "AE"],
-        },
-        new()
-        {
-            Id = Deduplication, Name = "Face deduplication gallery 1:N (simulated)", Categories = [AdapterCategories.Biometric], Direction = "outbound",
-            Operations = ["search-and-enrol"], DataCategories = ["face-template-reference"], Availability = ["hub"],
-            Authentication = "service network only (pilot)", TimeoutSeconds = 15, RetryPolicy = "none: enrolment waits and the traveller retries",
-            Retention = "gallery entry kept for the life of the profile (ADR-022, legal basis open)", ProcessingLocations = ["hub hosting country"], StorageLocations = ["hub hosting country"],
         },
         new()
         {

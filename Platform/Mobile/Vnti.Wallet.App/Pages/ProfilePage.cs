@@ -85,12 +85,14 @@ public sealed class PersonalDetailsPage : ContentPage
         var surname = Ui.Field("Surname (as in the passport)", current?.Surname);
         var birth = new DatePicker { Date = current?.DateOfBirth.ToDateTime(TimeOnly.MinValue) ?? new DateTime(1990, 1, 1), MaximumDate = DateTime.Today };
         var nationality = Ui.Field("Nationality (3 letters, e.g. JOR)", current?.Nationality);
+        var visited = new CheckBox();
+        var visitedRow = new HorizontalStackLayout { Spacing = 8, Children = { visited, new Label { Text = $"My country is not a member; {AppSettings.HomeCountry} is the member country I visited last.", VerticalOptions = LayoutOptions.Center } } };
         var save = new Button { Text = "Save" };
         save.Clicked += async (_, _) => await Ui.RunAsync(this, save, async () =>
         {
-            await hub.SavePersonalAsync(new PersonalDetails(given.Text?.Trim() ?? string.Empty, surname.Text?.Trim() ?? string.Empty, DateOnly.FromDateTime(birth.Date ?? DateTime.Today), nationality.Text?.Trim().ToUpperInvariant() ?? string.Empty), CancellationToken.None);
+            await hub.SavePersonalAsync(new PersonalDetails(given.Text?.Trim() ?? string.Empty, surname.Text?.Trim() ?? string.Empty, DateOnly.FromDateTime(birth.Date ?? DateTime.Today), nationality.Text?.Trim().ToUpperInvariant() ?? string.Empty, visited.IsChecked), CancellationToken.None);
             await Navigation.PopAsync();
         });
-        Content = Ui.Page(given, surname, new Label { Text = "Date of birth" }, birth, nationality, save);
+        Content = Ui.Page(given, surname, new Label { Text = "Date of birth" }, birth, nationality, visitedRow, save);
     }
 }

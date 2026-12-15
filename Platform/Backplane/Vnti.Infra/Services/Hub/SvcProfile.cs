@@ -15,7 +15,11 @@ using Vnti.Infra.Security.Chip;
 
 namespace Vnti.Infra.Services.Hub;
 
-public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality);
+/// <param name="DeclaresLatestVisit">
+/// For a national of a non-member country: the traveller declares that this member country is the one they visited
+/// last (ADR-030). No proof is asked; the identity verification with this country is the check.
+/// </param>
+public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, bool? DeclaresLatestVisit = null);
 
 public sealed record DocumentInput(string DocumentType, string IssuingCountry, string Number, DateOnly ExpiresOn);
 
@@ -30,17 +34,19 @@ public sealed record NameView(Guid Id, string Script, string Purpose, string Giv
 public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names);
 
 /// <summary>
-/// The traveller's reusable profile (SRS 7.1, FR-ID): personal details and documents encrypted in
-/// the vault, identity verification through the KYC port, and face deduplication (ADR-022): a
-/// candidate duplicate is never merged automatically; it goes to a platform reviewer.
+/// The traveller's reusable profile (SRS 7.1, FR-ID) at the traveller's home service (ADR-031): personal details
+/// and documents encrypted in the vault, identity verification through this country's own KYC provider (ADR-030),
+/// and an exact identity lookup against this service's other profiles. No biometric gallery; a candidate duplicate
+/// is never merged automatically, it goes to a reviewer.
 /// </summary>
 public sealed class SvcProfile(
     UnitOfWork vault,
     SvcAudit vaultAudit,
     FieldProtector protector,
     IIdentityVerificationProvider kyc,
-    IDeduplicationProvider dedup,
     KycProviderRegistry kycProviders,
+    HubSettings home,
+    SvcCatalogue catalogue,
     SvcTrustStore trustStore,
     DocumentTypeCatalogue documentTypes,
     SvcIdentityContinuity continuity,
@@ -235,6 +241,7 @@ public sealed class SvcProfile(
         traveller.SurnameProtected = protector.Protect(details.Surname.Trim().ToUpperInvariant());
         traveller.DateOfBirthProtected = protector.Protect(details.DateOfBirth.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         traveller.Nationality = details.Nationality.ToUpperInvariant();
+        traveller.VettingBasis = await VettingBasisAsync(traveller.Nationality, details.DeclaresLatestVisit, cancellationToken);
         traveller.Status = ProfileStatus.IdentityPending;
         traveller.UpdatedAt = timeProvider.GetUtcNow();
         await vaultAudit.AppendAsync(vault.Session, new AuditEntry(accountId.ToString(), "profile.details-updated", AuditOutcomes.Succeeded, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString()), cancellationToken);
@@ -345,6 +352,7 @@ public sealed class SvcProfile(
         var continuityCheck = traveller.Status == ProfileStatus.Active && !await DocumentVerifiedAsync(document.Id, cancellationToken);
         var expected = (continuityCheck ? await continuity.ProposedForAsync(traveller.Id, document.Id, cancellationToken) : null) ?? personal;
         var provider = kycProviders.For(expected.Nationality);
+        var previous = continuityCheck ? await PreviousVerifiedDocumentAsync(traveller.Id, document.Id, cancellationToken) : null;
 
         // FR-BIO-002: only modalities the routed provider declares are sent; the others are recorded as not checked.
         var supported = additionalCaptures.Where(c => provider.Modalities.Contains(c.Modality)).ToList();
@@ -353,7 +361,8 @@ public sealed class SvcProfile(
         {
             result = await kyc.VerifyAsync(
                 provider.Id,
-                new IdentityVerificationRequest(traveller.Id.ToString("N"), document.DocumentType, document.IssuingCountry, DecryptNumber(document), expected.GivenNames, expected.Surname, expected.DateOfBirth, faceToken, supported),
+                new IdentityVerificationRequest(traveller.Id.ToString("N"), document.DocumentType, document.IssuingCountry, DecryptNumber(document), expected.GivenNames, expected.Surname, expected.DateOfBirth, faceToken, supported,
+                    previous is null ? null : new PreviousDocument(previous.DocumentType, previous.IssuingCountry, DecryptNumber(previous))),
                 cancellationToken);
         }
         catch (ProviderUnavailableException)
@@ -379,7 +388,8 @@ public sealed class SvcProfile(
                 continue;
             }
 
-            allPassed &= outcome == EvidenceOutcome.Passed || kind == EvidenceKind.InjectionDetection;
+            // Continuity is judged by the continuity rules, not as part of the KYC verdict.
+            allPassed &= outcome == EvidenceOutcome.Passed || kind is EvidenceKind.InjectionDetection or EvidenceKind.IdentityContinuity;
             await session.SaveAsync(Evidence(kind, outcome, item.Confidence, item.Reference, item.Modality, item.Method, item.Quality), cancellationToken);
         }
 
@@ -403,6 +413,8 @@ public sealed class SvcProfile(
             record.Quality = quality;
             record.ProcessingLocation = provider.ProcessingLocations.FirstOrDefault();
             record.AssuranceLevel = provider.AssuranceFor(kind.ToString());
+            record.VettingCountry = home.Country;
+            record.VettingBasis = traveller.VettingBasis ?? VettingBases.Home;
             return record;
         }
 
@@ -412,18 +424,21 @@ public sealed class SvcProfile(
         allPassed &= document.ChipStatus != ChipStatus.Failed;
         if (continuityCheck)
         {
-            await continuity.EvaluateAsync(traveller, personal, document, faceToken, allPassed, cancellationToken);
+            var sameHolder = result.Evidence.FirstOrDefault(e => e.Kind == nameof(EvidenceKind.IdentityContinuity)) is { } link ? link.Outcome == nameof(EvidenceOutcome.Passed) : (bool?)null;
+            await continuity.EvaluateAsync(traveller, personal, document, sameHolder, allPassed, IdentityLookupFor, cancellationToken);
         }
         else if (traveller.Status != ProfileStatus.Active)
         {
-            var candidates = (await dedup.SearchAndEnrolAsync(traveller.Id, faceToken, cancellationToken)).Where(c => c.TravellerId != traveller.Id).ToList();
-            await session.SaveAsync(EvidenceRecord.Create(Guid.CreateVersion7(), traveller.Id, null, EvidenceKind.Deduplication, candidates.Count == 0 ? EvidenceOutcome.Passed : EvidenceOutcome.Inconclusive, candidates.Count == 0 ? null : candidates.Max(c => c.Score), "hub-dedup", $"candidates:{candidates.Count}", now, null), cancellationToken);
+            // FR-ID-012 (ADR-030): exact identity lookup among this service's profiles, no biometric search.
+            traveller.IdentityLookup = IdentityLookupFor(personal);
+            var candidates = await session.Query<Traveller>()
+                .Where(t => t.Id != traveller.Id && t.IdentityLookup == traveller.IdentityLookup && t.Status != ProfileStatus.Incomplete)
+                .Select(t => t.Id)
+                .ToListAsync(cancellationToken);
+            await session.SaveAsync(EvidenceRecord.Create(Guid.CreateVersion7(), traveller.Id, null, EvidenceKind.Deduplication, candidates.Count == 0 ? EvidenceOutcome.Passed : EvidenceOutcome.Inconclusive, null, VntiEvidence.HubProvider, $"identity-lookup candidates:{candidates.Count}", now, null), cancellationToken);
             foreach (var candidate in candidates)
             {
-                if (await session.GetAsync<Traveller>(candidate.TravellerId, cancellationToken) is not null)
-                {
-                    await session.SaveAsync(DuplicateReview.Create(Guid.CreateVersion7(), traveller.Id, candidate.TravellerId, candidate.Score, now), cancellationToken);
-                }
+                await session.SaveAsync(DuplicateReview.Create(Guid.CreateVersion7(), traveller.Id, candidate, 1m, now), cancellationToken);
             }
 
             traveller.Status = candidates.Count > 0 ? ProfileStatus.DuplicateReview : allPassed ? ProfileStatus.Active : ProfileStatus.CorrectionRequired;
@@ -432,6 +447,44 @@ public sealed class SvcProfile(
         traveller.UpdatedAt = now;
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "profile.identity-verified", allPassed ? AuditOutcomes.Succeeded : AuditOutcomes.Failed, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: $"status {traveller.Status}"), cancellationToken);
         return await GetAsync(accountId, cancellationToken);
+    }
+
+    /// <summary>Keyed HMAC of the normalised identity (FR-ID-012): the same person registering twice here matches exactly.</summary>
+    public string IdentityLookupFor(PersonalDetails personal) =>
+        protector.Lookup(string.Join('|', Normalise(personal.Surname), Normalise(personal.GivenNames), personal.DateOfBirth.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), personal.Nationality.ToUpperInvariant()));
+
+    private static string Normalise(string name) => string.Join(' ', name.ToUpperInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>
+    /// Who may register here (ADR-030/031): this country's nationals, and nationals of non-member countries who declare
+    /// that this is the member country they visited last. A member country's nationals register with their own country.
+    /// </summary>
+    private async Task<string> VettingBasisAsync(string nationality, bool? declaresLatestVisit, CancellationToken cancellationToken)
+    {
+        if (nationality == home.NationalityCode)
+        {
+            return VettingBases.Home;
+        }
+
+        var members = (await catalogue.CountryProfilesAsync(cancellationToken)).Where(p => p.NationalityCode is not null).Select(p => p.NationalityCode!).ToHashSet(StringComparer.Ordinal);
+        if (members.Contains(nationality))
+        {
+            throw ServiceProblemException.Invalid("nationality", "nationals of a member country register with their own country's traveller service");
+        }
+
+        return declaresLatestVisit == true
+            ? VettingBases.Visited
+            : throw ServiceProblemException.Invalid("declaresLatestVisit", $"nationals of a non-member country register with the member country they visited last; confirm that {home.Country} is that country");
+    }
+
+    private async Task<TravelDocument?> PreviousVerifiedDocumentAsync(Guid travellerId, Guid currentDocumentId, CancellationToken cancellationToken)
+    {
+        var verified = await vault.Session.Query<EvidenceRecord>()
+            .Where(e => e.TravellerId == travellerId && e.Kind == EvidenceKind.FaceMatch && e.DocumentId != null && e.DocumentId != currentDocumentId)
+            .OrderByDescending(e => e.ObservedAt)
+            .Select(e => e.DocumentId)
+            .FirstOrDefaultAsync(cancellationToken);
+        return verified is { } id ? await vault.Session.GetAsync<TravelDocument>(id, cancellationToken) : null;
     }
 
     /// <summary>Whether a document already went through identity verification (a face match was recorded for it).</summary>

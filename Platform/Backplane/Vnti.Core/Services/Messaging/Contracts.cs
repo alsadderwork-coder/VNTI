@@ -88,7 +88,9 @@ public sealed record EvidenceSummary(
     string? Method = null,
     decimal? Quality = null,
     string? ProcessingLocation = null,
-    int? AssuranceLevel = null);
+    int? AssuranceLevel = null,
+    string? VettingCountry = null,
+    string? VettingBasis = null);
 
 /// <summary>
 /// Hub to node: one destination application from a multi-destination submission (ADR-021). Carries
@@ -373,15 +375,22 @@ public sealed record DataAccessResponseV1(Guid RequestId, string Outcome, string
 public sealed record NotifyTravellerV1(Guid AccountId, string Subject, string Body);
 
 /// <summary>Deployment ids used as outbox recipients; identical to the federation protocol's ids (ADR-023).</summary>
+/// <summary>
+/// Deployment identifiers (ADR-031). Each participating country runs a node (destination: applications, decisions,
+/// credentials) and a traveller service, "home" (accounts and profiles of its nationals and of non-member nationals
+/// it vets). There is no hub: nodes and home services address each other directly.
+/// </summary>
 public static class Deployments
 {
-    public const string Hub = "hub";
-
     public static string Node(string countryCode) => $"node:{countryCode.ToUpperInvariant()}";
+
+    public static string Home(string countryCode) => $"home:{countryCode.ToUpperInvariant()}";
 
     public static bool IsNode(string deploymentId) => deploymentId.StartsWith("node:", StringComparison.Ordinal);
 
-    public static string? CountryOf(string deploymentId) => IsNode(deploymentId) ? deploymentId[5..] : null;
+    public static bool IsHome(string deploymentId) => deploymentId.StartsWith("home:", StringComparison.Ordinal);
+
+    public static string? CountryOf(string deploymentId) => IsNode(deploymentId) || IsHome(deploymentId) ? deploymentId[5..] : null;
 }
 
 /// <summary>

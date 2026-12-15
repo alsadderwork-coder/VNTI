@@ -34,7 +34,7 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         PilotStack.UseToken(hub, token);
 
         // Profile, passport, identity verification.
-        (await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { givenNames = "Amal", surname = "Synthetic", dateOfBirth = "1990-04-12", nationality = "JOR" }, ct)).EnsureSuccessStatusCode();
+        (await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames = "Amal", surname = "Synthetic", dateOfBirth = "1990-04-12", nationality = "JOR" }, ct)).EnsureSuccessStatusCode();
         (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "JOR", number = "E2E1234567", expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
         var verified = await (await hub.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Equal("Active", verified.GetProperty("status").GetString());
@@ -152,7 +152,7 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         // First traveller: surname triggers a screening possible match in the simulator.
         var face = $"face-{Guid.NewGuid():N}";
         PilotStack.UseToken(hub, await RegisterAndSignInAsync(hub, sim, $"watch-{Guid.NewGuid():N}@example.test", ct));
-        (await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { givenNames = "Omar", surname = "Watchlisted", dateOfBirth = "1985-01-01", nationality = "EGY" }, ct)).EnsureSuccessStatusCode();
+        (await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames = "Omar", surname = "Watchlisted", dateOfBirth = "1985-01-01", nationality = "EGY" }, ct)).EnsureSuccessStatusCode();
         (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "EGY", number = "WATCH0001", expiresOn = "2033-01-01" }, ct)).EnsureSuccessStatusCode();
         (await hub.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = face }, ct)).EnsureSuccessStatusCode();
         var answers = new Dictionary<string, string> { ["purpose"] = "Business", ["arrivalDate"] = "2027-02-01", ["stayDays"] = "5", ["funds"] = "3000" };
@@ -176,12 +176,12 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         (await aeNode.PostAsJsonAsync($"/api/countries/AE/applications/{caseId}/decision", new { outcome = "Refuse", reasonCode = "screening-confirmed", reasonText = "Possible match confirmed by the officer." }, ct)).EnsureSuccessStatusCode();
         await WaitForDraftsAsync(hub, d => Status(d, "AE") == "Refused", "AE refused", ct);
 
-        // Second traveller with the same face reference: deduplication candidate, platform review.
+        // Second account with the same name, date of birth and nationality: exact identity lookup, reviewer decides (ADR-030, no face gallery).
         var second = stack.Client("hub");
         PilotStack.UseToken(second, await RegisterAndSignInAsync(second, sim, $"twin-{Guid.NewGuid():N}@example.test", ct));
-        (await second.PutAsJsonAsync("/api/traveller/profile/personal", new { givenNames = "Omar", surname = "Other", dateOfBirth = "1985-01-01", nationality = "EGY" }, ct)).EnsureSuccessStatusCode();
+        (await second.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames = "Omar", surname = "Watchlisted", dateOfBirth = "1985-01-01", nationality = "EGY" }, ct)).EnsureSuccessStatusCode();
         (await second.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "EGY", number = "TWIN0002", expiresOn = "2033-01-01" }, ct)).EnsureSuccessStatusCode();
-        var held = await (await second.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = face }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        var held = await (await second.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Equal("DuplicateReview", held.GetProperty("status").GetString());
 
         // The same passport cannot be put on a second profile.
@@ -192,7 +192,7 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         PilotStack.UseToken(platform, await PilotStack.SignInAsync(platform, "/auth/v1/platform/login", "reviewer@platform.vnti.test", PilotStack.Password));
         var reviews = await platform.GetFromJsonAsync<JsonElement>("/api/platform/duplicates", ct);
         Assert.Equal(1, reviews.GetArrayLength());
-        (await platform.PostAsJsonAsync($"/api/platform/duplicates/{reviews[0].GetProperty("id").GetGuid()}/resolve", new { duplicate = false, reason = "Different people: twins with distinct passports." }, ct)).EnsureSuccessStatusCode();
+        (await platform.PostAsJsonAsync($"/api/platform/duplicates/{reviews[0].GetProperty("id").GetGuid()}/resolve", new { duplicate = false, reason = "Different people with the same name and date of birth; distinct passports." }, ct)).EnsureSuccessStatusCode();
         var released = await second.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct);
         Assert.Equal("Active", released.GetProperty("status").GetString());
 

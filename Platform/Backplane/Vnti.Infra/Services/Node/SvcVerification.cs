@@ -214,7 +214,7 @@ public sealed class SvcVerification(
         return answer;
     }
 
-    /// <summary>Tells the Hub what this verifier received about the traveller (FR-AUD-011), or that the entry is withheld under the destination's law.</summary>
+    /// <summary>Tells the traveller's home service what this verifier received about the traveller (FR-AUD-011), or that the entry is withheld under the destination's law.</summary>
     private Task NoticeAsync(string verifierSubject, string claimSet, string subjectId, VerificationResult answer, DateTimeOffset now, CancellationToken cancellationToken)
     {
         IReadOnlyList<string> fields = answer.AuthorisationNumber is not null
@@ -236,7 +236,18 @@ public sealed class SvcVerification(
             fields,
             now,
             disclosurePolicy.WithheldBasis(claimSet));
-        await unitOfWork.Session.EnqueueAsync(Deployments.Hub, MessageTypes.DisclosureNotice, MessagePurposes.DisclosureLog, subjectId, notice, now, cancellationToken);
+        var home = await unitOfWork.Session.Query<Core.Domain.Applications.DestinationApplication>()
+            .Where(a => a.SubjectId == subjectId && a.HomeDeployment != string.Empty)
+            .OrderByDescending(a => a.ReceivedAt)
+            .Select(a => a.HomeDeployment)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (home is null)
+        {
+            // No home service is known for this subject: the audit entry still records the disclosure here.
+            return;
+        }
+
+        await unitOfWork.Session.EnqueueAsync(home, MessageTypes.DisclosureNotice, MessagePurposes.DisclosureLog, subjectId, notice, now, cancellationToken);
     }
 
     private Task DenyAsync(string? clientId, string reason, CancellationToken cancellationToken) =>

@@ -1,6 +1,6 @@
 # ADR-022: Hub face deduplication gallery
 
-Status: Accepted by Ahmad as product direction (SRS v1.2, 14 December 2026); legal basis, controller and retention open
+Status: Superseded by ADR-030 and ADR-031 (15 December 2026). Ahmad dropped the face gallery ("just like APEC"); there is no Hub. Kept for history.
 Date: 14 December 2026
 Deciders: Ahmad (product owner and architect); participating governments for the legal basis
 

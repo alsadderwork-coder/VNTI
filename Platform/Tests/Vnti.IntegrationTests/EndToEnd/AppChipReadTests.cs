@@ -53,7 +53,7 @@ public sealed class AppChipReadTests(PostgresFixture postgres)
         var hub = stack.Client("hub");
         var sim = stack.Client("simulators");
         PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"appchip-{Guid.NewGuid():N}@example.test", ct));
-        (await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { givenNames = "App", surname = $"Holder{Guid.NewGuid():N}"[..12], dateOfBirth = "1991-03-03", nationality = "JOR" }, ct)).EnsureSuccessStatusCode();
+        (await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames = "App", surname = $"Holder{Guid.NewGuid():N}"[..12], dateOfBirth = "1991-03-03", nationality = "JOR" }, ct)).EnsureSuccessStatusCode();
         (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "KEN", number, expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
         return (hub, number);
     }

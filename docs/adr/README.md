@@ -26,7 +26,7 @@ Date: 14 December 2026. All records are drafts for approval unless marked otherw
 | [ADR-019](ADR-019-risk-matrix-reuse-adaptation-decision.md) | Risk matrix reuse/adaptation decision | Proposed |
 | [ADR-020](ADR-020-authentication-and-authorisation-reuse-adaptation-decision.md) | Authentication and authorisation reuse/adaptation decision | Accepted by Ahmad: adapted AMAN login, per-deployment RS256, MFA deferred; machine clients added (v1.3) |
 | [ADR-021](ADR-021-multi-destination-submission.md) | Multi-destination submission | Accepted by Ahmad (SRS v1.2) |
-| [ADR-022](ADR-022-hub-face-deduplication-gallery.md) | Hub face deduplication gallery | Accepted as direction; legal basis open |
+| [ADR-022](ADR-022-hub-face-deduplication-gallery.md) | Hub face deduplication gallery | Superseded by ADR-030 and ADR-031 |
 | [ADR-023](ADR-023-federation-envelope-v1-and-trust-entries.md) | Federation envelope v1 and trust entries | Proposed (M0b-1 spike) |
 | [ADR-024](ADR-024-aman-solution-layout-and-naming.md) | AMAN solution layout and naming | Accepted by Ahmad |
 | [ADR-025](ADR-025-pilot-messaging-without-kafka-and-redis.md) | Pilot messaging without Kafka and Redis | Accepted for the P0 pilot |
@@ -34,3 +34,5 @@ Date: 14 December 2026. All records are drafts for approval unless marked otherw
 | [ADR-027](ADR-027-haip-alignment-and-android-traveller-app.md) | HAIP alignment and the Android traveller app | Accepted for implementation (mobile round, 15 December 2026) |
 | [ADR-028](ADR-028-abtc-feature-alignment.md) | APEC Business Travel Card feature alignment | Accepted for implementation (SRS v1.4); home attestation decided by Ahmad, other choices are assumptions A46 to A53 |
 | [ADR-029](ADR-029-aman-design-system-test-users-and-demo-data.md) | AMAN design system, sign-in test users and demo data | Accepted for implementation (requested by Ahmad; gating choices are assumptions A54 to A57) |
+| [ADR-030](ADR-030-home-country-kyc-and-no-hub-face-gallery.md) | Home-country KYC and no face gallery | Partly superseded by ADR-031; destination identity check (decision 5) not built |
+| [ADR-031](ADR-031-node-to-node-without-hub.md) | Node-to-node without a central Hub | Accepted for implementation (Ahmad, 15 December 2026); directory and app choices are assumptions A58 to A63 |

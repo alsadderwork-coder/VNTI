@@ -40,7 +40,7 @@ public sealed class SvcHomeAttestations(UnitOfWork unitOfWork, SvcAudit audit, S
 {
     private const string Actor = "home-attestation";
 
-    public async Task ReceiveAsync(HomeAttestationRequestV1 request, CancellationToken cancellationToken)
+    public async Task ReceiveAsync(HomeAttestationRequestV1 request, string home, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;
         if (await session.Query<HomeAttestationCase>().AnyAsync(c => c.RequestId == request.RequestId, cancellationToken))
@@ -58,7 +58,7 @@ public sealed class SvcHomeAttestations(UnitOfWork unitOfWork, SvcAudit audit, S
         {
             // Not a judgement about the person: the request reached a country that cannot answer it. Nothing is stored.
             await audit.AppendAsync(session, new AuditEntry(Actor, "home-attestation.not-accepted", AuditOutcomes.Denied, TargetType: nameof(HomeAttestationCase), TargetId: request.RequestId.ToString(), Reason: refusal, Purpose: MessagePurposes.HomeAttestation), cancellationToken);
-            await SendResultAsync(new HomeAttestationResultV1(request.RequestId, HomeAttestationOutcomes.Refused, null, null, refusal, timeProvider.GetUtcNow()), cancellationToken);
+            await SendResultAsync(home, new HomeAttestationResultV1(request.RequestId, HomeAttestationOutcomes.Refused, null, null, refusal, timeProvider.GetUtcNow()), cancellationToken);
             return;
         }
 
@@ -72,6 +72,7 @@ public sealed class SvcHomeAttestations(UnitOfWork unitOfWork, SvcAudit audit, S
             protector.Protect($"{request.Applicant.GivenNames} {request.Applicant.Surname}"),
             request.Applicant.Nationality,
             timeProvider.GetUtcNow());
+        row.HomeDeployment = home;
         await session.SaveAsync(row, cancellationToken);
         await audit.AppendAsync(session, new AuditEntry(Actor, "home-attestation.received", AuditOutcomes.Succeeded, TargetType: nameof(HomeAttestationCase), TargetId: row.Id.ToString(), Purpose: MessagePurposes.HomeAttestation, CorrelationId: request.RequestId.ToString()), cancellationToken);
     }
@@ -127,7 +128,7 @@ public sealed class SvcHomeAttestations(UnitOfWork unitOfWork, SvcAudit audit, S
         row.Attestation = jws;
         row.ExpiresAt = expires;
         await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "home-attestation.issued", AuditOutcomes.Succeeded, TargetType: nameof(HomeAttestationCase), TargetId: row.Id.ToString(), Reason: $"valid until {expires:yyyy-MM-dd}", Purpose: MessagePurposes.HomeAttestation, CorrelationId: row.RequestId.ToString()), cancellationToken);
-        await SendResultAsync(new HomeAttestationResultV1(row.RequestId, HomeAttestationOutcomes.Issued, jws, expires, null, now), cancellationToken);
+        await SendResultAsync(row.HomeDeployment, new HomeAttestationResultV1(row.RequestId, HomeAttestationOutcomes.Issued, jws, expires, null, now), cancellationToken);
         return View(row);
     }
 
@@ -141,7 +142,7 @@ public sealed class SvcHomeAttestations(UnitOfWork unitOfWork, SvcAudit audit, S
         row.DecidedAt = now;
         row.Reason = text;
         await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "home-attestation.refused", AuditOutcomes.Succeeded, TargetType: nameof(HomeAttestationCase), TargetId: row.Id.ToString(), Reason: text, Purpose: MessagePurposes.HomeAttestation, CorrelationId: row.RequestId.ToString()), cancellationToken);
-        await SendResultAsync(new HomeAttestationResultV1(row.RequestId, HomeAttestationOutcomes.Refused, null, null, text, now), cancellationToken);
+        await SendResultAsync(row.HomeDeployment, new HomeAttestationResultV1(row.RequestId, HomeAttestationOutcomes.Refused, null, null, text, now), cancellationToken);
         return View(row);
     }
 
@@ -162,7 +163,7 @@ public sealed class SvcHomeAttestations(UnitOfWork unitOfWork, SvcAudit audit, S
         row.Status = HomeAttestationStatus.Revoked;
         row.Reason = text;
         await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "home-attestation.revoked", AuditOutcomes.Succeeded, TargetType: nameof(HomeAttestationCase), TargetId: row.Id.ToString(), Reason: text, Purpose: MessagePurposes.HomeAttestation, CorrelationId: row.RequestId.ToString()), cancellationToken);
-        await SendResultAsync(new HomeAttestationResultV1(row.RequestId, HomeAttestationOutcomes.Revoked, null, null, text, now), cancellationToken);
+        await SendResultAsync(row.HomeDeployment, new HomeAttestationResultV1(row.RequestId, HomeAttestationOutcomes.Revoked, null, null, text, now), cancellationToken);
         return View(row);
     }
 
@@ -177,8 +178,8 @@ public sealed class SvcHomeAttestations(UnitOfWork unitOfWork, SvcAudit audit, S
             ? throw ServiceProblemException.Invalid("reason", "a reason of up to 1000 characters is required")
             : reason.Trim();
 
-    private Task SendResultAsync(HomeAttestationResultV1 result, CancellationToken cancellationToken) =>
-        unitOfWork.Session.EnqueueAsync(Deployments.Hub, MessageTypes.HomeAttestationResult, MessagePurposes.HomeAttestation, result.RequestId.ToString(), result, timeProvider.GetUtcNow(), cancellationToken);
+    private Task SendResultAsync(string home, HomeAttestationResultV1 result, CancellationToken cancellationToken) =>
+        unitOfWork.Session.EnqueueAsync(home, MessageTypes.HomeAttestationResult, MessagePurposes.HomeAttestation, result.RequestId.ToString(), result, timeProvider.GetUtcNow(), cancellationToken);
 
     private HomeAttestationRequestV1 ReadRequest(HomeAttestationCase row) =>
         JsonSerializer.Deserialize<HomeAttestationRequestV1>(caseStatus.Protector.Unprotect(row.RequestProtected), Outbox.JsonOptions)
@@ -207,18 +208,21 @@ public sealed class SvcHomeAttestations(UnitOfWork unitOfWork, SvcAudit audit, S
     }
 }
 
-/// <summary>Publishes this country's profile to the Hub catalogue (ADR-028): participation, home attestation, fast-track lanes.</summary>
-public sealed class SvcCountryProfile(UnitOfWork unitOfWork, NodeSettings node, TimeProvider timeProvider)
+/// <summary>Publishes this country's profile to every member's traveller home service (ADR-028): participation, home attestation, fast-track lanes.</summary>
+public sealed class SvcCountryProfile(UnitOfWork unitOfWork, NodeSettings node, IMemberDirectory directory, TimeProvider timeProvider)
 {
     public CountryProfileV1 Current()
     {
         var programme = node.Programme;
-        return new CountryProfileV1(node.CountryValue, programme.Participation, programme.HomeAttestation, programme.HomeAttestation ? programme.NationalityCode : null, programme.FastTrackLanes, timeProvider.GetUtcNow());
+        return new CountryProfileV1(node.CountryValue, programme.Participation, programme.HomeAttestation, programme.NationalityCode, programme.FastTrackLanes, timeProvider.GetUtcNow());
     }
 
-    public Task PublishAsync(CancellationToken cancellationToken)
+    public async Task PublishAsync(CancellationToken cancellationToken)
     {
         var profile = Current();
-        return unitOfWork.Session.EnqueueAsync(Deployments.Hub, MessageTypes.CountryProfile, MessagePurposes.CataloguePublication, $"country-profile:{node.CountryValue}", profile, profile.PublishedAt, cancellationToken);
+        foreach (var home in directory.HomeServices())
+        {
+            await unitOfWork.Session.EnqueueAsync(home, MessageTypes.CountryProfile, MessagePurposes.CataloguePublication, $"country-profile:{node.CountryValue}", profile, profile.PublishedAt, cancellationToken);
+        }
     }
 }

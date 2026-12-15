@@ -40,6 +40,9 @@ public class HomeAttestationCase
     {
     }
 
+    /// <summary>The traveller home service that sent the request; results go back to it (ADR-031).</summary>
+    public virtual string HomeDeployment { get; set; } = string.Empty;
+
     public static HomeAttestationCase Create(Guid id, string countryCode, Guid requestId, string subjectId, string requestProtected, string applicantNameProtected, string nationality, DateTimeOffset now) => new()
     {
         Id = id,

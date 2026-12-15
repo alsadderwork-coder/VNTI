@@ -16,7 +16,7 @@ public sealed class FederationEnvelopeTests
     private static readonly Party _operatorRoot = Party.Create("operator-root");
     private static readonly Party _saRoot = Party.Create("sa-root");
     private static readonly Party _aeRoot = Party.Create("ae-root");
-    private static readonly Party _hub = Party.Create("hub-key");
+    private static readonly Party _saHome = Party.Create("sa-home-key");
     private static readonly Party _saNode = Party.Create("sa-node-key");
     private static readonly Party _aeNode = Party.Create("ae-node-key");
 
@@ -35,25 +35,25 @@ public sealed class FederationEnvelopeTests
         registry.PinRoot(FederationProtocol.OperatorAuthority, [_operatorRoot.PublicKey]);
         registry.PinRoot("SA", [_saRoot.PublicKey]);
         registry.PinRoot("AE", [_aeRoot.PublicKey]);
-        Assert.Null(await registry.AddSignedEntryAsync(Entry(_operatorRoot, FederationProtocol.OperatorAuthority, FederationProtocol.HubDeploymentId, null, _hub)));
+        Assert.Null(await registry.AddSignedEntryAsync(Entry(_saRoot, "SA", FederationProtocol.HomeDeploymentId("SA"), "SA", _saHome)));
         Assert.Null(await registry.AddSignedEntryAsync(Entry(_saRoot, "SA", "node:SA", "SA", _saNode)));
         Assert.Null(await registry.AddSignedEntryAsync(Entry(_aeRoot, "AE", "node:AE", "AE", _aeNode)));
         return registry;
     }
 
-    private EnvelopeSigner HubSigner(Party? key = null) => new(FederationProtocol.HubDeploymentId, (key ?? _hub).Credentials, _time);
+    private EnvelopeSigner HomeSigner(Party? key = null) => new(FederationProtocol.HomeDeploymentId("SA"), (key ?? _saHome).Credentials, _time);
 
     private async Task<EnvelopeVerifier> SaVerifierAsync() =>
         new("node:SA", await RegistryAsync(), new InMemoryReplayCache(_time), _time);
 
     [Fact]
-    public async Task Hub_to_node_message_verifies_and_round_trips_the_payload()
+    public async Task Home_service_to_node_message_verifies_and_round_trips_the_payload()
     {
         var verifier = await SaVerifierAsync();
-        var result = await verifier.VerifyAsync(HubSigner().Sign("node:SA", Message));
+        var result = await verifier.VerifyAsync(HomeSigner().Sign("node:SA", Message));
 
         Assert.True(result.IsValid, result.Detail);
-        Assert.Equal("hub", result.Message!.Sender);
+        Assert.Equal("home:SA", result.Message!.Sender);
         Assert.Equal("Application.SubmissionPackage", result.Message.Message.MessageType);
         Assert.Equal("SYNTHETIC", result.Message.Message.Payload.GetProperty("fields").GetProperty("givenName").GetString());
     }
@@ -61,7 +61,7 @@ public sealed class FederationEnvelopeTests
     [Fact]
     public async Task Tampered_payload_fails_the_signature()
     {
-        var envelope = HubSigner().Sign("node:SA", Message);
+        var envelope = HomeSigner().Sign("node:SA", Message);
         var parts = envelope.Split('.');
         var payload = Encoding.UTF8.GetString(Base64UrlEncoder.DecodeBytes(parts[1])).Replace("SYNTHETIC", "TAMPERED", StringComparison.Ordinal);
         var tampered = $"{parts[0]}.{Base64UrlEncoder.Encode(Encoding.UTF8.GetBytes(payload))}.{parts[2]}";
@@ -73,7 +73,7 @@ public sealed class FederationEnvelopeTests
     [Fact]
     public async Task Message_for_another_node_is_rejected()
     {
-        var result = await (await SaVerifierAsync()).VerifyAsync(HubSigner().Sign("node:AE", Message));
+        var result = await (await SaVerifierAsync()).VerifyAsync(HomeSigner().Sign("node:AE", Message));
         Assert.Equal(EnvelopeRejection.WrongRecipient, result.Rejection);
     }
 
@@ -81,7 +81,7 @@ public sealed class FederationEnvelopeTests
     public async Task Replayed_message_is_rejected()
     {
         var verifier = await SaVerifierAsync();
-        var envelope = HubSigner().Sign("node:SA", Message);
+        var envelope = HomeSigner().Sign("node:SA", Message);
         Assert.True((await verifier.VerifyAsync(envelope)).IsValid);
         Assert.Equal(EnvelopeRejection.Replayed, (await verifier.VerifyAsync(envelope)).Rejection);
     }
@@ -90,7 +90,7 @@ public sealed class FederationEnvelopeTests
     public async Task Expired_message_is_rejected()
     {
         var verifier = await SaVerifierAsync();
-        var envelope = HubSigner().Sign("node:SA", Message, TimeSpan.FromMinutes(1));
+        var envelope = HomeSigner().Sign("node:SA", Message, TimeSpan.FromMinutes(1));
         _time.Advance(TimeSpan.FromMinutes(1) + FederationProtocol.ClockSkew + TimeSpan.FromSeconds(1));
         Assert.Equal(EnvelopeRejection.Expired, (await verifier.VerifyAsync(envelope)).Rejection);
     }
@@ -98,7 +98,7 @@ public sealed class FederationEnvelopeTests
     [Fact]
     public async Task Lifetime_above_protocol_maximum_is_rejected()
     {
-        var result = await (await SaVerifierAsync()).VerifyAsync(HubSigner().Sign("node:SA", Message, TimeSpan.FromHours(1)));
+        var result = await (await SaVerifierAsync()).VerifyAsync(HomeSigner().Sign("node:SA", Message, TimeSpan.FromHours(1)));
         Assert.Equal(EnvelopeRejection.LifetimeTooLong, result.Rejection);
     }
 
@@ -106,7 +106,7 @@ public sealed class FederationEnvelopeTests
     public async Task Message_signed_with_a_key_not_in_the_senders_trust_entry_is_rejected()
     {
         // For example a shared gateway key, or a key the operator holds for a country.
-        var result = await (await SaVerifierAsync()).VerifyAsync(HubSigner(Party.Create("rogue")).Sign("node:SA", Message));
+        var result = await (await SaVerifierAsync()).VerifyAsync(HomeSigner(Party.Create("rogue")).Sign("node:SA", Message));
         Assert.Equal(EnvelopeRejection.BadSignature, result.Rejection);
     }
 
@@ -119,11 +119,22 @@ public sealed class FederationEnvelopeTests
     }
 
     [Fact]
-    public async Task Node_can_send_to_hub_with_its_own_key()
+    public async Task Node_can_send_to_another_countrys_home_service_with_its_own_key()
     {
-        var verifier = new EnvelopeVerifier("hub", await RegistryAsync(), new InMemoryReplayCache(_time), _time);
+        var verifier = new EnvelopeVerifier("home:SA", await RegistryAsync(), new InMemoryReplayCache(_time), _time);
         var signer = new EnvelopeSigner("node:AE", _aeNode.Credentials, _time);
-        Assert.True((await verifier.VerifyAsync(signer.Sign("hub", Message))).IsValid);
+        Assert.True((await verifier.VerifyAsync(signer.Sign("home:SA", Message))).IsValid);
+    }
+
+    [Fact]
+    public async Task Only_the_countrys_own_root_can_publish_its_home_service()
+    {
+        // ADR-031: no operator-signed deployment remains; each home service is listed under its own country's root.
+        var registry = await RegistryAsync();
+        Assert.NotNull(await registry.AddSignedEntryAsync(Entry(_operatorRoot, FederationProtocol.OperatorAuthority, "home:SA", "SA", Party.Create("op"))));
+        Assert.NotNull(await registry.AddSignedEntryAsync(Entry(_aeRoot, "AE", "home:SA", "SA", Party.Create("ae"))));
+        Assert.Equal([_saHome.PublicKey.KeyId], registry.KeysFor("home:SA").Select(k => k.KeyId));
+        Assert.Equal(["home:SA", "node:AE", "node:SA"], registry.Deployments());
     }
 
     [Fact]

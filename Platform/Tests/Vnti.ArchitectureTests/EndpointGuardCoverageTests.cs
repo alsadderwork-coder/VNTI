@@ -22,7 +22,8 @@ public sealed class EndpointGuardCoverageTests
             builder.UseEnvironment("Testing");
             builder.UseSetting("Deployment:Issuer", "https://arch-test");
             builder.UseSetting("Deployment:Audience", "arch-test");
-            builder.UseSetting("Deployment:CountryCode", node ? "SA" : null);
+            builder.UseSetting("Deployment:CountryCode", "SA");
+            builder.UseSetting("Home:NationalityCode", "SAU");
             builder.UseSetting(node ? "ConnectionStrings:Node" : "ConnectionStrings:Hub", "Host=unused");
             builder.UseSetting("ConnectionStrings:Vault", "Host=unused");
             builder.UseSetting("Federation:RelayEnabled", "false");

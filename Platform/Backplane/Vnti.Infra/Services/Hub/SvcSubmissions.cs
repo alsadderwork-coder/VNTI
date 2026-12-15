@@ -576,7 +576,7 @@ public sealed class SvcSubmissions(
         return records.GroupBy(e => e.Kind)
             .Select(g => g.First())
             .Where(e => e.Kind != EvidenceKind.Deduplication)
-            .Select(e => new EvidenceSummary(e.Kind.ToString(), e.Outcome.ToString(), e.Confidence, e.Provider, e.ObservedAt, e.Modality, e.Method, e.Quality, e.ProcessingLocation, e.AssuranceLevel))
+            .Select(e => new EvidenceSummary(e.Kind.ToString(), e.Outcome.ToString(), e.Confidence, e.Provider, e.ObservedAt, e.Modality, e.Method, e.Quality, e.ProcessingLocation, e.AssuranceLevel, e.VettingCountry, e.VettingBasis))
             .ToList();
     }
 

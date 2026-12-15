@@ -25,7 +25,11 @@ public class DestinationApplication
     public virtual string CountryCode { get; protected set; } = string.Empty;
     public virtual string ApplicationNumber { get; protected set; } = string.Empty;
     public virtual string SubjectId { get; protected set; } = string.Empty;
+    /// <summary>The draft id at the traveller's home service (ADR-031); correlates every message about this application.</summary>
     public virtual Guid HubDraftId { get; protected set; }
+
+    /// <summary>The traveller's home service (ADR-031), the only deployment that may send messages about this application and the one that receives its status.</summary>
+    public virtual string HomeDeployment { get; set; } = string.Empty;
     public virtual Guid SubmissionId { get; protected set; }
     public virtual Guid ProductVersionId { get; protected set; }
     public virtual string ProductCode { get; protected set; } = string.Empty;

@@ -1,7 +1,8 @@
 namespace Vnti.Wallet.App.Services;
 
 // The Hub's traveller API as the app reads it (JSON, camelCase). Enumerations arrive as strings.
-public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality);
+/// <param name="DeclaresLatestVisit">A non-member national confirms the home country is the member they visited last (ADR-030).</param>
+public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, bool? DeclaresLatestVisit = null);
 
 public sealed record DocumentView(Guid Id, string DocumentType, string IssuingCountry, string NumberMasked, DateOnly ExpiresOn, string Status, string ChipStatus, DateTimeOffset AddedAt);
 

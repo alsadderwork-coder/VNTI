@@ -21,7 +21,7 @@ public sealed record ProductVersionView(Guid Id, string ProductCode, int Version
 /// </summary>
 public sealed record PolicySimulationView(Guid VersionId, string ProductCode, int VersionNumber, int? ComparedWithVersion, IReadOnlyList<SimulationResult> Results);
 
-public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, TimeProvider timeProvider)
+public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, IMemberDirectory directory, TimeProvider timeProvider)
 {
     public async Task<IReadOnlyList<ProductVersionView>> ListAsync(CancellationToken cancellationToken) =>
         (await unitOfWork.Session.Query<ProductVersion>()
@@ -157,15 +157,15 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
 
     public async Task<bool> AnyAsync(CancellationToken cancellationToken) => await unitOfWork.Session.Query<ProductVersion>().AnyAsync(cancellationToken);
 
-    private Task AnnounceAsync(ProductVersion version, ProductDefinition definition, DateTimeOffset publishedAt, CancellationToken cancellationToken) =>
-        unitOfWork.Session.EnqueueAsync(
-            Deployments.Hub,
-            MessageTypes.ProductPublished,
-            MessagePurposes.CataloguePublication,
-            version.Id.ToString(),
-            new ProductPublishedV1(node.CountryValue, version.ProductCode, version.VersionNumber, version.Name, definition.ToPublication(), publishedAt),
-            timeProvider.GetUtcNow(),
-            cancellationToken);
+    /// <summary>Announces the version to every member's traveller home service listed in the directory (ADR-031).</summary>
+    private async Task AnnounceAsync(ProductVersion version, ProductDefinition definition, DateTimeOffset publishedAt, CancellationToken cancellationToken)
+    {
+        var publication = new ProductPublishedV1(node.CountryValue, version.ProductCode, version.VersionNumber, version.Name, definition.ToPublication(), publishedAt);
+        foreach (var home in directory.HomeServices())
+        {
+            await unitOfWork.Session.EnqueueAsync(home, MessageTypes.ProductPublished, MessagePurposes.CataloguePublication, version.Id.ToString(), publication, timeProvider.GetUtcNow(), cancellationToken);
+        }
+    }
 
     private async Task<ProductVersion> GetAwaitingAsync(Guid id, CancellationToken cancellationToken)
     {

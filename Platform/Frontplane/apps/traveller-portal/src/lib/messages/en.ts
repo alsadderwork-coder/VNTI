@@ -24,6 +24,7 @@ export const en = {
 	'field.dateOfBirth': 'Date of birth',
 	'field.nationality': 'Nationality (3-letter code, e.g. JOR)',
 	'field.nationalityShort': 'Nationality (3-letter code)',
+	'profile.personal.latestVisit': 'Only if your country is not a member: {country} is the member country I visited last. Your identity check is done with {country}.',
 	'field.code': 'Code',
 	'field.reason': 'Reason',
 

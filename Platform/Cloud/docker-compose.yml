@@ -1,5 +1,6 @@
-# VNTI pilot local stack: Platform Hub, two synthetic National Nodes (SA, AE), provider simulators,
-# traveller portal, one government portal per destination and the operations console.
+# VNTI pilot local stack (ADR-031, no Hub): for each of two synthetic member countries (SA, AE) a traveller home
+# service with its traveller portal and operations console, and a National Node with its government portal; plus
+# the provider simulators.
 # Synthetic data and development keys only. Start: docker compose -f Platform/Cloud/docker-compose.yml up --build
 name: vnti
 
@@ -28,7 +29,7 @@ services:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: vnti
-      POSTGRES_DB: vnti_hub
+      POSTGRES_DB: vnti_home_sa
       POSTGRES_PASSWORD_FILE: /secrets/postgres-password
     volumes:
       - ./secrets:/secrets:ro
@@ -37,7 +38,7 @@ services:
     ports:
       - "5433:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U vnti -d vnti_hub && psql -U vnti -d vnti_hub -tAc \"select 1 from pg_database where datname='vnti_node_ae'\" | grep -q 1"]
+      test: ["CMD-SHELL", "pg_isready -U vnti -d vnti_home_sa && psql -U vnti -d vnti_home_sa -tAc \"select 1 from pg_database where datname='vnti_node_ae'\" | grep -q 1"]
       interval: 3s
       timeout: 3s
       retries: 40
@@ -65,11 +66,22 @@ services:
       devsetup:
         condition: service_completed_successfully
 
-  hub:
+  home-sa:
     <<: *backplane
-    command: ["hub.env", "Vnti.Api.Hub"]
+    command: ["home-sa.env", "Vnti.Api.Hub"]
     ports:
-      - "5100:8080"
+      - "5101:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+
+  home-ae:
+    <<: *backplane
+    command: ["home-ae.env", "Vnti.Api.Hub"]
+    ports:
+      - "5102:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -98,20 +110,32 @@ services:
       simulators:
         condition: service_started
 
-  ops-console:
+  ops-console-sa:
     <<: *backplane
     command: ["-", "Vnti.OpsConsole"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      Hub__BaseUrl: http://hub:8080
-      # Development only: the sign-in page lists the platform staff test users (ADR-029).
-      TestUsers__File: /secrets/test-users-hub.json
+      Hub__BaseUrl: http://home-sa:8080
+      # Development only: the sign-in page lists the home service's staff test users (ADR-029).
+      TestUsers__File: /secrets/test-users-home-sa.json
     ports:
       - "5400:8080"
     depends_on:
-      - hub
+      - home-sa
 
-  traveller-portal:
+  ops-console-ae:
+    <<: *backplane
+    command: ["-", "Vnti.OpsConsole"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Hub__BaseUrl: http://home-ae:8080
+      TestUsers__File: /secrets/test-users-home-ae.json
+    ports:
+      - "5401:8080"
+    depends_on:
+      - home-ae
+
+  traveller-portal-sa:
     build:
       context: ../Frontplane
       dockerfile: ../Cloud/docker/portal.Dockerfile
@@ -119,12 +143,13 @@ services:
         APP: traveller-portal
     image: vnti-traveller-portal:local
     environment:
-      HUB_API_URL: http://hub:8080
+      HUB_API_URL: http://home-sa:8080
+      HOME_COUNTRY: SA
       ORIGIN: http://localhost:3000
       # Financial evidence uploads are up to 5 MB (FR-FIN-004); adapter-node's default body limit is 512 KB.
       BODY_SIZE_LIMIT: 8M
-      # Development only: the sign-in page lists the demo travellers (ADR-029). Never set in Helm.
-      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller.json
+      # Development only: the sign-in page lists the demo travellers of this home (ADR-029). Never set in Helm.
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-sa.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
       - ./secrets:/secrets:ro
@@ -133,7 +158,30 @@ services:
     depends_on:
       devsetup:
         condition: service_completed_successfully
-      hub:
+      home-sa:
+        condition: service_started
+    restart: unless-stopped
+
+  traveller-portal-ae:
+    image: vnti-traveller-portal:local
+    pull_policy: never
+    environment:
+      HUB_API_URL: http://home-ae:8080
+      HOME_COUNTRY: AE
+      ORIGIN: http://localhost:3003
+      BODY_SIZE_LIMIT: 8M
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ae.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3003:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      home-ae:
+        condition: service_started
+      traveller-portal-sa:
         condition: service_started
     restart: unless-stopped
 

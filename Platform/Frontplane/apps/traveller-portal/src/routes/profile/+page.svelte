@@ -48,6 +48,7 @@
 				<Label>{t('field.surname')}<Input name="surname" required value={profile.personal?.surname ?? ''} /></Label>
 				<Label>{t('field.dateOfBirth')}<Input name="dateOfBirth" type="date" required value={profile.personal?.dateOfBirth ?? ''} /></Label>
 				<Label>{t('field.nationality')}<Input name="nationality" required maxlength={3} minlength={3} value={profile.personal?.nationality ?? ''} /></Label>
+				<label class="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="declaresLatestVisit" class="mt-0.5 size-4" /><span>{t('profile.personal.latestVisit', { country: data.homeCountry || '?' })}</span></label>
 				<div class="sm:col-span-2"><Button type="submit">{t('profile.personal.save')}</Button></div>
 			</form>
 		</CardContent>

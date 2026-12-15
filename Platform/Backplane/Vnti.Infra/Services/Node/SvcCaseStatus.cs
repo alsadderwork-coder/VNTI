@@ -50,17 +50,17 @@ public sealed class SvcCaseStatus(UnitOfWork unitOfWork, SvcAudit audit, FieldPr
         var session = unitOfWork.Session;
         await session.SaveAsync(ApplicationEvent.Create(Guid.CreateVersion7(), application.Id, from, to, actor, reason, now), cancellationToken);
         await audit.AppendAsync(session, new AuditEntry(actor, "application.status-changed", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), Reason: $"{from} -> {to}{(reason is null ? string.Empty : $": {reason}")}", CorrelationId: application.HubDraftId.ToString()), cancellationToken);
-        await NotifyHubAsync(application, extras ?? new StatusExtras(), cancellationToken);
+        await NotifyHomeAsync(application, extras ?? new StatusExtras(), cancellationToken);
     }
 
     public async Task RecordInitialAsync(DestinationApplication application, string actor, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
-        await unitOfWork.Session.SaveAsync(ApplicationEvent.Create(Guid.CreateVersion7(), application.Id, null, application.Status, actor, "received from hub", now), cancellationToken);
+        await unitOfWork.Session.SaveAsync(ApplicationEvent.Create(Guid.CreateVersion7(), application.Id, null, application.Status, actor, "received from the traveller's home service", now), cancellationToken);
         await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "application.received", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: application.HubDraftId.ToString()), cancellationToken);
     }
 
-    public async Task NotifyHubAsync(DestinationApplication application, StatusExtras extras, CancellationToken cancellationToken)
+    public async Task NotifyHomeAsync(DestinationApplication application, StatusExtras extras, CancellationToken cancellationToken)
     {
         var status = extras.TravellerStatus ?? ApplicationLifecycle.ToTravellerStatus(application.Status);
         var payload = new StatusChangedV1(
@@ -84,13 +84,13 @@ public sealed class SvcCaseStatus(UnitOfWork unitOfWork, SvcAudit audit, FieldPr
                 ["nextAction"] = extras.NextAction,
             }, cancellationToken),
             extras.WalletTxCode);
-        await unitOfWork.Session.EnqueueAsync(Deployments.Hub, MessageTypes.StatusChanged, MessagePurposes.StatusNotification, application.HubDraftId.ToString(), payload, timeProvider.GetUtcNow(), cancellationToken);
+        await unitOfWork.Session.EnqueueAsync(application.HomeDeployment, MessageTypes.StatusChanged, MessagePurposes.StatusNotification, application.HubDraftId.ToString(), payload, timeProvider.GetUtcNow(), cancellationToken);
     }
 
-    /// <summary>Notifies the hub about a submission the node did not accept (no application row exists).</summary>
-    public Task NotifyNotAcceptedAsync(SubmissionPackageV1 package, string reasonCode, string message, CancellationToken cancellationToken) =>
+    /// <summary>Notifies the sending home service about a submission the node did not accept (no application row exists).</summary>
+    public Task NotifyNotAcceptedAsync(SubmissionPackageV1 package, string home, string reasonCode, string message, CancellationToken cancellationToken) =>
         unitOfWork.Session.EnqueueAsync(
-            Deployments.Hub,
+            home,
             MessageTypes.StatusChanged,
             MessagePurposes.StatusNotification,
             package.DraftId.ToString(),

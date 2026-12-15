@@ -126,7 +126,7 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
             AuthorisationStatus.Suspended => DraftStatus.Revoked,
             _ => DraftStatus.Granted,
         };
-        await caseStatus.NotifyHubAsync(application, new StatusExtras(
+        await caseStatus.NotifyHomeAsync(application, new StatusExtras(
             NextAction: status == AuthorisationStatus.Active ? "Your authorisation is valid again" : $"The destination {status.ToString().ToLowerInvariant()} your authorisation",
             ReasonCode: status == AuthorisationStatus.Active ? null : $"authorisation-{status.ToString().ToLowerInvariant()}",
             CredentialJws: status == AuthorisationStatus.Active ? authorisation.CredentialJws : null,
@@ -151,7 +151,7 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
         await SetStatusAsync(authorisation, AuthorisationStatus.Expired, "scheduler", "validity period ended", cancellationToken);
         await wallet.WithdrawOffersAsync(authorisation.Id, cancellationToken);
         var application = await session.GetAsync<DestinationApplication>(authorisation.ApplicationId, cancellationToken);
-        await caseStatus.NotifyHubAsync(application, new StatusExtras(
+        await caseStatus.NotifyHomeAsync(application, new StatusExtras(
             NextAction: "This authorisation has expired. Apply again for a new trip.",
             ReasonCode: "authorisation-expired",
             ValidUntil: authorisation.ValidUntil,
@@ -165,10 +165,10 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
         var active = await session.Query<Authorisation>().Where(a => a.SubjectId == notice.SubjectId && a.Status == AuthorisationStatus.Active).ToListAsync(cancellationToken);
         foreach (var authorisation in active)
         {
-            await SetStatusAsync(authorisation, AuthorisationStatus.RequiresRelink, "hub", "travel document replaced", cancellationToken);
+            await SetStatusAsync(authorisation, AuthorisationStatus.RequiresRelink, "home-service", "travel document replaced", cancellationToken);
             await wallet.WithdrawOffersAsync(authorisation.Id, cancellationToken);
             var application = await session.GetAsync<DestinationApplication>(authorisation.ApplicationId, cancellationToken);
-            await caseStatus.NotifyHubAsync(application, new StatusExtras(
+            await caseStatus.NotifyHomeAsync(application, new StatusExtras(
                 NextAction: "Your passport changed. Re-link this authorisation to the new passport.",
                 ValidUntil: authorisation.ValidUntil,
                 TravellerStatus: DraftStatus.RequiresRelink), cancellationToken);
@@ -199,8 +199,8 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
         var documentEnd = new DateTimeOffset(request.Document.ExpiresOn.ToDateTime(new TimeOnly(23, 59, 59)), TimeSpan.Zero);
         if (!Passed("DocumentAuthenticity") || !Passed("FaceMatch") || request.Document.ChipStatus == "Failed")
         {
-            await audit.AppendAsync(session, new AuditEntry("hub", "authorisation.relink-refused", AuditOutcomes.Denied, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: "new document evidence did not pass"), cancellationToken);
-            await caseStatus.NotifyHubAsync(application, new StatusExtras(
+            await audit.AppendAsync(session, new AuditEntry("home-service", "authorisation.relink-refused", AuditOutcomes.Denied, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: "new document evidence did not pass"), cancellationToken);
+            await caseStatus.NotifyHomeAsync(application, new StatusExtras(
                 NextAction: "Re-link could not be completed automatically. Contact the destination authority.",
                 ReasonCode: "relink-evidence-insufficient",
                 TravellerStatus: DraftStatus.RequiresRelink), cancellationToken);
@@ -216,9 +216,9 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
         authorisation.CredentialJws = signer.Sign(authorisation, request.Document.Number, $"{package.Applicant.GivenNames} {package.Applicant.Surname}", now);
         authorisation.DocumentNumberProtected = caseStatus.Protector.Protect(request.Document.Number);
         authorisation.IssuedAt = now;
-        await SetStatusAsync(authorisation, AuthorisationStatus.Active, "hub", "re-linked to replacement document", cancellationToken);
+        await SetStatusAsync(authorisation, AuthorisationStatus.Active, "home-service", "re-linked to replacement document", cancellationToken);
         var offer = await wallet.CreateOfferAsync(authorisation, cancellationToken);
-        await caseStatus.NotifyHubAsync(application, new StatusExtras(
+        await caseStatus.NotifyHomeAsync(application, new StatusExtras(
             NextAction: "Your authorisation is linked to your new passport",
             CredentialJws: authorisation.CredentialJws,
             ValidUntil: authorisation.ValidUntil,
@@ -249,7 +249,7 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
 
         await session.LockAsync(authorisation, LockMode.Upgrade, cancellationToken);
         await wallet.RetireStatusIndexAsync(authorisation, "wallet reset by the traveller (lost or replaced device)", cancellationToken);
-        await audit.AppendAsync(session, new AuditEntry("hub", "authorisation.wallet-reset", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: "every wallet copy cancelled", CorrelationId: application.HubDraftId.ToString()), cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry("home-service", "authorisation.wallet-reset", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: "every wallet copy cancelled", CorrelationId: application.HubDraftId.ToString()), cancellationToken);
         var offer = authorisation.Status == AuthorisationStatus.Active && authorisation.ValidUntil > timeProvider.GetUtcNow()
             ? await wallet.CreateOfferAsync(authorisation, cancellationToken)
             : null;
@@ -259,7 +259,7 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
             return;
         }
 
-        await caseStatus.NotifyHubAsync(application, new StatusExtras(
+        await caseStatus.NotifyHomeAsync(application, new StatusExtras(
             NextAction: "Wallet copies were cancelled. Add the authorisation to your new device.",
             CredentialJws: authorisation.CredentialJws,
             ValidUntil: authorisation.ValidUntil,
@@ -296,7 +296,7 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
             await session.SaveAsync(Core.Domain.Workflow.ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, EmployerChangeStep, Core.Services.Security.Roles.Officer, timeProvider.GetUtcNow()), cancellationToken);
         }
 
-        await audit.AppendAsync(session, new AuditEntry("hub", "application.employer-changed", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), Reason: active ? "review task opened; authorisation unchanged until an officer acts" : "recorded", Purpose: MessagePurposes.AuthorisationMaintenance, CorrelationId: application.HubDraftId.ToString()), cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry("home-service", "application.employer-changed", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), Reason: active ? "review task opened; authorisation unchanged until an officer acts" : "recorded", Purpose: MessagePurposes.AuthorisationMaintenance, CorrelationId: application.HubDraftId.ToString()), cancellationToken);
     }
 
     /// <summary>An officer closes the employer change review with a note (the authorisation is changed only through the status endpoint).</summary>

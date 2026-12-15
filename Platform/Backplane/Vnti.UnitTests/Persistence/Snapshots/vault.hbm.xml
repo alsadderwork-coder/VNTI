@@ -159,6 +159,12 @@
     <property name="Nationality">
       <column name="nationality" unique="false" sql-type="text" />
     </property>
+    <property name="IdentityLookup">
+      <column name="identity_lookup" unique="false" sql-type="text" />
+    </property>
+    <property name="VettingBasis">
+      <column name="vetting_basis" unique="false" sql-type="text" />
+    </property>
     <property name="EmployerProtected">
       <column name="employer_protected" unique="false" sql-type="text" />
     </property>
@@ -267,6 +273,12 @@
       <column name="processing_location" unique="false" sql-type="text" />
     </property>
     <property name="AssuranceLevel" column="assurance_level" />
+    <property name="VettingCountry">
+      <column name="vetting_country" unique="false" sql-type="text" />
+    </property>
+    <property name="VettingBasis">
+      <column name="vetting_basis" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="Vnti.Core.Domain.Travellers.DuplicateReview" table="duplicate_review">
     <id name="Id" column="id" type="Guid">

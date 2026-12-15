@@ -19,6 +19,14 @@ public sealed class DemoSeedOptions
 
     /// <summary>Per destination: an officer account that decides some of the seeded cases, so queues, decisions and the card have content.</summary>
     public Dictionary<string, StaffSignIn> Officers { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Member countries in the order the dev secrets tool generated them; demo traveller n belongs to the home service n mod count (ADR-031).</summary>
+    public string Countries { get; set; } = "SA,AE";
+
+    public IReadOnlyList<string> CountryList => Countries.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(c => c.ToUpperInvariant()).ToList();
+
+    /// <summary>The home service of demo traveller <paramref name="index"/>: the same rule the dev secrets tool uses for the sign-in page lists.</summary>
+    public string HomeOf(int index) => CountryList[(index - 1) % CountryList.Count];
 }
 
 public sealed class StaffSignIn
@@ -40,16 +48,18 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
 
     // Synthetic people: names are common given names and made-up surnames; numbers start DEMO so no simulator trigger fires,
     // except "Watchford", whose surname contains WATCH and shows a possible watchlist match to the officer.
+    // Odd places belong to the first member (SA), even places to the second (AE): the SAU and ARE nationals sit where
+    // their own country's home service is; everyone else is a non-member national who visited that member last (ADR-030).
     private static readonly (string Given, string Surname, string Nationality, string Dob)[] People =
     [
-        ("Rana", "Haddadin", "JOR", "1988-04-12"),
+        ("Faisal", "Alqahtany", "SAU", "1986-02-03"),
         ("Omar", "Fathalla", "EGY", "1979-11-02"),
         ("Priya", "Ramanath", "IND", "1992-06-21"),
         ("Bilal", "Qureshan", "PAK", "1985-01-30"),
         ("Maria", "Delacruzo", "PHL", "1990-09-09"),
-        ("James", "Whitcombe", "GBR", "1975-03-17"),
-        ("Mariam", "Alnuaimy", "ARE", "1994-12-01"),
+        ("Rana", "Haddadin", "JOR", "1988-04-12"),
         ("Chinedu", "Okafore", "NGA", "1983-07-25"),
+        ("Mariam", "Alnuaimy", "ARE", "1994-12-01"),
         ("Achieng", "Odhiambi", "KEN", "1991-02-14"),
         ("Lucas", "Ferreirao", "BRA", "1987-05-05"),
         ("Dewi", "Santosaputri", "IDN", "1996-10-19"),
@@ -57,6 +67,9 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
     ];
 
     private static readonly Dictionary<string, string> Products = new(StringComparer.OrdinalIgnoreCase) { ["SA"] = "SA-VISIT-MULTI", ["AE"] = "AE-VISIT-30" };
+
+    /// <summary>Pilot member nationalities: their nationals do not apply to their own country.</summary>
+    private static readonly Dictionary<string, string> MemberOf = new(StringComparer.Ordinal) { ["SAU"] = "SA", ["ARE"] = "AE" };
 
     public static string Email(int index) => $"demo{index:D2}@travellers.vnti.test";
 
@@ -87,33 +100,18 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         }
     }
 
-    /// <summary>Waits for the hub and the catalogue, then seeds every traveller that does not exist yet.</summary>
+    /// <summary>Waits for every home service's catalogue, then seeds every traveller that does not exist yet.</summary>
     public async Task<int> RunAsync(CancellationToken ct)
     {
-        LastRunStatus = "waiting for the hub and the catalogue";
+        LastRunStatus = "waiting for the home services and their catalogues";
         var http = clients.CreateClient("nodes");
-        var hub = new Uri(settings.HubUrl.TrimEnd('/') + "/");
-        var deadline = DateTime.UtcNow.AddMinutes(10);
-        while (true)
+        var homes = new Dictionary<string, Uri>(StringComparer.OrdinalIgnoreCase);
+        foreach (var country in seed.CountryList)
         {
-            try
-            {
-                var catalogue = await http.GetFromJsonAsync<JsonElement>(new Uri(hub, "catalogue"), ct);
-                if (catalogue.ValueKind == JsonValueKind.Array && catalogue.GetArrayLength() >= Products.Count)
-                {
-                    break;
-                }
-            }
-            catch (HttpRequestException)
-            {
-            }
-
-            if (DateTime.UtcNow > deadline)
-            {
-                throw new TimeoutException("the hub catalogue did not list the pilot products within 10 minutes");
-            }
-
-            await Task.Delay(TimeSpan.FromSeconds(5), ct);
+            homes[country] = settings.Homes.TryGetValue(country, out var url)
+                ? new Uri(url.TrimEnd('/') + "/")
+                : throw new InvalidOperationException($"no home service configured for {country} (Simulator:Homes:{country})");
+            await WaitForCatalogueAsync(http, homes[country], ct);
         }
 
         var seeded = 0;
@@ -121,8 +119,15 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         for (var i = 1; i <= seed.Travellers; i++)
         {
             LastRunStatus = $"traveller {i} of {seed.Travellers}";
+            var person = People[(i - 1) % People.Length];
             var destinations = (i % 3) switch { 0 => new[] { "SA", "AE" }, 1 => ["SA"], _ => ["AE"] };
-            if (await SeedTravellerAsync(http, hub, i, destinations, ct))
+            if (MemberOf.TryGetValue(person.Nationality, out var own))
+            {
+                // A member's nationals apply to the other members, never to their own country.
+                destinations = destinations.Where(d => d != own).DefaultIfEmpty(own == "SA" ? "AE" : "SA").ToArray();
+            }
+
+            if (await SeedTravellerAsync(http, homes[seed.HomeOf(i)], i, destinations, ct))
             {
                 seeded++;
                 forDecision.AddRange(destinations.Where(d => d == "SA").Select(d => (i, d)));
@@ -160,7 +165,8 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         var token = await SignInAsync(http, new Uri(hub, "auth/v1/login"), email, seed.TravellerPassword, ct)
             ?? throw new InvalidOperationException($"{email} could not sign in after registration");
 
-        await SendAsync(http, HttpMethod.Put, new Uri(hub, "api/traveller/profile/personal"), token, new { givenNames = person.Given, surname = person.Surname, dateOfBirth = person.Dob, nationality = person.Nationality }, ct);
+        // Non-member nationals declare that this home's country is the member they visited last (ADR-030); no proof is asked.
+        await SendAsync(http, HttpMethod.Put, new Uri(hub, "api/traveller/profile/personal"), token, new { givenNames = person.Given, surname = person.Surname, dateOfBirth = person.Dob, nationality = person.Nationality, declaresLatestVisit = !MemberOf.ContainsKey(person.Nationality) }, ct);
         await SendAsync(http, HttpMethod.Post, new Uri(hub, "api/traveller/profile/documents"), token, new { documentType = "P", issuingCountry = person.Nationality, number = $"DEMO{index:D4}{person.Nationality}", expiresOn = "2033-06-30" }, ct);
         await SendAsync(http, HttpMethod.Post, new Uri(hub, "api/traveller/profile/verify-identity"), token, new { faceToken = $"demo-face-{index:D2}" }, ct);
         if (index % 2 == 0)
@@ -200,6 +206,32 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         }
 
         return true;
+    }
+
+    private static async Task WaitForCatalogueAsync(HttpClient http, Uri home, CancellationToken ct)
+    {
+        var deadline = DateTime.UtcNow.AddMinutes(10);
+        while (true)
+        {
+            try
+            {
+                var catalogue = await http.GetFromJsonAsync<JsonElement>(new Uri(home, "catalogue"), ct);
+                if (catalogue.ValueKind == JsonValueKind.Array && catalogue.GetArrayLength() >= Products.Count)
+                {
+                    return;
+                }
+            }
+            catch (HttpRequestException)
+            {
+            }
+
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException($"the catalogue of {home} did not list the pilot products within 10 minutes");
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(5), ct);
+        }
     }
 
     private async Task DecideAsync(HttpClient http, Uri node, StaffSignIn officer, int expected, CancellationToken ct)
