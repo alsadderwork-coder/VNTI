@@ -32,6 +32,9 @@ public static class Permissions
     /// <summary>Propose and approve adapter settings (FR-ADM-001); dual control needs two holders.</summary>
     public const string IntegrationsManage = "integrations.manage";
 
+    /// <summary>Issue, refuse and revoke home-country attestations for this country's citizens (ADR-028).</summary>
+    public const string HomeAttestationDecide = "home-attestation.decide";
+
     // Relying parties (node)
     public const string VerifyAuthorisation = "authorisations.verify";
 }
@@ -57,7 +60,7 @@ public static class Roles
         [
             Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.AuthorisationsManage, Permissions.PaymentsRefund,
             Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead,
-            Permissions.CrossBorderRequest, Permissions.CrossBorderDecide, Permissions.IntegrationsManage,
+            Permissions.CrossBorderRequest, Permissions.CrossBorderDecide, Permissions.IntegrationsManage, Permissions.HomeAttestationDecide,
         ],
         // Administers the country deployment without reading case content (FR-ADM-001).
         [CountryAdmin] = [Permissions.UsersManage, Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead, Permissions.IntegrationsManage],

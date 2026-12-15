@@ -28,7 +28,9 @@ public sealed record ProductDefinition(
     Movement.StayRules? Stay = null,
     IdentityRequirements? Identity = null,
     ProcessingTargets? Targets = null,
-    string? FeeDue = null)
+    string? FeeDue = null,
+    string? HomeAttestation = null,
+    ProductBenefits? Benefits = null)
 {
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -37,7 +39,7 @@ public sealed record ProductDefinition(
     };
 
     public ProductPublication ToPublication() =>
-        new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions, Identity, Targets);
+        new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions, Identity, Targets, HomeAttestation, Benefits);
 
     public static ProductDefinition Parse(string json) =>
         JsonSerializer.Deserialize<ProductDefinition>(json, JsonOptions) ?? throw new JsonException("Empty product definition.");
@@ -212,6 +214,23 @@ public sealed record ProductDefinition(
             problems.Add("a payment activity step needs feeDue workflow");
         }
 
+        // ADR-028: a product may accept or require a home-country attestation; the activity re-verifies it.
+        if (HomeAttestation is not (null or HomeAttestationModes.None or HomeAttestationModes.Accepted or HomeAttestationModes.Required))
+        {
+            problems.Add("homeAttestation must be none, accepted or required");
+        }
+
+        var attestationSteps = Workflow.Steps.Any(s => s.Type == StepTypes.Activity && s.Activity == WorkflowActivities.HomeAttestation);
+        if (attestationSteps && !HomeAttestationModes.Uses(HomeAttestation))
+        {
+            problems.Add("a homeAttestation activity step needs homeAttestation accepted or required");
+        }
+
+        if (Identity is { EmployerRequired: true, Employer: false })
+        {
+            problems.Add("identity.employerRequired needs identity.employer");
+        }
+
         problems.AddRange(Workflow.Validate());
         return problems;
     }
@@ -349,7 +368,10 @@ public static class WorkflowActivities
     /// <summary>FR-PAY-012: the fee falls due here; the run waits for the payment to be confirmed.</summary>
     public const string Payment = "payment";
 
-    public static readonly IReadOnlyList<string> All = [Screening, Sltd, ChipVerification, IdentityEvidence, FinancialEvidence, Payment];
+    /// <summary>ADR-028: the destination re-verifies the home-country attestation in the package.</summary>
+    public const string HomeAttestation = "homeAttestation";
+
+    public static readonly IReadOnlyList<string> All = [Screening, Sltd, ChipVerification, IdentityEvidence, FinancialEvidence, Payment, HomeAttestation];
 }
 
 public static class ActivityResults

@@ -86,6 +86,7 @@ public sealed class CredentialSigner(SigningKeyRing keyRing, IssuerCertificate i
                     ["number"] = authorisation.AuthorisationNumber,
                     ["destination"] = authorisation.CountryCode,
                     ["product"] = authorisation.ProductCode,
+                    ["fastTrack"] = authorisation.FastTrack,
                     ["holder"] = holderName,
                     ["document"] = new Dictionary<string, object>
                     {
@@ -114,6 +115,7 @@ public sealed class CredentialSigner(SigningKeyRing keyRing, IssuerCertificate i
             ["status"] = new JsonObject { ["status_list"] = new JsonObject { ["idx"] = authorisation.StatusListIndex ?? throw new InvalidOperationException("No status index."), ["uri"] = StatusListUri } },
             ["destination"] = authorisation.CountryCode,
             ["product"] = authorisation.ProductCode,
+            ["fast_track"] = authorisation.FastTrack,
         };
         var selective = new Dictionary<string, JsonNode?>
         {

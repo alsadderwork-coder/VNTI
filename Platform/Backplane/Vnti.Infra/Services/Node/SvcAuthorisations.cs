@@ -23,7 +23,8 @@ public sealed record AuthorisationView(
     DateTimeOffset ValidFrom,
     DateTimeOffset ValidUntil,
     DateTimeOffset IssuedAt,
-    BorderSyncView? Border = null);
+    BorderSyncView? Border = null,
+    bool FastTrack = false);
 
 /// <summary>Where the national border system stands on this authorisation (FR-INT-002, FR-INT-007).</summary>
 public sealed record BorderSyncView(BorderSyncState State, int Revision, int? SyncedRevision, DateTimeOffset? SyncedAt, int Attempts, DateTimeOffset? NextAttemptAt, string? Error)
@@ -57,6 +58,7 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
             now,
             validUntil,
             now);
+        authorisation.FastTrack = definition.Benefits?.FastTrackLanes == true;
         authorisation.CredentialJws = signer.Sign(authorisation, package.Document.Number, $"{package.Applicant.GivenNames} {package.Applicant.Surname}", now);
         authorisation.DocumentNumberProtected = caseStatus.Protector.Protect(package.Document.Number);
         await wallet.EnsureStatusIndexAsync(authorisation, cancellationToken);
@@ -225,6 +227,105 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
             WalletTxCode: offer.TxCode), cancellationToken);
     }
 
+    /// <summary>
+    /// The traveller lost a device (ADR-028): every wallet copy of this application's authorisation is
+    /// cancelled by retiring its status list position for good; a new position and a fresh offer follow.
+    /// The compact credential and checks by passport are not affected.
+    /// </summary>
+    public async Task WalletResetAsync(WalletResetV1 request, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HubDraftId == request.DraftId, cancellationToken);
+        if (application is null || application.SubjectId != request.SubjectId)
+        {
+            return;
+        }
+
+        var authorisation = await session.Query<Authorisation>().SingleOrDefaultAsync(a => a.ApplicationId == application.Id, cancellationToken);
+        if (authorisation is null)
+        {
+            return;
+        }
+
+        await session.LockAsync(authorisation, LockMode.Upgrade, cancellationToken);
+        await wallet.RetireStatusIndexAsync(authorisation, "wallet reset by the traveller (lost or replaced device)", cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry("hub", "authorisation.wallet-reset", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: "every wallet copy cancelled", CorrelationId: application.HubDraftId.ToString()), cancellationToken);
+        var offer = authorisation.Status == AuthorisationStatus.Active && authorisation.ValidUntil > timeProvider.GetUtcNow()
+            ? await wallet.CreateOfferAsync(authorisation, cancellationToken)
+            : null;
+        if (offer is null)
+        {
+            await wallet.WithdrawOffersAsync(authorisation.Id, cancellationToken);
+            return;
+        }
+
+        await caseStatus.NotifyHubAsync(application, new StatusExtras(
+            NextAction: "Wallet copies were cancelled. Add the authorisation to your new device.",
+            CredentialJws: authorisation.CredentialJws,
+            ValidUntil: authorisation.ValidUntil,
+            TravellerStatus: DraftStatus.Granted,
+            WalletOffer: offer.Uri,
+            WalletTxCode: offer.TxCode), cancellationToken);
+    }
+
+    /// <summary>
+    /// The traveller changed the employer this destination received (ADR-028). The package keeps the new
+    /// value and, where an authorisation is active, an officer gets a review task. Nothing changes status by itself.
+    /// </summary>
+    public async Task EmployerChangedAsync(EmployerChangedV1 notice, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HubDraftId == notice.DraftId, cancellationToken);
+        if (application is null || application.SubjectId != notice.SubjectId || application.ContentRedactedAt is not null)
+        {
+            return;
+        }
+
+        await session.LockAsync(application, LockMode.Upgrade, cancellationToken);
+        var package = caseStatus.ReadPackage(application);
+        if (package.Employer is null)
+        {
+            return;
+        }
+
+        application.PackageProtected = caseStatus.ProtectPackage(package with { Employer = notice.Employer });
+        var active = await session.Query<Authorisation>().AnyAsync(a => a.ApplicationId == application.Id && a.Status == AuthorisationStatus.Active, cancellationToken);
+        if (active && !await session.Query<Core.Domain.Workflow.ReviewTask>().AnyAsync(t => t.ApplicationId == application.Id && t.StepId == EmployerChangeStep && t.Status != Core.Domain.Workflow.ReviewTaskStatus.Completed, cancellationToken))
+        {
+            var instance = await session.Query<Core.Domain.Workflow.WorkflowInstance>().SingleAsync(i => i.ApplicationId == application.Id, cancellationToken);
+            await session.SaveAsync(Core.Domain.Workflow.ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, EmployerChangeStep, Core.Services.Security.Roles.Officer, timeProvider.GetUtcNow()), cancellationToken);
+        }
+
+        await audit.AppendAsync(session, new AuditEntry("hub", "application.employer-changed", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), Reason: active ? "review task opened; authorisation unchanged until an officer acts" : "recorded", Purpose: MessagePurposes.AuthorisationMaintenance, CorrelationId: application.HubDraftId.ToString()), cancellationToken);
+    }
+
+    /// <summary>An officer closes the employer change review with a note (the authorisation is changed only through the status endpoint).</summary>
+    public async Task CompleteEmployerReviewAsync(Guid applicationId, string note, string actor, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(note) || note.Length > 1000)
+        {
+            throw ServiceProblemException.Invalid("note", "a note of up to 1000 characters is required");
+        }
+
+        var session = unitOfWork.Session;
+        var tasks = await session.Query<Core.Domain.Workflow.ReviewTask>().Where(t => t.ApplicationId == applicationId && t.StepId == EmployerChangeStep && t.Status != Core.Domain.Workflow.ReviewTaskStatus.Completed).ToListAsync(cancellationToken);
+        if (tasks.Count == 0)
+        {
+            throw ServiceProblemException.Conflict("no-review", "there is no open employer change review on this application");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        foreach (var task in tasks)
+        {
+            task.Status = Core.Domain.Workflow.ReviewTaskStatus.Completed;
+            task.CompletedAt = now;
+        }
+
+        await audit.AppendAsync(session, new AuditEntry(actor, "application.employer-review-completed", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: applicationId.ToString(), Reason: note.Trim()), cancellationToken);
+    }
+
+    public const string EmployerChangeStep = "employer-change";
+
     private async Task SetStatusAsync(Authorisation authorisation, AuthorisationStatus status, string actor, string reason, CancellationToken cancellationToken)
     {
         authorisation.Status = status;
@@ -235,5 +336,5 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
     }
 
     private static AuthorisationView ToView(Authorisation a, string applicationNumber) =>
-        new(a.Id, a.AuthorisationNumber, a.ApplicationId, applicationNumber, a.ProductCode, a.Status, a.ValidFrom, a.ValidUntil, a.IssuedAt, BorderSyncView.Of(a));
+        new(a.Id, a.AuthorisationNumber, a.ApplicationId, applicationNumber, a.ProductCode, a.Status, a.ValidFrom, a.ValidUntil, a.IssuedAt, BorderSyncView.Of(a), a.FastTrack);
 }

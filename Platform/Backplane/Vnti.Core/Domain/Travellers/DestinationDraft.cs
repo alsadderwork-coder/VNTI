@@ -50,6 +50,15 @@ public class DestinationDraft
     /// <summary>The offer's transaction code, protected; e-mailed to the traveller on request, never shown in the portal (ADR-027).</summary>
     public virtual string? WalletTxCodeProtected { get; set; }
     public virtual DateTimeOffset? ValidUntil { get; set; }
+
+    /// <summary>The traveller marked this destination as a priority (ADR-028).</summary>
+    public virtual bool Priority { get; set; }
+
+    /// <summary>The earlier application this one renews (ADR-028 one-step renewal).</summary>
+    public virtual Guid? RenewsDraftId { get; set; }
+
+    /// <summary>When the traveller was reminded that the authorisation expires soon; set once.</summary>
+    public virtual DateTimeOffset? ExpiryReminderSentAt { get; set; }
     public virtual DateTimeOffset CreatedAt { get; protected set; }
     public virtual DateTimeOffset UpdatedAt { get; set; }
 

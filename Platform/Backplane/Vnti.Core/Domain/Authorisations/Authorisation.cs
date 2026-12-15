@@ -36,6 +36,9 @@ public class Authorisation
     /// <summary>Position in the node's Token Status List (ADR-026); assigned once at issue, never reused.</summary>
     public virtual int? StatusListIndex { get; set; }
 
+    /// <summary>The product grants fast-track lanes on entry and exit (ADR-028). Admission stays the border's decision.</summary>
+    public virtual bool FastTrack { get; set; }
+
     /// <summary>The bound document number, field-encrypted, for wallet issuance after a re-link (ADR-026).</summary>
     public virtual string? DocumentNumberProtected { get; set; }
 

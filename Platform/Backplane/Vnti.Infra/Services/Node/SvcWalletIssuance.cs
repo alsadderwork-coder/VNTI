@@ -130,6 +130,21 @@ public sealed class SvcWalletIssuance(
     }
 
     /// <summary>
+    /// Retires the authorisation's status list position (kept INVALID for good) and assigns a new one, so
+    /// every wallet copy issued so far fails verification (ADR-028 lost device).
+    /// </summary>
+    public async Task RetireStatusIndexAsync(Authorisation authorisation, string reason, CancellationToken cancellationToken)
+    {
+        if (authorisation.StatusListIndex is { } index)
+        {
+            await unitOfWork.Session.SaveAsync(RetiredStatusIndex.Create(index, authorisation.Id, reason, timeProvider.GetUtcNow()), cancellationToken);
+            authorisation.StatusListIndex = null;
+        }
+
+        await EnsureStatusIndexAsync(authorisation, cancellationToken);
+    }
+
+    /// <summary>
     /// Withdraws earlier offers and creates a new one with both grants: a pre-authorised code that needs the
     /// transaction code (OpenID4VCI 1.0 section 4.1.1) and an issuer_state for the authorisation code flow.
     /// </summary>
@@ -503,8 +518,15 @@ public sealed class SvcWalletIssuance(
             .Where(a => a.StatusListIndex != null)
             .Select(a => new { Index = a.StatusListIndex!.Value, a.Status })
             .ToListAsync(cancellationToken);
-        var size = Math.Max(MinimumStatusListSize, rows.Count == 0 ? 0 : rows.Max(r => r.Index) + 1);
+        var retired = await unitOfWork.Session.Query<RetiredStatusIndex>().Select(r => r.Id).ToListAsync(cancellationToken);
+        var highest = rows.Select(r => r.Index).Concat(retired).DefaultIfEmpty(-1).Max();
+        var size = Math.Max(MinimumStatusListSize, highest + 1);
         var statuses = new byte[size];
+        foreach (var index in retired)
+        {
+            statuses[index] = (byte)TokenStatus.Invalid;
+        }
+
         foreach (var row in rows)
         {
             statuses[row.Index] = (byte)(row.Status switch
