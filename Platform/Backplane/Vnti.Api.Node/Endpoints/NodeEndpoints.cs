@@ -40,6 +40,8 @@ public sealed record RfiRequest(string Question, int RespondWithinDays);
 
 public sealed record WorkflowEventInput(string Event);
 
+public sealed record AdapterDecisionInput(bool Approve, string? Note);
+
 public sealed record AuthorisationStatusRequest(AuthorisationStatus Status, string Reason);
 
 public sealed record VerifierRequest(string ClientId, string Name, string ClaimSet, JsonElement PublicJwk);
@@ -208,6 +210,15 @@ public static class NodeEndpoints
         // Integration adapter declarations of this node (FR-INT-003): what leaves the country, where, and for how long.
         country.MapGet("/integrations", (Vnti.Infra.Providers.AdapterRegistry adapters) => Results.Ok(adapters.Declarations))
             .RequirePermission(Permissions.ReportsRead);
+        // FR-ADM-001: adapter settings from the portal, applied only after a second administrator approves.
+        country.MapGet("/integrations/settings", async (SvcAdapterSettings svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(ct)))
+            .RequirePermission(Permissions.IntegrationsManage);
+        country.MapPost("/integrations/{adapterId}/settings", async (string adapterId, AdapterSettingInput input, ClaimsPrincipal user, SvcAdapterSettings svc, CancellationToken ct) =>
+            Results.Ok(await svc.ProposeAsync(adapterId, input, user.Subject(), ct)))
+            .RequirePermission(Permissions.IntegrationsManage);
+        country.MapPost("/integrations/settings/{changeId:guid}/decide", async (Guid changeId, AdapterDecisionInput input, ClaimsPrincipal user, SvcAdapterSettings svc, CancellationToken ct) =>
+            Results.Ok(await svc.DecideAsync(changeId, input.Approve, input.Note, user.Subject(), ct)))
+            .RequirePermission(Permissions.IntegrationsManage);
         // FR-INT-007: health of each outbound adapter of this deployment, from recorded call outcomes.
         country.MapGet("/integrations/health", async (Vnti.Infra.Providers.AdapterRegistry adapters, Vnti.Infra.Providers.AdapterHealthRecorder health, CancellationToken ct) =>
             Results.Ok(await health.ReadAsync(adapters.Declarations.Where(d => d.Direction == "outbound").Select(d => d.Id), ct))).RequirePermission(Permissions.ReportsRead);

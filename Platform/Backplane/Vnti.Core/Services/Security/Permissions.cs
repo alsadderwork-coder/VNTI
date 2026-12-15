@@ -29,6 +29,9 @@ public static class Permissions
     public const string CrossBorderRequest = "cross-border.request";
     public const string CrossBorderDecide = "cross-border.decide";
 
+    /// <summary>Propose and approve adapter settings (FR-ADM-001); dual control needs two holders.</summary>
+    public const string IntegrationsManage = "integrations.manage";
+
     // Relying parties (node)
     public const string VerifyAuthorisation = "authorisations.verify";
 }
@@ -54,10 +57,10 @@ public static class Roles
         [
             Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.AuthorisationsManage, Permissions.PaymentsRefund,
             Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead,
-            Permissions.CrossBorderRequest, Permissions.CrossBorderDecide,
+            Permissions.CrossBorderRequest, Permissions.CrossBorderDecide, Permissions.IntegrationsManage,
         ],
         // Administers the country deployment without reading case content (FR-ADM-001).
-        [CountryAdmin] = [Permissions.UsersManage, Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead],
+        [CountryAdmin] = [Permissions.UsersManage, Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead, Permissions.IntegrationsManage],
         [Verifier] = [Permissions.VerifyAuthorisation],
     };
 

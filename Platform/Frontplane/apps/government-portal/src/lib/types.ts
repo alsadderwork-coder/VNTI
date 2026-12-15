@@ -330,3 +330,27 @@ export interface SettlementReport {
 		issues: { orderId: string; checkoutId: string | null; issue: string; vntiAmount: number | null; providerAmount: number | null; vntiStatus: string | null; providerStatus: string | null }[];
 	};
 }
+
+export interface AdapterSettingChange {
+	id: string;
+	adapterId: string;
+	enabled: boolean;
+	timeoutSeconds: number;
+	reason: string;
+	proposedBy: string;
+	proposedAt: string;
+	status: 'Proposed' | 'Applied' | 'Rejected' | 'Superseded';
+	decidedBy: string | null;
+	decidedAt: string | null;
+	decisionNote: string | null;
+}
+
+/** FR-ADM-001: an adapter, the settings in force and a change awaiting a second administrator. */
+export interface AdapterSettings {
+	declaration: AdapterDeclaration;
+	enabled: boolean;
+	timeoutSeconds: number;
+	overridden: boolean;
+	pending: AdapterSettingChange | null;
+	history: AdapterSettingChange[];
+}
