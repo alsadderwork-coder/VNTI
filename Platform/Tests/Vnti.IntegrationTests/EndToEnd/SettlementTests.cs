@@ -21,12 +21,12 @@ public sealed class SettlementTests(PostgresFixture postgres)
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
 
-        // A version with a platform service fee carrying 15% included tax and a levy Jordanians are exempt from.
+        // A version with a levy Jordanians are exempt from. The platform fee (20 SAR, 15% tax included) is the operator's
+        // signed schedule, not the product's (ADR-032 A4).
         var supervisor = await TravellerFlow.SignedInAsync(stack, "SA", "supervisor@sa.vnti.test");
         var current = (await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/SA/products", ct)).EnumerateArray().First(p => p.GetProperty("status").GetString() == "Published");
         var definition = JsonNode.Parse(current.GetProperty("definitionJson").GetString()!)!.AsObject();
         var fees = definition["fees"]!.AsArray();
-        fees.Single(f => f!["code"]!.GetValue<string>() == "service")!["taxRatePercent"] = 15;
         fees.Add(JsonNode.Parse("""{ "code": "levy", "label": "Tourism levy", "amount": 50, "appliesWhen": "always", "accountCode": "SA-GOV-LEVY-01", "exemptNationalities": ["JOR"] }"""));
         var created = await supervisor.PostAsJsonAsync("/api/countries/SA/products", new { productCode = current.GetProperty("productCode").GetString(), name = "SA visit (settlement)", definition }, ct);
         Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync(ct));
@@ -60,9 +60,11 @@ public sealed class SettlementTests(PostgresFixture postgres)
         Assert.Equal(300m, lines["base"].GetProperty("collected").GetDecimal());
         Assert.Equal(-30m, lines["base"].GetProperty("refunded").GetDecimal());
         Assert.Equal(270m, lines["base"].GetProperty("net").GetDecimal());
-        Assert.Equal("platform", lines["service"].GetProperty("recipient").GetString());
-        Assert.Equal(18m, lines["service"].GetProperty("net").GetDecimal());
-        Assert.Equal(2.35m, lines["service"].GetProperty("tax").GetDecimal());
+        var platform = lines["vnti-service-fee"];
+        Assert.Equal("platform", platform.GetProperty("recipient").GetString());
+        Assert.Equal("VNTI-PLT-SA", platform.GetProperty("accountCode").GetString());
+        Assert.Equal(18m, platform.GetProperty("net").GetDecimal());
+        Assert.Equal(2.35m, platform.GetProperty("tax").GetDecimal());
         Assert.Equal(2, lines["levy"].GetProperty("exemptions").GetInt32());
         Assert.Equal(100m, lines["levy"].GetProperty("exemptedAmount").GetDecimal());
         Assert.Equal(0m, lines["levy"].GetProperty("net").GetDecimal());
@@ -78,5 +80,18 @@ public sealed class SettlementTests(PostgresFixture postgres)
         var issue = Assert.Single(reconciliation.GetProperty("issues").EnumerateArray());
         Assert.Equal("captured-at-provider-only", issue.GetProperty("issue").GetString());
         Assert.Equal(checkoutId, issue.GetProperty("checkoutId").GetString());
+
+        // ADR-032 A5: the operator's share, signed by node:SA, verifiable by anyone who trusts SA's root.
+        var statement = await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/SA/reports/settlement/platform-statement", ct);
+        var registry = new Vnti.Federation.TrustRegistry(TimeProvider.System);
+        await Vnti.Federation.TrustBundle.Parse(await File.ReadAllTextAsync(stack.Secrets.TrustBundlePath, ct)).LoadIntoAsync(registry);
+        var (payload, problem) = await Vnti.Federation.SignedDocument.VerifyAsync(
+            statement.GetProperty("signed").GetString()!, Vnti.Federation.SignedDocument.PlatformStatementType, "node:SA", registry.KeysFor("node:SA"), TimeProvider.System);
+        Assert.Null(problem);
+        Assert.Equal("SA", payload!.Value.GetProperty("country").GetString());
+        var owed = Assert.Single(payload.Value.GetProperty("totals").EnumerateArray());
+        Assert.Equal(("platform", 18m), (owed.GetProperty("recipient").GetString(), owed.GetProperty("net").GetDecimal()));
+        Assert.All(payload.Value.GetProperty("lines").EnumerateArray(), l => Assert.Equal("platform", l.GetProperty("recipient").GetString()));
+        Assert.Null((await Vnti.Federation.SignedDocument.VerifyAsync(statement.GetProperty("signed").GetString()!, Vnti.Federation.SignedDocument.PlatformStatementType, "node:AE", registry.KeysFor("node:AE"), TimeProvider.System)).Payload);
     }
 }
