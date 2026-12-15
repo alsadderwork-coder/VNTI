@@ -1,7 +1,7 @@
 {
  "meta": {
   "title": "VNTI potential member countries",
-  "version": "2.0",
+  "version": "2.1",
   "asOf": "2026-12-15",
   "status": "Research for management review. Not a government commitment or agreement.",
   "publicContent": "Contains published research only: no pricing, revenue projections, named contacts or engagement strategy.",
@@ -8395,7 +8395,7 @@
     "operator": "Each member country runs its own node; no central hub",
     "model": "Multilateral, node-to-node",
     "countries": "Demo set: eight Caribbean countries; others by accession",
-    "eligibility": "Set by each destination; traveller's home member country does identity proofing (KYC); non-member nationals only if they have travelled to a member country",
+    "eligibility": "Set by each destination. A member country's nationals are identity-proofed (KYC) by their home country. A first-time visitor from a non-member country can also apply: the destination verifies them in a workflow step (passport chip, selfie with liveness, screening) at a lower assurance level, with no fast-track lane by default, upgraded after the first border crossing.",
     "scale": "Not in operation",
     "fee": "Set per destination; separate fee lines",
     "validity": "Set per destination",
