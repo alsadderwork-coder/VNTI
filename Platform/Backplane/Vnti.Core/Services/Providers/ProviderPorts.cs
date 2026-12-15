@@ -38,6 +38,31 @@ public interface ISltdProvider
     Task<CheckResult> CheckAsync(DocumentCheckRequest request, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// What the national border system receives about an authorisation (FR-INT-002): enough to match the
+/// traveller's document at the border and apply the decision. No name, no biometrics, no case content.
+/// Revision increases with every change, so the border system keeps the latest even out of order.
+/// </summary>
+public sealed record BorderAuthorisationRecord(
+    string AuthorisationNumber,
+    int Revision,
+    string Status,
+    string ProductCode,
+    DateTimeOffset ValidFrom,
+    DateTimeOffset ValidUntil,
+    int MaxStayDays,
+    string DocumentType,
+    string DocumentIssuingCountry,
+    string DocumentNumber,
+    string Nationality);
+
+/// <summary>Write-back of authorisations to the destination's national border system (FR-INT-002).</summary>
+public interface IBorderSystemProvider
+{
+    /// <summary>Returns the border system's reference. Throws <see cref="ProviderUnavailableException"/> when it cannot be reached.</summary>
+    Task<string> PublishAsync(BorderAuthorisationRecord record, CancellationToken cancellationToken);
+}
+
 public sealed record CheckoutRequest(Guid OrderId, decimal Amount, string Currency, string Description, Uri ReturnUrl, Uri WebhookUrl);
 
 public sealed record Checkout(string CheckoutId, Uri CheckoutUrl);
@@ -50,7 +75,16 @@ public interface IPaymentProvider
     /// <summary>Asks for a refund; the outcome arrives later as a signed refund.succeeded or refund.failed webhook.</summary>
     /// <returns>The provider's refund reference.</returns>
     Task<string> RefundAsync(RefundRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The provider's own record of this merchant's checkouts created in the period, for reconciliation
+    /// (FR-PAY-009). Throws <see cref="ProviderUnavailableException"/> when the provider cannot answer.
+    /// </summary>
+    Task<IReadOnlyList<ProviderPaymentRecord>> SettlementAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
 }
+
+/// <summary>One checkout as the payment provider records it. Status "paid" means captured.</summary>
+public sealed record ProviderPaymentRecord(string CheckoutId, Guid OrderId, string Status, decimal Amount, string Currency, decimal Refunded, bool ChargedBack);
 
 /// <summary>The idempotency key makes a retried request refund once.</summary>
 public sealed record RefundRequest(string CheckoutId, decimal Amount, string Currency, string IdempotencyKey);
@@ -63,7 +97,23 @@ public sealed record IdentityVerificationRequest(
     string GivenNames,
     string Surname,
     DateOnly DateOfBirth,
-    string FaceToken);
+    string FaceToken,
+    IReadOnlyList<BiometricCapture>? AdditionalCaptures = null);
+
+/// <summary>
+/// A further biometric capture for the provider (FR-BIO-002): modality "fingerprint" or "iris" and the provider's
+/// reference for the capture. Raw samples stay with the provider and the native app; VNTI keeps outcomes only.
+/// </summary>
+public sealed record BiometricCapture(string Modality, string Token);
+
+public static class BiometricModalities
+{
+    public const string Face = "face";
+    public const string Fingerprint = "fingerprint";
+    public const string Iris = "iris";
+
+    public static readonly IReadOnlyList<string> Additional = [Fingerprint, Iris];
+}
 
 public sealed record ProviderEvidence(string Kind, string Outcome, decimal? Confidence, string Reference, string? Modality = null, string? Method = null, decimal? Quality = null);
 
@@ -108,6 +158,9 @@ public sealed class ProviderRegistration
     public List<string> StorageLocations { get; set; } = [];
     public int RetentionDays { get; set; }
 
+    /// <summary>Biometric modalities the provider verifies (FR-BIO-002). Face is always required.</summary>
+    public List<string> Modalities { get; set; } = [BiometricModalities.Face];
+
     /// <summary>Highest assurance level shown in an independent report, per check (for example liveness: 2).</summary>
     public List<AssuranceEvidence> Assurance { get; set; } = [];
 
@@ -119,10 +172,16 @@ public sealed class ProviderRegistration
 
 public sealed record DuplicateCandidate(Guid TravellerId, decimal Score);
 
-/// <summary>Hub face deduplication gallery (ADR-022): 1:N search, then enrolment.</summary>
+/// <summary>Hub face deduplication gallery (ADR-022): 1:N search, then enrolment; 1:1 against a profile's own enrolment.</summary>
 public interface IDeduplicationProvider
 {
     Task<IReadOnlyList<DuplicateCandidate>> SearchAndEnrolAsync(Guid travellerId, string faceToken, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Compares a new capture with the face already enrolled for this profile (identity continuity, FR-ID-011).
+    /// Null when the profile has no enrolment. Throws <see cref="ProviderUnavailableException"/> when the gallery cannot answer.
+    /// </summary>
+    Task<decimal?> VerifyEnrolledAsync(Guid travellerId, string faceToken, CancellationToken cancellationToken);
 }
 
 /// <summary>Transactional e-mail and SMS.</summary>

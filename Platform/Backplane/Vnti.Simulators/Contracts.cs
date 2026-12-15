@@ -13,10 +13,15 @@ public sealed class SimulatorsEntryPoint;
 
 internal static class Services
 {
-    public static readonly string[] Switchable = ["kyc", "dedup", "screening", "sltd", "notifications", "financial", "payments", "carrier-link"];
+    public static readonly string[] Switchable = ["kyc", "dedup", "screening", "sltd", "notifications", "financial", "payments", "carrier-link", "border"];
 }
 
-public sealed record KycRequest(string TravellerRef, string DocumentType, string IssuingCountry, string DocumentNumber, string GivenNames, string Surname, DateOnly DateOfBirth, string FaceToken);
+/// <summary>An authorisation as the simulated national border system keeps it: the latest revision only.</summary>
+public sealed record BorderRecord(string AuthorisationNumber, int Revision, string Status, string ProductCode, DateTimeOffset ValidFrom, DateTimeOffset ValidUntil, int MaxStayDays, string DocumentType, string DocumentIssuingCountry, string DocumentNumber, string Nationality);
+
+public sealed record KycRequest(string TravellerRef, string DocumentType, string IssuingCountry, string DocumentNumber, string GivenNames, string Surname, DateOnly DateOfBirth, string FaceToken, IReadOnlyList<KycCapture>? AdditionalCaptures = null);
+
+public sealed record KycCapture(string Modality, string Token);
 
 public sealed record DedupRequest(Guid TravellerId, string FaceToken);
 
@@ -34,7 +39,8 @@ public sealed record VerifierCheckRequest(string ClientId, string DocumentNumber
 
 internal static class Payments
 {
-    public static async Task<(CheckoutRecord? Checkout, int WebhookStatus)> CompleteAsync(string id, bool paid, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json)
+    /// <param name="webhook">False only in tests: the provider captures but the merchant never hears of it, for reconciliation.</param>
+    public static async Task<(CheckoutRecord? Checkout, int WebhookStatus)> CompleteAsync(string id, bool paid, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json, bool webhook = true)
     {
         if (!state.Checkouts.TryGetValue(id, out var checkout))
         {
@@ -42,7 +48,7 @@ internal static class Payments
         }
 
         checkout.Status = paid ? "paid" : "declined";
-        return (checkout, await SendAsync(checkout, paid ? "checkout.completed" : "checkout.failed", checkout.Amount, settings, clients, json));
+        return (checkout, webhook ? await SendAsync(checkout, paid ? "checkout.completed" : "checkout.failed", checkout.Amount, settings, clients, json) : 0);
     }
 
     /// <summary>
@@ -94,6 +100,7 @@ internal static class Payments
             return Results.NotFound();
         }
 
+        checkout.ChargedBack = outcome == "lost";
         return Results.Ok(new { webhookStatus = await SendAsync(checkout, $"dispute.{outcome}", checkout.Amount, settings, clients, json) });
     }
 

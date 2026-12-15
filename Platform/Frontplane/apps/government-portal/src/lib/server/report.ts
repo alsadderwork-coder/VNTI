@@ -1,6 +1,6 @@
 import type { Cookies } from '@sveltejs/kit';
 import { api, countryPath } from './api.js';
-import type { NodeReport } from '#lib/types.js';
+import type { NodeReport, SettlementReport } from '#lib/types.js';
 
 /** Dates from the query string (yyyy-mm-dd); the end date is inclusive. */
 export function period(url: URL) {
@@ -14,3 +14,6 @@ export function period(url: URL) {
 
 export const loadReport = (cookies: Cookies, query: string) =>
 	api.call<NodeReport>(cookies, countryPath(`/reports/operations${query ? `?${query}` : ''}`));
+
+export const loadSettlement = (cookies: Cookies, query: string) =>
+	api.call<SettlementReport>(cookies, countryPath(`/reports/settlement${query ? `?${query}` : ''}`));

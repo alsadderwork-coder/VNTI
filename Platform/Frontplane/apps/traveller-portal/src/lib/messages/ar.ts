@@ -5,6 +5,7 @@ import type { en } from './en.js';
  * reviewer of each participating country should check it before production.
  */
 export const ar = {
+	'quote.exempt': 'معفى',
 	'app.title': 'VNTI للمسافرين',
 	'app.brand': 'التصريح المسبق للمسافرين',
 	'app.footer': 'بيئة تجريبية ببيانات اصطناعية ومزوّدين محاكين. تقرّر كل دولة وجهة بشكل مستقل وفق قانونها، والتصريح لا يضمن الدخول.',
@@ -211,6 +212,7 @@ export const ar = {
 	'status.Incomplete': 'غير مكتمل',
 	'status.IdentityPending': 'بانتظار التحقق من الهوية',
 	'status.DuplicateReview': 'مراجعة الازدواج',
+	'status.ContinuityReview': 'مراجعة استمرارية الهوية',
 	'status.CorrectionRequired': 'يلزم التصحيح',
 	'status.Suspended': 'موقوف',
 	'status.Restricted': 'مقيّد',

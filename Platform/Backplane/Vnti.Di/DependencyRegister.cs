@@ -135,7 +135,10 @@ public static class DependencyRegister
             options.Issuer,
             publicBaseUrl.ToString().TrimEnd('/')));
         services.AddScoped<AssertionReplayGuard>();
-        services.AddHttpClient("payments", (sp, client) => ConfigureSimulator(configuration, sp.GetRequiredService<AdapterRegistry>().TimeoutFor(AdapterRegistry.Payment))(client));
+        services.AddSingleton<AdapterSettingsCache>();
+        services.AddScoped<SvcAdapterSettings>();
+        services.AddHttpClient("payments", ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Payment));
+        services.AddHttpClient<IBorderSystemProvider, SimulatorBorderSystemProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.BorderSystem));
         services.AddTransient<IPaymentProvider>(sp => new SimulatorPaymentProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("payments"), country.Value));
 
         services.AddScoped<SvcProducts>();
@@ -143,9 +146,13 @@ public static class DependencyRegister
         services.AddScoped<SvcCarrierPolicy>();
         services.AddScoped<SvcCaseStatus>();
         services.AddScoped<SvcIntake>();
+        services.AddScoped<SvcFeeCheckout>();
+        services.AddScoped<SvcFeeLedger>();
+        services.AddScoped<SvcSettlement>();
         services.AddScoped<SvcPayments>();
         services.AddScoped<SvcWorkflowRuntime>();
         services.AddScoped<SvcAuthorisations>();
+        services.AddScoped<SvcBorderWriteBack>();
         services.AddScoped<SvcWalletIssuance>();
         services.AddScoped<SvcCaseReview>();
         services.AddScoped<SvcNodeReports>();
@@ -176,6 +183,7 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, DocumentChangedHandler>();
         services.AddScoped<IMessageHandler, RelinkRequestHandler>();
         services.AddScoped<IMessageHandler, WorkflowAdvanceHandler>();
+        services.AddScoped<IMessageHandler, BorderWriteBackHandler>();
         services.AddScoped<IMessageHandler, DataAccessForwardHandler>();
         services.AddScoped<IMessageHandler, DataAccessAnswerHandler>();
         return builder;
@@ -196,6 +204,7 @@ public static class DependencyRegister
         services.AddScoped(sp => Vault<SvcTravellerAccounts>(sp, sp.GetRequiredKeyedService<SvcAccountAuth>(VaultStoreKey)));
         services.AddSingleton(new DocumentTypeCatalogue(configuration.GetSection("Profile:DocumentTypes").Get<List<DocumentTypeDefinition>>()));
         services.AddSingleton(new KycProviderRegistry(configuration.GetSection("Providers:Kyc").Get<List<Vnti.Core.Services.Providers.ProviderRegistration>>() ?? []));
+        services.AddScoped(sp => Vault<SvcIdentityContinuity>(sp));
         services.AddScoped(sp => Vault<SvcProfile>(sp));
         services.AddScoped(sp => Vault<SvcDuplicateReview>(sp));
         services.AddScoped<SvcCatalogue>();
@@ -297,18 +306,27 @@ public static class DependencyRegister
     {
         var configuration = builder.Configuration;
         var services = builder.Services;
-        services.AddHttpClient<IScreeningProvider, SimulatorScreeningProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Screening)));
-        services.AddHttpClient<ISltdProvider, SimulatorSltdProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Sltd)));
-        services.AddHttpClient<IIdentityVerificationProvider, SimulatorIdentityVerificationProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Kyc)));
-        services.AddHttpClient<IFinancialEvidenceProvider, SimulatorFinancialEvidenceProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Financial)));
-        services.AddHttpClient<IDeduplicationProvider, SimulatorDeduplicationProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Deduplication)));
-        services.AddHttpClient<INotificationProvider, SimulatorNotificationProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Notification)));
+        services.AddSingleton<AdapterHealthRecorder>();
+        services.AddHttpClient<IScreeningProvider, SimulatorScreeningProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Screening));
+        services.AddHttpClient<ISltdProvider, SimulatorSltdProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Sltd));
+        services.AddHttpClient<IIdentityVerificationProvider, SimulatorIdentityVerificationProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Kyc));
+        services.AddHttpClient<IFinancialEvidenceProvider, SimulatorFinancialEvidenceProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Financial));
+        services.AddHttpClient<IDeduplicationProvider, SimulatorDeduplicationProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Deduplication));
+        services.AddHttpClient<INotificationProvider, SimulatorNotificationProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Notification));
     }
 
-    private static Action<HttpClient> ConfigureSimulator(IConfiguration configuration, TimeSpan timeout) => client =>
+    /// <summary>
+    /// Every outbound adapter call goes through the country's settings (FR-ADM-001, nodes only) and is
+    /// counted for integration health (FR-INT-007). The handler applies the timeout in force; the
+    /// HttpClient's own timeout is only the outer limit.
+    /// </summary>
+    private static Func<IServiceProvider, DelegatingHandler> Monitor(string adapterId) =>
+        sp => new AdapterCallHandler(adapterId, sp.GetRequiredService<AdapterHealthRecorder>(), sp.GetService<AdapterSettingsCache>(), sp.GetRequiredService<AdapterRegistry>().TimeoutFor(adapterId));
+
+    private static Action<HttpClient> ConfigureSimulator(IConfiguration configuration) => client =>
     {
         client.BaseAddress = new Uri(configuration["Providers:SimulatorBaseUrl"] ?? "http://localhost:5300/");
-        client.Timeout = timeout;
+        client.Timeout = TimeSpan.FromSeconds(AdapterDeclaration.MaxTimeoutSeconds + 5);
     };
 
     private static FieldProtector CreateFieldProtector(IConfiguration configuration, IWebHostEnvironment environment, string section)

@@ -10,7 +10,7 @@ public static class ApplicationLifecycle
     {
         [ApplicationStatus.Received] = [ApplicationStatus.AwaitingPayment, ApplicationStatus.InAssessment, ApplicationStatus.Withdrawn],
         [ApplicationStatus.AwaitingPayment] = [ApplicationStatus.InAssessment, ApplicationStatus.Withdrawn],
-        [ApplicationStatus.InAssessment] = [ApplicationStatus.UnderReview, ApplicationStatus.Granted, ApplicationStatus.Withdrawn],
+        [ApplicationStatus.InAssessment] = [ApplicationStatus.AwaitingPayment, ApplicationStatus.UnderReview, ApplicationStatus.Granted, ApplicationStatus.Withdrawn],
         [ApplicationStatus.UnderReview] = [ApplicationStatus.Granted, ApplicationStatus.Refused, ApplicationStatus.InformationRequested, ApplicationStatus.Withdrawn],
         [ApplicationStatus.InformationRequested] = [ApplicationStatus.UnderReview, ApplicationStatus.Refused, ApplicationStatus.Withdrawn],
         [ApplicationStatus.UnderReconsideration] = [ApplicationStatus.Granted, ApplicationStatus.Refused],

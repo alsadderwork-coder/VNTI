@@ -10,6 +10,7 @@ export const statusVariant = (status: string) =>
 		UnderReconsideration: 'warning',
 		Active: 'success',
 		DuplicateReview: 'warning',
+		ContinuityReview: 'warning',
 		CorrectionRequired: 'destructive',
 		Suspended: 'destructive'
 	})[status] ?? 'secondary';

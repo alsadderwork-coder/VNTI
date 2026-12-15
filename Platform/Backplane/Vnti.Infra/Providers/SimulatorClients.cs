@@ -95,6 +95,19 @@ public sealed class SimulatorPaymentProvider(HttpClient http, string merchantId)
         return body!.RefundId;
     }
 
+    public async Task<IReadOnlyList<ProviderPaymentRecord>> SettlementAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var path = $"payments/v1/settlements?merchant={Uri.EscapeDataString(merchantId)}&from={Uri.EscapeDataString(from.ToString("O"))}&to={Uri.EscapeDataString(to.ToString("O"))}";
+            return await http.GetFromJsonAsync<List<ProviderPaymentRecord>>(path, SimulatorJson.Options, cancellationToken) ?? [];
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            throw new ProviderUnavailableException("payments", e);
+        }
+    }
+
     private sealed record CheckoutResponse(string CheckoutId, string CheckoutUrl);
 
     private sealed record RefundResponse(string RefundId);
@@ -153,7 +166,23 @@ public sealed class SimulatorDeduplicationProvider(HttpClient http) : IDeduplica
         return body!.Candidates;
     }
 
+    public async Task<decimal?> VerifyEnrolledAsync(Guid travellerId, string faceToken, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await http.PostAsJsonAsync("dedup/v1/verify", new { travellerId, faceToken }, SimulatorJson.Options, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<VerifyResponse>(SimulatorJson.Options, cancellationToken))!.Score;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            throw new ProviderUnavailableException("dedup", e);
+        }
+    }
+
     private sealed record DedupResponse(IReadOnlyList<DuplicateCandidate> Candidates);
+
+    private sealed record VerifyResponse(decimal? Score);
 }
 
 public sealed class SimulatorNotificationProvider(HttpClient http) : INotificationProvider
@@ -176,4 +205,24 @@ internal static class CheckKindNames
 {
     public const string Screening = Core.Services.Catalogue.CheckKinds.Screening;
     public const string Sltd = Core.Services.Catalogue.CheckKinds.Sltd;
+}
+
+public sealed class SimulatorBorderSystemProvider(HttpClient http) : IBorderSystemProvider
+{
+    public async Task<string> PublishAsync(BorderAuthorisationRecord record, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await http.PutAsJsonAsync($"border/v1/authorisations/{Uri.EscapeDataString(record.AuthorisationNumber)}", record, SimulatorJson.Options, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            var body = await response.Content.ReadFromJsonAsync<BorderAck>(SimulatorJson.Options, cancellationToken);
+            return body?.Reference ?? throw new JsonException("empty border acknowledgement");
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            throw new ProviderUnavailableException(AdapterRegistry.BorderSystem, e);
+        }
+    }
+
+    private sealed record BorderAck(string Reference, int Revision);
 }

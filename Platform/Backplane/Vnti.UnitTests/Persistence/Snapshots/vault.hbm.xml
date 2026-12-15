@@ -406,6 +406,40 @@
     <property name="ErasureDueAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="erasure_due_at" />
     <property name="ErasedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="erased_at" />
   </class>
+  <class name="Vnti.Core.Domain.Travellers.IdentityContinuityCase" table="identity_continuity_case">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="TravellerId" column="traveller_id" not-null="true" />
+    <property name="DocumentId" column="document_id" not-null="true" />
+    <property name="Change" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Travellers.ContinuityChange, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="change" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Travellers.ContinuityStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Reason">
+      <column name="reason" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ProposedProtected">
+      <column name="proposed_protected" unique="false" sql-type="text" />
+    </property>
+    <property name="BeforeProtected">
+      <column name="before_protected" unique="false" sql-type="text" />
+    </property>
+    <property name="Findings">
+      <column name="findings" unique="false" sql-type="text" />
+    </property>
+    <property name="ResolvedBy">
+      <column name="resolved_by" unique="false" sql-type="text" />
+    </property>
+    <property name="DecisionNote">
+      <column name="decision_note" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="ResolvedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="resolved_at" />
+  </class>
   <class name="Vnti.Core.Domain.Exchange.DataAccessRoute" table="data_access_route">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />

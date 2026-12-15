@@ -21,7 +21,7 @@ public sealed record DocumentInput(string DocumentType, string IssuingCountry, s
 
 public sealed record DocumentView(Guid Id, string DocumentType, string IssuingCountry, string NumberMasked, DateOnly ExpiresOn, DocumentStatus Status, ChipStatus ChipStatus, DateTimeOffset AddedAt);
 
-public sealed record EvidenceView(Guid Id, Guid? DocumentId, EvidenceKind Kind, EvidenceOutcome Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt);
+public sealed record EvidenceView(Guid Id, Guid? DocumentId, EvidenceKind Kind, EvidenceOutcome Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt, string? Modality = null);
 
 public sealed record NameInput(string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme);
 
@@ -43,6 +43,7 @@ public sealed class SvcProfile(
     KycProviderRegistry kycProviders,
     SvcTrustStore trustStore,
     DocumentTypeCatalogue documentTypes,
+    SvcIdentityContinuity continuity,
     TimeProvider timeProvider)
 {
     public const int MaxNameVariants = 10;
@@ -62,7 +63,7 @@ public sealed class SvcProfile(
             traveller.Status,
             ReadPersonal(traveller),
             documents.Select(ToView).ToList(),
-            evidence.Select(e => new EvidenceView(e.Id, e.DocumentId, e.Kind, e.Outcome, e.Confidence, e.Provider, e.ObservedAt)).ToList(),
+            evidence.Select(e => new EvidenceView(e.Id, e.DocumentId, e.Kind, e.Outcome, e.Confidence, e.Provider, e.ObservedAt, e.Modality)).ToList(),
             await ReadNamesAsync(traveller.Id, cancellationToken));
     }
 
@@ -300,11 +301,18 @@ public sealed class SvcProfile(
     /// Runs identity verification on the active document: document authenticity, chip PA, liveness
     /// and face match from the KYC provider, then (first time) 1:N deduplication in the Hub gallery.
     /// </summary>
-    public async Task<ProfileView> VerifyIdentityAsync(Guid accountId, string faceToken, CancellationToken cancellationToken)
+    public async Task<ProfileView> VerifyIdentityAsync(Guid accountId, string faceToken, CancellationToken cancellationToken, IReadOnlyList<BiometricCapture>? additionalCaptures = null)
     {
         if (string.IsNullOrWhiteSpace(faceToken) || faceToken.Length > 200)
         {
             throw ServiceProblemException.Invalid("face", "a face capture reference is required");
+        }
+
+        additionalCaptures ??= [];
+        if (additionalCaptures.Any(c => !BiometricModalities.Additional.Contains(c.Modality) || string.IsNullOrWhiteSpace(c.Token) || c.Token.Length > 200)
+            || additionalCaptures.Select(c => c.Modality).Distinct(StringComparer.Ordinal).Count() != additionalCaptures.Count)
+        {
+            throw ServiceProblemException.Invalid("captures", "additional captures are one fingerprint and one iris reference at most");
         }
 
         var traveller = await GetTravellerAsync(accountId, cancellationToken);
@@ -313,18 +321,25 @@ public sealed class SvcProfile(
         var personal = ReadPersonal(traveller) ?? throw ServiceProblemException.Invalid("details", "add your personal details first");
         var document = await ActiveTravelDocumentAsync(traveller.Id, cancellationToken)
             ?? throw ServiceProblemException.Invalid("document", "add your passport first");
-        if (traveller.Status is ProfileStatus.DuplicateReview or ProfileStatus.Suspended)
+        if (traveller.Status is ProfileStatus.DuplicateReview or ProfileStatus.Suspended or ProfileStatus.ContinuityReview)
         {
             throw ServiceProblemException.Conflict("on-hold", "your profile is under review");
         }
 
-        var provider = kycProviders.For(personal.Nationality);
+        // FR-ID-011: on an active profile, the first verification of a new document is a continuity check, and a
+        // requested change of name or nationality is what the new passport must show.
+        var continuityCheck = traveller.Status == ProfileStatus.Active && !await DocumentVerifiedAsync(document.Id, cancellationToken);
+        var expected = (continuityCheck ? await continuity.ProposedForAsync(traveller.Id, document.Id, cancellationToken) : null) ?? personal;
+        var provider = kycProviders.For(expected.Nationality);
+
+        // FR-BIO-002: only modalities the routed provider declares are sent; the others are recorded as not checked.
+        var supported = additionalCaptures.Where(c => provider.Modalities.Contains(c.Modality)).ToList();
         IdentityVerificationResult result;
         try
         {
             result = await kyc.VerifyAsync(
                 provider.Id,
-                new IdentityVerificationRequest(traveller.Id.ToString("N"), document.DocumentType, document.IssuingCountry, DecryptNumber(document), personal.GivenNames, personal.Surname, personal.DateOfBirth, faceToken),
+                new IdentityVerificationRequest(traveller.Id.ToString("N"), document.DocumentType, document.IssuingCountry, DecryptNumber(document), expected.GivenNames, expected.Surname, expected.DateOfBirth, faceToken, supported),
                 cancellationToken);
         }
         catch (ProviderUnavailableException)
@@ -354,6 +369,12 @@ public sealed class SvcProfile(
             await session.SaveAsync(Evidence(kind, outcome, item.Confidence, item.Reference, item.Modality, item.Method, item.Quality), cancellationToken);
         }
 
+        foreach (var capture in additionalCaptures.Where(c => !supported.Contains(c) || !result.Evidence.Any(e => e.Modality == c.Modality)))
+        {
+            var kind = capture.Modality == BiometricModalities.Fingerprint ? EvidenceKind.FingerprintMatch : EvidenceKind.IrisMatch;
+            await session.SaveAsync(Evidence(kind, EvidenceOutcome.NotChecked, null, supported.Contains(capture) ? "none" : "modality-not-offered", capture.Modality, null, null), cancellationToken);
+        }
+
         // FR-BIO-008: a missing injection detection outcome is recorded as not checked, never as clear.
         if (!result.Evidence.Any(e => e.Kind == nameof(EvidenceKind.InjectionDetection)))
         {
@@ -373,7 +394,11 @@ public sealed class SvcProfile(
 
         await session.SaveAsync(await PassiveAuthenticationAsync(document, result.Chip, traveller.Id, now, cancellationToken), cancellationToken);
         allPassed &= document.ChipStatus != ChipStatus.Failed;
-        if (traveller.Status != ProfileStatus.Active)
+        if (continuityCheck)
+        {
+            await continuity.EvaluateAsync(traveller, personal, document, faceToken, allPassed, cancellationToken);
+        }
+        else if (traveller.Status != ProfileStatus.Active)
         {
             var candidates = (await dedup.SearchAndEnrolAsync(traveller.Id, faceToken, cancellationToken)).Where(c => c.TravellerId != traveller.Id).ToList();
             await session.SaveAsync(EvidenceRecord.Create(Guid.CreateVersion7(), traveller.Id, null, EvidenceKind.Deduplication, candidates.Count == 0 ? EvidenceOutcome.Passed : EvidenceOutcome.Inconclusive, candidates.Count == 0 ? null : candidates.Max(c => c.Score), "hub-dedup", $"candidates:{candidates.Count}", now, null), cancellationToken);
@@ -392,6 +417,46 @@ public sealed class SvcProfile(
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "profile.identity-verified", allPassed ? AuditOutcomes.Succeeded : AuditOutcomes.Failed, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: $"status {traveller.Status}"), cancellationToken);
         return await GetAsync(accountId, cancellationToken);
     }
+
+    /// <summary>Whether a document already went through identity verification (a face match was recorded for it).</summary>
+    public Task<bool> DocumentVerifiedAsync(Guid documentId, CancellationToken cancellationToken) =>
+        vault.Session.Query<EvidenceRecord>().AnyAsync(e => e.DocumentId == documentId && e.Kind == EvidenceKind.FaceMatch, cancellationToken);
+
+    /// <summary>The traveller asks to carry the profile over to a new passport with a changed name or nationality (FR-ID-011).</summary>
+    public async Task<ContinuityView> RequestContinuityAsync(Guid accountId, ContinuityRequestInput input, CancellationToken cancellationToken)
+    {
+        var traveller = await GetTravellerAsync(accountId, cancellationToken);
+        await vault.Session.LockAsync(traveller, LockMode.Upgrade, cancellationToken);
+        var personal = ReadPersonal(traveller) ?? throw ServiceProblemException.Invalid("details", "add your personal details first");
+        var document = await ActiveTravelDocumentAsync(traveller.Id, cancellationToken) ?? throw ServiceProblemException.Invalid("document", "add your new passport first");
+        return await continuity.RequestAsync(traveller, personal, document, await DocumentVerifiedAsync(document.Id, cancellationToken), input, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ContinuityView>> ContinuityCasesAsync(Guid accountId, CancellationToken cancellationToken) =>
+        await continuity.ListAsync((await GetTravellerAsync(accountId, cancellationToken)).Id, cancellationToken);
+
+    public async Task WithdrawContinuityAsync(Guid accountId, CancellationToken cancellationToken) =>
+        await continuity.WithdrawAsync(await GetTravellerAsync(accountId, cancellationToken), cancellationToken);
+
+    /// <summary>Continuity cases for platform reviewers, with the details and document they need and no biometric data.</summary>
+    public async Task<IReadOnlyList<ContinuityReviewView>> ContinuityReviewAsync(bool openOnly, string actor, CancellationToken cancellationToken)
+    {
+        var session = vault.Session;
+        var cases = await continuity.ReviewCasesAsync(openOnly, cancellationToken);
+        var views = new List<ContinuityReviewView>();
+        foreach (var c in cases)
+        {
+            var traveller = await session.GetAsync<Traveller>(c.TravellerId, cancellationToken);
+            var document = await session.GetAsync<TravelDocument>(c.DocumentId, cancellationToken);
+            views.Add(new ContinuityReviewView(c.Id, c.TravellerId, c.Change, c.Status, c.Reason, ReadPersonal(traveller), continuity.Proposed(c), document is null ? null : ToView(document), (c.Findings ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries), c.CreatedAt, c.ResolvedBy, c.DecisionNote));
+        }
+
+        await vaultAudit.AppendAsync(session, new AuditEntry(actor, "continuity.review-listed", AuditOutcomes.Succeeded, Reason: $"cases {views.Count}", Purpose: "identity-continuity"), cancellationToken);
+        return views;
+    }
+
+    public Task DecideContinuityAsync(Guid caseId, bool approve, string note, string actor, CancellationToken cancellationToken) =>
+        continuity.DecideAsync(caseId, approve, note, actor, ReadPersonal, cancellationToken);
 
     public DocumentView ToView(TravelDocument d)
     {

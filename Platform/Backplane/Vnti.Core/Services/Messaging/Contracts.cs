@@ -27,6 +27,7 @@ public static class MessageTypes
 
     /// <summary>Local only: continue an application's workflow after the triggering transaction commits.</summary>
     public const string WorkflowAdvance = "Workflow.Advance.v1";
+    public const string BorderWriteBack = "Border.WriteBack.v1";
 
     /// <summary>Local only: send a traveller notification after the triggering transaction commits.</summary>
     public const string NotifyTraveller = "Notification.Traveller.v1";
@@ -150,7 +151,8 @@ public static class FinancialAssertionFields
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal) { DocumentClass, Method, Period, Balances, Income, Quality };
 }
 
-public sealed record FeeLineQuote(string Code, string Label, decimal Amount);
+/// <summary>One line of a fee quote. Recipient says who the money is for (FR-PAY-008); an exempted line shows the waived amount as zero.</summary>
+public sealed record FeeLineQuote(string Code, string Label, decimal Amount, string? Recipient = null, bool Exempted = false);
 
 public sealed record FeeQuote(string Currency, IReadOnlyList<FeeLineQuote> Lines, decimal Total);
 
@@ -185,7 +187,28 @@ public sealed record WithdrawV1(Guid DraftId, string Reason);
 /// <summary>Hub to node: the traveller asks the destination to reconsider a refusal (FR-APP-014).</summary>
 public sealed record ReconsiderationRequestV1(Guid DraftId, string Grounds);
 
-public sealed record FeeLineDefinition(string Code, string Label, decimal Amount, string AppliesWhen);
+/// <summary>
+/// One fee line of a product (FR-PAY-002, 008, 009). Recipient is the government (default) or the
+/// platform operator; the account code is the treasury or ledger code the line settles to; the tax rate
+/// is the share of the amount that is tax, included in the amount; nationalities listed are exempt.
+/// </summary>
+public sealed record FeeLineDefinition(
+    string Code,
+    string Label,
+    decimal Amount,
+    string AppliesWhen,
+    string? Recipient = null,
+    string? AccountCode = null,
+    decimal? TaxRatePercent = null,
+    IReadOnlyList<string>? ExemptNationalities = null);
+
+public static class FeeRecipients
+{
+    public const string Government = "government";
+    public const string Platform = "platform";
+
+    public static string Of(string? recipient) => recipient ?? Government;
+}
 
 /// <summary>The public part of a product version, mirrored in the hub catalogue.</summary>
 public sealed record ProductPublication(
@@ -223,6 +246,8 @@ public sealed record DocumentChangedV1(string SubjectId, DateTimeOffset Occurred
 public sealed record RelinkRequestV1(Guid DraftId, string SubjectId, DocumentData Document, IReadOnlyList<EvidenceSummary> Evidence, Guid ConsentId);
 
 public sealed record WorkflowAdvanceV1(Guid ApplicationId);
+
+public sealed record BorderWriteBackV1(Guid AuthorisationId);
 
 /// <summary>
 /// Data a country may ask another country for (FR-FED-003). Only case-level history held by the source

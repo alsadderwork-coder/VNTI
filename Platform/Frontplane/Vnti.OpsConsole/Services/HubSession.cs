@@ -18,6 +18,14 @@ public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly
 
 public sealed record DataRequestCase(Guid Id, Guid TravellerId, string Kind, string Status, string Reason, PersonalDetails? Current, PersonalDetails? Proposed, DateTimeOffset CreatedAt, string? DecidedBy, string? DecisionNote);
 
+public sealed record ContinuityDocument(Guid Id, string DocumentType, string IssuingCountry, string NumberMasked, DateOnly ExpiresOn, string Status, string ChipStatus, DateTimeOffset AddedAt);
+
+public sealed record AdapterInfo(string Id, string Name, string Direction, IReadOnlyList<string> Operations, IReadOnlyList<string> ProcessingLocations, int TimeoutSeconds);
+
+public sealed record AdapterHealthInfo(string AdapterId, string State, int Succeeded24h, int Failed24h, decimal? AvailabilityPercent24h, int ConsecutiveFailures, DateTimeOffset? LastSuccessAt, DateTimeOffset? LastFailureAt, string? LastError);
+
+public sealed record ContinuityCase(Guid Id, Guid TravellerId, string Change, string Status, string Reason, PersonalDetails? Current, PersonalDetails? Proposed, ContinuityDocument? Document, IReadOnlyList<string> Findings, DateTimeOffset CreatedAt, string? ResolvedBy, string? DecisionNote);
+
 public sealed record ChainVerification(bool IsIntact, long EventsChecked, long? FirstBrokenSequence, string? Problem);
 
 public sealed record AuditVerification(ChainVerification Hub, ChainVerification Vault);

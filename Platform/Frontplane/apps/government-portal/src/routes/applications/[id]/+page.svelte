@@ -225,6 +225,15 @@
 				{t(d.decision.automated ? 'case.decision.automatedBy' : 'case.decision.officerBy', { name: d.decision.decidedBy, when: when(d.decision.decidedAt), reason: d.decision.reasonCode })}{d.decision.reasonText ? `: ${d.decision.reasonText}` : ''}. {t('case.decision.version', { version: d.decision.productVersionNumber })}
 				{#if d.authorisation}
 					<div class="mt-2">{t('case.decision.authorisation', { number: d.authorisation.authorisationNumber, status: status(d.authorisation.status), from: when(d.authorisation.validFrom), to: when(d.authorisation.validUntil) })}</div>
+					{#if d.authorisation.border}
+						{@const b = d.authorisation.border}
+						<div class="mt-1 flex flex-wrap items-center gap-2">
+							<span>{t('case.border')}</span>
+							<Badge variant={b.state === 'Synced' ? 'success' : b.state === 'Failing' ? 'destructive' : 'secondary'}>{t(`case.border.${b.state}`)}</Badge>
+							{#if b.state === 'Failing'}<span class="text-xs text-muted-foreground">{t('case.border.failing', { attempts: b.attempts, next: b.nextAttemptAt ? when(b.nextAttemptAt) : '' })}</span>{/if}
+							{#if b.syncedAt}<span class="text-xs text-muted-foreground">{t('case.border.synced', { revision: b.syncedRevision ?? 0, at: when(b.syncedAt) })}</span>{/if}
+						</div>
+					{/if}
 				{/if}
 			</CardContent>
 		</Card>
@@ -266,6 +275,19 @@
 					<div><span class="text-muted-foreground">{when(e.occurredAt)}</span> {e.from ? t('case.history.change', { from: status(e.from), to: status(e.to) }) : status(e.to)} {t('case.history.by', { actor: e.actor })}{e.reason ? ` (${e.reason})` : ''}</div>
 				{/each}
 				<div class="mt-2 font-medium">{t('case.workflow')}</div>
+				{#each d.waits ?? [] as w (w.stepId + w.createdAt)}
+					<div class="rounded-md border p-2">
+						<span class="font-mono">{w.stepId}</span>:
+						{w.kind === 'Timer' ? t('case.wait.timer', { due: w.dueAt ? when(w.dueAt) : '' }) : t('case.wait.event', { event: w.eventName ?? '' })}
+						{#if w.kind === 'Event' && w.dueAt}{t('case.wait.timeout', { due: when(w.dueAt) })}{/if}
+						{#if w.kind === 'Event' && w.eventName !== 'paymentConfirmed'}
+							<form method="POST" action="?/signal" class="mt-1 inline">
+								<input type="hidden" name="event" value={w.eventName} />
+								<Button type="submit" size="sm" variant="outline">{t('case.wait.signal')}</Button>
+							</form>
+						{/if}
+					</div>
+				{/each}
 				{#each d.workflowLog as step (step.occurredAt + step.stepId)}
 					<div><span class="text-muted-foreground">{when(step.occurredAt)}</span> <span class="font-mono">{step.stepId}</span> ({step.stepType}): {step.outcome}{step.detail ? `, ${step.detail}` : ''}</div>
 				{/each}

@@ -23,6 +23,8 @@ public static class AdapterCategories
 /// </summary>
 public sealed record AdapterDeclaration
 {
+    public const int MaxTimeoutSeconds = 120;
+
     public required string Id { get; init; }
     public required string Name { get; init; }
     public required IReadOnlyList<string> Categories { get; init; }
@@ -60,7 +62,7 @@ public sealed record AdapterDeclaration
             problems.Add($"{Id}: direction must be outbound or inbound");
         }
 
-        if (TimeoutSeconds is < 1 or > 120)
+        if (TimeoutSeconds is < 1 or > MaxTimeoutSeconds)
         {
             problems.Add($"{Id}: timeout must be between 1 and 120 seconds");
         }

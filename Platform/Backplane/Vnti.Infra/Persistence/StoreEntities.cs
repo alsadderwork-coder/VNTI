@@ -36,16 +36,16 @@ public static class StoreEntities
     private static readonly Type[] Vault =
     [
         .. Common, typeof(Traveller), typeof(TravelDocument), typeof(TravellerName), typeof(EvidenceRecord), typeof(DuplicateReview),
-        typeof(SubjectMapping), typeof(ConsentRecord), typeof(DestinationDraft), typeof(DataSubjectRequest), typeof(DataAccessRoute), typeof(FinancialDocument), typeof(DisclosureRecord),
+        typeof(SubjectMapping), typeof(ConsentRecord), typeof(DestinationDraft), typeof(DataSubjectRequest), typeof(IdentityContinuityCase), typeof(DataAccessRoute), typeof(FinancialDocument), typeof(DisclosureRecord),
     ];
 
     /// <summary>Node store: one country's products, cases, payments, workflow, findings and authorisations.</summary>
     private static readonly Type[] Node =
     [
         .. Common, typeof(ProductVersion), typeof(DestinationApplication), typeof(ApplicationEvent), typeof(Decision),
-        typeof(InformationRequest), typeof(PaymentOrder), typeof(PaymentEvent), typeof(WorkflowInstance),
-        typeof(WorkflowStepLog), typeof(ReviewTask), typeof(ExternalCheck), typeof(AssessmentFinding),
-        typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(WalletOffer), typeof(WalletNonce), typeof(PresentationSession), typeof(Verifier), typeof(CrossBorderRequest), typeof(ScreeningHit), typeof(NotificationTemplate), typeof(CarrierPolicy),
+        typeof(InformationRequest), typeof(PaymentOrder), typeof(PaymentEvent), typeof(FeeLedgerEntry), typeof(WorkflowInstance),
+        typeof(WorkflowStepLog), typeof(ReviewTask), typeof(WorkflowBranch), typeof(WorkflowWait), typeof(ExternalCheck), typeof(AssessmentFinding),
+        typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(WalletOffer), typeof(WalletNonce), typeof(PresentationSession), typeof(Verifier), typeof(CrossBorderRequest), typeof(ScreeningHit), typeof(NotificationTemplate), typeof(CarrierPolicy), typeof(Core.Domain.Integrations.AdapterSettingChange),
         typeof(PassengerBooking), typeof(AirlineEvent), typeof(MovementEvent), typeof(MovementDiscrepancy),
     ];
 

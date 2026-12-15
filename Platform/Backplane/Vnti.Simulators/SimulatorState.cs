@@ -27,6 +27,10 @@ public sealed record CheckoutRecord(string CheckoutId, Guid OrderId, decimal Amo
     public string Status { get; set; } = "open";
 
     public decimal Refunded { get; set; }
+
+    public bool ChargedBack { get; set; }
+
+    public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 }
 
 public sealed record MailMessage(DateTimeOffset SentAt, string To, string Subject, string Body);
@@ -45,6 +49,9 @@ public sealed class SimulatorState
 
     /// <summary>Surnames added to the synthetic national watchlist at run time, to exercise re-screening.</summary>
     public ConcurrentDictionary<string, DateTimeOffset> WatchlistAdditions { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The simulated national border system's view: latest revision per authorisation number.</summary>
+    public ConcurrentDictionary<string, BorderRecord> BorderAuthorisations { get; } = new(StringComparer.Ordinal);
 
     public bool IsDown(string service) => Outages.TryGetValue(service, out var down) && down;
 }

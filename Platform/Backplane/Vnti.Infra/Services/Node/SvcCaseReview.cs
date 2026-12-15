@@ -44,7 +44,11 @@ public sealed record CaseDetail(
     PaymentView? Payment,
     AuthorisationView? Authorisation,
     IReadOnlyList<ScreeningHitView> ScreeningHits,
-    CaseRetentionView? Retention = null);
+    CaseRetentionView? Retention = null,
+    IReadOnlyList<WaitView>? Waits = null);
+
+/// <summary>What the run is waiting for (ADR-007): a timer, or an event that the country or the platform signals.</summary>
+public sealed record WaitView(string StepId, WorkflowWaitKind Kind, string? EventName, DateTimeOffset? DueAt, DateTimeOffset CreatedAt);
 
 /// <summary>Retention state of a case (FR-AUD-004): legal hold, and when its content was removed.</summary>
 public sealed record CaseRetentionView(bool LegalHold, string? LegalHoldReason, DateTimeOffset? ContentRedactedAt);
@@ -101,6 +105,7 @@ public sealed class SvcCaseReview(
         var authorisation = await session.Query<Authorisation>().SingleOrDefaultAsync(a => a.ApplicationId == id, cancellationToken);
 
         var hits = await session.Query<ScreeningHit>().Where(h => h.ApplicationId == id).OrderBy(h => h.ObservedAt).ToListAsync(cancellationToken);
+        var waits = await workflow.OpenWaitsAsync(id, cancellationToken);
         await audit.AppendAsync(session, new AuditEntry(actor, "application.viewed", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: id.ToString(), Purpose: MessagePurposes.ApplicationProcessing), cancellationToken);
 
         return new CaseDetail(
@@ -113,9 +118,10 @@ public sealed class SvcCaseReview(
             requests.Select(r => new RequestView(r.Id, r.Question, r.Status, r.RequestedAt, r.RespondBy, r.Response, r.RespondedAt)).ToList(),
             decision is null ? null : new DecisionView(decision.Outcome, decision.Automated, decision.DecidedBy, decision.ReasonCode, decision.ReasonText, decision.ProductVersionNumber, decision.DecidedAt, decision.Stage),
             payment is null ? null : new PaymentView(payment.Amount, payment.Currency, payment.Status, payment.CompletedAt, payment.RefundedAmount, payment.RefundRequestedAmount),
-            authorisation is null ? null : new AuthorisationView(authorisation.Id, authorisation.AuthorisationNumber, authorisation.ApplicationId, application.ApplicationNumber, authorisation.ProductCode, authorisation.Status, authorisation.ValidFrom, authorisation.ValidUntil, authorisation.IssuedAt),
+            authorisation is null ? null : new AuthorisationView(authorisation.Id, authorisation.AuthorisationNumber, authorisation.ApplicationId, application.ApplicationNumber, authorisation.ProductCode, authorisation.Status, authorisation.ValidFrom, authorisation.ValidUntil, authorisation.IssuedAt, BorderSyncView.Of(authorisation)),
             hits.Select(h => new ScreeningHitView(h.Id, h.Source, h.SourceKind, h.ListVersion, h.MatchType, h.Confidence, h.MatchAttributes, h.ObservedAt, h.Status, h.ResolvedBy, h.Resolution, h.ResolvedAt)).ToList(),
-            new CaseRetentionView(application.LegalHold, application.LegalHoldReason, application.ContentRedactedAt));
+            new CaseRetentionView(application.LegalHold, application.LegalHoldReason, application.ContentRedactedAt),
+            waits.Select(w => new WaitView(w.StepId, w.Kind, w.EventName, w.DueAt, w.CreatedAt)).ToList());
     }
 
     public async Task ClaimAsync(Guid applicationId, string actor, string role, CancellationToken cancellationToken)
@@ -310,6 +316,7 @@ public sealed class SvcCaseReview(
         if (instance is not null)
         {
             instance.Status = WorkflowStatus.Completed;
+            await workflow.CancelWaitsAsync(application.Id, cancellationToken);
         }
 
         await caseStatus.MoveAsync(application, ApplicationStatus.Withdrawn, "applicant", withdraw.Reason, cancellationToken);

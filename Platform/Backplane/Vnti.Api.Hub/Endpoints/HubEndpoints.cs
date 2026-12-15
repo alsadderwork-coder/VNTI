@@ -22,7 +22,15 @@ public sealed record SignInRequest(string Email, string Password);
 
 public sealed record RefreshRequest(string RefreshToken);
 
-public sealed record VerifyIdentityRequest(string FaceToken);
+/// <summary>Face is required; fingerprint and iris are optional captures where the provider offers them (FR-BIO-002).</summary>
+public sealed record VerifyIdentityRequest(string FaceToken, string? FingerprintToken = null, string? IrisToken = null)
+{
+    public IReadOnlyList<Vnti.Core.Services.Providers.BiometricCapture> AdditionalCaptures() =>
+    [
+        .. FingerprintToken is { Length: > 0 } f ? [new Vnti.Core.Services.Providers.BiometricCapture(Vnti.Core.Services.Providers.BiometricModalities.Fingerprint, f)] : Array.Empty<Vnti.Core.Services.Providers.BiometricCapture>(),
+        .. IrisToken is { Length: > 0 } i ? [new Vnti.Core.Services.Providers.BiometricCapture(Vnti.Core.Services.Providers.BiometricModalities.Iris, i)] : Array.Empty<Vnti.Core.Services.Providers.BiometricCapture>(),
+    ];
+}
 
 public sealed record RespondRequest(Guid InformationRequestId, string Response);
 
@@ -120,8 +128,17 @@ public static class HubEndpoints
         traveller.MapPost("/profile/documents", async (DocumentInput input, ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) =>
             Results.Ok(await svc.AddDocumentAsync(user.AccountId(), input, ct)))
             .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapGet("/profile/continuity", async (ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) => Results.Ok(await svc.ContinuityCasesAsync(user.AccountId(), ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/profile/continuity", async (ContinuityRequestInput input, ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) => Results.Ok(await svc.RequestContinuityAsync(user.AccountId(), input, ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/profile/continuity/withdraw", async (ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) =>
+        {
+            await svc.WithdrawContinuityAsync(user.AccountId(), ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.ProfileSelf);
         traveller.MapPost("/profile/verify-identity", async (VerifyIdentityRequest input, ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) =>
-            Results.Ok(await svc.VerifyIdentityAsync(user.AccountId(), input.FaceToken, ct)))
+            Results.Ok(await svc.VerifyIdentityAsync(user.AccountId(), input.FaceToken, ct, input.AdditionalCaptures())))
             .RequirePermission(Permissions.ProfileSelf);
         traveller.MapGet("/applications", async (ClaimsPrincipal user, SvcSubmissions svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(user.AccountId(), ct)))
             .RequirePermission(Permissions.ProfileSelf);
@@ -175,6 +192,15 @@ public static class HubEndpoints
             await svc.ResolveAsync(id, input.Duplicate, input.Reason, user.Subject(), ct);
             return Results.NoContent();
         }).RequirePermission(Permissions.DuplicateReview);
+        // Identity continuity (FR-ID-011) is decided by the same reviewers as duplicates: both are identity reviews.
+        platform.MapGet("/continuity", async (bool? openOnly, ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) =>
+            Results.Ok(await svc.ContinuityReviewAsync(openOnly ?? true, user.Subject(), ct)))
+            .RequirePermission(Permissions.DuplicateReview);
+        platform.MapPost("/continuity/{id:guid}/decide", async (Guid id, DecideDataRequest input, ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) =>
+        {
+            await svc.DecideContinuityAsync(id, input.Approve, input.Note, user.Subject(), ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.DuplicateReview);
         platform.MapGet("/audit/head", async (ISvcAudit audit, CancellationToken ct) => Results.Ok(await audit.GetHeadAsync(ct)))
             .RequirePermission(Permissions.AuditRead);
         platform.MapGet("/audit/verify", async (ISvcAudit audit, [FromKeyedServices(DependencyRegister.VaultStoreKey)] Vnti.Infra.Audit.SvcAudit vaultAudit, CancellationToken ct) =>
@@ -187,6 +213,9 @@ public static class HubEndpoints
         // Integration adapter declarations of this deployment (FR-INT-003).
         platform.MapGet("/integrations", (Vnti.Infra.Providers.AdapterRegistry adapters) => Results.Ok(adapters.Declarations))
             .RequirePermission(Permissions.PlatformStaff);
+        // FR-INT-007: health of each outbound adapter of this deployment, from recorded call outcomes.
+        platform.MapGet("/integrations/health", async (Vnti.Infra.Providers.AdapterRegistry adapters, Vnti.Infra.Providers.AdapterHealthRecorder health, CancellationToken ct) =>
+            Results.Ok(await health.ReadAsync(adapters.Declarations.Where(d => d.Direction == "outbound").Select(d => d.Id), ct))).RequirePermission(Permissions.PlatformStaff);
 
         // Platform staff administration (FR-ADM-002): platform accounts only, no case content exists here.
         platform.MapStaffAdministration();

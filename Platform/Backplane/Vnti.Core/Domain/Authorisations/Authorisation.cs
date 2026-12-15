@@ -39,6 +39,19 @@ public class Authorisation
     /// <summary>The bound document number, field-encrypted, for wallet issuance after a re-link (ADR-026).</summary>
     public virtual string? DocumentNumberProtected { get; set; }
 
+    /// <summary>Increases with every change the national border system must receive (FR-INT-002).</summary>
+    public virtual int BorderRevision { get; set; }
+
+    /// <summary>The revision the border system has acknowledged; null until the first write-back succeeds.</summary>
+    public virtual int? BorderSyncedRevision { get; set; }
+    public virtual DateTimeOffset? BorderSyncedAt { get; set; }
+    public virtual string? BorderReference { get; set; }
+
+    /// <summary>When the next write-back attempt is due; null when the border system is up to date.</summary>
+    public virtual DateTimeOffset? BorderSyncDueAt { get; set; }
+    public virtual int BorderSyncAttempts { get; set; }
+    public virtual string? BorderSyncError { get; set; }
+
     protected Authorisation()
     {
     }

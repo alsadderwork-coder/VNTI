@@ -2,10 +2,8 @@ using System.Security.Cryptography;
 using NHibernate.Linq;
 using Vnti.Core.Domain.Applications;
 using Vnti.Core.Domain.Catalogue;
-using Vnti.Core.Domain.Payments;
 using Vnti.Core.Services.Catalogue;
 using Vnti.Core.Services.Messaging;
-using Vnti.Core.Services.Providers;
 using Vnti.Infra.Persistence;
 
 namespace Vnti.Infra.Services.Node;
@@ -13,13 +11,13 @@ namespace Vnti.Infra.Services.Node;
 /// <summary>
 /// Receives one destination application from the hub (ADR-021): checks it against the pinned,
 /// published product version, stores the disclosed package encrypted, prices it and either opens a
-/// checkout or starts the workflow. Idempotent per hub draft.
+/// checkout or starts the workflow (where the product places the fee in the workflow, it starts it). Idempotent per hub draft.
 /// </summary>
 public sealed class SvcIntake(
     UnitOfWork unitOfWork,
     SvcCaseStatus caseStatus,
     SvcWorkflowRuntime workflow,
-    IPaymentProvider payments,
+    SvcFeeCheckout fees,
     NodeSettings node,
     TimeProvider timeProvider)
 {
@@ -77,24 +75,28 @@ public sealed class SvcIntake(
         await session.SaveAsync(application, cancellationToken);
         await caseStatus.RecordInitialAsync(application, Actor, cancellationToken);
 
-        var quote = FeeCalculator.Quote(definition, package.Expedited);
-        if (quote.Total > 0)
+        // FR-PAY-012: a product may place the fee in its workflow; the payment activity then opens the checkout.
+        if (definition.FeeDue != FeeDueStages.Workflow)
         {
-            var order = PaymentOrder.Create(Guid.CreateVersion7(), application.Id, quote.Total, quote.Currency, System.Text.Json.JsonSerializer.Serialize(quote, Messaging.Outbox.JsonOptions), now);
-            var checkout = await payments.CreateCheckoutAsync(
-                new CheckoutRequest(order.Id, quote.Total, quote.Currency, $"{product.Name} ({application.ApplicationNumber})", node.PaymentReturnUrl, new Uri(node.PublicBaseUrl, "/payments/v1/webhook")),
-                cancellationToken);
-            order.ProviderCheckoutId = checkout.CheckoutId;
-            order.CheckoutUrl = checkout.CheckoutUrl.ToString();
-            await session.SaveAsync(order, cancellationToken);
-            await caseStatus.MoveAsync(application, ApplicationStatus.AwaitingPayment, Actor, "fee due", cancellationToken, new StatusExtras(
-                NextAction: "Pay the application fee",
-                Quote: quote,
-                CheckoutUrl: order.CheckoutUrl));
-            return;
+            var quote = await fees.OpenAsync(application, product, definition, Actor, cancellationToken);
+            if (quote.Total > 0)
+            {
+                return;
+            }
+
+            await caseStatus.MoveAsync(application, ApplicationStatus.InAssessment, Actor, "no fee due", cancellationToken, new StatusExtras(Quote: quote));
+        }
+        else
+        {
+            await caseStatus.MoveAsync(application, ApplicationStatus.InAssessment, Actor, "fee due later in processing", cancellationToken);
         }
 
-        await caseStatus.MoveAsync(application, ApplicationStatus.InAssessment, Actor, "no fee due", cancellationToken, new StatusExtras(Quote: quote));
+        // FR-PAY-014: the decision target runs from the start of assessment (from payment when the fee comes first).
+        if (definition.Targets?.For(application.Expedited) is { } hours)
+        {
+            application.DecisionDueAt = now.AddHours(hours);
+        }
+
         await workflow.StartAsync(application, product, cancellationToken);
     }
 

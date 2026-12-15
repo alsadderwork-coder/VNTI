@@ -31,7 +31,7 @@
 		<Badge variant={statusVariant(profile.status) as never}>{status(profile.status)}</Badge>
 	</div>
 
-	{#if profile.status === 'DuplicateReview'}
+	{#if profile.status === 'DuplicateReview' || profile.status === 'ContinuityReview'}
 		<Alert title={t('profile.underReview.title')}>{t('profile.underReview.body')}</Alert>
 	{/if}
 

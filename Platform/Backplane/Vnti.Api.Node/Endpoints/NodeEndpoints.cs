@@ -6,6 +6,7 @@ using Vnti.Core.Domain.Applications;
 using Vnti.Core.Domain.Authorisations;
 using Vnti.Core.Domain.Identity;
 using Vnti.Core.Domain.Movement;
+using Vnti.Core.Services;
 using Vnti.Core.Services.Audit;
 using Vnti.Core.Services.Security;
 using Vnti.Di;
@@ -36,6 +37,10 @@ public sealed record RefundInput(decimal Amount, string Reason);
 public sealed record LegalHoldRequest(bool Hold, string Reason);
 
 public sealed record RfiRequest(string Question, int RespondWithinDays);
+
+public sealed record WorkflowEventInput(string Event);
+
+public sealed record AdapterDecisionInput(bool Approve, string? Note);
 
 public sealed record AuthorisationStatusRequest(AuthorisationStatus Status, string Reason);
 
@@ -149,6 +154,12 @@ public static class NodeEndpoints
             await svc.DecideAsync(id, input, user.Subject(), ct);
             return Results.NoContent();
         }).RequirePermission(Permissions.ApplicationsDecide);
+        // ADR-007: an officer signals a country-defined event that a waitForEvent step is waiting for.
+        country.MapPost("/applications/{id:guid}/workflow/events", async (Guid id, WorkflowEventInput input, ClaimsPrincipal user, SvcWorkflowRuntime svc, CancellationToken ct) =>
+            await svc.SignalAsync(id, input.Event, user.Subject(), system: false, ct)
+                ? Results.NoContent()
+                : throw ServiceProblemException.Conflict("not-waiting", $"the workflow is not waiting for '{input.Event}'"))
+            .RequirePermission(Permissions.ApplicationsDecide);
         country.MapPost("/applications/{id:guid}/information-requests", async (Guid id, RfiRequest input, ClaimsPrincipal user, SvcCaseReview svc, CancellationToken ct) =>
         {
             await svc.RequestInformationAsync(id, input.Question, input.RespondWithinDays, user.Subject(), ct);
@@ -199,6 +210,18 @@ public static class NodeEndpoints
         // Integration adapter declarations of this node (FR-INT-003): what leaves the country, where, and for how long.
         country.MapGet("/integrations", (Vnti.Infra.Providers.AdapterRegistry adapters) => Results.Ok(adapters.Declarations))
             .RequirePermission(Permissions.ReportsRead);
+        // FR-ADM-001: adapter settings from the portal, applied only after a second administrator approves.
+        country.MapGet("/integrations/settings", async (SvcAdapterSettings svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(ct)))
+            .RequirePermission(Permissions.IntegrationsManage);
+        country.MapPost("/integrations/{adapterId}/settings", async (string adapterId, AdapterSettingInput input, ClaimsPrincipal user, SvcAdapterSettings svc, CancellationToken ct) =>
+            Results.Ok(await svc.ProposeAsync(adapterId, input, user.Subject(), ct)))
+            .RequirePermission(Permissions.IntegrationsManage);
+        country.MapPost("/integrations/settings/{changeId:guid}/decide", async (Guid changeId, AdapterDecisionInput input, ClaimsPrincipal user, SvcAdapterSettings svc, CancellationToken ct) =>
+            Results.Ok(await svc.DecideAsync(changeId, input.Approve, input.Note, user.Subject(), ct)))
+            .RequirePermission(Permissions.IntegrationsManage);
+        // FR-INT-007: health of each outbound adapter of this deployment, from recorded call outcomes.
+        country.MapGet("/integrations/health", async (Vnti.Infra.Providers.AdapterRegistry adapters, Vnti.Infra.Providers.AdapterHealthRecorder health, CancellationToken ct) =>
+            Results.Ok(await health.ReadAsync(adapters.Declarations.Where(d => d.Direction == "outbound").Select(d => d.Id), ct))).RequirePermission(Permissions.ReportsRead);
 
         // Carrier check service level and fallback (FR-CRE-012), published to the hub.
         country.MapGet("/carrier-policy", async (SvcCarrierPolicy svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(ct)))
@@ -253,6 +276,10 @@ public static class NodeEndpoints
             Results.Ok(await svc.DecideAsync(id, input, user.Subject(), ct)))
             .RequirePermission(Permissions.CrossBorderDecide);
 
+        // FR-PAY-008, 009: fee ledger by recipient and account code, and reconciliation with the payment provider.
+        country.MapGet("/reports/settlement", async (DateTimeOffset? from, DateTimeOffset? to, SvcSettlement svc, CancellationToken ct) =>
+            Results.Ok(await svc.BuildAsync(from, to, ct)))
+            .RequirePermission(Permissions.ReportsRead);
         country.MapGet("/reports/operations", async (DateTimeOffset? from, DateTimeOffset? to, SvcNodeReports svc, CancellationToken ct) =>
             Results.Ok(await svc.BuildAsync(from, to, ct)))
             .RequirePermission(Permissions.ReportsRead);

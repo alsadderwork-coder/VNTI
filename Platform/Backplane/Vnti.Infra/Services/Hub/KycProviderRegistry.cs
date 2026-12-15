@@ -38,7 +38,8 @@ public sealed class KycProviderRegistry
             ProcessingLocations = ["EU"],
             StorageLocations = ["EU"],
             RetentionDays = 30,
-            Assurance = [new("Liveness", 2, "synthetic PAD test report (ISO/IEC 30107-3 style), pilot only"), new("InjectionDetection", 1, "synthetic injection test report, pilot only"), new("DocumentAuthenticity", 2, "synthetic report"), new("FaceMatch", 2, "synthetic NIST FRTE style report, pilot only"), new("ChipPassiveAuthentication", 2, "synthetic conformance report, pilot only")],
+            Modalities = [BiometricModalities.Face, BiometricModalities.Fingerprint, BiometricModalities.Iris],
+            Assurance = [new("FingerprintMatch", 1, "synthetic report, pilot only"), new("IrisMatch", 1, "synthetic report, pilot only"), new("Liveness", 2, "synthetic PAD test report (ISO/IEC 30107-3 style), pilot only"), new("InjectionDetection", 1, "synthetic injection test report, pilot only"), new("DocumentAuthenticity", 2, "synthetic report"), new("FaceMatch", 2, "synthetic NIST FRTE style report, pilot only"), new("ChipPassiveAuthentication", 2, "synthetic conformance report, pilot only")],
         },
         new()
         {

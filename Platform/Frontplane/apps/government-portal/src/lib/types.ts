@@ -44,6 +44,7 @@ export interface CaseDetail {
 	decision: { stage: string; outcome: string; automated: boolean; decidedBy: string; reasonCode: string; reasonText: string | null; productVersionNumber: number; decidedAt: string } | null;
 	payment: { amount: number; currency: string; status: string; completedAt: string | null; refundedAmount: number; refundRequestedAmount: number } | null;
 	authorisation: AuthorisationView | null;
+	waits?: { stepId: string; kind: 'Timer' | 'Event'; eventName: string | null; dueAt: string | null; createdAt: string }[] | null;
 }
 
 export interface AuthorisationView {
@@ -56,6 +57,7 @@ export interface AuthorisationView {
 	validFrom: string;
 	validUntil: string;
 	issuedAt: string;
+	border?: { state: 'Pending' | 'Synced' | 'Failing'; revision: number; syncedRevision: number | null; syncedAt: string | null; attempts: number; nextAttemptAt: string | null; error: string | null } | null;
 }
 
 export interface ProductVersionView {
@@ -108,6 +110,19 @@ export interface AdapterDeclaration {
 	retention: string;
 	processingLocations: string[];
 	storageLocations: string[];
+}
+
+/** FR-INT-007: outcome of recorded calls to one outbound adapter. */
+export interface AdapterHealth {
+	adapterId: string;
+	state: 'Unknown' | 'Up' | 'Degraded' | 'Down';
+	succeeded24h: number;
+	failed24h: number;
+	availabilityPercent24h: number | null;
+	consecutiveFailures: number;
+	lastSuccessAt: string | null;
+	lastFailureAt: string | null;
+	lastError: string | null;
 }
 
 export interface NodeReport {
@@ -298,4 +313,44 @@ export interface CarrierPolicySettings {
 	fallbacks: string[];
 	minimumAvailabilityPercent: number;
 	current: { version: number; availabilityTargetPercent: number; fallback: string; instructions: string; contact: string; createdBy: string; createdAt: string } | null;
+}
+
+/** FR-PAY-008, 009: fee ledger for a period, by recipient and account code, with provider reconciliation. */
+export interface SettlementReport {
+	country: string;
+	from: string;
+	to: string;
+	generatedAt: string;
+	lines: { recipient: string; lineCode: string; accountCode: string | null; currency: string; collected: number; refunded: number; chargedBack: number; net: number; tax: number; exemptions: number; exemptedAmount: number }[];
+	totals: { recipient: string; currency: string; collected: number; refunded: number; chargedBack: number; net: number; tax: number }[];
+	reconciliation: {
+		providerAvailable: boolean;
+		orders: number;
+		matched: number;
+		issues: { orderId: string; checkoutId: string | null; issue: string; vntiAmount: number | null; providerAmount: number | null; vntiStatus: string | null; providerStatus: string | null }[];
+	};
+}
+
+export interface AdapterSettingChange {
+	id: string;
+	adapterId: string;
+	enabled: boolean;
+	timeoutSeconds: number;
+	reason: string;
+	proposedBy: string;
+	proposedAt: string;
+	status: 'Proposed' | 'Applied' | 'Rejected' | 'Superseded';
+	decidedBy: string | null;
+	decidedAt: string | null;
+	decisionNote: string | null;
+}
+
+/** FR-ADM-001: an adapter, the settings in force and a change awaiting a second administrator. */
+export interface AdapterSettings {
+	declaration: AdapterDeclaration;
+	enabled: boolean;
+	timeoutSeconds: number;
+	overridden: boolean;
+	pending: AdapterSettingChange | null;
+	history: AdapterSettingChange[];
 }

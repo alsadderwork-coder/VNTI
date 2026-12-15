@@ -9,6 +9,9 @@ public enum ProfileStatus
     Active,
     CorrectionRequired,
     Suspended,
+
+    /// <summary>A new passport or a name or nationality change awaits a platform reviewer (FR-ID-011).</summary>
+    ContinuityReview,
 }
 
 /// <summary>
@@ -126,6 +129,12 @@ public enum EvidenceKind
 
     /// <summary>Injection attack and deepfake detection, the provider's duty (FR-BIO-008).</summary>
     InjectionDetection,
+
+    /// <summary>Fingerprint verification by the provider, where the provider and national law allow it (FR-BIO-002).</summary>
+    FingerprintMatch,
+
+    /// <summary>Iris verification by the provider, where the provider and national law allow it (FR-BIO-002).</summary>
+    IrisMatch,
 }
 
 /// <summary>Outcome of a check. Unavailable never means passed (FR-SEC-008, NFR-AVL-003).</summary>
