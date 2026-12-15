@@ -28,6 +28,10 @@
 		"./theme": {
 			"types": "./src/theme.ts",
 			"default": "./src/theme.ts"
+		},
+		"./branding": {
+			"types": "./src/branding.ts",
+			"default": "./src/branding.ts"
 		}
 	},
 	"peerDependencies": {

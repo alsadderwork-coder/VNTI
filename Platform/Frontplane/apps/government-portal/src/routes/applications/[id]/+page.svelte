@@ -25,6 +25,7 @@
 	const latestRound = $derived(Math.max(0, ...d.findings.map((f) => f.round)));
 	const findings = $derived(d.findings.filter((f) => f.round === latestRound));
 	const reconsidering = $derived(s.status === 'UnderReconsideration');
+	const allows = (outcome: string) => !d.allowedOutcomes || d.allowedOutcomes.includes(outcome);
 	const decidable = $derived((s.status === 'UnderReview' || reconsidering) && s.claimedBy === data.me);
 	const scopes = (values: string[]) => values.map(scope).join(t('common.listSeparator'));
 </script>
@@ -208,28 +209,37 @@
 	{/if}
 
 	{#if decidable}
+		{#if d.taskDueAt}
+			<Alert title={t('case.task.due', { when: when(d.taskDueAt) })}>{d.allowedOutcomes ? t('case.task.allowed', { outcomes: d.allowedOutcomes.map((o) => t(`case.task.outcome.${o}` as never)).join(', ') }) : ''}</Alert>
+		{:else if d.allowedOutcomes}
+			<Alert>{t('case.task.allowed', { outcomes: d.allowedOutcomes.map((o) => t(`case.task.outcome.${o}` as never)).join(', ') })}</Alert>
+		{/if}
 		<div class="grid gap-6 lg:grid-cols-2">
+			{#if allows('grant') || allows('refuse')}
 			<Card>
 				<CardHeader><CardTitle>{t('case.decision')}</CardTitle><CardDescription>{t('case.decision.description')}</CardDescription></CardHeader>
 				<CardContent>
 					<form method="POST" action="?/decide" class="grid gap-3">
-						<Label>{t('case.decision.outcome')}<Select name="outcome" required><option value="Grant">{t('case.decision.grant')}</option><option value="Refuse">{t('case.decision.refuse')}</option></Select></Label>
+						<Label>{t('case.decision.outcome')}<Select name="outcome" required>{#if allows('grant')}<option value="Grant">{t('case.decision.grant')}</option>{/if}{#if allows('refuse')}<option value="Refuse">{t('case.decision.refuse')}</option>{/if}</Select></Label>
 						<Label>{t('case.decision.reasonCode')}<Input name="reasonCode" required placeholder={t('case.decision.reasonCodeHint')} /></Label>
 						<Label>{t('case.decision.explanation')}<Textarea name="reasonText" /></Label>
 						<div><Button type="submit">{t('case.decision.record')}</Button></div>
 					</form>
 				</CardContent>
 			</Card>
+			{/if}
+			{#if allows('requestInformation')}
 			<Card>
 				<CardHeader><CardTitle>{t('case.rfi')}</CardTitle><CardDescription>{t('case.rfi.description')}</CardDescription></CardHeader>
 				<CardContent>
 					<form method="POST" action="?/rfi" class="grid gap-3">
 						<Label>{t('case.rfi.question')}<Textarea name="question" required /></Label>
-						<Label>{t('case.rfi.days')}<Input name="days" type="number" min="1" max="30" value="7" /></Label>
+						<Label>{t('case.rfi.days')}<Input name="days" type="number" min="1" max="30" placeholder={t('case.rfi.daysDefault')} /></Label>
 						<div><Button type="submit" variant="outline">{t('case.rfi.send')}</Button></div>
 					</form>
 				</CardContent>
 			</Card>
+			{/if}
 		</div>
 	{:else if (s.status === 'UnderReview' || reconsidering) && !s.claimedBy}
 		<Alert>{t('case.claimFirst')}</Alert>

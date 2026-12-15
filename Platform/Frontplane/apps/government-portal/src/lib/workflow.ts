@@ -3,14 +3,32 @@
  * Pure helpers for the visual designer: layout, edits and a few local checks. The node's validation
  * on save stays authoritative; these checks only point at problems while editing.
  */
-export const STEP_TYPES = ['activity', 'externalCheck', 'policy', 'branch', 'humanTask', 'autoGrant', 'timer', 'waitForEvent', 'parallel', 'end'] as const;
+export const STEP_TYPES = ['activity', 'externalCheck', 'policy', 'branch', 'humanTask', 'autoGrant', 'timer', 'waitForEvent', 'parallel', 'http', 'notification', 'block', 'end'] as const;
 export type StepType = (typeof STEP_TYPES)[number];
 export const ACTIVITIES = ['screening', 'sltd', 'chipVerification', 'identityEvidence', 'financialEvidence', 'homeAttestation', 'payment', 'destinationIdentity', 'cardIssuance'] as const;
 export const CHECKS = ['screening', 'sltd'] as const;
 
+/** A rule of a condition tree (ADR-038 C5): field, operator and a value or list of values. */
+export type ConditionRule = { field: string; operator: string; value?: string | null; values?: string[] | null };
+export type ConditionGroup = { combine: 'and' | 'or'; rules?: ConditionRule[]; groups?: ConditionGroup[] };
+export type BranchCase = { label: string; condition: ConditionGroup; next: string };
+export type HumanOutcome = { outcome: 'grant' | 'refuse' | 'requestInformation'; when?: ConditionGroup | null };
+export type HttpField = { name: string; fact: string };
+export type HttpOutput = { name: string; path: string };
+export type HttpStepConfig = { connection: string; method: 'GET' | 'POST' | 'PUT'; path: string; body?: HttpField[]; outputs?: HttpOutput[]; successCodes?: number[] };
+
 export type Step = {
 	id: string;
 	type: StepType | string;
+	name?: string;
+	description?: string;
+	cases?: BranchCase[];
+	outcomes?: HumanOutcome[];
+	dueHours?: number;
+	http?: HttpStepConfig;
+	notification?: { message: string };
+	block?: string;
+	blockVersion?: number;
 	next?: string;
 	check?: string;
 	when?: string;
@@ -26,12 +44,13 @@ export type Step = {
 	join?: string;
 };
 
-export type EdgeKind = 'next' | 'then' | 'else' | 'timeout' | 'branch' | 'join';
+export type EdgeKind = 'next' | 'then' | 'else' | 'timeout' | 'branch' | 'join' | 'case';
 
 /** The links of a step, mirroring WorkflowStep.Targets(). */
-export function targets(step: Step): { kind: EdgeKind; to: string | undefined }[] {
+export function targets(step: Step): { kind: EdgeKind; to: string | undefined; label?: string }[] {
 	switch (step.type) {
 		case 'branch':
+			if (step.cases?.length) return [...step.cases.map((c) => ({ kind: 'case' as const, to: c.next, label: c.label })), { kind: 'else', to: step.else }];
 			return [
 				{ kind: 'then', to: step.then },
 				{ kind: 'else', to: step.else }
@@ -55,6 +74,7 @@ export function summary(step: Step): string {
 		case 'externalCheck':
 			return step.check ?? '';
 		case 'branch':
+			if (step.cases?.length) return step.cases.map((c) => c.label).join(' / ');
 			return step.when === 'activityPassed' ? `${step.activity ?? '?'} passed` : step.when === 'firstVisit' ? 'first-time visitor' : (step.when ?? '');
 		case 'humanTask':
 			return step.role ?? '';
@@ -64,6 +84,12 @@ export function summary(step: Step): string {
 			return `${step.event ?? '?'}${step.timeoutMinutes ? `, ${step.timeoutMinutes} min` : ''}`;
 		case 'parallel':
 			return step.join ? `join ${step.join}` : '';
+		case 'http':
+			return step.http ? `${step.http.method} ${step.http.connection}${step.http.path}` : '';
+		case 'notification':
+			return step.notification?.message ?? '';
+		case 'block':
+			return step.block ? `${step.block} v${step.blockVersion ?? '?'}` : '';
 		default:
 			return '';
 	}
@@ -197,6 +223,10 @@ function defaults(type: StepType): Partial<Step> {
 			return { event: 'documentsReceived' };
 		case 'parallel':
 			return { branches: [] };
+		case 'http':
+			return { http: { connection: '', method: 'POST', path: '/', body: [], outputs: [] } };
+		case 'notification':
+			return { notification: { message: '' } };
 		default:
 			return {};
 	}
@@ -233,6 +263,7 @@ export function removeStep(steps: Step[], id: string): Step[] {
 		.map((s) => {
 			for (const key of LINK_KEYS) if (s[key] === id) s[key] = onward;
 			if (s.branches) s.branches = s.branches.filter((b) => b !== id);
+			if (s.cases) s.cases = s.cases.map((c) => (c.next === id ? { ...c, next: onward ?? '' } : c));
 			return s;
 		});
 }
@@ -242,6 +273,7 @@ export function renameStep(steps: Step[], from: string, to: string): Step[] {
 		if (s.id === from) s.id = to;
 		for (const key of LINK_KEYS) if (s[key] === from) s[key] = to;
 		if (s.branches) s.branches = s.branches.map((b) => (b === from ? to : b));
+		if (s.cases) s.cases = s.cases.map((c) => (c.next === from ? { ...c, next: to } : c));
 		return s;
 	});
 }
@@ -269,4 +301,36 @@ export function moveStep(steps: Step[], id: string, by: -1 | 1): Step[] {
 	const copy = [...steps];
 	[copy[index], copy[to]] = [copy[to], copy[index]];
 	return copy;
+}
+
+/** Inserts a new step on the link from one step to another (the "+" on an edge). */
+export function insertOnLink(steps: Step[], fromId: string, kind: EdgeKind, index: number, type: StepType): { steps: Step[]; id: string } {
+	let n = steps.length + 1;
+	while (steps.some((s) => s.id === `${type}${n}`)) n++;
+	const id = `${type}${n}`;
+	const from = steps.find((s) => s.id === fromId);
+	if (!from) return { steps, id };
+	const target = targets(from).filter((t) => t.kind === kind)[kind === 'case' || kind === 'branch' ? index : 0]?.to;
+	const step: Step = { id, type, ...defaults(type) };
+	if (type === 'branch') {
+		step.cases = [];
+		step.else = target;
+	} else if (type === 'parallel') step.join = target;
+	else if (type !== 'end') step.next = target;
+	const copy = steps.map((s) => ({ ...s }));
+	const source = copy.find((s) => s.id === fromId)!;
+	if (kind === 'case' && source.cases) source.cases = source.cases.map((c, i) => (i === index ? { ...c, next: id } : c));
+	else if (kind === 'branch' && source.branches) source.branches = source.branches.map((b, i) => (i === index ? id : b));
+	else if (kind === 'then') source.then = id;
+	else if (kind === 'else') source.else = id;
+	else if (kind === 'timeout') source.onTimeout = id;
+	else source.next = id;
+	const at = copy.indexOf(source);
+	return { steps: [...copy.slice(0, at + 1), step, ...copy.slice(at + 1)], id };
+}
+
+/** The step types an author may add here: a block definition may not hold officer tasks, grants or other blocks. */
+export function addableTypes(mode: 'product' | 'block'): StepType[] {
+	const hidden = new Set<string>(['externalCheck', ...(mode === 'block' ? ['humanTask', 'autoGrant', 'block'] : [])]);
+	return STEP_TYPES.filter((t) => !hidden.has(t));
 }

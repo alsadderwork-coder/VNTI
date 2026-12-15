@@ -37,7 +37,7 @@ public sealed record IntegrationClientSecret(IntegrationClientView Client, strin
 public sealed record IntegrationTokenResult(string AccessToken, int ExpiresInSeconds, IReadOnlyList<string> Scopes);
 
 /// <summary>
-/// Integration clients of this node (ADR-039, after AMAN's integration clients, with the gaps closed): the secret is
+/// Integration clients of this node (ADR-039, modelled on AMAN's integration clients): the secret is
 /// random and kept as a SHA-256 hash, compared in constant time; a client works only from its listed networks; a
 /// new client, and any change to its permissions or networks, needs a second administrator's approval; tokens carry
 /// only the client's permissions. Every refusal is audited with the address it came from.

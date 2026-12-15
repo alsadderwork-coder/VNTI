@@ -21,8 +21,11 @@ public sealed record BrandingSettings(
     string? LoginBackdrop = null,
     string? Logo = null);
 
-/// <summary>Defaults for officer work that a country may tune without a release.</summary>
-public sealed record CaseHandlingSettings(int? DefaultDueHours = null, int RfiDefaultDays = 14, int QueuePageSize = 25);
+/// <summary>
+/// Defaults for officer work that a country may tune without a release: the review due time when a human task sets
+/// none, and the reply time of an information request when the officer gives none.
+/// </summary>
+public sealed record CaseHandlingSettings(int? DefaultDueHours = null, int RfiDefaultDays = 14);
 
 /// <summary>Evidence thresholds (ADR-039, in place of AMAN's ABIS thresholds): a reported check below them goes to an officer.</summary>
 public sealed record EvidenceSettings(decimal? MinFaceMatchConfidence = null);
@@ -249,9 +252,9 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
         }
 
         var c = body.CaseHandling ?? new CaseHandlingSettings();
-        if (c.DefaultDueHours is < 1 or > 8760 || c.RfiDefaultDays is < 1 or > 30 || c.QueuePageSize is < 10 or > 100)
+        if (c.DefaultDueHours is < 1 or > 8760 || c.RfiDefaultDays is < 1 or > 30)
         {
-            problems.Add("default due hours 1 to 8760, information request 1 to 30 days, queue page 10 to 100");
+            problems.Add("default due hours 1 to 8760, information request 1 to 30 days");
         }
 
         if (body.Evidence?.MinFaceMatchConfidence is < 0 or > 1)

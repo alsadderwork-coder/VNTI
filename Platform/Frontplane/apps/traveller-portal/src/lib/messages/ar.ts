@@ -340,5 +340,13 @@ export const ar = {
 	'login.lead': "سجّل الدخول إلى حساب المسافر.",
 	'login.noAccount': "ليس لديك حساب؟ أنشئ حساباً",
 	'login.testUsers': "مستخدمو الاختبار",
-	'login.testUsersHint': "للتطوير المحلي فقط. انقر لتعبئة النموذج."
+	'login.testUsersHint': "للتطوير المحلي فقط. انقر لتعبئة النموذج.",
+	'shell.search': "الانتقال إلى صفحة",
+	'shell.searchEmpty': "لا توجد صفحة مطابقة.",
+	'shell.collapse': "طي الشريط الجانبي",
+	'shell.expand': "توسيع الشريط الجانبي",
+	'shell.openMenu': "فتح القائمة",
+	'shell.closeMenu': "إغلاق القائمة",
+	'shell.details': "التفاصيل",
+	'shell.theme': "فاتح أو داكن"
 } satisfies Record<keyof typeof en, string>;

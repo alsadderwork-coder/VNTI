@@ -5,11 +5,18 @@ import { onSessionEnd } from '#lib/server/guard.js';
 import { requireCountryAdmin } from '#lib/server/supervisor.js';
 import type { StaffAccount } from '#lib/types.js';
 import { i18n } from '#lib/i18n.js';
+import { P, can } from '#lib/permissions.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const account = requireCountryAdmin(locals);
-	return { users: await api.call<StaffAccount[]>(cookies, countryPath('/users')).catch(onSessionEnd), self: account.id };
+	const [users, assignable, roles] = await Promise.all([
+		api.call<StaffAccount[]>(cookies, countryPath('/users')).catch(onSessionEnd),
+		// ADR-039: custom roles a country administrator created are assignable too.
+		api.call<string[]>(cookies, countryPath('/roles/assignable')).catch(() => ['officer', 'supervisor', 'country-admin']),
+		api.call<{ code: string; name: string; nameAr?: string | null }[]>(cookies, countryPath('/roles')).catch(() => [])
+	]);
+	return { users, assignable, roles, self: account.id, canEditAccess: can(account, P.rolesManage) };
 };
 
 async function post(cookies: Parameters<typeof api.call>[0], path: string, body: unknown, done: string) {

@@ -10,8 +10,6 @@
 		"check": "npm run check --workspaces --if-present"
 	},
 	"overrides": {
-		"runed": {
-			"@sveltejs/kit": "^3.2.0"
-		}
+		"@sveltejs/kit": "^3.2.0"
 	}
 }

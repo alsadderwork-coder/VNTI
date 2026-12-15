@@ -17,11 +17,12 @@
 	let { data, form }: PageProps = $props();
 	const { t, f: fmt, status } = $derived(i18n(page.data.locale));
 	const when = (value: string | null | undefined) => fmt.dateTime(value);
-	const roles = $derived([
-		['officer', t('staff.role.officer')],
-		['supervisor', t('staff.role.supervisor')],
-		['country-admin', t('staff.role.country-admin')]
-	]);
+	const roleName = (code: string) => {
+		const stored = data.roles.find((r) => r.code === code);
+		const builtIn = t(`staff.role.${code}`);
+		return builtIn !== `staff.role.${code}` ? builtIn : ((page.data.locale === 'ar' ? stored?.nameAr : null) ?? stored?.name ?? code);
+	};
+	const roles = $derived(data.assignable.map((code) => [code, roleName(code)] as const));
 </script>
 
 <div class="grid gap-4">
@@ -56,8 +57,8 @@
 				<tbody>
 					{#each data.users as u (u.id)}
 						<tr class="border-t align-top">
-							<td class="py-2">{u.displayName}<div class="text-xs text-muted-foreground">{t('staff.since', { email: u.email, when: when(u.createdAt) })}</div></td>
-							<td>{roles.find(([v]) => v === u.role)?.[1] ?? u.role}</td>
+							<td class="py-2">{#if data.canEditAccess}<a class="font-medium text-primary hover:underline" href={`/users/${u.id}`}>{u.displayName}</a>{:else}{u.displayName}{/if}<div class="text-xs text-muted-foreground">{t('staff.since', { email: u.email, when: when(u.createdAt) })}</div></td>
+							<td>{roleName(u.role)}</td>
 							<td class="flex flex-wrap gap-1 py-2">
 								<Badge variant={u.active ? 'secondary' : 'outline'}>{u.active ? t('staff.active') : t('staff.deactivated')}</Badge>
 								{#if u.invitationPending}<Badge variant="outline">{t('staff.pending')}</Badge>{/if}

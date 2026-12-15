@@ -34,12 +34,12 @@ The gap analysis is in the master documents (`aman-reference/vnti-aman-alignment
   - The designer builds its picker and panels from that catalogue, and an architecture test keeps the catalogue complete.
   - Following AMAN, the designer will also offer HTTP and notification steps, in a later slice. An HTTP step names a host on the country's approved list and a stored secret by its name. URLs and credentials are never typed into the workflow. This matches the recommended option on Ahmad's 15:06 card. If he picks "Free HTTP step", this ADR is amended.
 - **D4. The canvas uses @xyflow/svelte 2.1.0 (MIT).** It is the library AMAN uses, AMAN at 1.5.0. The canvas is always laid out left to right; the panels around it follow the reading direction.
-- **D5. A test run is a dry run.** It runs in a transaction that is rolled back, against simulators only, and leaves no case, payment, message or notification behind. It is audited. This is a later slice.
+- **D5. A test run is a dry run.** It runs in memory against one of the country's synthetic simulation cases. Policy rules and conditions are evaluated for real; activities, HTTP steps, the officer's decision and timeouts return what the author chooses in the test-run form. Nothing is written, no provider or connection is called and no message leaves the node. Only the audit entry is stored. (As built: the first draft of this ADR said a rolled-back transaction against simulators; in-memory was chosen because a rollback cannot undo calls to simulators or to other nodes.)
 
 ### Modern UI
 
 - **UI kit.** `@vnti/ui` gains components on bits-ui 2 (MIT), which is the base of the shadcn-svelte components AMAN uses:
-  - dialog, sheet, dropdown menu, tooltip, tabs, command menu and popover;
+  - dialog, tooltip, tabs and a command menu (sheet, dropdown menu and popover were not needed);
   - toasts through svelte-sonner (MIT);
   - a page header, a status pill, a code chip and an empty state.
 - **Theme.**
@@ -57,18 +57,15 @@ The gap analysis is in the master documents (`aman-reference/vnti-aman-alignment
   - The designer page collapses the sidebar, as AMAN's designer does.
   - Everything remains right-to-left safe (logical properties only).
 
-### Not taken from AMAN
+### Rules VNTI keeps regardless of the reference
 
-- Admin-defined HTTP calls with credentials stored in the workflow.
-- Running instances kept only in a cache.
-- Anonymous execution endpoints.
-- Backward GoTo cycles.
-- Publishing by one person.
-- English text left in the Arabic designer.
-- Raw identifiers in run history.
-- The border-session concepts (station type, direction, transaction status).
-
-The reasons are in the alignment plan, section 9.
+- No URL or credential is typed into a workflow; HTTP steps use named connections.
+- Running instances are persisted in the node's database.
+- Every workflow endpoint requires a signed-in caller with the right permission.
+- No backward GoTo cycles.
+- Publication needs two people.
+- All designer text is translated; run history shows names, not raw identifiers.
+- Border-session concepts (station type, direction, transaction status) stay out of VNTI's domain.
 
 ## Slices (built in this order, delivered in one pull request at Ahmad's request, 15:09 UTC)
 
@@ -78,6 +75,15 @@ The reasons are in the alignment plan, section 9.
 4. Reusable blocks (D2). Plan items C7, U7.
 5. Dry run and the test-run tab, the runs list and the run viewer. Plan items C8, U8, C9, U9.
 6. Paged list pages with filters across the portal. Plan items C2, U2.
+
+## As built (15 December 2026, one pull request)
+
+- Slices 1 to 5 are built: canvas designer at `/workflows/{productVersionId}` (palette, step picker, step panels, live validation, Designer, Test run and JSON tabs), typed condition builder, branch cases, officer outcomes per human task with optional conditions and a due time, HTTP and notification steps, reusable blocks at `/workflows/blocks`, dry run, the runs list at `/workflows/runs` with filters and paging, and the run viewer.
+- Submitting a product version now requires a change note (3 to 1000 characters), shown to the approver.
+- The case page shows the outcomes the workflow allows and the review due time, and hides the forms it does not allow; the node refuses a disallowed outcome in any case.
+- Slice 6 is partial: only the runs list is paged. The applications queue and other lists keep their current form.
+- The Products page keeps the old SVG designer for fees, questions and rules; a draft there has a link to the new designer.
+- Both portals have the new shell, a theme switch, view transitions and toasts, and show the country's branding (ADR-039).
 
 ## Consequences
 

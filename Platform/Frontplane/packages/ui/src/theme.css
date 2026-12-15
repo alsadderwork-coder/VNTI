@@ -187,6 +187,31 @@
 	& > *:nth-child(n + 6) { animation-delay: 200ms; }
 }
 
+/* A travelled link in a run or dry run: dashes flow along the path. */
+@keyframes vnti-flow {
+	to { stroke-dashoffset: -18; }
+}
+@utility flow-dash {
+	stroke-dasharray: 6 3;
+	animation: vnti-flow 0.8s linear infinite;
+}
+
+/* Svelte Flow canvas in the portal's colours, light and dark. */
+.svelte-flow {
+	--xy-background-color: var(--background);
+	--xy-background-pattern-color: color-mix(in oklab, var(--muted-foreground) 28%, transparent);
+	--xy-node-border-radius: 0.75rem;
+	--xy-edge-stroke: var(--muted-foreground);
+	--xy-controls-button-background-color: var(--card);
+	--xy-controls-button-background-color-hover: var(--muted);
+	--xy-controls-button-color: var(--foreground);
+	--xy-controls-button-border-color: var(--border);
+	--xy-minimap-background-color: var(--card);
+	--xy-minimap-mask-background-color: color-mix(in oklab, var(--muted) 70%, transparent);
+	--xy-attribution-background-color: transparent;
+}
+.svelte-flow .svelte-flow__node-step { padding: 0; border: 0; background: transparent; box-shadow: none; }
+
 @utility brand-gradient {
 	background-image: var(--brand-gradient);
 }

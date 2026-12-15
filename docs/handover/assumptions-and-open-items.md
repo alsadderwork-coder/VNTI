@@ -112,6 +112,22 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A102 | Sealing switch | `Home:SealedAnswers` per home country, off by default; demo turns it on for Jamaica only | ADR-037 | Ahmad's choice of demo default |
 | A103 | App-sealed answers when the home does not seal | Accepted: the traveller may always send them sealed; the home checks only the destination's current key id | ADR-037 | Refuse them unless the home seals |
 | A104 | What is sealed | Destination question answers only; not the employer (held in the home profile), not information-request answers, not financial assertions | ADR-037 | Extend sealing to information-request answers |
+| A105 | Where a workflow lives | Inside the product version, approved with fees, questions and rules by two people; the designer saves only the workflow part | ADR-038 D1 (unanswered card, 30-minute rule) | Separate workflow definitions with their own versions |
+| A106 | Reusable blocks | Country-scoped, versioned, two-person approval; copied into the product version at submission, never resolved by reference in a running case | ADR-038 D2 | Live references to blocks |
+| A107 | Activities | Defined in code and published as a catalogue; the designer only arranges them | ADR-038 D3 | Admin-defined activities |
+| A108 | Canvas library | @xyflow/svelte 2.1.0 (MIT), canvas always left to right, panels follow the reading direction | ADR-038 D4 | Another canvas library |
+| A109 | Test runs | In memory against a synthetic case; author scripts activity results, HTTP statuses, officer decision and timeouts; only the audit entry is stored | ADR-038 D5 | Runs against simulators in a rolled-back transaction |
+| A110 | Motion | View Transitions plus short CSS animations, off under reduced motion; no animation library | ADR-038 | Add an animation library |
+| A111 | Theme | Dark mode with its own tokens, choice in a cookie (`vnti-theme`); sidebar state in `vnti-sidebar` | ADR-038 | Follow the system setting only |
+| A112 | Old designer | Kept on the Products page for fees, questions and rules until a questions and rules editor exists | ADR-038 | Remove it now |
+| A113 | HTTP steps | Named connections from deployment configuration on allowlisted hosts; secrets never in definitions; HTTPS except local simulators | ADR-039 decision 6 (recommended option of the open card, 30-minute rule) | Free URLs typed in steps |
+| A114 | Governance settings | Retention, programme switches, legal bases and workflow connections stay in deployment configuration; the settings page shows retention read-only | ADR-039 decision 5 | Move some of them into versioned settings |
+| A115 | When permission changes apply | At the next sign-in or token refresh for staff; at once for integration clients (checked on every call) | ADR-039 | Revoke staff sessions on change |
+| A116 | Integration client networks | Addresses or CIDR networks, at least /8 for IPv4 and /32 for IPv6 | ADR-039 | Other limits |
+| A117 | Integration client approval | Creation, widening of scopes or networks, and reinstatement wait for a second administrator; suspension is immediate | ADR-039 | One-person changes |
+| A118 | Settings content | Branding, case-handling defaults (review due time, information request reply time), minimum face-match confidence | ADR-039 decision 4 | More items |
+| A119 | Branding delivery | Public `GET /settings/v1/branding`, one-minute cache in the service and the portals | ADR-039 | Signed-in only |
+| A120 | Demo connection | Each node in the generated stack has one connection, `national-register`, to the simulated national register; no secret | ADR-039 | More demo connections |
 ## Open items that need Ahmad or real environments
 
 | # | Item | Why it cannot be finished here |

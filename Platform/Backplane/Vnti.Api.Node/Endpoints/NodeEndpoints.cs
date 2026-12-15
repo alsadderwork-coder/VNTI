@@ -41,7 +41,8 @@ public sealed record RefundInput(decimal Amount, string Reason);
 
 public sealed record LegalHoldRequest(bool Hold, string Reason);
 
-public sealed record RfiRequest(string Question, int RespondWithinDays);
+/// <summary>An information request; without a reply time the country settings' default applies (ADR-039).</summary>
+public sealed record RfiRequest(string Question, int? RespondWithinDays);
 
 public sealed record AdapterDecisionInput(bool Approve, string? Note);
 
@@ -208,9 +209,11 @@ public static class NodeEndpoints
             return Results.NoContent();
         }).RequirePermission(Permissions.ApplicationsDecide);
         country.MapWorkflowEndpoints();
-        country.MapPost("/applications/{id:guid}/information-requests", async (Guid id, RfiRequest input, ClaimsPrincipal user, SvcCaseReview svc, CancellationToken ct) =>
+        country.MapPost("/applications/{id:guid}/information-requests", async (Guid id, RfiRequest input, ClaimsPrincipal user, SvcCaseReview svc, Vnti.Infra.Services.Settings.SvcCountrySettings settings, CancellationToken ct) =>
         {
-            await svc.RequestInformationAsync(id, input.Question, input.RespondWithinDays, user.Subject(), ct);
+            var days = input.RespondWithinDays is > 0 ? input.RespondWithinDays.Value
+                : (await settings.ActiveAsync(ct)).Body.CaseHandling?.RfiDefaultDays ?? new Vnti.Infra.Services.Settings.CaseHandlingSettings().RfiDefaultDays;
+            await svc.RequestInformationAsync(id, input.Question, days, user.Subject(), ct);
             return Results.NoContent();
         }).RequirePermission(Permissions.ApplicationsDecide);
 
