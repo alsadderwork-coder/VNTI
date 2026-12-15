@@ -15,13 +15,14 @@ Related: ADR-002, ADR-003, ADR-015
 
 ## 2. Data stores
 
+Since ADR-031 (15 December 2026) there is no central Hub: each member country runs a traveller home service and vault next to its node, and the face deduplication gallery is gone (ADR-030).
+
 | Store | Owner | Contents | Never contains |
 |---|---|---|---|
-| Hub platform DB (`vnti_hub`) | VNTI operator | Country registry, published catalogue mirror, trust registry (public keys, issuer metadata), federation agreement metadata, traveller-visible status projection, platform audit | Case content, national records |
-| Traveller Vault DB (`vnti_vault`) | Hub (chosen by Ahmad, 14 December 2026; legal controller entity still to be confirmed, `srs-analysis.md` A1) | Traveller accounts, profiles, documents (tokenised numbers), reusable evidence and assertions, consent, wallet index | Destination decisions, screening results, national records |
+| Home service DB per member country (`vnti_home_sa`, `vnti_home_ae`), ADR-031 | That member country | Its traveller accounts, catalogue copy received from every node, trust registry (member directory), carrier policies, traveller-visible status of its travellers' applications, its audit | Case content, national risk data, other homes' travellers |
+| Traveller vault per member country (`vnti_vault_sa`, `vnti_vault_ae`), ADR-031 | That member country (its own nationals, and non-member nationals who last visited it) | Profiles, documents (tokenised numbers), reusable evidence with vetting country and basis, consents, disclosure log | Other countries' nationals who registered elsewhere; biometric templates |
 | Node DB per country (`vnti_node_sa`, `vnti_node_ae`) | Destination country | Applications and snapshots, workflow, policy, assessments, screening, financial analysis, payments ledger, authorisations, credentials status, country users and config, country audit; Phase 3 national movement and compliance | Other countries' data; raw vault access |
 | Object storage buckets | Same as owning store | Artefacts: document images, uploaded financial documents | Cross-store objects |
-| Hub deduplication gallery (SRS v1.2, ADR-022) | Hub, legal controller to be approved | Face templates for duplicate-profile checks only, keyed by Traveller ID | Any country-facing search interface; any other purpose |
 | Kafka topics | Same as owning store | Minimised event envelopes with references | Raw biometrics, bank statements (SRS 9.7) |
 | Redis | Per host set | Cache keyed `{store}:{country}:{...}`; FusionCache tags prefixed with country | Unprefixed keys |
 | OpenSearch (deferred) | Per store, per country index if introduced | Approved searchable fields only | Global index of passenger data (10.2) |
@@ -57,14 +58,14 @@ Pattern A: the node's DB, buckets, topics, Redis and keys sit in the country's e
 |---|---|---|---|
 | Submission package | Vault to node | Fields and assertions required by the product schema version | Traveller consent per application, destination acceptance rules, purpose, signed and hashed |
 | Applicant response | Vault to node | RFI answers and new evidence | Bound to application id |
-| Status projection | Node to hub | Traveller-visible status, next action, deadlines | Node decides visibility; no sensitive reasons |
+| Status projection | Node to the home service that sent the application | Traveller-visible status, next action, deadlines | Node decides visibility; no sensitive reasons |
 | Federation attestation | Node or source country to requesting node | Signed attestation or permitted fields | Agreement, purpose, legal basis, source approval (7.3) |
 | Credential verification | Node to verifier | Claims the verifier is entitled to | Verifier authentication and claim policy |
 | Carrier boarding check (SRS v1.2) | Node to registered carrier | OK or NOT OK for that destination only | Carrier registry, authentication, audit per query, no profile data |
 | Document change notice (v1.3, review H8) | Vault to node | Notice that the travel document bound to an authorisation expired, was cancelled or was replaced, and the new document's required fields | Bound to an existing authorisation id; traveller consent for the new document; signed; node decides re-link (FR-ID-017) |
-| Aggregated metrics | Node to hub | Counts only, where the country agreement permits (FR-ADM-005) | Country flag, minimum cell sizes |
+| Aggregated metrics | Node to home services | Counts only, where the country agreement permits (FR-ADM-005) | Country flag, minimum cell sizes |
 
-No other path exists. In particular there is no database replication (change data capture) between stores or between countries; a node pushes nothing to the hub except the status projection and permitted metrics (ADR-002).
+No other path exists. In particular there is no database replication (change data capture) between stores or between countries; a node pushes nothing to a home service except the status projection and permitted metrics (ADR-002).
 
 ## 6. Retention, correction and deletion
 
@@ -77,7 +78,7 @@ No other path exists. In particular there is no database replication (change dat
 Synthetic data only, generated by VNTI seeders (Bogus-style generators) with clearly fictitious names and document numbers in reserved formats. No production data, AMAN data or sanitised real samples in any non-production environment (SRS 12.2, 18.3).
 
 ## 8. Open questions for approval
-
+1. Each member country is controller of its own home service and vault under its law (ADR-031); for non-member nationals the visited member country holds the data (A60). Each country still has to confirm this in its agreement.
 1. Legal controller entity and hosting jurisdiction of the Hub Traveller Vault (location in the Hub decided 14 December 2026; A1 partly closed).
 2. Whether a destination may require a full artefact copy (passport image) in its node or only attestations, per product.
 3. Whether aggregated metrics leave nodes at all during the pilot.

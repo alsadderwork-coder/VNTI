@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 1.4, APEC Business Travel Card feature alignment (supersedes 1.3; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 1.6, node-to-node operation without a central Hub (supersedes 1.5; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 15 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -21,8 +21,10 @@ security team, government stakeholders, and Claude Code\
 
 | 1.3 | 14 December 2026 | Ahmad (13:31 UTC, with the go-ahead for full implementation) | Consistency pass after the baseline challenge review (reviews/vnti-baseline-challenge-2026-12-14.md). No new product decision: records decisions already taken. MFA, OIDC and national IdP deferral written into FR-ID-002, 7.1, 9.2, 12.1 and 15 (ADR-020); multi-destination wording aligned with FR-APP-015 in 1, 2.3 and 3.3; carrier check availability made measurable (FR-CRE-012); face deduplication made testable and Passive Authentication added at Hub enrolment (FR-ID-012); onboarding activation is mobile-only (7.1, assumed answer to review Q4); acceptance tests AT-016 to AT-021 for the v1.2 P0 requirements; biometric storage row in 19 aligned with ADR-022 |
 | 1.4 | 15 December 2026 | Ahmad (07:24 UTC decision "direct + optional home attestation"; 07:25 UTC "you can now apply the new update"). Items he left open follow the recommended options and are recorded as overturnable assumptions A46 to A53 in docs/handover/assumptions-and-open-items.md | ABTC feature alignment (ADR-028, research in docs/research/abtc-feature-comparison.md): optional home-country attestation instead of home sponsorship; combined card view; fees stay per destination; authorisation never outlives the passport, no expiry alignment; select all and priority, no automatic distribution; participation tiers (full, lanes-only); fast-track lane entitlement; optional employer with change review; expiry reminder and one-step renewal; lost-device wallet reset; screen protection in the mobile app. New section 2.5, section 6.17 (FR-PRG-001 to FR-PRG-011), 7.6 step 9, AT-022 to AT-027 |
+| 1.5 | 15 December 2026 | Ahmad (08:23 UTC "face deduplication just like APEC, KYC by the country"; 08:26 UTC home country, destination may also vet through the workflow; 08:28 and 08:30 UTC non-member nationals; 08:30 UTC decision card "home country's node calls it") | Home-country KYC and no Hub face gallery (ADR-030, supersedes ADR-022): FR-ID-012, FR-ID-011 continuity check, FR-BIO-005, FR-KYC-002, new FR-KYC-008 to FR-KYC-010, 7.1 activation, AT-017 rewritten, AT-028 to AT-030, sections 12, 19 and governance table |
+| 1.6 | 15 December 2026 | Ahmad (08:34 UTC "ignore the hub and go just like APEC, each country will call the other country node for information and validation"; 08:36 UTC "APEC card related to traveller home country, and can be used outside, we can do the same") | No central Hub (ADR-031, supersedes the Hub parts of ADR-002 and ADR-030 decisions 3 and 4): each member country runs a traveller home service for its own nationals (for a non-member national, the member country visited last) next to its National Node; nodes answer the home service that sent the application; publications go to every member listed in a thin signed member directory that holds no traveller data. New section 2.6; FR-ID-012, FR-ID-018, FR-KYC-002, FR-KYC-008, FR-KYC-009, FR-SEC-011, FR-PRG-001, FR-PRG-003, FR-PRG-004, FR-PRG-006, FR-PRG-009, 3.2, 9.3, 10.2, AT-017, AT-023, AT-028, AT-029, AT-031 and section 19 reworded. Assumptions A58 to A63 |
 
-Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)". Unmarked clauses are unchanged from 1.1.
+Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
 ------------------------------------------------------------------------
 
@@ -308,7 +310,7 @@ they are resolved as follows:
   One card lists all      Each destination keeps signing its own
   economies (C2)          authorisation. The portal and the app show a
                           combined card view built from them; there is no
-                          Hub-signed combined credential. FR-PRG-004.
+                          VNTI-signed combined credential. FR-PRG-004.
 
   One fee, paid to the    Fees stay per destination (FR-PAY-001). A
   home economy (C3)       programme fee is only a platform fee line in
@@ -336,6 +338,38 @@ border (needs a cross-issuer verifier agreement); programme statistics
 for the operator (FR-ADM-005, needs country agreements).
 
 ------------------------------------------------------------------------
+
+## 2.6 Operating model without a central Hub (v1.6)
+
+VNTI has no central Hub and no operator-run traveller store (ADR-031).
+The ABTC concept is kept: the authorisation is anchored in the
+traveller's home country and used outside it.
+
+-   **Home service.** Each member country runs, next to its National
+    Node, a traveller home service for its own nationals: account,
+    profile, passports, consent, evidence, the traveller portal and the
+    wallet provider for the mobile app. A national of a non-member
+    country registers with the member country they visited last
+    (FR-KYC-009).
+-   **Node to node.** The home service sends each destination
+    application straight to the destination's node; the node answers
+    that home service only (status, information requests, decisions,
+    credentials, disclosure notices) and accepts follow-up messages
+    about an application only from the home service that sent it.
+    Cross-border evidence requests (7.3) travel through the subject's
+    home service, which knows which destinations hold the traveller.
+-   **Member directory.** A thin directory lists each member's node and
+    home service with their public federation keys. Each entry is signed
+    by that country's own root key; no entry holds traveller data. It is
+    the address book for publications (catalogue, country profile,
+    carrier policy), which go to every listed home service.
+-   **No operator data.** No party other than the member countries holds
+    traveller data. The application publisher keeps only the wallet
+    provider certificate authority of the mobile app (ADR-027).
+-   **Reading rule.** A clause not yet reworded that says "Hub",
+    "Platform Hub" or "Traveller Vault" means the traveller's home
+    service and its store; "Hub reviewer" means a reviewer of that home
+    service.
 
 # 3. Scope
 
@@ -400,10 +434,9 @@ for the operator (FR-ADM-005, needs country agreements).
     law gives it that effect. VNTI does not replace the destination's
     visa policy or its border admission authority.
 -   Issuance of ICAO DTC or DTA is out of scope.
--   The only 1:N biometric search in scope is the Hub duplicate-profile
-    check in FR-ID-012 (v1.2), which is subject to its own legal basis
-    (section 19) and is never available to countries as a search
-    function.
+-   (v1.6) No 1:N biometric search is in scope. Duplicate profiles are
+    found by an exact identity lookup within each home service
+    (FR-ID-012); the face gallery of v1.2 was dropped in v1.5.
 
 ## 3.3 Product phases
 
@@ -669,25 +702,20 @@ the historical document.
 resolution across passport renewals and changes in nationality/name,
 with human review for ambiguous cases.
 
-**FR-ID-012 (P0, amended v1.2):** The system MUST prevent duplicate
-accounts where a high-confidence identity match exists, while avoiding
-automatic account merges based solely on name/date-of-birth similarity.
-Each natural person MUST have exactly one profile; because 1:N
-matching has false-match and false-non-match rates, this is verified as:
-a candidate above the approved match threshold blocks activation, and
-the false-non-match rate is measured on a synthetic gallery against a
-target approved before production (v1.3). Duplicate prevention
-MUST use a 1:N face comparison against enrolled profiles in the Hub
-Traveller Vault, using the chip face image (DG2) where available. Before DG2 enters the
-gallery, the Hub MUST run Passive Authentication on the chip data
-(FR-ID-015) (v1.3). A
-candidate duplicate MUST block profile activation and route to human
-review by a dedicated Hub reviewer role with its own audit (v1.3); it
-MUST NOT trigger an automatic merge or refusal. The
-deduplication gallery MUST be held in an approved biometric system
-within the Hub, MUST NOT be searchable by countries or used for any other
-purpose, and its legal basis, controller and retention MUST be approved
-before production (section 19).
+**FR-ID-012 (P0, amended v1.5):** The system MUST prevent duplicate
+profiles without a biometric gallery (ADR-030). One account per e-mail
+address, one profile per account, and one profile per active passport
+(issuing state and document number) MUST be enforced. An exact match of
+surname, given names, date of birth and nationality with another active
+profile, compared on keyed lookups only, MUST hold activation for review
+by a reviewer of the home service with its own audit (v1.6); it MUST NOT trigger an automatic
+merge or refusal. Detecting the same person under passports of different
+nationalities is left to the vetting country (FR-KYC-008) and to each
+destination; this residual risk is accepted, as in the APEC Business
+Travel Card scheme. No VNTI store MAY hold a face gallery or biometric
+templates (v1.5, v1.6). The lookup covers one home service; the same
+person registering with two members under two nationalities is the
+residual risk above.
 
 **FR-ID-013 (P0):** The system MUST support profile correction requests
 and preserve before/after audit history.
@@ -722,7 +750,7 @@ MUST NOT silently continue on a document that is no longer valid.
 **FR-ID-018 (P0) (v1.2):** Data pushed to a destination and credentials
 issued for a destination MUST use a destination-specific pseudonymous
 subject identifier. The mapping to the VNTI Traveller ID MUST exist only
-in the Hub Traveller Vault.
+in the traveller's home service (v1.6).
 
 ## 6.2 Biometric assurance
 
@@ -740,10 +768,10 @@ method, modality, timestamps, quality, confidence, and result; raw
 biometric templates MUST remain in an approved biometric system unless a
 documented legal and technical design explicitly permits otherwise.
 
-**FR-BIO-005 (P1):** The system MUST NOT perform cross-country 1:N
-biometric search by default. The Hub duplicate-profile check in
-FR-ID-012 (v1.2) is the only approved exception. Any such search requires explicit legal
-authority, purpose, approved architecture, and audit.
+**FR-BIO-005 (P1, amended v1.5):** The system MUST NOT perform
+cross-country 1:N biometric search. Any 1:N search a country runs in its
+own national system for its own purposes stays inside that country and
+is not a VNTI function.
 
 **FR-BIO-006 (P1):** The system MUST support a biometric evidence
 expiry/reverification policy per destination.
@@ -765,8 +793,11 @@ outcome MUST be recorded as "not checked", never as "clear".
 **FR-KYC-001 (P1):** The system MUST support optional external KYC and
 national KYC adapters.
 
-**FR-KYC-002 (P1):** KYC providers MUST be configurable by country,
-application type, traveller category, and workflow step.
+**FR-KYC-002 (P1, amended v1.5):** KYC providers MUST be configurable
+by country, application type, traveller category, and workflow step.
+Each provider is registered by the country that uses it: on its home
+service for activation and continuity checks, on its node for
+destination checks (v1.6).
 
 **FR-KYC-003 (P1):** The first implementation MUST provide a mock KYC
 adapter and a provider-neutral contract.
@@ -786,6 +817,36 @@ processing and storage locations, query and data retention, and
 independent assurance evidence (for example presentation attack and
 injection attack test reports). Destinations MUST be able to restrict
 providers by processing location and minimum assurance.
+
+**FR-KYC-008 (P0) (v1.5):** Identity and biometric verification at
+profile activation, and the continuity check of a new passport
+(FR-ID-011), MUST be done by the traveller's vetting country: the
+participating country of the traveller's nationality. (v1.6) That
+country's home service calls its own KYC or biometric system and records
+the evidence (outcomes, confidence, method, quality, provider,
+processing location and assurance) with the vetting country and basis;
+images and templates stay with the provider. For a new passport the
+provider also states, from its own records, whether it belongs to the
+holder of the previous one. VNTI still runs Passive Authentication on
+chip data itself (FR-ID-015).
+
+**FR-KYC-009 (P0) (v1.5, v1.6):** A traveller whose nationality is not a
+participating country MUST register with the participating country they
+travelled to most recently and declare that it is that country; it acts
+as the vetting country under FR-KYC-008. A national of a participating
+country MUST register with their own country's home service. No separate proof of the
+visit is required: the vetting country's KYC stands for it. A traveller
+who names none is not eligible. The evidence MUST record the vetting
+country and whether it is the home or a visited country.
+
+**FR-KYC-010 (P1) (v1.5):** A destination MAY run its own identity
+verification on an application through the `identityVerification`
+workflow activity: the traveller is asked for a fresh capture, the
+destination's node calls its own provider, and the run continues on the
+result or on a timeout path. Branch conditions `firstApplication` (no
+earlier application of the traveller to this destination) and
+`homeVerified` (activation evidence came from the home country) let the
+destination decide when to run it.
 
 ## 6.4 Security and intelligence screening
 
@@ -831,8 +892,8 @@ authorisation.
 
 **FR-SEC-011 (P1) (v1.2):** A destination MAY configure a lost and stolen
 document check (INTERPOL SLTD) through its own National Central Bureau
-access, as an adapter in its National Node. The Hub MUST NOT connect to
-INTERPOL. Results follow FR-SEC-002 and FR-SEC-008.
+access, as an adapter in its National Node. A home service MUST NOT
+connect to INTERPOL for destination checks (v1.6). Results follow FR-SEC-002 and FR-SEC-008.
 
 ## 6.5 Financial capacity and reliability
 
@@ -1352,7 +1413,8 @@ programme metrics for the VNTI operator, subject to country agreements.
 
 **FR-PRG-001 (P1) (v1.4):** A participating country MAY offer
 home-country attestations to holders of its own passports. The traveller
-requests one from the Hub with consent; only the fields needed for the
+requests one through their home service with consent (v1.6: the home
+service and the node are the same country's); only the fields needed for the
 request (name, date of birth, nationality, passport details, chip status
 and identity check summary) reach the home node. A home-country
 supervisor issues, refuses or revokes it; automation never decides.
@@ -1366,9 +1428,9 @@ on record in the home country; it is evidence, never an approval.
 
 **FR-PRG-003 (P1) (v1.4):** Each destination product MUST declare
 whether it ignores (`none`, default), accepts or requires a home-country
-attestation. When accepted or required, the Hub sends a valid
+attestation. When accepted or required, the traveller's home service sends a valid
 attestation with the application; when required and missing, neither the
-Hub nor the node accepts the application. The destination workflow
+home service nor the node accepts the application. The destination workflow
 re-verifies the signature and passport binding in the `homeAttestation`
 activity; any result other than passed goes to an officer.
 
@@ -1376,8 +1438,8 @@ activity; any result other than passed goes to an officer.
 authorisation in one combined card view (portal, printable, and the
 mobile app) showing name, masked passport number, each destination with
 its validity and fast-track entitlement, and any home-country
-attestation. The view is not a travel document and is not signed by the
-Hub; border checks use each destination's own credential.
+attestation. The view is not a travel document and is not signed by
+VNTI; border checks use each destination's own credential.
 
 **FR-PRG-005 (P1) (v1.4):** The application screen MUST offer selection
 of all destinations that take applications in one action and a
@@ -1388,8 +1450,10 @@ to a destination the traveller did not select.
 **FR-PRG-006 (P1) (v1.4):** Each country MUST publish a country profile:
 participation tier `full` (takes applications) or `lanesOnly` (provides
 fast-track lanes, takes no applications), whether it offers home-country
-attestations, and a public description of its fast-track lanes. The Hub
-and the node MUST refuse applications to a lanes-only country.
+attestations, its nationality code, and a public description of its
+fast-track lanes; the profile goes to every home service in the member
+directory (v1.6). The home service and the node MUST refuse applications
+to a lanes-only country.
 
 **FR-PRG-007 (P1) (v1.4):** A product MAY grant fast-track lane
 entitlement. The entitlement MUST be recorded on the authorisation and
@@ -1404,7 +1468,7 @@ application MUST be told and MUST keep the new value; where an
 authorisation is active, an officer review task MUST open. No status
 changes automatically.
 
-**FR-PRG-009 (P1) (v1.4):** The Hub MUST remind the traveller once
+**FR-PRG-009 (P1) (v1.4):** The traveller's home service MUST remind the traveller once
 before an authorisation expires (default 90 days, configurable) and
 MUST offer one-step renewal: a new application to the same destination
 and product with the earlier answers and the current profile, linked to
@@ -1443,8 +1507,9 @@ the time its data was last refreshed.
     fully verified; application requirements determine whether
     submission is possible.
 
-(v1.3) Profile activation (chip read, face capture and deduplication) is
-done in the native mobile application, because remote face capture is
+(v1.3, amended v1.5) Profile activation (chip read and face capture,
+verified by the vetting country under FR-KYC-008; no deduplication
+gallery) is done in the native mobile application, because remote face capture is
 allowed only through the provider SDK in the app (FR-BIO-008). The web
 portal serves every function after activation. This is the assumed
 answer to review Q4, pending confirmation.
@@ -1820,7 +1885,7 @@ long-running integrations.
 2.  Traveller Profile.
 3.  Identity Verification.
 4.  Biometric Assurance.
-5.  KYC Integration Hub.
+5.  KYC integration (per country, v1.6).
 6.  Security & Intelligence.
 7.  Financial Document Intelligence.
 8.  Destination Catalogue.
@@ -2087,13 +2152,15 @@ immutable history where appropriate.
     agreement.
 -   Avoid a global OpenSearch index containing raw cross-country
     passenger information.
--   (v1.2) The Hub face deduplication gallery holds templates only for
-    duplicate-profile checks, lives in an approved biometric system in
-    the Hub, has no country-facing search interface, and follows its own
-    approved retention.
--   (v1.2) The mapping between the VNTI Traveller ID and each
-    destination-specific subject identifier exists only in the Hub
-    Traveller Vault.
+-   (v1.5, v1.6) No store holds a face gallery or biometric templates;
+    identity and biometric checks run in the vetting country's or
+    destination's own systems (FR-KYC-008 to FR-KYC-010).
+-   (v1.2, v1.6) The mapping between the VNTI Traveller ID and each
+    destination-specific subject identifier exists only in the
+    traveller's home service.
+-   (v1.6) No operator-run store exists: each country's home service and
+    node keep their own databases, and the member directory holds keys
+    and addresses only (2.6).
 
 ## 10.3 Example relational constraints
 
@@ -2569,9 +2636,11 @@ search, export, or message subscriptions are denied and logged.
 two destinations yields two applications, two fee quotes and two
 decisions; refusing one does not change the other's state.
 
-**AT-017 --- Duplicate profile (v1.3):** Enrolling a synthetic face that
-matches an active profile above threshold blocks activation and creates
-a review task; no merge happens without dual control.
+**AT-017 --- Duplicate profile (v1.5):** A second account with the same
+passport cannot add it; a profile whose name, date of birth and
+nationality exactly match an active profile of the same home service is
+held for its reviewer; no merge or refusal happens automatically; no
+face template is stored (v1.6).
 
 **AT-018 --- Passport re-link (v1.3):** When the bound passport expires
 or is replaced, the authorisation moves to "requires re-link" and the
@@ -2593,7 +2662,7 @@ country issues one, the destination's `homeAttestation` activity passes,
 and the combined card shows it without the full passport number.
 
 **AT-023 --- Lanes-only country (v1.4):** A submission to a lanes-only
-country is refused by the Hub.
+country is refused by the home service.
 
 **AT-024 --- Fast track (v1.4):** A grant under a product with fast-track
 entitlement carries it in the credential and on the combined card.
@@ -2609,6 +2678,28 @@ list entry and a fresh wallet offer reaches the traveller.
 reminder window produces exactly one reminder; one-step renewal creates
 one linked application, and a second renewal while it is open is
 refused.
+
+**AT-028 --- Home-country KYC (v1.5, v1.6):** A national of a
+participating country is verified by that country's home service with
+its own provider; the evidence a destination receives names that
+country and the basis "home". The same national is refused by another
+member's home service.
+
+**AT-029 --- Visited-country KYC (v1.5, v1.6):** A non-member national
+who declares the member country visited last is verified by that
+country's home service, and the evidence records the basis "visited";
+one who does not declare it is refused.
+
+**AT-030 --- Destination identity check (v1.5):** A workflow with an
+`identityVerification` step waits for the traveller's capture, records
+the destination provider's result, and takes the timeout path when no
+capture arrives in time.
+
+**AT-031 --- Node to node (v1.6):** An application from one member's
+home service to another member's node gets its status, decision and
+credential back at that home service only; a message about the
+application from any other home service is rejected; the destination's
+node never contacts a central service.
 
 ## 16.3 Definition of done
 
@@ -2976,10 +3067,9 @@ foundation, but they must be resolved before production deployment.
                           category                     authority
 
   Biometric storage       Source-system storage and    National biometric
-                          signed attestation; single   authority; Hub
-                          exception: Hub face          gallery legal basis
-                          deduplication gallery        open (v1.3)
-                          (FR-ID-012, ADR-022)         
+                          signed evidence; no central  authority (v1.5,
+                          store or gallery             v1.6)
+                          (FR-ID-012, ADR-030/031)     
 
   Cross-border movement   Summary attestations by      Participating countries
   sharing                 default                      
@@ -2990,7 +3080,10 @@ foundation, but they must be resolved before production deployment.
 | Decision | Provisional position | Must be approved by |
 |---|---|---|
 | Legal effect of a VNTI authorisation as a visa | Per destination law; VNTI records the effect the destination declares | Each destination |
-| Hub face deduplication gallery | Hub-held, dedup only, no country search | Legal basis, controller and retention approved by participating governments before production |
+| Hub face deduplication gallery | Dropped (v1.5, ADR-030): no gallery, home or visited country vets | Not needed |
+| Central Hub and traveller vault (v1.6) | Dropped (ADR-031): each member's home service holds its own travellers; a member directory signed by each country lists keys and addresses only | Member countries |
+| Who signs and publishes the member directory (v1.6) | Each country signs its own entries; the bundle is assembled and distributed by an agreed member (assumption A59) | Member countries |
+| Home service holding non-member nationals' data (v1.6) | The visited member country holds it under its law (assumption A60) | Each member country |
 | CSCA and PKD trust material | Supplied by participating governments, plus ICAO material where available | Each government's document authority |
 | Carrier access to the boarding check | Registered carriers only, OK or NOT OK per destination | Each destination |
 | Automated grant | Optional per destination, never automated refusal | Destination legal authority |

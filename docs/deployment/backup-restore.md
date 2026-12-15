@@ -1,13 +1,13 @@
 # Backup and restore
 
-Each store is backed up on its own and stays where it lives: the hub and vault in the operator's site, each node in its country. A backup of one country's node never goes to another country or to the operator.
+Each store is backed up on its own and stays where it lives: each country's home service, vault and node in that country. A backup of one country's node never goes to another country or to the operator.
 
 ## What to back up
 
 | Store | Database | Holds | Note |
 | --- | --- | --- | --- |
-| Hub | `vnti_hub` | catalogue mirror, trust store, carrier policies, platform accounts, audit | |
-| Vault | `vnti_vault` | traveller profiles and evidence (field-encrypted), disclosure log, audit | Back up together with the hub: messages between them are matched by id. |
+| Home service | `vnti_home_<cc>` | that country's traveller accounts, catalogue copy, trust store, carrier policies, staff, audit | One per member country (ADR-031) |
+| Vault | `vnti_vault_<cc>` | that home service's traveller profiles and evidence (field-encrypted), disclosure log, audit | Back up together with `vnti_home_<cc>`: messages between them are matched by id. |
 | Node | `vnti_node_<cc>` | that country's applications, decisions, authorisations, payments, audit | |
 
 Personal fields are encrypted with AES-256-GCM before they reach the database, so a dump does not expose them without the field keys. The keys are not in the dump and must be backed up separately by the key custodians. A restore without the matching key ids cannot read those fields.
@@ -25,7 +25,7 @@ Personal fields are encrypted with AES-256-GCM before they reach the database, s
 2. Create an empty database with the original name, or point the release at a new one.
 3. `restore.sh <file> <uri>`: verifies the checksum, decrypts with `VNTI_BACKUP_AGE_IDENTITY` when the file is `.age`, refuses a non-empty target and restores in a single transaction.
 4. Run the migration job (or `helmfile apply`) so migrations newer than the backup are applied.
-5. Start the release and check the audit chain: `GET /api/platform/audit/verify` on the hub (hub and vault), and the node's audit verification for a node. A broken chain is an incident: keep the restored copy aside and investigate before serving.
+5. Start the release and check the audit chain: `GET /api/platform/audit/verify` on the home service (home and vault), and the node's audit verification for a node. A broken chain is an incident: keep the restored copy aside and investigate before serving.
 6. Federation catches up by itself: unsent outbox rows are sent again and the receivers' inbox ignores messages they already applied. Messages a peer sent after the backup point and that the restored store had already acknowledged are not resent; compare the peer's outbox for the gap and ask it to republish (catalogue and carrier policy republish exist for this).
 
 ## Tested

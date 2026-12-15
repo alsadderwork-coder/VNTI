@@ -1,6 +1,6 @@
 # Running the VNTI pilot locally
 
-The local stack runs the P0 pilot on one machine with Docker: the Platform Hub, two synthetic National Nodes (destinations SA and AE), simulators for every external provider, the traveller portal, one government portal per destination and the platform operations console. Everything uses synthetic data and development keys generated on first start.
+The local stack runs the P0 pilot on one machine with Docker: two synthetic member countries, SA and AE, each with a traveller home service (its own databases, traveller portal and operations console) and a National Node (ADR-031, no central Hub), simulators for every external provider, the traveller portal, one government portal per destination and the platform operations console. Everything uses synthetic data and development keys generated on first start.
 
 ## Requirements
 
@@ -25,12 +25,14 @@ If you started an earlier version of the stack, run the reset below (`down -v` a
 
 | Address | What |
 |---|---|
-| http://localhost:3000 | Traveller portal |
+| http://localhost:3000 | Traveller portal of the SA home service (SAU nationals, and non-member nationals who last visited SA) |
+| http://localhost:3003 | Traveller portal of the AE home service (ARE nationals, and non-member nationals who last visited AE) |
 | http://localhost:3001 | Government portal, destination SA (every case goes to an officer) |
 | http://localhost:3002 | Government portal, destination AE (auto-grant when every finding is satisfied) |
-| http://localhost:5400 | Operations console (platform reviewer: duplicate review, data subject requests, audit; platform administrator: staff and trust store) |
+| http://localhost:5400, 5401 | Operations consoles of the SA and AE home services (reviewer: possible duplicates, data subject requests, audit; administrator: staff and trust store). Accounts `reviewer@home-sa.vnti.test` and so on, listed on the sign-in page |
 | http://localhost:5300 | Simulators: mailbox, payment pages, outage switches, verifier |
-| http://localhost:5100, 5201, 5202 | Hub, node SA and node AE APIs |
+| http://localhost:5101, 5102 | Home service APIs, SA and AE (ADR-031: there is no Hub) |
+| http://localhost:5201, 5202 | Node SA and node AE APIs |
 | localhost:5433 | PostgreSQL (user `vnti`, password in `secrets/postgres-password`) |
 
 ## Walkthrough
@@ -76,7 +78,7 @@ If you started an earlier version of the stack, run the reset below (`down -v` a
 
 The traveller app (`Platform/Mobile/Vnti.Wallet.App`, ADR-027) runs against this stack. CI only compiles it; it has not been run on a device yet (hand-over O5).
 
-1. Find this computer's address on the Wi-Fi network the phone uses (for example `192.168.1.20`). The phone must reach ports 3000, 5100, 5201, 5202 and 5300 on it; allow them in the computer's firewall.
+1. Find this computer's address on the Wi-Fi network the phone uses (for example `192.168.1.20`). The phone must reach ports 3000, 3003, 5101, 5102, 5201, 5202 and 5300 on it; allow them in the computer's firewall.
 2. Start the stack with that address so issuer URLs, the wallet sign-in page and payment pages point at it. The address is written only when the secrets are generated, so on an existing stack reset first (see Reset, including deleting `Platform/Cloud/secrets/`):
 
    ```bash
@@ -85,19 +87,19 @@ The traveller app (`Platform/Mobile/Vnti.Wallet.App`, ADR-027) runs against this
 
    (PowerShell: `$env:VNTI_PUBLIC_HOST="192.168.1.20"` first.) The containers call the nodes' public addresses for payment webhooks, so Docker must be able to reach that address too, which it normally can.
 3. Build and install the app with the phone connected by USB and developer mode on: from Visual Studio (Android target), or `dotnet build Platform/Mobile/Vnti.Wallet.App -t:Run -f net10.0-android` with the `maui-android` workload and the Android SDK installed.
-4. In the app, open Settings, set the hub address to `http://192.168.1.20:5100`, save and restart the app. The default (`http://10.0.2.2:5100`) is the Android emulator's address for this computer.
+4. In the app, open Settings, choose the home country (SA or AE) and set its address to `http://192.168.1.20:5101` for SA or `:5102` for AE, save and restart the app. The defaults (`http://10.0.2.2:5101` and `:5102`) are the Android emulator's address for this computer. A traveller whose nationality is neither SAU nor ARE ticks "the latest member country I visited" on the profile; a SAU national cannot register at the AE home, and the reverse.
 5. Register or sign in, add a passport, verify identity (chip and selfie through the KYC simulator), apply, pay in the browser, and add the granted authorisation to the wallet. Verification e-mails and wallet codes arrive in the simulator mailbox (port 5300).
 
-Local settings differ from deployments on purpose: the hub accepts software holder keys and devices with an unlocked bootloader, and nodes accept any key storage level. The Android emulator's key attestation is not expected to chain to Google's roots, so use a phone for anything beyond the screens.
+Local settings differ from deployments on purpose: the home services accept software holder keys and devices with an unlocked bootloader, and nodes accept any key storage level. The Android emulator's key attestation is not expected to chain to Google's roots, so use a phone for anything beyond the screens.
 
 ## Testing a real passport chip on your own machine
 
 The repository and the shared environments hold synthetic data only. A real passport and its country's CSCA stay on your machine: do not commit them, send them to anyone, or paste them into an issue or chat.
 
 1. Get the issuing country's CSCA certificate (and its current CRL) from the official source you have, for example that country's ICAO PKD or master list.
-2. Operations console (http://localhost:5400), Trust store: as a platform administrator, import the CSCA for the issuing country (alpha-3 code, for example `JOR`); sign in as the second platform administrator to approve it (dual control). Then import the CRL for that anchor. Passive Authentication fails closed without a current CRL.
+2. Operations console of the home service you registered with (SA: http://localhost:5400, AE: 5401), Trust store: as an administrator, import the CSCA for the issuing country (alpha-3 code, for example `JOR`); sign in as the second administrator to approve it (dual control). Then import the CRL for that anchor. Passive Authentication fails closed without a current CRL.
 3. In the app, add the passport with the same document number, date of birth and expiry as the data page (scan the MRZ or type it), then Verify identity, Read chip, and hold the passport against the back of the phone until the read finishes.
-4. The app sends only EF.SOD and DG1 to the hub; the face image (DG2) stays on the phone. The profile shows the chip status: Verified when the signature chains to the imported CSCA, the CRL is current and DG1 matches the passport entered.
+4. The app sends only EF.SOD and DG1 to its home service; the face image (DG2) stays on the phone. The profile shows the chip status: Verified when the signature chains to the imported CSCA, the CRL is current and DG1 matches the passport entered.
 5. When finished, withdraw the anchor in the trust store and reset the stack if the passport's data should not remain in the local databases.
 
 Known limits: Chip Authentication and Active Authentication are not implemented, so a cloned chip is not detected (Passive Authentication proves the data, not the chip); BAC-only and PACE (generic mapping on the standard elliptic curves) chips are supported, PACE integrated or chip authentication mapping are not.
