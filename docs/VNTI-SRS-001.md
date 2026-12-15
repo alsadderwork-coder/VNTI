@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 1.6, node-to-node operation without a central Hub (supersedes 1.5; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 1.7, operator platform fee, per-country integrations and member lists (supersedes 1.6; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 15 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -23,6 +23,7 @@ security team, government stakeholders, and Claude Code\
 | 1.4 | 15 December 2026 | Ahmad (07:24 UTC decision "direct + optional home attestation"; 07:25 UTC "you can now apply the new update"). Items he left open follow the recommended options and are recorded as overturnable assumptions A46 to A53 in docs/handover/assumptions-and-open-items.md | ABTC feature alignment (ADR-028, research in docs/research/abtc-feature-comparison.md): optional home-country attestation instead of home sponsorship; combined card view; fees stay per destination; authorisation never outlives the passport, no expiry alignment; select all and priority, no automatic distribution; participation tiers (full, lanes-only); fast-track lane entitlement; optional employer with change review; expiry reminder and one-step renewal; lost-device wallet reset; screen protection in the mobile app. New section 2.5, section 6.17 (FR-PRG-001 to FR-PRG-011), 7.6 step 9, AT-022 to AT-027 |
 | 1.5 | 15 December 2026 | Ahmad (08:23 UTC "face deduplication just like APEC, KYC by the country"; 08:26 UTC home country, destination may also vet through the workflow; 08:28 and 08:30 UTC non-member nationals; 08:30 UTC decision card "home country's node calls it") | Home-country KYC and no Hub face gallery (ADR-030, supersedes ADR-022): FR-ID-012, FR-ID-011 continuity check, FR-BIO-005, FR-KYC-002, new FR-KYC-008 to FR-KYC-010, 7.1 activation, AT-017 rewritten, AT-028 to AT-030, sections 12, 19 and governance table |
 | 1.6 | 15 December 2026 | Ahmad (08:34 UTC "ignore the hub and go just like APEC, each country will call the other country node for information and validation"; 08:36 UTC "APEC card related to traveller home country, and can be used outside, we can do the same") | No central Hub (ADR-031, supersedes the Hub parts of ADR-002 and ADR-030 decisions 3 and 4): each member country runs a traveller home service for its own nationals (for a non-member national, the member country visited last) next to its National Node; nodes answer the home service that sent the application; publications go to every member listed in a thin signed member directory that holds no traveller data. New section 2.6; FR-ID-012, FR-ID-018, FR-KYC-002, FR-KYC-008, FR-KYC-009, FR-SEC-011, FR-PRG-001, FR-PRG-003, FR-PRG-004, FR-PRG-006, FR-PRG-009, 3.2, 9.3, 10.2, AT-017, AT-023, AT-028, AT-029, AT-031 and section 19 reworded. Assumptions A58 to A63 |
+| 1.7 | 15 December 2026 | Ahmad (09:28 UTC "we will take the fee ... all the fees will be from our side ... and we will add our fees also"; "each country will have the ability to assemble, sign and distribute the list of members and their keys ... verify the other countries' keys by integration"; 09:33 UTC "each country has its own merchant ... a business folder ... for each country a project that will handle its own integration services"; agreed key verification by country root) | ADR-032: section 2.6 member directory replaced by member lists each deployment publishes and verifies; new section 2.7 and FR-INT-008 (country integration projects); FR-PAY-001, FR-PAY-008 and FR-PAY-009 amended (country merchant, operator-signed platform fee, signed platform statement). Assumptions A64 to A71 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -358,14 +359,26 @@ traveller's home country and used outside it.
     about an application only from the home service that sent it.
     Cross-border evidence requests (7.3) travel through the subject's
     home service, which knows which destinations hold the traveller.
--   **Member directory.** A thin directory lists each member's node and
-    home service with their public federation keys. Each entry is signed
-    by that country's own root key; no entry holds traveller data. It is
+-   **Member lists (v1.7, ADR-032).** Each member's node and home
+    service is described by an entry with its public federation keys,
+    signed by that country's own root key; no entry holds traveller
+    data. There is no single directory owner: every node and home
+    service publishes the list of entries it trusts, signed with its own
+    key, and pulls and verifies the lists of its peers. An entry is
+    accepted only when its country's root is pinned locally, after its
+    fingerprint was confirmed with that country out of band, so adding
+    a member is each country's own decision. Two different entries
+    with the same issue time for one deployment are reported as a
+    conflict and the entry in force is kept. The trusted entries are
     the address book for publications (catalogue, country profile,
-    carrier policy), which go to every listed home service.
+    carrier policy), which go to every trusted home service.
 -   **No operator data.** No party other than the member countries holds
     traveller data. The application publisher keeps only the wallet
     provider certificate authority of the mobile app (ADR-027).
+-   **Operator.** The operator publishes the mobile app (wallet
+    provider certificate authority) and sets its platform fee per
+    country in a schedule signed with the operator root (FR-PAY-008).
+    It holds no traveller data and signs no member entry.
 -   **Reading rule.** A clause not yet reworded that says "Hub",
     "Platform Hub" or "Traveller Vault" means the traveller's home
     service and its store; "Hub reviewer" means a reviewer of that home
@@ -373,6 +386,22 @@ traveller's home country and used outside it.
 
 # 3. Scope
 
+
+## 2.7 Country integration projects (v1.7)
+
+Each member country has its own integration services: its payment
+merchant and gateway, its civil ID or KYC provider, its screening and
+SLTD channels, its border system and its notification channels. They
+differ from country to country and are not shared.
+
+**FR-INT-008 (P0) (v1.7):** Each member country's integration adapters
+MUST live in that country's own project (`Platform/Business/
+Vnti.Business.<CC>`), implementing the provider ports of the core.
+A country's node and home service MUST load only their own country's
+project; an integration the country has not provided falls back to the
+simulator in development and MUST be declared before production
+(FR-INT-003). A country project MUST NOT depend on another country's
+project, on the hosts or on the federation layer.
 ## 3.1 In scope
 
 - AMAN codebase discovery, capability mapping, and reuse/adaptation decisions.
@@ -1056,9 +1085,11 @@ FR-POL-008.
 
 ## 6.8 Destination-specific fees and payments
 
-**FR-PAY-001 (P0, amended v1.2):** Every destination MUST configure its
+**FR-PAY-001 (P0, amended v1.2, v1.7):** Every destination MUST configure its
 own application fee, currency, taxes, service charges, exemptions,
-payment provider, payment timing, and refund policy. Fees MUST be
+payment provider, payment timing, and refund policy. The payment
+provider is the destination's own merchant and integration (2.7); VNTI
+computes every fee line, whatever provider collects it. Fees MUST be
 dynamic: a fee is a set of configurable fee lines (for example
 government fee, processing fee, expedite fee, tax), each with an amount
 rule, a beneficiary and a refund rule, and each able to vary by
@@ -1085,12 +1116,19 @@ chargeback states as supported by the provider.
 **FR-PAY-007 (P0):** A payment for Saudi Arabia MUST NOT be reused to
 pay a UAE application.
 
-**FR-PAY-008 (P0):** Country government fees and VNTI platform/service
-revenue MUST be accounted for separately.
+**FR-PAY-008 (P0, amended v1.7):** Country government fees and VNTI platform/service
+revenue MUST be accounted for separately. The platform fee is set by
+the operator per destination country in a schedule signed with the
+operator root and verified by the node; the node adds it to the quote
+as its own line (recipient platform) when any government line is
+charged. A product MUST NOT define a platform line itself.
 
-**FR-PAY-009 (P1):** The platform SHOULD support per-country settlement
+**FR-PAY-009 (P1, amended v1.7):** The platform SHOULD support per-country settlement
 reports, taxes, exemptions, refunds, chargebacks, reconciliation, and
-treasury export.
+treasury export. The node MUST be able to issue, for a period, a
+statement of the platform lines (collected, refunded, charged back,
+net, included tax) signed with its federation key, for the country to
+settle the operator's share through its own integration.
 
 **FR-PAY-010 (P0):** Payment provider credentials MUST be isolated by
 country and stored in a secret manager.
@@ -3082,7 +3120,7 @@ foundation, but they must be resolved before production deployment.
 | Legal effect of a VNTI authorisation as a visa | Per destination law; VNTI records the effect the destination declares | Each destination |
 | Hub face deduplication gallery | Dropped (v1.5, ADR-030): no gallery, home or visited country vets | Not needed |
 | Central Hub and traveller vault (v1.6) | Dropped (ADR-031): each member's home service holds its own travellers; a member directory signed by each country lists keys and addresses only | Member countries |
-| Who signs and publishes the member directory (v1.6) | Each country signs its own entries; the bundle is assembled and distributed by an agreed member (assumption A59) | Member countries |
+| Who signs and publishes the member directory (v1.6, settled v1.7) | Each country signs its own entries; every member publishes and verifies member lists, no single owner (ADR-032) | Member countries |
 | Home service holding non-member nationals' data (v1.6) | The visited member country holds it under its law (assumption A60) | Each member country |
 | CSCA and PKD trust material | Supplied by participating governments, plus ICAO material where available | Each government's document authority |
 | Carrier access to the boarding check | Registered carriers only, OK or NOT OK per destination | Each destination |

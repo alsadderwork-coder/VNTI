@@ -6,6 +6,10 @@
   <ItemGroup>
     <ProjectReference Include="..\Vnti.Api.Common\Vnti.Api.Common.csproj" />
     <ProjectReference Include="..\Vnti.Federation\Vnti.Federation.csproj" />
+    <!-- ADR-032: one integration project per member country. -->
+    <ProjectReference Include="..\..\Business\Vnti.Business.Common\Vnti.Business.Common.csproj" />
+    <ProjectReference Include="..\..\Business\Vnti.Business.SA\Vnti.Business.SA.csproj" />
+    <ProjectReference Include="..\..\Business\Vnti.Business.AE\Vnti.Business.AE.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />

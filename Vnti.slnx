@@ -17,6 +17,11 @@
     <Project Path="Platform/Backplane/Vnti.Mrtd/Vnti.Mrtd.csproj" />
     <Project Path="Platform/Backplane/Vnti.Wallet.Core/Vnti.Wallet.Core.csproj" />
   </Folder>
+  <Folder Name="/Platform/Business/">
+    <Project Path="Platform/Business/Vnti.Business.Common/Vnti.Business.Common.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.SA/Vnti.Business.SA.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.AE/Vnti.Business.AE.csproj" />
+  </Folder>
   <Folder Name="/Platform/Frontplane/">
     <Project Path="Platform/Frontplane/Vnti.OpsConsole/Vnti.OpsConsole.csproj" />
   </Folder>

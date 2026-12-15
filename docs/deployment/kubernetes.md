@@ -28,9 +28,9 @@ Per release namespace:
 | Object | Home service (`vnti-home-<cc>`) | Node (`vnti-node-<cc>`) |
 | --- | --- | --- |
 | Secret `vnti-home-env` / `vnti-node-env` (environment variables) | `ConnectionStrings__Hub`, `ConnectionStrings__Vault`, `Crypto__Vault__KeyId`, `Crypto__Vault__FieldKey`, `Crypto__Vault__LookupKey`, provider credentials | `ConnectionStrings__Node`, `Crypto__Node__KeyId`, `Crypto__Node__FieldKey`, `Crypto__Node__LookupKey`, `Payments__WebhookSecret`, provider credentials |
-| Secret `vnti-home-keys` / `vnti-node-keys` (files, mounted at `/secrets`) | `home-token.pem`, `home-federation.pem`, `home-wallet-provider.pem`, `home-wallet-provider-chain.pem` | `node-token.pem`, `node-credential.pem`, `node-federation.pem` |
+| Secret `vnti-home-keys` / `vnti-node-keys` (files, mounted at `/secrets`) | `home-token.pem`, `home-federation.pem`, `home-wallet-provider.pem`, `home-wallet-provider-chain.pem` | `node-token.pem`, `node-credential.pem`, `node-federation.pem`, `platform-fee.jwt` (the operator-signed platform fee schedule for the country, ADR-032; signed with `Vnti.TrustTool sign-platform-fee`) |
 | ConfigMap `vnti-trust-bundle` (public, mounted at `/trust`, the member directory, each entry signed by its country's root) | `trust-bundle.json` | `trust-bundle.json` |
-| ConfigMap `vnti-pinned-roots` (public, mounted at `/pinned`, owned by this deployment) | `pinned-roots.json`: the roots this deployment accepted out of band | same |
+| ConfigMap `vnti-pinned-roots` (public, mounted at `/pinned`, owned by this deployment) | `pinned-roots.json`: the roots this deployment accepted out of band (member countries, and on nodes the operator root that signs the fee schedule) | same |
 | TLS secrets for the ingress hosts | `vnti-home-tls`, `vnti-traveller-portal-tls`, `vnti-ops-console-tls` | `vnti-node-tls`, `vnti-government-portal-tls` |
 
 Keys are RSA 3072 or larger in PKCS#8 PEM. The migration job uses the same connection string keys; give it a role that may run DDL and give the application role DML only where the site's DBA separates them (set `migration.connectionSecretKeys` to other keys).
@@ -63,3 +63,8 @@ helmfile -e pilot apply
 - No HorizontalPodAutoscaler: size from the load test (docs/deployment/load-test.md) first.
 - No Prometheus ServiceMonitor or OpenTelemetry exporter configuration; logs go to standard output.
 - The simulators are not part of the Helmfile. A real deployment configures provider adapters (FR-INT-003) instead.
+
+## Member lists and country integrations (ADR-032)
+
+- Every node and home service serves `GET /federation/v1/members` (the entries and revocations it trusts, signed with its federation key) and `GET /federation/v1/members/status` (trusted deployments and conflicts). Both are public data. Each pulls the lists of its `Federation__Peers__*` every `Federation__MemberListSyncSeconds` (default 300; 0 turns it off) and keeps only entries signed by a root in its own pinned-roots file. Adding a member: pin its root after confirming the fingerprint with that country.
+- Country integrations: the image contains every `Platform/Business/Vnti.Business.<CC>` project; the deployment's `Deployment__CountryCode` selects its own. Settings of a country's adapters go under `Business__<Integration>__BaseUrl` (for example `Business__Payment__BaseUrl`, `Business__Payment__MerchantId`); credentials come from the country's secret store.

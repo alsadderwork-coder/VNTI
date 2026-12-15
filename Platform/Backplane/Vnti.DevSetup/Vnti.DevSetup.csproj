@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Vnti.Federation\Vnti.Federation.csproj" />
+    <ProjectReference Include="..\Vnti.Core\Vnti.Core.csproj" />
     <ProjectReference Include="..\Vnti.Credentials\Vnti.Credentials.csproj" />
   </ItemGroup>
   <ItemGroup>

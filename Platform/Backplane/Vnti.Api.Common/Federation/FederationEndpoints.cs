@@ -14,8 +14,22 @@ public static class FederationEndpoints
 {
     private const int MaxEnvelopeBytes = 1024 * 1024;
 
+    public const string MembersPath = "/federation/v1/members";
+
     public static void MapFederationReceiver(this IEndpointRouteBuilder endpoints)
     {
+        // ADR-032 B1: the member list this deployment trusts, for peers to pull and verify. Public data only.
+        endpoints.MapGet(MembersPath, (MemberListPublisher publisher) =>
+            Results.Text(publisher.Publish(), "application/jwt")).AllowAnonymous();
+
+        // ADR-032 B3: which deployments are trusted now and which conflicting entries were seen.
+        endpoints.MapGet(MembersPath + "/status", (TrustRegistry registry, MemberListPublisher publisher) => Results.Ok(new
+        {
+            deployment = publisher.DeploymentId,
+            members = registry.Deployments(),
+            conflicts = registry.Conflicts(),
+        })).AllowAnonymous();
+
         endpoints.MapPost(HttpFederationTransport.Path, async (HttpContext http, EnvelopeVerifier verifier, MessageDispatcher dispatcher, SvcAudit audit, FederationMtls mtls, CancellationToken cancellationToken) =>
         {
             if (http.Request.ContentLength is > MaxEnvelopeBytes)

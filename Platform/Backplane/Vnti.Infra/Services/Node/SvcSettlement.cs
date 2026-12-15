@@ -63,9 +63,14 @@ public sealed class SvcFeeLedger(UnitOfWork unitOfWork, TimeProvider timeProvide
         var quote = JsonSerializer.Deserialize<FeeQuote>(order.QuoteJson, Outbox.JsonOptions)!;
         foreach (var (code, amount) in Spread(quote.Lines, total))
         {
-            await SaveAsync(order.Id, order.ApplicationId, kind, definition.Fees.Single(f => f.Code == code), amount, order.Currency, reference, cancellationToken);
+            await SaveAsync(order.Id, order.ApplicationId, kind, LineDefinition(definition, quote, code), amount, order.Currency, reference, cancellationToken);
         }
     }
+
+    /// <summary>The product's line, or a line the quote carries itself (ADR-032: the operator's platform fee).</summary>
+    private static FeeLineDefinition LineDefinition(ProductDefinition definition, FeeQuote quote, string code) =>
+        definition.Fees.SingleOrDefault(f => f.Code == code)
+        ?? quote.Lines.Where(l => l.Code == code).Select(l => new FeeLineDefinition(l.Code, l.Label, l.Amount, FeeConditions.Always, l.Recipient, l.AccountCode, l.TaxRatePercent)).Single();
 
     private Task SaveAsync(Guid? orderId, Guid applicationId, LedgerEntryKind kind, FeeLineDefinition fee, decimal amount, string currency, string? reference, CancellationToken cancellationToken) =>
         unitOfWork.Session.SaveAsync(FeeLedgerEntry.Create(
@@ -171,5 +176,25 @@ public sealed class SvcSettlement(UnitOfWork unitOfWork, IPaymentProvider paymen
         // Anything the provider holds for this merchant that this node does not know.
         issues.AddRange(byCheckout.Values.Select(r => new ReconciliationIssue(r.OrderId, r.CheckoutId, "unknown-to-vnti", null, r.Amount, null, r.Status)));
         return new ReconciliationResult(true, orders.Count, matched, issues);
+    }
+}
+
+/// <summary>
+/// What a country owes the operator for a period (ADR-032 A5): the platform lines of the settlement report, net of
+/// refunds and chargebacks, with included tax. Signed by the node so the operator can check it against the member
+/// list; amounts and codes only.
+/// </summary>
+public sealed record PlatformStatement(string Deployment, string Country, DateTimeOffset From, DateTimeOffset To, IReadOnlyList<SettlementLine> Lines, IReadOnlyList<RecipientTotal> Totals, DateTimeOffset GeneratedAt)
+{
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public static PlatformStatement Of(SettlementReport report, string deployment)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        return new PlatformStatement(
+            deployment, report.Country, report.From, report.To,
+            report.Lines.Where(l => l.Recipient == FeeRecipients.Platform).ToList(),
+            report.Totals.Where(t => t.Recipient == FeeRecipients.Platform).ToList(),
+            report.GeneratedAt);
     }
 }

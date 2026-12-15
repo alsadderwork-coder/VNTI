@@ -137,6 +137,7 @@ public static class EnvFiles
                 .AppendLine($"Crypto__Node__FieldKey={node.FieldKey}")
                 .AppendLine($"Crypto__Node__LookupKey={node.LookupKey}")
                 .AppendLine($"Payments__WebhookSecret={node.WebhookSecret}")
+                .AppendLine($"Payments__PlatformFeeSchedulePath={(set.PlatformFees.TryGetValue(node.Country, out var fee) ? InContainer(fee) : string.Empty)}")
                 .AppendLine("Providers__SimulatorBaseUrl=http://simulators:8080/")
                 .AppendLine("Seed__SampleProducts=true")
                 .AppendLine("Wallet__MinimumKeyStorage=software")

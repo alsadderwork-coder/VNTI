@@ -19,10 +19,20 @@ public sealed class TrustRegistry(TimeProvider timeProvider)
     private readonly Dictionary<string, TrustEntry> _entries = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Authority, string Purpose), IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> _certificateRoots = [];
     private readonly Dictionary<string, HashSet<string>> _revoked = new(StringComparer.Ordinal);
+    private readonly List<string> _signedRevocations = [];
+    private readonly List<TrustConflict> _conflicts = [];
     private readonly JsonWebTokenHandler _handler = new();
     private readonly Lock _gate = new();
 
-    public sealed record TrustEntry(string DeploymentId, string? CountryCode, IReadOnlyList<SecurityKey> Keys, DateTimeOffset IssuedAt, DateTimeOffset NotAfter);
+    /// <param name="SignedJwt">The entry as its root signed it, so this deployment can republish it in its member list (ADR-032).</param>
+    public sealed record TrustEntry(string DeploymentId, string? CountryCode, IReadOnlyList<SecurityKey> Keys, DateTimeOffset IssuedAt, DateTimeOffset NotAfter, string SignedJwt);
+
+    /// <summary>
+    /// Two validly signed entries for the same deployment with the same issue time but different content (ADR-032 B3).
+    /// Only that deployment's own root can produce both, so this points to a root used twice or compromised. The entry
+    /// in force is kept.
+    /// </summary>
+    public sealed record TrustConflict(string DeploymentId, DateTimeOffset IssuedAt, DateTimeOffset DetectedAt, string? Source);
 
     /// <summary>Pins the root keys of an authority: a country code, or <see cref="FederationProtocol.OperatorAuthority"/>.</summary>
     public void PinRoot(string authority, IEnumerable<SecurityKey> rootKeys)
@@ -65,7 +75,7 @@ public sealed class TrustRegistry(TimeProvider timeProvider)
     }
 
     /// <summary>Verifies and stores a signed trust entry. Returns the reason when it is rejected.</summary>
-    public async Task<string?> AddSignedEntryAsync(string signedEntry)
+    public async Task<string?> AddSignedEntryAsync(string signedEntry, string? source = null)
     {
         JsonWebToken unverified;
         try
@@ -115,12 +125,25 @@ public sealed class TrustRegistry(TimeProvider timeProvider)
         var issuedAt = new DateTimeOffset(unverified.IssuedAt, TimeSpan.Zero);
         lock (_gate)
         {
-            if (_entries.TryGetValue(deploymentId, out var current) && current.IssuedAt > issuedAt)
+            if (_entries.TryGetValue(deploymentId, out var current))
             {
-                return $"entry for '{deploymentId}' is older than the entry in force";
+                if (current.IssuedAt > issuedAt)
+                {
+                    return $"entry for '{deploymentId}' is older than the entry in force";
+                }
+
+                if (current.IssuedAt == issuedAt && !string.Equals(current.SignedJwt, signedEntry, StringComparison.Ordinal))
+                {
+                    if (!_conflicts.Any(c => c.DeploymentId == deploymentId && c.IssuedAt == issuedAt))
+                    {
+                        _conflicts.Add(new TrustConflict(deploymentId, issuedAt, timeProvider.GetUtcNow(), source));
+                    }
+
+                    return $"conflicting entry for '{deploymentId}': same issue time, different content; the entry in force is kept";
+                }
             }
 
-            _entries[deploymentId] = new TrustEntry(deploymentId, country, keys, issuedAt, new DateTimeOffset(unverified.ValidTo, TimeSpan.Zero));
+            _entries[deploymentId] = new TrustEntry(deploymentId, country, keys, issuedAt, new DateTimeOffset(unverified.ValidTo, TimeSpan.Zero), signedEntry);
         }
 
         return null;
@@ -185,12 +208,17 @@ public sealed class TrustRegistry(TimeProvider timeProvider)
             {
                 set.Add(kid);
             }
+
+            if (!_signedRevocations.Contains(signedRevocation, StringComparer.Ordinal))
+            {
+                _signedRevocations.Add(signedRevocation);
+            }
         }
 
         return null;
     }
 
-    /// <summary>Who may sign what: a country root signs only its own node and its own traveller service (ADR-031). There is no hub.</summary>
+    /// <summary>Who may sign what: a country root signs only its own node and its own traveller service (ADR-031). There is no hub, and the operator root signs no deployment (ADR-032).</summary>
     private string? RootKeysFor(string authority, string deploymentId, string? country, out IReadOnlyList<SecurityKey> rootKeys)
     {
         rootKeys = [];
@@ -220,6 +248,34 @@ public sealed class TrustRegistry(TimeProvider timeProvider)
         {
             var now = timeProvider.GetUtcNow();
             return _entries.Values.Where(e => e.NotAfter > now).Select(e => e.DeploymentId).OrderBy(d => d, StringComparer.Ordinal).ToList();
+        }
+    }
+
+    /// <summary>The signed entries in force and every signed revocation accepted: what this deployment republishes (ADR-032).</summary>
+    public (IReadOnlyList<string> Entries, IReadOnlyList<string> Revocations) SignedMaterial()
+    {
+        lock (_gate)
+        {
+            var now = timeProvider.GetUtcNow();
+            return (_entries.Values.Where(e => e.NotAfter > now).OrderBy(e => e.DeploymentId, StringComparer.Ordinal).Select(e => e.SignedJwt).ToList(), _signedRevocations.ToList());
+        }
+    }
+
+    /// <summary>The pinned root keys of an authority, or none (ADR-032: the operator root verifies the platform fee schedule).</summary>
+    public IReadOnlyList<SecurityKey> RootKeys(string authority)
+    {
+        lock (_gate)
+        {
+            return _pinnedRoots.TryGetValue(authority, out var keys) ? keys : [];
+        }
+    }
+
+    /// <summary>Conflicting entries seen since start (ADR-032 B3).</summary>
+    public IReadOnlyList<TrustConflict> Conflicts()
+    {
+        lock (_gate)
+        {
+            return _conflicts.ToList();
         }
     }
 

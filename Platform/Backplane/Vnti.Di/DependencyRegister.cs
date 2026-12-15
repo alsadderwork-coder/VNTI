@@ -13,9 +13,11 @@ using Microsoft.IdentityModel.Tokens;
 using NHibernate;
 using Vnti.Api.Common;
 using Vnti.Api.Common.Federation;
+using Vnti.Business.Common;
 using Vnti.Core.Domain.Shared;
 using Vnti.Core.Services.Audit;
 using Vnti.Core.Services.Messaging;
+using Vnti.Core.Services.Payments;
 using Vnti.Core.Services.Identity;
 using Vnti.Core.Services.Providers;
 using Vnti.Core.Services.Security;
@@ -155,6 +157,9 @@ public static class DependencyRegister
         services.AddScoped<SvcCarrierPolicy>();
         services.AddScoped<SvcCaseStatus>();
         services.AddScoped<SvcIntake>();
+        services.AddSingleton<IPlatformFeeSource>(sp => new FilePlatformFeeSource(
+            configuration["Payments:PlatformFeeSchedulePath"] ?? string.Empty, country.Value, sp.GetRequiredService<TrustRegistry>(),
+            sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<FilePlatformFeeSource>>()));
         services.AddScoped<SvcFeeCheckout>();
         services.AddScoped<SvcFeeLedger>();
         services.AddScoped<SvcSettlement>();
@@ -201,6 +206,7 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, HomeAttestationRequestHandler>();
         services.AddScoped<IMessageHandler, EmployerChangedHandler>();
         services.AddScoped<IMessageHandler, WalletResetHandler>();
+        ApplyCountryIntegrations(builder, country.Value, CountryDeployment.Node);
         return builder;
     }
 
@@ -277,8 +283,18 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, CountryProfileHandler>();
         services.AddScoped<IMessageHandler, HomeAttestationResultHandler>();
         services.AddScoped<IMessageHandler>(sp => ActivatorUtilities.CreateInstance<NotifyTravellerHandler>(sp, sp.GetRequiredKeyedService<UnitOfWork>(VaultStoreKey)));
+        ApplyCountryIntegrations(builder, homeCountry, CountryDeployment.Home);
         return builder;
     }
+
+    /// <summary>
+    /// The member countries' own integration projects (ADR-032 A1, Platform/Business). The deployment's country picks
+    /// its project; registrations there replace the default simulator adapters. A country without a project keeps them.
+    /// </summary>
+    public static readonly IReadOnlyList<ICountryIntegrations> CountryProjects = [new Vnti.Business.SA.SaIntegrations(), new Vnti.Business.AE.AeIntegrations()];
+
+    private static void ApplyCountryIntegrations(WebApplicationBuilder builder, string country, CountryDeployment deployment) =>
+        CountryIntegrations.Apply(CountryProjects, builder.Services, builder.Configuration, country, deployment, Monitor);
 
     private static void AddFederation(WebApplicationBuilder builder, string deploymentId, StoreKind primaryStore)
     {
@@ -298,6 +314,14 @@ public static class DependencyRegister
         services.AddSingleton(sp => new AttestationService(deploymentId, sp.GetRequiredService<FederationSigningKey>().Credentials, sp.GetRequiredService<TrustRegistry>(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<ISourceAttestations, SourceAttestations>();
         services.AddSingleton<IMemberDirectory, TrustRegistryMemberDirectory>();
+        services.AddSingleton(sp => new MemberListPublisher(deploymentId, sp.GetRequiredService<FederationSigningKey>().Credentials, sp.GetRequiredService<TrustRegistry>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddHttpClient(MemberListSync.ClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+        if (federation.MemberListSyncSeconds > 0)
+        {
+            services.AddHostedService(sp => new MemberListSync(
+                sp.GetRequiredService<TrustRegistry>(), sp.GetRequiredService<IHttpClientFactory>(), federation, deploymentId,
+                sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<MemberListSync>>()));
+        }
         services.AddSingleton(sp => new EnvelopeVerifier(deploymentId, sp.GetRequiredService<TrustRegistry>(), new DurableInboxReplayPolicy(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(sp => new FederationMtls(federation.Mtls, sp.GetRequiredService<TimeProvider>()));
         var clientCertificate = FederationMtls.LoadClientCertificate(federation.Mtls);

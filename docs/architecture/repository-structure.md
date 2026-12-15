@@ -13,6 +13,8 @@ Related: SRS 9.4, ADR-001, ADR-010, ADR-016, ADR-017
 
 ## 2. Layout
 
+Current layout (since M0b): `Platform/Backplane` (.NET), `Platform/Business` (one integration project per member country, `Vnti.Business.<CC>`, plus `Vnti.Business.Common`; ADR-032), `Platform/Frontplane`, `Platform/Mobile`, `Platform/Cloud`, `Platform/Tests`. The tree below is the original M0a proposal.
+
 ```text
 VNTI/
   CLAUDE.md

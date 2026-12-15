@@ -60,8 +60,9 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         var drafts = await WaitForDraftsAsync(hub, d => d.All(x => x.GetProperty("status").GetString() == "PaymentRequired"), "payment required", ct);
         var sa = drafts.Single(d => d.GetProperty("destination").GetString() == "SA");
         var ae = drafts.Single(d => d.GetProperty("destination").GetString() == "AE");
-        Assert.Equal(470m, sa.GetProperty("quote").GetProperty("total").GetDecimal());
-        Assert.Equal(200m, ae.GetProperty("quote").GetProperty("total").GetDecimal());
+        // Destination lines plus the operator's platform fee (ADR-032 A4): SA 300 + 150 expedite + 30 (expedited), AE 200 + 15.
+        Assert.Equal(480m, sa.GetProperty("quote").GetProperty("total").GetDecimal());
+        Assert.Equal(215m, ae.GetProperty("quote").GetProperty("total").GetDecimal());
 
         foreach (var draft in drafts)
         {

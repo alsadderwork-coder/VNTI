@@ -21,6 +21,12 @@ public sealed class FederationOptions
     /// <summary>Deployment id ("home:SA", "node:SA") to base URL.</summary>
     public Dictionary<string, string> Peers { get; set; } = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// How often the member lists of the peers are pulled and verified (ADR-032 B3). 0 turns it off. Entries are loaded
+    /// only when their country's root is pinned here, so a peer cannot add a member this deployment has not accepted.
+    /// </summary>
+    public int MemberListSyncSeconds { get; set; } = 300;
+
     public int RelayPollMilliseconds { get; set; } = 1000;
 
     /// <summary>Optional mutual TLS between deployments, on top of the signed envelopes (defence in depth).</summary>

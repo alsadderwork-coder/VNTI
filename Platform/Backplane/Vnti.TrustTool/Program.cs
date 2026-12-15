@@ -8,6 +8,9 @@ using Vnti.Federation;
 //   sign-entry  --authority SA --deployment node:SA --country SA --root-key sa-root.pem --key fed-1.pem [--key fed-2.pem] [--days 365]
 //   revoke      --authority SA --deployment node:SA --country SA --root-key sa-root.pem --kid <kid> [--kid <kid>]
 //   bundle-add  --bundle trust-bundle.json (--entry <jws> | --revocation <jws>)
+// ADR-032: the operator's platform fee schedule for one country (JSON: country, currency, amount, expeditedAmount,
+// label, accountCode, taxRatePercent, version), signed with the operator root; give the output file to that country's node.
+//   sign-platform-fee --root-key operator-root.pem --schedule platform-fee-sa.json
 // X.509 (ADR-027): a country credential CA or the operator wallet provider CA, and ES256 signing certificates under it.
 //   create-ca   --name "VNTI SA credential CA" --key-out sa-credential-ca.pem --cert-out sa-credential-ca.crt [--years 10]
 //   issue-cert  --ca-key sa-credential-ca.pem --ca-cert sa-credential-ca.crt --name "VNTI SA credential issuer" --uri https://node.sa.example
@@ -35,6 +38,13 @@ try
             var days = int.Parse(options.Optional("days") ?? "365", System.Globalization.CultureInfo.InvariantCulture);
             var keys = options.All("key").Select(Keys.Public).ToList();
             Console.WriteLine(TrustEntryIssuer.Sign(options.One("authority"), options.One("deployment"), options.Optional("country"), keys, now.AddMinutes(-1), now.AddDays(days), root));
+            return 0;
+        }
+
+        case "sign-platform-fee":
+        {
+            using var schedule = System.Text.Json.JsonDocument.Parse(File.ReadAllText(options.One("schedule")));
+            Console.WriteLine(SignedDocument.Sign(FederationProtocol.PlatformFeeType, FederationProtocol.OperatorAuthority, schedule.RootElement.Clone(), DateTimeOffset.UtcNow, null, Keys.Signing(options.One("root-key"))));
             return 0;
         }
 

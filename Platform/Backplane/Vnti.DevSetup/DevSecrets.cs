@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.IdentityModel.Tokens;
+using Vnti.Core.Services.Payments;
 using Vnti.Credentials;
 using Vnti.Federation;
 
@@ -17,7 +18,8 @@ public sealed record DevHome(string Country, string TokenKeyPath, string Federat
 /// <summary>Android key attestation roots the home services accept: Google's and a development root for simulated devices in tests.</summary>
 public sealed record DevAndroidRoots(string RootsPath, string TestRootKeyPath, string TestRootPath);
 
-public sealed record DevSecretSet(string Directory, string TrustBundlePath, IReadOnlyList<DevHome> Homes, IReadOnlyList<DevNode> Nodes, IReadOnlyList<DevVerifier> Verifiers, DevAndroidRoots Android)
+/// <param name="PlatformFees">Per country, the operator-signed platform fee schedule file (ADR-032 A4); a country without one is charged no platform fee.</param>
+public sealed record DevSecretSet(string Directory, string TrustBundlePath, IReadOnlyList<DevHome> Homes, IReadOnlyList<DevNode> Nodes, IReadOnlyList<DevVerifier> Verifiers, DevAndroidRoots Android, IReadOnlyDictionary<string, string> PlatformFees)
 {
     public DevHome Home(string country) => Homes.Single(h => string.Equals(h.Country, country, StringComparison.OrdinalIgnoreCase));
 }
@@ -25,7 +27,8 @@ public sealed record DevSecretSet(string Directory, string TrustBundlePath, IRea
 /// <summary>
 /// Generates the local stack's development secrets (CLAUDE.md section 4: synthetic, never production).
 /// Each country gets its own root key, which signs the directory entries of its National Node and its traveller
-/// home service (ADR-002, ADR-031: no Hub). The operator keeps only the wallet provider CA of the mobile app.
+/// home service (ADR-002, ADR-031: no Hub). The operator keeps the wallet provider CA of the mobile app and a root
+/// that signs only its platform fee schedules (ADR-032), never a deployment entry.
 /// Every deployment gets its own token, federation and (nodes) credential keys, field encryption keys and
 /// webhook secret. Root private keys stay in this folder.
 /// </summary>
@@ -39,8 +42,16 @@ public static class DevSecrets
     /// <summary>A home service's URL in the local compose stack: its wallet provider issuer and certificate subject URI.</summary>
     public static string ComposeHomeBaseUrl(string country) => $"http://home-{country.ToLowerInvariant()}:8080";
 
-    public static DevSecretSet Generate(string directory, IReadOnlyList<string> countries, TimeSpan? trustLifetime = null, Func<string, string>? nodeBaseUrl = null, Func<string, string>? homeBaseUrl = null)
+    /// <summary>Synthetic operator platform fees of the local stack (ADR-032 A4): amount in the country's product currency, tax included.</summary>
+    public static readonly IReadOnlyDictionary<string, PlatformFee> PilotPlatformFees = new Dictionary<string, PlatformFee>(StringComparer.OrdinalIgnoreCase)
     {
+        ["SA"] = new("SA", "SAR", 20, 30, "VNTI service fee", "VNTI-PLT-SA", 15, "pilot-1"),
+        ["AE"] = new("AE", "AED", 15, null, "VNTI service fee", "VNTI-PLT-AE", 5, "pilot-1"),
+    };
+
+    public static DevSecretSet Generate(string directory, IReadOnlyList<string> countries, TimeSpan? trustLifetime = null, Func<string, string>? nodeBaseUrl = null, Func<string, string>? homeBaseUrl = null, IReadOnlyDictionary<string, PlatformFee>? platformFees = null)
+    {
+        platformFees ??= PilotPlatformFees;
         nodeBaseUrl ??= ComposeNodeBaseUrl;
         homeBaseUrl ??= ComposeHomeBaseUrl;
         Directory.CreateDirectory(directory);
@@ -77,6 +88,11 @@ public static class DevSecrets
         var providerCa = CertificateFactory.CreateRoot(providerCaKey, "VNTI operator wallet provider CA (development)", now.AddMinutes(-5), now.AddYears(5));
         File.WriteAllText(Path.Combine(directory, "operator-wallet-provider-ca.crt"), providerCa.ExportCertificatePem());
         certificateRoots.Add(new TrustBundle.CertificateRoot(FederationProtocol.OperatorAuthority, CertificatePurposes.WalletProvider, [Convert.ToBase64String(providerCa.RawData)]));
+        // ADR-032 A4: the operator root signs the platform fee schedule of each country, nothing else.
+        WriteKey("operator-root.pem", out var operatorRoot);
+        var operatorJwk = PublicJwk(operatorRoot);
+        roots.Add(new TrustBundle.Root(FederationProtocol.OperatorAuthority, [RootElement(operatorJwk)]));
+        var feeFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         // Android attestation roots the home services accept: Google's (real phones) and a development root for simulated devices in tests.
         using var androidTestKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var androidTestKeyPath = Path.Combine(directory, "android-test-attestation-root.pem");
@@ -126,6 +142,13 @@ public static class DevSecrets
             var providerLeaf = CertificateFactory.CreateLeaf(providerCa, providerCaKey, providerKey, $"VNTI wallet provider {country} (development)", homeBaseUrl(country), now.AddMinutes(-5), notAfter);
             var providerChainPath = Path.Combine(directory, $"home-{lower}-wallet-provider-chain.pem");
             File.WriteAllText(providerChainPath, providerLeaf.ExportCertificatePem());
+            if (platformFees.TryGetValue(country, out var fee))
+            {
+                var feePath = Path.Combine(directory, $"platform-fee-{lower}.jwt");
+                File.WriteAllText(feePath, SignedDocument.Sign(FederationProtocol.PlatformFeeType, FederationProtocol.OperatorAuthority, JsonSerializer.SerializeToElement(fee, WebJson), now.AddMinutes(-5), null, Credentials(operatorRoot, operatorJwk)));
+                feeFiles[country] = feePath;
+            }
+
             homes.Add(new DevHome(country, homeToken, homeFederation, "dev1", Secret(32), Secret(32), Password(), providerKeyPath, providerChainPath));
 
             foreach (var (claimSet, name) in new[] { ("carrier", "Synthetic Air"), ("border", $"Border authority {country}") })
@@ -140,8 +163,10 @@ public static class DevSecrets
 
         var bundlePath = Path.Combine(directory, "trust-bundle.json");
         File.WriteAllText(bundlePath, new TrustBundle(roots, entries, null, certificateRoots).ToJson());
-        return new DevSecretSet(directory, bundlePath, homes, nodes, verifiers, android);
+        return new DevSecretSet(directory, bundlePath, homes, nodes, verifiers, android, feeFiles);
     }
+
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
 
     private static string GoogleAndroidRoots()
     {

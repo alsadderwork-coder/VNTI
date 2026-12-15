@@ -117,3 +117,9 @@ Keep `Platform/Cloud/secrets/` unless you also delete the databases: new field k
 - The portals build with `npm install` because the repository ignores `package-lock.json`; versions follow the ranges in each `package.json`.
 - The development secrets are readable by every container user (`chmod a+r`) so the non-root .NET user and PostgreSQL can read them. They are for local use only.
 - Running a service outside Docker: the hub, nodes and simulators read the same settings as the env files in `secrets/` (for example `dotnet run --project Platform/Backplane/Vnti.Api.Hub` with those variables set and host names changed to localhost).
+
+## Member lists, platform fee and country projects (ADR-032)
+
+- Member lists: `curl http://localhost:5201/federation/v1/members` returns node SA's signed list; `/federation/v1/members/status` shows the trusted deployments and any conflict. Each service pulls its peers' lists every five minutes.
+- Platform fee: `devsetup` signs a synthetic schedule per country with the development operator root (`secrets/platform-fee-sa.jwt`: 20 SAR, 30 expedited; `platform-fee-ae.jwt`: 15 AED). The quote shows it as "VNTI service fee". A government portal user with report access gets the signed statement of the operator's share at `/api/countries/SA/reports/settlement/platform-statement`. Stacks started before this change need the reset below (secrets are generated once).
+- Country projects: `Platform/Business/Vnti.Business.SA` and `Vnti.Business.AE` register each country's adapters (still the simulators). Point one at another address with `Business__Payment__BaseUrl` (and `Business__Kyc__BaseUrl` and so on) in that country's env file.

@@ -180,7 +180,8 @@ public static class FinancialAssertionFields
 }
 
 /// <summary>One line of a fee quote. Recipient says who the money is for (FR-PAY-008); an exempted line shows the waived amount as zero.</summary>
-public sealed record FeeLineQuote(string Code, string Label, decimal Amount, string? Recipient = null, bool Exempted = false);
+/// <summary>One quoted line. Account code and tax rate are carried only for lines that are not in the product (ADR-032: the operator's platform fee).</summary>
+public sealed record FeeLineQuote(string Code, string Label, decimal Amount, string? Recipient = null, bool Exempted = false, string? AccountCode = null, decimal? TaxRatePercent = null);
 
 public sealed record FeeQuote(string Currency, IReadOnlyList<FeeLineQuote> Lines, decimal Total);
 

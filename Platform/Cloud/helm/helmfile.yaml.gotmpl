@@ -141,6 +141,8 @@ releases:
           Federation__SigningKeyPemPath: /secrets/node-federation.pem
           Federation__TrustBundlePath: /trust/trust-bundle.json
           Federation__PinnedRootsPath: /pinned/pinned-roots.json
+          # ADR-032 A4: the operator-signed platform fee schedule for this country, in the node key secret.
+          Payments__PlatformFeeSchedulePath: /secrets/platform-fee.jwt
           {{- range $.Values.countries }}
           # ADR-031: every member's home service may send applications here; its travellers sign in and pay there.
           Federation__Peers__home_{{ .code }}: https://{{ .homeHost }}

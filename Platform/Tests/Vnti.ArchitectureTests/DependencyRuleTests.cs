@@ -63,6 +63,22 @@ public sealed partial class DependencyRuleTests
     }
 
     [Fact]
+    public void Country_integration_projects_see_only_the_ports_and_never_another_country()
+    {
+        // ADR-032 A1: Platform/Business/Vnti.Business.<CC> implements Vnti.Core ports for one country. It may use the
+        // shared adapter plumbing (Business.Common, Infra) but no host, federation or composition code, and no other country.
+        Assembly[] countries = [typeof(Vnti.Business.SA.SaIntegrations).Assembly, typeof(Vnti.Business.AE.AeIntegrations).Assembly];
+        foreach (var country in countries)
+        {
+            var references = References(country).Where(r => r.StartsWith("Vnti.", StringComparison.Ordinal)).ToList();
+            Assert.All(references, r => Assert.Contains(r, (string[])["Vnti.Business.Common", "Vnti.Core", "Vnti.Infra", "Vnti.Credentials"]));
+        }
+
+        var common = References(typeof(Vnti.Business.Common.ICountryIntegrations).Assembly).Where(r => r.StartsWith("Vnti.", StringComparison.Ordinal));
+        Assert.All(common, r => Assert.Contains(r, (string[])["Vnti.Core", "Vnti.Infra", "Vnti.Credentials"]));
+    }
+
+    [Fact]
     public void No_forbidden_assembly_is_shipped_or_referenced()
     {
         var forbidden = ForbiddenName();
