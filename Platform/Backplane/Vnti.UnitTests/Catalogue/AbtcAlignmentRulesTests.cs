@@ -23,7 +23,7 @@ public sealed class AbtcAlignmentRulesTests
 
         var steps = seed.Workflow.Steps.ToList();
         steps.Insert(0, new WorkflowStep("home", StepTypes.Activity, steps[0].Id, Activity: WorkflowActivities.HomeAttestation));
-        var withActivity = seed with { Workflow = new WorkflowDefinition(steps) };
+        var withActivity = seed with { Workflow = new WorkflowDefinition(steps), HomeAttestation = null };
         Assert.Contains(withActivity.Validate(), p => p.Contains("needs homeAttestation accepted or required", StringComparison.Ordinal));
         Assert.Empty((withActivity with { HomeAttestation = HomeAttestationModes.Accepted }).Validate());
         Assert.Empty((withActivity with { HomeAttestation = HomeAttestationModes.Required }).Validate());
