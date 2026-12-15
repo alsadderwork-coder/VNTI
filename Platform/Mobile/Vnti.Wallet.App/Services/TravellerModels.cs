@@ -39,9 +39,28 @@ public sealed record DraftView(
     DateTimeOffset? ValidUntil,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    string? WalletOffer);
+    string? WalletOffer,
+    bool Priority = false,
+    Guid? RenewsDraftId = null);
 
-public sealed record SubmissionItem(string Destination, string ProductCode, bool Expedited, Dictionary<string, string> Answers);
+/// <summary>ADR-028: one destination on the combined card; its authorisation stays signed by that destination.</summary>
+public sealed record CardDestination(string Destination, string ProductCode, string? AuthorisationReference, DateTimeOffset? ValidUntil, bool FastTrack, string? FastTrackLanes);
+
+/// <summary>ADR-028: every valid authorisation in one view (no Hub-signed combined credential).</summary>
+public sealed record CombinedCard(
+    string GivenNames,
+    string Surname,
+    DateOnly DateOfBirth,
+    string Nationality,
+    string? DocumentIssuingCountry,
+    string? DocumentNumberMasked,
+    DateOnly? DocumentExpiresOn,
+    IReadOnlyList<CardDestination> Destinations,
+    string? HomeAttestationCountry,
+    DateTimeOffset? HomeAttestationExpiresAt,
+    DateTimeOffset GeneratedAt);
+
+public sealed record SubmissionItem(string Destination, string ProductCode, bool Expedited, Dictionary<string, string> Answers, bool Priority = false);
 
 /// <summary>EF.SOD and DG1, base64, as the Hub's verify-identity request takes them (ADR-027).</summary>
 public sealed record ChipDataInput(string Sod, Dictionary<int, string> DataGroups);

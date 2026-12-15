@@ -73,6 +73,11 @@ public sealed class ApplicationPage : ContentPage
         var stack = new VerticalStackLayout { Spacing = 12, Padding = 20 };
         stack.Children.Add(Ui.Heading($"{draft.Destination} · {draft.ProductCode}"));
         stack.Children.Add(new Label { Text = ApplicationsPage.Describe(draft) });
+        if (draft.Priority || draft.RenewsDraftId is not null)
+        {
+            stack.Children.Add(Ui.Note(string.Join(" · ", new[] { draft.Priority ? "Priority among your applications" : null, draft.RenewsDraftId is not null ? "Renewal" : null }.OfType<string>())));
+        }
+
         if (draft.NextAction is { } next)
         {
             stack.Children.Add(Ui.Note(next));
@@ -120,6 +125,20 @@ public sealed class ApplicationPage : ContentPage
             });
             stack.Children.Add(add);
             stack.Children.Add(code);
+        }
+
+        if (draft.Status is "Granted" or "Expired")
+        {
+            var renew = new Button { Text = "Renew (same answers)" };
+            renew.Clicked += async (_, _) => await Ui.RunAsync(this, renew, async () =>
+            {
+                if (await DisplayAlertAsync("Renew", $"A new application with the same answers goes to {draft.Destination}, which decides it again. Your consent covers sending your verified profile and answers. Fees apply as published.", "Renew", "Cancel"))
+                {
+                    await hub.RenewAsync(draft.Id, CancellationToken.None);
+                    await Navigation.PopAsync();
+                }
+            });
+            stack.Children.Add(renew);
         }
 
         if (draft.Status == "Refused")

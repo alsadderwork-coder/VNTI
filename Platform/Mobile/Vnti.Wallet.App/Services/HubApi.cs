@@ -96,6 +96,15 @@ public sealed class HubApi(HttpClient http)
         SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/applications/{id}/reconsideration", new { grounds }, ct);
 
     /// <summary>E-mails the transaction code for a wallet offer opened on another device (cross-device issuance).</summary>
+    /// <summary>ADR-028: the combined card.</summary>
+    public Task<CombinedCard> CardAsync(CancellationToken ct) => GetAsync<CombinedCard>("/api/traveller/card", ct);
+
+    /// <summary>ADR-028: one-step renewal with the same answers; the destination decides again.</summary>
+    public Task RenewAsync(Guid id, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/applications/{id}/renew", new { consentGiven = true }, ct);
+
+    /// <summary>ADR-028: lost or replaced phone; every destination cancels wallet copies and sends a fresh offer.</summary>
+    public Task ResetWalletAsync(CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Post, "/api/traveller/wallet/reset", null, ct);
+
     public Task EmailWalletCodeAsync(Guid id, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/applications/{id}/wallet-code", null, ct);
 
     private static Uri Url(string path) => new(BaseUrl, path);
