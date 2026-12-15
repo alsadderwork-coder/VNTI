@@ -88,7 +88,8 @@ public sealed class SvcBorderWriteBack(UnitOfWork unitOfWork, SvcAudit audit, Sv
             package?.Document.DocumentType ?? Core.Services.Identity.DocumentTypes.Passport,
             authorisation.DocumentIssuingCountry,
             documentNumber,
-            application.Nationality);
+            application.Nationality,
+            authorisation.FastTrack);
 
         var now = timeProvider.GetUtcNow();
         try

@@ -54,7 +54,8 @@ public sealed record BorderAuthorisationRecord(
     string DocumentType,
     string DocumentIssuingCountry,
     string DocumentNumber,
-    string Nationality);
+    string Nationality,
+    bool FastTrack = false);
 
 /// <summary>Write-back of authorisations to the destination's national border system (FR-INT-002).</summary>
 public interface IBorderSystemProvider

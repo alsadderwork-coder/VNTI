@@ -114,3 +114,31 @@ public sealed class DisclosureNoticeHandler(SvcDisclosureLog log) : IMessageHand
     public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
         log.RecordAsync(message.Sender, message.Read<DisclosureNoticeV1>(), cancellationToken);
 }
+
+public sealed class CountryProfileHandler(SvcCatalogue catalogue) : IMessageHandler
+{
+    public string MessageType => MessageTypes.CountryProfile;
+
+    public string Purpose => MessagePurposes.CataloguePublication;
+
+    public StoreKind Store => StoreKind.Hub;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        catalogue.MirrorCountryProfileAsync(message.Sender, message.Read<CountryProfileV1>(), cancellationToken);
+}
+
+public sealed class HomeAttestationResultHandler(SvcHomeAttestationRequests requests) : IMessageHandler
+{
+    public string MessageType => MessageTypes.HomeAttestationResult;
+
+    public string Purpose => MessagePurposes.HomeAttestation;
+
+    public StoreKind Store => StoreKind.Vault;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        requests.ApplyResultAsync(message.Sender, message.Read<HomeAttestationResultV1>(), cancellationToken);
+}

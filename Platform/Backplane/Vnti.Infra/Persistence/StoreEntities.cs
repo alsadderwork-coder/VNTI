@@ -30,13 +30,13 @@ public static class StoreEntities
     ];
 
     /// <summary>Hub store: platform staff accounts and the catalogue mirror. No traveller data.</summary>
-    private static readonly Type[] Hub = [.. Common, typeof(CatalogueEntry), typeof(CarrierPolicyEntry), typeof(TrustAnchor)];
+    private static readonly Type[] Hub = [.. Common, typeof(CatalogueEntry), typeof(CarrierPolicyEntry), typeof(TrustAnchor), typeof(CountryProfileEntry)];
 
     /// <summary>Vault store: traveller accounts, profiles, documents, evidence, consent and drafts.</summary>
     private static readonly Type[] Vault =
     [
         .. Common, typeof(Traveller), typeof(TravelDocument), typeof(TravellerName), typeof(EvidenceRecord), typeof(DuplicateReview),
-        typeof(SubjectMapping), typeof(ConsentRecord), typeof(DestinationDraft), typeof(DataSubjectRequest), typeof(IdentityContinuityCase), typeof(DataAccessRoute), typeof(FinancialDocument), typeof(DisclosureRecord),
+        typeof(SubjectMapping), typeof(ConsentRecord), typeof(DestinationDraft), typeof(DataSubjectRequest), typeof(IdentityContinuityCase), typeof(DataAccessRoute), typeof(FinancialDocument), typeof(DisclosureRecord), typeof(HomeAttestationRecord),
     ];
 
     /// <summary>Node store: one country's products, cases, payments, workflow, findings and authorisations.</summary>
@@ -47,6 +47,7 @@ public static class StoreEntities
         typeof(WorkflowStepLog), typeof(ReviewTask), typeof(WorkflowBranch), typeof(WorkflowWait), typeof(ExternalCheck), typeof(AssessmentFinding),
         typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(WalletOffer), typeof(WalletNonce), typeof(WalletAuthorization), typeof(WalletAccessToken), typeof(PresentationSession), typeof(Verifier), typeof(CrossBorderRequest), typeof(ScreeningHit), typeof(NotificationTemplate), typeof(CarrierPolicy), typeof(Core.Domain.Integrations.AdapterSettingChange),
         typeof(PassengerBooking), typeof(AirlineEvent), typeof(MovementEvent), typeof(MovementDiscrepancy),
+        typeof(RetiredStatusIndex), typeof(HomeAttestationCase),
     ];
 
     public static IReadOnlyList<Type> For(StoreKind store) => store switch

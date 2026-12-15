@@ -37,6 +37,9 @@ public static class EnvFiles
 {
     public const string ContainerSecretsDirectory = "/secrets";
 
+    /// <summary>ICAO alpha-3 nationality code of each synthetic pilot country (ADR-028 home attestation).</summary>
+    private static readonly Dictionary<string, string> PilotNationalities = new(StringComparer.OrdinalIgnoreCase) { ["SA"] = "SAU", ["AE"] = "ARE" };
+
     public static void Write(DevSecretSet set, string postgresPassword, PublicUrls? urls = null)
     {
         urls ??= PublicUrls.Default;
@@ -132,6 +135,14 @@ public static class EnvFiles
                 .AppendLine($"Seed__Accounts__3__Password={node.SupervisorPassword}")
                 .AppendLine("Seed__Accounts__3__Role=country-admin")
                 .AppendLine($"Seed__Accounts__3__DisplayName=Country administrator {node.Country}");
+            // ADR-028: the local pilot countries attest their own (synthetic) citizens and describe synthetic fast-track lanes.
+            if (PilotNationalities.TryGetValue(node.Country, out var nationality))
+            {
+                env.AppendLine("Node__Programme__HomeAttestation=true")
+                    .AppendLine($"Node__Programme__NationalityCode={nationality}")
+                    .AppendLine($"Node__Programme__FastTrackLanes=Synthetic fast-track lanes at {node.Country} international airports (pilot only)");
+            }
+
             var index = 0;
             foreach (var verifier in set.Verifiers.Where(v => v.Country == node.Country))
             {

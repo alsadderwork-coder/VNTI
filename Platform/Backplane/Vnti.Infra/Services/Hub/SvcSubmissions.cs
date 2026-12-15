@@ -14,7 +14,7 @@ using Vnti.Infra.Security;
 
 namespace Vnti.Infra.Services.Hub;
 
-public sealed record SubmissionItem(string Destination, string ProductCode, bool Expedited, Dictionary<string, string> Answers);
+public sealed record SubmissionItem(string Destination, string ProductCode, bool Expedited, Dictionary<string, string> Answers, bool Priority = false);
 
 public sealed record SubmissionInput(IReadOnlyList<SubmissionItem> Items, bool ConsentGiven);
 
@@ -35,7 +35,27 @@ public sealed record DraftView(
     DateTimeOffset? ValidUntil,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    string? WalletOffer = null);
+    string? WalletOffer = null,
+    bool Priority = false,
+    Guid? RenewsDraftId = null);
+
+/// <summary>One valid destination on the combined card (ADR-028): each signed by its own destination.</summary>
+public sealed record CardDestination(string Destination, string ProductCode, string? AuthorisationReference, DateTimeOffset? ValidUntil, bool FastTrack, string? FastTrackLanes, string? CredentialJws);
+
+/// <summary>
+/// The combined card (ADR-028 decision 2): a view built from separately signed authorisations, not a credential.
+/// Verifiers check each destination's own credential.
+/// </summary>
+public sealed record CombinedCard(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, string? DocumentIssuingCountry, string? DocumentNumberMasked, DateOnly? DocumentExpiresOn, IReadOnlyList<CardDestination> Destinations, string? HomeAttestationCountry, DateTimeOffset? HomeAttestationExpiresAt, DateTimeOffset GeneratedAt);
+
+/// <summary>Hub settings for the programme features of ADR-028.</summary>
+public sealed class HubProgrammeOptions
+{
+    public const string Section = "Programme";
+
+    /// <summary>Days before an authorisation expires when the traveller is reminded once.</summary>
+    public int ExpiryReminderDays { get; set; } = 90;
+}
 
 /// <summary>
 /// Multi-destination submission (ADR-021, FR-APP-015): one submission becomes one independent
@@ -50,6 +70,7 @@ public sealed class SvcSubmissions(
     SvcTrustStore trustStore,
     SvcFinancialEvidence financialEvidence,
     FieldProtector protector,
+    HubProgrammeOptions programme,
     TimeProvider timeProvider)
 {
     /// <summary>The fields every destination receives (FR-FED minimum disclosure for an application).</summary>
@@ -61,7 +82,10 @@ public sealed class SvcSubmissions(
 
     public const int MaxDestinationsPerSubmission = 10;
 
-    public async Task<IReadOnlyList<DraftView>> SubmitAsync(Guid accountId, SubmissionInput input, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<DraftView>> SubmitAsync(Guid accountId, SubmissionInput input, CancellationToken cancellationToken) =>
+        SubmitAsync(accountId, input, renewing: null, cancellationToken);
+
+    private async Task<IReadOnlyList<DraftView>> SubmitAsync(Guid accountId, SubmissionInput input, DestinationDraft? renewing, CancellationToken cancellationToken)
     {
         if (!input.ConsentGiven)
         {
@@ -98,12 +122,22 @@ public sealed class SvcSubmissions(
         var financial = await financialEvidence.LatestAssertionsAsync(traveller.Id, cancellationToken);
         var documentData = await DocumentDataAsync(document, cancellationToken);
         var names = await profiles.ReadNamesAsync(traveller.Id, cancellationToken);
+        var employer = ReadEmployer(traveller);
+        var homeAttestation = await session.Query<HomeAttestationRecord>()
+            .Where(r => r.TravellerId == traveller.Id && r.DocumentId == document.Id && r.Status == HomeAttestationRecordStatus.Issued && r.ExpiresAt > now)
+            .OrderByDescending(r => r.ExpiresAt)
+            .FirstOrDefaultAsync(cancellationToken);
         var submissionId = Guid.CreateVersion7();
         var drafts = new List<DestinationDraft>();
 
         foreach (var item in input.Items)
         {
             var destination = item.Destination.ToUpperInvariant();
+            if (!await catalogue.TakesApplicationsAsync(destination, cancellationToken))
+            {
+                throw ServiceProblemException.Invalid("lanes-only", $"{destination} provides fast-track lanes only and does not take applications");
+            }
+
             var product = await catalogue.FindCurrentAsync(destination, item.ProductCode, cancellationToken)
                 ?? throw ServiceProblemException.Invalid("product", $"{destination} does not offer {item.ProductCode}");
             if (item.Expedited && !product.Publication.ExpediteAvailable)
@@ -158,19 +192,46 @@ public sealed class SvcSubmissions(
                 disclosed = [.. disclosed, "documents.supporting"];
             }
 
+            // ADR-028: a home-country attestation and the employer go only where the product asks for them.
+            var attestationMode = product.Publication.HomeAttestation;
+            if (attestationMode == HomeAttestationModes.Required && homeAttestation is null)
+            {
+                throw ServiceProblemException.Invalid("home-attestation", $"{destination} requires an attestation from your home country for this passport: ask for it in your profile first");
+            }
+
+            var sentAttestation = HomeAttestationModes.Uses(attestationMode) && homeAttestation is not null ? new HomeAttestationV1(homeAttestation.HomeCountry, homeAttestation.Attestation!) : null;
+            if (sentAttestation is not null)
+            {
+                disclosed = [.. disclosed, "homeAttestation"];
+            }
+
+            if (identity?.EmployerRequired == true && employer is null)
+            {
+                throw ServiceProblemException.Invalid("employer", $"{destination} needs your employer or sponsoring organisation: add it to your profile first");
+            }
+
+            var sentEmployer = identity?.Employer == true ? employer : null;
+            if (sentEmployer is not null)
+            {
+                disclosed = [.. disclosed, "employer"];
+            }
+
             var applicant = new ApplicantData(personal.GivenNames, personal.Surname, personal.DateOfBirth, personal.Nationality, sentNames.Count == 0 ? null : sentNames);
 
             var answers = product.Publication.Questions.Where(q => item.Answers.ContainsKey(q.Id)).ToDictionary(q => q.Id, q => item.Answers[q.Id].Trim());
             var mapping = await SubjectForAsync(traveller.Id, destination, cancellationToken);
             var draft = DestinationDraft.Create(Guid.CreateVersion7(), submissionId, traveller.Id, document.Id, destination, product.ProductCode, product.Version, item.Expedited, JsonSerializer.Serialize(answers, Outbox.JsonOptions), now);
             draft.Status = DraftStatus.Submitting;
+            draft.Priority = item.Priority;
+            draft.RenewsDraftId = renewing?.Id;
             draft.NextAction = "Waiting for the destination to acknowledge";
             await session.SaveAsync(draft, cancellationToken);
 
             var consent = ConsentRecord.Create(Guid.CreateVersion7(), traveller.Id, destination, draft.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), now);
             await session.SaveAsync(consent, cancellationToken);
 
-            var package = new SubmissionPackageV1(draft.Id, submissionId, mapping.SubjectId, product.ProductCode, product.Version, item.Expedited, applicant, documentData, evidence, answers, consent.Id, disclosed, disclosedFinancial, supportingData);
+            var package = new SubmissionPackageV1(draft.Id, submissionId, mapping.SubjectId, product.ProductCode, product.Version, item.Expedited, applicant, documentData, evidence, answers, consent.Id, disclosed, disclosedFinancial, supportingData,
+                item.Priority, sentAttestation, sentEmployer, renewing?.ApplicationNumber);
             await session.EnqueueAsync(Deployments.Node(destination), MessageTypes.SubmissionPackage, MessagePurposes.ApplicationProcessing, draft.Id.ToString(), package, now, cancellationToken);
             await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "application.submitted", AuditOutcomes.Succeeded, destination, TargetType: nameof(DestinationDraft), TargetId: draft.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: draft.Id.ToString()), cancellationToken);
             drafts.Add(draft);
@@ -335,6 +396,177 @@ public sealed class SvcSubmissions(
             cancellationToken);
     }
 
+    /// <summary>
+    /// One-step renewal (ADR-028): a new application to the same destination and product, at its current
+    /// version, with the earlier answers and the current profile. Not a extension: the destination decides again.
+    /// </summary>
+    public async Task<IReadOnlyList<DraftView>> RenewAsync(Guid accountId, Guid draftId, bool consentGiven, CancellationToken cancellationToken)
+    {
+        var draft = await OwnDraftAsync(accountId, draftId, cancellationToken);
+        if (draft.Status is not (DraftStatus.Granted or DraftStatus.Expired))
+        {
+            throw ServiceProblemException.Conflict("not-renewable", "only a granted or expired authorisation can be renewed");
+        }
+
+        if (await vault.Session.Query<DestinationDraft>().AnyAsync(d => d.RenewsDraftId == draft.Id && d.Status != DraftStatus.NotAccepted && d.Status != DraftStatus.Withdrawn && d.Status != DraftStatus.Refused, cancellationToken))
+        {
+            throw ServiceProblemException.Conflict("renewal-open", "a renewal of this authorisation is already under way");
+        }
+
+        var answers = JsonSerializer.Deserialize<Dictionary<string, string>>(draft.AnswersJson, Outbox.JsonOptions) ?? [];
+        return await SubmitAsync(accountId, new SubmissionInput([new SubmissionItem(draft.Destination, draft.ProductCode, false, answers, draft.Priority)], consentGiven), draft, cancellationToken);
+    }
+
+    /// <summary>
+    /// Lost or replaced device (ADR-028): every destination holding an active authorisation cancels all wallet
+    /// copies and sends a fresh offer. Returns the destinations asked.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ResetWalletAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
+        var session = vault.Session;
+        var drafts = await session.Query<DestinationDraft>().Where(d => d.TravellerId == traveller.Id && d.Status == DraftStatus.Granted).ToListAsync(cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        foreach (var draft in drafts)
+        {
+            var mapping = await SubjectForAsync(traveller.Id, draft.Destination, cancellationToken);
+            draft.WalletOffer = null;
+            draft.WalletTxCodeProtected = null;
+            draft.NextAction = "Wallet copies are being cancelled";
+            draft.UpdatedAt = now;
+            await session.EnqueueAsync(Deployments.Node(draft.Destination), MessageTypes.WalletReset, MessagePurposes.AuthorisationMaintenance, draft.Id.ToString(), new WalletResetV1(draft.Id, mapping.SubjectId, now), now, cancellationToken);
+        }
+
+        await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "wallet.reset-requested", AuditOutcomes.Succeeded, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: $"{drafts.Count} authorisation(s)", Purpose: MessagePurposes.AuthorisationMaintenance), cancellationToken);
+        return drafts.Select(d => d.Destination).Distinct().ToList();
+    }
+
+    /// <summary>The combined card (ADR-028): every valid authorisation, each still signed by its own destination.</summary>
+    public async Task<CombinedCard> CardAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
+        var personal = profiles.ReadPersonal(traveller) ?? throw ServiceProblemException.Conflict("profile-incomplete", "complete your profile first");
+        var document = await profiles.ActiveTravelDocumentAsync(traveller.Id, cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        var drafts = await vault.Session.Query<DestinationDraft>()
+            .Where(d => d.TravellerId == traveller.Id && d.Status == DraftStatus.Granted && d.ValidUntil > now)
+            .OrderBy(d => d.Destination)
+            .ToListAsync(cancellationToken);
+        var profilesByCountry = (await catalogue.CountryProfilesAsync(cancellationToken)).ToDictionary(p => p.Country);
+        var destinations = new List<CardDestination>();
+        foreach (var draft in drafts)
+        {
+            var publication = await catalogue.PublicationAsync(draft.Destination, draft.ProductCode, draft.ProductVersion, cancellationToken);
+            var fastTrack = publication?.Benefits?.FastTrackLanes == true;
+            destinations.Add(new CardDestination(draft.Destination, draft.ProductCode, draft.ApplicationNumber, draft.ValidUntil, fastTrack, fastTrack ? profilesByCountry.GetValueOrDefault(draft.Destination)?.FastTrackLanes : null, draft.CredentialJws));
+        }
+
+        var attestation = document is null ? null : await vault.Session.Query<HomeAttestationRecord>()
+            .Where(r => r.TravellerId == traveller.Id && r.DocumentId == document.Id && r.Status == HomeAttestationRecordStatus.Issued && r.ExpiresAt > now)
+            .OrderByDescending(r => r.ExpiresAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        var number = document is null ? null : profiles.DecryptNumber(document);
+        return new CombinedCard(
+            personal.GivenNames,
+            personal.Surname,
+            personal.DateOfBirth,
+            personal.Nationality,
+            document?.IssuingCountry,
+            number is null ? null : new string('*', Math.Max(0, number.Length - 3)) + number[^Math.Min(3, number.Length)..],
+            document?.ExpiresOn,
+            destinations,
+            attestation?.HomeCountry,
+            attestation?.ExpiresAt,
+            now);
+    }
+
+    /// <summary>Reminds travellers once that an authorisation expires within the configured lead time (ADR-028). Returns the number sent.</summary>
+    public async Task<int> SendExpiryRemindersAsync(CancellationToken cancellationToken)
+    {
+        var session = vault.Session;
+        var now = timeProvider.GetUtcNow();
+        var horizon = now.AddDays(programme.ExpiryReminderDays);
+        var due = await session.Query<DestinationDraft>()
+            .Where(d => d.Status == DraftStatus.Granted && d.ExpiryReminderSentAt == null && d.ValidUntil != null && d.ValidUntil <= horizon && d.ValidUntil > now)
+            .OrderBy(d => d.ValidUntil)
+            .Take(200)
+            .ToListAsync(cancellationToken);
+        foreach (var draft in due)
+        {
+            var traveller = await session.GetAsync<Traveller>(draft.TravellerId, cancellationToken);
+            draft.ExpiryReminderSentAt = now;
+            var body = $"Your authorisation for {draft.Destination} ({draft.ApplicationNumber}) expires on {draft.ValidUntil:yyyy-MM-dd}. You can renew it in one step from your applications; {draft.Destination} decides the renewal again.";
+            await session.EnqueueAsync(OutboxMessage.LocalRecipient, MessageTypes.NotifyTraveller, MessagePurposes.TravellerNotification, draft.Id.ToString(), new NotifyTravellerV1(traveller.AccountId, "Your authorisation expires soon", body), now, cancellationToken);
+        }
+
+        return due.Count;
+    }
+
+    public EmployerV1? GetEmployer(Traveller traveller) => ReadEmployer(traveller);
+
+    /// <summary>
+    /// Sets or removes the traveller's employer (ADR-028). Destinations that received the earlier value with
+    /// an application that is still open or granted are told, so they can review it. Returns those destinations.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> UpdateEmployerAsync(Guid accountId, EmployerV1? employer, CancellationToken cancellationToken)
+    {
+        if (employer is not null)
+        {
+            employer = new EmployerV1(employer.Organisation?.Trim() ?? string.Empty, employer.Role?.Trim() ?? string.Empty, (employer.Country ?? string.Empty).Trim().ToUpperInvariant(), string.IsNullOrWhiteSpace(employer.RegistrationNumber) ? null : employer.RegistrationNumber.Trim());
+            if (employer.Organisation.Length is < 1 or > 200 || employer.Role.Length is < 1 or > 100)
+            {
+                throw ServiceProblemException.Invalid("employer", "organisation (up to 200 characters) and role (up to 100) are required");
+            }
+
+            if (employer.Country.Length != 3 || !employer.Country.All(char.IsAsciiLetterUpper))
+            {
+                throw ServiceProblemException.Invalid("employer.country", "the organisation's country is an ICAO alpha-3 code, for example SAU");
+            }
+
+            if (employer.RegistrationNumber is { Length: > 64 })
+            {
+                throw ServiceProblemException.Invalid("employer.registrationNumber", "the registration number has up to 64 characters");
+            }
+        }
+
+        var session = vault.Session;
+        var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        traveller.EmployerProtected = employer is null ? null : protector.Protect(JsonSerializer.Serialize(employer, Outbox.JsonOptions));
+        traveller.EmployerUpdatedAt = now;
+        traveller.UpdatedAt = now;
+
+        var live = new[] { DraftStatus.Submitting, DraftStatus.Submitted, DraftStatus.PaymentRequired, DraftStatus.InAssessment, DraftStatus.InformationRequested, DraftStatus.UnderReconsideration, DraftStatus.Granted, DraftStatus.RequiresRelink };
+        var drafts = await session.Query<DestinationDraft>().Where(d => d.TravellerId == traveller.Id && live.Contains(d.Status)).ToListAsync(cancellationToken);
+        var draftIds = drafts.Select(d => d.Id).ToList();
+        var withEmployer = (await session.Query<ConsentRecord>().Where(c => draftIds.Contains(c.DraftId) && c.Purpose == MessagePurposes.ApplicationProcessing).ToListAsync(cancellationToken))
+            .Where(c => c.DisclosedFields.Split(',').Contains("employer"))
+            .Select(c => c.DraftId)
+            .ToHashSet();
+        var informed = new List<string>();
+        foreach (var draft in drafts.Where(d => withEmployer.Contains(d.Id)))
+        {
+            var mapping = await SubjectForAsync(traveller.Id, draft.Destination, cancellationToken);
+            var consent = ConsentRecord.Create(Guid.CreateVersion7(), traveller.Id, draft.Destination, draft.Id, MessagePurposes.AuthorisationMaintenance, "employer", now);
+            await session.SaveAsync(consent, cancellationToken);
+            await session.EnqueueAsync(Deployments.Node(draft.Destination), MessageTypes.EmployerChanged, MessagePurposes.AuthorisationMaintenance, draft.Id.ToString(), new EmployerChangedV1(draft.Id, mapping.SubjectId, employer, consent.Id, now), now, cancellationToken);
+            informed.Add(draft.Destination);
+        }
+
+        await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "profile.employer-changed", AuditOutcomes.Succeeded, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: informed.Count == 0 ? "no destination holds it" : $"reported to {string.Join(", ", informed.Distinct())}"), cancellationToken);
+        return informed.Distinct().ToList();
+    }
+
+    /// <summary>What a country receives about the traveller's current passport, under that country's subject id.</summary>
+    public async Task<(string SubjectId, DocumentData Document, IReadOnlyList<EvidenceSummary> Evidence)> DisclosureForAsync(Guid travellerId, TravelDocument document, string country, CancellationToken cancellationToken)
+    {
+        var mapping = await SubjectForAsync(travellerId, country, cancellationToken);
+        return (mapping.SubjectId, await DocumentDataAsync(document, cancellationToken), await EvidenceForAsync(travellerId, document.Id, cancellationToken));
+    }
+
+    private EmployerV1? ReadEmployer(Traveller traveller) =>
+        traveller.EmployerProtected is null ? null : JsonSerializer.Deserialize<EmployerV1>(protector.Unprotect(traveller.EmployerProtected), Outbox.JsonOptions);
+
     private async Task<IReadOnlyList<EvidenceSummary>> EvidenceForAsync(Guid travellerId, Guid documentId, CancellationToken cancellationToken)
     {
         var records = await vault.Session.Query<EvidenceRecord>()
@@ -388,5 +620,7 @@ public sealed class SvcSubmissions(
         d.ValidUntil,
         d.CreatedAt,
         d.UpdatedAt,
-        d.WalletOffer);
+        d.WalletOffer,
+        d.Priority,
+        d.RenewsDraftId);
 }

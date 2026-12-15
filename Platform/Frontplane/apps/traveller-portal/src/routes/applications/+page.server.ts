@@ -49,5 +49,15 @@ export const actions: Actions = {
 	relink: async ({ request, cookies }) => {
 		const form = await request.formData();
 		return post(cookies, `/api/traveller/applications/${form.get('id')}/relink`);
+	},
+	// ADR-028: one-step renewal with the same answers; the destination decides again.
+	renew: async ({ request, cookies }) => {
+		const form = await request.formData();
+		return post(cookies, `/api/traveller/applications/${form.get('id')}/renew`, { consentGiven: form.get('consent') === 'on' });
+	},
+	// ADR-028: lost or replaced phone; every destination cancels its wallet copies and sends a new offer.
+	walletReset: async ({ cookies }) => {
+		const result = await post(cookies, '/api/traveller/wallet/reset');
+		return 'done' in result ? { walletReset: true } : result;
 	}
 };

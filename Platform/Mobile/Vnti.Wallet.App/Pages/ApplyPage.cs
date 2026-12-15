@@ -8,7 +8,7 @@ public sealed class ApplyPage : ContentPage
 {
     private readonly HubApi _hub;
     private readonly VerticalStackLayout _products = new() { Spacing = 12 };
-    private readonly List<(CatalogueItem Item, CheckBox Selected, Switch Expedite, Dictionary<string, Entry> Answers)> _rows = [];
+    private readonly List<(CatalogueItem Item, CheckBox Selected, Switch Expedite, Switch Priority, Dictionary<string, Entry> Answers)> _rows = [];
 
     public ApplyPage(HubApi hub)
     {
@@ -22,7 +22,8 @@ public sealed class ApplyPage : ContentPage
                 r.Item.Destination,
                 r.Item.ProductCode,
                 r.Expedite.IsToggled,
-                r.Answers.ToDictionary(a => a.Key, a => a.Value.Text?.Trim() ?? string.Empty))).ToList();
+                r.Answers.ToDictionary(a => a.Key, a => a.Value.Text?.Trim() ?? string.Empty),
+                r.Priority.IsToggled)).ToList();
             if (items.Count == 0)
             {
                 await DisplayAlertAsync("Choose a destination", "Select at least one authorisation.", "OK");
@@ -40,8 +41,19 @@ public sealed class ApplyPage : ContentPage
             await Shell.Current.GoToAsync("//applications");
         });
 
+        // ADR-028: choosing every destination is one tap; nothing is sent until the traveller submits with consent.
+        var selectAll = new Button { Text = "Select all destinations", BackgroundColor = Colors.Transparent, TextColor = Colors.DarkBlue, HorizontalOptions = LayoutOptions.Start };
+        selectAll.Clicked += (_, _) =>
+        {
+            foreach (var row in _rows)
+            {
+                row.Selected.IsChecked = true;
+            }
+        };
+
         Content = Ui.Page(
             Ui.Note("Each destination decides independently under its own law. A grant from one is not a grant from another."),
+            selectAll,
             _products,
             new HorizontalStackLayout { Spacing = 8, Children = { consent, new Label { Text = "I consent to sending my verified profile and answers to the destinations I selected.", VerticalOptions = LayoutOptions.Center, WidthRequest = 280 } } },
             submit);
@@ -62,6 +74,7 @@ public sealed class ApplyPage : ContentPage
         {
             var selected = new CheckBox();
             var expedite = new Switch { IsVisible = item.Publication.ExpediteAvailable };
+            var priority = new Switch();
             var answers = item.Publication.Questions.ToDictionary(q => q.Id, q => Ui.Field(q.Label + (q.Required ? "" : " (optional)"), keyboard: q.Kind == "number" ? Keyboard.Numeric : Keyboard.Default));
             var questions = new VerticalStackLayout { Spacing = 6, IsVisible = false };
             foreach (var (id, entry) in answers)
@@ -79,6 +92,7 @@ public sealed class ApplyPage : ContentPage
                 questions.Children.Add(new HorizontalStackLayout { Spacing = 8, Children = { expedite, new Label { Text = "Expedited processing (extra fee)", VerticalOptions = LayoutOptions.Center } } });
             }
 
+            questions.Children.Add(new HorizontalStackLayout { Spacing = 8, Children = { priority, new Label { Text = "Handle this destination first among my applications", VerticalOptions = LayoutOptions.Center } } });
             selected.CheckedChanged += (_, e) => questions.IsVisible = e.Value;
             var fees = string.Join(", ", item.Publication.Fees.Select(f => $"{f.Label} {f.Amount.ToString("0.##", CultureInfo.InvariantCulture)} {item.Publication.Currency}"));
             _products.Children.Add(Ui.Card(
@@ -86,7 +100,7 @@ public sealed class ApplyPage : ContentPage
                 Ui.Note(item.Publication.Description),
                 Ui.Note($"Valid {item.Publication.ValidityDays} days, stays up to {item.Publication.MaxStayDays} days. Fees: {fees}"),
                 questions));
-            _rows.Add((item, selected, expedite, answers));
+            _rows.Add((item, selected, expedite, priority, answers));
         }
     }
 }

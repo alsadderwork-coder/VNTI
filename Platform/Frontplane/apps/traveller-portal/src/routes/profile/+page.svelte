@@ -207,4 +207,59 @@
 			{/if}
 		</CardContent>
 	</Card>
+	<Card>
+		<CardHeader>
+			<CardTitle>{t('profile.employer.title')}</CardTitle>
+			<CardDescription>{t('profile.employer.lead')}</CardDescription>
+		</CardHeader>
+		<CardContent class="grid gap-4">
+			{#if form?.section === 'employer' && form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+			{#if form?.section === 'employer' && 'informed' in form && form.informed?.length}<Alert>{t('profile.employer.informed', { destinations: form.informed.join(', ') })}</Alert>{/if}
+			<form method="POST" action="?/employer" class="grid gap-4 sm:grid-cols-2">
+				<Label>{t('profile.employer.organisation')}<Input name="organisation" required maxlength={200} value={data.employer?.organisation ?? ''} /></Label>
+				<Label>{t('profile.employer.role')}<Input name="role" required maxlength={100} value={data.employer?.role ?? ''} /></Label>
+				<Label>{t('profile.employer.country')}<Input name="country" required minlength={3} maxlength={3} dir="ltr" value={data.employer?.country ?? ''} /></Label>
+				<Label>{t('profile.employer.registration')}<Input name="registrationNumber" maxlength={100} dir="ltr" value={data.employer?.registrationNumber ?? ''} /></Label>
+				<div class="flex gap-2 sm:col-span-2">
+					<Button type="submit">{t('profile.employer.save')}</Button>
+				</div>
+			</form>
+			{#if data.employer}
+				<form method="POST" action="?/employer"><input type="hidden" name="remove" value="1" /><Button type="submit" variant="ghost" size="sm">{t('profile.employer.remove')}</Button></form>
+			{/if}
+		</CardContent>
+	</Card>
+
+	{#if data.attestations}
+		{@const att = data.attestations}
+		{@const latest = att.requests[0]}
+		<Card>
+			<CardHeader>
+				<CardTitle>{t('profile.attestation.title')}</CardTitle>
+				<CardDescription>{t('profile.attestation.lead')}</CardDescription>
+			</CardHeader>
+			<CardContent class="grid gap-4 text-sm">
+				{#if form?.section === 'attestation' && form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+				{#each att.requests as r (r.id)}
+					<div class="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3">
+						<span>{r.homeCountry} · {f.dateTime(r.requestedAt)}{r.forCurrentPassport ? '' : ` · ${t('profile.attestation.oldPassport')}`}</span>
+						<span class="flex items-center gap-2">
+							{#if r.expiresAt && r.status === 'Issued'}<span class="text-xs text-muted-foreground">{t('card.until', { when: f.date(r.expiresAt) })}</span>{/if}
+							<Badge variant={statusVariant(r.status) as never}>{status(r.status)}</Badge>
+						</span>
+						{#if r.reason}<p class="w-full text-xs text-muted-foreground">{r.reason}</p>{/if}
+					</div>
+				{/each}
+				{#if !att.offer.available}
+					<p class="text-muted-foreground">{t('profile.attestation.notOffered', { nationality: att.offer.nationality || '?' })}</p>
+				{:else if !latest || !latest.forCurrentPassport || latest.status === 'Refused' || latest.status === 'Revoked' || (latest.expiresAt && new Date(latest.expiresAt) < new Date())}
+					<form method="POST" action="?/homeAttestation" class="grid gap-3">
+						<p class="text-muted-foreground">{t('profile.attestation.offer', { country: att.offer.homeCountry ?? '' })}</p>
+						<label class="flex items-start gap-2"><input type="checkbox" name="consent" required class="mt-0.5 size-4" /><span>{t('profile.attestation.consent', { country: att.offer.homeCountry ?? '' })}</span></label>
+						<div><Button type="submit" variant="outline" disabled={!activeDocument}>{t('profile.attestation.request')}</Button></div>
+					</form>
+				{/if}
+			</CardContent>
+		</Card>
+	{/if}
 </div>

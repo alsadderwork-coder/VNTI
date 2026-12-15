@@ -23,6 +23,8 @@
 		item.publication.fees
 			.filter((f) => f.appliesWhen === 'always' || (expedite[key(item)] && f.appliesWhen === 'expedited'))
 			.reduce((sum, f) => sum + f.amount, 0);
+	const allKeys = $derived(data.catalogue.map(key));
+	const attestationLabel = (mode: string | null | undefined) => (mode === 'required' ? t('apply.attestationRequired') : mode === 'accepted' ? t('apply.attestationAccepted') : null);
 	const inputType = (kind: string) => (kind === 'number' ? 'number' : kind === 'date' ? 'date' : 'text');
 </script>
 
@@ -36,6 +38,20 @@
 		<Alert variant="destructive" title={t('apply.notReady.title')}>{t('apply.notReady.before')} <a class="underline" href="/profile">{t('apply.notReady.link')}</a> {t('apply.notReady.after')}</Alert>
 	{/if}
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if data.lanesOnly.length}
+		<Alert title={t('apply.lanesOnly.title')}>
+			{#each data.lanesOnly as c (c.country)}<div><span class="font-medium">{c.country}</span>{c.fastTrackLanes ? `: ${c.fastTrackLanes}` : ''}</div>{/each}
+		</Alert>
+	{/if}
+
+	{#if data.catalogue.length > 1}
+		<!-- ADR-028: choosing several destinations is one click, but nothing is ever sent without the traveller's choice. -->
+		<div class="flex flex-wrap items-center gap-2 text-sm">
+			<Button type="button" variant="outline" size="sm" onclick={() => (chosen = [...allKeys])} disabled={chosen.length === allKeys.length}>{t('apply.selectAll')}</Button>
+			<Button type="button" variant="ghost" size="sm" onclick={() => (chosen = [])} disabled={chosen.length === 0}>{t('apply.clearAll')}</Button>
+			<span class="text-muted-foreground">{t('apply.selectAllNote')}</span>
+		</div>
+	{/if}
 
 	<form method="POST" class="grid gap-6">
 		{#each data.catalogue as item (key(item))}
@@ -50,6 +66,9 @@
 								<Badge variant="outline">{t('apply.validDays', { days: item.publication.validityDays })}</Badge>
 								<Badge variant="outline">{t('apply.stayDays', { days: item.publication.maxStayDays })}</Badge>
 								<Badge variant="outline">{t('apply.version', { version: item.version })}</Badge>
+								{#if item.publication.benefits?.fastTrackLanes}<Badge variant="success">{t('apply.fastTrack')}</Badge>{/if}
+								{#if attestationLabel(item.publication.homeAttestation)}<Badge variant="outline">{attestationLabel(item.publication.homeAttestation)}</Badge>{/if}
+								{#if item.publication.identity?.employer}<Badge variant="outline">{item.publication.identity.employerRequired ? t('apply.employerRequired') : t('apply.employerShared')}</Badge>{/if}
 							</div>
 						</div>
 					</label>
@@ -78,6 +97,9 @@
 								<input type="checkbox" name={`${key(item)}:expedite`} bind:checked={expedite[key(item)]} class="size-4" /> {t('apply.expedite')}
 							</label>
 						{/if}
+						<label class="flex items-center gap-2 text-sm">
+							<input type="checkbox" name={`${key(item)}:priority`} class="size-4" /> {t('apply.priority')}
+						</label>
 						{#if item.publication.targets?.standardHours || item.publication.targets?.expeditedHours}
 							{@const target = expedite[key(item)] ? item.publication.targets?.expeditedHours : item.publication.targets?.standardHours}
 							{#if target}<p class="text-xs text-muted-foreground">{t('apply.target', { hours: target })}</p>{/if}

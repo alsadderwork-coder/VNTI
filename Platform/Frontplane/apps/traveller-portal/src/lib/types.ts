@@ -99,6 +99,10 @@ export interface CatalogueItem {
 		expediteAvailable: boolean;
 		reconsiderationDays?: number | null;
 		targets?: { standardHours: number | null; expeditedHours: number | null } | null;
+		/** ADR-028: none, accepted or required. */
+		homeAttestation?: string | null;
+		benefits?: { fastTrackLanes: boolean } | null;
+		identity?: { employer?: boolean; employerRequired?: boolean } | null;
 	};
 	publishedAt: string;
 }
@@ -128,4 +132,66 @@ export interface DraftView {
 	updatedAt: string;
 	/** OpenID4VCI credential offer from the destination (openid-credential-offer://...), single use. */
 	walletOffer: string | null;
+	/** ADR-028: the traveller asked for this destination to be handled first among their own applications. */
+	priority?: boolean;
+	/** ADR-028: the earlier application this one renews. */
+	renewsDraftId?: string | null;
+}
+
+/** ADR-028: what each participating country offers. */
+export interface CountryProfile {
+	country: string;
+	participation: 'full' | 'lanesOnly';
+	homeAttestation: boolean;
+	nationalityCode: string | null;
+	fastTrackLanes: string | null;
+	publishedAt: string;
+}
+
+export interface Employer {
+	organisation: string;
+	role: string;
+	country: string;
+	registrationNumber: string | null;
+}
+
+export interface HomeAttestationView {
+	id: string;
+	homeCountry: string;
+	status: 'Requested' | 'Issued' | 'Refused' | 'Revoked';
+	requestedAt: string;
+	decidedAt: string | null;
+	reason: string | null;
+	expiresAt: string | null;
+	forCurrentPassport: boolean;
+}
+
+export interface HomeAttestationState {
+	offer: { homeCountry: string | null; nationality: string; available: boolean };
+	requests: HomeAttestationView[];
+}
+
+export interface CardDestination {
+	destination: string;
+	productCode: string;
+	authorisationReference: string | null;
+	validUntil: string | null;
+	fastTrack: boolean;
+	fastTrackLanes: string | null;
+	credentialJws: string | null;
+}
+
+/** ADR-028: one view of every valid authorisation; each stays signed by its own destination. */
+export interface CombinedCard {
+	givenNames: string;
+	surname: string;
+	dateOfBirth: string;
+	nationality: string;
+	documentIssuingCountry: string | null;
+	documentNumberMasked: string | null;
+	documentExpiresOn: string | null;
+	destinations: CardDestination[];
+	homeAttestationCountry: string | null;
+	homeAttestationExpiresAt: string | null;
+	generatedAt: string;
 }

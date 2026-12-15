@@ -3,12 +3,17 @@ using Microsoft.AspNetCore.Mvc;
 using Vnti.Api.Common;
 using Vnti.Core.Domain.Identity;
 using Vnti.Core.Services.Audit;
+using Vnti.Core.Services.Messaging;
 using Vnti.Core.Services.Security;
 using Vnti.Di;
 using Vnti.Infra.Services.Hub;
 using Vnti.Infra.Services.Identity;
 
 namespace Vnti.Api.Hub.Endpoints;
+
+public sealed record ConsentRequest(bool ConsentGiven);
+
+public sealed record EmployerRequest(EmployerV1? Employer);
 
 public sealed record RegisterRequest(string Email, string Password, string? DisplayName, string? Language = null);
 
@@ -88,6 +93,10 @@ public static class HubEndpoints
 
         // FR-CRE-012: carrier fallbacks are public, and served by the hub so they stay readable when a node is down.
         app.MapGet("/carrier-policies", async (SvcCatalogue svc, CancellationToken ct) => Results.Ok(await svc.CarrierPoliciesAsync(ct)))
+            .AllowAnonymous().WithUnitOfWork();
+
+        // ADR-028: participation tier, home attestation offer and fast-track lanes of each country; public.
+        app.MapGet("/country-profiles", async (SvcCatalogue svc, CancellationToken ct) => Results.Ok(await svc.CountryProfilesAsync(ct)))
             .AllowAnonymous().WithUnitOfWork();
 
         // ADR-027: the credential issuers of the participating countries and their pinned credential CAs, for wallets
@@ -193,6 +202,27 @@ public static class HubEndpoints
             await svc.RequestReconsiderationAsync(user.AccountId(), id, input.Grounds, ct);
             return Results.NoContent();
         }).RequirePermission(Permissions.ProfileSelf);
+        // ADR-028: one-step renewal, lost device, combined card, employer and home-country attestation.
+        traveller.MapPost("/applications/{id:guid}/renew", async (Guid id, ConsentRequest input, ClaimsPrincipal user, SvcSubmissions svc, CancellationToken ct) =>
+            Results.Ok(await svc.RenewAsync(user.AccountId(), id, input.ConsentGiven, ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/wallet/reset", async (ClaimsPrincipal user, SvcSubmissions svc, CancellationToken ct) =>
+            Results.Ok(new { destinations = await svc.ResetWalletAsync(user.AccountId(), ct) }))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapGet("/card", async (ClaimsPrincipal user, SvcSubmissions svc, CancellationToken ct) => Results.Ok(await svc.CardAsync(user.AccountId(), ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapGet("/profile/employer", async (ClaimsPrincipal user, SvcProfile profiles, SvcSubmissions svc, CancellationToken ct) =>
+            Results.Ok(new EmployerRequest(svc.GetEmployer(await profiles.GetTravellerAsync(user.AccountId(), ct)))))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPut("/profile/employer", async (EmployerRequest input, ClaimsPrincipal user, SvcSubmissions svc, CancellationToken ct) =>
+            Results.Ok(new { informed = await svc.UpdateEmployerAsync(user.AccountId(), input.Employer, ct) }))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapGet("/home-attestations", async (ClaimsPrincipal user, SvcHomeAttestationRequests svc, CancellationToken ct) =>
+            Results.Ok(new { offer = await svc.OfferAsync(user.AccountId(), ct), requests = await svc.ListAsync(user.AccountId(), ct) }))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/home-attestations", async (ConsentRequest input, ClaimsPrincipal user, SvcHomeAttestationRequests svc, CancellationToken ct) =>
+            Results.Ok(await svc.RequestAsync(user.AccountId(), input.ConsentGiven, ct)))
+            .RequirePermission(Permissions.ProfileSelf);
         traveller.MapPost("/applications/{id:guid}/relink", async (Guid id, ClaimsPrincipal user, SvcSubmissions svc, CancellationToken ct) =>
         {
             await svc.RelinkAsync(user.AccountId(), id, ct);

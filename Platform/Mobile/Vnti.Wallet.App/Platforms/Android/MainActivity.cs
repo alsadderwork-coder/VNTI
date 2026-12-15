@@ -1,6 +1,8 @@
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
+using Android.OS;
+using Android.Views;
 
 namespace Vnti.Wallet.App;
 
@@ -16,4 +18,11 @@ namespace Vnti.Wallet.App;
 [IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault, Intent.CategoryBrowsable], DataScheme = "openid4vp")]
 public class MainActivity : MauiAppCompatActivity
 {
+    protected override void OnCreate(Bundle? savedInstanceState)
+    {
+        base.OnCreate(savedInstanceState);
+
+        // ADR-028: no screenshots, screen recording or recent-apps thumbnails of any screen (card, credentials, passport data).
+        Window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
+    }
 }

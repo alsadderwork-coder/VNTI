@@ -10,6 +10,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddVntiDeployment(StoreKind.Node);
 builder.AddVntiNode();
 
+builder.Services.AddHostedService<CountryProfilePublisher>();
+
 var seed = builder.Configuration.GetSection("Seed").Get<SeedOptions>();
 if (seed is not null)
 {

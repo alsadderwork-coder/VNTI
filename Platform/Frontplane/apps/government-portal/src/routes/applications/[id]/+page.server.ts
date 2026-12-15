@@ -26,6 +26,11 @@ async function post(cookies: Parameters<typeof api.call>[0], path: string, body:
 }
 
 export const actions: Actions = {
+	// ADR-028: the traveller changed the employer this destination holds; the officer records the review.
+	employerReview: async ({ request, cookies, params, locals }) => {
+		const form = await request.formData();
+		return post(cookies, `/applications/${params.id}/employer-review`, { reason: String(form.get('reason') ?? '').trim() }, i18n(locals.locale).t('case.employer.done'));
+	},
 	legalHold: async ({ request, cookies, params, locals }) => {
 		const form = await request.formData();
 		const hold = form.get('hold') === 'true';

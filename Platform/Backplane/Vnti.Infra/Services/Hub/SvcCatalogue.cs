@@ -52,6 +52,55 @@ public sealed class SvcCatalogue(UnitOfWork hub)
         await session.SaveAsync(CatalogueEntry.Create(Guid.CreateVersion7(), published.Destination, published.ProductCode, published.Version, published.Name, JsonSerializer.Serialize(published.Publication, Outbox.JsonOptions), published.PublishedAt), cancellationToken);
     }
 
+    /// <summary>Keeps the newest profile of each country (ADR-028). Only that country's node may publish it.</summary>
+    public async Task MirrorCountryProfileAsync(string sender, CountryProfileV1 profile, CancellationToken cancellationToken)
+    {
+        if (Deployments.CountryOf(sender) != profile.Country)
+        {
+            throw new InvalidOperationException($"{sender} may not publish the profile of {profile.Country}.");
+        }
+
+        if (!ParticipationTiers.IsKnown(profile.Participation) || (profile.HomeAttestation && profile.NationalityCode is not { Length: 3 }))
+        {
+            throw new InvalidOperationException($"Invalid country profile from {sender}.");
+        }
+
+        var entry = await hub.Session.GetAsync<CountryProfileEntry>(profile.Country, NHibernate.LockMode.Upgrade, cancellationToken);
+        if (entry is null)
+        {
+            await hub.Session.SaveAsync(CountryProfileEntry.Create(profile.Country, profile.Participation, profile.HomeAttestation, profile.NationalityCode, profile.FastTrackLanes, profile.PublishedAt), cancellationToken);
+        }
+        else if (profile.PublishedAt >= entry.PublishedAt)
+        {
+            entry.Participation = profile.Participation;
+            entry.HomeAttestation = profile.HomeAttestation;
+            entry.NationalityCode = profile.NationalityCode;
+            entry.FastTrackLanes = profile.FastTrackLanes;
+            entry.PublishedAt = profile.PublishedAt;
+        }
+    }
+
+    public async Task<IReadOnlyList<CountryProfileV1>> CountryProfilesAsync(CancellationToken cancellationToken) =>
+        (await hub.Session.Query<CountryProfileEntry>().OrderBy(e => e.Id).ToListAsync(cancellationToken))
+            .Select(e => new CountryProfileV1(e.Id, e.Participation, e.HomeAttestation, e.NationalityCode, e.FastTrackLanes, e.PublishedAt)).ToList();
+
+    /// <summary>A country that has not published a profile takes applications (the pilot default before ADR-028).</summary>
+    public async Task<bool> TakesApplicationsAsync(string country, CancellationToken cancellationToken) =>
+        await hub.Session.GetAsync<CountryProfileEntry>(country, cancellationToken) is not { } entry || entry.Participation == ParticipationTiers.Full;
+
+    /// <summary>The participating country that attests holders of passports of this nationality, if one does.</summary>
+    public async Task<CountryProfileEntry?> HomeCountryForAsync(string nationality, CancellationToken cancellationToken) =>
+        string.IsNullOrEmpty(nationality)
+            ? null
+            : await hub.Session.Query<CountryProfileEntry>().FirstOrDefaultAsync(e => e.HomeAttestation && e.NationalityCode == nationality, cancellationToken);
+
+    /// <summary>The publication of a product version, current or earlier (for benefits shown on the combined card).</summary>
+    public async Task<ProductPublication?> PublicationAsync(string destination, string productCode, int version, CancellationToken cancellationToken)
+    {
+        var entry = await hub.Session.Query<CatalogueEntry>().FirstOrDefaultAsync(e => e.Destination == destination && e.ProductCode == productCode && e.ProductVersion == version, cancellationToken);
+        return entry is null ? null : ToItem(entry).Publication;
+    }
+
     /// <summary>Keeps the newest carrier policy of each destination (FR-CRE-012). Only that destination's node may publish it.</summary>
     public async Task MirrorCarrierPolicyAsync(string sender, CarrierPolicyV1 policy, CancellationToken cancellationToken)
     {

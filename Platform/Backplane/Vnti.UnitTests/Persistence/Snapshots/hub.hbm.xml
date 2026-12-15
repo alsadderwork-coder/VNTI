@@ -220,4 +220,22 @@
     </property>
     <property name="CrlImportedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="crl_imported_at" />
   </class>
+  <class name="Vnti.Core.Domain.Catalogue.CountryProfileEntry" table="country_profile_entry">
+    <id name="Id" type="String">
+      <column name="id" sql-type="text" />
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="Participation">
+      <column name="participation" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="HomeAttestation" column="home_attestation" not-null="true" />
+    <property name="NationalityCode">
+      <column name="nationality_code" unique="false" sql-type="text" />
+    </property>
+    <property name="FastTrackLanes">
+      <column name="fast_track_lanes" unique="false" sql-type="text" />
+    </property>
+    <property name="PublishedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="published_at" not-null="true" />
+  </class>
 </hibernate-mapping>

@@ -32,6 +32,13 @@ public sealed class SvcIntake(
             return;
         }
 
+        // ADR-028: a lanes-only country honours fast-track lanes but takes no applications.
+        if (!node.Programme.TakesApplications)
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, "not-taking-applications", "This country provides fast-track lanes only and does not take applications.", cancellationToken);
+            return;
+        }
+
         var product = await session.Query<ProductVersion>()
             .SingleOrDefaultAsync(p => p.ProductCode == package.ProductCode && p.VersionNumber == package.ProductVersion, cancellationToken);
         if (product is null || product.Status != ProductVersionStatus.Published)
@@ -54,6 +61,18 @@ public sealed class SvcIntake(
             return;
         }
 
+        if (definition.HomeAttestation == HomeAttestationModes.Required && package.HomeAttestation is null)
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, "home-attestation-missing", "This product needs an attestation from your home country. Ask for it in your profile, then apply again.", cancellationToken);
+            return;
+        }
+
+        if (definition.Identity?.EmployerRequired == true && package.Employer is null)
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, "employer-missing", "This product needs your employer or sponsoring organisation. Add it to your profile, then apply again.", cancellationToken);
+            return;
+        }
+
         var now = timeProvider.GetUtcNow();
         var protector = caseStatus.Protector;
         var application = DestinationApplication.Create(
@@ -72,6 +91,7 @@ public sealed class SvcIntake(
             protector.Protect($"{package.Applicant.GivenNames} {package.Applicant.Surname}"),
             package.Applicant.Nationality,
             now);
+        application.Priority = package.Priority;
         await session.SaveAsync(application, cancellationToken);
         await caseStatus.RecordInitialAsync(application, Actor, cancellationToken);
 

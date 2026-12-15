@@ -284,6 +284,32 @@ public static class NodeEndpoints
             Results.Ok(await svc.BuildAsync(from, to, ct)))
             .RequirePermission(Permissions.ReportsRead);
 
+        // ADR-028: home-country attestations for this country's citizens, and the country profile.
+        country.MapGet("/home-attestations", async (bool? openOnly, ClaimsPrincipal user, SvcHomeAttestations svc, CancellationToken ct) =>
+            Results.Ok(await svc.ListAsync(openOnly ?? true, user.Subject(), ct)))
+            .RequirePermission(Permissions.HomeAttestationDecide);
+        country.MapPost("/home-attestations/{id:guid}/issue", async (Guid id, HomeAttestationIssueInput input, ClaimsPrincipal user, SvcHomeAttestations svc, CancellationToken ct) =>
+            Results.Ok(await svc.IssueAsync(id, input, user.Subject(), ct)))
+            .RequirePermission(Permissions.HomeAttestationDecide);
+        country.MapPost("/home-attestations/{id:guid}/refuse", async (Guid id, ReasonRequest input, ClaimsPrincipal user, SvcHomeAttestations svc, CancellationToken ct) =>
+            Results.Ok(await svc.RefuseAsync(id, input.Reason, user.Subject(), ct)))
+            .RequirePermission(Permissions.HomeAttestationDecide);
+        country.MapPost("/home-attestations/{id:guid}/revoke", async (Guid id, ReasonRequest input, ClaimsPrincipal user, SvcHomeAttestations svc, CancellationToken ct) =>
+            Results.Ok(await svc.RevokeAsync(id, input.Reason, user.Subject(), ct)))
+            .RequirePermission(Permissions.HomeAttestationDecide);
+        country.MapGet("/country-profile", (SvcCountryProfile svc) => Results.Ok(svc.Current()))
+            .RequirePermission(Permissions.ApplicationsRead);
+        country.MapPost("/country-profile/republish", async (SvcCountryProfile svc, CancellationToken ct) =>
+        {
+            await svc.PublishAsync(ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.ProductsManage);
+        country.MapPost("/applications/{id:guid}/employer-review", async (Guid id, ReasonRequest input, ClaimsPrincipal user, SvcAuthorisations svc, CancellationToken ct) =>
+        {
+            await svc.CompleteEmployerReviewAsync(id, input.Reason, user.Subject(), ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.ApplicationsDecide);
+
         country.MapGet("/audit/head", async (ISvcAudit audit, CancellationToken ct) => Results.Ok(await audit.GetHeadAsync(ct)))
             .RequirePermission(Permissions.AuditRead);
         country.MapGet("/audit/verify", async (ISvcAudit audit, CancellationToken ct) => Results.Ok(await audit.VerifyAsync(ct)))

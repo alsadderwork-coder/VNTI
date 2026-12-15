@@ -147,3 +147,45 @@ public sealed class DataAccessAnswerHandler(SvcCrossBorder crossBorder) : IMessa
     public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
         crossBorder.ReceiveResponseAsync(message.Read<DataAccessResponseV1>(), cancellationToken);
 }
+
+public sealed class HomeAttestationRequestHandler(SvcHomeAttestations homeAttestations) : IMessageHandler
+{
+    public string MessageType => MessageTypes.HomeAttestationRequest;
+
+    public string Purpose => MessagePurposes.HomeAttestation;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => sender == Deployments.Hub;
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        homeAttestations.ReceiveAsync(message.Read<HomeAttestationRequestV1>(), cancellationToken);
+}
+
+public sealed class EmployerChangedHandler(SvcAuthorisations authorisations) : IMessageHandler
+{
+    public string MessageType => MessageTypes.EmployerChanged;
+
+    public string Purpose => MessagePurposes.AuthorisationMaintenance;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => sender == Deployments.Hub;
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        authorisations.EmployerChangedAsync(message.Read<EmployerChangedV1>(), cancellationToken);
+}
+
+public sealed class WalletResetHandler(SvcAuthorisations authorisations) : IMessageHandler
+{
+    public string MessageType => MessageTypes.WalletReset;
+
+    public string Purpose => MessagePurposes.AuthorisationMaintenance;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => sender == Deployments.Hub;
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        authorisations.WalletResetAsync(message.Read<WalletResetV1>(), cancellationToken);
+}

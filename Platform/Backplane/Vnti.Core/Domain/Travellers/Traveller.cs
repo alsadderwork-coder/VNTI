@@ -29,6 +29,10 @@ public class Traveller
     public virtual string? DateOfBirthProtected { get; set; }
     public virtual string? Nationality { get; set; }
 
+    /// <summary>Employer or sponsoring organisation (ADR-028), encrypted JSON; sent only where a product asks for it.</summary>
+    public virtual string? EmployerProtected { get; set; }
+    public virtual DateTimeOffset? EmployerUpdatedAt { get; set; }
+
     /// <summary>Language for notifications (FR-NOT-002); the portal language the traveller last chose.</summary>
     public virtual string PreferredLanguage { get; set; } = "en";
     public virtual DateTimeOffset CreatedAt { get; protected set; }

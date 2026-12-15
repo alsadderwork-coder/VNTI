@@ -127,7 +127,13 @@ public static class DependencyRegister
             webhookSecret = RequireEphemeral(builder.Environment, "Payments:WebhookSecret");
         }
 
-        services.AddSingleton(new NodeSettings(country, publicBaseUrl, returnUrl, webhookSecret));
+        var programme = configuration.GetSection("Node:Programme").Get<CountryProgramme>() ?? new CountryProgramme();
+        if (programme.Validate() is { Count: > 0 } programmeProblems)
+        {
+            throw new InvalidOperationException(string.Join("; ", programmeProblems));
+        }
+
+        services.AddSingleton(new NodeSettings(country, publicBaseUrl, returnUrl, webhookSecret) { Programme = programme });
         services.AddScoped(sp => StaffAccounts(sp, sp.GetRequiredService<NodeSettings>().CountryValue));
         var credentialRetention = TimeSpan.FromDays(400);
         services.AddSingleton(sp => new CredentialSigner(
@@ -159,6 +165,8 @@ public static class DependencyRegister
         services.AddScoped<SvcCaseReview>();
         services.AddScoped<SvcNodeReports>();
         services.AddScoped<SvcCrossBorder>();
+        services.AddScoped<SvcCountryProfile>();
+        services.AddScoped<SvcHomeAttestations>();
         services.AddScoped<SvcScreening>();
         services.AddScoped<SvcScheduledJobs>();
         services.AddScoped<SvcMovement>();
@@ -188,6 +196,9 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, BorderWriteBackHandler>();
         services.AddScoped<IMessageHandler, DataAccessForwardHandler>();
         services.AddScoped<IMessageHandler, DataAccessAnswerHandler>();
+        services.AddScoped<IMessageHandler, HomeAttestationRequestHandler>();
+        services.AddScoped<IMessageHandler, EmployerChangedHandler>();
+        services.AddScoped<IMessageHandler, WalletResetHandler>();
         return builder;
     }
 
@@ -212,7 +223,9 @@ public static class DependencyRegister
         services.AddScoped<SvcCatalogue>();
         services.AddScoped<SvcTrustStore>();
         services.AddScoped(sp => StaffAccounts(sp, null));
+        services.AddSingleton(configuration.GetSection(HubProgrammeOptions.Section).Get<HubProgrammeOptions>() ?? new HubProgrammeOptions());
         services.AddScoped(sp => Vault<SvcSubmissions>(sp));
+        services.AddScoped(sp => Vault<SvcHomeAttestationRequests>(sp));
         services.AddScoped(sp => Vault<SvcDataRights>(sp));
         var hubWallet = configuration.GetSection("Wallet").Get<HubWalletOptions>() ?? new HubWalletOptions();
         services.AddSingleton(new HubWalletOptions { CredentialIssuers = new Dictionary<string, string>(hubWallet.CredentialIssuers, StringComparer.OrdinalIgnoreCase) });
@@ -235,12 +248,25 @@ public static class DependencyRegister
         services.AddScoped(sp => Vault<SvcDataAccessRouting>(sp));
         services.AddScoped(sp => Vault<SvcFinancialEvidence>(sp));
 
+        services.AddSingleton(sp => new HubJobsWorker(
+            sp.GetRequiredKeyedService<ISessionFactory>(VaultStoreKey),
+            sp.GetRequiredService<IServiceScopeFactory>(),
+            TimeSpan.FromSeconds(configuration.GetValue("Jobs:IntervalSeconds", 300)),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<HubJobsWorker>>()));
+        if (configuration.GetValue("Jobs:Enabled", true) && configuration.GetValue("Federation:RelayEnabled", true))
+        {
+            services.AddHostedService(sp => sp.GetRequiredService<HubJobsWorker>());
+        }
+
         services.AddScoped<IMessageHandler, StatusChangedHandler>();
         services.AddScoped<IMessageHandler, DisclosureNoticeHandler>();
         services.AddScoped<IMessageHandler, ProductPublishedHandler>();
         services.AddScoped<IMessageHandler, CarrierPolicyPublishedHandler>();
         services.AddScoped<IMessageHandler, DataAccessRequestHandler>();
         services.AddScoped<IMessageHandler, DataAccessResponseRouteHandler>();
+        services.AddScoped<IMessageHandler, CountryProfileHandler>();
+        services.AddScoped<IMessageHandler, HomeAttestationResultHandler>();
         services.AddScoped<IMessageHandler>(sp => ActivatorUtilities.CreateInstance<NotifyTravellerHandler>(sp, sp.GetRequiredKeyedService<UnitOfWork>(VaultStoreKey)));
         return builder;
     }
@@ -423,6 +449,15 @@ public sealed class SourceAttestations(AttestationService service) : ISourceAtte
     public async Task<AttestationCheck> VerifyAsync(string attestation, string issuer, Guid requestId)
     {
         var (body, problem) = await service.VerifyAsync(attestation, issuer, requestId.ToString("N"));
+        return new AttestationCheck(body is not null, body, problem);
+    }
+
+    public string SignHomeAttestation(Guid attestationId, System.Text.Json.JsonElement body, DateTimeOffset expiresAt) =>
+        service.SignHomeAttestation(attestationId.ToString("N"), body, expiresAt);
+
+    public async Task<AttestationCheck> VerifyHomeAttestationAsync(string attestation, string issuer)
+    {
+        var (body, _, problem) = await service.VerifyHomeAttestationAsync(attestation, issuer);
         return new AttestationCheck(body is not null, body, problem);
     }
 }

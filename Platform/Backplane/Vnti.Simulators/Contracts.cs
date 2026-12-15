@@ -17,7 +17,7 @@ internal static class Services
 }
 
 /// <summary>An authorisation as the simulated national border system keeps it: the latest revision only.</summary>
-public sealed record BorderRecord(string AuthorisationNumber, int Revision, string Status, string ProductCode, DateTimeOffset ValidFrom, DateTimeOffset ValidUntil, int MaxStayDays, string DocumentType, string DocumentIssuingCountry, string DocumentNumber, string Nationality);
+public sealed record BorderRecord(string AuthorisationNumber, int Revision, string Status, string ProductCode, DateTimeOffset ValidFrom, DateTimeOffset ValidUntil, int MaxStayDays, string DocumentType, string DocumentIssuingCountry, string DocumentNumber, string Nationality, bool FastTrack = false);
 
 public sealed record KycRequest(string TravellerRef, string DocumentType, string IssuingCountry, string DocumentNumber, string GivenNames, string Surname, DateOnly DateOfBirth, string FaceToken, IReadOnlyList<KycCapture>? AdditionalCaptures = null);
 

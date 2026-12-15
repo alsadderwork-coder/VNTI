@@ -18,7 +18,7 @@
 </svelte:head>
 
 <div class="min-h-screen bg-muted/40">
-	<header class="border-b bg-background">
+	<header class="border-b bg-background print:hidden">
 		<div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3">
 			<a href="/" class="font-semibold tracking-tight">VNTI <span class="font-normal text-muted-foreground">{t('app.brand')}</span></a>
 			<nav class="flex flex-wrap items-center gap-1 text-sm" aria-label="Main">
@@ -26,6 +26,7 @@
 					<Button variant="ghost" size="sm" href="/profile">{t('nav.profile')}</Button>
 					<Button variant="ghost" size="sm" href="/apply">{t('nav.apply')}</Button>
 					<Button variant="ghost" size="sm" href="/applications">{t('nav.applications')}</Button>
+					<Button variant="ghost" size="sm" href="/card">{t('nav.card')}</Button>
 					<Button variant="ghost" size="sm" href="/data">{t('nav.data')}</Button>
 					<form method="POST" action="/logout"><Button type="submit" variant="outline" size="sm">{t('nav.signOut')}</Button></form>
 				{:else}
@@ -40,5 +41,5 @@
 		</div>
 	</header>
 	<main class="mx-auto max-w-5xl px-4 py-8">{@render children()}</main>
-	<footer class="mx-auto max-w-5xl px-4 pb-8 text-xs text-muted-foreground">{t('app.footer')}</footer>
+	<footer class="mx-auto max-w-5xl px-4 pb-8 text-xs text-muted-foreground print:hidden">{t('app.footer')}</footer>
 </div>

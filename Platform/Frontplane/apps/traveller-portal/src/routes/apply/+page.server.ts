@@ -2,17 +2,21 @@ import { fail, redirect } from '@sveltejs/kit';
 import { api } from '#lib/server/api.js';
 import { message } from '@vnti/bff';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
-import type { CatalogueItem, ProfileView } from '#lib/types.js';
+import type { CatalogueItem, CountryProfile, ProfileView } from '#lib/types.js';
 import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	requireAccount(locals);
-	const [catalogue, profile] = await Promise.all([
+	const [catalogue, profile, countries] = await Promise.all([
 		api.anonymous<CatalogueItem[]>('/catalogue').then((r) => (r.ok ? r.body : [])),
-		api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd)
+		api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd),
+		api.anonymous<CountryProfile[]>('/country-profiles').then((r) => (r.ok ? r.body : []))
 	]);
-	return { catalogue, profileStatus: profile.status };
+	// ADR-028: a lanes-only country provides fast-track lanes but takes no applications.
+	const lanesOnly = countries.filter((c) => c.participation === 'lanesOnly');
+	const closed = new Set(lanesOnly.map((c) => c.country));
+	return { catalogue: catalogue.filter((c) => !closed.has(c.destination)), lanesOnly, profileStatus: profile.status };
 };
 
 const key = (item: CatalogueItem) => `${item.destination}:${item.productCode}`;
@@ -29,6 +33,7 @@ export const actions: Actions = {
 				destination: item.destination,
 				productCode: item.productCode,
 				expedited: form.get(`${key(item)}:expedite`) === 'on',
+				priority: form.get(`${key(item)}:priority`) === 'on',
 				answers: Object.fromEntries(item.publication.questions.map((q) => [q.id, String(form.get(`${key(item)}:${q.id}`) ?? '').trim()]))
 			}));
 		if (items.length === 0) return fail(400, { error: t('apply.chooseOne') });

@@ -1,8 +1,8 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 1.3, consistency pass on 1.2 (supersedes 1.2; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
-**Date:** 14 December 2026\
+**Version:** 1.4, APEC Business Travel Card feature alignment (supersedes 1.3; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Date:** 15 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
 security team, government stakeholders, and Claude Code\
@@ -20,8 +20,9 @@ security team, government stakeholders, and Claude Code\
 | 1.2 | 14 December 2026 | Ahmad (decisions of 14 December 2026 on the competitor research in docs/research) | Positioning as a shared multi-country travel authorisation (APEC ABTC concept); multi-destination submission promoted to P0; native mobile app with a standards-based wallet; no ICAO DTC or DTA; ePassport chip verification with government-supplied CSCA/PKD material; one profile per person with Hub face deduplication; per-destination subject identifiers; verifier registry; carrier boarding check; passport binding and re-link; injection and deepfake detection as a KYC provider obligation; provider processing location; in-node sanctions screening; re-screening during validity; SLTD through the destination NCB; traveller disclosure log; optional automated grant; annulment; credential profile; dynamic fee breakdown and expedited processing; convention automapping rule (18.1 rule 13); each country holds its own root of trust (ADR-002) |
 
 | 1.3 | 14 December 2026 | Ahmad (13:31 UTC, with the go-ahead for full implementation) | Consistency pass after the baseline challenge review (reviews/vnti-baseline-challenge-2026-12-14.md). No new product decision: records decisions already taken. MFA, OIDC and national IdP deferral written into FR-ID-002, 7.1, 9.2, 12.1 and 15 (ADR-020); multi-destination wording aligned with FR-APP-015 in 1, 2.3 and 3.3; carrier check availability made measurable (FR-CRE-012); face deduplication made testable and Passive Authentication added at Hub enrolment (FR-ID-012); onboarding activation is mobile-only (7.1, assumed answer to review Q4); acceptance tests AT-016 to AT-021 for the v1.2 P0 requirements; biometric storage row in 19 aligned with ADR-022 |
+| 1.4 | 15 December 2026 | Ahmad (07:24 UTC decision "direct + optional home attestation"; 07:25 UTC "you can now apply the new update"). Items he left open follow the recommended options and are recorded as overturnable assumptions A46 to A53 in docs/handover/assumptions-and-open-items.md | ABTC feature alignment (ADR-028, research in docs/research/abtc-feature-comparison.md): optional home-country attestation instead of home sponsorship; combined card view; fees stay per destination; authorisation never outlives the passport, no expiry alignment; select all and priority, no automatic distribution; participation tiers (full, lanes-only); fast-track lane entitlement; optional employer with change review; expiry reminder and one-step renewal; lost-device wallet reset; screen protection in the mobile app. New section 2.5, section 6.17 (FR-PRG-001 to FR-PRG-011), 7.6 step 9, AT-022 to AT-027 |
 
-Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)". Unmarked clauses are unchanged from 1.1.
+Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)". Unmarked clauses are unchanged from 1.1.
 
 ------------------------------------------------------------------------
 
@@ -286,6 +287,53 @@ A Saudi application and a UAE application are separate transactions:
 -   (v1.2) A multi-destination submission is a convenience for the
     traveller only. Each resulting application is governed by the rules
     above as if it had been submitted alone.
+
+## 2.5 ABTC feature alignment (v1.4)
+
+Ahmad asked for the full ABTC feature set (15 December 2026). The
+comparison is in docs/research/abtc-feature-comparison.md and the
+design in ADR-028. Five ABTC rules conflict with earlier VNTI decisions;
+they are resolved as follows:
+
+  ------------------------------------------------------------------------
+  ABTC rule               Resolution in VNTI
+  ----------------------- ------------------------------------------------
+  Home economy sponsors   Travellers keep applying directly to
+  and pre-vets the        destinations. A participating country MAY attest
+  applicant (C1)          its own citizens (home-country attestation);
+                          each destination product decides whether it
+                          ignores, accepts or requires it (Ahmad, 15
+                          December 2026). FR-PRG-001 to FR-PRG-003.
+
+  One card lists all      Each destination keeps signing its own
+  economies (C2)          authorisation. The portal and the app show a
+                          combined card view built from them; there is no
+                          Hub-signed combined credential. FR-PRG-004.
+
+  One fee, paid to the    Fees stay per destination (FR-PAY-001). A
+  home economy (C3)       programme fee is only a platform fee line in
+                          products that agree to carry it (FR-PAY-008).
+
+  One expiry for the      Each authorisation keeps its own validity and
+  card (C4)               never outlives the passport it is bound to. No
+                          alignment across destinations.
+
+  Application goes to     The traveller chooses destinations; a "select
+  all members by default  all" control and a per-destination priority
+  (C5)                    flag help, but nothing goes to a destination the
+                          traveller did not choose. FR-PRG-005.
+  ------------------------------------------------------------------------
+
+Features adopted from the ABTC without conflict: participation tiers
+including a lanes-only tier (FR-PRG-006), fast-track lane entitlement
+(FR-PRG-007), employer details (FR-PRG-008), expiry reminders and
+one-step renewal (FR-PRG-009), lost-device wallet reset (FR-PRG-010) and
+screen protection in the mobile app (FR-PRG-011).
+
+Not adopted for the pilot: a physical card (the combined card prints);
+lanes-only countries verifying other countries' credentials at their
+border (needs a cross-issuer verifier agreement); programme statistics
+for the operator (FR-ADM-005, needs country agreements).
 
 ------------------------------------------------------------------------
 
@@ -1300,6 +1348,79 @@ permission-controlled.
 **FR-ADM-005 (P1):** The platform SHOULD support aggregated, anonymised
 programme metrics for the VNTI operator, subject to country agreements.
 
+## 6.17 Trusted-traveller programme features (v1.4)
+
+**FR-PRG-001 (P1) (v1.4):** A participating country MAY offer
+home-country attestations to holders of its own passports. The traveller
+requests one from the Hub with consent; only the fields needed for the
+request (name, date of birth, nationality, passport details, chip status
+and identity check summary) reach the home node. A home-country
+supervisor issues, refuses or revokes it; automation never decides.
+
+**FR-PRG-002 (P1) (v1.4):** A home-country attestation MUST be signed by
+the home node's federation key, bound to the passport by a digest over
+an attestation identifier, issuing country, document number and date of
+birth, and MUST expire at most five years after issue and never after
+the passport. It states citizenship and that no criminal conviction is
+on record in the home country; it is evidence, never an approval.
+
+**FR-PRG-003 (P1) (v1.4):** Each destination product MUST declare
+whether it ignores (`none`, default), accepts or requires a home-country
+attestation. When accepted or required, the Hub sends a valid
+attestation with the application; when required and missing, neither the
+Hub nor the node accepts the application. The destination workflow
+re-verifies the signature and passport binding in the `homeAttestation`
+activity; any result other than passed goes to an officer.
+
+**FR-PRG-004 (P1) (v1.4):** The traveller MUST be able to see every valid
+authorisation in one combined card view (portal, printable, and the
+mobile app) showing name, masked passport number, each destination with
+its validity and fast-track entitlement, and any home-country
+attestation. The view is not a travel document and is not signed by the
+Hub; border checks use each destination's own credential.
+
+**FR-PRG-005 (P1) (v1.4):** The application screen MUST offer selection
+of all destinations that take applications in one action and a
+per-destination priority flag. Priority is carried to the destination
+and orders its queue after the decision target. No application is sent
+to a destination the traveller did not select.
+
+**FR-PRG-006 (P1) (v1.4):** Each country MUST publish a country profile:
+participation tier `full` (takes applications) or `lanesOnly` (provides
+fast-track lanes, takes no applications), whether it offers home-country
+attestations, and a public description of its fast-track lanes. The Hub
+and the node MUST refuse applications to a lanes-only country.
+
+**FR-PRG-007 (P1) (v1.4):** A product MAY grant fast-track lane
+entitlement. The entitlement MUST be recorded on the authorisation and
+carried in the credential, the verification answer and the border
+write-back. It never replaces the border admission decision.
+
+**FR-PRG-008 (P1) (v1.4):** The traveller MAY record an employer
+(organisation, role, country, registration number), stored encrypted.
+A product MAY ask for it and MAY require it. When the traveller changes
+it, each destination that received it for an open or active
+application MUST be told and MUST keep the new value; where an
+authorisation is active, an officer review task MUST open. No status
+changes automatically.
+
+**FR-PRG-009 (P1) (v1.4):** The Hub MUST remind the traveller once
+before an authorisation expires (default 90 days, configurable) and
+MUST offer one-step renewal: a new application to the same destination
+and product with the earlier answers and the current profile, linked to
+the authorisation it renews. The destination decides the renewal as a
+new application.
+
+**FR-PRG-010 (P1) (v1.4):** A traveller who lost or replaced a phone
+MUST be able to cancel every wallet copy of their authorisations. Each
+destination retires the credential's status list entry permanently,
+assigns a new one and sends a fresh wallet offer; the authorisation
+itself stays valid.
+
+**FR-PRG-011 (P1) (v1.4):** The mobile app MUST block screenshots and
+screen recording, and the card screen MUST show a moving watermark and
+the time its data was last refreshed.
+
 ------------------------------------------------------------------------
 
 # 7. Business workflows
@@ -1433,6 +1554,9 @@ Example: traveller applies to Saudi Arabia first, then UAE later.
     authorisation update.
 7.  Credential is reissued or superseded.
 8.  All changes are audited.
+9.  (v1.4) Before an authorisation expires the traveller is reminded
+    and can renew it in one step (FR-PRG-009); the renewal is a new
+    application that the destination decides again.
 
 ## 7.7 Suspension and revocation
 
@@ -2462,6 +2586,29 @@ nothing.
 
 **AT-021 --- Quote immutability (v1.3):** An accepted quote and its fee
 lines are unchanged after the destination changes its fee schedule.
+
+**AT-022 --- Home-country attestation (v1.4):** A destination that
+requires an attestation refuses a submission without one; after the home
+country issues one, the destination's `homeAttestation` activity passes,
+and the combined card shows it without the full passport number.
+
+**AT-023 --- Lanes-only country (v1.4):** A submission to a lanes-only
+country is refused by the Hub.
+
+**AT-024 --- Fast track (v1.4):** A grant under a product with fast-track
+entitlement carries it in the credential and on the combined card.
+
+**AT-025 --- Employer change (v1.4):** Changing the employer informs the
+destination holding it, which opens an officer review task; completing
+the review needs a note.
+
+**AT-026 --- Lost device (v1.4):** A wallet reset retires the old status
+list entry and a fresh wallet offer reaches the traveller.
+
+**AT-027 --- Reminder and renewal (v1.4):** An authorisation inside the
+reminder window produces exactly one reminder; one-step renewal creates
+one linked application, and a second renewal while it is open is
+refused.
 
 ## 16.3 Definition of done
 

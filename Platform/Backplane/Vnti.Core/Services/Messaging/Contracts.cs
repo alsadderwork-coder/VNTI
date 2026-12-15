@@ -31,6 +31,21 @@ public static class MessageTypes
 
     /// <summary>Local only: send a traveller notification after the triggering transaction commits.</summary>
     public const string NotifyTraveller = "Notification.Traveller.v1";
+
+    /// <summary>Node to hub: the country's participation tier, home attestation offer and fast-track lanes (ADR-028).</summary>
+    public const string CountryProfile = "Catalogue.CountryProfile.v1";
+
+    /// <summary>Hub to the traveller's home node: a citizen asks for a home-country attestation (ADR-028).</summary>
+    public const string HomeAttestationRequest = "HomeAttestation.Request.v1";
+
+    /// <summary>Home node to hub: the attestation was issued, refused or revoked.</summary>
+    public const string HomeAttestationResult = "HomeAttestation.Result.v1";
+
+    /// <summary>Hub to node: the traveller changed the employer a destination received (ADR-028).</summary>
+    public const string EmployerChanged = "Traveller.EmployerChanged.v1";
+
+    /// <summary>Hub to node: the traveller lost a device; cancel every wallet copy and offer a fresh one (ADR-028).</summary>
+    public const string WalletReset = "Authorisation.WalletReset.v1";
 }
 
 /// <summary>Purposes carried in every envelope and checked by the receiver (FR-FED purpose binding).</summary>
@@ -43,6 +58,7 @@ public static class MessagePurposes
     public const string TravellerNotification = "traveller-notification";
     public const string CrossBorderDataRequest = "cross-border-data-request";
     public const string DisclosureLog = "disclosure-log";
+    public const string HomeAttestation = "home-attestation";
 }
 
 public sealed record ApplicantData(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, IReadOnlyList<NameVariantV1>? Names = null);
@@ -92,7 +108,17 @@ public sealed record SubmissionPackageV1(
     Guid ConsentId,
     IReadOnlyList<string> DisclosedFields,
     FinancialAssertionsV1? Financial = null,
-    IReadOnlyList<DocumentData>? SupportingDocuments = null);
+    IReadOnlyList<DocumentData>? SupportingDocuments = null,
+    bool Priority = false,
+    HomeAttestationV1? HomeAttestation = null,
+    EmployerV1? Employer = null,
+    string? RenewsApplicationNumber = null);
+
+/// <summary>The traveller's employer or sponsoring organisation (ADR-028), sent only where the product asks for it.</summary>
+public sealed record EmployerV1(string Organisation, string Role, string Country, string? RegistrationNumber);
+
+/// <summary>A home-country attestation as the home node signed it, forwarded unchanged (ADR-028).</summary>
+public sealed record HomeAttestationV1(string IssuingCountry, string Attestation);
 
 /// <summary>
 /// Financial assertions derived by VNTI from a financial document or an open-banking connection
@@ -230,7 +256,22 @@ public sealed record ProductPublication(
     string? FinancialEvidence = null,
     IReadOnlyList<string>? FinancialAssertions = null,
     IdentityRequirements? Identity = null,
-    ProcessingTargets? Targets = null);
+    ProcessingTargets? Targets = null,
+    string? HomeAttestation = null,
+    ProductBenefits? Benefits = null);
+
+/// <summary>Facilitation a product grants beyond permission to travel (ADR-028). Admission stays the border's decision.</summary>
+public sealed record ProductBenefits(bool FastTrackLanes = false);
+
+/// <summary>How a product uses home-country attestations (ADR-028): never asked, sent when held, or needed to apply.</summary>
+public static class HomeAttestationModes
+{
+    public const string None = "none";
+    public const string Accepted = "accepted";
+    public const string Required = "required";
+
+    public static bool Uses(string? mode) => mode is Accepted or Required;
+}
 
 /// <summary>
 /// What a product asks of the traveller's identity beyond the travel document (FR-ID-005, FR-ID-006):
@@ -240,7 +281,9 @@ public sealed record IdentityRequirements(
     IReadOnlyList<string>? NameScripts = null,
     bool NameScriptsRequired = false,
     IReadOnlyList<string>? SupportingDocuments = null,
-    bool SupportingDocumentsRequired = false);
+    bool SupportingDocumentsRequired = false,
+    bool Employer = false,
+    bool EmployerRequired = false);
 
 public sealed record QuestionDefinition(string Id, string Label, string Kind, bool Required);
 
@@ -352,3 +395,56 @@ public sealed record ProcessingTargets(int? StandardHours, int? ExpeditedHours)
 
 /// <summary>A destination's carrier check service level and fallback (FR-CRE-012), public by design.</summary>
 public sealed record CarrierPolicyV1(string Destination, int Version, decimal AvailabilityTargetPercent, string Fallback, string Instructions, string Contact, DateTimeOffset PublishedAt);
+
+/// <summary>A country's place in the programme (ADR-028): it takes applications, or honours fast-track lanes only.</summary>
+public static class ParticipationTiers
+{
+    public const string Full = "full";
+    public const string LanesOnly = "lanesOnly";
+
+    public static bool IsKnown(string? tier) => tier is Full or LanesOnly;
+}
+
+/// <summary>
+/// Node to hub: the country profile, public by design. Only that country's node may publish it. The
+/// nationality code is the ICAO code on the country's passports, so the Hub can find a citizen's home node.
+/// </summary>
+public sealed record CountryProfileV1(string Country, string Participation, bool HomeAttestation, string? NationalityCode, string? FastTrackLanes, DateTimeOffset PublishedAt);
+
+/// <summary>Hub to home node: the consented data a citizen sends to ask for a home-country attestation.</summary>
+public sealed record HomeAttestationRequestV1(Guid RequestId, string SubjectId, ApplicantData Applicant, DocumentData Document, IReadOnlyList<EvidenceSummary> Evidence, Guid ConsentId, DateTimeOffset RequestedAt);
+
+public static class HomeAttestationOutcomes
+{
+    public const string Issued = "Issued";
+    public const string Refused = "Refused";
+    public const string Revoked = "Revoked";
+}
+
+/// <summary>Home node to hub. The attestation is set when issued; the reason when refused or revoked.</summary>
+public sealed record HomeAttestationResultV1(Guid RequestId, string Outcome, string? Attestation, DateTimeOffset? ExpiresAt, string? Reason, DateTimeOffset OccurredAt);
+
+public static class HomeAttestationStatements
+{
+    public const string Citizen = "citizen";
+    public const string NoConvictionOnRecord = "noConvictionOnRecord";
+}
+
+/// <summary>
+/// The signed body of a home-country attestation (ADR-028). It names no one: the subject digest binds it to
+/// the passport and date of birth, and a destination recomputes it from the package it received.
+/// </summary>
+public sealed record HomeAttestationBody(Guid AttestationId, string IssuingCountry, string Nationality, IReadOnlyList<string> Statements, string SubjectDigest, DateTimeOffset IssuedAt, DateTimeOffset ExpiresAt)
+{
+    public static string Digest(Guid attestationId, string documentIssuingCountry, string documentNumber, DateOnly dateOfBirth)
+    {
+        var input = $"{attestationId:N}|{documentIssuingCountry.ToUpperInvariant()}|{documentNumber.Trim().ToUpperInvariant()}|{dateOfBirth:yyyy-MM-dd}";
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(input)));
+    }
+}
+
+/// <summary>Hub to node: the employer the destination holds for an application changed (null: removed).</summary>
+public sealed record EmployerChangedV1(Guid DraftId, string SubjectId, EmployerV1? Employer, Guid ConsentId, DateTimeOffset OccurredAt);
+
+/// <summary>Hub to node: retire every wallet copy of the authorisation of this application and offer a new one.</summary>
+public sealed record WalletResetV1(Guid DraftId, string SubjectId, DateTimeOffset OccurredAt);

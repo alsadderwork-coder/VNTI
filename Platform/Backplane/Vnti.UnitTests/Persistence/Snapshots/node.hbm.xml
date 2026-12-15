@@ -218,6 +218,7 @@
     <property name="LegalHoldReason">
       <column name="legal_hold_reason" unique="false" sql-type="text" />
     </property>
+    <property name="Priority" column="priority" not-null="true" />
   </class>
   <class name="Vnti.Core.Domain.Applications.ApplicationEvent" table="application_event" mutable="false">
     <id name="Id" column="id" type="Guid">
@@ -551,6 +552,7 @@
     <property name="IssuedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="issued_at" not-null="true" />
     <property name="StayExtensionDays" column="stay_extension_days" not-null="true" />
     <property name="StatusListIndex" column="status_list_index" />
+    <property name="FastTrack" column="fast_track" not-null="true" />
     <property name="DocumentNumberProtected">
       <column name="document_number_protected" unique="false" sql-type="text" />
     </property>
@@ -1042,5 +1044,53 @@
       <column name="review_note" unique="false" sql-type="text" />
     </property>
     <property name="ReviewedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="reviewed_at" />
+  </class>
+  <class name="Vnti.Core.Domain.Authorisations.RetiredStatusIndex" table="retired_status_index">
+    <id name="Id" column="id" type="Int32">
+      <generator class="assigned" />
+    </id>
+    <property name="AuthorisationId" column="authorisation_id" not-null="true" />
+    <property name="Reason">
+      <column name="reason" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="RetiredAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="retired_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Exchange.HomeAttestationCase" table="home_attestation_case">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="CountryCode">
+      <column name="country_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="RequestId" column="request_id" not-null="true" />
+    <property name="SubjectId">
+      <column name="subject_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="RequestProtected">
+      <column name="request_protected" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ApplicantNameProtected">
+      <column name="applicant_name_protected" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Nationality">
+      <column name="nationality" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Exchange.HomeAttestationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ReceivedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
+    <property name="DecidedBy">
+      <column name="decided_by" unique="false" sql-type="text" />
+    </property>
+    <property name="Reason">
+      <column name="reason" unique="false" sql-type="text" />
+    </property>
+    <property name="DecidedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" />
+    <property name="AttestationId" column="attestation_id" />
+    <property name="Attestation">
+      <column name="attestation" unique="false" sql-type="text" />
+    </property>
+    <property name="ExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" />
   </class>
 </hibernate-mapping>

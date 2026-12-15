@@ -72,6 +72,7 @@ public static class MauiProgram
         builder.Services.AddTransient<ProfilePage>();
         builder.Services.AddTransient<ApplyPage>();
         builder.Services.AddTransient<ApplicationsPage>();
+        builder.Services.AddTransient<CardPage>();
         builder.Services.AddTransient<SettingsPage>();
         builder.Services.AddTransient<ScanPage>();
         return builder.Build();

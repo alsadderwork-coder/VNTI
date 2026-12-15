@@ -38,7 +38,7 @@ public sealed class DisclosurePolicy(IReadOnlyDictionary<string, string> withhel
     public string? WithheldBasis(string claimSet) => withheld.TryGetValue(claimSet, out var basis) && !string.IsNullOrWhiteSpace(basis) ? basis : null;
 }
 
-public sealed record VerificationResult(string Result, DateTimeOffset? ValidUntil, string? AuthorisationNumber, string? ProductCode, string? HolderName, DateTimeOffset CheckedAt);
+public sealed record VerificationResult(string Result, DateTimeOffset? ValidUntil, string? AuthorisationNumber, string? ProductCode, string? HolderName, DateTimeOffset CheckedAt, bool? FastTrack = null);
 
 /// <summary>
 /// Remembers client assertion ids until they expire, so an assertion is used once (RFC 7523 section 3).
@@ -198,7 +198,7 @@ public sealed class SvcVerification(
         else if (claimSet == ClaimSets.Border)
         {
             var application = await session.GetAsync<Core.Domain.Applications.DestinationApplication>(current.ApplicationId, cancellationToken);
-            answer = new VerificationResult("authorised", current.ValidUntil, current.AuthorisationNumber, current.ProductCode, caseStatus.ApplicantName(application), now);
+            answer = new VerificationResult("authorised", current.ValidUntil, current.AuthorisationNumber, current.ProductCode, caseStatus.ApplicantName(application), now, current.FastTrack);
         }
         else
         {

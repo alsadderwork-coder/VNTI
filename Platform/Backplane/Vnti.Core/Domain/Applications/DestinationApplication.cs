@@ -51,6 +51,9 @@ public class DestinationApplication
 
     public virtual string? LegalHoldReason { get; set; }
 
+    /// <summary>The traveller marked this destination as a priority in a multi-destination submission (ADR-028); orders the queue after the decision target.</summary>
+    public virtual bool Priority { get; set; }
+
     protected DestinationApplication()
     {
     }
