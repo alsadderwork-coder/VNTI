@@ -36,6 +36,16 @@ public sealed class ApplyPage : ContentPage
                 return;
             }
 
+            // ADR-037: where the home country seals answers, the app seals them here, so they leave the phone readable
+            // only by the destination. The key comes from the home service (pinning country roots in the app is O13).
+            var keys = await _home.AnswerKeysAsync(CancellationToken.None);
+            if (keys.SealedAnswers)
+            {
+                items = items.Select(i => keys.Keys.FirstOrDefault(k => k.Country == i.Destination) is { } key
+                    ? i with { Answers = [], SealedAnswers = Vnti.Credentials.SealedAnswers.Seal(i.ProductCode, i.Answers, key.Jwk) }
+                    : i).ToList();
+            }
+
             await _home.SubmitAsync(items, CancellationToken.None);
             await DisplayAlertAsync("Submitted", "Each destination now handles its own application. Pay the fees from Applications.", "OK");
             await Shell.Current.GoToAsync("//applications");

@@ -25,7 +25,10 @@ public static class TrustEntryIssuer
                 throw new ArgumentException("Trust entries carry public keys only.", nameof(publicKeys));
             }
 
-            return new Dictionary<string, object> { ["kty"] = k.Kty, ["kid"] = k.Kid, ["n"] = k.N, ["e"] = k.E, ["alg"] = k.Alg, ["use"] = "sig" };
+            // ADR-037: a node may also publish a P-256 key for sealed destination answers (use "enc", alg ECDH-ES).
+            return k.Kty == JsonWebAlgorithmsKeyTypes.EllipticCurve
+                ? new Dictionary<string, object> { ["kty"] = k.Kty, ["kid"] = k.Kid, ["crv"] = k.Crv, ["x"] = k.X, ["y"] = k.Y, ["alg"] = k.Alg, ["use"] = k.Use ?? "sig" }
+                : new Dictionary<string, object> { ["kty"] = k.Kty, ["kid"] = k.Kid, ["n"] = k.N, ["e"] = k.E, ["alg"] = k.Alg, ["use"] = "sig" };
         }).ToArray();
 
         var claims = new Dictionary<string, object>

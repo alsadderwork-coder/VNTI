@@ -131,6 +131,15 @@ public static class HomeEndpoints
         app.MapGet("/catalogue", async (SvcCatalogue svc, CancellationToken ct) => Results.Ok(await svc.ListCurrentAsync(ct)))
             .AllowAnonymous().WithUnitOfWork();
 
+        // ADR-037: each destination node's key for sealed answers, with its root-signed entry so the app can check it,
+        // and whether this country sends answers sealed only. Public data.
+        app.MapGet("/answer-keys", (HomeSettings settings, IMemberDirectory directory) => Results.Ok(new
+        {
+            sealedAnswers = settings.SealedAnswers,
+            keys = directory.Nodes().Select(Deployments.CountryOf).OfType<string>().Select(directory.AnswerKeyFor).OfType<AnswerKey>()
+                .Select(k => new { country = k.Country, keyId = k.KeyId, jwk = System.Text.Json.Nodes.JsonNode.Parse(k.Jwk), signedEntry = k.SignedEntry }),
+        })).AllowAnonymous();
+
         auth.MapAcceptInvitation("/platform/accept-invitation");
 
         var traveller = app.MapGroup("/api/traveller").WithUnitOfWork();

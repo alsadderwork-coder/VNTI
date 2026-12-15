@@ -1,0 +1,72 @@
+using System.Security.Cryptography;
+using Microsoft.IdentityModel.Tokens;
+using Vnti.Credentials;
+using Vnti.Federation;
+
+namespace Vnti.UnitTests.Federation;
+
+/// <summary>ADR-037 decision 2: the node's key for sealed answers travels in its root-signed entry; answers open only for their product. Synthetic keys only.</summary>
+public sealed class SealedAnswersTests
+{
+    private readonly ManualTimeProvider _time = new(new DateTimeOffset(2026, 12, 15, 14, 0, 0, TimeSpan.Zero));
+    private static readonly Party _jmRoot = Party.Create("jm-root");
+    private static readonly Party _jmNode = Party.Create("jm-node");
+
+    private static (ECDiffieHellman Key, JsonWebKey Public) AnswerKey()
+    {
+        var key = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var q = key.ExportParameters(false).Q;
+        var jwk = new JsonWebKey { Kty = JsonWebAlgorithmsKeyTypes.EllipticCurve, Crv = "P-256", X = Base64UrlEncoder.Encode(q.X), Y = Base64UrlEncoder.Encode(q.Y), Use = JsonWebKeyUseNames.Enc, Alg = "ECDH-ES" };
+        jwk.Kid = Base64UrlEncoder.Encode(jwk.ComputeJwkThumbprint());
+        return (key, jwk);
+    }
+
+    [Fact]
+    public async Task The_encryption_key_is_published_beside_the_signing_key_and_never_used_to_verify()
+    {
+        var (_, answerJwk) = AnswerKey();
+        var registry = new TrustRegistry(_time);
+        registry.PinRoot("JM", [_jmRoot.PublicKey]);
+        var entry = TrustEntryIssuer.Sign("JM", "node:JM", "JM", [_jmNode.PublicJwk, answerJwk], _time.GetUtcNow().AddMinutes(-1), _time.GetUtcNow().AddDays(30), _jmRoot.Credentials);
+        Assert.Null(await registry.AddSignedEntryAsync(entry));
+
+        Assert.Single(registry.KeysFor("node:JM"));
+        Assert.Equal(answerJwk.Kid, registry.EncryptionKeyFor("node:JM")?.Kid);
+        Assert.Equal(entry, registry.SignedEntryFor("node:JM"));
+
+        // Revoking the key id withdraws it.
+        Assert.Null(await registry.AddSignedRevocationAsync(TrustEntryIssuer.Revoke("JM", "node:JM", "JM", [answerJwk.Kid], _time.GetUtcNow(), _jmRoot.Credentials)));
+        Assert.Null(registry.EncryptionKeyFor("node:JM"));
+    }
+
+    [Fact]
+    public void Sealed_answers_open_only_with_the_key_and_for_the_product_they_were_given_for()
+    {
+        var (key, publicJwk) = AnswerKey();
+        var (other, _) = AnswerKey();
+        var jwk = System.Text.Json.Nodes.JsonNode.Parse($$"""{"kty":"EC","crv":"P-256","x":"{{publicJwk.X}}","y":"{{publicJwk.Y}}","kid":"{{publicJwk.Kid}}"}""")!.AsObject();
+        var sealedAnswers = SealedAnswers.Seal("JM-VISIT", new Dictionary<string, string> { ["purpose"] = "Tourism" }, jwk);
+
+        Assert.Equal(publicJwk.Kid, SealedAnswers.KeyIdOf(sealedAnswers));
+        Assert.DoesNotContain("Tourism", sealedAnswers, StringComparison.Ordinal);
+        Assert.Equal("Tourism", SealedAnswers.Open(sealedAnswers, "JM-VISIT", key, publicJwk.Kid)["purpose"]);
+        Assert.Throws<CredentialException>(() => SealedAnswers.Open(sealedAnswers, "TT-VISIT", key, publicJwk.Kid));
+        Assert.ThrowsAny<Exception>(() => SealedAnswers.Open(sealedAnswers, "JM-VISIT", other, publicJwk.Kid));
+        Assert.Null(SealedAnswers.KeyIdOf("not-a-jwe"));
+    }
+
+    private sealed record Party(RsaSecurityKey PublicKey, JsonWebKey PublicJwk, SigningCredentials Credentials)
+    {
+        public static Party Create(string name)
+        {
+            var rsa = RSA.Create(2048);
+            var publicKey = new RsaSecurityKey(rsa.ExportParameters(false));
+            var publicJwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(publicKey);
+            var kid = $"{name}-{Base64UrlEncoder.Encode(publicJwk.ComputeJwkThumbprint())}";
+            publicKey.KeyId = kid;
+            publicJwk.Kid = kid;
+            publicJwk.Alg = SecurityAlgorithms.RsaSha256;
+            return new Party(publicKey, publicJwk, new SigningCredentials(new RsaSecurityKey(rsa) { KeyId = kid }, SecurityAlgorithms.RsaSha256));
+        }
+    }
+}

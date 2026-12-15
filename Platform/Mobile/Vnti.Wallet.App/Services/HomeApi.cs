@@ -82,6 +82,14 @@ public sealed class HomeApi(HttpClient http)
         return await response.Content.ReadFromJsonAsync<List<CatalogueItem>>(Json, ct) ?? [];
     }
 
+    /// <summary>ADR-037: the destinations' keys for sealed answers, published by the home service (public).</summary>
+    public async Task<AnswerKeys> AnswerKeysAsync(CancellationToken ct)
+    {
+        using var response = await http.GetAsync(Url("/answer-keys"), ct);
+        await EnsureAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<AnswerKeys>(Json, ct) ?? new AnswerKeys(false, []);
+    }
+
     public async Task SubmitAsync(IReadOnlyList<SubmissionItem> items, CancellationToken ct) =>
         await SendAsync<JsonNode>(HttpMethod.Post, "/api/traveller/submissions", new { items, consentGiven = true }, ct);
 
