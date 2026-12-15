@@ -1,5 +1,6 @@
 using Vnti.Core.Services.Catalogue;
 using Vnti.Core.Services.Messaging;
+using Vnti.Core.Services.Payments;
 using Vnti.Infra.Services.Node;
 
 namespace Vnti.UnitTests.Payments;
@@ -11,20 +12,49 @@ public sealed class FeeSettlementTests
         "Synthetic", "SAR",
         [
             new FeeLineDefinition("base", "Fee", 300, FeeConditions.Always, FeeRecipients.Government, "GOV-1"),
-            new FeeLineDefinition("service", "Service", 20, FeeConditions.Always, FeeRecipients.Platform, "PLT-1", 15),
             new FeeLineDefinition("levy", "Levy", 50, FeeConditions.Always, ExemptNationalities: ["JOR"]),
         ],
         [], 365, 90, false, [], new WorkflowDefinition([new("review", StepTypes.HumanTask, "end", Role: "officer"), new("end", StepTypes.End)]));
 
+    /// <summary>ADR-032 A4: the operator's fee, from its signed schedule; not part of the product.</summary>
+    private static readonly PlatformFee Fee = new("SA", "SAR", 20, 30, "Service", "PLT-1", 15, "v1");
+
+    private static FeeQuote Priced(string nationality, bool expedited = false) =>
+        Fee.AddTo(FeeCalculator.Quote(Product, expedited, nationality), expedited).Quote;
+
     [Fact]
     public void Exempt_nationalities_are_quoted_at_zero_and_marked()
     {
-        var jordanian = FeeCalculator.Quote(Product, expedited: false, "JOR");
+        var jordanian = Priced("JOR");
         Assert.Equal(320, jordanian.Total);
         Assert.True(jordanian.Lines.Single(l => l.Code == "levy").Exempted);
-        Assert.Equal(FeeRecipients.Platform, jordanian.Lines.Single(l => l.Code == "service").Recipient);
-        Assert.Equal(370, FeeCalculator.Quote(Product, expedited: false, "OMN").Total);
+        var platform = jordanian.Lines.Single(l => l.Code == PlatformFee.LineCode);
+        Assert.Equal(FeeRecipients.Platform, platform.Recipient);
+        Assert.Equal(("PLT-1", 15m), (platform.AccountCode, platform.TaxRatePercent!.Value));
+        Assert.Equal(370, Priced("OMN").Total);
         Assert.DoesNotContain(Product.Validate(), p => p.StartsWith("fee", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_platform_fee_follows_the_operator_schedule()
+    {
+        Assert.Equal(30, Fee.AddTo(FeeCalculator.Quote(Product with { ExpediteAvailable = true }, true, "OMN"), true).Quote.Lines.Single(l => l.Code == PlatformFee.LineCode).Amount);
+
+        // Nothing charged by the government, nothing charged by the operator.
+        var waived = new FeeQuote("SAR", [new FeeLineQuote("base", "Fee", 0, FeeRecipients.Government, Exempted: true)], 0);
+        Assert.Same(waived, Fee.AddTo(waived, false).Quote);
+
+        var (unchanged, reason) = (Fee with { Currency = "AED" }).AddTo(FeeCalculator.Quote(Product, false, "OMN"), false);
+        Assert.Equal(350, unchanged.Total);
+        Assert.Contains("AED", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_product_may_not_carry_the_platform_fee_itself()
+    {
+        var problems = (Product with { Fees = [new FeeLineDefinition(PlatformFee.LineCode, "Ours", 20, FeeConditions.Always, FeeRecipients.Platform)] }).Validate();
+        Assert.Contains(problems, p => p.Contains("recipient must be government", StringComparison.Ordinal));
+        Assert.Contains(problems, p => p.Contains("reserved", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -44,8 +74,8 @@ public sealed class FeeSettlementTests
     [Fact]
     public void Refunds_spread_in_proportion_and_the_last_line_takes_the_remainder()
     {
-        var lines = FeeCalculator.Quote(Product, expedited: false, "JOR").Lines;
-        Assert.Equal([("base", 30m), ("service", 2m)], FeeLedgerSpread(lines, 32));
+        var lines = Priced("JOR").Lines;
+        Assert.Equal([("base", 30m), (PlatformFee.LineCode, 2m)], FeeLedgerSpread(lines, 32));
         var odd = FeeLedgerSpread(lines, 10);
         Assert.Equal(10m, odd.Sum(x => x.Amount));
         Assert.Equal(9.38m, odd[0].Amount);

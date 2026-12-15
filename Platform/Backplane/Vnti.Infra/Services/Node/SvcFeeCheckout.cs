@@ -3,6 +3,7 @@ using Vnti.Core.Domain.Catalogue;
 using Vnti.Core.Domain.Payments;
 using Vnti.Core.Services.Catalogue;
 using Vnti.Core.Services.Messaging;
+using Vnti.Core.Services.Payments;
 using Vnti.Core.Services.Providers;
 using Vnti.Infra.Persistence;
 
@@ -18,12 +19,23 @@ public sealed class SvcFeeCheckout(
     SvcFeeLedger ledger,
     IPaymentProvider payments,
     NodeSettings node,
+    IPlatformFeeSource platformFee,
     TimeProvider timeProvider)
 {
     /// <summary>Prices the application; when a fee is due, opens the checkout and moves the case to AwaitingPayment. Returns the quote.</summary>
     public async Task<FeeQuote> OpenAsync(DestinationApplication application, ProductVersion product, ProductDefinition definition, string actor, CancellationToken cancellationToken)
     {
         var quote = FeeCalculator.Quote(definition, application.Expedited, application.Nationality);
+
+        // ADR-032 A4: the operator's platform fee is added by VNTI on top of the destination's lines.
+        if (await platformFee.CurrentAsync(cancellationToken) is { } fee)
+        {
+            (quote, var notApplied) = fee.AddTo(quote, application.Expedited);
+            if (notApplied is not null)
+            {
+                throw new InvalidOperationException(notApplied);
+            }
+        }
         if (quote.Total <= 0)
         {
             await ledger.RecordExemptionsAsync(application, definition, quote, null, cancellationToken);

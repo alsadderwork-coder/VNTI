@@ -17,6 +17,7 @@ using Vnti.Business.Common;
 using Vnti.Core.Domain.Shared;
 using Vnti.Core.Services.Audit;
 using Vnti.Core.Services.Messaging;
+using Vnti.Core.Services.Payments;
 using Vnti.Core.Services.Identity;
 using Vnti.Core.Services.Providers;
 using Vnti.Core.Services.Security;
@@ -156,6 +157,9 @@ public static class DependencyRegister
         services.AddScoped<SvcCarrierPolicy>();
         services.AddScoped<SvcCaseStatus>();
         services.AddScoped<SvcIntake>();
+        services.AddSingleton<IPlatformFeeSource>(sp => new FilePlatformFeeSource(
+            configuration["Payments:PlatformFeeSchedulePath"] ?? string.Empty, country.Value, sp.GetRequiredService<TrustRegistry>(),
+            sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<FilePlatformFeeSource>>()));
         services.AddScoped<SvcFeeCheckout>();
         services.AddScoped<SvcFeeLedger>();
         services.AddScoped<SvcSettlement>();

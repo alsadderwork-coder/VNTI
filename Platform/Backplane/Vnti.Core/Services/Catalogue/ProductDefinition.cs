@@ -74,9 +74,15 @@ public sealed record ProductDefinition(
             }
 
             // FR-PAY-008, 009: who the line is for, where it settles, its included tax and exemptions.
-            if (fee.Recipient is not (null or FeeRecipients.Government or FeeRecipients.Platform))
+            // ADR-032 A4: the destination's lines go to the government; the operator adds its platform fee itself.
+            if (fee.Recipient is not (null or FeeRecipients.Government))
             {
-                problems.Add($"fee '{fee.Code}' recipient must be government or platform");
+                problems.Add($"fee '{fee.Code}' recipient must be government: the platform fee comes from the operator's schedule");
+            }
+
+            if (fee.Code == Payments.PlatformFee.LineCode)
+            {
+                problems.Add($"fee code '{fee.Code}' is reserved for the operator's platform fee");
             }
 
             if (fee.AccountCode is { } code && (code.Length is < 1 or > 32 || !code.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_')))

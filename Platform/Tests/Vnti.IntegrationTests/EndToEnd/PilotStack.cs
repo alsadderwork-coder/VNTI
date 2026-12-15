@@ -156,6 +156,7 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting("Crypto:Node:FieldKey", node.FieldKey);
                 builder.UseSetting("Crypto:Node:LookupKey", node.LookupKey);
                 builder.UseSetting("Payments:WebhookSecret", node.WebhookSecret);
+                builder.UseSetting("Payments:PlatformFeeSchedulePath", secrets.PlatformFees.GetValueOrDefault(node.Country, string.Empty));
                 builder.UseSetting("Seed:SampleProducts", "true");
                 builder.UseSetting("Wallet:MinimumKeyStorage", "software");
                 builder.UseSetting("Wallet:HomeSignInUrls:SA", PortalSignInUrl);

@@ -280,6 +280,14 @@ public static class NodeEndpoints
         country.MapGet("/reports/settlement", async (DateTimeOffset? from, DateTimeOffset? to, SvcSettlement svc, CancellationToken ct) =>
             Results.Ok(await svc.BuildAsync(from, to, ct)))
             .RequirePermission(Permissions.ReportsRead);
+        // ADR-032 A5: the operator's share for a period, signed by this node, for the country to settle with the operator.
+        country.MapGet("/reports/settlement/platform-statement", async (DateTimeOffset? from, DateTimeOffset? to, SvcSettlement svc, FederationSigningKey key, Vnti.Federation.MemberListPublisher publisher, TimeProvider time, CancellationToken ct) =>
+        {
+            var statement = PlatformStatement.Of(await svc.BuildAsync(from, to, ct), publisher.DeploymentId);
+            var signed = Vnti.Federation.SignedDocument.Sign(
+                Vnti.Federation.SignedDocument.PlatformStatementType, publisher.DeploymentId, JsonSerializer.SerializeToElement(statement, PlatformStatement.Json), time.GetUtcNow(), null, key.Credentials);
+            return Results.Ok(new { statement, signed });
+        }).RequirePermission(Permissions.ReportsRead);
         country.MapGet("/reports/operations", async (DateTimeOffset? from, DateTimeOffset? to, SvcNodeReports svc, CancellationToken ct) =>
             Results.Ok(await svc.BuildAsync(from, to, ct)))
             .RequirePermission(Permissions.ReportsRead);
