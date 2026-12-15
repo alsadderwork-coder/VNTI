@@ -85,6 +85,15 @@ public class PresentationSession
     public virtual string? Error { get; set; }
     public virtual string? OutcomeProtected { get; set; }
 
+    /// <summary>ADR-027: the client id the request was signed under (x509_hash prefix); the Key Binding audience. Null for an unsigned request.</summary>
+    public virtual string? AudienceClientId { get; set; }
+
+    /// <summary>The signed request object the wallet fetches by request_uri.</summary>
+    public virtual string? RequestObject { get; set; }
+
+    /// <summary>The request's ephemeral ECDH-ES private key (PKCS#8, protected); purged with the request.</summary>
+    public virtual string? EncryptionKeyProtected { get; set; }
+
     protected PresentationSession()
     {
     }

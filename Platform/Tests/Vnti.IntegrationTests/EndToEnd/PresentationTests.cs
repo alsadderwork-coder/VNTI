@@ -44,11 +44,17 @@ public sealed class PresentationTests(PostgresFixture postgres)
 
         // Border: the request asks for names and document, the wallet presents everything it holds.
         var start = await (await borderClient.PostAsync("/api/countries/AE/presentations", null, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
-        var request = Openid4Vp.ParseAuthorizationRequest(start.GetProperty("authorizationRequest").GetString()!);
+        var request = await ReadRequestAsync(stack, ae, start.GetProperty("authorizationRequest").GetString()!, ct);
+        Assert.StartsWith(Openid4Vp.X509HashPrefix, request.ClientId);
+        Assert.Equal(Openid4Vp.ResponseModeDirectPostJwt, request.ResponseMode);
+        Assert.Equal("http://node-ae", request.VerifierName);
         Assert.Contains("family_name", request.RequestedClaims);
         Assert.Equal(issuer + "/oid4vp/response", request.ResponseUri);
         var presentation = Holder.Present(sdJwt, Holder.DisclosableClaims(sdJwt), holder, request.ClientId, request.Nonce, DateTimeOffset.UtcNow);
-        var accepted = await PostResponseAsync(ae, request.State, Openid4Vp.VpToken(request.CredentialQueryId, presentation), ct);
+        // ADR-027: a plain direct_post is refused for a signed request; the answer must be encrypted to the request's key.
+        var plain = await ae.PostAsync("/oid4vp/response", new FormUrlEncodedContent(new Dictionary<string, string> { ["state"] = request.State, ["vp_token"] = Openid4Vp.VpToken(request.CredentialQueryId, presentation) }), ct);
+        Assert.Equal(HttpStatusCode.BadRequest, plain.StatusCode);
+        var accepted = await PostResponseAsync(ae, request, Openid4Vp.VpToken(request.CredentialQueryId, presentation), ct);
         Assert.True(accepted.IsSuccessStatusCode, await accepted.Content.ReadAsStringAsync(ct));
         var outcome = await borderClient.GetFromJsonAsync<JsonElement>($"/api/countries/AE/presentations/{start.GetProperty("id").GetGuid()}", ct);
         Assert.Equal("completed", outcome.GetProperty("status").GetString());
@@ -57,15 +63,15 @@ public sealed class PresentationTests(PostgresFixture postgres)
         Assert.Equal(passport, outcome.GetProperty("claims").GetProperty("document_number").GetString());
 
         // The same state cannot be answered twice.
-        var replay = await PostResponseAsync(ae, request.State, Openid4Vp.VpToken(request.CredentialQueryId, presentation), ct);
+        var replay = await PostResponseAsync(ae, request, Openid4Vp.VpToken(request.CredentialQueryId, presentation), ct);
         Assert.Equal(HttpStatusCode.BadRequest, replay.StatusCode);
 
         // Carrier: no personal claims requested, and claims the wallet over-shares are dropped.
         var carrierStart = await (await carrierClient.PostAsync("/api/countries/AE/presentations", null, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
-        var carrierRequest = Openid4Vp.ParseAuthorizationRequest(carrierStart.GetProperty("authorizationRequest").GetString()!);
+        var carrierRequest = await ReadRequestAsync(stack, ae, carrierStart.GetProperty("authorizationRequest").GetString()!, ct);
         Assert.Empty(carrierRequest.RequestedClaims);
         var overShared = Holder.Present(sdJwt, Holder.DisclosableClaims(sdJwt), holder, carrierRequest.ClientId, carrierRequest.Nonce, DateTimeOffset.UtcNow);
-        (await PostResponseAsync(ae, carrierRequest.State, Openid4Vp.VpToken(carrierRequest.CredentialQueryId, overShared), ct)).EnsureSuccessStatusCode();
+        (await PostResponseAsync(ae, carrierRequest, Openid4Vp.VpToken(carrierRequest.CredentialQueryId, overShared), ct)).EnsureSuccessStatusCode();
         var carrierOutcome = await carrierClient.GetFromJsonAsync<JsonElement>($"/api/countries/AE/presentations/{carrierStart.GetProperty("id").GetGuid()}", ct);
         Assert.Equal("authorised", carrierOutcome.GetProperty("result").GetString());
         Assert.Empty(carrierOutcome.GetProperty("claims").EnumerateObject());
@@ -75,9 +81,9 @@ public sealed class PresentationTests(PostgresFixture postgres)
 
         // A presentation bound to another nonce is refused and uses up the request.
         var third = await (await borderClient.PostAsync("/api/countries/AE/presentations", null, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
-        var thirdRequest = Openid4Vp.ParseAuthorizationRequest(third.GetProperty("authorizationRequest").GetString()!);
+        var thirdRequest = await ReadRequestAsync(stack, ae, third.GetProperty("authorizationRequest").GetString()!, ct);
         var wrongNonce = Holder.Present(sdJwt, ["given_name"], holder, thirdRequest.ClientId, "another-nonce", DateTimeOffset.UtcNow);
-        var refused = await PostResponseAsync(ae, thirdRequest.State, Openid4Vp.VpToken(thirdRequest.CredentialQueryId, wrongNonce), ct);
+        var refused = await PostResponseAsync(ae, thirdRequest, Openid4Vp.VpToken(thirdRequest.CredentialQueryId, wrongNonce), ct);
         Assert.Equal("invalid_presentation", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("error").GetString());
         var failed = await borderClient.GetFromJsonAsync<JsonElement>($"/api/countries/AE/presentations/{third.GetProperty("id").GetGuid()}", ct);
         Assert.Equal("failed", failed.GetProperty("status").GetString());
@@ -88,8 +94,17 @@ public sealed class PresentationTests(PostgresFixture postgres)
         Assert.DoesNotContain(passport, await hub.GetStringAsync("/api/traveller/disclosures", ct), StringComparison.Ordinal);
     }
 
-    private static Task<HttpResponseMessage> PostResponseAsync(HttpClient node, string state, string vpToken, CancellationToken ct) =>
-        node.PostAsync("/oid4vp/response", new FormUrlEncodedContent(new Dictionary<string, string> { ["state"] = state, ["vp_token"] = vpToken }), ct);
+    /// <summary>Fetches the signed request object by reference and verifies it against the AE credential CA, as a wallet does.</summary>
+    private static async Task<PresentationRequest> ReadRequestAsync(PilotStack stack, HttpClient node, string link, CancellationToken ct)
+    {
+        var reference = Openid4Vp.ParseRequestReference(link) ?? throw new InvalidOperationException("expected a request by reference");
+        var requestObject = await node.GetStringAsync(new Uri(reference.RequestUri).PathAndQuery, ct);
+        return await Openid4Vp.ReadRequestObjectAsync(requestObject, reference.ClientId, stack.CredentialRoots("AE"), DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>direct_post.jwt: the vp_token and state encrypted to the request's ECDH-ES key.</summary>
+    private static Task<HttpResponseMessage> PostResponseAsync(HttpClient node, PresentationRequest request, string vpToken, CancellationToken ct) =>
+        node.PostAsync("/oid4vp/response", new FormUrlEncodedContent(new Dictionary<string, string> { ["response"] = Openid4Vp.EncryptResponse(request, new System.Text.Json.Nodes.JsonObject { ["vp_token"] = System.Text.Json.Nodes.JsonNode.Parse(vpToken) }) }), ct);
 
     internal static async Task<HttpClient> VerifierAsync(PilotStack stack, string clientId, string keyPath, string nodeBase, CancellationToken ct)
     {

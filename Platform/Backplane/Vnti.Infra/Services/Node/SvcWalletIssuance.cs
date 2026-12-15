@@ -60,6 +60,12 @@ public sealed class WalletIssuanceOptions
     /// <summary>The Hub traveller portal page where the traveller signs in and approves (ADR-027 decision 3).</summary>
     public string? HubSignInUrl { get; set; }
 
+    /// <summary>
+    /// OpenID4VP requests by value under the redirect_uri prefix with a plain direct_post (ADR-026). Off by default:
+    /// requests are signed (x509_hash) and responses encrypted (ADR-027 decision 8); kept one release for older wallets.
+    /// </summary>
+    public bool AllowUnsignedPresentationRequests { get; set; }
+
     /// <summary>Wallets allowed to use the authorisation code grant, by client id, with their redirect URIs.</summary>
     public Dictionary<string, WalletClientOptions> Clients { get; set; } = new(StringComparer.Ordinal);
 }

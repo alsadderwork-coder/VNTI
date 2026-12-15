@@ -28,6 +28,9 @@ public sealed record WalletOptions
 public interface ITrustAnchors
 {
     Task<IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> CredentialRootsAsync(string credentialIssuer, CancellationToken ct);
+
+    /// <summary>Roots a verifier's request object certificate must chain to (ADR-027: the participating countries' CAs).</summary>
+    Task<IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> VerifierRootsAsync(CancellationToken ct);
 }
 
 /// <summary>Fixed anchors per credential issuer.</summary>
@@ -35,6 +38,9 @@ public sealed class StaticTrustAnchors(IReadOnlyDictionary<string, IReadOnlyList
 {
     public Task<IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> CredentialRootsAsync(string credentialIssuer, CancellationToken ct) =>
         Task.FromResult(roots.TryGetValue(credentialIssuer, out var r) ? r : (IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>)[]);
+
+    public Task<IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> VerifierRootsAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>>(roots.Values.SelectMany(r => r).ToList());
 }
 
 /// <summary>A verifier's request, matched against the wallet's credentials, for the traveller to approve or decline.</summary>
@@ -252,13 +258,32 @@ public sealed class WalletClient(HttpClient http, IHolderKeyStore keys, ICredent
         }
     }
 
-    /// <summary>Reads a verifier's request (a scanned QR code or an opened link) and finds the credentials that can answer it.</summary>
+    /// <summary>
+    /// Reads a verifier's request (a scanned QR code or an opened link) and finds the credentials that can answer it. A
+    /// request by reference is fetched and must be signed under the x509_hash prefix by a certificate under a pinned root.
+    /// </summary>
     public async Task<PresentationPlan> PreparePresentationAsync(string requestLink, CancellationToken ct)
     {
         PresentationRequest request;
         try
         {
-            request = Openid4Vp.ParseAuthorizationRequest(requestLink);
+            if (Openid4Vp.ParseRequestReference(requestLink) is { } reference)
+            {
+                RequireAllowedUri(reference.RequestUri);
+                using var get = new HttpRequestMessage(HttpMethod.Get, reference.RequestUri);
+                get.Headers.Accept.ParseAdd(Openid4Vp.RequestObjectMediaType);
+                using var response = await http.SendAsync(get, ct);
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw new WalletException("invalid_request_uri", "the verifier's request is no longer available");
+                }
+
+                request = await Openid4Vp.ReadRequestObjectAsync(await response.Content.ReadAsStringAsync(ct), reference.ClientId, await anchors.VerifierRootsAsync(ct), time.GetUtcNow());
+            }
+            else
+            {
+                request = Openid4Vp.ParseAuthorizationRequest(requestLink);
+            }
         }
         catch (CredentialException e)
         {
@@ -266,13 +291,13 @@ public sealed class WalletClient(HttpClient http, IHolderKeyStore keys, ICredent
         }
 
         RequireAllowedUri(request.ResponseUri);
-        var verifier = new Uri(request.ResponseUri).GetLeftPart(UriPartial.Authority);
+        var origin = new Uri(request.ResponseUri).GetLeftPart(UriPartial.Authority);
         var candidates = (await credentials.ListAsync(ct))
             .Where(c => c.Vct == request.Vct && (c.ValidUntil is null || c.ValidUntil > time.GetUtcNow()))
-            .OrderByDescending(c => new Uri(c.Issuer).GetLeftPart(UriPartial.Authority) == verifier)
+            .OrderByDescending(c => new Uri(c.Issuer).GetLeftPart(UriPartial.Authority) == origin)
             .ThenByDescending(c => c.ReceivedAt)
             .ToList();
-        return new PresentationPlan(request, verifier, candidates);
+        return new PresentationPlan(request, request.VerifierName ?? origin, candidates);
     }
 
     /// <summary>
@@ -293,20 +318,36 @@ public sealed class WalletClient(HttpClient http, IHolderKeyStore keys, ICredent
 
         using var holder = await keys.GetAsync(credential.KeyId, ct);
         var presentation = Holder.Present(credential.SdJwt, approvedClaims, holder, plan.Request.ClientId, plan.Request.Nonce, time.GetUtcNow());
-        await PostAsync(plan.Request.ResponseUri, new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["state"] = plan.Request.State,
-            ["vp_token"] = Openid4Vp.VpToken(plan.Request.CredentialQueryId, presentation),
-        }), null, ct);
+        var vpToken = Openid4Vp.VpToken(plan.Request.CredentialQueryId, presentation);
+        await RespondAsync(plan, new JsonObject { ["vp_token"] = JsonNode.Parse(vpToken) }, new Dictionary<string, string> { ["vp_token"] = vpToken }, ct);
     }
 
     /// <summary>Tells the verifier the traveller declined (OpenID4VP error access_denied), so it stops waiting.</summary>
     public Task DeclineAsync(PresentationPlan plan, CancellationToken ct) =>
-        PostAsync(plan.Request.ResponseUri, new FormUrlEncodedContent(new Dictionary<string, string>
+        RespondAsync(plan, new JsonObject { ["error"] = "access_denied" }, new Dictionary<string, string> { ["error"] = "access_denied" }, ct);
+
+    /// <summary>direct_post.jwt: the response encrypted to the verifier's key in one "response" parameter; direct_post: plain form fields.</summary>
+    private Task RespondAsync(PresentationPlan plan, JsonObject encrypted, Dictionary<string, string> plain, CancellationToken ct)
+    {
+        Dictionary<string, string> form;
+        if (plan.Request.ResponseMode == Openid4Vp.ResponseModeDirectPostJwt)
         {
-            ["state"] = plan.Request.State,
-            ["error"] = "access_denied",
-        }), null, ct);
+            try
+            {
+                form = new Dictionary<string, string> { ["response"] = Openid4Vp.EncryptResponse(plan.Request, encrypted) };
+            }
+            catch (CredentialException e)
+            {
+                throw new WalletException(e.Code, e.Message);
+            }
+        }
+        else
+        {
+            form = new Dictionary<string, string>(plain) { ["state"] = plan.Request.State };
+        }
+
+        return PostAsync(plan.Request.ResponseUri, new FormUrlEncodedContent(form), null, ct);
+    }
 
     /// <summary>Removes a credential and its holder key.</summary>
     public async Task RemoveAsync(StoredCredential credential, CancellationToken ct)
@@ -614,5 +655,15 @@ public sealed class HubTrustAnchors(HttpClient http, Uri hubBaseUrl) : ITrustAnc
         }
 
         return _cache.TryGetValue(credentialIssuer, out var roots) ? roots : [];
+    }
+
+    public async Task<IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> VerifierRootsAsync(CancellationToken ct)
+    {
+        if (_cache is null)
+        {
+            await CredentialRootsAsync(string.Empty, ct);
+        }
+
+        return _cache!.Values.SelectMany(r => r).ToList();
     }
 }

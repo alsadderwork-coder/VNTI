@@ -710,6 +710,15 @@
     <property name="OutcomeProtected">
       <column name="outcome_protected" unique="false" sql-type="text" />
     </property>
+    <property name="AudienceClientId">
+      <column name="audience_client_id" unique="false" sql-type="text" />
+    </property>
+    <property name="RequestObject">
+      <column name="request_object" unique="false" sql-type="text" />
+    </property>
+    <property name="EncryptionKeyProtected">
+      <column name="encryption_key_protected" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="Vnti.Core.Domain.Authorisations.Verifier" table="verifier">
     <id name="Id" column="id" type="Guid">

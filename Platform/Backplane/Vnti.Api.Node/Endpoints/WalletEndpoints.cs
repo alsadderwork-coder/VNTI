@@ -114,11 +114,18 @@ public static class WalletEndpoints
 
         // OpenID4VP 1.0 response URI (direct_post, application/x-www-form-urlencoded). No redirect_uri is
         // returned: the request is cross-device and the verifier reads the outcome from its own API.
-        app.MapPost(SvcPresentations.ResponsePath, async ([FromForm(Name = "state")] string? state, [FromForm(Name = "vp_token")] string? vpToken, [FromForm(Name = "error")] string? error, SvcPresentations svc, HttpContext http, CancellationToken ct) =>
+        app.MapPost(SvcPresentations.ResponsePath, async ([FromForm(Name = "response")] string? response, [FromForm(Name = "state")] string? state, [FromForm(Name = "vp_token")] string? vpToken, [FromForm(Name = "error")] string? error, SvcPresentations svc, HttpContext http, CancellationToken ct) =>
         {
             NoStore(http);
-            return await svc.RespondAsync(state, vpToken, error, ct) is { } failure ? Error(failure) : Results.Json(new { });
+            return await svc.RespondAsync(response, state, vpToken, error, ct) is { } failure ? Error(failure) : Results.Json(new { });
         }).AllowAnonymous().DisableAntiforgery().WithUnitOfWork().RequireRateLimiting(DependencyRegister.SignInRateLimit);
+
+        // ADR-027: the signed request object by reference (RFC 9101, OpenID4VP 1.0 section 5.10), GET.
+        app.MapGet(SvcPresentations.RequestPath + "/{id}", async (string id, SvcPresentations svc, HttpContext http, CancellationToken ct) =>
+        {
+            NoStore(http);
+            return await svc.RequestObjectAsync(id, ct) is { } jwt ? Results.Text(jwt, Openid4Vp.RequestObjectMediaType) : Results.NotFound();
+        }).AllowAnonymous().WithUnitOfWork().RequireRateLimiting(DependencyRegister.SignInRateLimit);
 
         // draft-ietf-oauth-status-list section 8.1: served to anyone, signed, cacheable for its ttl.
         app.MapGet(CredentialSigner.StatusListPath, async (SvcWalletIssuance svc, HttpContext http, CancellationToken ct) =>
