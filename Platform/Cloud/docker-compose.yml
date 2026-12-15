@@ -1,4 +1,4 @@
-# VNTI local stack (ADR-031, no Home; ADR-033 D1 Caribbean demo countries): for each member country a traveller home
+# VNTI local stack (ADR-031, no central hub; ADR-033 D1 Caribbean demo countries): for each member country a traveller home
 # service with its traveller portal and operations console, and a National Node with its government portal; plus
 # the provider simulators. Only country names, codes and currencies are real; everything else is synthetic.
 # Default: Jamaica (JM), Trinidad and Tobago (TT) and Barbados (BB, lanes only).

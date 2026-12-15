@@ -591,6 +591,7 @@ export const en = {
 	'wf.activity.homeAttestation': "Home-country attestation",
 	'wf.activity.payment': "Payment",
 	'wf.activity.destinationIdentity': "Destination identity check (own provider)",
+	'wf.activity.cardIssuance': "Issue the traveller's card (wallet and printed)",
 	'wf.edge.next': "next",
 	'wf.edge.then': "true",
 	'wf.edge.else': "otherwise",

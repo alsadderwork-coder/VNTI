@@ -22,7 +22,7 @@ Ahmad asked for the full feature set of the APEC Business Travel Card (ABTC) and
 10. **Lost device.** The traveller can cancel every wallet copy: each destination retires the authorisation's status list position (kept as INVALID forever), assigns a new one, withdraws offers and sends a fresh offer. Compact credentials and border checks by passport are unaffected.
 11. **Screen protection.** The Android app blocks screenshots and screen recording on every screen (`FLAG_SECURE`), animates a watermark on the card screen and shows when status was last refreshed.
 
-Not built: a physical card (D1, recommended no for the pilot; the printable combined card covers carriage on paper); lanes-only border verification of other countries' credentials (needs a cross-issuer verifier agreement, open item O6); programme statistics (FR-ADM-005, needs country agreements).
+Not built: a physical card (D1, recommended no for the pilot; the printable combined card covers carriage on paper; reversed by ADR-035 on 15 December 2026); lanes-only border verification of other countries' credentials (needs a cross-issuer verifier agreement, open item O6); programme statistics (FR-ADM-005, needs country agreements).
 
 ## Consequences
 

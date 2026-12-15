@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
-/// VNTI's own Passive Authentication (FR-ID-015) against the Home CSCA trust store (FR-ID-016): the
+/// VNTI's own Passive Authentication (FR-ID-015) against the home service CSCA trust store (FR-ID-016): the
 /// trust store needs two administrators to accept a CSCA, and genuine, altered, revoked-signer and
 /// unknown-issuer chips end in distinct states (unverifiable is not a failure).
 /// </summary>

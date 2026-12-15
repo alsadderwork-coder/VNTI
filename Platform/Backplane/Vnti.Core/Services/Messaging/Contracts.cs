@@ -27,6 +27,7 @@ public static class MessageTypes
 
     /// <summary>Node to the traveller's service: a first-time visitor's first entry was recorded (ADR-034).</summary>
     public const string FirstEntryRecorded = "Traveller.FirstEntryRecorded.v1";
+    public const string CardIssuanceRequested = "Traveller.CardIssuanceRequested.v1";
 
     /// <summary>Local only: continue an application's workflow after the triggering transaction commits.</summary>
     public const string WorkflowAdvance = "Workflow.Advance.v1";
@@ -73,7 +74,7 @@ public sealed record NameVariantV1(string Script, string Purpose, string GivenNa
 
 public sealed record DocumentData(string DocumentType, string IssuingCountry, string Number, DateOnly ExpiresOn, string ChipStatus, ChipEvidenceV1? Chip = null);
 
-/// <summary>Public CSCA trust material from the Home trust store (FR-ID-016): certificate and latest CRL, base64 DER.</summary>
+/// <summary>Public CSCA trust material from the home service trust store (FR-ID-016): certificate and latest CRL, base64 DER.</summary>
 public sealed record ChipTrustAnchorV1(string IssuingCountry, string Thumbprint, string Certificate, string? Crl);
 
 /// <summary>
@@ -223,7 +224,7 @@ public sealed record FirstEntryRecordedV1(Guid DraftId, string Country, DateTime
 public sealed record RenderedNotice(string Language, string Channel, string Subject, string Body, int TemplateVersion);
 
 /// <summary>
-/// Home to node, through the traveller's browser and signed with the Home federation key: the signed-in traveller
+/// Home to node, through the traveller's browser and signed with the home service federation key: the signed-in traveller
 /// approved a wallet's authorisation request (ADR-027 decision 3). The node checks the state it sent.
 /// </summary>
 public sealed record WalletSignInV1(string SubjectId, string State, Guid? DraftId, DateTimeOffset IssuedAt);
@@ -400,7 +401,7 @@ public sealed record DataAccessForwardV1(
 /// <summary>
 /// Node to home: one disclosure to a verifier or carrier (FR-AUD-011). Carries the destination's subject id,
 /// never document data. WithheldLegalBasis is set when the destination's law requires the entry to be
-/// withheld from the traveller; the Home then records it with that basis and does not show it.
+/// withheld from the traveller; the home service then records it with that basis and does not show it.
 /// </summary>
 public sealed record DisclosureNoticeV1(string SubjectId, string RecipientKind, string Recipient, string Purpose, IReadOnlyList<string> Fields, DateTimeOffset OccurredAt, string? WithheldLegalBasis);
 
@@ -459,7 +460,7 @@ public static class ParticipationTiers
 
 /// <summary>
 /// Node to home: the country profile, public by design. Only that country's node may publish it. The
-/// nationality code is the ICAO code on the country's passports, so the Home can find a citizen's home node.
+/// nationality code is the ICAO code on the country's passports, so the home service can find a citizen's home node.
 /// </summary>
 public sealed record CountryProfileV1(string Country, string Participation, bool HomeAttestation, string? NationalityCode, string? FastTrackLanes, DateTimeOffset PublishedAt, IReadOnlyList<string>? LaneRecognition = null);
 
@@ -500,3 +501,6 @@ public sealed record EmployerChangedV1(Guid DraftId, string SubjectId, EmployerV
 
 /// <summary>Home to node: retire every wallet copy of the authorisation of this application and offer a new one.</summary>
 public sealed record WalletResetV1(Guid DraftId, string SubjectId, DateTimeOffset OccurredAt);
+
+/// <summary>ADR-035: a destination's workflow asks the traveller's home service to put this grant on the card.</summary>
+public sealed record CardIssuanceRequestedV1(Guid DraftId, string Destination, string AuthorisationNumber, DateTimeOffset ValidUntil);

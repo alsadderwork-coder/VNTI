@@ -36,7 +36,7 @@ public static class WalletEndpoints
             }
         }).AllowAnonymous().DisableAntiforgery().WithUnitOfWork().RequireRateLimiting(DependencyRegister.SignInRateLimit);
 
-        // The browser leg: the wallet opens this in a browser tab, the node sends it on to the Home sign-in page.
+        // The browser leg: the wallet opens this in a browser tab, the node sends it on to the home service sign-in page.
         app.MapGet(SvcWalletIssuance.AuthorizePath, async ([FromQuery(Name = "client_id")] string? clientId, [FromQuery(Name = "request_uri")] string? requestUri, SvcWalletIssuance svc, HttpContext http, CancellationToken ct) =>
         {
             NoStore(http);

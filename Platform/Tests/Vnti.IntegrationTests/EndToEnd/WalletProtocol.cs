@@ -20,7 +20,7 @@ internal static class WalletProtocol
         return (offer["credential_issuer"]!.GetValue<string>(), offer["grants"]![CredentialProtocol.PreAuthorizedCodeGrant]!["pre-authorized_code"]!.GetValue<string>());
     }
 
-    /// <summary>Asks the Home to e-mail the offer's transaction code and reads it from the simulated mailbox.</summary>
+    /// <summary>Asks the home service to e-mail the offer's transaction code and reads it from the simulated mailbox.</summary>
     public static async Task<string> TxCodeAsync(HttpClient home, HttpClient sim, string email, Guid draftId, CancellationToken ct)
     {
         static IEnumerable<string> Codes(JsonElement mail) => mail.EnumerateArray().Select(m => m.GetProperty("body").GetString()!).Where(b => b.Contains("to your wallet is", StringComparison.Ordinal));

@@ -153,7 +153,7 @@ public sealed record IdentityVerificationRequest(
 
 /// <summary>
 /// The passport the traveller held before (FR-ID-011): the home country's provider says whether the new passport
-/// belongs to the same person, from its own national records (ADR-030). Replaces the Home face gallery's 1:1 check.
+/// belongs to the same person, from its own national records (ADR-030). Replaces the home service face gallery's 1:1 check.
 /// </summary>
 public sealed record PreviousDocument(string DocumentType, string IssuingCountry, string DocumentNumber);
 
@@ -247,8 +247,38 @@ public interface IFinancialEvidenceProvider
     Task<Services.Financial.FinancialExtraction> ReadOpenBankingAsync(string travellerRef, string bankId, string consentReference, CancellationToken cancellationToken);
 }
 
-/// <summary>Provider name of evidence VNTI produces itself (Passive Authentication at the Home), as opposed to an external provider.</summary>
+/// <summary>Provider name of evidence VNTI produces itself (Passive Authentication at the home service), as opposed to an external provider.</summary>
 public static class VntiEvidence
 {
     public const string HomeProvider = "vnti-home";
+}
+
+/// <summary>What one physical card carries (ADR-035): no photo, biometrics, answers or financial data.</summary>
+public sealed record CardPrintRequest(
+    string CardNumber,
+    int CardVersion,
+    string HomeCountry,
+    string GivenNames,
+    string Surname,
+    DateOnly DateOfBirth,
+    string Nationality,
+    string DocumentNumber,
+    DateOnly? DocumentExpiresOn,
+    DateTimeOffset ValidUntil,
+    IReadOnlyList<CardPrintDestination> Destinations);
+
+public sealed record CardPrintDestination(string Country, DateTimeOffset ValidUntil);
+
+/// <summary>The bureau's view of one order: Submitted, Printed, Dispatched, Delivered or Failed, with an optional note.</summary>
+public sealed record CardPrintState(string Status, string? Detail);
+
+/// <summary>
+/// ADR-035: the home country's card print bureau. Each country's Business project registers its own; the pilot uses
+/// the simulator. The home service submits an order and later reads its state (no inbound callback).
+/// </summary>
+public interface ICardPrintProvider
+{
+    Task<string> SubmitAsync(CardPrintRequest request, CancellationToken cancellationToken);
+
+    Task<CardPrintState> StatusAsync(string reference, CancellationToken cancellationToken);
 }

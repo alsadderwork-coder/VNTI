@@ -126,8 +126,8 @@ public static class PolicyEvaluator
     private static (FindingOutcome, string, string?) ChipVerified(AssessmentInput input) => (input.Package.Document.ChipStatus, input.ChipReverification) switch
     {
         ("Verified", "passed") => (FindingOutcome.Satisfied, "chip Passive Authentication verified by VNTI and re-verified by this destination against the same CSCA trust material", null),
-        ("Verified", "failed") => (FindingOutcome.ReviewRequired, "the Home verified the chip but this destination's re-verification failed; an officer must examine the chip evidence", null),
-        ("Verified", "inconclusive") => (FindingOutcome.ReviewRequired, "the Home verified the chip but this destination could not re-verify it (trust material or CRL not current)", null),
+        ("Verified", "failed") => (FindingOutcome.ReviewRequired, "the home service verified the chip but this destination's re-verification failed; an officer must examine the chip evidence", null),
+        ("Verified", "inconclusive") => (FindingOutcome.ReviewRequired, "the home service verified the chip but this destination could not re-verify it (trust material or CRL not current)", null),
         ("Verified", _) => (FindingOutcome.Satisfied, "chip Passive Authentication verified against the issuing country's CSCA", null),
         ("Failed", _) => (FindingOutcome.NotSatisfied, "chip Passive Authentication failed", null),
         (var status, _) => (FindingOutcome.ReviewRequired, $"chip status {status}: not a failure, needs a human check (FR-ID-015)", null),

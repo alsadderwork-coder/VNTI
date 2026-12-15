@@ -60,7 +60,7 @@ public static class EnvFiles
         var nodes = set.Nodes;
         var connection = (string db) => $"Host=postgres;Port=5432;Database={db};Username=vnti;Password={postgresPassword}";
 
-        // ADR-031: one traveller home service per country, no Home.
+        // ADR-031: one traveller home service per country, no central hub.
         foreach (var home in set.Homes)
         {
             var lower = home.Country.ToLowerInvariant();
@@ -80,6 +80,7 @@ public static class EnvFiles
                 .AppendLine($"Crypto__Vault__LookupKey={home.LookupKey}")
                 .AppendLine("Providers__SimulatorBaseUrl=http://simulators:8080/")
                 .AppendLine($"Home__TravellerPortalUrl={urls.Portal(home.Country)}")
+                .AppendLine("Programme__PhysicalCard__Enabled=true")
                 .AppendLine($"Seed__Accounts__0__Email=reviewer@home-{lower}.vnti.test")
                 .AppendLine($"Seed__Accounts__0__Password={home.ReviewerPassword}")
                 .AppendLine("Seed__Accounts__0__Role=platform-reviewer")

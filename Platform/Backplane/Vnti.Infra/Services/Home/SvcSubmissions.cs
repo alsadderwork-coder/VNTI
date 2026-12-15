@@ -47,7 +47,7 @@ public sealed record CardDestination(string Destination, string ProductCode, str
 /// The combined card (ADR-028 decision 2): a view built from separately signed authorisations, not a credential.
 /// Verifiers check each destination's own credential.
 /// </summary>
-public sealed record CombinedCard(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, string? DocumentIssuingCountry, string? DocumentNumberMasked, DateOnly? DocumentExpiresOn, IReadOnlyList<CardDestination> Destinations, string? HomeAttestationCountry, DateTimeOffset? HomeAttestationExpiresAt, DateTimeOffset GeneratedAt);
+public sealed record CombinedCard(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, string? DocumentIssuingCountry, string? DocumentNumberMasked, DateOnly? DocumentExpiresOn, IReadOnlyList<CardDestination> Destinations, string? HomeAttestationCountry, DateTimeOffset? HomeAttestationExpiresAt, DateTimeOffset GeneratedAt, CardView? Card = null);
 
 /// <summary>Home settings for the programme features of ADR-028.</summary>
 public sealed class HomeProgrammeOptions

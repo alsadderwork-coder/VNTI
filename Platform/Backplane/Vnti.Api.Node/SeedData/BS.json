@@ -165,12 +165,18 @@
         {
           "id": "grant",
           "type": "autoGrant",
-          "next": "end"
+          "next": "card"
         },
         {
           "id": "review",
           "type": "humanTask",
           "role": "officer",
+          "next": "card"
+        },
+        {
+          "id": "card",
+          "type": "activity",
+          "activity": "cardIssuance",
           "next": "end"
         },
         {

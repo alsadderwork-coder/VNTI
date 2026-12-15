@@ -6,14 +6,14 @@ using System.Text.Json.Nodes;
 
 namespace Vnti.Wallet.App.Services;
 
-/// <summary>A refusal or failure from the Home, with the message it gave.</summary>
+/// <summary>A refusal or failure from the home service, with the message it gave.</summary>
 public sealed class HomeException(string message, HttpStatusCode status) : Exception(message)
 {
     public HttpStatusCode Status { get; } = status;
 }
 
 /// <summary>
-/// The traveller's session with the Home and the traveller API calls the app makes. The refresh token is kept in
+/// The traveller's session with the home service and the traveller API calls the app makes. The refresh token is kept in
 /// SecureStorage; the access token only in memory. A 401 triggers one refresh, then the session ends.
 /// </summary>
 public sealed class HomeApi(HttpClient http)
@@ -57,7 +57,7 @@ public sealed class HomeApi(HttpClient http)
             }
             catch (HttpRequestException)
             {
-                // Signing out locally does not depend on reaching the Home.
+                // Signing out locally does not depend on reaching the home service.
             }
         }
 
@@ -181,7 +181,7 @@ public sealed class HomeApi(HttpClient http)
     {
         await EnsureAsync(response, ct);
         var body = await response.Content.ReadFromJsonAsync<JsonObject>(Json, ct);
-        _accessToken = body?["accessToken"]?.GetValue<string>() ?? throw new HomeException("the Home returned no session", response.StatusCode);
+        _accessToken = body?["accessToken"]?.GetValue<string>() ?? throw new HomeException("the home service returned no session", response.StatusCode);
         await SecureStorage.Default.SetAsync(RefreshKey, body["refreshToken"]?.GetValue<string>() ?? string.Empty);
     }
 
@@ -212,6 +212,6 @@ public sealed class HomeApi(HttpClient http)
         {
         }
 
-        throw new HomeException(message ?? $"the Home answered {(int)response.StatusCode}", response.StatusCode);
+        throw new HomeException(message ?? $"the home service answered {(int)response.StatusCode}", response.StatusCode);
     }
 }

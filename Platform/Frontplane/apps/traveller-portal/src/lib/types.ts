@@ -202,4 +202,29 @@ export interface CombinedCard {
 	homeAttestationCountry: string | null;
 	homeAttestationExpiresAt: string | null;
 	generatedAt: string;
+	card: CardView | null;
+}
+
+/** ADR-035: physical card order at the home country's card bureau. */
+export interface CardPrintOrderView {
+	id: string;
+	cardVersion: number;
+	reason: 'first-issue' | 'reprint';
+	status: 'Requested' | 'Submitted' | 'Printed' | 'Dispatched' | 'Delivered' | 'Failed';
+	detail: string | null;
+	requestedAt: string;
+	updatedAt: string;
+}
+
+/** ADR-035: the traveller's pre-clearance card, issued by the home service. */
+export interface CardView {
+	cardNumber: string;
+	cardVersion: number;
+	homeCountry: string;
+	status: 'Active' | 'Superseded' | 'Cancelled';
+	issuedAt: string;
+	validUntil: string;
+	physicalCards: boolean;
+	canReprint: boolean;
+	printOrders: CardPrintOrderView[];
 }

@@ -15,7 +15,7 @@ using Vnti.Infra.Services.Identity;
 namespace Vnti.Infra.Services.Home;
 
 /// <summary>
-/// Traveller self-registration in the Home vault (SRS 7.1): account, empty profile with a random
+/// Traveller self-registration in the home service vault (SRS 7.1): account, empty profile with a random
 /// VNTI Traveller ID, and e-mail verification by a one-time code sent through the notification port.
 /// </summary>
 public sealed class SvcTravellerAccounts(UnitOfWork vault, SvcAudit vaultAudit, SvcAccountAuth auth, TimeProvider timeProvider)

@@ -255,7 +255,7 @@ public static class DependencyRegister
         services.AddSingleton(new HomeWalletOptions { CredentialIssuers = new Dictionary<string, string>(homeWallet.CredentialIssuers, StringComparer.OrdinalIgnoreCase) });
         services.AddScoped(sp => Vault<SvcWalletSignIn>(sp));
 
-        // ADR-027 decision 7: the Home as wallet provider for the VNTI Android app.
+        // ADR-027 decision 7: the home service as wallet provider for the VNTI Android app.
         var walletProvider = configuration.GetSection(WalletProviderOptions.Section).Get<WalletProviderOptions>() ?? new WalletProviderOptions();
         services.AddSingleton(walletProvider);
         services.AddSingleton(sp => new WalletProviderCertificate(
@@ -271,6 +271,10 @@ public static class DependencyRegister
         services.AddScoped(sp => Vault<SvcDisclosureLog>(sp));
         services.AddScoped(sp => Vault<SvcDataAccessRouting>(sp));
         services.AddScoped(sp => Vault<SvcFinancialEvidence>(sp));
+        services.AddSingleton(configuration.GetSection(CardOptions.Section).Get<CardOptions>() ?? new CardOptions());
+        services.AddHttpClient("card-print", ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.CardPrint));
+        services.AddTransient<ICardPrintProvider>(sp => new SimulatorCardPrintProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("card-print"), homeCountry));
+        services.AddScoped(sp => Vault<SvcCards>(sp));
 
         services.AddSingleton(sp => new HomeJobsWorker(
             sp.GetRequiredKeyedService<ISessionFactory>(VaultStoreKey),
@@ -286,6 +290,7 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, StatusChangedHandler>();
         services.AddScoped<IMessageHandler, DisclosureNoticeHandler>();
         services.AddScoped<IMessageHandler, FirstEntryRecordedHandler>();
+        services.AddScoped<IMessageHandler, CardIssuanceRequestedHandler>();
         services.AddScoped<IMessageHandler, ProductPublishedHandler>();
         services.AddScoped<IMessageHandler, CarrierPolicyPublishedHandler>();
         services.AddScoped<IMessageHandler, DataAccessRequestHandler>();

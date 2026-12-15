@@ -4,6 +4,7 @@ using NHibernate.Linq;
 using Vnti.Core.Domain.Applications;
 using Vnti.Core.Domain.Assessments;
 using Vnti.Core.Domain.Audit;
+using Vnti.Core.Domain.Authorisations;
 using Vnti.Core.Domain.Catalogue;
 using Vnti.Core.Domain.Travellers;
 using Vnti.Core.Domain.Workflow;
@@ -422,6 +423,11 @@ public sealed class SvcWorkflowRuntime(
                 detail = "the identity provider could not be reached; an officer decides";
                 break;
 
+            case WorkflowActivities.CardIssuance:
+                (outcome, detail) = await CardIssuanceAsync(application, cancellationToken);
+                await RecordAsync(application, WorkflowActivities.CardIssuance, CheckStatus.Completed, outcome, detail, cancellationToken);
+                break;
+
             default:
                 outcome = "unavailable";
                 detail = $"unknown activity {step.ActivityName}";
@@ -430,6 +436,26 @@ public sealed class SvcWorkflowRuntime(
 
         await LogAsync(run.Instance, step, outcome, branch is null ? detail : $"branch {branch.StartStepId}: {detail}", cancellationToken);
         return false;
+    }
+
+    /// <summary>
+    /// ADR-035: after a grant, asks the traveller's home service to put this authorisation on the traveller's card.
+    /// Never waits and never changes the decision; without an active authorisation the step is skipped.
+    /// </summary>
+    private async Task<(string Outcome, string Detail)> CardIssuanceAsync(DestinationApplication application, CancellationToken cancellationToken)
+    {
+        var granted = await unitOfWork.Session.Query<Authorisation>()
+            .Where(a => a.ApplicationId == application.Id && a.Status == AuthorisationStatus.Active)
+            .OrderByDescending(a => a.IssuedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (granted is null)
+        {
+            return (ActivityResults.Skipped, "no active authorisation; nothing to put on a card");
+        }
+
+        await unitOfWork.Session.EnqueueAsync(application.HomeDeployment, MessageTypes.CardIssuanceRequested, MessagePurposes.StatusNotification, application.HomeDraftId.ToString(),
+            new CardIssuanceRequestedV1(application.HomeDraftId, application.CountryCode, granted.AuthorisationNumber, granted.ValidUntil), timeProvider.GetUtcNow(), cancellationToken);
+        return (ActivityResults.Requested, $"card issuance asked of {application.HomeDeployment} for {granted.AuthorisationNumber}");
     }
 
     /// <summary>
@@ -522,8 +548,18 @@ public sealed class SvcWorkflowRuntime(
         var step = ProductDefinition.Parse(product.DefinitionJson).Workflow.Get(instance.CurrentStepId);
         await LogAsync(instance, step, outcome, null, cancellationToken);
         instance.CurrentStepId = step.Next ?? instance.CurrentStepId;
-        instance.Status = WorkflowStatus.Completed;
         instance.UpdatedAt = timeProvider.GetUtcNow();
+        var next = step.Next is null ? null : ProductDefinition.Parse(product.DefinitionJson).Workflow.Get(step.Next);
+        if (next is null || next.Type == StepTypes.End)
+        {
+            instance.Status = WorkflowStatus.Completed;
+            return;
+        }
+
+        // ADR-035: steps after the decision (such as card issuance) run; the run ends at its end step.
+        instance.Status = WorkflowStatus.Running;
+        var application = await session.GetAsync<DestinationApplication>(applicationId, cancellationToken);
+        await EnqueueAdvanceAsync(application, cancellationToken);
     }
 
     /// <summary>Re-opens the human task after the applicant answered a request for information.</summary>

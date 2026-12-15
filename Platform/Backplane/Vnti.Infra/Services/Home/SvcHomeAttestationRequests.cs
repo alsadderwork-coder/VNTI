@@ -18,7 +18,7 @@ public sealed record HomeAttestationOffer(string? HomeCountry, string Nationalit
 
 /// <summary>
 /// Home-country attestations on the traveller side (ADR-028). The traveller asks the participating
-/// country of their nationality; the Home sends only the consented data, under that country's subject id,
+/// country of their nationality; the home service sends only the consented data, under that country's subject id,
 /// and keeps the signed result to forward with applications whose product accepts or requires it.
 /// </summary>
 public sealed class SvcHomeAttestationRequests(

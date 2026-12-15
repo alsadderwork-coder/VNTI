@@ -7,7 +7,8 @@ using Vnti.Infra.Services.Home;
 namespace Vnti.Api.Common;
 
 /// <summary>
-/// Runs the Platform Home's timed work: one reminder per authorisation that expires soon (ADR-028). A
+/// Runs the home service's timed work: one reminder per authorisation that expires soon (ADR-028) and the state of
+/// card print orders (ADR-035). A
 /// cluster-wide lease on the vault store keeps replicas from sending the same reminders twice.
 /// </summary>
 public sealed partial class HomeJobsWorker(NHibernate.ISessionFactory vaultStore, IServiceScopeFactory scopes, TimeSpan interval, TimeProvider timeProvider, ILogger<HomeJobsWorker> logger) : BackgroundService
@@ -47,6 +48,8 @@ public sealed partial class HomeJobsWorker(NHibernate.ISessionFactory vaultStore
 
         using var scope = scopes.CreateScope();
         var sent = await scope.ServiceProvider.GetRequiredService<SvcSubmissions>().SendExpiryRemindersAsync(cancellationToken);
+        // ADR-035: submit print orders the bureau did not take and read the state of open ones.
+        await scope.ServiceProvider.GetRequiredService<SvcCards>().RefreshOrdersAsync(null, cancellationToken);
         await scope.ServiceProvider.GetRequiredKeyedService<UnitOfWork>(Federation.MessageDispatcher.VaultStoreKey).CommitAsync(cancellationToken);
         return sent;
     }

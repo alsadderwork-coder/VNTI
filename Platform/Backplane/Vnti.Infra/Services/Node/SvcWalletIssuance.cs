@@ -80,7 +80,7 @@ public sealed class WalletClientOptions
 
 /// <summary>
 /// The node as OpenID4VCI 1.0 credential issuer and its own authorisation server (ADR-026, ADR-027). Two grants:
-/// the authorisation code flow of HAIP 1.0 (PAR, PKCE S256, client attestation, sign-in at the Home) and the
+/// the authorisation code flow of HAIP 1.0 (PAR, PKCE S256, client attestation, sign-in at the home service) and the
 /// pre-authorised code with a transaction code for an offer shown on another device. Access tokens are DPoP
 /// bound with a server nonce; holder keys may need a key attestation. Errors use the protocol's codes.
 /// </summary>
@@ -282,8 +282,8 @@ public sealed class SvcWalletIssuance(
     }
 
     /// <summary>
-    /// Authorisation endpoint: takes the pushed request once and sends the browser to the Home, where the traveller
-    /// signs in and approves. Returns the Home URL.
+    /// Authorisation endpoint: takes the pushed request once and sends the browser to the home service, where the traveller
+    /// signs in and approves. Returns the home service URL.
     /// </summary>
     public async Task<string> AuthorizeAsync(string? clientId, string? requestUri, CancellationToken cancellationToken)
     {
@@ -312,7 +312,7 @@ public sealed class SvcWalletIssuance(
     }
 
     /// <summary>
-    /// The Home sends the browser back with its signed statement (the Home federation key, for this node, about this
+    /// The home service sends the browser back with its signed statement (the home service federation key, for this node, about this
     /// request). The node checks the traveller is the subject of the authorisation and redirects to the wallet with
     /// a single-use code. Returns the redirect, which carries an OAuth error when the request cannot continue.
     /// </summary>

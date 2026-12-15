@@ -75,6 +75,22 @@ public sealed class CardPage : ContentPage
         var card = await _home.CardAsync(CancellationToken.None);
         _content.Children.Clear();
         _content.Children.Add(Ui.Heading($"{card.Surname}, {card.GivenNames}"));
+        if (card.Card is { } issued)
+        {
+            // ADR-035: the card number and validity from the home service; the printed card's state when the country prints.
+            var lines = new List<IView>
+            {
+                new Label { Text = $"VNTI Pre-clearance Card · {issued.HomeCountry}", FontAttributes = FontAttributes.Bold },
+                new Label { Text = issued.CardNumber, FontFamily = "monospace", FontSize = 20 },
+                Ui.Note($"Valid until {issued.ValidUntil.LocalDateTime.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}"),
+            };
+            var latest = issued.PrintOrders.OrderByDescending(o => o.RequestedAt).FirstOrDefault();
+            lines.Add(Ui.Note(!issued.PhysicalCards
+                ? "Your home country issues this card in the app only."
+                : latest is null ? "No printed card ordered yet." : $"Printed card version {latest.CardVersion}: {latest.Status}{(latest.Detail is { } note ? $" ({note})" : string.Empty)}"));
+            _content.Children.Add(Ui.Card([.. lines]));
+        }
+
         _content.Children.Add(Ui.Note($"Born {card.DateOfBirth.ToString("d MMM yyyy", CultureInfo.CurrentCulture)} · {card.Nationality}"));
         if (card.DocumentNumberMasked is { } number)
         {

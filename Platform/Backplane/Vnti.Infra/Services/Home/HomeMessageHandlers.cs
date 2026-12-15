@@ -157,3 +157,18 @@ public sealed class HomeAttestationResultHandler(SvcHomeAttestationRequests requ
     public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
         requests.ApplyResultAsync(message.Sender, message.Read<HomeAttestationResultV1>(), cancellationToken);
 }
+
+/// <summary>ADR-035: a destination's workflow asks this home service to put a grant on the traveller's card.</summary>
+public sealed class CardIssuanceRequestedHandler(SvcCards cards) : IMessageHandler
+{
+    public string MessageType => MessageTypes.CardIssuanceRequested;
+
+    public string Purpose => MessagePurposes.StatusNotification;
+
+    public StoreKind Store => StoreKind.Vault;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        cards.IssueAsync(message.Sender, message.Read<CardIssuanceRequestedV1>(), cancellationToken);
+}

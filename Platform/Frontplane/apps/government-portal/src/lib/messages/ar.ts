@@ -593,6 +593,7 @@ export const ar = {
 	'wf.activity.homeAttestation': "شهادة بلد الجنسية",
 	'wf.activity.payment': "الدفع",
 	'wf.activity.destinationIdentity': "تحقق الوجهة من الهوية (مزود الدولة)",
+	'wf.activity.cardIssuance': "إصدار بطاقة المسافر (المحفظة والبطاقة المطبوعة)",
 	'wf.edge.next': "التالي",
 	'wf.edge.then': "صحيح",
 	'wf.edge.else': "خلاف ذلك",

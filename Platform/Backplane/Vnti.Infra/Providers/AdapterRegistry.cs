@@ -19,9 +19,10 @@ public sealed class AdapterRegistry
     public const string BorderSystem = "border-system";
     public const string NationalAuthorisation = "national-authorisation";
     public const string IdentitySession = "identity-session";
+    public const string CardPrint = "card-print";
 
     /// <summary>Outbound adapters whose calls are counted for integration health (FR-INT-007).</summary>
-    public static readonly IReadOnlyList<string> Monitored = [Screening, Sltd, Kyc, Financial, Notification, Payment, BorderSystem, NationalAuthorisation, IdentitySession];
+    public static readonly IReadOnlyList<string> Monitored = [Screening, Sltd, Kyc, Financial, Notification, Payment, BorderSystem, NationalAuthorisation, IdentitySession, CardPrint];
 
     public AdapterRegistry(IEnumerable<AdapterDeclaration> configured, string deployment)
     {
@@ -116,6 +117,14 @@ public sealed class AdapterRegistry
             Authentication = "outbound: service network only (pilot), mTLS in production; inbound callback: HMAC-SHA256 signature with a 5 minute tolerance", TimeoutSeconds = 10,
             RetryPolicy = "attempted when the workflow reaches the step; on failure the activity records unavailable and an officer decides",
             Retention = Simulated + "; images and chip data stay with the provider, VNTI keeps outcomes only", ProcessingLocations = ["destination country"], StorageLocations = ["destination country"],
+        },
+        new()
+        {
+            Id = CardPrint, Name = "Card print bureau of the home country: physical pre-clearance cards (simulated, ADR-035)", Categories = [AdapterCategories.CardProduction], Direction = "outbound",
+            Operations = ["submit-order: the printed content of one card version", "order-status: printed, dispatched, delivered or failed (polled)"], DataCategories = ["card-number", "names", "date-of-birth", "nationality", "document-number", "destinations", "validity"], Availability = ["*"],
+            Authentication = "outbound: service network only (pilot), mTLS in production", TimeoutSeconds = 10,
+            RetryPolicy = "submitted when the card is issued or reprinted; a failed submission stays Requested and the home job retries; status is polled by the home job and on the traveller's card page",
+            Retention = Simulated + "; the bureau keeps orders for its production and delivery records", ProcessingLocations = ["home country"], StorageLocations = ["home country"],
         },
     ];
 }

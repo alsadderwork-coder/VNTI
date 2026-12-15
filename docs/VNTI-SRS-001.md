@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 1.9, first-time visitors verified by the destination (supersedes 1.8; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 2.0, card issuance as a workflow step: wallet card and physical card (supersedes 1.9; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 15 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -26,6 +26,7 @@ security team, government stakeholders, and Claude Code\
 | 1.7 | 15 December 2026 | Ahmad (09:28 UTC "we will take the fee ... all the fees will be from our side ... and we will add our fees also"; "each country will have the ability to assemble, sign and distribute the list of members and their keys ... verify the other countries' keys by integration"; 09:33 UTC "each country has its own merchant ... a business folder ... for each country a project that will handle its own integration services"; agreed key verification by country root) | ADR-032: section 2.6 member directory replaced by member lists each deployment publishes and verifies; new section 2.7 and FR-INT-008 (country integration projects); FR-PAY-001, FR-PAY-008 and FR-PAY-009 amended (country merchant, operator-signed platform fee, signed platform statement). Assumptions A64 to A71 |
 | 1.8 | 15 December 2026 | Ahmad (09:48 UTC decision card "Approve R1-R5 and D1"; 09:56 UTC "lets start with actual potential countries like Caribbean 8 countries"; 09:58 UTC "start with all Caribbean countries") | ADR-033: new section 2.8, FR-MKT-001 to FR-MKT-006 (national ID card as travel document, link to the national ETA or eVisa, legal-basis go-live gate, lane enrolment without visa effect, per-country lane recognition) and AT-032 to AT-036; demo countries are the eight Caribbean targets (Jamaica and Trinidad and Tobago replace the earlier synthetic SA and AE). Assumptions A72 to A80 |
 | 1.9 | 15 December 2026 | Ahmad (11:10 UTC "okay apply it, but again this should be a step in the dynamic workflow, just like AMAN scanned passport step") | ADR-034: FR-KYC-009 amended (a non-member national who never visited a member may register as a first-time visitor), FR-KYC-010 rewritten (activity `destinationIdentity` with the destination's own provider session, branch condition `firstVisit`), new FR-KYC-011 (lower assurance and upgrade at first entry), AT-037 and AT-038. Assumptions A81 to A87 |
+| 2.0 | 15 December 2026 | Ahmad (12:39 UTC "also what i would like to add is printing card simulation service, mock the card from APEC card, wallet card and physical card, you can mock the service for now, but it will be from the flow") | ADR-035: the "no physical card" choice of v1.4 is reversed. Workflow activity `cardIssuance`; the home service issues one card per traveller and travel document (wallet card always, printed card where the home country turns it on), print bureau port with a simulator, reprint on request. Section 2.5 note amended, new FR-PRG-012 to FR-PRG-015, AT-039 and AT-040. Assumptions A88 to A95 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -335,10 +336,14 @@ including a lanes-only tier (FR-PRG-006), fast-track lane entitlement
 one-step renewal (FR-PRG-009), lost-device wallet reset (FR-PRG-010) and
 screen protection in the mobile app (FR-PRG-011).
 
-Not adopted for the pilot: a physical card (the combined card prints);
-lanes-only countries verifying other countries' credentials at their
+Not adopted for the pilot: lanes-only countries verifying other countries' credentials at their
 border (needs a cross-issuer verifier agreement); programme statistics
 for the operator (FR-ADM-005, needs country agreements).
+
+(v2.0) A physical card is now part of the pilot: ADR-035 reverses the
+v1.4 choice. The traveller's home service issues the card, like the
+ABTC home economy, when a destination's workflow reaches its card
+issuance step (FR-PRG-012 to FR-PRG-015).
 
 ------------------------------------------------------------------------
 
@@ -1594,6 +1599,33 @@ itself stays valid.
 screen recording, and the card screen MUST show a moving watermark and
 the time its data was last refreshed.
 
+**FR-PRG-012 (P1) (v2.0):** The workflow MUST offer an activity
+`cardIssuance`. When the application holds an active authorisation it
+MUST ask the traveller's home service for the card
+(`Traveller.CardIssuanceRequested.v1`); otherwise it MUST record
+"skipped". It MUST NOT wait or change a decision, and a human task
+followed by another step MUST continue the run.
+
+**FR-PRG-013 (P1) (v2.0):** The home service MUST issue one card per
+traveller and travel document, numbered `VNTI-<home>-<8 characters>`,
+valid up to five years and never past the document's expiry. A new
+travel document MUST cancel the card. The wallet card (the combined
+card view) MUST show the card number, version, validity and every
+currently valid authorisation.
+
+**FR-PRG-014 (P1) (v2.0):** Where the home country prints cards
+(`Programme:PhysicalCard:Enabled`), the first card issuance MUST create
+a print order at the country's print bureau through the port
+`ICardPrintProvider`, sending no photo, biometrics, answers or
+financial data. The home service MUST follow the order to printed,
+dispatched, delivered or failed, and retry orders the bureau could not
+take.
+
+**FR-PRG-015 (P1) (v2.0):** A traveller MUST be able to ask for a
+reprint, which makes the next card version of the same number; only
+one order may be open at a time. Later grants MUST NOT reprint the card
+automatically.
+
 ------------------------------------------------------------------------
 
 # 7. Business workflows
@@ -2845,6 +2877,16 @@ rejected.
 **AT-038 --- First-time visitors not accepted (v1.9):** A destination that
 does not accept first-time visitors refuses their application at
 intake with a reason the traveller sees.
+
+**AT-039 --- Card issued from the workflow (v2.0):** After an officer
+grants, the destination's card step records "requested"; the home
+service issues card `VNTI-<home>-...` version 1 and sends one print
+order with the granted destination and no photo; a second print while
+the order is open is refused; after the bureau reports delivered, a
+reprint makes version 2 of the same number.
+
+**AT-040 --- No card without a grant (v2.0):** After a refusal the card
+step records "skipped" and the traveller has no card.
 
 ## 16.3 Definition of done
 

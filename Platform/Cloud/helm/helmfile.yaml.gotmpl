@@ -43,6 +43,8 @@ releases:
           Federation__TrustBundlePath: /trust/trust-bundle.json
           Federation__PinnedRootsPath: /pinned/pinned-roots.json
           Home__TravellerPortalUrl: https://{{ .travellerPortalHost }}
+          # Physical card (ADR-035): printed by the country's card bureau when the country issues one; wallet card always.
+          Programme__PhysicalCard__Enabled: {{ .physicalCard | default false | quote }}
           ForwardedHeaders__TrustedNetworks__0: {{ $.Values.podNetwork }}
           # Wallet provider (ADR-027): attests the Android app and its Keystore keys for the issuing nodes.
           WalletProvider__Issuer: https://{{ .homeHost }}

@@ -12,12 +12,12 @@ using Vnti.Infra.Security.Tokens;
 
 namespace Vnti.Infra.Services.Home;
 
-/// <summary>Wallet provider settings of the Home (section "WalletProvider", ADR-027 decision 7).</summary>
+/// <summary>Wallet provider settings of the home service (section "WalletProvider", ADR-027 decision 7).</summary>
 public sealed class WalletProviderOptions
 {
     public const string Section = "WalletProvider";
 
-    /// <summary>The issuer identifier in attestations: the Home's public URL.</summary>
+    /// <summary>The issuer identifier in attestations: the home service's public URL.</summary>
     public string Issuer { get; set; } = "https://home.vnti.example";
 
     /// <summary>The client id every instance of the VNTI Android wallet shares (HAIP 1.0 section 4.4.1).</summary>
@@ -51,7 +51,7 @@ public sealed class WalletProviderOptions
     public int AttestationLifetimeHours { get; set; } = 24;
 }
 
-/// <summary>The Home's wallet provider signing certificate, kept apart from node credential certificates.</summary>
+/// <summary>The home service's wallet provider signing certificate, kept apart from node credential certificates.</summary>
 public sealed record WalletProviderCertificate(IssuerCertificate Certificate);
 
 /// <summary>Revocation status of Android attestation certificates, by serial in lower-case hex.</summary>
@@ -79,7 +79,7 @@ public sealed record WalletAttestationResult(
     [property: JsonPropertyName("expiresAt")] DateTimeOffset ExpiresAt);
 
 /// <summary>
-/// The Home as wallet provider for the VNTI Android app (ADR-027 decision 7). It checks Android key attestation
+/// The home service as wallet provider for the VNTI Android app (ADR-027 decision 7). It checks Android key attestation
 /// for the wallet instance key and the holder keys against a fresh challenge, then issues a client attestation
 /// (OpenID4VCI 1.0 Appendix E) and a key attestation (Appendix D) signed with its certificate in x5c. Nodes trust
 /// the operator's wallet provider CA from the trust bundle. It holds no traveller data.

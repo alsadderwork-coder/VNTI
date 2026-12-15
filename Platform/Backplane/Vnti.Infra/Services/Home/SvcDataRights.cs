@@ -48,7 +48,7 @@ public sealed class RetentionOptions
 }
 
 /// <summary>
-/// Data subject rights over the Home vault (FR-AUD-007, FR-ID-013, FR-ID-014): self-service access
+/// Data subject rights over the home service vault (FR-AUD-007, FR-ID-013, FR-ID-014): self-service access
 /// and export including the disclosure log, and correction, restriction and deletion requests that
 /// a platform reviewer decides. Destination copies are governed by each destination's law and are
 /// not changed from here; the export says so.

@@ -15,7 +15,7 @@ public enum ProfileStatus
 }
 
 /// <summary>
-/// The reusable traveller profile in the Home vault. Id is the VNTI Traveller ID: random, not
+/// The reusable traveller profile in the home service vault. Id is the VNTI Traveller ID: random, not
 /// derived from any personal data (FR-ID-003). Personal fields are encrypted at field level.
 /// </summary>
 public class Traveller

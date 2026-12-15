@@ -115,7 +115,7 @@ public static class HomeEndpoints
                     .ToList(),
             })).AllowAnonymous();
 
-        // ADR-027 decision 7: the Home as wallet provider. Anonymous: the device proves itself with key attestation.
+        // ADR-027 decision 7: the home service as wallet provider. Anonymous: the device proves itself with key attestation.
         app.MapPost("/wallet/provider/challenge", (SvcWalletProvider svc, HttpContext http) =>
         {
             http.Response.Headers.CacheControl = "no-store";
@@ -209,7 +209,15 @@ public static class HomeEndpoints
         traveller.MapPost("/wallet/reset", async (ClaimsPrincipal user, SvcSubmissions svc, CancellationToken ct) =>
             Results.Ok(new { destinations = await svc.ResetWalletAsync(user.AccountId(), ct) }))
             .RequirePermission(Permissions.ProfileSelf);
-        traveller.MapGet("/card", async (ClaimsPrincipal user, SvcSubmissions svc, CancellationToken ct) => Results.Ok(await svc.CardAsync(user.AccountId(), ct)))
+        // ADR-035: the wallet card adds the home-issued card number and the physical print orders, read fresh from the bureau.
+        traveller.MapGet("/card", async (ClaimsPrincipal user, SvcSubmissions svc, SvcProfile profiles, SvcCards cards, CancellationToken ct) =>
+        {
+            var combined = await svc.CardAsync(user.AccountId(), ct);
+            var travellerId = (await profiles.GetTravellerAsync(user.AccountId(), ct)).Id;
+            await cards.RefreshOrdersAsync(travellerId, ct);
+            return Results.Ok(combined with { Card = await cards.ViewAsync(travellerId, ct) });
+        }).RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/card/reprint", async (ClaimsPrincipal user, SvcCards cards, CancellationToken ct) => Results.Ok(await cards.ReprintAsync(user.AccountId(), ct)))
             .RequirePermission(Permissions.ProfileSelf);
         traveller.MapGet("/profile/employer", async (ClaimsPrincipal user, SvcProfile profiles, SvcSubmissions svc, CancellationToken ct) =>
             Results.Ok(new EmployerRequest(svc.GetEmployer(await profiles.GetTravellerAsync(user.AccountId(), ct)))))

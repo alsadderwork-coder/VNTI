@@ -52,7 +52,8 @@
         { "id": "screen", "type": "externalCheck", "check": "screening", "next": "sltd" },
         { "id": "sltd", "type": "externalCheck", "check": "sltd", "next": "assess" },
         { "id": "assess", "type": "policy", "next": "review" },
-        { "id": "review", "type": "humanTask", "role": "officer", "next": "end" },
+        { "id": "review", "type": "humanTask", "role": "officer", "next": "card" },
+        { "id": "card", "type": "activity", "activity": "cardIssuance", "next": "end" },
         { "id": "end", "type": "end" }
       ]
     }

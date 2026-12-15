@@ -219,6 +219,41 @@ public sealed class SimulatorIdentitySessionProvider(HttpClient http, string cou
     private sealed record SessionAck(string? SessionId, string? SessionUrl);
 }
 
+public sealed class SimulatorCardPrintProvider(HttpClient http, string country) : ICardPrintProvider
+{
+    public async Task<string> SubmitAsync(CardPrintRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await http.PostAsJsonAsync($"print/v1/{Uri.EscapeDataString(country)}/orders", request, SimulatorJson.Options, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            var body = await response.Content.ReadFromJsonAsync<OrderAck>(SimulatorJson.Options, cancellationToken);
+            return body?.OrderId ?? throw new JsonException("empty print order");
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            throw new ProviderUnavailableException(AdapterRegistry.CardPrint, e);
+        }
+    }
+
+    public async Task<CardPrintState> StatusAsync(string reference, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var body = await http.GetFromJsonAsync<OrderState>($"print/v1/orders/{Uri.EscapeDataString(reference)}", SimulatorJson.Options, cancellationToken);
+            return body is { Status: { } status } ? new CardPrintState(status, body.Detail) : throw new JsonException("empty print order state");
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            throw new ProviderUnavailableException(AdapterRegistry.CardPrint, e);
+        }
+    }
+
+    private sealed record OrderAck(string? OrderId);
+
+    private sealed record OrderState(string? Status, string? Detail);
+}
+
 public sealed class SimulatorNationalAuthorisationProvider(HttpClient http, string country) : INationalAuthorisationProvider
 {
     public async Task<string> RegisterAsync(NationalAuthorisationRecord record, CancellationToken cancellationToken)

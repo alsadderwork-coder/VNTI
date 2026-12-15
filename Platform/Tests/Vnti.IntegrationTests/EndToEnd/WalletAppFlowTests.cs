@@ -7,7 +7,7 @@ namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
 /// The mobile wallet's protocol core (ADR-026, ADR-027) against a pilot node, as the app drives it: attest its keys
-/// at the Home, receive the credential through the authorisation code flow with sign-in at the Home and through a
+/// at the home service, receive the credential through the authorisation code flow with sign-in at the home service and through a
 /// cross-device offer with the e-mailed transaction code, verify and store the credential, answer a border verifier with only the claims the
 /// traveller approved, decline a carrier request, and remove the credential with its key.
 /// </summary>
@@ -28,7 +28,7 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
         await TravellerFlow.ApplyAndPayAsync(home, sim, ["TT"], ct);
         var draft = (await PilotStack.WaitForAsync(() => TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct), d => d.Single().TryGetProperty("walletOffer", out var o) && o.ValueKind == JsonValueKind.String, "wallet offer")).Single();
 
-        // The phone reaches the Home (wallet provider) and the node; keys are StrongBox keys with attestation chains.
+        // The phone reaches the home service (wallet provider) and the node; keys are StrongBox keys with attestation chains.
         var phone = stack.RoutedClient();
         var keys = new SimulatedAndroidKeyStore(stack.Secrets.Android.TestRootKeyPath, stack.Secrets.Android.TestRootPath);
         var store = new InMemoryCredentialStore();
@@ -36,7 +36,7 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
         var provider = new HomeWalletProvider(phone, new Uri("http://home-jm"));
         var wallet = new WalletClient(phone, keys, store, anchors, TimeProvider.System, new WalletOptions { AllowHttp = true, HomeCountry = () => "JM" }, provider);
 
-        // ADR-027: the offer carries both grants; the app uses the authorisation code flow with sign-in at the Home.
+        // ADR-027: the offer carries both grants; the app uses the authorisation code flow with sign-in at the home service.
         var offerLink = draft.GetProperty("walletOffer").GetString()!;
         var offer = await wallet.ReadOfferAsync(offerLink, ct);
         Assert.NotNull(offer.TxCode);
@@ -64,7 +64,7 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
         await wallet.RemoveAsync(crossDevice, ct);
         Assert.Single(await store.ListAsync(ct));
 
-        // Wallet-initiated sign-in for a second device: the traveller picks the granted application at the Home.
+        // Wallet-initiated sign-in for a second device: the traveller picks the granted application at the home service.
         using var second = await wallet.BeginAuthorizationAsync("http://node-tt", null, null, ct);
         var secondCredential = await wallet.CompleteAuthorizationAsync(second, await SignInAtHomeAsync(phone, home, second, draft.GetProperty("id").GetGuid(), ct), ct);
         Assert.NotEqual(credential.KeyId, secondCredential.KeyId);
@@ -115,8 +115,8 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
     }
 
     /// <summary>
-    /// Plays the browser tab and the traveller portal: the node sends the browser to the Home sign-in page, the signed-in
-    /// traveller approves, the Home sends the browser back to the node, which redirects to the app with the code.
+    /// Plays the browser tab and the traveller portal: the node sends the browser to the home service sign-in page, the signed-in
+    /// traveller approves, the home service sends the browser back to the node, which redirects to the app with the code.
     /// </summary>
     internal static async Task<string> SignInAtHomeAsync(HttpClient browser, HttpClient signedInHome, AuthorizationSession session, Guid? draftId, CancellationToken ct)
     {

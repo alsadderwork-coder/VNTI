@@ -44,8 +44,9 @@
         { "id": "sltd", "type": "externalCheck", "check": "sltd", "next": "assess" },
         { "id": "assess", "type": "policy", "next": "route" },
         { "id": "route", "type": "branch", "when": "allSatisfied", "then": "grant", "else": "review" },
-        { "id": "grant", "type": "autoGrant", "next": "end" },
-        { "id": "review", "type": "humanTask", "role": "officer", "next": "end" },
+        { "id": "grant", "type": "autoGrant", "next": "card" },
+        { "id": "review", "type": "humanTask", "role": "officer", "next": "card" },
+        { "id": "card", "type": "activity", "activity": "cardIssuance", "next": "end" },
         { "id": "end", "type": "end" }
       ]
     }

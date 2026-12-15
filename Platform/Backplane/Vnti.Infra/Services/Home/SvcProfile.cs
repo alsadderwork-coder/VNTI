@@ -322,7 +322,7 @@ public sealed class SvcProfile(
 
     /// <summary>
     /// Runs identity verification on the active document: document authenticity, chip PA, liveness
-    /// and face match from the KYC provider, then (first time) 1:N deduplication in the Home gallery.
+    /// and face match from the KYC provider, then (first time) 1:N deduplication in the home service gallery.
     /// </summary>
     private const int MaxSodBase64 = 64 * 1024;
     private const int MaxDg1Base64 = 1024;

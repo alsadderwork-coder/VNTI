@@ -14,7 +14,10 @@ public static class AdapterCategories
     public const string BorderSystem = "border-system";
     public const string NationalAuthorisation = "national-authorisation";
 
-    public static readonly IReadOnlyList<string> All = [ApiPnr, Kyc, Biometric, DocumentVerification, Financial, Screening, Payment, Notification, BorderSystem, NationalAuthorisation];
+    /// <summary>ADR-035: production of physical cards by the home country's print bureau.</summary>
+    public const string CardProduction = "card-production";
+
+    public static readonly IReadOnlyList<string> All = [ApiPnr, Kyc, Biometric, DocumentVerification, Financial, Screening, Payment, Notification, BorderSystem, NationalAuthorisation, CardProduction];
 }
 
 /// <summary>

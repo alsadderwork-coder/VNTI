@@ -9,7 +9,7 @@ public enum TrustAnchorStatus
 }
 
 /// <summary>
-/// A Country Signing CA certificate in the Home trust store (FR-ID-016), supplied by a participating
+/// A Country Signing CA certificate in the home service trust store (FR-ID-016), supplied by a participating
 /// government or taken from ICAO PKD or Master List material. Records its source, importer and
 /// approver; the latest CRL verified against it is kept with the revoked serial numbers.
 /// </summary>

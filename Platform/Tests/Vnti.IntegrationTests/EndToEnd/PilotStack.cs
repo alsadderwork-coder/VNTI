@@ -14,7 +14,7 @@ using Vnti.Simulators;
 namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
-/// The whole pilot in one process (ADR-031, no Home): a traveller home service and a National Node for each of
+/// The whole pilot in one process (ADR-031, no central hub): a traveller home service and a National Node for each of
 /// JM and TT, and the simulators, each with its own databases and keys from the dev secrets tool. Cross-host HTTP
 /// goes through the test servers by host name, so federation, payments webhooks and verification run over real HTTP.
 /// </summary>
@@ -39,7 +39,7 @@ public sealed class PilotStack : IAsyncDisposable
 
     private Dictionary<string, Func<HttpMessageHandler>> Router { get; init; } = [];
 
-    /// <summary>A client that reaches every test server by its host name, as a phone reaches the Home and the nodes; redirects are not followed.</summary>
+    /// <summary>A client that reaches every test server by its host name, as a phone reaches the home service and the nodes; redirects are not followed.</summary>
     public HttpClient RoutedClient() => new(new HostRouter(Router));
 
     /// <summary>The country's development credential CA (ADR-027), as a wallet or verifier pins it.</summary>
@@ -96,6 +96,7 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting("Deployment:Audience", $"vnti-home-{lower}");
                 builder.UseSetting("Deployment:CountryCode", home.Country);
                 builder.UseSetting("Home:NationalityCode", Nationalities[home.Country]);
+                builder.UseSetting("Programme:PhysicalCard:Enabled", "true");
                 builder.UseSetting("ConnectionStrings:Home", homeDbs[home.Country]);
                 builder.UseSetting("ConnectionStrings:Vault", vaultDbs[home.Country]);
                 builder.UseSetting("Tokens:SigningKeyPemPath", home.TokenKeyPath);

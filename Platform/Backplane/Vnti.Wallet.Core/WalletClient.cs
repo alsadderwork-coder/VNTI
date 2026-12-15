@@ -29,7 +29,7 @@ public sealed record WalletOptions
 
 /// <summary>
 /// Where the wallet finds the X.509 trust anchors of a credential issuer (ADR-027): pinned in the app build
-/// for production, fetched from the Home's published trust list in the pilot.
+/// for production, fetched from the home service's published trust list in the pilot.
 /// </summary>
 public interface ITrustAnchors
 {
@@ -107,7 +107,7 @@ internal sealed record PreparedKeys(string HolderKeyId, ECDsa Holder, string? In
 
 /// <summary>
 /// The traveller wallet's flows (ADR-026, ADR-027). Issuance follows OpenID4VCI 1.0 with the HAIP 1.0 profile:
-/// the authorisation code flow (PAR, PKCE S256, sign-in at the Home in a browser tab), or a pre-authorised code
+/// the authorisation code flow (PAR, PKCE S256, sign-in at the home service in a browser tab), or a pre-authorised code
 /// with the transaction code the traveller received by e-mail. Every token request carries a DPoP proof and,
 /// with a wallet provider, the client attestation; the key proof carries the key attestation. A fresh P-256
 /// key per credential; the credential is checked against the issuer's anchors and its key binding before it is
@@ -643,7 +643,7 @@ public sealed class WalletClient(HttpClient http, IHolderKeyStore keys, ICredent
 }
 
 /// <summary>
-/// Pilot anchors: the Home's published list of credential issuers and their country CAs (GET /wallet/trust-anchors),
+/// Pilot anchors: the home service's published list of credential issuers and their country CAs (GET /wallet/trust-anchors),
 /// read once and cached. A production build pins the anchors instead (<see cref="StaticTrustAnchors"/>).
 /// </summary>
 public sealed class HomeTrustAnchors(HttpClient http, Uri homeBaseUrl) : ITrustAnchors
