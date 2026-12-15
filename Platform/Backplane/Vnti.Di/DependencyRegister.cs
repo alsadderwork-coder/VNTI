@@ -13,6 +13,7 @@ using Microsoft.IdentityModel.Tokens;
 using NHibernate;
 using Vnti.Api.Common;
 using Vnti.Api.Common.Federation;
+using Vnti.Business.Common;
 using Vnti.Core.Domain.Shared;
 using Vnti.Core.Services.Audit;
 using Vnti.Core.Services.Messaging;
@@ -201,6 +202,7 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, HomeAttestationRequestHandler>();
         services.AddScoped<IMessageHandler, EmployerChangedHandler>();
         services.AddScoped<IMessageHandler, WalletResetHandler>();
+        ApplyCountryIntegrations(builder, country.Value, CountryDeployment.Node);
         return builder;
     }
 
@@ -277,8 +279,18 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, CountryProfileHandler>();
         services.AddScoped<IMessageHandler, HomeAttestationResultHandler>();
         services.AddScoped<IMessageHandler>(sp => ActivatorUtilities.CreateInstance<NotifyTravellerHandler>(sp, sp.GetRequiredKeyedService<UnitOfWork>(VaultStoreKey)));
+        ApplyCountryIntegrations(builder, homeCountry, CountryDeployment.Home);
         return builder;
     }
+
+    /// <summary>
+    /// The member countries' own integration projects (ADR-032 A1, Platform/Business). The deployment's country picks
+    /// its project; registrations there replace the default simulator adapters. A country without a project keeps them.
+    /// </summary>
+    public static readonly IReadOnlyList<ICountryIntegrations> CountryProjects = [new Vnti.Business.SA.SaIntegrations(), new Vnti.Business.AE.AeIntegrations()];
+
+    private static void ApplyCountryIntegrations(WebApplicationBuilder builder, string country, CountryDeployment deployment) =>
+        CountryIntegrations.Apply(CountryProjects, builder.Services, builder.Configuration, country, deployment, Monitor);
 
     private static void AddFederation(WebApplicationBuilder builder, string deploymentId, StoreKind primaryStore)
     {
