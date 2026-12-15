@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    ePassport chip access for the traveller app (ADR-027): ICAO Doc 9303 Part 11 access control (PACE with
+    ECDH generic mapping, BAC as the fallback), secure messaging (3DES and AES), and reading EF.COM, DG1,
+    DG2 and EF.SOD. No platform dependency and no NFC API: the app supplies the transport (Android IsoDep),
+    and Passive Authentication stays on the Hub (FR-ID-015). Simulation/ holds a software chip for tests
+    and for emulators without NFC.
+  -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vnti.UnitTests" />
+  </ItemGroup>
+</Project>

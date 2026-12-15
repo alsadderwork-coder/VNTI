@@ -4,12 +4,15 @@ using Vnti.Credentials;
 
 namespace Vnti.Wallet.Core;
 
+/// <summary>The transaction code an offer needs (OpenID4VCI 1.0 section 4.1.1), sent to the traveller by another channel.</summary>
+public sealed record TxCodeRequirement(string InputMode, int? Length, string? Description);
+
 /// <summary>
-/// An OpenID4VCI 1.0 credential offer (section 4.1) with the pre-authorised code grant. The offer is passed by
-/// value (credential_offer) or by reference (credential_offer_uri, fetched by the client). A transaction code
-/// (tx_code) is not supported: VNTI offers are delivered to the signed-in traveller, not by a second channel.
+/// An OpenID4VCI 1.0 credential offer (section 4.1), passed by value (credential_offer) or by reference
+/// (credential_offer_uri, fetched by the client). It carries a pre-authorised code, possibly with a transaction
+/// code, and an issuer_state for the authorisation code grant; at least one grant (ADR-027).
 /// </summary>
-public sealed record CredentialOffer(string CredentialIssuer, IReadOnlyList<string> CredentialConfigurationIds, string PreAuthorizedCode)
+public sealed record CredentialOffer(string CredentialIssuer, IReadOnlyList<string> CredentialConfigurationIds, string? PreAuthorizedCode, TxCodeRequirement? TxCode = null, string? IssuerState = null, bool AuthorizationCodeGrant = false)
 {
     /// <summary>Reads an offer from its link. Returns the reference URI instead when the offer is passed by reference.</summary>
     public static (CredentialOffer? Offer, string? OfferUri) ParseLink(string link)
@@ -47,16 +50,22 @@ public sealed record CredentialOffer(string CredentialIssuer, IReadOnlyList<stri
         var ids = offer["credential_configuration_ids"] is JsonArray { Count: > 0 } list
             ? list.Select(i => i!.GetValue<string>()).ToList()
             : throw new WalletException("invalid_offer", "credential_configuration_ids is missing");
-        if (offer["grants"]?[CredentialProtocol.PreAuthorizedCodeGrant] is not JsonObject grant || grant["pre-authorized_code"]?.GetValue<string>() is not { Length: > 0 } code)
+        var grants = offer["grants"] as JsonObject;
+        string? code = null;
+        TxCodeRequirement? txCode = null;
+        if (grants?[CredentialProtocol.PreAuthorizedCodeGrant] is JsonObject preAuthorized)
         {
-            throw new WalletException("unsupported_grant_type", "only the pre-authorised code grant is supported");
+            code = preAuthorized["pre-authorized_code"]?.GetValue<string>() is { Length: > 0 } c ? c : throw new WalletException("invalid_offer", "pre-authorized_code is missing");
+            if (preAuthorized["tx_code"] is JsonObject tx)
+            {
+                txCode = new TxCodeRequirement(tx["input_mode"]?.GetValue<string>() ?? "numeric", tx["length"]?.GetValue<int>(), tx["description"]?.GetValue<string>());
+            }
         }
 
-        if (grant.ContainsKey("tx_code"))
-        {
-            throw new WalletException("unsupported_grant_type", "offers that need a transaction code are not supported");
-        }
+        var authorizationCode = grants?["authorization_code"] is JsonObject;
+        var issuerState = grants?["authorization_code"]?["issuer_state"]?.GetValue<string>();
 
-        return new CredentialOffer(issuer, ids, code);
+        // No grants: the wallet starts the authorisation code flow itself (section 4.1.1).
+        return new CredentialOffer(issuer, ids, code, txCode, issuerState, authorizationCode || code is null);
     }
 }

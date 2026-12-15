@@ -15,12 +15,17 @@ public sealed record StoredCredential(
     IReadOnlyList<string> DisclosableClaims);
 
 /// <summary>
-/// Holder keys (P-256). Each credential gets its own key, so two destinations cannot link a traveller by key.
-/// A mobile implementation keeps the key in the platform keystore; the caller disposes the returned key.
+/// Holder and wallet instance keys (P-256). Each credential gets its own key, so two destinations cannot link a
+/// traveller by key. The Android implementation keeps keys in the Android Keystore (StrongBox when present) and
+/// returns an <see cref="ECDsa"/> that signs inside the keystore; the caller disposes the returned key.
 /// </summary>
 public interface IHolderKeyStore
 {
-    Task<ECDsa> CreateAsync(string keyId, CancellationToken ct);
+    /// <summary>Creates a key; with a challenge, a keystore that supports it binds the challenge into the key's attestation.</summary>
+    Task<ECDsa> CreateAsync(string keyId, string? attestationChallenge, CancellationToken ct);
+
+    /// <summary>The key's attestation certificate chain (leaf first, DER), or null for a key without hardware attestation.</summary>
+    Task<IReadOnlyList<byte[]>?> AttestationChainAsync(string keyId, CancellationToken ct);
 
     Task<ECDsa> GetAsync(string keyId, CancellationToken ct);
 
@@ -41,7 +46,9 @@ public sealed class InMemoryHolderKeyStore : IHolderKeyStore
 {
     private readonly ConcurrentDictionary<string, byte[]> _keys = new(StringComparer.Ordinal);
 
-    public Task<ECDsa> CreateAsync(string keyId, CancellationToken ct)
+    public Task<IReadOnlyList<byte[]>?> AttestationChainAsync(string keyId, CancellationToken ct) => Task.FromResult<IReadOnlyList<byte[]>?>(null);
+
+    public Task<ECDsa> CreateAsync(string keyId, string? attestationChallenge, CancellationToken ct)
     {
         var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         if (!_keys.TryAdd(keyId, key.ExportPkcs8PrivateKey()))

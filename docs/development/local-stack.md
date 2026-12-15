@@ -69,6 +69,36 @@ If you started an earlier version of the stack, run the reset below (`down -v` a
 | Same face token on two profiles | Duplicate review in the operations console |
 | http://localhost:5300/outages | Take a provider down: its checks become Unavailable, never clear |
 
+## Android app on a phone
+
+The traveller app (`Platform/Mobile/Vnti.Wallet.App`, ADR-027) runs against this stack. CI only compiles it; it has not been run on a device yet (hand-over O5).
+
+1. Find this computer's address on the Wi-Fi network the phone uses (for example `192.168.1.20`). The phone must reach ports 3000, 5100, 5201, 5202 and 5300 on it; allow them in the computer's firewall.
+2. Start the stack with that address so issuer URLs, the wallet sign-in page and payment pages point at it. The address is written only when the secrets are generated, so on an existing stack reset first (see Reset, including deleting `Platform/Cloud/secrets/`):
+
+   ```bash
+   VNTI_PUBLIC_HOST=192.168.1.20 docker compose -f Platform/Cloud/docker-compose.yml up --build -d
+   ```
+
+   (PowerShell: `$env:VNTI_PUBLIC_HOST="192.168.1.20"` first.) The containers call the nodes' public addresses for payment webhooks, so Docker must be able to reach that address too, which it normally can.
+3. Build and install the app with the phone connected by USB and developer mode on: from Visual Studio (Android target), or `dotnet build Platform/Mobile/Vnti.Wallet.App -t:Run -f net10.0-android` with the `maui-android` workload and the Android SDK installed.
+4. In the app, open Settings, set the hub address to `http://192.168.1.20:5100`, save and restart the app. The default (`http://10.0.2.2:5100`) is the Android emulator's address for this computer.
+5. Register or sign in, add a passport, verify identity (chip and selfie through the KYC simulator), apply, pay in the browser, and add the granted authorisation to the wallet. Verification e-mails and wallet codes arrive in the simulator mailbox (port 5300).
+
+Local settings differ from deployments on purpose: the hub accepts software holder keys and devices with an unlocked bootloader, and nodes accept any key storage level. The Android emulator's key attestation is not expected to chain to Google's roots, so use a phone for anything beyond the screens.
+
+## Testing a real passport chip on your own machine
+
+The repository and the shared environments hold synthetic data only. A real passport and its country's CSCA stay on your machine: do not commit them, send them to anyone, or paste them into an issue or chat.
+
+1. Get the issuing country's CSCA certificate (and its current CRL) from the official source you have, for example that country's ICAO PKD or master list.
+2. Operations console (http://localhost:5400), Trust store: as a platform administrator, import the CSCA for the issuing country (alpha-3 code, for example `JOR`); sign in as the second platform administrator to approve it (dual control). Then import the CRL for that anchor. Passive Authentication fails closed without a current CRL.
+3. In the app, add the passport with the same document number, date of birth and expiry as the data page (scan the MRZ or type it), then Verify identity, Read chip, and hold the passport against the back of the phone until the read finishes.
+4. The app sends only EF.SOD and DG1 to the hub; the face image (DG2) stays on the phone. The profile shows the chip status: Verified when the signature chains to the imported CSCA, the CRL is current and DG1 matches the passport entered.
+5. When finished, withdraw the anchor in the trust store and reset the stack if the passport's data should not remain in the local databases.
+
+Known limits: Chip Authentication and Active Authentication are not implemented, so a cloned chip is not detected (Passive Authentication proves the data, not the chip); BAC-only and PACE (generic mapping on the standard elliptic curves) chips are supported, PACE integrated or chip authentication mapping are not.
+
 ## Reset
 
 ```bash

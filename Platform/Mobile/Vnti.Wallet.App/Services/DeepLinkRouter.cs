@@ -5,24 +5,31 @@ using Vnti.Wallet.Core;
 namespace Vnti.Wallet.App.Services;
 
 /// <summary>
-/// Routes a wallet link (opened from the traveller portal, a QR code or pasted) to issuance or presentation.
-/// Links are untrusted input: Vnti.Wallet.Core validates them, and nothing is sent before the traveller confirms
-/// a presentation. Custom schemes can be claimed by any installed app (ADR-026 assumption A27).
+/// Routes a wallet link (tapped, scanned or pasted) to issuance or presentation. Links are untrusted input:
+/// Vnti.Wallet.Core validates them, and nothing is presented before the traveller confirms. Issuance prefers
+/// the authorisation code flow (sign in to VNTI in the browser, HAIP); an offer opened on another device can
+/// use the pre-authorised code with the transaction code the traveller had e-mailed (ADR-027).
 /// </summary>
 public sealed class DeepLinkRouter(WalletClient wallet, IServiceProvider services)
 {
     public event EventHandler? CredentialsChanged;
 
+    public static bool IsWalletLink(string? link) =>
+        link is not null && (link.StartsWith(CredentialProtocol.CredentialOfferScheme, StringComparison.Ordinal) || link.StartsWith(Openid4Vp.Scheme, StringComparison.Ordinal));
+
     public Task OpenAsync(string link) => MainThread.InvokeOnMainThreadAsync(async () =>
     {
         var page = Shell.Current?.CurrentPage;
-        try
+        if (page is null)
+        {
+            return;
+        }
+
+        await Ui.RunAsync(page, null, async () =>
         {
             if (link.StartsWith(CredentialProtocol.CredentialOfferScheme, StringComparison.Ordinal))
             {
-                var credential = await wallet.ReceiveOfferAsync(link, CancellationToken.None);
-                CredentialsChanged?.Invoke(this, EventArgs.Empty);
-                await Alert(page, "Authorisation added", $"Issued by {new Uri(credential.Issuer).Host}.");
+                await AddFromOfferAsync(link, page);
             }
             else if (link.StartsWith(Openid4Vp.Scheme, StringComparison.Ordinal))
             {
@@ -33,19 +40,53 @@ public sealed class DeepLinkRouter(WalletClient wallet, IServiceProvider service
             }
             else
             {
-                await Alert(page, "Not a wallet link", "This link is neither a credential offer nor a presentation request.");
+                await page.DisplayAlertAsync("Not a wallet link", "This is neither a credential offer nor a presentation request.", "OK");
             }
-        }
-        catch (WalletException e)
-        {
-            await Alert(page, "Could not complete", $"{e.Message} ({e.Code})");
-        }
-        catch (HttpRequestException)
-        {
-            await Alert(page, "No connection", "The issuer or verifier could not be reached. Try again when online.");
-        }
+        });
     });
 
-    private static Task Alert(Page? page, string title, string message) =>
-        page is null ? Task.CompletedTask : page.DisplayAlertAsync(title, message, "OK");
+    public async Task AddFromOfferAsync(string link, Page page)
+    {
+        var offer = await wallet.ReadOfferAsync(link, CancellationToken.None);
+        var useCode = false;
+        if (offer.PreAuthorizedCode is not null && offer.TxCode is not null)
+        {
+            useCode = !offer.AuthorizationCodeGrant
+                || await page.DisplayAlertAsync("Add to wallet", "Sign in to VNTI to confirm it is you, or enter the code you had e-mailed.", "Enter code", "Sign in");
+        }
+        else if (!offer.AuthorizationCodeGrant)
+        {
+            useCode = true;
+        }
+
+        StoredCredential credential;
+        if (useCode)
+        {
+            string? code = null;
+            if (offer.TxCode is { } requirement)
+            {
+                code = await page.DisplayPromptAsync("Transaction code", requirement.Description ?? "Enter the code from the e-mail.", "Add", "Cancel", maxLength: requirement.Length ?? 8, keyboard: requirement.InputMode == "numeric" ? Keyboard.Numeric : Keyboard.Text);
+                if (string.IsNullOrWhiteSpace(code))
+                {
+                    return;
+                }
+            }
+
+            credential = await wallet.ReceiveOfferAsync(link, code?.Trim(), CancellationToken.None);
+        }
+        else
+        {
+            using var session = await wallet.BeginAuthorizationAsync(offer.CredentialIssuer, offer.IssuerState, offer.CredentialConfigurationIds, CancellationToken.None);
+            var result = await WebAuthenticator.Default.AuthenticateAsync(new WebAuthenticatorOptions
+            {
+                Url = new Uri(session.AuthorizationUrl),
+                CallbackUrl = new Uri(session.RedirectUri),
+            });
+            var query = string.Join('&', result.Properties.Select(p => $"{Uri.EscapeDataString(p.Key)}={Uri.EscapeDataString(p.Value)}"));
+            credential = await wallet.CompleteAuthorizationAsync(session, $"{session.RedirectUri}?{query}", CancellationToken.None);
+        }
+
+        CredentialsChanged?.Invoke(this, EventArgs.Empty);
+        await page.DisplayAlertAsync("Authorisation added", $"Issued by {new Uri(credential.Issuer).Host}.", "OK");
+    }
 }

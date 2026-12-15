@@ -301,11 +301,25 @@ public sealed class SvcProfile(
     /// Runs identity verification on the active document: document authenticity, chip PA, liveness
     /// and face match from the KYC provider, then (first time) 1:N deduplication in the Hub gallery.
     /// </summary>
-    public async Task<ProfileView> VerifyIdentityAsync(Guid accountId, string faceToken, CancellationToken cancellationToken, IReadOnlyList<BiometricCapture>? additionalCaptures = null)
+    private const int MaxSodBase64 = 64 * 1024;
+    private const int MaxDg1Base64 = 1024;
+
+    public async Task<ProfileView> VerifyIdentityAsync(Guid accountId, string faceToken, CancellationToken cancellationToken, IReadOnlyList<BiometricCapture>? additionalCaptures = null, ChipReadData? appChip = null)
     {
         if (string.IsNullOrWhiteSpace(faceToken) || faceToken.Length > 200)
         {
             throw ServiceProblemException.Invalid("face", "a face capture reference is required");
+        }
+
+        // ADR-027: the traveller app reads the chip itself and sends EF.SOD and DG1 only. DG2 (the face image)
+        // stays on the phone; the KYC provider takes its own capture.
+        if (appChip is not null
+            && (appChip.Sod is not { Length: > 0 and <= MaxSodBase64 }
+                || appChip.DataGroups.Count != 1
+                || !appChip.DataGroups.TryGetValue(1, out var appDg1)
+                || appDg1 is not { Length: > 0 and <= MaxDg1Base64 }))
+        {
+            throw ServiceProblemException.Invalid("chip", "chip data is EF.SOD and DG1 only");
         }
 
         additionalCaptures ??= [];
@@ -392,7 +406,9 @@ public sealed class SvcProfile(
             return record;
         }
 
-        await session.SaveAsync(await PassiveAuthenticationAsync(document, result.Chip, traveller.Id, now, cancellationToken), cancellationToken);
+        // A chip read by the traveller's own app is preferred to one relayed by the KYC provider; both go through
+        // the same Passive Authentication, so neither is trusted for its source.
+        await session.SaveAsync(await PassiveAuthenticationAsync(document, appChip ?? result.Chip, traveller.Id, now, cancellationToken), cancellationToken);
         allPassed &= document.ChipStatus != ChipStatus.Failed;
         if (continuityCheck)
         {

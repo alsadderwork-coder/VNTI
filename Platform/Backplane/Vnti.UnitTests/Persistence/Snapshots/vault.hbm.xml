@@ -367,6 +367,9 @@
     <property name="WalletOffer">
       <column name="wallet_offer" unique="false" sql-type="text" />
     </property>
+    <property name="WalletTxCodeProtected">
+      <column name="wallet_tx_code_protected" unique="false" sql-type="text" />
+    </property>
     <property name="ValidUntil" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="valid_until" />
     <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="UpdatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />

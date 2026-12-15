@@ -24,7 +24,8 @@ public sealed class WalletIssuanceTests(PostgresFixture postgres)
         var sim = stack.Client("simulators");
         var ae = stack.Client("AE");
         await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
-        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"wallet-{Guid.NewGuid():N}@example.test", ct));
+        var email = $"wallet-{Guid.NewGuid():N}@example.test";
+        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, email, ct));
         var passport = $"WL{Random.Shared.Next(1000000, 9999999)}";
         await TravellerFlow.ActivateProfileAsync(hub, "Lina", $"Wallet{Guid.NewGuid():N}"[..12], passport, ct);
         await TravellerFlow.ApplyAndPayAsync(hub, sim, ["AE"], ct);
@@ -33,35 +34,50 @@ public sealed class WalletIssuanceTests(PostgresFixture postgres)
         // The offer: openid-credential-offer://?credential_offer=<json> with a pre-authorised code.
         var offerUri = draft.GetProperty("walletOffer").GetString()!;
         Assert.StartsWith(CredentialProtocol.CredentialOfferScheme, offerUri);
-        var (issuer, code) = ReadOffer(offerUri);
+        var (issuer, code) = WalletProtocol.ReadOffer(offerUri);
         var metadata = await ae.GetFromJsonAsync<JsonElement>("/.well-known/openid-credential-issuer", ct);
         Assert.Equal(issuer, metadata.GetProperty("credential_issuer").GetString());
         Assert.Equal("dc+sd-jwt", metadata.GetProperty("credential_configurations_supported").GetProperty("vnti_destination_authorisation").GetProperty("format").GetString());
         var asMetadata = await ae.GetFromJsonAsync<JsonElement>("/.well-known/oauth-authorization-server", ct);
         Assert.True(asMetadata.GetProperty("pre-authorized_grant_anonymous_access_supported").GetBoolean());
+        Assert.Equal("ES256", asMetadata.GetProperty("dpop_signing_alg_values_supported")[0].GetString());
+        Assert.True(asMetadata.GetProperty("require_pushed_authorization_requests").GetBoolean());
 
-        // Token: single use.
-        var accessToken = (await Token(ae, code, ct)).GetProperty("access_token").GetString()!;
-        var reused = await Token(ae, code, ct);
-        Assert.Equal("invalid_grant", reused.GetProperty("error").GetString());
+        // ADR-027: the offer needs the transaction code the traveller receives by e-mail, and a DPoP proof with the server nonce.
+        using var dpop = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var noProof = await ae.PostAsync("/oid4vci/token", new FormUrlEncodedContent(new Dictionary<string, string> { ["grant_type"] = CredentialProtocol.PreAuthorizedCodeGrant, ["pre-authorized_code"] = code }), ct);
+        Assert.Equal("invalid_dpop_proof", (await noProof.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("error").GetString());
+        var wrongCode = await WalletProtocol.TokenAsync(ae, issuer, code, "000000", dpop, ct);
+        Assert.Equal("invalid_grant", wrongCode.Body.GetProperty("error").GetString());
+        var txCode = await WalletProtocol.TxCodeAsync(hub, sim, email, draft.GetProperty("id").GetGuid(), ct);
+        var token = await WalletProtocol.TokenAsync(ae, issuer, code, txCode, dpop, ct);
+        Assert.True(token.Status == HttpStatusCode.OK, token.Body.GetRawText());
+        Assert.Equal("DPoP", token.Body.GetProperty("token_type").GetString());
+        var accessToken = token.Body.GetProperty("access_token").GetString()!;
+        Assert.Equal("invalid_grant", (await WalletProtocol.TokenAsync(ae, issuer, code, txCode, dpop, ct)).Body.GetProperty("error").GetString());
 
         using var holder = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var credential = await IssueAsync(ae, accessToken, holder, issuer, ct);
+
+        // The token is bound to the DPoP key: another key cannot use it.
+        using var thief = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await WalletProtocol.IssueAsync(ae, issuer, accessToken, thief, holder, issuer, ct)).Status);
+        var credential = await WalletProtocol.IssueAsync(ae, issuer, accessToken, dpop, holder, issuer, ct);
         Assert.True(credential.Status == HttpStatusCode.OK, credential.Body.GetRawText());
         var sdJwt = credential.Body.GetProperty("credentials")[0].GetProperty("credential").GetString()!;
         Assert.Contains("authorisation_number", Holder.DisclosableClaims(sdJwt));
         Assert.DoesNotContain(passport, SdJwtParts.Parse(sdJwt).IssuerJwt.Split('.').Select(p => p.Length % 4 == 1 ? string.Empty : Base64UrlEncoder.Decode(p)).Aggregate(string.Concat), StringComparison.Ordinal);
 
         // The access token cannot issue a second credential; a nonce cannot be replayed.
-        Assert.Equal(HttpStatusCode.Unauthorized, (await IssueAsync(ae, accessToken, holder, issuer, ct)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await WalletProtocol.IssueAsync(ae, issuer, accessToken, dpop, holder, issuer, ct)).Status);
 
         // After issuing, the traveller gets a fresh offer for another device.
         var refreshed = (await PilotStack.WaitForAsync(() => TravellerFlow.WaitForStatusAsync(hub, "AE", "Granted", ct), d => d.Single().GetProperty("walletOffer").GetString() != offerUri, "fresh wallet offer")).Single();
-        var secondCode = ReadOffer(refreshed.GetProperty("walletOffer").GetString()!).Code;
+        var secondCode = WalletProtocol.ReadOffer(refreshed.GetProperty("walletOffer").GetString()!).Code;
 
         // A border verifier receives the authorisation number only, bound to its nonce.
         var presentation = Holder.Present(sdJwt, ["authorisation_number"], holder, "ae-border-verifier", "v-nonce-1", DateTimeOffset.UtcNow);
-        var keys = new JsonWebKeySet(await ae.GetStringAsync("/.well-known/credential-jwks.json", ct)).GetSigningKeys();
+        // ADR-027: the credential and the status list are ES256 under the AE credential CA, carried in x5c.
+        var keys = IssuerTrust.FromRoots(stack.CredentialRoots("AE"));
         var verified = await CredentialVerifier.VerifyPresentationAsync(presentation, keys, issuer, CredentialProtocol.AuthorisationVct, "ae-border-verifier", "v-nonce-1", DateTimeOffset.UtcNow);
         Assert.Equal(["authorisation_number"], verified.Disclosed.Keys);
         Assert.Equal("AE", verified.Visible["destination"]!.GetValue<string>());
@@ -79,7 +95,7 @@ public sealed class WalletIssuanceTests(PostgresFixture postgres)
         Assert.Equal(TokenStatus.Suspended, snapshot.StatusOf(status.Index));
         Assert.False(snapshot.IsExpired(DateTimeOffset.UtcNow.AddHours(23)));
         Assert.True(snapshot.IsExpired(DateTimeOffset.UtcNow.AddHours(25)));
-        Assert.Equal("invalid_grant", (await Token(ae, secondCode, ct)).GetProperty("error").GetString());
+        Assert.Equal("invalid_grant", (await WalletProtocol.TokenAsync(ae, issuer, secondCode, "000000", dpop, ct)).Body.GetProperty("error").GetString());
         await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct), d => d[0].GetProperty("walletOffer").ValueKind == JsonValueKind.Null, "offer withdrawn at hub");
 
         // Reinstated: valid again, and a new offer reaches the traveller.
@@ -88,46 +104,21 @@ public sealed class WalletIssuanceTests(PostgresFixture postgres)
         await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct), d => d[0].GetProperty("walletOffer").ValueKind == JsonValueKind.String, "offer after reinstatement");
 
         // Wrong proof audience is refused with the protocol error.
-        var token2 = (await Token(ae, ReadOffer((await hub.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct))[0].GetProperty("walletOffer").GetString()!).Code, ct)).GetProperty("access_token").GetString()!;
-        var wrongAudience = await IssueAsync(ae, token2, holder, "https://elsewhere.example", ct);
+        var reinstated = await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct), d => d[0].GetProperty("walletOffer").GetString() is { } o && o != refreshed.GetProperty("walletOffer").GetString(), "new offer");
+        var thirdCode = WalletProtocol.ReadOffer(reinstated[0].GetProperty("walletOffer").GetString()!).Code;
+        var token2Response = await WalletProtocol.TokenAsync(ae, issuer, thirdCode, await WalletProtocol.TxCodeAsync(hub, sim, email, draft.GetProperty("id").GetGuid(), ct), dpop, ct);
+        Assert.True(token2Response.Status == HttpStatusCode.OK, token2Response.Body.GetRawText());
+        var token2 = token2Response.Body.GetProperty("access_token").GetString()!;
+        var wrongAudience = await WalletProtocol.IssueAsync(ae, issuer, token2, dpop, holder, "https://elsewhere.example", ct);
         Assert.Equal("invalid_proof", wrongAudience.Body.GetProperty("error").GetString());
     }
 
-    internal static (string Issuer, string Code) ReadOffer(string offerUri)
-    {
-        var json = Uri.UnescapeDataString(offerUri[(offerUri.IndexOf("credential_offer=", StringComparison.Ordinal) + "credential_offer=".Length)..]);
-        var offer = JsonNode.Parse(json)!;
-        return (offer["credential_issuer"]!.GetValue<string>(), offer["grants"]![CredentialProtocol.PreAuthorizedCodeGrant]!["pre-authorized_code"]!.GetValue<string>());
-    }
-
-    internal static async Task<JsonElement> Token(HttpClient node, string code, CancellationToken ct)
-    {
-        var response = await node.PostAsync("/oid4vci/token", new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["grant_type"] = CredentialProtocol.PreAuthorizedCodeGrant,
-            ["pre-authorized_code"] = code,
-        }), ct);
-        return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
-    }
-
-    internal static async Task<(HttpStatusCode Status, JsonElement Body)> IssueAsync(HttpClient node, string accessToken, ECDsa holder, string audience, CancellationToken ct)
-    {
-        var nonce = (await (await node.PostAsync("/oid4vci/nonce", null, ct)).Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("c_nonce").GetString()!;
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/oid4vci/credential")
-        {
-            Content = JsonContent.Create(new { credential_configuration_id = "vnti_destination_authorisation", proofs = new { jwt = new[] { Holder.CreateProof(holder, audience, nonce, DateTimeOffset.UtcNow) } } }),
-        };
-        request.Headers.Authorization = new("Bearer", accessToken);
-        var response = await node.SendAsync(request, ct);
-        return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>(ct));
-    }
-
-    private static async Task<StatusListSnapshot> StatusAsync(HttpClient node, IEnumerable<SecurityKey> keys, StatusReference status, CancellationToken ct)
+    private static async Task<StatusListSnapshot> StatusAsync(HttpClient node, IssuerTrust keys, StatusReference status, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(status.Uri).PathAndQuery);
         request.Headers.Accept.ParseAdd(CredentialProtocol.StatusListMediaType);
         var response = await node.SendAsync(request, ct);
         Assert.Equal(CredentialProtocol.StatusListMediaType, response.Content.Headers.ContentType?.MediaType);
-        return await StatusListToken.ReadAsync(await response.Content.ReadAsStringAsync(ct), keys, status.Uri);
+        return await StatusListToken.ReadAsync(await response.Content.ReadAsStringAsync(ct), keys, status.Uri, DateTimeOffset.UtcNow, "http://node-ae");
     }
 }

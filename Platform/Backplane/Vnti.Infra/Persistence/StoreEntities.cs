@@ -45,7 +45,7 @@ public static class StoreEntities
         .. Common, typeof(ProductVersion), typeof(DestinationApplication), typeof(ApplicationEvent), typeof(Decision),
         typeof(InformationRequest), typeof(PaymentOrder), typeof(PaymentEvent), typeof(FeeLedgerEntry), typeof(WorkflowInstance),
         typeof(WorkflowStepLog), typeof(ReviewTask), typeof(WorkflowBranch), typeof(WorkflowWait), typeof(ExternalCheck), typeof(AssessmentFinding),
-        typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(WalletOffer), typeof(WalletNonce), typeof(PresentationSession), typeof(Verifier), typeof(CrossBorderRequest), typeof(ScreeningHit), typeof(NotificationTemplate), typeof(CarrierPolicy), typeof(Core.Domain.Integrations.AdapterSettingChange),
+        typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(WalletOffer), typeof(WalletNonce), typeof(WalletAuthorization), typeof(WalletAccessToken), typeof(PresentationSession), typeof(Verifier), typeof(CrossBorderRequest), typeof(ScreeningHit), typeof(NotificationTemplate), typeof(CarrierPolicy), typeof(Core.Domain.Integrations.AdapterSettingChange),
         typeof(PassengerBooking), typeof(AirlineEvent), typeof(MovementEvent), typeof(MovementDiscrepancy),
     ];
 

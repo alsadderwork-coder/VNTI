@@ -76,7 +76,7 @@ public static class SdJwt
     /// Issues an SD-JWT: visible claims stay in the payload, each selective claim becomes a disclosure whose
     /// digest goes into the top-level _sd array (sorted, so order reveals nothing). Returns "jwt~d1~...~dn~".
     /// </summary>
-    public static string Issue(JsonObject visible, IReadOnlyDictionary<string, JsonNode?> selective, SigningCredentials signingCredentials, string type)
+    public static string Issue(JsonObject visible, IReadOnlyDictionary<string, JsonNode?> selective, SigningCredentials signingCredentials, string type, IDictionary<string, object>? header = null)
     {
         var payload = (JsonObject)visible.DeepClone();
         var disclosures = selective.Select(c => Disclosure.Create(c.Key, c.Value)).ToList();
@@ -86,7 +86,7 @@ public static class SdJwt
             payload["_sd_alg"] = CredentialProtocol.DigestAlgorithm;
         }
 
-        var jwt = Sign(payload, signingCredentials, type);
+        var jwt = Sign(payload, signingCredentials, type, header);
         return jwt + "~" + string.Concat(disclosures.Select(d => d.Encoded + "~"));
     }
 

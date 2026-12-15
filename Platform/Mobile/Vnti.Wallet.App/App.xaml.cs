@@ -1,3 +1,4 @@
+using Vnti.Wallet.App.Pages;
 using Vnti.Wallet.App.Services;
 
 namespace Vnti.Wallet.App;
@@ -5,19 +6,74 @@ namespace Vnti.Wallet.App;
 public partial class App : Application
 {
     private readonly IServiceProvider _services;
+    private Window? _window;
+    private Uri? _pendingLink;
 
     public App(IServiceProvider services)
     {
         InitializeComponent();
         _services = services;
+        _services.GetRequiredService<HubApi>().SessionEnded += (_, _) => MainThread.BeginInvokeOnMainThread(ShowSignIn);
     }
 
-    protected override Window CreateWindow(IActivationState? activationState) => new(new AppShell(_services));
+    protected override Window CreateWindow(IActivationState? activationState)
+    {
+        _window = new Window(new ContentPage { Content = new ActivityIndicator { IsRunning = true, VerticalOptions = LayoutOptions.Center } });
+        _window.Created += async (_, _) =>
+        {
+            var restored = false;
+            try
+            {
+                restored = await _services.GetRequiredService<HubApi>().RestoreAsync();
+            }
+            catch (HttpRequestException)
+            {
+            }
+
+            if (restored)
+            {
+                ShowApp();
+            }
+            else
+            {
+                ShowSignIn();
+            }
+        };
+        return _window;
+    }
 
     /// <summary>Opened from a link or QR code with one of the wallet schemes (see the platform deep link setup).</summary>
     protected override async void OnAppLinkRequestReceived(Uri uri)
     {
         base.OnAppLinkRequestReceived(uri);
+        if (_window?.Page is not AppShell)
+        {
+            _pendingLink = uri;
+            return;
+        }
+
         await _services.GetRequiredService<DeepLinkRouter>().OpenAsync(uri.OriginalString);
+    }
+
+    private void ShowSignIn()
+    {
+        if (_window is not null)
+        {
+            _window.Page = new NavigationPage(new SignInPage(_services.GetRequiredService<HubApi>(), ShowApp));
+        }
+    }
+
+    private async void ShowApp()
+    {
+        if (_window is null)
+        {
+            return;
+        }
+
+        _window.Page = new AppShell(_services);
+        if (Interlocked.Exchange(ref _pendingLink, null) is { } link)
+        {
+            await _services.GetRequiredService<DeepLinkRouter>().OpenAsync(link.OriginalString);
+        }
     }
 }

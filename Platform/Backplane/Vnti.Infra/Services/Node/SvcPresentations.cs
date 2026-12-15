@@ -13,6 +13,8 @@ using Vnti.Infra.Audit;
 using Vnti.Infra.Persistence;
 using Vnti.Infra.Security;
 
+using Vnti.Infra.Security.Tokens;
+
 namespace Vnti.Infra.Services.Node;
 
 /// <summary>What a verifier gets back for a presentation request: the outcome and only its claim set's claims.</summary>
@@ -45,13 +47,17 @@ public sealed class SvcPresentations(
     CredentialSigner signer,
     FieldProtector protector,
     NodeSettings node,
+    ICertificateRoots certificateRoots,
+    WalletIssuanceOptions options,
     TimeProvider timeProvider)
 {
     public const string ResponsePath = "/oid4vp/response";
+    public const string RequestPath = "/oid4vp/request";
     public const string CredentialQueryId = "authorisation";
     public static readonly TimeSpan RequestLifetime = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan Retention = TimeSpan.FromDays(1);
-    private static readonly string[] IssuerAlgorithms = ["RS256"];
+    private static readonly string[] IssuerAlgorithms = ["ES256"];
+    private static readonly string[] EncValues = [EcdhEsJwe.A128Gcm, EcdhEsJwe.A256Gcm];
     private static readonly string[] KeyBindingAlgorithms = ["ES256"];
 
     /// <summary>The selectively disclosable claims each claim set may request. Carriers get status and validity only.</summary>
@@ -71,33 +77,71 @@ public sealed class SvcPresentations(
         var state = Token();
         var nonce = Token();
         var request = PresentationSession.Create(Guid.CreateVersion7(), ClientIdOf(verifierSubject), claimSet, Hash(state), nonce, now, now + RequestLifetime);
+        var dcql = Openid4Vp.DcqlQuery(CredentialQueryId, CredentialProtocol.AuthorisationVct, ClaimsFor(claimSet));
+        string uri;
+        if (options.AllowUnsignedPresentationRequests)
+        {
+            uri = Openid4Vp.AuthorizationRequestUri(ResponseUri, nonce, state, dcql, Openid4Vp.ClientMetadata(IssuerAlgorithms, KeyBindingAlgorithms));
+        }
+        else
+        {
+            // ADR-027 decision 8: signed by the node's certificate (x509_hash), encrypted answer to a key made for this request.
+            using var encryptionKey = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+            var clientId = Openid4Vp.X509HashClientId(signer.Certificate.Leaf);
+            var metadata = Openid4Vp.EncryptedClientMetadata(EcdhEsJwe.PublicJwk(encryptionKey, request.Id.ToString("N")), IssuerAlgorithms, KeyBindingAlgorithms);
+            request.AudienceClientId = clientId;
+            request.EncryptionKeyProtected = protector.Protect(Convert.ToBase64String(encryptionKey.ExportPkcs8PrivateKey()));
+            request.RequestObject = Openid4Vp.SignRequestObject(clientId, ResponseUri, nonce, state, dcql, metadata, now, RequestLifetime, signer.Certificate.Credentials, signer.Certificate.HeaderCopy());
+            uri = Openid4Vp.RequestUriLink(clientId, new Uri(node.PublicBaseUrl, $"{RequestPath}/{request.Id:N}").ToString());
+        }
+
         await session.SaveAsync(request, cancellationToken);
         await audit.AppendAsync(session, new AuditEntry(verifierSubject, "presentation.requested", AuditOutcomes.Succeeded, ActorRole: Roles.Verifier, TargetType: nameof(PresentationSession), TargetId: request.Id.ToString(), Purpose: $"verification:{claimSet}"), cancellationToken);
-        var uri = Openid4Vp.AuthorizationRequestUri(
-            ResponseUri,
-            nonce,
-            state,
-            Openid4Vp.DcqlQuery(CredentialQueryId, CredentialProtocol.AuthorisationVct, ClaimsFor(claimSet)),
-            Openid4Vp.ClientMetadata(IssuerAlgorithms, KeyBindingAlgorithms));
         return new PresentationStart(request.Id, uri, request.ExpiresAt);
     }
 
+    /// <summary>The signed request object for request_uri (RFC 9101 section 5.2), while the request is open.</summary>
+    public async Task<string?> RequestObjectAsync(string id, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParseExact(id, "N", out var requestId))
+        {
+            return null;
+        }
+
+        var request = await unitOfWork.Session.GetAsync<PresentationSession>(requestId, cancellationToken);
+        return request is { RespondedAt: null, RequestObject: { } jwt } && request.ExpiresAt > timeProvider.GetUtcNow() ? jwt : null;
+    }
+
     /// <summary>
-    /// The wallet's direct_post. Returns null when accepted, otherwise the OAuth error. A rejected response
-    /// still uses up the request (and is committed), so a wallet cannot retry the same state.
+    /// The wallet's answer: direct_post.jwt (an ECDH-ES JWE in <paramref name="response"/>, its kid naming the request) or,
+    /// for unsigned requests, a plain direct_post. Returns null when accepted, otherwise the OAuth error. A rejected
+    /// response still uses up the request (and is committed), so a wallet cannot retry the same state.
     /// </summary>
-    public async Task<CredentialException?> RespondAsync(string? state, string? vpToken, string? error, CancellationToken cancellationToken)
+    public async Task<CredentialException?> RespondAsync(string? response, string? state, string? vpToken, string? error, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var session = unitOfWork.Session;
-        var stateHash = string.IsNullOrEmpty(state) ? null : Hash(state);
-        var request = stateHash is null ? null : await session.Query<PresentationSession>().SingleOrDefaultAsync(p => p.StateHash == stateHash, cancellationToken);
+        PresentationSession? request;
+        if (!string.IsNullOrEmpty(response))
+        {
+            (request, state, vpToken, error) = await DecryptAsync(response, cancellationToken);
+        }
+        else
+        {
+            var stateHash = string.IsNullOrEmpty(state) ? null : Hash(state);
+            request = stateHash is null ? null : await session.Query<PresentationSession>().SingleOrDefaultAsync(p => p.StateHash == stateHash, cancellationToken);
+            if (request is { EncryptionKeyProtected: not null })
+            {
+                return new CredentialException("invalid_request", "this request needs an encrypted response (direct_post.jwt)");
+            }
+        }
+
         if (request is not null)
         {
             await session.LockAsync(request, LockMode.Upgrade, cancellationToken);
         }
 
-        if (request is null || request.RespondedAt is not null || request.ExpiresAt <= now)
+        if (request is null || request.RespondedAt is not null || request.ExpiresAt <= now || string.IsNullOrEmpty(state) || Hash(state) != request.StateHash)
         {
             return new CredentialException("invalid_request", "the state is unknown, answered or expired");
         }
@@ -115,7 +159,7 @@ public sealed class SvcPresentations(
         {
             var presentation = Openid4Vp.ReadVpToken(vpToken, CredentialQueryId);
             verified = await CredentialVerifier.VerifyPresentationAsync(
-                presentation, signer.Keys.VerificationKeys, signer.CredentialIssuer, CredentialProtocol.AuthorisationVct, Openid4Vp.ClientIdFor(ResponseUri), request.Nonce, now);
+                presentation, signer.OwnTrust(certificateRoots.For(node.CountryValue, CertificatePurposeNames.Credential)), signer.CredentialIssuer, CredentialProtocol.AuthorisationVct, request.AudienceClientId ?? Openid4Vp.ClientIdFor(ResponseUri), request.Nonce, now);
         }
         catch (CredentialException e)
         {
@@ -171,6 +215,28 @@ public sealed class SvcPresentations(
         request.Status = "failed";
         request.Error = reason;
         await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "presentation.failed", AuditOutcomes.Denied, ActorRole: Roles.Verifier, TargetType: nameof(PresentationSession), TargetId: request.Id.ToString(), Reason: reason), cancellationToken);
+    }
+
+    private async Task<(PresentationSession? Request, string? State, string? VpToken, string? Error)> DecryptAsync(string response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var kid = System.Text.Json.Nodes.JsonNode.Parse(Microsoft.IdentityModel.Tokens.Base64UrlEncoder.Decode(response.Split('.')[0]))?["kid"]?.GetValue<string>();
+            var request = Guid.TryParseExact(kid, "N", out var id) ? await unitOfWork.Session.GetAsync<PresentationSession>(id, cancellationToken) : null;
+            if (request?.EncryptionKeyProtected is not { } protectedKey)
+            {
+                return (null, null, null, null);
+            }
+
+            using var key = ECDiffieHellman.Create();
+            key.ImportPkcs8PrivateKey(Convert.FromBase64String(protector.Unprotect(protectedKey)), out _);
+            var payload = System.Text.Json.Nodes.JsonNode.Parse(EcdhEsJwe.Decrypt(response, key, EncValues, kid).Plaintext) as System.Text.Json.Nodes.JsonObject;
+            return (request, payload?["state"]?.GetValue<string>(), payload?["vp_token"]?.ToJsonString(), payload?["error"]?.GetValue<string>());
+        }
+        catch (Exception e) when (e is CredentialException or FormatException or JsonException or InvalidOperationException or CryptographicException)
+        {
+            return (null, null, null, null);
+        }
     }
 
     private sealed record StoredOutcome(string Result, DateTimeOffset? ValidUntil, string? Destination, Dictionary<string, string> Claims);

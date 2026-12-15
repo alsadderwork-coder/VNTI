@@ -8,6 +8,11 @@ using Vnti.Federation;
 //   sign-entry  --authority SA --deployment node:SA --country SA --root-key sa-root.pem --key fed-1.pem [--key fed-2.pem] [--days 365]
 //   revoke      --authority SA --deployment node:SA --country SA --root-key sa-root.pem --kid <kid> [--kid <kid>]
 //   bundle-add  --bundle trust-bundle.json (--entry <jws> | --revocation <jws>)
+// X.509 (ADR-027): a country credential CA or the operator wallet provider CA, and ES256 signing certificates under it.
+//   create-ca   --name "VNTI SA credential CA" --key-out sa-credential-ca.pem --cert-out sa-credential-ca.crt [--years 10]
+//   issue-cert  --ca-key sa-credential-ca.pem --ca-cert sa-credential-ca.crt --name "VNTI SA credential issuer" --uri https://node.sa.example
+//               --key-out node-credential-ec.pem --chain-out node-credential-chain.pem [--days 365]
+//   bundle-add-ca --bundle trust-bundle.json --authority SA --purpose credential|wallet-provider --cert sa-credential-ca.crt
 if (args.Length == 0)
 {
     Console.Error.WriteLine("usage: vnti-trust public-jwk | sign-entry | revoke | bundle-add (see Program.cs header)");
@@ -52,6 +57,62 @@ try
                 : bundle with { Revocations = [.. bundle.Revocations ?? [], revocation!] };
             File.WriteAllText(path, bundle.ToJson());
             Console.WriteLine($"{path}: {bundle.Entries.Count} entries, {bundle.Revocations?.Count ?? 0} revocations");
+            return 0;
+        }
+
+        case "create-ca":
+        {
+            using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var now = DateTimeOffset.UtcNow;
+            var years = int.Parse(options.Optional("years") ?? "10", System.Globalization.CultureInfo.InvariantCulture);
+            var ca = Vnti.Credentials.CertificateFactory.CreateRoot(key, options.One("name"), now.AddMinutes(-5), now.AddYears(years));
+            File.WriteAllText(options.One("key-out"), key.ExportPkcs8PrivateKeyPem());
+            File.WriteAllText(options.One("cert-out"), ca.ExportCertificatePem());
+            Console.WriteLine($"CA {ca.Subject}, valid until {ca.NotAfter:yyyy-MM-dd}");
+            return 0;
+        }
+
+        case "issue-cert":
+        {
+            using var caKey = ECDsa.Create();
+            caKey.ImportFromPem(File.ReadAllText(options.One("ca-key")));
+            var ca = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(File.ReadAllText(options.One("ca-cert")));
+            using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var now = DateTimeOffset.UtcNow;
+            var days = int.Parse(options.Optional("days") ?? "365", System.Globalization.CultureInfo.InvariantCulture);
+            var leaf = Vnti.Credentials.CertificateFactory.CreateLeaf(ca, caKey, key, options.One("name"), options.Optional("uri"), now.AddMinutes(-5), now.AddDays(days));
+            File.WriteAllText(options.One("key-out"), key.ExportPkcs8PrivateKeyPem());
+            File.WriteAllText(options.One("chain-out"), leaf.ExportCertificatePem());
+            Console.WriteLine($"Certificate {leaf.Subject} ({Vnti.Credentials.X509Trust.Hash(leaf)}), valid until {leaf.NotAfter:yyyy-MM-dd}");
+            return 0;
+        }
+
+        case "bundle-add-ca":
+        {
+            var path = options.One("bundle");
+            var bundle = TrustBundle.Parse(File.ReadAllText(path));
+            var purpose = options.One("purpose");
+            if (purpose is not (CertificatePurposes.Credential or CertificatePurposes.WalletProvider))
+            {
+                throw new ArgumentException("--purpose is credential or wallet-provider");
+            }
+
+            var certificate = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(File.ReadAllText(options.One("cert")));
+            var authority = options.One("authority");
+            var roots = (bundle.CertificateRoots ?? []).ToList();
+            var existing = roots.FindIndex(r => r.Authority == authority && r.Purpose == purpose);
+            var encoded = Convert.ToBase64String(certificate.RawData);
+            if (existing >= 0)
+            {
+                roots[existing] = roots[existing] with { Certificates = [.. roots[existing].Certificates.Where(c => c != encoded), encoded] };
+            }
+            else
+            {
+                roots.Add(new TrustBundle.CertificateRoot(authority, purpose, [encoded]));
+            }
+
+            File.WriteAllText(path, (bundle with { CertificateRoots = roots }).ToJson());
+            Console.WriteLine($"{path}: {roots.Count} certificate root groups");
             return 0;
         }
 

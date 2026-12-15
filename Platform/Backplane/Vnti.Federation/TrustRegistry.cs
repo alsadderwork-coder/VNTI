@@ -17,6 +17,7 @@ public sealed class TrustRegistry(TimeProvider timeProvider)
 {
     private readonly Dictionary<string, IReadOnlyList<SecurityKey>> _pinnedRoots = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TrustEntry> _entries = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Authority, string Purpose), IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> _certificateRoots = [];
     private readonly Dictionary<string, HashSet<string>> _revoked = new(StringComparer.Ordinal);
     private readonly JsonWebTokenHandler _handler = new();
     private readonly Lock _gate = new();
@@ -30,6 +31,36 @@ public sealed class TrustRegistry(TimeProvider timeProvider)
         lock (_gate)
         {
             _pinnedRoots[authority] = rootKeys.ToList();
+        }
+    }
+
+    /// <summary>Pins X.509 trust anchors of an authority for one purpose (<see cref="CertificatePurposes"/>), replacing earlier ones.</summary>
+    public void PinCertificateRoots(string authority, string purpose, IEnumerable<System.Security.Cryptography.X509Certificates.X509Certificate2> roots)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(authority);
+        ArgumentException.ThrowIfNullOrWhiteSpace(purpose);
+        var list = roots.ToList();
+        lock (_gate)
+        {
+            _certificateRoots[(authority, purpose)] = list;
+        }
+    }
+
+    /// <summary>The pinned X.509 anchors of an authority for a purpose, or none.</summary>
+    public IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2> CertificateRootsFor(string authority, string purpose)
+    {
+        lock (_gate)
+        {
+            return _certificateRoots.TryGetValue((authority, purpose), out var roots) ? roots : [];
+        }
+    }
+
+    /// <summary>Every pinned X.509 anchor for a purpose, with its authority.</summary>
+    public IReadOnlyList<(string Authority, System.Security.Cryptography.X509Certificates.X509Certificate2 Root)> CertificateRootsFor(string purpose)
+    {
+        lock (_gate)
+        {
+            return _certificateRoots.Where(r => r.Key.Purpose == purpose).SelectMany(r => r.Value.Select(c => (r.Key.Authority, c))).ToList();
         }
     }
 

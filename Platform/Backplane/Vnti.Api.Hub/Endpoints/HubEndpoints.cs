@@ -23,14 +23,19 @@ public sealed record SignInRequest(string Email, string Password);
 public sealed record RefreshRequest(string RefreshToken);
 
 /// <summary>Face is required; fingerprint and iris are optional captures where the provider offers them (FR-BIO-002).</summary>
-public sealed record VerifyIdentityRequest(string FaceToken, string? FingerprintToken = null, string? IrisToken = null)
+public sealed record VerifyIdentityRequest(string FaceToken, string? FingerprintToken = null, string? IrisToken = null, ChipDataInput? Chip = null)
 {
+    public Vnti.Core.Services.Providers.ChipReadData? ChipData() => Chip is null ? null : new(Chip.Sod, Chip.DataGroups ?? new Dictionary<int, string>());
+
     public IReadOnlyList<Vnti.Core.Services.Providers.BiometricCapture> AdditionalCaptures() =>
     [
         .. FingerprintToken is { Length: > 0 } f ? [new Vnti.Core.Services.Providers.BiometricCapture(Vnti.Core.Services.Providers.BiometricModalities.Fingerprint, f)] : Array.Empty<Vnti.Core.Services.Providers.BiometricCapture>(),
         .. IrisToken is { Length: > 0 } i ? [new Vnti.Core.Services.Providers.BiometricCapture(Vnti.Core.Services.Providers.BiometricModalities.Iris, i)] : Array.Empty<Vnti.Core.Services.Providers.BiometricCapture>(),
     ];
 }
+
+/// <summary>EF.SOD and data groups (base64) read from the passport chip by the traveller app (ADR-027).</summary>
+public sealed record ChipDataInput(string Sod, Dictionary<int, string>? DataGroups);
 
 public sealed record RespondRequest(Guid InformationRequestId, string Response);
 
@@ -85,6 +90,34 @@ public static class HubEndpoints
         app.MapGet("/carrier-policies", async (SvcCatalogue svc, CancellationToken ct) => Results.Ok(await svc.CarrierPoliciesAsync(ct)))
             .AllowAnonymous().WithUnitOfWork();
 
+        // ADR-027: the credential issuers of the participating countries and their pinned credential CAs, for wallets
+        // that do not pin them in their build (the pilot app). Public data; the issuer URLs come from configuration.
+        app.MapGet("/wallet/trust-anchors", (IConfiguration configuration, Vnti.Infra.Security.Tokens.ICertificateRoots roots) =>
+            Results.Ok(new
+            {
+                issuers = configuration.GetSection("Wallet:CredentialIssuers").GetChildren()
+                    .Select(c => new
+                    {
+                        country = c.Key.ToUpperInvariant(),
+                        credentialIssuer = c.Value!.TrimEnd('/'),
+                        certificates = roots.For(c.Key.ToUpperInvariant(), Vnti.Infra.Security.Tokens.CertificatePurposeNames.Credential).Select(r => Convert.ToBase64String(r.RawData)).ToList(),
+                    })
+                    .Where(i => i.certificates.Count > 0)
+                    .ToList(),
+            })).AllowAnonymous();
+
+        // ADR-027 decision 7: the Hub as wallet provider. Anonymous: the device proves itself with key attestation.
+        app.MapPost("/wallet/provider/challenge", (SvcWalletProvider svc, HttpContext http) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(new { challenge = svc.Challenge() });
+        }).AllowAnonymous().RequireRateLimiting(DependencyRegister.SignInRateLimit);
+        app.MapPost("/wallet/provider/attestations", async (WalletAttestationRequest request, SvcWalletProvider svc, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(await svc.AttestAsync(request, ct));
+        }).AllowAnonymous().RequireRateLimiting(DependencyRegister.SignInRateLimit);
+
         // Public catalogue mirror.
         app.MapGet("/catalogue", async (SvcCatalogue svc, CancellationToken ct) => Results.Ok(await svc.ListCurrentAsync(ct)))
             .AllowAnonymous().WithUnitOfWork();
@@ -138,7 +171,7 @@ public static class HubEndpoints
             return Results.NoContent();
         }).RequirePermission(Permissions.ProfileSelf);
         traveller.MapPost("/profile/verify-identity", async (VerifyIdentityRequest input, ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) =>
-            Results.Ok(await svc.VerifyIdentityAsync(user.AccountId(), input.FaceToken, ct, input.AdditionalCaptures())))
+            Results.Ok(await svc.VerifyIdentityAsync(user.AccountId(), input.FaceToken, ct, input.AdditionalCaptures(), input.ChipData())))
             .RequirePermission(Permissions.ProfileSelf);
         traveller.MapGet("/applications", async (ClaimsPrincipal user, SvcSubmissions svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(user.AccountId(), ct)))
             .RequirePermission(Permissions.ProfileSelf);
@@ -165,6 +198,17 @@ public static class HubEndpoints
             await svc.RelinkAsync(user.AccountId(), id, ct);
             return Results.NoContent();
         }).RequirePermission(Permissions.ProfileSelf);
+
+        traveller.MapPost("/applications/{id:guid}/wallet-code", async (Guid id, ClaimsPrincipal user, SvcWalletSignIn svc, CancellationToken ct) =>
+        {
+            await svc.SendTxCodeAsync(user.AccountId(), id, ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.ProfileSelf).RequireRateLimiting(DependencyRegister.SignInRateLimit);
+
+        // ADR-027: the traveller approves a wallet's authorisation request at a destination node.
+        traveller.MapPost("/wallet/approve", async (WalletApproval input, ClaimsPrincipal user, SvcWalletSignIn svc, CancellationToken ct) =>
+            Results.Ok(await svc.ApproveAsync(user.AccountId(), input, ct)))
+            .RequirePermission(Permissions.ProfileSelf);
 
         traveller.MapGet("/data-export", async (ClaimsPrincipal user, SvcDataRights svc, CancellationToken ct) => Results.Ok(await svc.ExportAsync(user.AccountId(), ct)))
             .RequirePermission(Permissions.ProfileSelf);

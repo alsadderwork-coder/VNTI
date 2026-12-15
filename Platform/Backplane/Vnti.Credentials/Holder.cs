@@ -11,8 +11,11 @@ namespace Vnti.Credentials;
 /// </summary>
 public static class Holder
 {
-    /// <summary>OpenID4VCI 1.0 jwt key proof: typ openid4vci-proof+jwt, the public key in the jwk header, aud = credential issuer, the issuer's c_nonce.</summary>
-    public static string CreateProof(ECDsa holderKey, string credentialIssuer, string cNonce, DateTimeOffset now)
+    /// <summary>
+    /// OpenID4VCI 1.0 jwt key proof: typ openid4vci-proof+jwt, the public key in the jwk header, aud = credential issuer,
+    /// the issuer's c_nonce, and the wallet provider's key attestation in the key_attestation header when there is one (Appendix D.1).
+    /// </summary>
+    public static string CreateProof(ECDsa holderKey, string credentialIssuer, string cNonce, DateTimeOffset now, string? keyAttestation = null)
     {
         var payload = new JsonObject
         {
@@ -22,6 +25,11 @@ public static class Holder
         };
         var jwk = EcJwk.PublicJwk(holderKey).ToDictionary(p => p.Key, p => (object)p.Value!.GetValue<string>());
         var header = new Dictionary<string, object> { ["jwk"] = jwk };
+        if (keyAttestation is not null)
+        {
+            header[KeyAttestation.ProofHeader] = keyAttestation;
+        }
+
         return SdJwt.Sign(payload, HolderCredentials(holderKey), CredentialProtocol.ProofType, header);
     }
 
@@ -54,6 +62,6 @@ public static class Holder
     /// key thumbprint, and a wallet reloads the same key from its keystore as a new object, so a cached provider
     /// would still hold the previous, disposed instance.
     /// </summary>
-    private static SigningCredentials HolderCredentials(ECDsa holderKey) =>
+    internal static SigningCredentials HolderCredentials(ECDsa holderKey) =>
         new(new ECDsaSecurityKey(holderKey), SecurityAlgorithms.EcdsaSha256) { CryptoProviderFactory = new CryptoProviderFactory { CacheSignatureProviders = false } };
 }

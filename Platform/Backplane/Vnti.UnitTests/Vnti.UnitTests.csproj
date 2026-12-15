@@ -11,6 +11,7 @@
     <ProjectReference Include="..\Vnti.Federation\Vnti.Federation.csproj" />
     <ProjectReference Include="..\Vnti.Credentials\Vnti.Credentials.csproj" />
     <ProjectReference Include="..\Vnti.Wallet.Core\Vnti.Wallet.Core.csproj" />
+    <ProjectReference Include="..\Vnti.Mrtd\Vnti.Mrtd.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\Vnti.Api.Node\SeedData\*.json" Link="SeedData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

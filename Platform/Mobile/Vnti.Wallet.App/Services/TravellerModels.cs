@@ -1,0 +1,47 @@
+namespace Vnti.Wallet.App.Services;
+
+// The Hub's traveller API as the app reads it (JSON, camelCase). Enumerations arrive as strings.
+public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality);
+
+public sealed record DocumentView(Guid Id, string DocumentType, string IssuingCountry, string NumberMasked, DateOnly ExpiresOn, string Status, string ChipStatus, DateTimeOffset AddedAt);
+
+public sealed record EvidenceView(Guid Id, Guid? DocumentId, string Kind, string Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt);
+
+public sealed record ProfileView(Guid TravellerId, string Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence);
+
+public sealed record QuestionDefinition(string Id, string Label, string Kind, bool Required);
+
+public sealed record FeeLineDefinition(string Code, string Label, decimal Amount, string AppliesWhen);
+
+public sealed record Publication(string Description, string Currency, IReadOnlyList<FeeLineDefinition> Fees, IReadOnlyList<QuestionDefinition> Questions, int ValidityDays, int MaxStayDays, bool ExpediteAvailable);
+
+public sealed record CatalogueItem(string Destination, string ProductCode, int Version, string Name, Publication Publication);
+
+public sealed record FeeLineQuote(string Code, string Label, decimal Amount, string? Recipient, bool Exempted);
+
+public sealed record FeeQuote(string Currency, IReadOnlyList<FeeLineQuote> Lines, decimal Total);
+
+public sealed record InformationRequestView(Guid Id, string Question, DateTimeOffset RespondBy);
+
+public sealed record DraftView(
+    Guid Id,
+    Guid SubmissionId,
+    string Destination,
+    string ProductCode,
+    int ProductVersion,
+    bool Expedited,
+    string Status,
+    string? ApplicationNumber,
+    string? NextAction,
+    FeeQuote? Quote,
+    string? CheckoutUrl,
+    InformationRequestView? InformationRequest,
+    DateTimeOffset? ValidUntil,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    string? WalletOffer);
+
+public sealed record SubmissionItem(string Destination, string ProductCode, bool Expedited, Dictionary<string, string> Answers);
+
+/// <summary>EF.SOD and DG1, base64, as the Hub's verify-identity request takes them (ADR-027).</summary>
+public sealed record ChipDataInput(string Sod, Dictionary<int, string> DataGroups);

@@ -5,5 +5,10 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Vnti.Federation\Vnti.Federation.csproj" />
+    <ProjectReference Include="..\Vnti.Credentials\Vnti.Credentials.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- ADR-027: Google's Android attestation roots, so a real phone can attest its keys to the local Hub. -->
+    <EmbeddedResource Include="..\..\Cloud\trust\google-android-attestation-roots.pem" LogicalName="google-android-attestation-roots.pem" />
   </ItemGroup>
 </Project>

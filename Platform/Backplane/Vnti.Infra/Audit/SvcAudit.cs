@@ -39,6 +39,12 @@ public sealed class SvcAudit(ISessionFactory sessionFactory, StoreKind store, Co
             entry = entry with { CountryCode = nodeCountry!.Value.Value };
         }
 
+        // Write the caller's pending changes first, so their row locks (including foreign key share locks)
+        // are taken before the head lock and never while holding it. Taking the head lock last keeps one
+        // lock order across transactions; without this, a pending insert flushed after the head lock
+        // deadlocked with a transaction that held the referenced row and waited for the head.
+        await session.FlushAsync(cancellationToken);
+
         var head = await session.GetAsync<AuditChainHead>(HeadId, LockMode.Upgrade, cancellationToken)
             ?? throw new InvalidOperationException("Audit chain head row is missing; run the store migrations.");
 

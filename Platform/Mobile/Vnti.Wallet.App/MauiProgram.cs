@@ -1,3 +1,4 @@
+using BarcodeScanning;
 using Microsoft.Maui.LifecycleEvents;
 using Vnti.Wallet.App.Pages;
 using Vnti.Wallet.App.Services;
@@ -10,7 +11,7 @@ public static class MauiProgram
     public static MauiApp CreateMauiApp()
     {
         var builder = MauiApp.CreateBuilder();
-        builder.UseMauiApp<App>().ConfigureLifecycleEvents(lifecycle =>
+        builder.UseMauiApp<App>().UseBarcodeScanning().ConfigureLifecycleEvents(lifecycle =>
         {
 #if ANDROID
             // Links with the wallet schemes start or resume the activity (Platforms/Android/MainActivity.cs).
@@ -36,7 +37,16 @@ public static class MauiProgram
 
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(30) });
+#if ANDROID
+        // Hardware-backed, attested keys (ADR-027); NFC chip reading and on-device MRZ recognition.
+        builder.Services.AddSingleton<IHolderKeyStore, Droid.AndroidKeystoreHolderKeyStore>();
+        builder.Services.AddSingleton<IPassportChipReader, Droid.NfcPassportChipReader>();
+        builder.Services.AddSingleton<IMrzScanner, Droid.MlKitMrzScanner>();
+#else
         builder.Services.AddSingleton<IHolderKeyStore, SecureStorageHolderKeyStore>();
+        builder.Services.AddSingleton<IPassportChipReader, UnsupportedChipReader>();
+        builder.Services.AddSingleton<IMrzScanner, UnsupportedMrzScanner>();
+#endif
         builder.Services.AddSingleton<ICredentialStore, SecureStorageCredentialStore>();
 #if DEBUG
         // The local pilot stack serves plain http; release builds refuse it.
@@ -44,10 +54,26 @@ public static class MauiProgram
 #else
         builder.Services.AddSingleton(new WalletOptions());
 #endif
-        builder.Services.AddSingleton<WalletClient>();
+        builder.Services.AddSingleton<ITrustAnchors>(sp => new HubTrustAnchors(sp.GetRequiredService<HttpClient>(), AppSettings.HubBaseUrl));
+        // The Hub is the wallet provider: it attests the app instance and its keys for the issuers (HAIP).
+        builder.Services.AddSingleton<IWalletProvider>(sp => new HubWalletProvider(sp.GetRequiredService<HttpClient>(), AppSettings.HubBaseUrl));
+        builder.Services.AddSingleton(sp => new WalletClient(
+            sp.GetRequiredService<HttpClient>(),
+            sp.GetRequiredService<IHolderKeyStore>(),
+            sp.GetRequiredService<ICredentialStore>(),
+            sp.GetRequiredService<ITrustAnchors>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<WalletOptions>(),
+            sp.GetRequiredService<IWalletProvider>()));
+        builder.Services.AddSingleton<HubApi>();
         builder.Services.AddSingleton<DeepLinkRouter>();
         builder.Services.AddTransient<CredentialsPage>();
         builder.Services.AddTransient<PresentPage>();
+        builder.Services.AddTransient<ProfilePage>();
+        builder.Services.AddTransient<ApplyPage>();
+        builder.Services.AddTransient<ApplicationsPage>();
+        builder.Services.AddTransient<SettingsPage>();
+        builder.Services.AddTransient<ScanPage>();
         return builder.Build();
     }
 

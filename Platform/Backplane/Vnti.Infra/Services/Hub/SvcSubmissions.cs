@@ -10,6 +10,7 @@ using Vnti.Core.Services.Messaging;
 using Vnti.Infra.Audit;
 using Vnti.Infra.Messaging;
 using Vnti.Infra.Persistence;
+using Vnti.Infra.Security;
 
 namespace Vnti.Infra.Services.Hub;
 
@@ -48,6 +49,7 @@ public sealed class SvcSubmissions(
     SvcCatalogue catalogue,
     SvcTrustStore trustStore,
     SvcFinancialEvidence financialEvidence,
+    FieldProtector protector,
     TimeProvider timeProvider)
 {
     /// <summary>The fields every destination receives (FR-FED minimum disclosure for an application).</summary>
@@ -304,6 +306,7 @@ public sealed class SvcSubmissions(
         if (status.WalletOffer is not null)
         {
             draft.WalletOffer = status.WalletOffer;
+            draft.WalletTxCodeProtected = protector.ProtectOptional(status.WalletTxCode);
         }
 
         if (newStatus is DraftStatus.Revoked or DraftStatus.RequiresRelink)
@@ -314,6 +317,7 @@ public sealed class SvcSubmissions(
         if (newStatus is DraftStatus.Revoked or DraftStatus.RequiresRelink or DraftStatus.Expired)
         {
             draft.WalletOffer = null;
+            draft.WalletTxCodeProtected = null;
         }
 
         draft.ValidUntil = status.ValidUntil ?? draft.ValidUntil;

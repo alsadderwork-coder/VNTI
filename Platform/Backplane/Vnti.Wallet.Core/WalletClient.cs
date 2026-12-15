@@ -1,4 +1,6 @@
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.IdentityModel.Tokens;
@@ -11,6 +13,34 @@ public sealed record WalletOptions
 {
     /// <summary>Plain http issuers and response URIs are refused unless this is set (the local pilot stack only).</summary>
     public bool AllowHttp { get; init; }
+
+    /// <summary>Client id for the authorisation code flow when no wallet provider attests one.</summary>
+    public string ClientId { get; init; } = "vnti-wallet-android";
+
+    /// <summary>Where the browser tab returns after sign-in; registered with each node (ADR-027).</summary>
+    public string RedirectUri { get; init; } = "vnti://oid4vci/callback";
+}
+
+/// <summary>
+/// Where the wallet finds the X.509 trust anchors of a credential issuer (ADR-027): pinned in the app build
+/// for production, fetched from the Hub's published trust list in the pilot.
+/// </summary>
+public interface ITrustAnchors
+{
+    Task<IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> CredentialRootsAsync(string credentialIssuer, CancellationToken ct);
+
+    /// <summary>Roots a verifier's request object certificate must chain to (ADR-027: the participating countries' CAs).</summary>
+    Task<IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> VerifierRootsAsync(CancellationToken ct);
+}
+
+/// <summary>Fixed anchors per credential issuer.</summary>
+public sealed class StaticTrustAnchors(IReadOnlyDictionary<string, IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> roots) : ITrustAnchors
+{
+    public Task<IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> CredentialRootsAsync(string credentialIssuer, CancellationToken ct) =>
+        Task.FromResult(roots.TryGetValue(credentialIssuer, out var r) ? r : (IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>)[]);
+
+    public Task<IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> VerifierRootsAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>>(roots.Values.SelectMany(r => r).ToList());
 }
 
 /// <summary>A verifier's request, matched against the wallet's credentials, for the traveller to approve or decline.</summary>
@@ -20,106 +50,240 @@ public sealed record WalletOptions
 public sealed record PresentationPlan(PresentationRequest Request, string Verifier, IReadOnlyList<StoredCredential> Candidates);
 
 /// <summary>
-/// The traveller wallet's flows (ADR-026). Issuance: OpenID4VCI 1.0 pre-authorised code (metadata, token, nonce,
-/// jwt proof with a fresh P-256 key per credential, credential), then the credential is verified against the
-/// issuer's keys and its key binding before it is stored. Presentation: OpenID4VP 1.0 with the redirect_uri
-/// prefix and direct_post; the wallet discloses only claims the request asks for and the traveller approved.
+/// One authorisation code flow in progress (ADR-027): the app opens <see cref="AuthorizationUrl"/> in a browser
+/// tab and hands the redirect back to <see cref="WalletClient.CompleteAuthorizationAsync"/>. Holds the flow's keys.
 /// </summary>
-public sealed class WalletClient(HttpClient http, IHolderKeyStore keys, ICredentialStore credentials, TimeProvider time, WalletOptions options)
+public sealed class AuthorizationSession : IDisposable
 {
-    /// <summary>Receives the credential a destination offers (a scanned QR code or an opened link).</summary>
-    public async Task<StoredCredential> ReceiveOfferAsync(string offerLink, CancellationToken ct)
+    internal AuthorizationSession(string authorizationUrl, string state, string codeVerifier, IssuerContext issuer, PreparedKeys keys, ECDsa dpopKey)
+    {
+        AuthorizationUrl = authorizationUrl;
+        State = state;
+        CodeVerifier = codeVerifier;
+        Issuer = issuer;
+        Keys = keys;
+        DpopKey = dpopKey;
+    }
+
+    public string AuthorizationUrl { get; }
+
+    public string State { get; }
+
+    /// <summary>The callback URI the browser returns to; the app listens on it.</summary>
+    public string RedirectUri => Issuer.RedirectUri;
+
+    internal string CodeVerifier { get; }
+
+    internal IssuerContext Issuer { get; }
+
+    internal PreparedKeys Keys { get; }
+
+    internal ECDsa DpopKey { get; }
+
+    public void Dispose()
+    {
+        Keys.Dispose();
+        DpopKey.Dispose();
+    }
+}
+
+internal sealed record IssuerContext(string CredentialIssuer, string AuthorizationServer, string ConfigurationId, string Vct, string Scope, string TokenEndpoint, string CredentialEndpoint, string NonceEndpoint, string? ParEndpoint, string? AuthorizationEndpoint, string RedirectUri);
+
+/// <summary>The holder key, and when a wallet provider is configured, the flow's instance key and its attestations.</summary>
+internal sealed record PreparedKeys(string HolderKeyId, ECDsa Holder, string? InstanceKeyId, ECDsa? Instance, Attestations? Attestations) : IDisposable
+{
+    public void Dispose()
+    {
+        Holder.Dispose();
+        Instance?.Dispose();
+    }
+}
+
+/// <summary>
+/// The traveller wallet's flows (ADR-026, ADR-027). Issuance follows OpenID4VCI 1.0 with the HAIP 1.0 profile:
+/// the authorisation code flow (PAR, PKCE S256, sign-in at the Hub in a browser tab), or a pre-authorised code
+/// with the transaction code the traveller received by e-mail. Every token request carries a DPoP proof and,
+/// with a wallet provider, the client attestation; the key proof carries the key attestation. A fresh P-256
+/// key per credential; the credential is checked against the issuer's anchors and its key binding before it is
+/// stored. Presentation: OpenID4VP 1.0; only claims the request asks for and the traveller approved are disclosed.
+/// </summary>
+public sealed class WalletClient(HttpClient http, IHolderKeyStore keys, ICredentialStore credentials, ITrustAnchors anchors, TimeProvider time, WalletOptions options, IWalletProvider? walletProvider = null)
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _dpopNonces = new(StringComparer.Ordinal);
+
+    /// <summary>Reads an offer link (a scanned QR code or an opened link) so the app can ask for a transaction code or start sign-in.</summary>
+    public async Task<CredentialOffer> ReadOfferAsync(string offerLink, CancellationToken ct)
     {
         var (offer, offerUri) = CredentialOffer.ParseLink(offerLink);
         offer ??= CredentialOffer.Parse(await GetStringAsync(offerUri!, ct));
         RequireAllowedUri(offer.CredentialIssuer);
+        return offer;
+    }
 
-        var issuerMetadata = await GetJsonAsync(WellKnown(offer.CredentialIssuer, "openid-credential-issuer"), ct);
-        if (issuerMetadata["credential_issuer"]?.GetValue<string>() != offer.CredentialIssuer)
+    /// <summary>Receives the credential of an offer with a pre-authorised code; <paramref name="txCode"/> is required when the offer says so.</summary>
+    public async Task<StoredCredential> ReceiveOfferAsync(string offerLink, string? txCode, CancellationToken ct)
+    {
+        var offer = await ReadOfferAsync(offerLink, ct);
+        if (offer.PreAuthorizedCode is null)
         {
-            throw new WalletException("invalid_issuer_metadata", "the metadata names another credential issuer");
+            throw new WalletException("authorization_required", "this offer needs sign-in; use the authorisation code flow");
         }
 
-        var (configurationId, vct) = offer.CredentialConfigurationIds
-            .Select(id => (Id: id, Config: issuerMetadata["credential_configurations_supported"]?[id]))
-            .Where(c => c.Config?["format"]?.GetValue<string>() == CredentialProtocol.SdJwtVcFormat && c.Config["vct"] is not null)
-            .Select(c => (c.Id, c.Config!["vct"]!.GetValue<string>()))
-            .FirstOrDefault();
-        if (configurationId is null)
+        if (offer.TxCode is not null && string.IsNullOrWhiteSpace(txCode))
         {
-            throw new WalletException("unsupported_credential_format", "the offer has no dc+sd-jwt credential this wallet can hold");
+            throw new WalletException("tx_code_required", offer.TxCode.Description ?? "enter the code that was sent to you");
         }
 
-        var authorizationServer = issuerMetadata["authorization_servers"] is JsonArray { Count: > 0 } servers ? servers[0]!.GetValue<string>() : offer.CredentialIssuer;
-        RequireAllowedUri(authorizationServer);
-        var asMetadata = await GetJsonAsync(WellKnown(authorizationServer, "oauth-authorization-server"), ct);
-        if (asMetadata["issuer"]?.GetValue<string>() != authorizationServer)
-        {
-            throw new WalletException("invalid_issuer_metadata", "the authorisation server metadata names another issuer");
-        }
-
-        var tokenEndpoint = Endpoint(asMetadata, "token_endpoint");
-        var credentialEndpoint = Endpoint(issuerMetadata, "credential_endpoint");
-
-        var token = await PostAsync(tokenEndpoint, new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["grant_type"] = CredentialProtocol.PreAuthorizedCodeGrant,
-            ["pre-authorized_code"] = offer.PreAuthorizedCode,
-        }), null, ct);
-        var accessToken = token["access_token"]?.GetValue<string>() ?? throw new WalletException("invalid_token_response", "no access_token");
-
-        // OpenID4VCI 1.0 section 7: the c_nonce comes from the nonce endpoint when the issuer has one.
-        var nonce = issuerMetadata["nonce_endpoint"] is not null
-            ? (await PostAsync(Endpoint(issuerMetadata, "nonce_endpoint"), null, null, ct))["c_nonce"]?.GetValue<string>()
-            : null;
-        if (nonce is null)
-        {
-            throw new WalletException("invalid_nonce_response", "the issuer gave no c_nonce");
-        }
-
-        var keyId = Guid.NewGuid().ToString("N");
-        using var holder = await keys.CreateAsync(keyId, ct);
+        var issuer = await DiscoverAsync(offer.CredentialIssuer, offer.CredentialConfigurationIds, ct);
+        using var prepared = await PrepareKeysAsync(ct);
+        using var dpopKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         try
         {
-            var request = new JsonObject
+            var form = new Dictionary<string, string>
             {
-                ["credential_configuration_id"] = configurationId,
-                ["proofs"] = new JsonObject { ["jwt"] = new JsonArray(Holder.CreateProof(holder, offer.CredentialIssuer, nonce, time.GetUtcNow())) },
+                ["grant_type"] = CredentialProtocol.PreAuthorizedCodeGrant,
+                ["pre-authorized_code"] = offer.PreAuthorizedCode,
             };
-            var response = await PostAsync(credentialEndpoint, JsonContent.Create(request), accessToken, ct);
-            var sdJwt = response["credentials"] is JsonArray { Count: 1 } issued && issued[0]?["credential"] is JsonValue v && v.TryGetValue<string>(out var c)
-                ? c
-                : throw new WalletException("invalid_credential_response", "expected exactly one credential");
-
-            var verified = await CredentialVerifier.VerifyIssuedAsync(sdJwt, await IssuerKeysAsync(offer.CredentialIssuer, ct), offer.CredentialIssuer, vct, time.GetUtcNow());
-            if (verified.HolderThumbprint != EcJwk.Thumbprint(EcJwk.PublicJwk(holder)))
+            if (offer.TxCode is not null)
             {
-                throw new WalletException("invalid_credential", "the credential is bound to another key");
+                form["tx_code"] = txCode!.Trim();
             }
 
-            var stored = new StoredCredential(Guid.NewGuid(), offer.CredentialIssuer, vct, sdJwt, keyId, time.GetUtcNow(), verified.Claims.ValidUntil, Holder.DisclosableClaims(sdJwt));
-            await credentials.SaveAsync(stored, ct);
-            return stored;
-        }
-        catch (CredentialException e)
-        {
-            await keys.DeleteAsync(keyId, CancellationToken.None);
-            throw new WalletException(e.Code, e.Message);
+            var token = await DpopPostAsync(issuer.TokenEndpoint, () => new FormUrlEncodedContent(form), dpopKey, null, prepared, issuer.AuthorizationServer, ct);
+            return await IssueCredentialAsync(issuer, prepared, AccessToken(token), dpopKey, ct);
         }
         catch
         {
-            await keys.DeleteAsync(keyId, CancellationToken.None);
+            await keys.DeleteAsync(prepared.HolderKeyId, CancellationToken.None);
+            throw;
+        }
+        finally
+        {
+            await DeleteInstanceKeyAsync(prepared);
+        }
+    }
+
+    /// <summary>
+    /// Starts the authorisation code flow at a credential issuer (from an offer's issuer_state, or wallet-initiated):
+    /// gets attestations, pushes the authorisation request and returns the URL to open in a browser tab.
+    /// </summary>
+    public async Task<AuthorizationSession> BeginAuthorizationAsync(string credentialIssuer, string? issuerState, IReadOnlyList<string>? configurationIds, CancellationToken ct)
+    {
+        RequireAllowedUri(credentialIssuer);
+        var issuer = await DiscoverAsync(credentialIssuer, configurationIds, ct);
+        if (issuer.ParEndpoint is null || issuer.AuthorizationEndpoint is null)
+        {
+            throw new WalletException("invalid_issuer_metadata", "the authorisation server has no pushed authorisation request endpoint");
+        }
+
+        var prepared = await PrepareKeysAsync(ct);
+        var dpopKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        try
+        {
+            var verifier = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
+            var state = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(16));
+            var clientId = prepared.Attestations?.ClientId ?? options.ClientId;
+            var form = new Dictionary<string, string>
+            {
+                ["response_type"] = "code",
+                ["client_id"] = clientId,
+                ["redirect_uri"] = issuer.RedirectUri,
+                ["code_challenge"] = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))),
+                ["code_challenge_method"] = "S256",
+                ["scope"] = issuer.Scope,
+                ["state"] = state,
+            };
+            if (issuerState is not null)
+            {
+                form["issuer_state"] = issuerState;
+            }
+
+            var par = await DpopPostAsync(issuer.ParEndpoint, () => new FormUrlEncodedContent(form), dpopKey, null, prepared, issuer.AuthorizationServer, ct);
+            var requestUri = par["request_uri"]?.GetValue<string>() ?? throw new WalletException("invalid_par_response", "no request_uri");
+            var url = $"{issuer.AuthorizationEndpoint}{(issuer.AuthorizationEndpoint.Contains('?', StringComparison.Ordinal) ? "&" : "?")}client_id={Uri.EscapeDataString(clientId)}&request_uri={Uri.EscapeDataString(requestUri)}";
+            return new AuthorizationSession(url, state, verifier, issuer, prepared, dpopKey);
+        }
+        catch
+        {
+            await keys.DeleteAsync(prepared.HolderKeyId, CancellationToken.None);
+            await DeleteInstanceKeyAsync(prepared);
+            prepared.Dispose();
+            dpopKey.Dispose();
             throw;
         }
     }
 
-    /// <summary>Reads a verifier's request (a scanned QR code or an opened link) and finds the credentials that can answer it.</summary>
+    /// <summary>Finishes the flow with the redirect the browser tab returned (RFC 6749 section 4.1.2, RFC 9207 iss check).</summary>
+    public async Task<StoredCredential> CompleteAuthorizationAsync(AuthorizationSession session, string callbackUrl, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        try
+        {
+            var query = Query(callbackUrl);
+            if (!query.TryGetValue("state", out var state) || state != session.State)
+            {
+                throw new WalletException("invalid_state", "the sign-in answer does not belong to this request");
+            }
+
+            if (query.TryGetValue("iss", out var iss) && iss != session.Issuer.AuthorizationServer)
+            {
+                throw new WalletException("invalid_issuer", "the sign-in answer comes from another authorisation server");
+            }
+
+            if (query.TryGetValue("error", out var error))
+            {
+                throw new WalletException(error, query.GetValueOrDefault("error_description") ?? "sign-in was not completed");
+            }
+
+            var code = query.GetValueOrDefault("code") ?? throw new WalletException("invalid_request", "no code in the sign-in answer");
+            var form = new Dictionary<string, string>
+            {
+                ["grant_type"] = "authorization_code",
+                ["code"] = code,
+                ["redirect_uri"] = session.RedirectUri,
+                ["code_verifier"] = session.CodeVerifier,
+                ["client_id"] = session.Keys.Attestations?.ClientId ?? options.ClientId,
+            };
+            var token = await DpopPostAsync(session.Issuer.TokenEndpoint, () => new FormUrlEncodedContent(form), session.DpopKey, null, session.Keys, session.Issuer.AuthorizationServer, ct);
+            return await IssueCredentialAsync(session.Issuer, session.Keys, AccessToken(token), session.DpopKey, ct);
+        }
+        catch
+        {
+            await keys.DeleteAsync(session.Keys.HolderKeyId, CancellationToken.None);
+            throw;
+        }
+        finally
+        {
+            await DeleteInstanceKeyAsync(session.Keys);
+        }
+    }
+
+    /// <summary>
+    /// Reads a verifier's request (a scanned QR code or an opened link) and finds the credentials that can answer it. A
+    /// request by reference is fetched and must be signed under the x509_hash prefix by a certificate under a pinned root.
+    /// </summary>
     public async Task<PresentationPlan> PreparePresentationAsync(string requestLink, CancellationToken ct)
     {
         PresentationRequest request;
         try
         {
-            request = Openid4Vp.ParseAuthorizationRequest(requestLink);
+            if (Openid4Vp.ParseRequestReference(requestLink) is { } reference)
+            {
+                RequireAllowedUri(reference.RequestUri);
+                using var get = new HttpRequestMessage(HttpMethod.Get, reference.RequestUri);
+                get.Headers.Accept.ParseAdd(Openid4Vp.RequestObjectMediaType);
+                using var response = await http.SendAsync(get, ct);
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw new WalletException("invalid_request_uri", "the verifier's request is no longer available");
+                }
+
+                request = await Openid4Vp.ReadRequestObjectAsync(await response.Content.ReadAsStringAsync(ct), reference.ClientId, await anchors.VerifierRootsAsync(ct), time.GetUtcNow());
+            }
+            else
+            {
+                request = Openid4Vp.ParseAuthorizationRequest(requestLink);
+            }
         }
         catch (CredentialException e)
         {
@@ -127,13 +291,13 @@ public sealed class WalletClient(HttpClient http, IHolderKeyStore keys, ICredent
         }
 
         RequireAllowedUri(request.ResponseUri);
-        var verifier = new Uri(request.ResponseUri).GetLeftPart(UriPartial.Authority);
+        var origin = new Uri(request.ResponseUri).GetLeftPart(UriPartial.Authority);
         var candidates = (await credentials.ListAsync(ct))
             .Where(c => c.Vct == request.Vct && (c.ValidUntil is null || c.ValidUntil > time.GetUtcNow()))
-            .OrderByDescending(c => new Uri(c.Issuer).GetLeftPart(UriPartial.Authority) == verifier)
+            .OrderByDescending(c => new Uri(c.Issuer).GetLeftPart(UriPartial.Authority) == origin)
             .ThenByDescending(c => c.ReceivedAt)
             .ToList();
-        return new PresentationPlan(request, verifier, candidates);
+        return new PresentationPlan(request, request.VerifierName ?? origin, candidates);
     }
 
     /// <summary>
@@ -154,26 +318,223 @@ public sealed class WalletClient(HttpClient http, IHolderKeyStore keys, ICredent
 
         using var holder = await keys.GetAsync(credential.KeyId, ct);
         var presentation = Holder.Present(credential.SdJwt, approvedClaims, holder, plan.Request.ClientId, plan.Request.Nonce, time.GetUtcNow());
-        await PostAsync(plan.Request.ResponseUri, new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["state"] = plan.Request.State,
-            ["vp_token"] = Openid4Vp.VpToken(plan.Request.CredentialQueryId, presentation),
-        }), null, ct);
+        var vpToken = Openid4Vp.VpToken(plan.Request.CredentialQueryId, presentation);
+        await RespondAsync(plan, new JsonObject { ["vp_token"] = JsonNode.Parse(vpToken) }, new Dictionary<string, string> { ["vp_token"] = vpToken }, ct);
     }
 
     /// <summary>Tells the verifier the traveller declined (OpenID4VP error access_denied), so it stops waiting.</summary>
     public Task DeclineAsync(PresentationPlan plan, CancellationToken ct) =>
-        PostAsync(plan.Request.ResponseUri, new FormUrlEncodedContent(new Dictionary<string, string>
+        RespondAsync(plan, new JsonObject { ["error"] = "access_denied" }, new Dictionary<string, string> { ["error"] = "access_denied" }, ct);
+
+    /// <summary>direct_post.jwt: the response encrypted to the verifier's key in one "response" parameter; direct_post: plain form fields.</summary>
+    private Task RespondAsync(PresentationPlan plan, JsonObject encrypted, Dictionary<string, string> plain, CancellationToken ct)
+    {
+        Dictionary<string, string> form;
+        if (plan.Request.ResponseMode == Openid4Vp.ResponseModeDirectPostJwt)
         {
-            ["state"] = plan.Request.State,
-            ["error"] = "access_denied",
-        }), null, ct);
+            try
+            {
+                form = new Dictionary<string, string> { ["response"] = Openid4Vp.EncryptResponse(plan.Request, encrypted) };
+            }
+            catch (CredentialException e)
+            {
+                throw new WalletException(e.Code, e.Message);
+            }
+        }
+        else
+        {
+            form = new Dictionary<string, string>(plain) { ["state"] = plan.Request.State };
+        }
+
+        return PostAsync(plan.Request.ResponseUri, new FormUrlEncodedContent(form), null, ct);
+    }
 
     /// <summary>Removes a credential and its holder key.</summary>
     public async Task RemoveAsync(StoredCredential credential, CancellationToken ct)
     {
         await credentials.DeleteAsync(credential.Id, ct);
         await keys.DeleteAsync(credential.KeyId, ct);
+    }
+
+    private async Task<IssuerContext> DiscoverAsync(string credentialIssuer, IReadOnlyList<string>? configurationIds, CancellationToken ct)
+    {
+        var issuerMetadata = await GetJsonAsync(WellKnown(credentialIssuer, "openid-credential-issuer"), ct);
+        if (issuerMetadata["credential_issuer"]?.GetValue<string>() != credentialIssuer)
+        {
+            throw new WalletException("invalid_issuer_metadata", "the metadata names another credential issuer");
+        }
+
+        var supported = issuerMetadata["credential_configurations_supported"] as JsonObject ?? [];
+        var (configurationId, config) = (configurationIds ?? supported.Select(p => p.Key).ToList())
+            .Select(id => (Id: id, Config: supported[id]))
+            .FirstOrDefault(c => c.Config?["format"]?.GetValue<string>() == CredentialProtocol.SdJwtVcFormat && c.Config["vct"] is not null);
+        if (configurationId is null || config is null)
+        {
+            throw new WalletException("unsupported_credential_format", "the issuer offers no dc+sd-jwt credential this wallet can hold");
+        }
+
+        var authorizationServer = issuerMetadata["authorization_servers"] is JsonArray { Count: > 0 } servers ? servers[0]!.GetValue<string>() : credentialIssuer;
+        RequireAllowedUri(authorizationServer);
+        var asMetadata = await GetJsonAsync(WellKnown(authorizationServer, "oauth-authorization-server"), ct);
+        if (asMetadata["issuer"]?.GetValue<string>() != authorizationServer)
+        {
+            throw new WalletException("invalid_issuer_metadata", "the authorisation server metadata names another issuer");
+        }
+
+        return new IssuerContext(
+            credentialIssuer,
+            authorizationServer,
+            configurationId,
+            config["vct"]!.GetValue<string>(),
+            config["scope"]?.GetValue<string>() ?? configurationId,
+            Endpoint(asMetadata, "token_endpoint"),
+            Endpoint(issuerMetadata, "credential_endpoint"),
+            Endpoint(issuerMetadata, "nonce_endpoint"),
+            asMetadata["pushed_authorization_request_endpoint"] is null ? null : Endpoint(asMetadata, "pushed_authorization_request_endpoint"),
+            asMetadata["authorization_endpoint"] is null ? null : Endpoint(asMetadata, "authorization_endpoint"),
+            options.RedirectUri);
+    }
+
+    /// <summary>
+    /// A new holder key, and with a wallet provider: a new instance key for this flow, both created with the
+    /// provider's challenge so the keystore's attestation carries it, then the provider's attestations.
+    /// </summary>
+    private async Task<PreparedKeys> PrepareKeysAsync(CancellationToken ct)
+    {
+        var holderKeyId = Guid.NewGuid().ToString("N");
+        if (walletProvider is null)
+        {
+            return new PreparedKeys(holderKeyId, await keys.CreateAsync(holderKeyId, null, ct), null, null, null);
+        }
+
+        var challenge = await walletProvider.ChallengeAsync(ct);
+        var instanceKeyId = "instance-" + Guid.NewGuid().ToString("N");
+        var instance = await keys.CreateAsync(instanceKeyId, challenge, ct);
+        ECDsa? holder = null;
+        try
+        {
+            holder = await keys.CreateAsync(holderKeyId, challenge, ct);
+            var attestations = await walletProvider.AttestAsync(new AttestationRequest(challenge, await EvidenceAsync(instanceKeyId, instance, challenge, ct), [await EvidenceAsync(holderKeyId, holder, challenge, ct)]), ct);
+            return new PreparedKeys(holderKeyId, holder, instanceKeyId, instance, attestations);
+        }
+        catch
+        {
+            holder?.Dispose();
+            instance.Dispose();
+            await keys.DeleteAsync(holderKeyId, CancellationToken.None);
+            await keys.DeleteAsync(instanceKeyId, CancellationToken.None);
+            throw;
+        }
+    }
+
+    private async Task<KeyEvidence> EvidenceAsync(string keyId, ECDsa key, string challenge, CancellationToken ct) =>
+        await keys.AttestationChainAsync(keyId, ct) is { Count: > 0 } chain
+            ? new KeyEvidence(chain.Select(Convert.ToBase64String).ToList(), null, null)
+            : new KeyEvidence(null, EcJwk.PublicJwk(key), KeyPossessionProof.Create(key, challenge, time.GetUtcNow()));
+
+    private async Task DeleteInstanceKeyAsync(PreparedKeys prepared)
+    {
+        if (prepared.InstanceKeyId is not null)
+        {
+            await keys.DeleteAsync(prepared.InstanceKeyId, CancellationToken.None);
+        }
+    }
+
+    private async Task<StoredCredential> IssueCredentialAsync(IssuerContext issuer, PreparedKeys prepared, string accessToken, ECDsa dpopKey, CancellationToken ct)
+    {
+        // OpenID4VCI 1.0 section 7: a fresh c_nonce from the nonce endpoint.
+        var nonce = (await PostAsync(issuer.NonceEndpoint, null, null, ct))["c_nonce"]?.GetValue<string>()
+            ?? throw new WalletException("invalid_nonce_response", "the issuer gave no c_nonce");
+        var request = new JsonObject
+        {
+            ["credential_configuration_id"] = issuer.ConfigurationId,
+            ["proofs"] = new JsonObject { ["jwt"] = new JsonArray(Holder.CreateProof(prepared.Holder, issuer.CredentialIssuer, nonce, time.GetUtcNow(), prepared.Attestations?.KeyAttestation)) },
+        };
+        var response = await DpopPostAsync(issuer.CredentialEndpoint, () => JsonContent.Create(request), dpopKey, accessToken, null, null, ct);
+        var sdJwt = response["credentials"] is JsonArray { Count: 1 } issued && issued[0]?["credential"] is JsonValue v && v.TryGetValue<string>(out var c)
+            ? c
+            : throw new WalletException("invalid_credential_response", "expected exactly one credential");
+
+        VerifiedPresentation claims;
+        try
+        {
+            var verified = await CredentialVerifier.VerifyIssuedAsync(sdJwt, await IssuerKeysAsync(issuer.CredentialIssuer, ct), issuer.CredentialIssuer, issuer.Vct, time.GetUtcNow());
+            if (verified.HolderThumbprint != EcJwk.Thumbprint(EcJwk.PublicJwk(prepared.Holder)))
+            {
+                throw new WalletException("invalid_credential", "the credential is bound to another key");
+            }
+
+            claims = verified.Claims;
+        }
+        catch (CredentialException e)
+        {
+            throw new WalletException(e.Code, e.Message);
+        }
+
+        var stored = new StoredCredential(Guid.NewGuid(), issuer.CredentialIssuer, issuer.Vct, sdJwt, prepared.HolderKeyId, time.GetUtcNow(), claims.ValidUntil, Holder.DisclosableClaims(sdJwt));
+        await credentials.SaveAsync(stored, ct);
+        return stored;
+    }
+
+    /// <summary>
+    /// POST with a DPoP proof (RFC 9449) and, for the authorisation server, the client attestation and a fresh PoP.
+    /// A use_dpop_nonce answer is retried once with the nonce the server sent; nonces are kept per server.
+    /// </summary>
+    private async Task<JsonObject> DpopPostAsync(string uri, Func<HttpContent> content, ECDsa dpopKey, string? accessToken, PreparedKeys? client, string? audience, CancellationToken ct)
+    {
+        RequireAllowedUri(uri);
+        var origin = new Uri(uri).GetLeftPart(UriPartial.Authority);
+        for (var attempt = 0; ; attempt++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = content() };
+            var now = time.GetUtcNow();
+            request.Headers.Add(Dpop.Header, Dpop.CreateProof(dpopKey, "POST", uri, now, accessToken, _dpopNonces.GetValueOrDefault(origin)));
+            if (accessToken is not null)
+            {
+                request.Headers.Authorization = new(Dpop.TokenType, accessToken);
+            }
+
+            if (client?.Attestations is { } attestations && client.Instance is not null && audience is not null)
+            {
+                request.Headers.Add(ClientAttestation.Header, attestations.ClientAttestation);
+                request.Headers.Add(ClientAttestation.PopHeader, ClientAttestation.CreatePop(client.Instance, attestations.ClientId, audience, now));
+            }
+
+            using var response = await http.SendAsync(request, ct);
+            if (response.Headers.TryGetValues(Dpop.NonceHeader, out var nonces) && nonces.FirstOrDefault() is { Length: > 0 } nonce)
+            {
+                _dpopNonces[origin] = nonce;
+            }
+
+            var body = await response.Content.ReadAsStringAsync(ct);
+            if (response.IsSuccessStatusCode)
+            {
+                return body.Length == 0 ? [] : ReadObject(body, uri);
+            }
+
+            var error = TryReadObject(body);
+            var code = error?["error"]?.GetValue<string>() ?? "server_error";
+            if (code == Dpop.UseNonceError && attempt == 0)
+            {
+                continue;
+            }
+
+            throw new WalletException(code, error?["error_description"]?.GetValue<string>() ?? $"POST {uri} returned {(int)response.StatusCode}");
+        }
+    }
+
+    private static string AccessToken(JsonObject token) =>
+        token["token_type"]?.GetValue<string>() is { } type && !type.Equals(Dpop.TokenType, StringComparison.OrdinalIgnoreCase)
+            ? throw new WalletException("invalid_token_response", "the access token is not DPoP-bound")
+            : token["access_token"]?.GetValue<string>() ?? throw new WalletException("invalid_token_response", "no access_token");
+
+    private static Dictionary<string, string> Query(string url)
+    {
+        var q = url.IndexOf('?', StringComparison.Ordinal);
+        return q < 0 ? [] : url[(q + 1)..].Split('#')[0].Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Split('=', 2))
+            .GroupBy(p => Uri.UnescapeDataString(p[0]), StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First().Length > 1 ? Uri.UnescapeDataString(g.First()[1].Replace('+', ' ')) : string.Empty, StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -186,7 +547,11 @@ public sealed class WalletClient(HttpClient http, IHolderKeyStore keys, ICredent
         return $"{uri.GetLeftPart(UriPartial.Authority)}/.well-known/{suffix}{uri.AbsolutePath.TrimEnd('/')}";
     }
 
-    private async Task<IEnumerable<SecurityKey>> IssuerKeysAsync(string issuer, CancellationToken ct)
+    /// <summary>The issuer's pinned X.509 anchors, plus its published keys for credentials signed before ADR-027.</summary>
+    private async Task<IssuerTrust> IssuerKeysAsync(string issuer, CancellationToken ct) =>
+        IssuerTrust.FromRoots(await anchors.CredentialRootsAsync(issuer, ct), await PublishedKeysAsync(issuer, ct));
+
+    private async Task<IEnumerable<SecurityKey>> PublishedKeysAsync(string issuer, CancellationToken ct)
     {
         var metadata = await GetJsonAsync(WellKnown(issuer, "jwt-vc-issuer"), ct);
         if (metadata["issuer"]?.GetValue<string>() != issuer)
@@ -195,7 +560,8 @@ public sealed class WalletClient(HttpClient http, IHolderKeyStore keys, ICredent
         }
 
         var jwks = metadata["jwks"] is JsonObject inline ? inline.ToJsonString() : await GetStringAsync(Endpoint(metadata, "jwks_uri"), ct);
-        return new JsonWebKeySet(jwks).GetSigningKeys();
+        // Only keys without an X.509 chain: keys that carry x5c are trusted through the anchors, never through this document.
+        return new JsonWebKeySet(jwks).Keys.Where(k => k.X5c.Count == 0).SelectMany(k => new JsonWebKeySet { Keys = { k } }.GetSigningKeys());
     }
 
     private string Endpoint(JsonObject metadata, string name)
@@ -262,5 +628,42 @@ public sealed class WalletClient(HttpClient http, IHolderKeyStore keys, ICredent
         {
             return null;
         }
+    }
+}
+
+/// <summary>
+/// Pilot anchors: the Hub's published list of credential issuers and their country CAs (GET /wallet/trust-anchors),
+/// read once and cached. A production build pins the anchors instead (<see cref="StaticTrustAnchors"/>).
+/// </summary>
+public sealed class HubTrustAnchors(HttpClient http, Uri hubBaseUrl) : ITrustAnchors
+{
+    private Dictionary<string, IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>>? _cache;
+
+    public async Task<IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> CredentialRootsAsync(string credentialIssuer, CancellationToken ct)
+    {
+        if (_cache is null || !_cache.ContainsKey(credentialIssuer))
+        {
+            var document = JsonNode.Parse(await http.GetStringAsync(new Uri(hubBaseUrl, "/wallet/trust-anchors"), ct));
+            _cache = (document?["issuers"] as JsonArray ?? [])
+                .OfType<JsonObject>()
+                .ToDictionary(
+                    i => i["credentialIssuer"]!.GetValue<string>(),
+                    i => (IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>)(i["certificates"] as JsonArray ?? [])
+                        .Select(c => System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(Convert.FromBase64String(c!.GetValue<string>())))
+                        .ToList(),
+                    StringComparer.Ordinal);
+        }
+
+        return _cache.TryGetValue(credentialIssuer, out var roots) ? roots : [];
+    }
+
+    public async Task<IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> VerifierRootsAsync(CancellationToken ct)
+    {
+        if (_cache is null)
+        {
+            await CredentialRootsAsync(string.Empty, ct);
+        }
+
+        return _cache!.Values.SelectMany(r => r).ToList();
     }
 }

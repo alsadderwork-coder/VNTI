@@ -21,6 +21,9 @@ travellerPortal:
   host: travel.vnti.example.invalid
 opsConsole:
   host: ops.vnti.example.invalid
+# SHA-256 (hex) of the Android app's signing certificate(s); empty accepts any signer of the package (pilot only).
+walletApp:
+  signingCertificateDigests: []
 
 countries:
   - code: SA

@@ -88,7 +88,7 @@ public sealed record StatusListSnapshot(string Uri, int Bits, byte[] Packed, Dat
 public static class StatusListToken
 {
     /// <summary>Signs a Status List Token (typ statuslist+jwt, sub = its own URI, iat, exp, ttl).</summary>
-    public static string Create(string uri, IReadOnlyList<byte> statuses, int bits, DateTimeOffset now, TimeSpan lifetime, TimeSpan timeToLive, SigningCredentials signingCredentials)
+    public static string Create(string uri, IReadOnlyList<byte> statuses, int bits, DateTimeOffset now, TimeSpan lifetime, TimeSpan timeToLive, SigningCredentials signingCredentials, IDictionary<string, object>? header = null)
     {
         var payload = new JsonObject
         {
@@ -98,15 +98,21 @@ public static class StatusListToken
             ["ttl"] = (long)timeToLive.TotalSeconds,
             ["status_list"] = new JsonObject { ["bits"] = bits, ["lst"] = StatusList.Encode(statuses, bits) },
         };
-        return SdJwt.Sign(payload, signingCredentials, CredentialProtocol.StatusListType);
+        return SdJwt.Sign(payload, signingCredentials, CredentialProtocol.StatusListType, header);
     }
 
     /// <summary>
     /// Verifies a Status List Token against the issuer's keys. An expired token is returned (so an offline
     /// verifier can say how stale it is) but flagged by <see cref="StatusListSnapshot.IsExpired"/>.
     /// </summary>
-    public static async Task<StatusListSnapshot> ReadAsync(string token, IEnumerable<SecurityKey> issuerKeys, string expectedUri)
+    public static Task<StatusListSnapshot> ReadAsync(string token, IEnumerable<SecurityKey> issuerKeys, string expectedUri) =>
+        ReadAsync(token, IssuerTrust.FromKeys(issuerKeys), expectedUri, DateTimeOffset.UtcNow, null);
+
+    /// <summary>As above, resolving the signer through <paramref name="trust"/>; with x5c the leaf must name <paramref name="issuer"/> when given.</summary>
+    public static async Task<StatusListSnapshot> ReadAsync(string token, IssuerTrust trust, string expectedUri, DateTimeOffset now, string? issuer)
     {
+        ArgumentNullException.ThrowIfNull(trust);
+        var issuerKeys = trust.KeysFor(token, now, issuer, "invalid_status");
         var result = await new JsonWebTokenHandler().ValidateTokenAsync(token, new TokenValidationParameters
         {
             IssuerSigningKeys = issuerKeys,

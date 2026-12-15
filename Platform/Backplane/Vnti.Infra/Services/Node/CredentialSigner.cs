@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -8,11 +9,12 @@ using Vnti.Infra.Security.Tokens;
 namespace Vnti.Infra.Services.Node;
 
 /// <summary>
-/// Signs the node's credentials with its credential key, separate from its access-token key (ADR-009).
-/// Two forms: the compact JWS the traveller portal shows and the verification API checks, and the
-/// SD-JWT VC issued to wallets over OpenID4VCI with its Token Status List (ADR-026).
+/// Signs the node's credentials with its credential keys, separate from its access-token key (ADR-009).
+/// Two forms: the compact JWS the traveller portal shows and the verification API checks (RS256, the
+/// credential key ring), and the SD-JWT VC issued to wallets over OpenID4VCI with its Token Status List
+/// (ES256 with the country CA chain in x5c, ADR-027; RS256 before it).
 /// </summary>
-public sealed class CredentialSigner(SigningKeyRing keyRing, string issuer, string credentialIssuer)
+public sealed class CredentialSigner(SigningKeyRing keyRing, IssuerCertificate issuerCertificate, string issuer, string credentialIssuer)
 {
     public const string CredentialType = "vnti-authz+jwt";
     public const string CredentialConfigurationId = "vnti_destination_authorisation";
@@ -22,6 +24,42 @@ public sealed class CredentialSigner(SigningKeyRing keyRing, string issuer, stri
     private readonly JsonWebTokenHandler _handler = new() { SetDefaultTimesOnTokenCreation = false };
 
     public SigningKeyRing Keys => keyRing;
+
+    /// <summary>The ES256 key and certificate chain for wallet credentials, the status list and OpenID4VP request objects.</summary>
+    public IssuerCertificate Certificate => issuerCertificate;
+
+    /// <summary>
+    /// The credential JWKS: the ES256 key with its x5c chain (verifiers must still check the chain against the
+    /// country's pinned CA), then the RSA keys of credentials issued before ADR-027.
+    /// </summary>
+    public JsonObject CredentialJwks()
+    {
+        var ec = issuerCertificate.Key.ExportParameters(false);
+        var keys = new JsonArray(new JsonObject
+        {
+            ["kty"] = "EC",
+            ["crv"] = "P-256",
+            ["use"] = "sig",
+            ["alg"] = SecurityAlgorithms.EcdsaSha256,
+            ["kid"] = issuerCertificate.SecurityKey.KeyId,
+            ["x"] = Base64UrlEncoder.Encode(ec.Q.X),
+            ["y"] = Base64UrlEncoder.Encode(ec.Q.Y),
+            ["x5c"] = new JsonArray(X509Trust.HeaderValue(issuerCertificate.Chain).Select(c => (JsonNode)c).ToArray()),
+        });
+        foreach (var rsa in JwksDocument.From(keyRing.VerificationKeys).Keys)
+        {
+            keys.Add(JsonSerializer.SerializeToNode(rsa));
+        }
+
+        return new JsonObject { ["keys"] = keys };
+    }
+
+    /// <summary>
+    /// How this node trusts its own wallet credentials: its country's pinned credential CA (or the ephemeral
+    /// CA in Testing), and the RSA keys of credentials issued before ADR-027.
+    /// </summary>
+    public IssuerTrust OwnTrust(IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2> pinnedRoots) =>
+        IssuerTrust.FromRoots(pinnedRoots.Count > 0 ? pinnedRoots : issuerCertificate.EphemeralAnchor is { } anchor ? [anchor] : [], keyRing.VerificationKeys);
 
     /// <summary>The OpenID4VCI credential issuer identifier and SD-JWT VC iss: the node's public base URL.</summary>
     public string CredentialIssuer => credentialIssuer;
@@ -85,10 +123,10 @@ public sealed class CredentialSigner(SigningKeyRing keyRing, string issuer, stri
             ["document_number"] = documentNumber,
             ["document_issuing_country"] = authorisation.DocumentIssuingCountry,
         };
-        return SdJwt.Issue(visible, selective, Credentials, CredentialProtocol.SdJwtVcType);
+        return SdJwt.Issue(visible, selective, issuerCertificate.Credentials, CredentialProtocol.SdJwtVcType, issuerCertificate.HeaderCopy());
     }
 
     /// <summary>Status List Token: refresh after ttl, usable offline until exp (FR-CRE-009).</summary>
     public string SignStatusList(IReadOnlyList<byte> statuses, DateTimeOffset now, TimeSpan lifetime, TimeSpan timeToLive) =>
-        StatusListToken.Create(StatusListUri, statuses, StatusBits, now, lifetime, timeToLive, Credentials);
+        StatusListToken.Create(StatusListUri, statuses, StatusBits, now, lifetime, timeToLive, issuerCertificate.Credentials, issuerCertificate.HeaderCopy());
 }

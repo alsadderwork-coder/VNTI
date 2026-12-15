@@ -132,6 +132,7 @@ public static class DependencyRegister
         var credentialRetention = TimeSpan.FromDays(400);
         services.AddSingleton(sp => new CredentialSigner(
             CreateKeyRing(configuration["Credentials:SigningKeyPemPath"], builder.Environment, credentialRetention, sp.GetRequiredService<TimeProvider>(), allowEphemeralInDevelopment: false),
+            CreateIssuerCertificate(configuration, builder.Environment, publicBaseUrl.ToString().TrimEnd('/'), sp.GetRequiredService<TimeProvider>()),
             options.Issuer,
             publicBaseUrl.ToString().TrimEnd('/')));
         services.AddScoped<AssertionReplayGuard>();
@@ -153,6 +154,7 @@ public static class DependencyRegister
         services.AddScoped<SvcWorkflowRuntime>();
         services.AddScoped<SvcAuthorisations>();
         services.AddScoped<SvcBorderWriteBack>();
+        services.AddSingleton(configuration.GetSection(WalletIssuanceOptions.Section).Get<WalletIssuanceOptions>() ?? new WalletIssuanceOptions());
         services.AddScoped<SvcWalletIssuance>();
         services.AddScoped<SvcCaseReview>();
         services.AddScoped<SvcNodeReports>();
@@ -212,6 +214,23 @@ public static class DependencyRegister
         services.AddScoped(sp => StaffAccounts(sp, null));
         services.AddScoped(sp => Vault<SvcSubmissions>(sp));
         services.AddScoped(sp => Vault<SvcDataRights>(sp));
+        var hubWallet = configuration.GetSection("Wallet").Get<HubWalletOptions>() ?? new HubWalletOptions();
+        services.AddSingleton(new HubWalletOptions { CredentialIssuers = new Dictionary<string, string>(hubWallet.CredentialIssuers, StringComparer.OrdinalIgnoreCase) });
+        services.AddScoped(sp => Vault<SvcWalletSignIn>(sp));
+
+        // ADR-027 decision 7: the Hub as wallet provider for the VNTI Android app.
+        var walletProvider = configuration.GetSection(WalletProviderOptions.Section).Get<WalletProviderOptions>() ?? new WalletProviderOptions();
+        services.AddSingleton(walletProvider);
+        services.AddSingleton(sp => new WalletProviderCertificate(
+            !string.IsNullOrWhiteSpace(walletProvider.SigningKeyPemPath) && !string.IsNullOrWhiteSpace(walletProvider.CertificateChainPemPath)
+                ? IssuerCertificate.Load(walletProvider.SigningKeyPemPath, walletProvider.CertificateChainPemPath)
+                : builder.Environment.IsEnvironment("Testing")
+                    ? IssuerCertificate.CreateEphemeral(walletProvider.Issuer, sp.GetRequiredService<TimeProvider>())
+                    : throw new InvalidOperationException("WalletProvider:SigningKeyPemPath and WalletProvider:CertificateChainPemPath are required; run the dev secrets tool or issue the certificate from the operator wallet provider CA.")));
+        services.AddHttpClient(nameof(HttpAndroidRevocationList), client => client.Timeout = TimeSpan.FromSeconds(15));
+        services.AddSingleton<IAndroidRevocationList>(sp => sp.GetRequiredService<HttpAndroidRevocationList>());
+        services.AddSingleton(sp => new HttpAndroidRevocationList(sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(HttpAndroidRevocationList)), walletProvider, sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<SvcWalletProvider>();
         services.AddScoped(sp => Vault<SvcDisclosureLog>(sp));
         services.AddScoped(sp => Vault<SvcDataAccessRouting>(sp));
         services.AddScoped(sp => Vault<SvcFinancialEvidence>(sp));
@@ -233,6 +252,7 @@ public static class DependencyRegister
         var federation = configuration.GetSection(FederationOptions.Section).Get<FederationOptions>() ?? new FederationOptions();
         services.AddSingleton(federation);
         services.AddSingleton(sp => new TrustRegistry(sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ICertificateRoots, TrustRegistryCertificateRoots>();
         services.AddHostedService(sp => new TrustBundleLoader(sp.GetRequiredService<TrustRegistry>(), federation.TrustBundlePath, federation.PinnedRootsPath, TimeSpan.FromSeconds(federation.TrustBundleReloadSeconds), builder.Environment, sp.GetRequiredService<ILogger<TrustBundleLoader>>()));
         services.AddSingleton(sp =>
         {
@@ -349,6 +369,21 @@ public static class DependencyRegister
             ? Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
             : throw new InvalidOperationException($"{setting} is required; run the dev secrets tool (Platform/Backplane/Vnti.DevSetup) or provide it from the secret store.");
 
+    /// <summary>The node's ES256 credential key and country CA chain (ADR-027). Required outside Testing.</summary>
+    private static IssuerCertificate CreateIssuerCertificate(IConfiguration configuration, IWebHostEnvironment environment, string credentialIssuer, TimeProvider timeProvider)
+    {
+        var keyPath = configuration["Credentials:EcSigningKeyPemPath"];
+        var chainPath = configuration["Credentials:CertificateChainPemPath"];
+        if (!string.IsNullOrWhiteSpace(keyPath) && !string.IsNullOrWhiteSpace(chainPath))
+        {
+            return IssuerCertificate.Load(keyPath, chainPath);
+        }
+
+        return environment.IsEnvironment("Testing")
+            ? IssuerCertificate.CreateEphemeral(credentialIssuer, timeProvider)
+            : throw new InvalidOperationException("Credentials:EcSigningKeyPemPath and Credentials:CertificateChainPemPath are required; run the dev secrets tool or issue the node certificate from the country credential CA (vnti-trust issue-credential-cert).");
+    }
+
     private static SigningKeyRing CreateKeyRing(string? pemPath, IWebHostEnvironment environment, TimeSpan retention, TimeProvider timeProvider, bool allowEphemeralInDevelopment)
     {
         if (!string.IsNullOrWhiteSpace(pemPath))
@@ -369,6 +404,14 @@ public static class DependencyRegister
 }
 
 /// <summary>Loads the trust bundle before the host starts serving (ADR-002). Missing bundle: allowed only in Testing.</summary>
+/// <summary>The trust bundle's X.509 anchors, for services that cannot reference the federation library.</summary>
+public sealed class TrustRegistryCertificateRoots(TrustRegistry registry) : ICertificateRoots
+{
+    public IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2> For(string authority, string purpose) => registry.CertificateRootsFor(authority, purpose);
+
+    public IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2> For(string purpose) => registry.CertificateRootsFor(purpose).Select(r => r.Root).ToList();
+}
+
 /// <summary>This deployment's federation signing credentials, shared by envelopes and attestations.</summary>
 public sealed record FederationSigningKey(SigningCredentials Credentials);
 

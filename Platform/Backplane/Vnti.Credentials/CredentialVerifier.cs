@@ -6,7 +6,8 @@ using Microsoft.IdentityModel.Tokens;
 namespace Vnti.Credentials;
 
 /// <summary>A verified OpenID4VCI key proof: the holder's public key and the nonce it answered.</summary>
-public sealed record VerifiedProof(JsonObject HolderJwk, string Thumbprint, string Nonce);
+/// <summary>A verified jwt key proof; <c>KeyAttestation</c> is the unverified key_attestation header (OpenID4VCI 1.0 Appendix D) for the issuer to check.</summary>
+public sealed record VerifiedProof(JsonObject HolderJwk, string Thumbprint, string Nonce, string? KeyAttestation = null);
 
 /// <summary>The status reference of a credential (draft-ietf-oauth-status-list section 6.2).</summary>
 public sealed record StatusReference(string Uri, int Index);
@@ -69,14 +70,18 @@ public static class CredentialVerifier
             throw new CredentialException("invalid_proof", "the proof does not contain a c_nonce value");
         }
 
-        return new VerifiedProof(EcJwk.PublicJwk(key.ECDsa), EcJwk.Thumbprint(jwk), nonce);
+        var keyAttestation = unverified.TryGetHeaderValue<string>(KeyAttestation.ProofHeader, out var attestation) ? attestation : null;
+        return new VerifiedProof(EcJwk.PublicJwk(key.ECDsa), EcJwk.Thumbprint(jwk), nonce, keyAttestation);
     }
 
     /// <summary>
     /// Verifies an SD-JWT VC presentation: issuer signature, type, validity, vct, disclosures, and the
     /// Key Binding JWT (holder key from cnf, audience, nonce, iat, sd_hash). Status is returned, not checked.
     /// </summary>
-    public static async Task<VerifiedPresentation> VerifyPresentationAsync(string presentation, IEnumerable<SecurityKey> issuerKeys, string expectedIssuer, string expectedVct, string audience, string nonce, DateTimeOffset now)
+    public static Task<VerifiedPresentation> VerifyPresentationAsync(string presentation, IEnumerable<SecurityKey> issuerKeys, string expectedIssuer, string expectedVct, string audience, string nonce, DateTimeOffset now) =>
+        VerifyPresentationAsync(presentation, IssuerTrust.FromKeys(issuerKeys), expectedIssuer, expectedVct, audience, nonce, now);
+
+    public static async Task<VerifiedPresentation> VerifyPresentationAsync(string presentation, IssuerTrust issuerTrust, string expectedIssuer, string expectedVct, string audience, string nonce, DateTimeOffset now)
     {
         var parts = SdJwtParts.Parse(presentation);
         if (parts.KeyBindingJwt is null)
@@ -84,7 +89,7 @@ public static class CredentialVerifier
             throw new CredentialException("invalid_presentation", "a Key Binding JWT is required");
         }
 
-        var (payload, result) = await VerifyIssuerPartAsync(parts, issuerKeys, expectedIssuer, expectedVct, now);
+        var (payload, result) = await VerifyIssuerPartAsync(parts, issuerTrust, expectedIssuer, expectedVct, now);
         var holderKey = EcJwk.ReadPublic(payload["cnf"]?["jwk"]);
         var kb = await new JsonWebTokenHandler().ValidateTokenAsync(parts.KeyBindingJwt, new TokenValidationParameters
         {
@@ -121,7 +126,10 @@ public static class CredentialVerifier
     /// every disclosure) and returns its claims with the RFC 7638 thumbprint of the holder key in cnf, so the
     /// wallet can confirm the credential is bound to the key it proved.
     /// </summary>
-    public static async Task<VerifiedCredential> VerifyIssuedAsync(string sdJwt, IEnumerable<SecurityKey> issuerKeys, string expectedIssuer, string expectedVct, DateTimeOffset now)
+    public static Task<VerifiedCredential> VerifyIssuedAsync(string sdJwt, IEnumerable<SecurityKey> issuerKeys, string expectedIssuer, string expectedVct, DateTimeOffset now) =>
+        VerifyIssuedAsync(sdJwt, IssuerTrust.FromKeys(issuerKeys), expectedIssuer, expectedVct, now);
+
+    public static async Task<VerifiedCredential> VerifyIssuedAsync(string sdJwt, IssuerTrust issuerTrust, string expectedIssuer, string expectedVct, DateTimeOffset now)
     {
         var parts = SdJwtParts.Parse(sdJwt);
         if (parts.KeyBindingJwt is not null)
@@ -129,14 +137,15 @@ public static class CredentialVerifier
             throw new CredentialException("invalid_credential", "an issued credential carries no Key Binding JWT");
         }
 
-        var (payload, result) = await VerifyIssuerPartAsync(parts, issuerKeys, expectedIssuer, expectedVct, now);
+        var (payload, result) = await VerifyIssuerPartAsync(parts, issuerTrust, expectedIssuer, expectedVct, now);
         var cnf = payload["cnf"]?["jwk"] as JsonObject ?? throw new CredentialException("invalid_credential", "the credential is not key bound");
         EcJwk.ReadPublic(cnf);
         return new VerifiedCredential(result, EcJwk.Thumbprint(cnf));
     }
 
-    private static async Task<(JsonObject Payload, VerifiedPresentation Result)> VerifyIssuerPartAsync(SdJwtParts parts, IEnumerable<SecurityKey> issuerKeys, string expectedIssuer, string expectedVct, DateTimeOffset now)
+    private static async Task<(JsonObject Payload, VerifiedPresentation Result)> VerifyIssuerPartAsync(SdJwtParts parts, IssuerTrust issuerTrust, string expectedIssuer, string expectedVct, DateTimeOffset now)
     {
+        var issuerKeys = issuerTrust.KeysFor(parts.IssuerJwt, now, expectedIssuer, "invalid_credential");
         var issued = await new JsonWebTokenHandler().ValidateTokenAsync(parts.IssuerJwt, new TokenValidationParameters
         {
             IssuerSigningKeys = issuerKeys,
