@@ -31,3 +31,4 @@ Date: 14 December 2026. All records are drafts for approval unless marked otherw
 | [ADR-024](ADR-024-aman-solution-layout-and-naming.md) | AMAN solution layout and naming | Accepted by Ahmad |
 | [ADR-025](ADR-025-pilot-messaging-without-kafka-and-redis.md) | Pilot messaging without Kafka and Redis | Accepted for the P0 pilot |
 | [ADR-026](ADR-026-wallet-issuance-and-mobile-app.md) | Wallet issuance profile and mobile app framework | Accepted as assumption (A13) |
+| [ADR-027](ADR-027-haip-alignment-and-android-traveller-app.md) | HAIP alignment and the Android traveller app | Accepted for implementation (mobile round, 15 December 2026) |
