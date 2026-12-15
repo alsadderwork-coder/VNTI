@@ -73,3 +73,53 @@ jobs:
         run: dotnet workload install maui-android
       - name: Wallet app (shared code and Android)
         run: scripts/build-mobile.sh
+
+  # Supply chain: a CycloneDX SBOM of the backend (NuGet packages from the build's deps.json files) and of the
+  # web apps (npm lock file), kept as build artifacts, and a Grype scan of both. The scan fails on high or critical
+  # vulnerabilities that have a fixed version; the NuGet and npm audits above stay as the first gate.
+  supply-chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Build backend (Release)
+        run: dotnet build Vnti.slnx -c Release
+      - name: Install web apps
+        working-directory: Platform/Frontplane
+        run: npm install --no-audit --no-fund
+      - name: SBOM backend
+        uses: anchore/sbom-action@v0
+        with:
+          path: Platform/Backplane
+          format: cyclonedx-json
+          output-file: sbom-backplane.cdx.json
+          artifact-name: sbom-backplane.cdx.json
+      - name: SBOM web apps
+        uses: anchore/sbom-action@v0
+        with:
+          path: Platform/Frontplane
+          format: cyclonedx-json
+          output-file: sbom-frontplane.cdx.json
+          artifact-name: sbom-frontplane.cdx.json
+      - name: Vulnerability scan backend
+        uses: anchore/scan-action@v7
+        with:
+          sbom: sbom-backplane.cdx.json
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
+      - name: Vulnerability scan web apps
+        uses: anchore/scan-action@v7
+        with:
+          sbom: sbom-frontplane.cdx.json
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
