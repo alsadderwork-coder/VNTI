@@ -10,7 +10,7 @@ public sealed class AbtcAlignmentRulesTests
 {
     private static ProductDefinition Seed()
     {
-        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SeedData", "SA.json")));
+        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SeedData", "JM.json")));
         return ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
     }
 
@@ -50,11 +50,11 @@ public sealed class AbtcAlignmentRulesTests
     {
         var id = Guid.Parse("0192d1a0-0000-7000-8000-000000000001");
         var dob = new DateOnly(1991, 3, 3);
-        var digest = HomeAttestationBody.Digest(id, "sau", " a1234567 ", dob);
-        Assert.Equal(digest, HomeAttestationBody.Digest(id, "SAU", "A1234567", dob));
-        Assert.NotEqual(digest, HomeAttestationBody.Digest(id, "SAU", "A1234568", dob));
-        Assert.NotEqual(digest, HomeAttestationBody.Digest(id, "SAU", "A1234567", dob.AddDays(1)));
-        Assert.NotEqual(digest, HomeAttestationBody.Digest(Guid.CreateVersion7(), "SAU", "A1234567", dob));
+        var digest = HomeAttestationBody.Digest(id, "jam", " a1234567 ", dob);
+        Assert.Equal(digest, HomeAttestationBody.Digest(id, "JAM", "A1234567", dob));
+        Assert.NotEqual(digest, HomeAttestationBody.Digest(id, "JAM", "A1234568", dob));
+        Assert.NotEqual(digest, HomeAttestationBody.Digest(id, "JAM", "A1234567", dob.AddDays(1)));
+        Assert.NotEqual(digest, HomeAttestationBody.Digest(Guid.CreateVersion7(), "JAM", "A1234567", dob));
         Assert.Equal(64, digest.Length);
     }
 
@@ -66,8 +66,8 @@ public sealed class AbtcAlignmentRulesTests
         Assert.False(new CountryProgramme { Participation = ParticipationTiers.LanesOnly }.TakesApplications);
         Assert.NotEmpty(new CountryProgramme { Participation = "partial" }.Validate());
         Assert.NotEmpty(new CountryProgramme { HomeAttestation = true }.Validate());
-        Assert.NotEmpty(new CountryProgramme { HomeAttestation = true, NationalityCode = "sa" }.Validate());
-        Assert.Empty(new CountryProgramme { HomeAttestation = true, NationalityCode = "SAU" }.Validate());
+        Assert.NotEmpty(new CountryProgramme { HomeAttestation = true, NationalityCode = "jm" }.Validate());
+        Assert.Empty(new CountryProgramme { HomeAttestation = true, NationalityCode = "JAM" }.Validate());
         Assert.NotEmpty(new CountryProgramme { HomeAttestationMaxDays = 4000 }.Validate());
     }
 }

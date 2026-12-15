@@ -35,51 +35,51 @@ public sealed class IdentityAndRetentionTests(PostgresFixture postgres)
         }, ct)).EnsureSuccessStatusCode();
 
         // A residence permit sits beside the passport; it does not replace it.
-        Assert.Equal(HttpStatusCode.BadRequest, (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "XX", issuingCountry = "ARE", number = "RP1", expiresOn = "2030-01-01" }, ct)).StatusCode);
-        (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "RP", issuingCountry = "ARE", number = $"RP{Random.Shared.Next(1000000, 9999999)}", expiresOn = "2030-01-01" }, ct)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.BadRequest, (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "XX", issuingCountry = "TTO", number = "RP1", expiresOn = "2030-01-01" }, ct)).StatusCode);
+        (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "RP", issuingCountry = "TTO", number = $"RP{Random.Shared.Next(1000000, 9999999)}", expiresOn = "2030-01-01" }, ct)).EnsureSuccessStatusCode();
         var profile = await hub.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct);
         Assert.Equal(2, profile.GetProperty("documents").EnumerateArray().Count(d => d.GetProperty("status").GetString() == "Active"));
         Assert.Equal(2, profile.GetProperty("names").GetArrayLength());
 
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["SA", "AE"], ct);
-        await TravellerFlow.WaitForStatusAsync(hub, "AE", "Granted", ct);
+        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["JM", "TT"], ct);
+        await TravellerFlow.WaitForStatusAsync(hub, "TT", "Granted", ct);
 
-        // SA asks for the Arabic name only; AE asks for the residence permit only.
-        var saOfficer = await TravellerFlow.SignedInAsync(stack, "SA", "officer@sa.vnti.test");
-        var saCase = (await PilotStack.WaitForAsync(() => saOfficer.GetFromJsonAsync<JsonElement>("/api/countries/SA/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "SA queue"))[0].GetProperty("id").GetGuid();
-        var saPackage = (await saOfficer.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{saCase}", ct)).GetProperty("package");
-        var saNames = saPackage.GetProperty("applicant").GetProperty("names");
-        Assert.Equal("حسن", saNames.EnumerateArray().Single().GetProperty("surname").GetString());
-        Assert.Equal(JsonValueKind.Null, saPackage.GetProperty("supportingDocuments").ValueKind);
-        Assert.Contains("applicant.names", saPackage.GetProperty("disclosedFields").EnumerateArray().Select(f => f.GetString()));
+        // JM asks for the Arabic name only; TT asks for the residence permit only.
+        var jmOfficer = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
+        var jmCase = (await PilotStack.WaitForAsync(() => jmOfficer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM queue"))[0].GetProperty("id").GetGuid();
+        var jmPackage = (await jmOfficer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{jmCase}", ct)).GetProperty("package");
+        var jmNames = jmPackage.GetProperty("applicant").GetProperty("names");
+        Assert.Equal("حسن", jmNames.EnumerateArray().Single().GetProperty("surname").GetString());
+        Assert.Equal(JsonValueKind.Null, jmPackage.GetProperty("supportingDocuments").ValueKind);
+        Assert.Contains("applicant.names", jmPackage.GetProperty("disclosedFields").EnumerateArray().Select(f => f.GetString()));
 
-        var aeSupervisor = await TravellerFlow.SignedInAsync(stack, "AE", "supervisor@ae.vnti.test");
-        var aeCase = (await aeSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/AE/applications", ct))[0].GetProperty("id").GetGuid();
-        var aePackage = (await aeSupervisor.GetFromJsonAsync<JsonElement>($"/api/countries/AE/applications/{aeCase}", ct)).GetProperty("package");
-        Assert.Equal("RP", aePackage.GetProperty("supportingDocuments")[0].GetProperty("documentType").GetString());
-        Assert.Equal(JsonValueKind.Null, aePackage.GetProperty("applicant").GetProperty("names").ValueKind);
+        var ttSupervisor = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");
+        var ttCase = (await ttSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications", ct))[0].GetProperty("id").GetGuid();
+        var ttPackage = (await ttSupervisor.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{ttCase}", ct)).GetProperty("package");
+        Assert.Equal("RP", ttPackage.GetProperty("supportingDocuments")[0].GetProperty("documentType").GetString());
+        Assert.Equal(JsonValueKind.Null, ttPackage.GetProperty("applicant").GetProperty("names").ValueKind);
 
-        // Retention: the AE case is aged past its period. A legal hold keeps it; lifting the hold lets it go.
-        var policy = await aeSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/AE/retention", ct);
+        // Retention: the TT case is aged past its period. A legal hold keeps it; lifting the hold lets it go.
+        var policy = await ttSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/TT/retention", ct);
         Assert.Equal(2, policy.GetProperty("categories").GetArrayLength());
-        Assert.Equal(HttpStatusCode.BadRequest, (await aeSupervisor.PostAsJsonAsync($"/api/countries/AE/applications/{aeCase}/legal-hold", new { hold = true, reason = "" }, ct)).StatusCode);
-        (await aeSupervisor.PostAsJsonAsync($"/api/countries/AE/applications/{aeCase}/legal-hold", new { hold = true, reason = "Court order 12/2026 (synthetic)" }, ct)).EnsureSuccessStatusCode();
-        await ExecuteAsync(stack, "AE", $"SET session_replication_role = replica; UPDATE destination_application SET decided_at = now() - interval '800 days' WHERE id = '{aeCase}'; UPDATE authorisation SET valid_until = now() - interval '790 days' WHERE application_id = '{aeCase}'; SET session_replication_role = origin", ct);
-        var jobs = stack.Nodes["AE"].Services.GetRequiredService<NodeJobsWorker>();
+        Assert.Equal(HttpStatusCode.BadRequest, (await ttSupervisor.PostAsJsonAsync($"/api/countries/TT/applications/{ttCase}/legal-hold", new { hold = true, reason = "" }, ct)).StatusCode);
+        (await ttSupervisor.PostAsJsonAsync($"/api/countries/TT/applications/{ttCase}/legal-hold", new { hold = true, reason = "Court order 12/2026 (synthetic)" }, ct)).EnsureSuccessStatusCode();
+        await ExecuteAsync(stack, "TT", $"SET session_replication_role = replica; UPDATE destination_application SET decided_at = now() - interval '800 days' WHERE id = '{ttCase}'; UPDATE authorisation SET valid_until = now() - interval '790 days' WHERE application_id = '{ttCase}'; SET session_replication_role = origin", ct);
+        var jobs = stack.Nodes["TT"].Services.GetRequiredService<NodeJobsWorker>();
         await jobs.RunOnceAsync(ct);
-        var held = await aeSupervisor.GetFromJsonAsync<JsonElement>($"/api/countries/AE/applications/{aeCase}", ct);
+        var held = await ttSupervisor.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{ttCase}", ct);
         Assert.Equal(JsonValueKind.Object, held.GetProperty("package").ValueKind);
         Assert.True(held.GetProperty("retention").GetProperty("legalHold").GetBoolean());
 
-        (await aeSupervisor.PostAsJsonAsync($"/api/countries/AE/applications/{aeCase}/legal-hold", new { hold = false, reason = "Proceedings closed (synthetic)" }, ct)).EnsureSuccessStatusCode();
+        (await ttSupervisor.PostAsJsonAsync($"/api/countries/TT/applications/{ttCase}/legal-hold", new { hold = false, reason = "Proceedings closed (synthetic)" }, ct)).EnsureSuccessStatusCode();
         await jobs.RunOnceAsync(ct);
-        var redacted = await aeSupervisor.GetFromJsonAsync<JsonElement>($"/api/countries/AE/applications/{aeCase}", ct);
+        var redacted = await ttSupervisor.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{ttCase}", ct);
         Assert.Equal(JsonValueKind.Null, redacted.GetProperty("package").ValueKind);
         Assert.NotEqual(JsonValueKind.Null, redacted.GetProperty("retention").GetProperty("contentRedactedAt").ValueKind);
         Assert.Equal("Grant", redacted.GetProperty("decision").GetProperty("outcome").GetString());
         Assert.NotEmpty(redacted.GetProperty("findings").EnumerateArray());
         Assert.DoesNotContain("Hassan", redacted.GetProperty("summary").GetRawText(), StringComparison.Ordinal);
-        Assert.Equal(HttpStatusCode.Conflict, (await aeSupervisor.PostAsJsonAsync($"/api/countries/AE/applications/{aeCase}/legal-hold", new { hold = true, reason = "Too late" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await ttSupervisor.PostAsJsonAsync($"/api/countries/TT/applications/{ttCase}/legal-hold", new { hold = true, reason = "Too late" }, ct)).StatusCode);
     }
 
     private static async Task ExecuteAsync(PilotStack stack, string node, string sql, CancellationToken ct)

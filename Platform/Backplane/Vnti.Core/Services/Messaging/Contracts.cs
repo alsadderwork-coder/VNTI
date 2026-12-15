@@ -25,9 +25,13 @@ public static class MessageTypes
     /// <summary>Node to hub: a verifier or carrier received data about a traveller (FR-AUD-011 disclosure log).</summary>
     public const string DisclosureNotice = "Traveller.DisclosureNotice.v1";
 
+    /// <summary>Node to the traveller's service: a first-time visitor's first entry was recorded (ADR-034).</summary>
+    public const string FirstEntryRecorded = "Traveller.FirstEntryRecorded.v1";
+
     /// <summary>Local only: continue an application's workflow after the triggering transaction commits.</summary>
     public const string WorkflowAdvance = "Workflow.Advance.v1";
     public const string BorderWriteBack = "Border.WriteBack.v1";
+    public const string NationalAuthorisationSync = "National.AuthorisationSync.v1";
 
     /// <summary>Local only: send a traveller notification after the triggering transaction commits.</summary>
     public const string NotifyTraveller = "Notification.Traveller.v1";
@@ -61,7 +65,8 @@ public static class MessagePurposes
     public const string HomeAttestation = "home-attestation";
 }
 
-public sealed record ApplicantData(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, IReadOnlyList<NameVariantV1>? Names = null);
+/// <param name="VettingBasis">ADR-030 and ADR-034: home, visited or firstVisit; what stands behind the traveller's identity verification.</param>
+public sealed record ApplicantData(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, IReadOnlyList<NameVariantV1>? Names = null, string? VettingBasis = null);
 
 /// <summary>A self-declared name variant (FR-ID-005), sent only in the scripts the product asks for.</summary>
 public sealed record NameVariantV1(string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme);
@@ -202,7 +207,14 @@ public sealed record StatusChangedV1(
     DateTimeOffset OccurredAt,
     string? WalletOffer = null,
     IReadOnlyList<RenderedNotice>? Notices = null,
-    string? WalletTxCode = null);
+    string? WalletTxCode = null,
+    string? IdentityCheckUrl = null);
+
+/// <summary>
+/// Node to the traveller's service (ADR-034 decision 5): the destination's border recorded the first entry of a
+/// first-time visitor under this application. The service upgrades the traveller's basis when it is that country's.
+/// </summary>
+public sealed record FirstEntryRecordedV1(Guid DraftId, string Country, DateTimeOffset EnteredAt);
 
 /// <summary>
 /// The destination's own notification text for a status change, one per language and channel it has
@@ -261,7 +273,34 @@ public sealed record ProductPublication(
     IdentityRequirements? Identity = null,
     ProcessingTargets? Targets = null,
     string? HomeAttestation = null,
-    ProductBenefits? Benefits = null);
+    ProductBenefits? Benefits = null,
+    IReadOnlyList<string>? TravelDocuments = null,
+    string? NationalAuthorisation = null,
+    string? Kind = null)
+{
+    /// <summary>The travel documents the product accepts (ADR-033 R1); the passport when the product names none.</summary>
+    public IReadOnlyList<string> AcceptedTravelDocuments => TravelDocuments is { Count: > 0 } ? TravelDocuments : [Vnti.Core.Services.Identity.DocumentTypes.Passport];
+
+    /// <summary>True when a grant gives lane entitlement only, with no visa effect (ADR-033 R4).</summary>
+    public bool IsLaneEnrolment => Kind == ProductKinds.LaneEnrolment;
+
+    /// <summary>True when a grant is registered in the destination's national ETA or eVisa system (ADR-033 R2).</summary>
+    public bool IsNationallyLinked => NationalAuthorisation == NationalAuthorisationModes.Linked;
+}
+
+/// <summary>What a grant of the product is (ADR-033 R4).</summary>
+public static class ProductKinds
+{
+    public const string Authorisation = "authorisation";
+    public const string LaneEnrolment = "laneEnrolment";
+}
+
+/// <summary>Whether a grant is registered in the destination's national ETA or eVisa system (ADR-033 R2).</summary>
+public static class NationalAuthorisationModes
+{
+    public const string None = "none";
+    public const string Linked = "linked";
+}
 
 /// <summary>Facilitation a product grants beyond permission to travel (ADR-028). Admission stays the border's decision.</summary>
 public sealed record ProductBenefits(bool FastTrackLanes = false);
@@ -301,6 +340,9 @@ public sealed record RelinkRequestV1(Guid DraftId, string SubjectId, DocumentDat
 public sealed record WorkflowAdvanceV1(Guid ApplicationId);
 
 public sealed record BorderWriteBackV1(Guid AuthorisationId);
+
+/// <summary>Local message: register a linked authorisation in the national ETA or eVisa system (ADR-033 R2).</summary>
+public sealed record NationalAuthorisationSyncV1(Guid AuthorisationId);
 
 /// <summary>
 /// Data a country may ask another country for (FR-FED-003). Only case-level history held by the source
@@ -419,7 +461,7 @@ public static class ParticipationTiers
 /// Node to hub: the country profile, public by design. Only that country's node may publish it. The
 /// nationality code is the ICAO code on the country's passports, so the Hub can find a citizen's home node.
 /// </summary>
-public sealed record CountryProfileV1(string Country, string Participation, bool HomeAttestation, string? NationalityCode, string? FastTrackLanes, DateTimeOffset PublishedAt);
+public sealed record CountryProfileV1(string Country, string Participation, bool HomeAttestation, string? NationalityCode, string? FastTrackLanes, DateTimeOffset PublishedAt, IReadOnlyList<string>? LaneRecognition = null);
 
 /// <summary>Hub to home node: the consented data a citizen sends to ask for a home-country attestation.</summary>
 public sealed record HomeAttestationRequestV1(Guid RequestId, string SubjectId, ApplicantData Applicant, DocumentData Document, IReadOnlyList<EvidenceSummary> Evidence, Guid ConsentId, DateTimeOffset RequestedAt);

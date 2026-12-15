@@ -39,6 +39,8 @@ app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", """
       <li>Passport number starting FAKE: document authenticity fails. NOCHIP: no chip. BADCHIP: chip data altered (Passive Authentication fails). REVOKED: Document Signer revoked. FOREIGN: CSCA not in the trust store (unverifiable). LOST: SLTD match.</li>
       <li>Surname containing WATCH: possible match on the national watchlist. SANCTION: match on the sanctions list. PEP: commercial PEP match (supplemental: never more than a possible match). POST /screening/v1/watchlist {"surname": "..."} adds a surname for re-screening tests.</li>
       <li>Face capture reference containing spoof: liveness fails; lowmatch: face match 0.82; nomatch: face match fails; lowquality: capture quality 0.35; inject: injection attack detected; noinject: the provider returns no injection outcome (recorded as not checked). otherperson: on a renewed passport, the home country does not link it to the previous holder. Duplicate profiles are found by identical name, date of birth and nationality at the same home service.</li>
+      <li>National ETA or eVisa system (ADR-033 R2): GET /national/v1/{country}/authorisations/{number}; POST /national/v1/{country}/authorisations/{number}/revoke {"reason","status":"revoked|suspended"} sends a signed revocation to the node.</li>
+      <li>Destination identity provider (ADR-034): the link on a first-time visitor's application opens /identity/{id}; POST /identity/v1/sessions/{id}/complete?outcome=passed|review|failed completes it without the page.</li>
       <li>Border and carrier feeds: POST /border/v1/{country}/crossings {"documentNumber","issuingCountry","direction":"Entry|Exit","at","eventId","correctsEventId","reversal"}, POST /carrier/v1/{country}/events and /carrier/v1/{country}/bookings. Repeating an eventId shows idempotent ingestion.</li>
       <li>Financial document file name containing payslip, unknown, badmath, dup, gap, fx, edited, stale or lowfunds: the matching extraction or validation issue. Open banking returns bank-verified data.</li>
     </ul>
@@ -267,6 +269,47 @@ app.MapPost("/payments/v1/refunds", (RefundRequestBody request, SimulatorState s
     Payments.Refund(request, state, settings, clients, json));
 app.MapPost("/payments/v1/checkouts/{id}/dispute", (string id, string outcome, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients) =>
     Payments.DisputeAsync(id, outcome, state, settings, clients, json));
+
+// Simulated national ETA or eVisa system (ADR-033 R2): registers linked authorisations, and revokes one
+// with a signed callback to the destination's node.
+app.MapPut("/national/v1/{country}/authorisations/{number}", (string country, string number, NationalRecord record, SimulatorState state) =>
+{
+    if (state.IsDown("national"))
+    {
+        return Results.StatusCode(503);
+    }
+
+    if (record.AuthorisationNumber != number)
+    {
+        return Results.BadRequest();
+    }
+
+    var key = $"{country.ToUpperInvariant()}/{number}";
+    var kept = state.NationalAuthorisations.AddOrUpdate(key, record, (_, existing) => record.Revision > existing.Revision ? record : existing);
+    return Results.Ok(new { reference = NationalSystem.Reference(country, number), revision = kept.Revision });
+});
+app.MapGet("/national/v1/{country}/authorisations/{number}", (string country, string number, SimulatorState state) =>
+    state.NationalAuthorisations.TryGetValue($"{country.ToUpperInvariant()}/{number}", out var record) ? Results.Ok(record) : Results.NotFound());
+app.MapPost("/national/v1/{country}/authorisations/{number}/revoke", (string country, string number, NationalRevokeRequest request, SimulatorOptions settings, IHttpClientFactory clients) =>
+    NationalSystem.RevokeAsync(country, number, request, settings, clients, json));
+
+// Destination identity provider (ADR-034): sessions for first-time visitors, results signed to the node.
+app.MapPost("/identity/v1/{country}/sessions", (string country, IdentitySessionStart request, SimulatorState state, SimulatorOptions settings) =>
+    IdentitySessions.Start(country, request, state, settings));
+app.MapGet("/identity/{id}", (string id) => IdentitySessions.Page(id));
+app.MapPost("/identity/{id}", async (string id, HttpRequest http, SimulatorOptions settings, IHttpClientFactory clients) =>
+{
+    var form = await http.ReadFormAsync();
+    var (session, status) = await IdentitySessions.CompleteAsync(id, form["outcome"].ToString(), settings, clients, json);
+    return session is null
+        ? Results.NotFound()
+        : Results.Content(Html.Page("Identity verification", $"<p>Done ({WebUtility.HtmlEncode(session.Status)}). The destination received the result (HTTP {status}). You can close this page and return to your application.</p>"), "text/html");
+}).DisableAntiforgery();
+app.MapPost("/identity/v1/sessions/{id}/complete", async (string id, string outcome, SimulatorOptions settings, IHttpClientFactory clients) =>
+{
+    var (session, status) = await IdentitySessions.CompleteAsync(id, outcome, settings, clients, json);
+    return session is null ? Results.NotFound() : Results.Ok(new { status = session.Status, callbackStatus = status });
+});
 
 // National border system and carrier feeds (FR-MOV), signed to the node.
 app.MapPost("/border/v1/{country}/crossings", (string country, CrossingRequest request, SimulatorOptions settings, IHttpClientFactory clients) =>

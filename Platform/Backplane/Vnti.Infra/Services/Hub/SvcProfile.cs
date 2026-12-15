@@ -19,7 +19,11 @@ namespace Vnti.Infra.Services.Hub;
 /// For a national of a non-member country: the traveller declares that this member country is the one they visited
 /// last (ADR-030). No proof is asked; the identity verification with this country is the check.
 /// </param>
-public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, bool? DeclaresLatestVisit = null);
+/// <param name="FirstVisit">
+/// ADR-034: for a national of a non-member country who has never visited a member, a declaration that this member
+/// country is the one they intend to visit first. Destinations verify them in their own workflows.
+/// </param>
+public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, bool? DeclaresLatestVisit = null, bool? FirstVisit = null);
 
 public sealed record DocumentInput(string DocumentType, string IssuingCountry, string Number, DateOnly ExpiresOn);
 
@@ -31,7 +35,8 @@ public sealed record NameInput(string Script, string Purpose, string GivenNames,
 
 public sealed record NameView(Guid Id, string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme, DateTimeOffset AddedAt);
 
-public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names);
+/// <param name="VettingBasis">home, visited or firstVisit (ADR-030, ADR-034).</param>
+public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names, string? VettingBasis = null);
 
 /// <summary>
 /// The traveller's reusable profile (SRS 7.1, FR-ID) at the traveller's home service (ADR-031): personal details
@@ -70,7 +75,8 @@ public sealed class SvcProfile(
             ReadPersonal(traveller),
             documents.Select(ToView).ToList(),
             evidence.Select(e => new EvidenceView(e.Id, e.DocumentId, e.Kind, e.Outcome, e.Confidence, e.Provider, e.ObservedAt, e.Modality)).ToList(),
-            await ReadNamesAsync(traveller.Id, cancellationToken));
+            await ReadNamesAsync(traveller.Id, cancellationToken),
+            traveller.VettingBasis);
     }
 
     public async Task<IReadOnlyList<NameView>> ReadNamesAsync(Guid travellerId, CancellationToken cancellationToken) =>
@@ -137,6 +143,12 @@ public sealed class SvcProfile(
     /// <summary>The active travel document (the passport), which binds authorisations and identity verification.</summary>
     public async Task<TravelDocument?> ActiveTravelDocumentAsync(Guid travellerId, CancellationToken cancellationToken) =>
         await vault.Session.Query<TravelDocument>().SingleOrDefaultAsync(d => d.TravellerId == travellerId && d.Status == DocumentStatus.Active && d.DocumentType == Core.Services.Identity.DocumentTypes.Passport, cancellationToken);
+
+    /// <summary>The active document of a travel-document type (ADR-033 R1), such as a national identity card.</summary>
+    public async Task<TravelDocument?> ActiveDocumentOfTypeAsync(Guid travellerId, string documentType, CancellationToken cancellationToken) =>
+        documentType == Core.Services.Identity.DocumentTypes.Passport
+            ? await ActiveTravelDocumentAsync(travellerId, cancellationToken)
+            : await vault.Session.Query<TravelDocument>().Where(d => d.TravellerId == travellerId && d.Status == DocumentStatus.Active && d.DocumentType == documentType).OrderByDescending(d => d.ExpiresOn).FirstOrDefaultAsync(cancellationToken);
 
     /// <summary>Active supporting documents of the given types, for a product that asks for them.</summary>
     public async Task<IReadOnlyList<TravelDocument>> ActiveSupportingDocumentsAsync(Guid travellerId, IReadOnlyCollection<string> types, CancellationToken cancellationToken) =>
@@ -241,7 +253,9 @@ public sealed class SvcProfile(
         traveller.SurnameProtected = protector.Protect(details.Surname.Trim().ToUpperInvariant());
         traveller.DateOfBirthProtected = protector.Protect(details.DateOfBirth.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         traveller.Nationality = details.Nationality.ToUpperInvariant();
-        traveller.VettingBasis = await VettingBasisAsync(traveller.Nationality, details.DeclaresLatestVisit, cancellationToken);
+        // After the first entry (ADR-034 decision 5) the basis stays visited, even if the traveller edits their details.
+        var basis = await VettingBasisAsync(traveller.Nationality, details.DeclaresLatestVisit, details.FirstVisit, cancellationToken);
+        traveller.VettingBasis = basis == VettingBases.FirstVisit && traveller.VettingBasis == VettingBases.Visited ? VettingBases.Visited : basis;
         traveller.Status = ProfileStatus.IdentityPending;
         traveller.UpdatedAt = timeProvider.GetUtcNow();
         await vaultAudit.AppendAsync(vault.Session, new AuditEntry(accountId.ToString(), "profile.details-updated", AuditOutcomes.Succeeded, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString()), cancellationToken);
@@ -292,8 +306,10 @@ public sealed class SvcProfile(
 
         if (previous.Count > 0 && type.TravelDocument)
         {
-            // Every destination holding an authorisation for this traveller learns that re-link is needed.
-            var granted = await session.Query<DestinationDraft>().Where(d => d.TravellerId == traveller.Id && d.Status == DraftStatus.Granted).Select(d => d.Destination).Distinct().ToListAsync(cancellationToken);
+            // Every destination holding an authorisation bound to the replaced document learns that re-link is
+            // needed (ADR-033 R1: an identity card replaced leaves passport-bound authorisations alone).
+            var replacedIds = previous.Select(p => p.Id).ToList();
+            var granted = await session.Query<DestinationDraft>().Where(d => d.TravellerId == traveller.Id && d.Status == DraftStatus.Granted && replacedIds.Contains(d.DocumentId)).Select(d => d.Destination).Distinct().ToListAsync(cancellationToken);
             var mappings = await session.Query<SubjectMapping>().Where(m => m.TravellerId == traveller.Id && granted.Contains(m.Destination)).ToListAsync(cancellationToken);
             foreach (var mapping in mappings)
             {
@@ -459,7 +475,7 @@ public sealed class SvcProfile(
     /// Who may register here (ADR-030/031): this country's nationals, and nationals of non-member countries who declare
     /// that this is the member country they visited last. A member country's nationals register with their own country.
     /// </summary>
-    private async Task<string> VettingBasisAsync(string nationality, bool? declaresLatestVisit, CancellationToken cancellationToken)
+    private async Task<string> VettingBasisAsync(string nationality, bool? declaresLatestVisit, bool? firstVisit, CancellationToken cancellationToken)
     {
         if (nationality == home.NationalityCode)
         {
@@ -472,9 +488,44 @@ public sealed class SvcProfile(
             throw ServiceProblemException.Invalid("nationality", "nationals of a member country register with their own country's traveller service");
         }
 
-        return declaresLatestVisit == true
-            ? VettingBases.Visited
-            : throw ServiceProblemException.Invalid("declaresLatestVisit", $"nationals of a non-member country register with the member country they visited last; confirm that {home.Country} is that country");
+        return (declaresLatestVisit, firstVisit) switch
+        {
+            (true, true) => throw ServiceProblemException.Invalid("firstVisit", "choose one: this is the member country you visited last, or the one you will visit first"),
+            (true, _) => VettingBases.Visited,
+            (_, true) => VettingBases.FirstVisit,
+            _ => throw ServiceProblemException.Invalid("declaresLatestVisit", $"nationals of a non-member country register with the member country they visited last, or, if they have never visited one, with the member country they will visit first; confirm that {home.Country} is that country"),
+        };
+    }
+
+    /// <summary>
+    /// ADR-034 decision 5: a destination's border recorded the first entry of a first-time visitor. If that is this
+    /// service's country, the traveller now counts as having visited it (ADR-030 from here on); otherwise the entry is
+    /// only recorded, because the account belongs to the country they declared.
+    /// </summary>
+    public async Task RecordFirstEntryAsync(string sender, FirstEntryRecordedV1 entry, CancellationToken cancellationToken)
+    {
+        var session = vault.Session;
+        var draft = await session.GetAsync<DestinationDraft>(entry.DraftId, cancellationToken);
+        if (draft is null || Deployments.Node(draft.Destination) != sender || !string.Equals(draft.Destination, entry.Country, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"{sender} may not report an entry for draft {entry.DraftId}.");
+        }
+
+        var traveller = await session.GetAsync<Traveller>(draft.TravellerId, NHibernate.LockMode.Upgrade, cancellationToken);
+        if (traveller is null || traveller.VettingBasis != VettingBases.FirstVisit)
+        {
+            return;
+        }
+
+        var upgrade = string.Equals(entry.Country, home.Country, StringComparison.OrdinalIgnoreCase);
+        if (upgrade)
+        {
+            traveller.VettingBasis = VettingBases.Visited;
+            traveller.UpdatedAt = timeProvider.GetUtcNow();
+        }
+
+        await vaultAudit.AppendAsync(session, new AuditEntry(sender, upgrade ? "profile.first-visit-completed" : "profile.first-entry-elsewhere", AuditOutcomes.Succeeded,
+            TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: $"entry to {entry.Country} at {entry.EnteredAt:O}"), cancellationToken);
     }
 
     private async Task<TravelDocument?> PreviousVerifiedDocumentAsync(Guid travellerId, Guid currentDocumentId, CancellationToken cancellationToken)

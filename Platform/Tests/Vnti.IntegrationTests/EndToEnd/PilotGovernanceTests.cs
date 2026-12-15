@@ -38,8 +38,8 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
             consentGiven = true,
             items = new[]
             {
-                new { destination = "SA", productCode = "SA-VISIT-MULTI", expedited = false, answers },
-                new { destination = "AE", productCode = "AE-VISIT-30", expedited = false, answers },
+                new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = false, answers },
+                new { destination = "TT", productCode = "TT-VISIT-30", expedited = false, answers },
             },
         }, ct)).EnsureSuccessStatusCode();
         var drafts = await WaitForDraftsAsync(hub, d => d.Count == 2 && d.All(x => x.GetProperty("status").GetString() == "PaymentRequired"), "payment required", ct);
@@ -49,63 +49,63 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
             (await sim.PostAsync($"/payments/v1/checkouts/{checkoutId}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
         }
 
-        // SA officer refuses.
-        var saOfficer = await SignedInAsync(stack, "SA", "officer@sa.vnti.test");
-        var saQueue = await PilotStack.WaitForAsync(() => saOfficer.GetFromJsonAsync<JsonElement>("/api/countries/SA/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "SA queue");
-        var saCase = saQueue[0].GetProperty("id").GetGuid();
-        (await saOfficer.PostAsync($"/api/countries/SA/applications/{saCase}/claim", null, ct)).EnsureSuccessStatusCode();
-        (await saOfficer.PostAsJsonAsync($"/api/countries/SA/applications/{saCase}/decision", new { outcome = "Refuse", reasonCode = "insufficient-evidence", reasonText = "Purpose of travel not supported." }, ct)).EnsureSuccessStatusCode();
-        drafts = await WaitForDraftsAsync(hub, d => Status(d, "SA") == "Refused", "SA refused", ct);
+        // JM officer refuses.
+        var jmOfficer = await SignedInAsync(stack, "JM", "officer@jm.vnti.test");
+        var jmQueue = await PilotStack.WaitForAsync(() => jmOfficer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM queue");
+        var jmCase = jmQueue[0].GetProperty("id").GetGuid();
+        (await jmOfficer.PostAsync($"/api/countries/JM/applications/{jmCase}/claim", null, ct)).EnsureSuccessStatusCode();
+        (await jmOfficer.PostAsJsonAsync($"/api/countries/JM/applications/{jmCase}/decision", new { outcome = "Refuse", reasonCode = "insufficient-evidence", reasonText = "Purpose of travel not supported." }, ct)).EnsureSuccessStatusCode();
+        drafts = await WaitForDraftsAsync(hub, d => Status(d, "JM") == "Refused", "JM refused", ct);
 
         // The traveller asks for reconsideration; a supervisor grants it on reconsideration.
-        var saDraft = drafts.Single(d => d.GetProperty("destination").GetString() == "SA").GetProperty("id").GetGuid();
-        (await hub.PostAsJsonAsync($"/api/traveller/applications/{saDraft}/reconsideration", new { grounds = "Invitation letter from the trade fair attached to my answers." }, ct)).EnsureSuccessStatusCode();
-        await WaitForDraftsAsync(hub, d => Status(d, "SA") == "UnderReconsideration", "SA under reconsideration", ct);
-        var second = await hub.PostAsJsonAsync($"/api/traveller/applications/{saDraft}/reconsideration", new { grounds = "Again." }, ct);
+        var jmDraft = drafts.Single(d => d.GetProperty("destination").GetString() == "JM").GetProperty("id").GetGuid();
+        (await hub.PostAsJsonAsync($"/api/traveller/applications/{jmDraft}/reconsideration", new { grounds = "Invitation letter from the trade fair attached to my answers." }, ct)).EnsureSuccessStatusCode();
+        await WaitForDraftsAsync(hub, d => Status(d, "JM") == "UnderReconsideration", "JM under reconsideration", ct);
+        var second = await hub.PostAsJsonAsync($"/api/traveller/applications/{jmDraft}/reconsideration", new { grounds = "Again." }, ct);
         Assert.False(second.IsSuccessStatusCode);
 
-        var saSupervisor = await SignedInAsync(stack, "SA", "supervisor@sa.vnti.test");
-        (await saSupervisor.PostAsync($"/api/countries/SA/applications/{saCase}/claim", null, ct)).EnsureSuccessStatusCode();
-        (await saSupervisor.PostAsJsonAsync($"/api/countries/SA/applications/{saCase}/decision", new { outcome = "Grant", reasonCode = "criteria-met", reasonText = "Grounds accepted on reconsideration." }, ct)).EnsureSuccessStatusCode();
-        await WaitForDraftsAsync(hub, d => Status(d, "SA") == "Granted", "SA granted on reconsideration", ct);
-        var saDetail = await saSupervisor.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{saCase}", ct);
-        Assert.Equal("Reconsideration", saDetail.GetProperty("decision").GetProperty("stage").GetString());
+        var jmSupervisor = await SignedInAsync(stack, "JM", "supervisor@jm.vnti.test");
+        (await jmSupervisor.PostAsync($"/api/countries/JM/applications/{jmCase}/claim", null, ct)).EnsureSuccessStatusCode();
+        (await jmSupervisor.PostAsJsonAsync($"/api/countries/JM/applications/{jmCase}/decision", new { outcome = "Grant", reasonCode = "criteria-met", reasonText = "Grounds accepted on reconsideration." }, ct)).EnsureSuccessStatusCode();
+        await WaitForDraftsAsync(hub, d => Status(d, "JM") == "Granted", "JM granted on reconsideration", ct);
+        var jmDetail = await jmSupervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{jmCase}", ct);
+        Assert.Equal("Reconsideration", jmDetail.GetProperty("decision").GetProperty("stage").GetString());
 
-        // AE officer asks SA for the applicant's application and decision history.
-        var aeOfficer = await SignedInAsync(stack, "AE", "officer@ae.vnti.test");
-        var aeQueue = await PilotStack.WaitForAsync(() => aeOfficer.GetFromJsonAsync<JsonElement>("/api/countries/AE/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "AE queue");
-        var aeCase = aeQueue[0].GetProperty("id").GetGuid();
-        var invalid = await aeOfficer.PostAsJsonAsync($"/api/countries/AE/applications/{aeCase}/cross-border-requests", new { sourceCountry = "SA", purpose = "Assess travel history", legalBasis = "Bilateral agreement", scope = NotAScope }, ct);
+        // TT officer asks JM for the applicant's application and decision history.
+        var ttOfficer = await SignedInAsync(stack, "TT", "officer@tt.vnti.test");
+        var ttQueue = await PilotStack.WaitForAsync(() => ttOfficer.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "TT queue");
+        var ttCase = ttQueue[0].GetProperty("id").GetGuid();
+        var invalid = await ttOfficer.PostAsJsonAsync($"/api/countries/TT/applications/{ttCase}/cross-border-requests", new { sourceCountry = "JM", purpose = "Assess travel history", legalBasis = "Bilateral agreement", scope = NotAScope }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
-        (await aeOfficer.PostAsJsonAsync($"/api/countries/AE/applications/{aeCase}/cross-border-requests", new
+        (await ttOfficer.PostAsJsonAsync($"/api/countries/TT/applications/{ttCase}/cross-border-requests", new
         {
-            sourceCountry = "SA",
+            sourceCountry = "JM",
             purpose = "Assess the applicant's travel history for this application",
-            legalBasis = "AE-SA data exchange arrangement, article 4 (synthetic)",
+            legalBasis = "TT-JM data exchange arrangement, article 4 (synthetic)",
             scope = HistoryScopes,
         }, ct)).EnsureSuccessStatusCode();
 
-        // SA's supervisor sees the request and releases application history only.
-        var incoming = await PilotStack.WaitForAsync(() => saSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/SA/cross-border-requests/incoming", ct), r => r.GetArrayLength() == 1, "SA incoming request");
+        // JM's supervisor sees the request and releases application history only.
+        var incoming = await PilotStack.WaitForAsync(() => jmSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/cross-border-requests/incoming", ct), r => r.GetArrayLength() == 1, "JM incoming request");
         var request = incoming[0];
-        Assert.Equal("AE", request.GetProperty("counterpartCountry").GetString());
+        Assert.Equal("TT", request.GetProperty("counterpartCountry").GetString());
         Assert.Equal(1, request.GetProperty("availableRecords").GetProperty("application-history").GetInt32());
         Assert.Equal(2, request.GetProperty("availableRecords").GetProperty("decision-history").GetInt32());
-        var tooMuch = await saSupervisor.PostAsJsonAsync($"/api/countries/SA/cross-border-requests/{request.GetProperty("id").GetGuid()}/decide", new { release = true, scope = NotRequested, note = "x" }, ct);
+        var tooMuch = await jmSupervisor.PostAsJsonAsync($"/api/countries/JM/cross-border-requests/{request.GetProperty("id").GetGuid()}/decide", new { release = true, scope = NotRequested, note = "x" }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, tooMuch.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await saOfficer.GetAsync("/api/countries/SA/cross-border-requests/incoming", ct)).StatusCode);
-        (await saSupervisor.PostAsJsonAsync($"/api/countries/SA/cross-border-requests/{request.GetProperty("id").GetGuid()}/decide", new
+        Assert.Equal(HttpStatusCode.Forbidden, (await jmOfficer.GetAsync("/api/countries/JM/cross-border-requests/incoming", ct)).StatusCode);
+        (await jmSupervisor.PostAsJsonAsync($"/api/countries/JM/cross-border-requests/{request.GetProperty("id").GetGuid()}/decide", new
         {
             release = true,
             scope = ApplicationHistory,
-            note = "Application history only; decision reasons stay with SA.",
+            note = "Application history only; decision reasons stay with JM.",
         }, ct)).EnsureSuccessStatusCode();
 
-        // AE receives a verified answer with only the released scope.
+        // TT receives a verified answer with only the released scope.
         var answered = await PilotStack.WaitForAsync(
-            () => aeOfficer.GetFromJsonAsync<JsonElement>($"/api/countries/AE/applications/{aeCase}/cross-border-requests", ct),
+            () => ttOfficer.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{ttCase}/cross-border-requests", ct),
             r => r.GetArrayLength() == 1 && r[0].GetProperty("status").GetString() != "Pending",
-            "AE answer");
+            "TT answer");
         var answer = answered[0];
         Assert.Equal("Released", answer.GetProperty("status").GetString());
         Assert.Equal(["application-history"], answer.GetProperty("releasedScope").EnumerateArray().Select(s => s.GetString()).ToArray());
@@ -120,13 +120,13 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
         Assert.Equal("Released", routed[0].GetProperty("outcome").GetString());
 
         // Operations report for the period.
-        var report = await saSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/SA/reports/operations", ct);
+        var report = await jmSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/reports/operations", ct);
         Assert.Equal(JsonValueKind.Object, report.ValueKind);
 
         // Audit chains stay intact on both sides.
-        Assert.True((await saSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/SA/audit/verify", ct)).GetProperty("isIntact").GetBoolean());
-        var aeSupervisor = await SignedInAsync(stack, "AE", "supervisor@ae.vnti.test");
-        Assert.True((await aeSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/AE/audit/verify", ct)).GetProperty("isIntact").GetBoolean());
+        Assert.True((await jmSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/audit/verify", ct)).GetProperty("isIntact").GetBoolean());
+        var ttSupervisor = await SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");
+        Assert.True((await ttSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/TT/audit/verify", ct)).GetProperty("isIntact").GetBoolean());
     }
 
     [Fact]
@@ -139,18 +139,18 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
         await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
 
         // Dual control: the supervisor who submits a version cannot approve it.
-        var first = await SignedInAsync(stack, "AE", "supervisor@ae.vnti.test");
-        var products = await first.GetFromJsonAsync<JsonElement>("/api/countries/AE/products", ct);
+        var first = await SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");
+        var products = await first.GetFromJsonAsync<JsonElement>("/api/countries/TT/products", ct);
         var current = products.EnumerateArray().First(p => p.GetProperty("status").GetString() == "Published");
         var definition = JsonDocument.Parse(current.GetProperty("definitionJson").GetString()!).RootElement;
-        var draft = await (await first.PostAsJsonAsync("/api/countries/AE/products", new { productCode = current.GetProperty("productCode").GetString(), name = "AE visit (revised)", definition }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        var draft = await (await first.PostAsJsonAsync("/api/countries/TT/products", new { productCode = current.GetProperty("productCode").GetString(), name = "TT visit (revised)", definition }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
         var draftId = draft.GetProperty("id").GetGuid();
-        (await first.PostAsync($"/api/countries/AE/products/{draftId}/publish", null, ct)).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Forbidden, (await first.PostAsync($"/api/countries/AE/products/{draftId}/approve", null, ct)).StatusCode);
-        var secondSupervisor = await SignedInAsync(stack, "AE", "supervisor2@ae.vnti.test");
-        var approved = await (await secondSupervisor.PostAsync($"/api/countries/AE/products/{draftId}/approve", null, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        (await first.PostAsync($"/api/countries/TT/products/{draftId}/publish", null, ct)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await first.PostAsync($"/api/countries/TT/products/{draftId}/approve", null, ct)).StatusCode);
+        var secondSupervisor = await SignedInAsync(stack, "TT", "supervisor2@tt.vnti.test");
+        var approved = await (await secondSupervisor.PostAsync($"/api/countries/TT/products/{draftId}/approve", null, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Equal("Published", approved.GetProperty("status").GetString());
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.EnumerateArray().Any(p => p.GetProperty("name").GetString() == "AE visit (revised)"), "revised product in catalogue");
+        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.EnumerateArray().Any(p => p.GetProperty("name").GetString() == "TT visit (revised)"), "revised product in catalogue");
 
         // Profile correction: proposed by the traveller, applied only after a reviewer approves.
         PilotStack.UseToken(hub, await RegisterAndSignInAsync(hub, sim, $"fix-{Guid.NewGuid():N}@example.test", ct));

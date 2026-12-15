@@ -4,7 +4,8 @@ Brings a new destination country onto VNTI with its own National Node. The count
 
 ## 0. Before starting
 
-- Signed participation agreement and the legal basis for each data category the country will receive (SRS 3.3). Record the claim sets its law withholds from the traveller's disclosure log (`Disclosure:Withhold`, assumption A15).
+- Signed participation agreement and the legal basis for each data category the country will receive (SRS 3.3). Record the claim sets its law withholds from the traveller's disclosure log (`Disclosure:Withhold`, assumption A15). Enter the citations in the node's legal-basis register (`Node:LegalBasis`, ADR-033 R3): enrolment, retention, cross-border transfer, and one data exchange instrument per member already in the programme; every existing member adds an exchange entry for the new country. Until then the new node cannot publish products.
+- Programme settings: participation (`full` or `lanesOnly`), the member countries whose lane credentials its lanes accept (`laneRecognition`), and, if the country runs a national ETA or eVisa, the contract for its `INationalAuthorisationProvider` adapter in `Platform/Business/Vnti.Business.<CC>` (ADR-033 R2).
 - Hosting decision: the country's own cluster (production) or the pilot cluster (namespace only).
 - Named people: two root key custodians, a country administrator, a DBA, a security contact.
 

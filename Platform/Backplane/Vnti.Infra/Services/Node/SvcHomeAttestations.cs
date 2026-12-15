@@ -214,7 +214,7 @@ public sealed class SvcCountryProfile(UnitOfWork unitOfWork, NodeSettings node, 
     public CountryProfileV1 Current()
     {
         var programme = node.Programme;
-        return new CountryProfileV1(node.CountryValue, programme.Participation, programme.HomeAttestation, programme.NationalityCode, programme.FastTrackLanes, timeProvider.GetUtcNow());
+        return new CountryProfileV1(node.CountryValue, programme.Participation, programme.HomeAttestation, programme.NationalityCode, programme.FastTrackLanes, timeProvider.GetUtcNow(), [.. programme.LaneRecognition.Select(c => c.ToUpperInvariant()).Order(StringComparer.Ordinal)]);
     }
 
     public async Task PublishAsync(CancellationToken cancellationToken)

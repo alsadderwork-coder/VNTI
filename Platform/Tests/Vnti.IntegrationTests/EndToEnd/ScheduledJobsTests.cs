@@ -26,52 +26,52 @@ public sealed class ScheduledJobsTests(PostgresFixture postgres)
         var surname = $"Later{Guid.NewGuid():N}"[..14];
         PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"jobs-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(hub, "Sami", surname, "JOBS000001", ct);
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["SA"], ct);
+        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["JM"], ct);
 
-        var officer = await TravellerFlow.SignedInAsync(stack, "SA", "officer@sa.vnti.test");
-        var queue = await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>("/api/countries/SA/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "SA queue");
+        var officer = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
+        var queue = await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM queue");
         var caseId = queue[0].GetProperty("id").GetGuid();
-        (await officer.PostAsync($"/api/countries/SA/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
-        (await officer.PostAsJsonAsync($"/api/countries/SA/applications/{caseId}/information-requests", new { question = "Return ticket?", respondWithinDays = 3 }, ct)).EnsureSuccessStatusCode();
-        await TravellerFlow.WaitForStatusAsync(hub, "SA", "InformationRequested", ct);
+        (await officer.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
+        (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/information-requests", new { question = "Return ticket?", respondWithinDays = 3 }, ct)).EnsureSuccessStatusCode();
+        await TravellerFlow.WaitForStatusAsync(hub, "JM", "InformationRequested", ct);
 
         // The deadline passes without an answer: the case returns to the officer.
-        await ExecuteAsync(stack, "SA", "UPDATE information_request SET respond_by = now() - interval '1 hour'", ct);
-        var jobs = stack.Nodes["SA"].Services.GetRequiredService<NodeJobsWorker>();
+        await ExecuteAsync(stack, "JM", "UPDATE information_request SET respond_by = now() - interval '1 hour'", ct);
+        var jobs = stack.Nodes["JM"].Services.GetRequiredService<NodeJobsWorker>();
         await jobs.RunOnceAsync(ct);
-        var detail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{caseId}", ct);
+        var detail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct);
         Assert.Equal("UnderReview", detail.GetProperty("summary").GetProperty("status").GetString());
         Assert.Equal("Expired", detail.GetProperty("informationRequests")[0].GetProperty("status").GetString());
 
-        (await officer.PostAsync($"/api/countries/SA/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
-        (await officer.PostAsJsonAsync($"/api/countries/SA/applications/{caseId}/decision", new { outcome = "Grant", reasonCode = "criteria-met", reasonText = (string?)null }, ct)).EnsureSuccessStatusCode();
-        await TravellerFlow.WaitForStatusAsync(hub, "SA", "Granted", ct);
+        (await officer.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
+        (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/decision", new { outcome = "Grant", reasonCode = "criteria-met", reasonText = (string?)null }, ct)).EnsureSuccessStatusCode();
+        await TravellerFlow.WaitForStatusAsync(hub, "JM", "Granted", ct);
 
         // The traveller is later added to the national watchlist; the 30-day re-screening is due.
         (await sim.PostAsJsonAsync("/screening/v1/watchlist", new { surname }, ct)).EnsureSuccessStatusCode();
-        await ExecuteAsync(stack, "SA", "SET session_replication_role = replica; UPDATE external_check SET completed_at = now() - interval '31 days' WHERE check_kind = 'screening'; SET session_replication_role = origin", ct);
+        await ExecuteAsync(stack, "JM", "SET session_replication_role = replica; UPDATE external_check SET completed_at = now() - interval '31 days' WHERE check_kind = 'screening'; SET session_replication_role = origin", ct);
         await jobs.RunOnceAsync(ct);
-        detail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{caseId}", ct);
+        detail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct);
         Assert.Equal("Active", detail.GetProperty("authorisation").GetProperty("status").GetString());
         var hit = detail.GetProperty("screeningHits").EnumerateArray().Single(h => h.GetProperty("status").GetString() == "Unresolved");
         Assert.Equal("sim-national-watchlist", hit.GetProperty("source").GetString());
         Assert.NotEqual(JsonValueKind.Null, detail.GetProperty("summary").GetProperty("openTaskId").ValueKind);
 
         // Running again finds nothing new and opens nothing more.
-        await ExecuteAsync(stack, "SA", "SET session_replication_role = replica; UPDATE external_check SET completed_at = now() - interval '31 days' WHERE check_kind = 'screening'; SET session_replication_role = origin", ct);
+        await ExecuteAsync(stack, "JM", "SET session_replication_role = replica; UPDATE external_check SET completed_at = now() - interval '31 days' WHERE check_kind = 'screening'; SET session_replication_role = origin", ct);
         await jobs.RunOnceAsync(ct);
-        detail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{caseId}", ct);
+        detail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct);
         Assert.Single(detail.GetProperty("screeningHits").EnumerateArray(), h => h.GetProperty("status").GetString() == "Unresolved");
 
         // The officer resolves the hit; the review closes and the authorisation stays as it was.
-        (await officer.PostAsJsonAsync($"/api/countries/SA/applications/{caseId}/screening-hits/{hit.GetProperty("id").GetGuid()}/resolve", new { resolution = "FalsePositive", reason = "Different date of birth on the source record." }, ct)).EnsureSuccessStatusCode();
-        detail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{caseId}", ct);
+        (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/screening-hits/{hit.GetProperty("id").GetGuid()}/resolve", new { resolution = "FalsePositive", reason = "Different date of birth on the source record." }, ct)).EnsureSuccessStatusCode();
+        detail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct);
         Assert.Equal(JsonValueKind.Null, detail.GetProperty("summary").GetProperty("openTaskId").ValueKind);
 
         // The validity period ends.
-        await ExecuteAsync(stack, "SA", "UPDATE authorisation SET valid_from = now() - interval '2 days', valid_until = now() - interval '1 minute'", ct);
+        await ExecuteAsync(stack, "JM", "UPDATE authorisation SET valid_from = now() - interval '2 days', valid_until = now() - interval '1 minute'", ct);
         await jobs.RunOnceAsync(ct);
-        await TravellerFlow.WaitForStatusAsync(hub, "SA", "Expired", ct);
+        await TravellerFlow.WaitForStatusAsync(hub, "JM", "Expired", ct);
     }
 
     private static async Task ExecuteAsync(PilotStack stack, string node, string sql, CancellationToken ct)

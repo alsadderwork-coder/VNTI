@@ -21,7 +21,7 @@ public sealed class DemoSeedOptions
     public Dictionary<string, StaffSignIn> Officers { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Member countries in the order the dev secrets tool generated them; demo traveller n belongs to the home service n mod count (ADR-031).</summary>
-    public string Countries { get; set; } = "SA,AE";
+    public string Countries { get; set; } = "JM,TT";
 
     public IReadOnlyList<string> CountryList => Countries.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(c => c.ToUpperInvariant()).ToList();
 
@@ -48,28 +48,28 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
 
     // Synthetic people: names are common given names and made-up surnames; numbers start DEMO so no simulator trigger fires,
     // except "Watchford", whose surname contains WATCH and shows a possible watchlist match to the officer.
-    // Odd places belong to the first member (SA), even places to the second (AE): the SAU and ARE nationals sit where
+    // Odd places belong to the first member (JM), even places to the second (TT): the JAM and TTO nationals sit where
     // their own country's home service is; everyone else is a non-member national who visited that member last (ADR-030).
     private static readonly (string Given, string Surname, string Nationality, string Dob)[] People =
     [
-        ("Faisal", "Alqahtany", "SAU", "1986-02-03"),
+        ("Andre", "Campbellton", "JAM", "1986-02-03"),
         ("Omar", "Fathalla", "EGY", "1979-11-02"),
         ("Priya", "Ramanath", "IND", "1992-06-21"),
         ("Bilal", "Qureshan", "PAK", "1985-01-30"),
         ("Maria", "Delacruzo", "PHL", "1990-09-09"),
         ("Rana", "Haddadin", "JOR", "1988-04-12"),
         ("Chinedu", "Okafore", "NGA", "1983-07-25"),
-        ("Mariam", "Alnuaimy", "ARE", "1994-12-01"),
+        ("Kavita", "Ramdeenath", "TTO", "1994-12-01"),
         ("Achieng", "Odhiambi", "KEN", "1991-02-14"),
         ("Lucas", "Ferreirao", "BRA", "1987-05-05"),
         ("Dewi", "Santosaputri", "IDN", "1996-10-19"),
         ("Emre", "Watchford", "TUR", "1982-08-08"),
     ];
 
-    private static readonly Dictionary<string, string> Products = new(StringComparer.OrdinalIgnoreCase) { ["SA"] = "SA-VISIT-MULTI", ["AE"] = "AE-VISIT-30" };
+    private static readonly Dictionary<string, string> Products = new(StringComparer.OrdinalIgnoreCase) { ["JM"] = "JM-VISIT-MULTI", ["TT"] = "TT-VISIT-30" };
 
     /// <summary>Pilot member nationalities: their nationals do not apply to their own country.</summary>
-    private static readonly Dictionary<string, string> MemberOf = new(StringComparer.Ordinal) { ["SAU"] = "SA", ["ARE"] = "AE" };
+    private static readonly Dictionary<string, string> MemberOf = new(StringComparer.Ordinal) { ["JAM"] = "JM", ["TTO"] = "TT", ["BRB"] = "BB" };
 
     public static string Email(int index) => $"demo{index:D2}@travellers.vnti.test";
 
@@ -120,22 +120,22 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         {
             LastRunStatus = $"traveller {i} of {seed.Travellers}";
             var person = People[(i - 1) % People.Length];
-            var destinations = (i % 3) switch { 0 => new[] { "SA", "AE" }, 1 => ["SA"], _ => ["AE"] };
+            var destinations = (i % 3) switch { 0 => new[] { "JM", "TT" }, 1 => ["JM"], _ => ["TT"] };
             if (MemberOf.TryGetValue(person.Nationality, out var own))
             {
                 // A member's nationals apply to the other members, never to their own country.
-                destinations = destinations.Where(d => d != own).DefaultIfEmpty(own == "SA" ? "AE" : "SA").ToArray();
+                destinations = destinations.Where(d => d != own).DefaultIfEmpty(own == "JM" ? "TT" : "JM").ToArray();
             }
 
             if (await SeedTravellerAsync(http, homes[seed.HomeOf(i)], i, destinations, ct))
             {
                 seeded++;
-                forDecision.AddRange(destinations.Where(d => d == "SA").Select(d => (i, d)));
+                forDecision.AddRange(destinations.Where(d => d == "JM").Select(d => (i, d)));
             }
         }
 
-        // The SA officer grants most new SA cases and refuses one, leaving the rest in the queue.
-        if (forDecision.Count > 0 && seed.Officers.TryGetValue("SA", out var officer) && settings.Nodes.TryGetValue("SA", out var node))
+        // The JM officer grants most new JM cases and refuses one, leaving the rest in the queue.
+        if (forDecision.Count > 0 && seed.Officers.TryGetValue("JM", out var officer) && settings.Nodes.TryGetValue("JM", out var node))
         {
             LastRunStatus = "officer decisions";
             await DecideAsync(http, new Uri(node.TrimEnd('/') + "/"), officer, forDecision.Count, ct);
@@ -175,11 +175,11 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         }
 
         var answers = new Dictionary<string, string> { ["purpose"] = index % 2 == 0 ? "Business meetings" : "Tourism", ["arrivalDate"] = DateTime.UtcNow.AddDays(30 + index).ToString("yyyy-MM-dd"), ["stayDays"] = (7 + index).ToString(System.Globalization.CultureInfo.InvariantCulture), ["funds"] = (4000 + (index * 250)).ToString(System.Globalization.CultureInfo.InvariantCulture) };
-        // Only SA-VISIT-MULTI offers expedited processing in the pilot seed; AE-VISIT-30 does not.
+        // Only JM-VISIT-MULTI offers expedited processing in the pilot seed; TT-VISIT-30 does not.
         await SendAsync(http, HttpMethod.Post, new Uri(hub, "api/traveller/submissions"), token, new
         {
             consentGiven = true,
-            items = destinations.Select(d => new { destination = d, productCode = Products[d], expedited = d == "SA" && index % 5 == 0, priority = index % 4 == 0, answers }).ToArray(),
+            items = destinations.Select(d => new { destination = d, productCode = Products[d], expedited = d == "JM" && index % 5 == 0, priority = index % 4 == 0, answers }).ToArray(),
         }, ct);
 
         // Travellers 6 and 11 leave the fee unpaid, to show the payment step (12, Watchford, pays and reaches the officer).
@@ -239,7 +239,7 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         var token = await SignInAsync(http, new Uri(node, "auth/v1/login"), officer.Email, officer.Password, ct);
         if (token is null)
         {
-            logger.LogWarning("Demo data: the SA officer could not sign in; cases stay in the queue");
+            logger.LogWarning("Demo data: the JM officer could not sign in; cases stay in the queue");
             return;
         }
 
@@ -247,7 +247,7 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         JsonElement queue;
         do
         {
-            queue = await GetAsync(http, new Uri(node, "api/countries/SA/applications?status=UnderReview"), token, ct);
+            queue = await GetAsync(http, new Uri(node, "api/countries/JM/applications?status=UnderReview"), token, ct);
             if (queue.GetArrayLength() >= Math.Max(1, expected - 2))
             {
                 break;
@@ -267,9 +267,9 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
             }
 
             var id = cases[n].GetProperty("id").GetGuid();
-            await SendAsync(http, HttpMethod.Post, new Uri(node, $"api/countries/SA/applications/{id}/claim"), token, null, ct);
+            await SendAsync(http, HttpMethod.Post, new Uri(node, $"api/countries/JM/applications/{id}/claim"), token, null, ct);
             var refuse = n == 1;
-            await SendAsync(http, HttpMethod.Post, new Uri(node, $"api/countries/SA/applications/{id}/decision"), token, new
+            await SendAsync(http, HttpMethod.Post, new Uri(node, $"api/countries/JM/applications/{id}/decision"), token, new
             {
                 outcome = refuse ? "Refuse" : "Grant",
                 reasonCode = refuse ? "insufficient-funds" : "criteria-met",

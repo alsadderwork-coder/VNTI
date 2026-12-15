@@ -5,7 +5,7 @@
  */
 export const STEP_TYPES = ['activity', 'externalCheck', 'policy', 'branch', 'humanTask', 'autoGrant', 'timer', 'waitForEvent', 'parallel', 'end'] as const;
 export type StepType = (typeof STEP_TYPES)[number];
-export const ACTIVITIES = ['screening', 'sltd', 'chipVerification', 'identityEvidence', 'financialEvidence', 'homeAttestation', 'payment'] as const;
+export const ACTIVITIES = ['screening', 'sltd', 'chipVerification', 'identityEvidence', 'financialEvidence', 'homeAttestation', 'payment', 'destinationIdentity'] as const;
 export const CHECKS = ['screening', 'sltd'] as const;
 
 export type Step = {
@@ -55,7 +55,7 @@ export function summary(step: Step): string {
 		case 'externalCheck':
 			return step.check ?? '';
 		case 'branch':
-			return step.when === 'activityPassed' ? `${step.activity ?? '?'} passed` : (step.when ?? '');
+			return step.when === 'activityPassed' ? `${step.activity ?? '?'} passed` : step.when === 'firstVisit' ? 'first-time visitor' : (step.when ?? '');
 		case 'humanTask':
 			return step.role ?? '';
 		case 'timer':

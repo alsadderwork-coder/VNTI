@@ -17,9 +17,11 @@ public sealed class AdapterRegistry
     public const string Payment = "payment";
     public const string MovementFeeds = "movement-feeds";
     public const string BorderSystem = "border-system";
+    public const string NationalAuthorisation = "national-authorisation";
+    public const string IdentitySession = "identity-session";
 
     /// <summary>Outbound adapters whose calls are counted for integration health (FR-INT-007).</summary>
-    public static readonly IReadOnlyList<string> Monitored = [Screening, Sltd, Kyc, Financial, Notification, Payment, BorderSystem];
+    public static readonly IReadOnlyList<string> Monitored = [Screening, Sltd, Kyc, Financial, Notification, Payment, BorderSystem, NationalAuthorisation, IdentitySession];
 
     public AdapterRegistry(IEnumerable<AdapterDeclaration> configured, string deployment)
     {
@@ -61,7 +63,7 @@ public sealed class AdapterRegistry
             Id = Kyc, Name = "Identity verification: document, chip, liveness, face match (simulated)", Categories = [AdapterCategories.Kyc, AdapterCategories.Biometric, AdapterCategories.DocumentVerification], Direction = "outbound",
             Operations = ["verify-identity", "link-previous-passport"], DataCategories = ["document-data", "face-image-reference", "chip-data", "previous-document-number"], Availability = ["hub"],
             Authentication = "service network only (pilot); provider API key or mTLS in production", TimeoutSeconds = 20, RetryPolicy = "none: the traveller retries the step",
-            Retention = "per provider registration (Providers:Kyc), 7 to 30 days in the pilot", ProcessingLocations = ["EU", "AE"], StorageLocations = ["EU", "AE"],
+            Retention = "per provider registration (Providers:Kyc), 7 to 30 days in the pilot", ProcessingLocations = ["EU", "TT"], StorageLocations = ["EU", "TT"],
         },
         new()
         {
@@ -98,6 +100,22 @@ public sealed class AdapterRegistry
             Authentication = "service network only (pilot); mTLS to the national border system in production", TimeoutSeconds = 10,
             RetryPolicy = "attempted at once; on failure the node retries with exponential backoff up to 6 hours, and the case shows the write-back as failing",
             Retention = Simulated + "; the border system keeps the latest revision per authorisation", ProcessingLocations = ["destination country"], StorageLocations = ["destination country"],
+        },
+        new()
+        {
+            Id = NationalAuthorisation, Name = "National ETA or eVisa system: registration of linked authorisations (simulated)", Categories = [AdapterCategories.NationalAuthorisation], Direction = "outbound",
+            Operations = ["register-authorisation: issue, status change, re-link", "callback: national revocation (HMAC-signed)"], DataCategories = ["authorisation-number", "status", "validity", "document-number", "nationality"], Availability = ["*"],
+            Authentication = "outbound: service network only (pilot), mTLS in production; inbound callback: HMAC-SHA256 signature with a 5 minute tolerance", TimeoutSeconds = 10,
+            RetryPolicy = "attempted at once; on failure the node retries with exponential backoff up to 6 hours, and verification answers pending-national until registered",
+            Retention = Simulated + "; the national system keeps the latest revision per authorisation", ProcessingLocations = ["destination country"], StorageLocations = ["destination country"],
+        },
+        new()
+        {
+            Id = IdentitySession, Name = "Destination identity verification sessions for first-time visitors (simulated, ADR-034)", Categories = [AdapterCategories.Kyc, AdapterCategories.Biometric], Direction = "outbound",
+            Operations = ["start-session: document and name for one application", "callback: session outcomes (HMAC-signed)"], DataCategories = ["document-number", "names", "date-of-birth", "nationality", "outcomes"], Availability = ["*"],
+            Authentication = "outbound: service network only (pilot), mTLS in production; inbound callback: HMAC-SHA256 signature with a 5 minute tolerance", TimeoutSeconds = 10,
+            RetryPolicy = "attempted when the workflow reaches the step; on failure the activity records unavailable and an officer decides",
+            Retention = Simulated + "; images and chip data stay with the provider, VNTI keeps outcomes only", ProcessingLocations = ["destination country"], StorageLocations = ["destination country"],
         },
     ];
 }

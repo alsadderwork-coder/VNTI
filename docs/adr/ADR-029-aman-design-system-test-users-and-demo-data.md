@@ -1,6 +1,7 @@
 # ADR-029: AMAN design system, sign-in test users and demo data
 
 Status: Accepted for implementation (15 December 2026). Requested by Ahmad; the development-only gating is a recommendation taken under his standing instruction and can be overturned (hand-over list A54 to A57).
+Note (ADR-033, 15 December 2026): the synthetic demo countries SA and AE named below are now Jamaica (JM) and Trinidad and Tobago (TT) in code, tests and configuration.
 Date: 15 December 2026
 Deciders: Ahmad ("take the same AMAN design and front-end template and apply it there, also add the test users to the login page, and seed some data like the AMAN code base"); recorded by the implementation thread
 

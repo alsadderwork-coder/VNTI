@@ -40,6 +40,9 @@ public class DestinationDraft
     public virtual string? NextAction { get; set; }
     public virtual string? QuoteJson { get; set; }
     public virtual string? CheckoutUrl { get; set; }
+
+    /// <summary>ADR-034: the destination's identity verification session the traveller must complete, while it waits.</summary>
+    public virtual string? IdentityCheckUrl { get; set; }
     public virtual string? InformationRequest { get; set; }
     public virtual DateTimeOffset? RespondBy { get; set; }
     public virtual string? CredentialJws { get; set; }

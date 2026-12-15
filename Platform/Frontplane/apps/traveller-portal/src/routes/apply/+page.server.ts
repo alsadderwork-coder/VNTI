@@ -13,10 +13,17 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd),
 		api.anonymous<CountryProfile[]>('/country-profiles').then((r) => (r.ok ? r.body : []))
 	]);
-	// ADR-028: a lanes-only country provides fast-track lanes but takes no applications.
+	// ADR-028: a lanes-only country takes no visa applications; ADR-033 R4: it may offer a lane enrolment product.
 	const lanesOnly = countries.filter((c) => c.participation === 'lanesOnly');
 	const closed = new Set(lanesOnly.map((c) => c.country));
-	return { catalogue: catalogue.filter((c) => !closed.has(c.destination)), lanesOnly, profileStatus: profile.status };
+	// ADR-033 R1: the travel documents the traveller holds, to offer a choice where a product accepts more than one.
+	const heldDocuments = [...new Set(profile.documents.filter((d) => d.status === 'Active').map((d) => d.documentType))];
+	return {
+		catalogue: catalogue.filter((c) => !closed.has(c.destination) || c.publication.kind === 'laneEnrolment'),
+		lanesOnly,
+		heldDocuments,
+		profileStatus: profile.status
+	};
 };
 
 const key = (item: CatalogueItem) => `${item.destination}:${item.productCode}`;
@@ -34,6 +41,7 @@ export const actions: Actions = {
 				productCode: item.productCode,
 				expedited: form.get(`${key(item)}:expedite`) === 'on',
 				priority: form.get(`${key(item)}:priority`) === 'on',
+				travelDocument: String(form.get(`${key(item)}:travelDocument`) ?? 'P'),
 				answers: Object.fromEntries(item.publication.questions.map((q) => [q.id, String(form.get(`${key(item)}:${q.id}`) ?? '').trim()]))
 			}));
 		if (items.length === 0) return fail(400, { error: t('apply.chooseOne') });

@@ -86,6 +86,27 @@ public sealed class MrtdTests
     }
 
     [Fact]
+    public void Td1_mrz_of_the_doc_9303_identity_card_specimen_parses_with_valid_check_digits()
+    {
+        // ICAO Doc 9303 Part 5 TD1 specimen (not a real person).
+        const string td1 = "I<UTOD231458907<<<<<<<<<<<<<<<\n7408122F1204159UTO<<<<<<<<<<<6\nERIKSSON<<ANNA<MARIA<<<<<<<<<<";
+        var data = Mrz.Parse(td1, new DateOnly(2026, 12, 15));
+
+        Assert.NotNull(data);
+        Assert.True(data.CheckDigitsValid);
+        Assert.Equal("I", data.DocumentCode);
+        Assert.Equal("D23145890", data.DocumentNumber);
+        Assert.Equal("UTO", data.Nationality);
+        Assert.Equal("ERIKSSON", data.Surname);
+        Assert.Equal("ANNA MARIA", data.GivenNames);
+        Assert.Equal(new DateOnly(1974, 8, 12), data.DateOfBirth);
+        Assert.Equal(new DateOnly(2012, 4, 15), data.DateOfExpiry);
+
+        var tampered = td1.Replace("D23145890", "D23145891", StringComparison.Ordinal);
+        Assert.False(Mrz.Parse(tampered, new DateOnly(2026, 12, 15))!.CheckDigitsValid);
+    }
+
+    [Fact]
     public void Td3_mrz_of_the_specimen_parses_with_valid_check_digits()
     {
         var data = Mrz.ParseTd3("P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C36UTO7408122F1204159ZE184226B<<<<<10", new DateOnly(2026, 12, 15));

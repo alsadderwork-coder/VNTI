@@ -1,6 +1,7 @@
 # ADR-032: Operator fee, per-country integrations and member lists kept by each country
 
 Status: Accepted for implementation (15 December 2026). Directions decided by Ahmad; the details marked "assumption" are overturnable (hand-over A64 to A71).
+Note (ADR-033, 15 December 2026): the synthetic demo countries SA and AE named below are now Jamaica (JM) and Trinidad and Tobago (TT) in code, tests and configuration.
 Date: 15 December 2026
 Deciders: Ahmad (09:28 and 09:33 UTC, answering the two questions ADR-031 left open)
 Amends: ADR-031 decision 4 (one shared member directory), SRS FR-PAY-001, FR-PAY-008, FR-PAY-009, FR-INT (adapter placement)

@@ -64,6 +64,55 @@ public interface IBorderSystemProvider
     Task<string> PublishAsync(BorderAuthorisationRecord record, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// What the destination's national ETA or eVisa system receives about a linked authorisation (ADR-033 R2).
+/// The national record is the legal authorisation; VNTI's record and credential reference it. Revision
+/// increases with every change (issue, suspension, revocation, re-link), so the latest is kept.
+/// </summary>
+public sealed record NationalAuthorisationRecord(
+    string AuthorisationNumber,
+    int Revision,
+    string Status,
+    string ProductCode,
+    DateTimeOffset ValidFrom,
+    DateTimeOffset ValidUntil,
+    string DocumentType,
+    string DocumentIssuingCountry,
+    string DocumentNumber,
+    string Nationality);
+
+/// <summary>Registration of linked authorisations in the destination's national ETA or eVisa system (ADR-033 R2).</summary>
+public interface INationalAuthorisationProvider
+{
+    /// <summary>Returns the national system's reference. Throws <see cref="ProviderUnavailableException"/> when it cannot be reached.</summary>
+    Task<string> RegisterAsync(NationalAuthorisationRecord record, CancellationToken cancellationToken);
+}
+
+/// <summary>ADR-034: what the destination's identity provider needs to open a session for one application.</summary>
+public sealed record IdentitySessionRequest(
+    string Reference,
+    string DocumentType,
+    string IssuingCountry,
+    string DocumentNumber,
+    string GivenNames,
+    string Surname,
+    DateOnly DateOfBirth,
+    string Nationality,
+    Uri ResultUrl);
+
+public sealed record IdentitySession(string SessionId, Uri SessionUrl);
+
+/// <summary>
+/// ADR-034: the destination's own identity verification for a traveller (chip read, selfie with liveness matched
+/// to the chip photo), done in a session the provider hosts. The traveller's images and chip face stay with the
+/// provider; it posts the outcomes to <see cref="IdentitySessionRequest.ResultUrl"/>, signed.
+/// </summary>
+public interface IIdentitySessionProvider
+{
+    /// <summary>Throws <see cref="ProviderUnavailableException"/> when the provider cannot be reached.</summary>
+    Task<IdentitySession> StartAsync(IdentitySessionRequest request, CancellationToken cancellationToken);
+}
+
 public sealed record CheckoutRequest(Guid OrderId, decimal Amount, string Currency, string Description, Uri ReturnUrl, Uri WebhookUrl);
 
 public sealed record Checkout(string CheckoutId, Uri CheckoutUrl);

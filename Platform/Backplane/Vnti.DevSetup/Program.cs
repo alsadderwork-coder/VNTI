@@ -1,11 +1,11 @@
 using Vnti.DevSetup;
 
 // Usage: dotnet run --project Platform/Backplane/Vnti.DevSetup -- [output folder] [countries] [--force] [--public-host=HOST]
-// Default: Platform/Cloud/secrets for SA,AE. Existing secrets are kept unless --force is given,
+// Default: Platform/Cloud/secrets for the default demo countries (JM,TT,BB). Existing secrets are kept unless --force is given,
 // because new field keys make data already stored in the local databases unreadable.
 var positional = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToList();
 var output = Path.GetFullPath(positional.ElementAtOrDefault(0) ?? Path.Combine("Platform", "Cloud", "secrets"));
-var countries = (positional.ElementAtOrDefault(1) ?? "SA,AE").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+var countries = (positional.ElementAtOrDefault(1) ?? string.Join(',', DemoCountries.DefaultCodes)).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 var force = args.Contains("--force");
 
 // --public-host=192.168.1.20: addresses a phone on the same network can open (issuer URLs, sign-in, checkout).

@@ -47,7 +47,7 @@ public sealed record MrzKey
     }
 }
 
-/// <summary>The fields of a TD3 (passport) machine readable zone, as printed or as held in DG1.</summary>
+/// <summary>The fields of a TD3 (passport) or TD1 (identity card) machine readable zone, as printed or as held in DG1.</summary>
 public sealed record MrzData(
     string DocumentCode,
     string IssuingState,
@@ -148,6 +148,63 @@ public static class Mrz
         }
 
         return new MrzData(first[..2].TrimEnd('<'), first[2..5], surname, given, fullNumber, second[10..13], birth, second[20..21], expiry, optional.TrimEnd('<'), valid);
+    }
+
+    /// <summary>Parses a TD3 (passport) or a TD1 (identity card) MRZ, whichever the text is (ADR-033 R1).</summary>
+    public static MrzData? Parse(string mrz, DateOnly today) => ParseTd3(mrz, today) ?? ParseTd1(mrz, today);
+
+    /// <summary>
+    /// Parses the three 30-character lines of a TD1 MRZ (Doc 9303 Part 5, 4.2.2): line 1 document code, issuing
+    /// state, document number with check digit and optional data; line 2 birth date, sex, expiry date, nationality,
+    /// optional data and the composite check digit; line 3 the name. Returns null when the text is not a TD1 MRZ.
+    /// </summary>
+    public static MrzData? ParseTd1(string mrz, DateOnly today)
+    {
+        var lines = mrz.Replace("\r", string.Empty, StringComparison.Ordinal).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length == 1 && lines[0].Length == 90)
+        {
+            lines = [lines[0][..30], lines[0][30..60], lines[0][60..]];
+        }
+
+        if (lines.Length != 3 || lines.Any(l => l.Length != 30 || !l.All(IsMrzCharacter)) || lines[0][0] is not ('I' or 'A' or 'C'))
+        {
+            return null;
+        }
+
+        var (first, second, third) = (lines[0], lines[1], lines[2]);
+        var number = first[5..14];
+        var optional1 = first[15..30];
+        var dob = second[..6];
+        var doe = second[8..14];
+        if (!TryDate(dob, today, past: true, out var birth) || !TryDate(doe, today, past: false, out var expiry))
+        {
+            return null;
+        }
+
+        // A document number longer than nine characters continues in the first optional data element, followed by its check digit.
+        var fullNumber = number.TrimEnd('<');
+        var numberValid = CheckDigit(number) == first[14];
+        if (first[14] == '<')
+        {
+            var rest = optional1.Contains('<', StringComparison.Ordinal) ? optional1[..optional1.IndexOf('<', StringComparison.Ordinal)] : optional1;
+            if (rest.Length > 1)
+            {
+                fullNumber = number + rest[..^1];
+                numberValid = CheckDigit(fullNumber) == rest[^1];
+            }
+        }
+
+        var composite = first[5..30] + second[..7] + second[8..15] + second[18..29];
+        var valid = numberValid
+            && CheckDigit(dob) == second[6]
+            && CheckDigit(doe) == second[14]
+            && CheckDigit(composite) == second[29];
+
+        var names = third.Split("<<", 2);
+        var surname = names[0].Replace('<', ' ').Trim();
+        var given = names.Length > 1 ? names[1].Replace('<', ' ').Trim() : string.Empty;
+        var optional = (first[14] == '<' ? string.Empty : optional1.TrimEnd('<')) + second[18..29].TrimEnd('<');
+        return new MrzData(first[..2].TrimEnd('<'), first[2..5], surname, given, fullNumber, second[15..18], birth, second[7..8], expiry, optional, valid);
     }
 
     private static bool TryDate(string yymmdd, DateOnly today, bool past, out DateOnly date)

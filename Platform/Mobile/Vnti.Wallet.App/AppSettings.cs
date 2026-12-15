@@ -15,11 +15,13 @@ public static class AppSettings
     public static IReadOnlyList<(string Country, string Name, Uri DefaultUrl)> Members { get; } =
     [
 #if DEBUG
-        ("SA", "Saudi Arabia (synthetic pilot)", new Uri("http://10.0.2.2:5101")),
-        ("AE", "United Arab Emirates (synthetic pilot)", new Uri("http://10.0.2.2:5102")),
+        ("JM", "Jamaica (synthetic pilot)", new Uri("http://10.0.2.2:5101")),
+        ("TT", "Trinidad and Tobago (synthetic pilot)", new Uri("http://10.0.2.2:5102")),
+        ("BB", "Barbados (synthetic pilot)", new Uri("http://10.0.2.2:5103")),
 #else
-        ("SA", "Saudi Arabia", new Uri("https://home-sa.vnti.example")),
-        ("AE", "United Arab Emirates", new Uri("https://home-ae.vnti.example")),
+        ("JM", "Jamaica", new Uri("https://home-jm.vnti.example")),
+        ("TT", "Trinidad and Tobago", new Uri("https://home-tt.vnti.example")),
+        ("BB", "Barbados", new Uri("https://home-bb.vnti.example")),
 #endif
     ];
 

@@ -42,12 +42,8 @@ public static class DevSecrets
     /// <summary>A home service's URL in the local compose stack: its wallet provider issuer and certificate subject URI.</summary>
     public static string ComposeHomeBaseUrl(string country) => $"http://home-{country.ToLowerInvariant()}:8080";
 
-    /// <summary>Synthetic operator platform fees of the local stack (ADR-032 A4): amount in the country's product currency, tax included.</summary>
-    public static readonly IReadOnlyDictionary<string, PlatformFee> PilotPlatformFees = new Dictionary<string, PlatformFee>(StringComparer.OrdinalIgnoreCase)
-    {
-        ["SA"] = new("SA", "SAR", 20, 30, "VNTI service fee", "VNTI-PLT-SA", 15, "pilot-1"),
-        ["AE"] = new("AE", "AED", 15, null, "VNTI service fee", "VNTI-PLT-AE", 5, "pilot-1"),
-    };
+    /// <summary>Synthetic operator platform fees of the local stack (ADR-032 A4): see <see cref="DemoCountries.PlatformFees"/>.</summary>
+    public static IReadOnlyDictionary<string, PlatformFee> PilotPlatformFees => DemoCountries.PlatformFees;
 
     public static DevSecretSet Generate(string directory, IReadOnlyList<string> countries, TimeSpan? trustLifetime = null, Func<string, string>? nodeBaseUrl = null, Func<string, string>? homeBaseUrl = null, IReadOnlyDictionary<string, PlatformFee>? platformFees = null)
     {

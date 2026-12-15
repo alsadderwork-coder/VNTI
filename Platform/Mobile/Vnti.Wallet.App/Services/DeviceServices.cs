@@ -72,19 +72,27 @@ public sealed class UnsupportedMrzScanner : IMrzScanner
     public Task<MrzData?> ScanAsync(CancellationToken ct) => Task.FromResult<MrzData?>(null);
 }
 
-/// <summary>Finds a TD3 MRZ in recognised text: two 44-character lines of MRZ characters with valid check digits.</summary>
+/// <summary>
+/// Finds an MRZ in recognised text: a TD3 passport (two 44-character lines) or a TD1 identity card
+/// (three 30-character lines), accepted only when the check digits are valid.
+/// </summary>
 public static class MrzText
 {
     public static MrzData? Find(IEnumerable<string> lines, DateOnly today)
     {
-        var candidates = lines
-            .Select(l => new string(l.ToUpperInvariant().Where(c => !char.IsWhiteSpace(c)).Select(c => c == '«' ? '<' : c).ToArray()))
-            .Where(l => l.Length is >= 40 and <= 46 && l.Count(c => c == '<') >= 2)
-            .Select(l => l.Length >= 44 ? l[..44] : l.PadRight(44, '<'))
+        var cleaned = lines
+            .Select(l => new string(l.ToUpperInvariant().Where(c => !char.IsWhiteSpace(c)).Select(c => c == '\u00AB' ? '<' : c).ToArray()))
+            .Where(l => l.Count(c => c == '<') >= 2)
             .ToList();
+        return FindTd3(cleaned, today) ?? FindTd1(cleaned, today);
+    }
+
+    private static MrzData? FindTd3(List<string> cleaned, DateOnly today)
+    {
+        var candidates = Fit(cleaned, 40, 46, 44);
         for (var i = 0; i + 1 < candidates.Count; i++)
         {
-            foreach (var second in Variants(candidates[i + 1]))
+            foreach (var second in Variants(candidates[i + 1], [(13, 20), (21, 28), (43, 44)]))
             {
                 if (Mrz.ParseTd3(candidates[i] + "\n" + second, today) is { CheckDigitsValid: true } data)
                 {
@@ -96,14 +104,36 @@ public static class MrzText
         return null;
     }
 
+    private static MrzData? FindTd1(List<string> cleaned, DateOnly today)
+    {
+        var candidates = Fit(cleaned, 28, 32, 30);
+        for (var i = 0; i + 2 < candidates.Count; i++)
+        {
+            foreach (var second in Variants(candidates[i + 1], [(0, 7), (8, 15), (29, 30)]))
+            {
+                if (Mrz.ParseTd1(candidates[i] + "\n" + second + "\n" + candidates[i + 2], today) is { CheckDigitsValid: true } data)
+                {
+                    return data;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static List<string> Fit(List<string> lines, int min, int max, int length) => lines
+        .Where(l => l.Length >= min && l.Length <= max)
+        .Select(l => l.Length >= length ? l[..length] : l.PadRight(length, '<'))
+        .ToList();
+
     // OCR confuses O and 0 most often; the numeric fields of line 2 never hold letters O.
-    private static IEnumerable<string> Variants(string line)
+    private static IEnumerable<string> Variants(string line, (int From, int To)[] numericRanges)
     {
         yield return line;
         var chars = line.ToCharArray();
-        foreach (var range in new[] { (13, 20), (21, 28), (43, 44) })
+        foreach (var (from, to) in numericRanges)
         {
-            for (var k = range.Item1; k < range.Item2; k++)
+            for (var k = from; k < to; k++)
             {
                 chars[k] = chars[k] switch { 'O' => '0', 'I' => '1', 'B' => '8', 'S' => '5', _ => chars[k] };
             }

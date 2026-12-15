@@ -24,7 +24,11 @@ public sealed record AuthorisationView(
     DateTimeOffset ValidUntil,
     DateTimeOffset IssuedAt,
     BorderSyncView? Border = null,
-    bool FastTrack = false);
+    bool FastTrack = false,
+    string DocumentType = "P",
+    bool VisaEffect = true,
+    NationalSyncView? National = null,
+    bool FirstVisit = false);
 
 /// <summary>Where the national border system stands on this authorisation (FR-INT-002, FR-INT-007).</summary>
 public sealed record BorderSyncView(BorderSyncState State, int Revision, int? SyncedRevision, DateTimeOffset? SyncedAt, int Attempts, DateTimeOffset? NextAttemptAt, string? Error)
@@ -58,7 +62,12 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
             now,
             validUntil,
             now);
-        authorisation.FastTrack = definition.Benefits?.FastTrackLanes == true;
+        // ADR-034: a first-time visitor has the lower assurance level; fast-track lanes only where the country allows it.
+        authorisation.FirstVisit = SvcDestinationIdentity.IsFirstVisit(package);
+        authorisation.FastTrack = definition.Benefits?.FastTrackLanes == true && (!authorisation.FirstVisit || node.Programme.FirstVisit.FastTrack);
+        authorisation.DocumentType = package.Document.DocumentType;
+        authorisation.VisaEffect = definition.Kind != ProductKinds.LaneEnrolment;
+        authorisation.NationalLinked = definition.NationalAuthorisation == NationalAuthorisationModes.Linked;
         authorisation.CredentialJws = signer.Sign(authorisation, package.Document.Number, $"{package.Applicant.GivenNames} {package.Applicant.Surname}", now);
         authorisation.DocumentNumberProtected = caseStatus.Protector.Protect(package.Document.Number);
         await wallet.EnsureStatusIndexAsync(authorisation, cancellationToken);
@@ -134,6 +143,34 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
             TravellerStatus: travellerStatus,
             WalletOffer: offer?.Uri,
             WalletTxCode: offer?.TxCode), cancellationToken);
+    }
+
+    /// <summary>
+    /// The national ETA or eVisa system revoked (or suspended) its record (ADR-033 R2). The linked VNTI
+    /// authorisation follows with reason national-system; an unknown reference changes nothing.
+    /// </summary>
+    public async Task<bool> NationalRevocationAsync(SvcNationalAuthorisation national, NationalRevocationInput input, CancellationToken cancellationToken)
+    {
+        var status = input.Status?.ToLowerInvariant() switch
+        {
+            "revoked" => AuthorisationStatus.Revoked,
+            "suspended" => AuthorisationStatus.Suspended,
+            _ => throw ServiceProblemException.Invalid("status", "status must be revoked or suspended"),
+        };
+        var found = await national.FindByReferenceAsync(input.Reference, cancellationToken);
+        if (found is null)
+        {
+            return false;
+        }
+
+        if (found.Status == AuthorisationStatus.Revoked || found.Status == status)
+        {
+            return true;
+        }
+
+        var reason = string.IsNullOrWhiteSpace(input.Reason) ? "national-system" : $"national-system: {input.Reason.Trim()}";
+        await ChangeStatusAsync(found.Id, status, SvcNationalAuthorisation.Actor, reason[..Math.Min(reason.Length, 500)], cancellationToken);
+        return true;
     }
 
     /// <summary>Marks an authorisation past its validity as Expired and tells the traveller (scheduled job).</summary>
@@ -336,5 +373,5 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
     }
 
     private static AuthorisationView ToView(Authorisation a, string applicationNumber) =>
-        new(a.Id, a.AuthorisationNumber, a.ApplicationId, applicationNumber, a.ProductCode, a.Status, a.ValidFrom, a.ValidUntil, a.IssuedAt, BorderSyncView.Of(a), a.FastTrack);
+        new(a.Id, a.AuthorisationNumber, a.ApplicationId, applicationNumber, a.ProductCode, a.Status, a.ValidFrom, a.ValidUntil, a.IssuedAt, BorderSyncView.Of(a), a.FastTrack, a.DocumentType, a.VisaEffect, NationalSyncView.Of(a), a.FirstVisit);
 }

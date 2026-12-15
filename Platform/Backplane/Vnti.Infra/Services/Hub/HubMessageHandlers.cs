@@ -101,6 +101,21 @@ public sealed class NotifyTravellerHandler(UnitOfWork vault, INotificationProvid
     }
 }
 
+/// <summary>ADR-034 decision 5: a destination recorded a first-time visitor's first entry.</summary>
+public sealed class FirstEntryRecordedHandler(SvcProfile profiles) : IMessageHandler
+{
+    public string MessageType => MessageTypes.FirstEntryRecorded;
+
+    public string Purpose => MessagePurposes.StatusNotification;
+
+    public StoreKind Store => StoreKind.Vault;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        profiles.RecordFirstEntryAsync(message.Sender, message.Read<FirstEntryRecordedV1>(), cancellationToken);
+}
+
 public sealed class DisclosureNoticeHandler(SvcDisclosureLog log) : IMessageHandler
 {
     public string MessageType => MessageTypes.DisclosureNotice;

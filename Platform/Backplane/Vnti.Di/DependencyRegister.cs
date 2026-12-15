@@ -137,7 +137,7 @@ public static class DependencyRegister
 
         var returnUrls = (configuration.GetSection("Node:PaymentReturnUrls").Get<Dictionary<string, string>>() ?? [])
             .ToDictionary(p => p.Key.ToUpperInvariant(), p => new Uri(p.Value), StringComparer.Ordinal);
-        services.AddSingleton(new NodeSettings(country, publicBaseUrl, returnUrl, webhookSecret) { Programme = programme, PaymentReturnUrls = returnUrls });
+        services.AddSingleton(new NodeSettings(country, publicBaseUrl, returnUrl, webhookSecret) { Programme = programme, PaymentReturnUrls = returnUrls, LegalBasis = configuration.GetSection(LegalBasisRegister.Section).Get<LegalBasisRegister>() ?? new LegalBasisRegister() });
         services.AddScoped(sp => StaffAccounts(sp, sp.GetRequiredService<NodeSettings>().CountryValue));
         var credentialRetention = TimeSpan.FromDays(400);
         services.AddSingleton(sp => new CredentialSigner(
@@ -151,6 +151,11 @@ public static class DependencyRegister
         services.AddHttpClient("payments", ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Payment));
         services.AddHttpClient<IBorderSystemProvider, SimulatorBorderSystemProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.BorderSystem));
         services.AddTransient<IPaymentProvider>(sp => new SimulatorPaymentProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("payments"), country.Value));
+        services.AddHttpClient<StatusListFetcher>(client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.AddHttpClient("national-authorisation", ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.NationalAuthorisation));
+        services.AddTransient<INationalAuthorisationProvider>(sp => new SimulatorNationalAuthorisationProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("national-authorisation"), country.Value));
+        services.AddHttpClient("identity-session", ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.IdentitySession));
+        services.AddTransient<IIdentitySessionProvider>(sp => new SimulatorIdentitySessionProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("identity-session"), country.Value));
 
         services.AddScoped<SvcProducts>();
         services.AddScoped<SvcNotificationTemplates>();
@@ -167,6 +172,8 @@ public static class DependencyRegister
         services.AddScoped<SvcWorkflowRuntime>();
         services.AddScoped<SvcAuthorisations>();
         services.AddScoped<SvcBorderWriteBack>();
+        services.AddScoped<SvcNationalAuthorisation>();
+        services.AddScoped<SvcDestinationIdentity>();
         services.AddSingleton(configuration.GetSection(WalletIssuanceOptions.Section).Get<WalletIssuanceOptions>() ?? new WalletIssuanceOptions());
         services.AddScoped<SvcWalletIssuance>();
         services.AddScoped<SvcCaseReview>();
@@ -201,6 +208,7 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, RelinkRequestHandler>();
         services.AddScoped<IMessageHandler, WorkflowAdvanceHandler>();
         services.AddScoped<IMessageHandler, BorderWriteBackHandler>();
+        services.AddScoped<IMessageHandler, NationalAuthorisationSyncHandler>();
         services.AddScoped<IMessageHandler, DataAccessForwardHandler>();
         services.AddScoped<IMessageHandler, DataAccessAnswerHandler>();
         services.AddScoped<IMessageHandler, HomeAttestationRequestHandler>();
@@ -276,6 +284,7 @@ public static class DependencyRegister
 
         services.AddScoped<IMessageHandler, StatusChangedHandler>();
         services.AddScoped<IMessageHandler, DisclosureNoticeHandler>();
+        services.AddScoped<IMessageHandler, FirstEntryRecordedHandler>();
         services.AddScoped<IMessageHandler, ProductPublishedHandler>();
         services.AddScoped<IMessageHandler, CarrierPolicyPublishedHandler>();
         services.AddScoped<IMessageHandler, DataAccessRequestHandler>();
@@ -291,7 +300,11 @@ public static class DependencyRegister
     /// The member countries' own integration projects (ADR-032 A1, Platform/Business). The deployment's country picks
     /// its project; registrations there replace the default simulator adapters. A country without a project keeps them.
     /// </summary>
-    public static readonly IReadOnlyList<ICountryIntegrations> CountryProjects = [new Vnti.Business.SA.SaIntegrations(), new Vnti.Business.AE.AeIntegrations()];
+    public static readonly IReadOnlyList<ICountryIntegrations> CountryProjects =
+    [
+        new Vnti.Business.JM.JmIntegrations(), new Vnti.Business.TT.TtIntegrations(), new Vnti.Business.BB.BbIntegrations(), new Vnti.Business.GY.GyIntegrations(),
+        new Vnti.Business.BS.BsIntegrations(), new Vnti.Business.HT.HtIntegrations(), new Vnti.Business.SR.SrIntegrations(), new Vnti.Business.BZ.BzIntegrations(),
+    ];
 
     private static void ApplyCountryIntegrations(WebApplicationBuilder builder, string country, CountryDeployment deployment) =>
         CountryIntegrations.Apply(CountryProjects, builder.Services, builder.Configuration, country, deployment, Monitor);

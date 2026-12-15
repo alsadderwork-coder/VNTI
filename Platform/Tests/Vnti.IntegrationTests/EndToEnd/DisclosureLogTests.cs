@@ -22,10 +22,10 @@ public sealed class DisclosureLogTests(PostgresFixture postgres)
         PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"log-{Guid.NewGuid():N}@example.test", ct));
         var passport = $"DL{Random.Shared.Next(1000000, 9999999)}";
         await TravellerFlow.ActivateProfileAsync(hub, "Rania", $"Log{Guid.NewGuid():N}"[..12], passport, ct);
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["AE"], ct);
-        await TravellerFlow.WaitForStatusAsync(hub, "AE", "Granted", ct);
+        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["TT"], ct);
+        await TravellerFlow.WaitForStatusAsync(hub, "TT", "Granted", ct);
 
-        foreach (var clientId in new[] { "carrier-ae", "border-ae" })
+        foreach (var clientId in new[] { "carrier-tt", "border-tt" })
         {
             var check = await (await sim.PostAsJsonAsync("/verifier/v1/check", new { clientId, documentNumber = passport, issuingCountry = "JOR" }, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
             Assert.Equal("authorised", check.GetProperty("result").GetString());
@@ -36,7 +36,7 @@ public sealed class DisclosureLogTests(PostgresFixture postgres)
             l => l.Any(e => e.GetProperty("recipientKind").GetString() == "Carrier"),
             "carrier disclosure");
         var destination = log.Single(e => e.GetProperty("recipientKind").GetString() == "Destination");
-        Assert.Equal("AE", destination.GetProperty("recipient").GetString());
+        Assert.Equal("TT", destination.GetProperty("recipient").GetString());
         Assert.Contains(destination.GetProperty("fields").EnumerateArray(), f => f.GetString() == "document.number");
 
         var carrier = log.Single(e => e.GetProperty("recipientKind").GetString() == "Carrier");
@@ -46,7 +46,7 @@ public sealed class DisclosureLogTests(PostgresFixture postgres)
 
         // The border check was withheld: stored with its legal basis, absent from the traveller's view and export.
         await PilotStack.WaitForAsync(() => WithheldAsync(stack, ct), basis => basis is not null, "withheld record");
-        Assert.Equal("AE synthetic border security exemption (test only)", await WithheldAsync(stack, ct));
+        Assert.Equal("TT synthetic border security exemption (test only)", await WithheldAsync(stack, ct));
         Assert.DoesNotContain(log, e => e.GetProperty("recipientKind").GetString() == "Verifier");
         var export = await hub.GetFromJsonAsync<JsonElement>("/api/traveller/data-export", ct);
         Assert.DoesNotContain("Border authority", export.GetProperty("disclosureLog").GetRawText(), StringComparison.Ordinal);

@@ -50,6 +50,7 @@ helmfile -e pilot apply
 ## Runtime behaviour that matters for operations
 
 - Replicas: home services and nodes run two replicas by default. Scheduled jobs (expiry, re-screening, reconciliation, retention) take a PostgreSQL advisory lock per pass, so only one replica runs each pass. The federation outbox claims rows with `FOR UPDATE SKIP LOCKED`. Verifier assertion ids are recorded in the node database.
+- Country programme and legal basis (ADR-028, ADR-033): each `countries` entry in the environment values sets `participation` (`full` or `lanesOnly`) and `laneRecognition` (member codes whose lane credentials this country's lanes accept). The legal-basis register (`Node__LegalBasis__Enrolment`, `__Retention`, `__CrossBorderTransfer`, and `__Exchange__<CC>` for every other member) is not in the values: put counsel's citations in the `vnti-node-env` secret. Without them the node refuses to publish products and refuses travellers from members with no exchange entry.
 - The operations console runs one replica: its antiforgery keys are per pod.
 - Trust bundle: the ConfigMap is mounted as a directory (not `subPath`) so an update reaches the pods; the hosts re-read the file every `Federation__TrustBundleReloadSeconds` (default 60). Rotation and revocation need no restart.
 - Client addresses: the APIs read `X-Forwarded-For` only from `ForwardedHeaders__TrustedNetworks__N` (set to the pod network). Portals read the browser's address from the ingress (`ADDRESS_HEADER`, `XFF_DEPTH`) and pass it on sign-in, so the sign-in rate limit applies per client.

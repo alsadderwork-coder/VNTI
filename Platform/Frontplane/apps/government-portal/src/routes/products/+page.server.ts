@@ -3,13 +3,18 @@ import { message } from '@vnti/bff';
 import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
 import { requireConfiguration } from '#lib/server/supervisor.js';
-import type { PolicySimulation, ProductVersionView } from '#lib/types.js';
+import type { LegalBasisView, PolicySimulation, ProductVersionView } from '#lib/types.js';
 import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const account = requireConfiguration(locals);
-	return { products: await api.call<ProductVersionView[]>(cookies, countryPath('/products')).catch(onSessionEnd), me: account.id };
+	const [products, legalBasis] = await Promise.all([
+		api.call<ProductVersionView[]>(cookies, countryPath('/products')).catch(onSessionEnd),
+		// ADR-033 R3: the node's legal-basis register; publication is blocked while it has problems.
+		api.call<LegalBasisView>(cookies, countryPath('/legal-basis')).catch(() => null)
+	]);
+	return { products, legalBasis, me: account.id };
 };
 
 function parse(text: string): unknown {

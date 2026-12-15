@@ -87,6 +87,8 @@ public sealed class CredentialSigner(SigningKeyRing keyRing, IssuerCertificate i
                     ["destination"] = authorisation.CountryCode,
                     ["product"] = authorisation.ProductCode,
                     ["fastTrack"] = authorisation.FastTrack,
+                    ["visaEffect"] = authorisation.VisaEffect,
+                    ["documentType"] = authorisation.DocumentType,
                     ["holder"] = holderName,
                     ["document"] = new Dictionary<string, object>
                     {
@@ -116,7 +118,14 @@ public sealed class CredentialSigner(SigningKeyRing keyRing, IssuerCertificate i
             ["destination"] = authorisation.CountryCode,
             ["product"] = authorisation.ProductCode,
             ["fast_track"] = authorisation.FastTrack,
+            ["visa_effect"] = authorisation.VisaEffect,
         };
+        if (authorisation.NationalLinked)
+        {
+            // ADR-033 R2: the national ETA or eVisa record is the legal authorisation; the credential references it.
+            visible["national_authorisation"] = "linked";
+        }
+
         var selective = new Dictionary<string, JsonNode?>
         {
             ["authorisation_number"] = authorisation.AuthorisationNumber,
@@ -124,6 +133,7 @@ public sealed class CredentialSigner(SigningKeyRing keyRing, IssuerCertificate i
             ["family_name"] = surname,
             ["document_number"] = documentNumber,
             ["document_issuing_country"] = authorisation.DocumentIssuingCountry,
+            ["document_type"] = authorisation.DocumentType,
         };
         return SdJwt.Issue(visible, selective, issuerCertificate.Credentials, CredentialProtocol.SdJwtVcType, issuerCertificate.HeaderCopy());
     }

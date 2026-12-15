@@ -53,9 +53,9 @@ ingress:
   enabled: false
   className: ""
   annotations: {}
-  hosts: []        # - host: node-sa.example.invalid
-  tls: []          # - secretName: node-sa-tls
-                   #   hosts: [node-sa.example.invalid]
+  hosts: []        # - host: node-jm.example.invalid
+  tls: []          # - secretName: node-jm-tls
+                   #   hosts: [node-jm.example.invalid]
 
 resources:
   requests: { cpu: 250m, memory: 256Mi }

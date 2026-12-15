@@ -9,7 +9,7 @@ namespace Vnti.IntegrationTests;
 
 /// <summary>
 /// One disposable PostgreSQL server with one database per store: hub, vault and two synthetic nodes
-/// (SA, AE), each migrated with Vnti.Migrator's runner. Synthetic data only.
+/// (JM, TT), each migrated with Vnti.Migrator's runner. Synthetic data only.
 /// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
@@ -29,8 +29,8 @@ public sealed class PostgresFixture : IAsyncLifetime
         await _container.StartAsync();
         Hub = await CreateAndMigrateAsync("vnti_hub", StoreKind.Hub, null);
         Vault = await CreateAndMigrateAsync("vnti_vault", StoreKind.Vault, null);
-        NodeSa = await CreateAndMigrateAsync("vnti_node_sa", StoreKind.Node, CountryCode.Parse("SA"));
-        NodeAe = await CreateAndMigrateAsync("vnti_node_ae", StoreKind.Node, CountryCode.Parse("AE"));
+        NodeSa = await CreateAndMigrateAsync("vnti_node_jm", StoreKind.Node, CountryCode.Parse("JM"));
+        NodeAe = await CreateAndMigrateAsync("vnti_node_tt", StoreKind.Node, CountryCode.Parse("TT"));
     }
 
     /// <summary>A fresh, migrated node database for tests that must not share an audit chain.</summary>

@@ -17,19 +17,19 @@ public sealed class X509TrustTests
     }
 
     private static string SignWith(ECDsa key, IEnumerable<System.Security.Cryptography.X509Certificates.X509Certificate2> chain) =>
-        SdJwt.Issue(new JsonObject { ["iss"] = "https://node-ae.example", ["exp"] = Now.AddHours(1).ToUnixTimeSeconds(), ["vct"] = "t" }, new Dictionary<string, JsonNode?>(), new SigningCredentials(new ECDsaSecurityKey(key), SecurityAlgorithms.EcdsaSha256), CredentialProtocol.SdJwtVcType, new Dictionary<string, object> { ["x5c"] = X509Trust.HeaderValue(chain) }).TrimEnd('~');
+        SdJwt.Issue(new JsonObject { ["iss"] = "https://node-tt.example", ["exp"] = Now.AddHours(1).ToUnixTimeSeconds(), ["vct"] = "t" }, new Dictionary<string, JsonNode?>(), new SigningCredentials(new ECDsaSecurityKey(key), SecurityAlgorithms.EcdsaSha256), CredentialProtocol.SdJwtVcType, new Dictionary<string, object> { ["x5c"] = X509Trust.HeaderValue(chain) }).TrimEnd('~');
 
     [Fact]
     public void A_leaf_under_a_pinned_root_resolves_to_its_key_and_names_its_issuer()
     {
         var (root, rootKey) = Ca();
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var leaf = CertificateFactory.CreateLeaf(root, rootKey, key, "Issuer", "https://node-ae.example", Now.AddDays(-1), Now.AddDays(30));
+        var leaf = CertificateFactory.CreateLeaf(root, rootKey, key, "Issuer", "https://node-tt.example", Now.AddDays(-1), Now.AddDays(30));
         var jws = SignWith(key, [leaf]);
 
-        var resolved = X509Trust.KeyFor(jws, [root], Now, "https://node-ae.example");
+        var resolved = X509Trust.KeyFor(jws, [root], Now, "https://node-tt.example");
         Assert.Equal(key.ExportSubjectPublicKeyInfo(), resolved.ECDsa.ExportSubjectPublicKeyInfo());
-        Assert.Equal(["https://node-ae.example"], X509Trust.SubjectUris(leaf));
+        Assert.Equal(["https://node-tt.example"], X509Trust.SubjectUris(leaf));
     }
 
     [Fact]
@@ -38,11 +38,11 @@ public sealed class X509TrustTests
         var (root, rootKey) = Ca();
         var (other, _) = Ca("Other CA");
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var leaf = CertificateFactory.CreateLeaf(root, rootKey, key, "Issuer", "https://node-ae.example", Now.AddDays(-1), Now.AddDays(30));
+        var leaf = CertificateFactory.CreateLeaf(root, rootKey, key, "Issuer", "https://node-tt.example", Now.AddDays(-1), Now.AddDays(30));
         var jws = SignWith(key, [leaf]);
 
         Assert.Throws<CredentialException>(() => X509Trust.KeyFor(jws, [other], Now));
-        Assert.Throws<CredentialException>(() => X509Trust.KeyFor(jws, [root], Now, "https://node-sa.example"));
+        Assert.Throws<CredentialException>(() => X509Trust.KeyFor(jws, [root], Now, "https://node-jm.example"));
         Assert.Throws<CredentialException>(() => X509Trust.KeyFor(jws, [root], Now.AddDays(60)));
     }
 
@@ -58,10 +58,10 @@ public sealed class X509TrustTests
     {
         var (root, rootKey) = Ca();
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var leaf = CertificateFactory.CreateLeaf(root, rootKey, key, "Issuer", "https://node-ae.example", Now.AddDays(-1), Now.AddDays(30));
+        var leaf = CertificateFactory.CreateLeaf(root, rootKey, key, "Issuer", "https://node-tt.example", Now.AddDays(-1), Now.AddDays(30));
         var withChain = SignWith(key, [leaf]);
 
         Assert.Throws<CredentialException>(() => IssuerTrust.FromKeys([new ECDsaSecurityKey(key)]).KeysFor(withChain, Now, null, "invalid_credential"));
-        Assert.Single(IssuerTrust.FromRoots([root]).KeysFor(withChain, Now, "https://node-ae.example", "invalid_credential"));
+        Assert.Single(IssuerTrust.FromRoots([root]).KeysFor(withChain, Now, "https://node-tt.example", "invalid_credential"));
     }
 }

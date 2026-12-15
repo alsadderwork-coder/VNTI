@@ -20,20 +20,20 @@ public sealed class AdapterSettingsTests(PostgresFixture postgres)
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
 
-        var admin = await TravellerFlow.SignedInAsync(stack, "SA", "admin@sa.vnti.test");
-        var supervisor = await TravellerFlow.SignedInAsync(stack, "SA", "supervisor@sa.vnti.test");
-        var officer = await TravellerFlow.SignedInAsync(stack, "SA", "officer@sa.vnti.test");
-        Assert.Equal(HttpStatusCode.Forbidden, (await officer.GetAsync("/api/countries/SA/integrations/settings", ct)).StatusCode);
+        var admin = await TravellerFlow.SignedInAsync(stack, "JM", "admin@jm.vnti.test");
+        var supervisor = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor@jm.vnti.test");
+        var officer = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
+        Assert.Equal(HttpStatusCode.Forbidden, (await officer.GetAsync("/api/countries/JM/integrations/settings", ct)).StatusCode);
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/countries/SA/integrations/screening/settings", new { enabled = false, timeoutSeconds = 0, reason = "Provider incident" }, ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync("/api/countries/SA/integrations/movement-feeds/settings", new { enabled = false, timeoutSeconds = 10, reason = "Inbound feeds are not switched here" }, ct)).StatusCode);
-        var proposed = await (await admin.PostAsJsonAsync("/api/countries/SA/integrations/screening/settings", new { enabled = false, timeoutSeconds = 10, reason = "Provider incident (synthetic)" }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/countries/JM/integrations/screening/settings", new { enabled = false, timeoutSeconds = 0, reason = "Provider incident" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync("/api/countries/JM/integrations/movement-feeds/settings", new { enabled = false, timeoutSeconds = 10, reason = "Inbound feeds are not switched here" }, ct)).StatusCode);
+        var proposed = await (await admin.PostAsJsonAsync("/api/countries/JM/integrations/screening/settings", new { enabled = false, timeoutSeconds = 10, reason = "Provider incident (synthetic)" }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
         var changeId = proposed.GetProperty("id").GetGuid();
-        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync("/api/countries/SA/integrations/screening/settings", new { enabled = false, timeoutSeconds = 12, reason = "Second try" }, ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await admin.PostAsJsonAsync($"/api/countries/SA/integrations/settings/{changeId}/decide", new { approve = true, note = (string?)null }, ct)).StatusCode);
-        (await supervisor.PostAsJsonAsync($"/api/countries/SA/integrations/settings/{changeId}/decide", new { approve = true, note = "Confirmed with the provider" }, ct)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync("/api/countries/JM/integrations/screening/settings", new { enabled = false, timeoutSeconds = 12, reason = "Second try" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.PostAsJsonAsync($"/api/countries/JM/integrations/settings/{changeId}/decide", new { approve = true, note = (string?)null }, ct)).StatusCode);
+        (await supervisor.PostAsJsonAsync($"/api/countries/JM/integrations/settings/{changeId}/decide", new { approve = true, note = "Confirmed with the provider" }, ct)).EnsureSuccessStatusCode();
 
-        var screening = (await admin.GetFromJsonAsync<JsonElement>("/api/countries/SA/integrations/settings", ct)).EnumerateArray().Single(a => a.GetProperty("declaration").GetProperty("id").GetString() == "screening");
+        var screening = (await admin.GetFromJsonAsync<JsonElement>("/api/countries/JM/integrations/settings", ct)).EnumerateArray().Single(a => a.GetProperty("declaration").GetProperty("id").GetString() == "screening");
         Assert.False(screening.GetProperty("enabled").GetBoolean());
         Assert.True(screening.GetProperty("overridden").GetBoolean());
         Assert.Equal(JsonValueKind.Null, screening.GetProperty("pending").ValueKind);
@@ -41,17 +41,17 @@ public sealed class AdapterSettingsTests(PostgresFixture postgres)
         // An application now: screening is not called and reads as unavailable; a human decides.
         PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"adapters-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(hub, "Nour", $"Adapter{Guid.NewGuid():N}"[..14], "ADAPTER001", ct);
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["SA"], ct);
-        var queue = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>("/api/countries/SA/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "SA queue");
-        var detail = await supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{queue[0].GetProperty("id").GetGuid()}", ct);
+        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["JM"], ct);
+        var queue = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM queue");
+        var detail = await supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{queue[0].GetProperty("id").GetGuid()}", ct);
         var check = detail.GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("checkKind").GetString() == "screening");
         Assert.Equal("Unavailable", check.GetProperty("status").GetString());
         Assert.Contains(detail.GetProperty("findings").EnumerateArray(), f => f.GetProperty("ruleId").GetString() == "screening" && f.GetProperty("outcome").GetString() == "Unknown");
 
         // Back on, again with two people.
-        var back = await (await supervisor.PostAsJsonAsync("/api/countries/SA/integrations/screening/settings", new { enabled = true, timeoutSeconds = 15, reason = "Provider restored (synthetic)" }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
-        (await admin.PostAsJsonAsync($"/api/countries/SA/integrations/settings/{back.GetProperty("id").GetGuid()}/decide", new { approve = true, note = (string?)null }, ct)).EnsureSuccessStatusCode();
-        screening = (await admin.GetFromJsonAsync<JsonElement>("/api/countries/SA/integrations/settings", ct)).EnumerateArray().Single(a => a.GetProperty("declaration").GetProperty("id").GetString() == "screening");
+        var back = await (await supervisor.PostAsJsonAsync("/api/countries/JM/integrations/screening/settings", new { enabled = true, timeoutSeconds = 15, reason = "Provider restored (synthetic)" }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        (await admin.PostAsJsonAsync($"/api/countries/JM/integrations/settings/{back.GetProperty("id").GetGuid()}/decide", new { approve = true, note = (string?)null }, ct)).EnsureSuccessStatusCode();
+        screening = (await admin.GetFromJsonAsync<JsonElement>("/api/countries/JM/integrations/settings", ct)).EnumerateArray().Single(a => a.GetProperty("declaration").GetProperty("id").GetString() == "screening");
         Assert.True(screening.GetProperty("enabled").GetBoolean());
         Assert.Equal(15, screening.GetProperty("timeoutSeconds").GetInt32());
         Assert.Equal(["Applied", "Superseded"], screening.GetProperty("history").EnumerateArray().Select(h => h.GetProperty("status").GetString()).ToArray());

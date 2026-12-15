@@ -84,7 +84,7 @@
 		{@render children()}
 		<footer class="mt-10 text-xs text-muted-foreground">{t('app.footer')}</footer>
 	</AppShell>
-{:else if page.url.pathname.startsWith('/login')}
+{:else if page.url.pathname.startsWith('/login') || page.url.pathname.startsWith('/potential-countries')}
 	{@render children()}
 {:else}
 	<div class="min-h-screen bg-login-sky">

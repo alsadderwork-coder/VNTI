@@ -1,6 +1,7 @@
 # ADR-031: Node-to-node operation without the Hub
 
 Status: Accepted for implementation (15 December 2026). Direction and the home-country model decided by Ahmad; the shared directory, its signing and the app talking to the home node are recommendations taken as overturnable assumptions. Decision 4 (one shared directory) amended by ADR-032: each member publishes and verifies member lists.
+Note (ADR-033, 15 December 2026): the synthetic demo countries SA and AE named below are now Jamaica (JM) and Trinidad and Tobago (TT) in code, tests and configuration.
 Date: 15 December 2026
 Deciders: Ahmad (08:34 UTC "let's change the mechanism, let's ignore the hub and go just like APEC, however each country will call the other country node for information and validation"; 08:36 UTC "APEC card related to traveller home country, and can be used outside, now what we can do is the same")
 Supersedes when accepted: ADR-002 (Hub plus national nodes, profile in the Hub vault), parts of ADR-021 (fan-out from the Hub), ADR-028 decision 1 (attestation requested through the Hub), ADR-030 decisions 3 and 4 (KYC requested by the Hub)

@@ -83,6 +83,13 @@
 					</div>
 				{/if}
 
+				{#if d.identityCheckUrl}
+					<div class="grid gap-2 rounded-md border border-primary/40 bg-primary/5 p-3 text-sm">
+						<span>{t('applications.identityCheck', { destination: d.destination })}</span>
+						<div><Button href={d.identityCheckUrl} target="_blank">{t('applications.identityCheck.open')}</Button></div>
+					</div>
+				{/if}
+
 				{#if d.status === 'PaymentRequired' && d.checkoutUrl}
 					<div><Button href={d.checkoutUrl}>{t('applications.pay', { amount: d.quote ? f.money(d.quote.total, d.quote.currency) : '' })}</Button></div>
 				{/if}

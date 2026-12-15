@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- ADR-032: country SA's own integration services (payment, civil ID or KYC, screening, border system...). Loaded by the SA node and the SA home service only. -->
+  <!-- ADR-032: country HT's own integration services (payment, civil ID or KYC, screening, border system...). Loaded by the HT node and the HT home service only. -->
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>

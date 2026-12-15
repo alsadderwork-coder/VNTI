@@ -49,11 +49,8 @@ public static class EnvFiles
 {
     public const string ContainerSecretsDirectory = "/secrets";
 
-    /// <summary>ICAO alpha-3 nationality code of each synthetic pilot country (ADR-028 home attestation).</summary>
-    private static readonly Dictionary<string, string> PilotNationalities = new(StringComparer.OrdinalIgnoreCase) { ["SA"] = "SAU", ["AE"] = "ARE" };
-
-    /// <summary>The nationality code of a generated country: the pilot table, else a synthetic code (X + the alpha-2 code).</summary>
-    public static string Nationality(string country) => PilotNationalities.TryGetValue(country, out var code) ? code : $"X{country.ToUpperInvariant()}";
+    /// <summary>The nationality code of a generated country: the demo table, else a synthetic code (X + the alpha-2 code).</summary>
+    public static string Nationality(string country) => DemoCountries.Find(country)?.Nationality ?? $"X{country.ToUpperInvariant()}";
 
     public static void Write(DevSecretSet set, string postgresPassword, PublicUrls? urls = null)
     {
@@ -165,13 +162,11 @@ public static class EnvFiles
                     .AppendLine($"Node__PaymentReturnUrls__{home.Country}={urls.Portal(home.Country)}/applications");
             }
 
-            // ADR-028: the local pilot countries attest their own (synthetic) citizens and describe synthetic fast-track lanes.
-            // ADR-031: every node publishes its nationality code, so home services can apply the nationality rule.
-            env.AppendLine($"Node__Programme__NationalityCode={Nationality(node.Country)}");
-            if (PilotNationalities.ContainsKey(node.Country))
+            // ADR-028, ADR-031, ADR-033: programme (nationality code, participation, lane recognition) and the
+            // synthetic legal-basis register, with an exchange instrument for every other generated member.
+            foreach (var (key, value) in DemoCountries.ProgrammeSettings(node.Country, countries).Concat(DemoCountries.LegalBasisSettings(node.Country, countries)))
             {
-                env.AppendLine("Node__Programme__HomeAttestation=true")
-                    .AppendLine($"Node__Programme__FastTrackLanes=Synthetic fast-track lanes at {node.Country} international airports (pilot only)");
+                env.AppendLine($"{key.Replace(":", "__", StringComparison.Ordinal)}={value}");
             }
 
             var index = 0;

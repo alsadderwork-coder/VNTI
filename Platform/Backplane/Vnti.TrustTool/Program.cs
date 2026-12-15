@@ -5,17 +5,17 @@ using Vnti.Federation;
 // Offline trust ceremony tool (ADR-002). Run on the root key holder's offline machine under dual control.
 // Commands print to standard output; nothing is sent anywhere.
 //   public-jwk  --key deployment.pem
-//   sign-entry  --authority SA --deployment node:SA --country SA --root-key sa-root.pem --key fed-1.pem [--key fed-2.pem] [--days 365]
-//   revoke      --authority SA --deployment node:SA --country SA --root-key sa-root.pem --kid <kid> [--kid <kid>]
+//   sign-entry  --authority JM --deployment node:JM --country JM --root-key jm-root.pem --key fed-1.pem [--key fed-2.pem] [--days 365]
+//   revoke      --authority JM --deployment node:JM --country JM --root-key jm-root.pem --kid <kid> [--kid <kid>]
 //   bundle-add  --bundle trust-bundle.json (--entry <jws> | --revocation <jws>)
 // ADR-032: the operator's platform fee schedule for one country (JSON: country, currency, amount, expeditedAmount,
 // label, accountCode, taxRatePercent, version), signed with the operator root; give the output file to that country's node.
-//   sign-platform-fee --root-key operator-root.pem --schedule platform-fee-sa.json
+//   sign-platform-fee --root-key operator-root.pem --schedule platform-fee-jm.json
 // X.509 (ADR-027): a country credential CA or the operator wallet provider CA, and ES256 signing certificates under it.
-//   create-ca   --name "VNTI SA credential CA" --key-out sa-credential-ca.pem --cert-out sa-credential-ca.crt [--years 10]
-//   issue-cert  --ca-key sa-credential-ca.pem --ca-cert sa-credential-ca.crt --name "VNTI SA credential issuer" --uri https://node.sa.example
+//   create-ca   --name "VNTI JM credential CA" --key-out jm-credential-ca.pem --cert-out jm-credential-ca.crt [--years 10]
+//   issue-cert  --ca-key jm-credential-ca.pem --ca-cert jm-credential-ca.crt --name "VNTI JM credential issuer" --uri https://node.jm.example
 //               --key-out node-credential-ec.pem --chain-out node-credential-chain.pem [--days 365]
-//   bundle-add-ca --bundle trust-bundle.json --authority SA --purpose credential|wallet-provider --cert sa-credential-ca.crt
+//   bundle-add-ca --bundle trust-bundle.json --authority JM --purpose credential|wallet-provider --cert jm-credential-ca.crt
 if (args.Length == 0)
 {
     Console.Error.WriteLine("usage: vnti-trust public-jwk | sign-entry | revoke | bundle-add (see Program.cs header)");

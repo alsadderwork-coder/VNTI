@@ -55,6 +55,29 @@ public class Authorisation
     public virtual int BorderSyncAttempts { get; set; }
     public virtual string? BorderSyncError { get; set; }
 
+    /// <summary>The travel document type the authorisation is bound to: passport or national identity card (ADR-033 R1).</summary>
+    public virtual string DocumentType { get; set; } = Services.Identity.DocumentTypes.Passport;
+
+    /// <summary>False for a lane enrolment: lane entitlement only, no permission to travel (ADR-033 R4).</summary>
+    public virtual bool VisaEffect { get; set; } = true;
+
+    /// <summary>ADR-034: granted to a first-time visitor; cleared when the border records their first entry.</summary>
+    public virtual bool FirstVisit { get; set; }
+
+    /// <summary>The product is linked to the destination's national ETA or eVisa system (ADR-033 R2).</summary>
+    public virtual bool NationalLinked { get; set; }
+
+    /// <summary>The national system's reference; null until registration succeeded. Its record is the legal authorisation.</summary>
+    public virtual string? NationalReference { get; set; }
+
+    /// <summary>Increases with every change the national system must receive; same retry model as the border write-back.</summary>
+    public virtual int NationalRevision { get; set; }
+    public virtual int? NationalSyncedRevision { get; set; }
+    public virtual DateTimeOffset? NationalSyncedAt { get; set; }
+    public virtual DateTimeOffset? NationalSyncDueAt { get; set; }
+    public virtual int NationalSyncAttempts { get; set; }
+    public virtual string? NationalSyncError { get; set; }
+
     protected Authorisation()
     {
     }

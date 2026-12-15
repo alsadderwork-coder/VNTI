@@ -24,11 +24,11 @@ public sealed class SdJwtVcTests
             ["vct"] = CredentialProtocol.AuthorisationVct,
             ["cnf"] = new JsonObject { ["jwk"] = EcJwk.PublicJwk(_holder) },
             ["status"] = new JsonObject { ["status_list"] = new JsonObject { ["idx"] = 3, ["uri"] = Issuer + "/statuslists/1" } },
-            ["destination"] = "AE",
+            ["destination"] = "TT",
         };
         var selective = new Dictionary<string, JsonNode?>
         {
-            ["authorisation_number"] = "AE-A-1",
+            ["authorisation_number"] = "TT-A-1",
             ["given_name"] = "Test",
             ["family_name"] = "Traveller",
             ["document_number"] = "X0000001",
@@ -59,7 +59,7 @@ public sealed class SdJwtVcTests
         var presentation = Holder.Present(IssueCredential(), ["authorisation_number"], _holder, "verifier-1", "n-1", Now.AddMinutes(1));
         var verified = await Verify(presentation);
         Assert.Equal(["authorisation_number"], verified.Disclosed.Keys);
-        Assert.Equal("AE", verified.Visible["destination"]!.GetValue<string>());
+        Assert.Equal("TT", verified.Visible["destination"]!.GetValue<string>());
         Assert.Equal(new StatusReference(Issuer + "/statuslists/1", 3), verified.Status);
     }
 

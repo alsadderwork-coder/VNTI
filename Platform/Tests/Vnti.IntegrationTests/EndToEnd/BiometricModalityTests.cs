@@ -23,10 +23,10 @@ public sealed class BiometricModalityTests(PostgresFixture postgres)
         Assert.Equal(("Passed", "fingerprint"), Find(evidence, "FingerprintMatch"));
         Assert.Equal(("Passed", "iris"), Find(evidence, "IrisMatch"));
 
-        // An AE national registers with the AE home service, whose provider (the pilot Gulf registration) offers face only.
-        var gulf = stack.Client("home-ae");
+        // An TT national registers with the TT home service, whose provider (the pilot Gulf registration) offers face only.
+        var gulf = stack.Client("home-tt");
         PilotStack.UseToken(gulf, await TravellerFlow.RegisterAndSignInAsync(gulf, sim, $"bio-{Guid.NewGuid():N}@example.test", ct));
-        evidence = await VerifyAsync(gulf, "ARE", ct);
+        evidence = await VerifyAsync(gulf, "TTO", ct);
         Assert.Equal(("NotChecked", "fingerprint"), Find(evidence, "FingerprintMatch"));
         Assert.Equal(("NotChecked", "iris"), Find(evidence, "IrisMatch"));
         Assert.Equal("Passed", Find(evidence, "FaceMatch").Outcome);

@@ -28,7 +28,9 @@ export const actions: Actions = {
 			dateOfBirth: String(form.get('dateOfBirth') ?? ''),
 			nationality: String(form.get('nationality') ?? '').trim().toUpperCase(),
 			// ADR-030: a non-member national declares that this member is the one they visited last; no proof is asked.
-			declaresLatestVisit: form.get('declaresLatestVisit') === 'on'
+			declaresLatestVisit: form.get('memberVisit') === 'latest',
+			// ADR-034: never visited a member; this member is the first one. The destination verifies the traveller itself.
+			firstVisit: form.get('memberVisit') === 'first'
 		};
 		try {
 			await api.call(cookies, '/api/traveller/profile/personal', { method: 'PUT', body: JSON.stringify(details) });

@@ -12,8 +12,9 @@ public static class AdapterCategories
     public const string Payment = "payment";
     public const string Notification = "notification";
     public const string BorderSystem = "border-system";
+    public const string NationalAuthorisation = "national-authorisation";
 
-    public static readonly IReadOnlyList<string> All = [ApiPnr, Kyc, Biometric, DocumentVerification, Financial, Screening, Payment, Notification, BorderSystem];
+    public static readonly IReadOnlyList<string> All = [ApiPnr, Kyc, Biometric, DocumentVerification, Financial, Screening, Payment, Notification, BorderSystem, NationalAuthorisation];
 }
 
 /// <summary>

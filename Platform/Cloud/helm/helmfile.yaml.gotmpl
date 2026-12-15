@@ -134,6 +134,10 @@ releases:
           Node__PublicBaseUrl: https://{{ .nodeHost }}
           Node__PaymentReturnUrl: https://{{ .travellerPortalHost }}/applications
           Node__Programme__NationalityCode: {{ .nationalityCode }}
+          Node__Programme__Participation: {{ .participation | default "full" }}
+          {{- range $i, $cc := (.laneRecognition | default list) }}
+          Node__Programme__LaneRecognition__{{ $i }}: {{ $cc }}
+          {{- end }}
           Tokens__SigningKeyPemPath: /secrets/node-token.pem
           Credentials__SigningKeyPemPath: /secrets/node-credential.pem
           Credentials__EcSigningKeyPemPath: /secrets/node-credential-ec.pem

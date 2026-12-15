@@ -18,26 +18,26 @@ public sealed class AccessTokenServiceTests
     [Fact]
     public async Task Issued_token_validates_with_its_own_issuer()
     {
-        var service = Create("https://node-sa", out _);
-        var identity = await service.ValidateAsync(service.Issue("officer-1", "SA", "officer", ["audit.read"]));
+        var service = Create("https://node-jm", out _);
+        var identity = await service.ValidateAsync(service.Issue("officer-1", "JM", "officer", ["audit.read"]));
         Assert.NotNull(identity);
-        Assert.Equal("SA", identity.FindFirst("ctry")?.Value);
+        Assert.Equal("JM", identity.FindFirst("ctry")?.Value);
         Assert.Contains(identity.FindAll("perm"), c => c.Value == "audit.read");
     }
 
     [Fact]
     public async Task Token_from_another_deployment_is_rejected_even_with_matching_claims()
     {
-        var sa = Create("https://node-sa", out _);
-        var ae = Create("https://node-ae", out _);
-        Assert.Null(await sa.ValidateAsync(ae.Issue("officer-1", "SA", "officer", ["audit.read"])));
+        var jm = Create("https://node-jm", out _);
+        var tt = Create("https://node-tt", out _);
+        Assert.Null(await jm.ValidateAsync(tt.Issue("officer-1", "JM", "officer", ["audit.read"])));
     }
 
     [Fact]
     public async Task Expired_token_is_rejected_after_clock_skew()
     {
-        var service = Create("https://node-sa", out _);
-        var token = service.Issue("officer-1", "SA", null, []);
+        var service = Create("https://node-jm", out _);
+        var token = service.Issue("officer-1", "JM", null, []);
         _time.Advance(Lifetime + TokenIssuerOptions.ClockSkew + TimeSpan.FromSeconds(1));
         Assert.Null(await service.ValidateAsync(token));
     }
@@ -45,12 +45,12 @@ public sealed class AccessTokenServiceTests
     [Fact]
     public async Task Rotation_keeps_old_tokens_valid_until_they_expire_and_then_drops_the_old_key()
     {
-        var service = Create("https://node-sa", out var ring);
+        var service = Create("https://node-jm", out var ring);
         var oldKid = ring.ActiveKey.KeyId;
-        var before = service.Issue("officer-1", "SA", null, []);
+        var before = service.Issue("officer-1", "JM", null, []);
 
         var newKid = ring.Rotate(RSA.Create(3072));
-        var after = service.Issue("officer-1", "SA", null, []);
+        var after = service.Issue("officer-1", "JM", null, []);
 
         Assert.NotEqual(oldKid, newKid);
         Assert.NotNull(await service.ValidateAsync(before));
@@ -64,7 +64,7 @@ public sealed class AccessTokenServiceTests
     [Fact]
     public void Jwks_has_public_parameters_only_and_rfc7638_key_ids()
     {
-        var service = Create("https://node-sa", out var ring);
+        var service = Create("https://node-jm", out var ring);
         var json = JsonSerializer.Serialize(service.GetJwks());
         using var document = JsonDocument.Parse(json);
         var key = document.RootElement.GetProperty("keys")[0];

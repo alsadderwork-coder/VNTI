@@ -38,7 +38,12 @@ public sealed class DisclosurePolicy(IReadOnlyDictionary<string, string> withhel
     public string? WithheldBasis(string claimSet) => withheld.TryGetValue(claimSet, out var basis) && !string.IsNullOrWhiteSpace(basis) ? basis : null;
 }
 
-public sealed record VerificationResult(string Result, DateTimeOffset? ValidUntil, string? AuthorisationNumber, string? ProductCode, string? HolderName, DateTimeOffset CheckedAt, bool? FastTrack = null);
+/// <summary>
+/// The answer to a verifier. Result: authorised, not-authorised, requires-relink, pending-national (a linked
+/// grant the national ETA or eVisa system has not yet registered) or lane-enrolment (lanes only, no visa
+/// effect). VisaEffect and NationalReference are set for the border claim set (ADR-033 R2, R4); FirstVisit tells the officer this is a first-time visitor's first arrival (ADR-034): confirm the person against the passport and capture fingerprints where the law requires.
+/// </summary>
+public sealed record VerificationResult(string Result, DateTimeOffset? ValidUntil, string? AuthorisationNumber, string? ProductCode, string? HolderName, DateTimeOffset CheckedAt, bool? FastTrack = null, bool? VisaEffect = null, string? NationalReference = null, bool? FirstVisit = null);
 
 /// <summary>
 /// Remembers client assertion ids until they expire, so an assertion is used once (RFC 7523 section 3).
@@ -186,7 +191,9 @@ public sealed class SvcVerification(
             .Where(a => a.DocumentNumberLookup == lookup && a.DocumentIssuingCountry == country)
             .OrderByDescending(a => a.ValidUntil)
             .ToListAsync(cancellationToken);
-        var current = candidates.FirstOrDefault(a => a.Status == AuthorisationStatus.Active && a.ValidFrom <= now && a.ValidUntil > now);
+        // An authorisation with visa effect answers before a lane enrolment (ADR-033 R4).
+        var current = candidates.Where(a => a.Status == AuthorisationStatus.Active && a.ValidFrom <= now && a.ValidUntil > now)
+            .OrderByDescending(a => a.VisaEffect).FirstOrDefault();
         var relink = candidates.FirstOrDefault(a => a.Status == AuthorisationStatus.RequiresRelink);
 
         VerificationResult answer;
@@ -195,14 +202,18 @@ public sealed class SvcVerification(
             var result = claimSet == ClaimSets.Border && relink is not null ? "requires-relink" : "not-authorised";
             answer = new VerificationResult(result, null, null, null, null, now);
         }
-        else if (claimSet == ClaimSets.Border)
-        {
-            var application = await session.GetAsync<Core.Domain.Applications.DestinationApplication>(current.ApplicationId, cancellationToken);
-            answer = new VerificationResult("authorised", current.ValidUntil, current.AuthorisationNumber, current.ProductCode, caseStatus.ApplicantName(application), now, current.FastTrack);
-        }
         else
         {
-            answer = new VerificationResult("authorised", current.ValidUntil, null, null, null, now);
+            var result = !current.VisaEffect ? "lane-enrolment" : SvcNationalAuthorisation.IsPending(current) ? "pending-national" : "authorised";
+            if (claimSet == ClaimSets.Border)
+            {
+                var application = await session.GetAsync<Core.Domain.Applications.DestinationApplication>(current.ApplicationId, cancellationToken);
+                answer = new VerificationResult(result, current.ValidUntil, current.AuthorisationNumber, current.ProductCode, caseStatus.ApplicantName(application), now, current.FastTrack, current.VisaEffect, current.NationalReference, current.FirstVisit);
+            }
+            else
+            {
+                answer = new VerificationResult(result, current.ValidUntil, null, null, null, now);
+            }
         }
 
         if ((current ?? relink) is { } subjectAuthorisation)

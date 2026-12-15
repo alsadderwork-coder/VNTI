@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ADR-032: country BS's own integration services (payment, civil ID or KYC, screening, border system...). Loaded by the BS node and the BS home service only. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Vnti.Business.Common\Vnti.Business.Common.csproj" />
+  </ItemGroup>
+</Project>

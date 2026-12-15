@@ -7,7 +7,7 @@ public sealed class AuditHasherTests
 {
     private static readonly Guid Id = Guid.Parse("01930000-0000-7000-8000-000000000001");
     private static readonly DateTimeOffset At = new(2026, 12, 14, 10, 0, 0, TimeSpan.Zero);
-    private static readonly AuditEntry Entry = new("officer-1", "case.read", AuditOutcomes.Succeeded, "SA");
+    private static readonly AuditEntry Entry = new("officer-1", "case.read", AuditOutcomes.Succeeded, "JM");
 
     [Fact]
     public void Same_input_gives_same_hash()
@@ -26,7 +26,7 @@ public sealed class AuditHasherTests
             AuditHasher.Compute(Guid.CreateVersion7(), 1, At, Entry, AuditHasher.GenesisHash),
             AuditHasher.Compute(Id, 2, At, Entry, AuditHasher.GenesisHash),
             AuditHasher.Compute(Id, 1, At.AddTicks(10), Entry, AuditHasher.GenesisHash),
-            AuditHasher.Compute(Id, 1, At, Entry with { CountryCode = "AE" }, AuditHasher.GenesisHash),
+            AuditHasher.Compute(Id, 1, At, Entry with { CountryCode = "TT" }, AuditHasher.GenesisHash),
             AuditHasher.Compute(Id, 1, At, Entry with { Reason = "x" }, AuditHasher.GenesisHash),
             AuditHasher.Compute(Id, 1, At, Entry, new string('1', 64)),
         ];

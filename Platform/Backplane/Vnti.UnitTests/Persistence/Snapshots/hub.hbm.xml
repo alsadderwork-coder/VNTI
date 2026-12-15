@@ -236,6 +236,9 @@
     <property name="FastTrackLanes">
       <column name="fast_track_lanes" unique="false" sql-type="text" />
     </property>
+    <property name="LaneRecognition">
+      <column name="lane_recognition" not-null="true" unique="false" sql-type="text" />
+    </property>
     <property name="PublishedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="published_at" not-null="true" />
   </class>
 </hibernate-mapping>

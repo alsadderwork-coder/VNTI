@@ -373,6 +373,9 @@
     <property name="CheckoutUrl">
       <column name="checkout_url" unique="false" sql-type="text" />
     </property>
+    <property name="IdentityCheckUrl">
+      <column name="identity_check_url" unique="false" sql-type="text" />
+    </property>
     <property name="InformationRequest">
       <column name="information_request" unique="false" sql-type="text" />
     </property>

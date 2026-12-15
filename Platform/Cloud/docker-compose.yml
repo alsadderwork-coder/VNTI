@@ -1,7 +1,11 @@
-# VNTI pilot local stack (ADR-031, no Hub): for each of two synthetic member countries (SA, AE) a traveller home
+# VNTI local stack (ADR-031, no Hub; ADR-033 D1 Caribbean demo countries): for each member country a traveller home
 # service with its traveller portal and operations console, and a National Node with its government portal; plus
-# the provider simulators.
-# Synthetic data and development keys only. Start: docker compose -f Platform/Cloud/docker-compose.yml up --build
+# the provider simulators. Only country names, codes and currencies are real; everything else is synthetic.
+# Default: Jamaica (JM), Trinidad and Tobago (TT) and Barbados (BB, lanes only).
+#   docker compose -f Platform/Cloud/docker-compose.yml up --build
+# All eight (adds Guyana, Bahamas, Haiti, Suriname, Belize; heavy, about 16 .NET services):
+#   VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ docker compose -f Platform/Cloud/docker-compose.yml --profile caribbean-all up --build
+# Switching between the two needs fresh secrets and databases (docker compose down with volumes, then a new secrets folder).
 name: vnti
 
 x-backplane: &backplane
@@ -21,7 +25,8 @@ services:
     environment:
       # Optional: the LAN address of this machine, so a phone on the same network can use the stack (development/local-stack.md).
       VNTI_PUBLIC_HOST: ${VNTI_PUBLIC_HOST:-}
-    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.DevSetup && dotnet Vnti.DevSetup.dll /secrets SA,AE $${VNTI_PUBLIC_HOST:+--public-host=$$VNTI_PUBLIC_HOST} && chmod -R a+rX /secrets"]
+      VNTI_COUNTRIES: ${VNTI_COUNTRIES:-JM,TT,BB}
+    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.DevSetup && dotnet Vnti.DevSetup.dll /secrets $${VNTI_COUNTRIES:-JM,TT,BB} $${VNTI_PUBLIC_HOST:+--public-host=$$VNTI_PUBLIC_HOST} && chmod -R a+rX /secrets"]
     volumes:
       - ./secrets:/secrets
 
@@ -29,7 +34,7 @@ services:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: vnti
-      POSTGRES_DB: vnti_home_sa
+      POSTGRES_DB: vnti_home_jm
       POSTGRES_PASSWORD_FILE: /secrets/postgres-password
     volumes:
       - ./secrets:/secrets:ro
@@ -38,7 +43,7 @@ services:
     ports:
       - "5433:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U vnti -d vnti_home_sa && psql -U vnti -d vnti_home_sa -tAc \"select 1 from pg_database where datname='vnti_node_ae'\" | grep -q 1"]
+      test: ["CMD-SHELL", "pg_isready -U vnti -d vnti_home_jm && psql -U vnti -d vnti_home_jm -tAc \"select 1 from pg_database where datname='vnti_node_tt'\" | grep -q 1"]
       interval: 3s
       timeout: 3s
       retries: 40
@@ -66,9 +71,9 @@ services:
       devsetup:
         condition: service_completed_successfully
 
-  home-sa:
+  home-jm:
     <<: *backplane
-    command: ["home-sa.env", "Vnti.Api.Hub"]
+    command: ["home-jm.env", "Vnti.Api.Hub"]
     ports:
       - "5101:8080"
     depends_on:
@@ -77,9 +82,9 @@ services:
       simulators:
         condition: service_started
 
-  home-ae:
+  home-tt:
     <<: *backplane
-    command: ["home-ae.env", "Vnti.Api.Hub"]
+    command: ["home-tt.env", "Vnti.Api.Hub"]
     ports:
       - "5102:8080"
     depends_on:
@@ -88,9 +93,80 @@ services:
       simulators:
         condition: service_started
 
-  node-sa:
+
+  home-bb:
     <<: *backplane
-    command: ["node-sa.env", "Vnti.Api.Node"]
+    command: ["home-bb.env", "Vnti.Api.Hub"]
+    ports:
+      - "5103:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+
+  home-gy:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["home-gy.env", "Vnti.Api.Hub"]
+    ports:
+      - "5104:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+
+  home-bs:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["home-bs.env", "Vnti.Api.Hub"]
+    ports:
+      - "5105:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+
+  home-ht:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["home-ht.env", "Vnti.Api.Hub"]
+    ports:
+      - "5106:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+
+  home-sr:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["home-sr.env", "Vnti.Api.Hub"]
+    ports:
+      - "5107:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+
+  home-bz:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["home-bz.env", "Vnti.Api.Hub"]
+    ports:
+      - "5108:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+  node-jm:
+    <<: *backplane
+    command: ["node-jm.env", "Vnti.Api.Node"]
     ports:
       - "5201:8080"
     depends_on:
@@ -99,9 +175,9 @@ services:
       simulators:
         condition: service_started
 
-  node-ae:
+  node-tt:
     <<: *backplane
-    command: ["node-ae.env", "Vnti.Api.Node"]
+    command: ["node-tt.env", "Vnti.Api.Node"]
     ports:
       - "5202:8080"
     depends_on:
@@ -110,32 +186,180 @@ services:
       simulators:
         condition: service_started
 
-  ops-console-sa:
+
+  node-bb:
+    <<: *backplane
+    command: ["node-bb.env", "Vnti.Api.Node"]
+    ports:
+      - "5203:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+
+  node-gy:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["node-gy.env", "Vnti.Api.Node"]
+    ports:
+      - "5204:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+
+  node-bs:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["node-bs.env", "Vnti.Api.Node"]
+    ports:
+      - "5205:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+
+  node-ht:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["node-ht.env", "Vnti.Api.Node"]
+    ports:
+      - "5206:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+
+  node-sr:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["node-sr.env", "Vnti.Api.Node"]
+    ports:
+      - "5207:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+
+  node-bz:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["node-bz.env", "Vnti.Api.Node"]
+    ports:
+      - "5208:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+  ops-console-jm:
     <<: *backplane
     command: ["-", "Vnti.OpsConsole"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      Hub__BaseUrl: http://home-sa:8080
+      Hub__BaseUrl: http://home-jm:8080
       # Development only: the sign-in page lists the home service's staff test users (ADR-029).
-      TestUsers__File: /secrets/test-users-home-sa.json
+      TestUsers__File: /secrets/test-users-home-jm.json
     ports:
       - "5400:8080"
     depends_on:
-      - home-sa
+      - home-jm
 
-  ops-console-ae:
+  ops-console-tt:
     <<: *backplane
     command: ["-", "Vnti.OpsConsole"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      Hub__BaseUrl: http://home-ae:8080
-      TestUsers__File: /secrets/test-users-home-ae.json
+      Hub__BaseUrl: http://home-tt:8080
+      TestUsers__File: /secrets/test-users-home-tt.json
     ports:
       - "5401:8080"
     depends_on:
-      - home-ae
+      - home-tt
 
-  traveller-portal-sa:
+
+  ops-console-bb:
+    <<: *backplane
+    command: ["-", "Vnti.OpsConsole"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Hub__BaseUrl: http://home-bb:8080
+      TestUsers__File: /secrets/test-users-home-bb.json
+    ports:
+      - "5402:8080"
+    depends_on:
+      - home-bb
+
+  ops-console-gy:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["-", "Vnti.OpsConsole"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Hub__BaseUrl: http://home-gy:8080
+      TestUsers__File: /secrets/test-users-home-gy.json
+    ports:
+      - "5403:8080"
+    depends_on:
+      - home-gy
+
+  ops-console-bs:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["-", "Vnti.OpsConsole"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Hub__BaseUrl: http://home-bs:8080
+      TestUsers__File: /secrets/test-users-home-bs.json
+    ports:
+      - "5404:8080"
+    depends_on:
+      - home-bs
+
+  ops-console-ht:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["-", "Vnti.OpsConsole"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Hub__BaseUrl: http://home-ht:8080
+      TestUsers__File: /secrets/test-users-home-ht.json
+    ports:
+      - "5405:8080"
+    depends_on:
+      - home-ht
+
+  ops-console-sr:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["-", "Vnti.OpsConsole"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Hub__BaseUrl: http://home-sr:8080
+      TestUsers__File: /secrets/test-users-home-sr.json
+    ports:
+      - "5406:8080"
+    depends_on:
+      - home-sr
+
+  ops-console-bz:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["-", "Vnti.OpsConsole"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Hub__BaseUrl: http://home-bz:8080
+      TestUsers__File: /secrets/test-users-home-bz.json
+    ports:
+      - "5407:8080"
+    depends_on:
+      - home-bz
+  traveller-portal-jm:
     build:
       context: ../Frontplane
       dockerfile: ../Cloud/docker/portal.Dockerfile
@@ -143,13 +367,13 @@ services:
         APP: traveller-portal
     image: vnti-traveller-portal:local
     environment:
-      HUB_API_URL: http://home-sa:8080
-      HOME_COUNTRY: SA
+      HUB_API_URL: http://home-jm:8080
+      HOME_COUNTRY: JM
       ORIGIN: http://localhost:3000
       # Financial evidence uploads are up to 5 MB (FR-FIN-004); adapter-node's default body limit is 512 KB.
       BODY_SIZE_LIMIT: 8M
       # Development only: the sign-in page lists the demo travellers of this home (ADR-029). Never set in Helm.
-      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-sa.json
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-jm.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
       - ./secrets:/secrets:ro
@@ -158,19 +382,19 @@ services:
     depends_on:
       devsetup:
         condition: service_completed_successfully
-      home-sa:
+      home-jm:
         condition: service_started
     restart: unless-stopped
 
-  traveller-portal-ae:
+  traveller-portal-tt:
     image: vnti-traveller-portal:local
     pull_policy: never
     environment:
-      HUB_API_URL: http://home-ae:8080
-      HOME_COUNTRY: AE
+      HUB_API_URL: http://home-tt:8080
+      HOME_COUNTRY: TT
       ORIGIN: http://localhost:3003
       BODY_SIZE_LIMIT: 8M
-      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ae.json
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-tt.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
       - ./secrets:/secrets:ro
@@ -179,13 +403,156 @@ services:
     depends_on:
       devsetup:
         condition: service_completed_successfully
-      home-ae:
+      home-tt:
         condition: service_started
-      traveller-portal-sa:
+      traveller-portal-jm:
         condition: service_started
     restart: unless-stopped
 
-  government-portal-sa:
+
+  traveller-portal-bb:
+    image: vnti-traveller-portal:local
+    pull_policy: never
+    environment:
+      HUB_API_URL: http://home-bb:8080
+      HOME_COUNTRY: BB
+      ORIGIN: http://localhost:3004
+      BODY_SIZE_LIMIT: 8M
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-bb.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3004:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      home-bb:
+        condition: service_started
+      traveller-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  traveller-portal-gy:
+    image: vnti-traveller-portal:local
+    pull_policy: never
+    profiles: ["caribbean-all"]
+    environment:
+      HUB_API_URL: http://home-gy:8080
+      HOME_COUNTRY: GY
+      ORIGIN: http://localhost:3005
+      BODY_SIZE_LIMIT: 8M
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-gy.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3005:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      home-gy:
+        condition: service_started
+      traveller-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  traveller-portal-bs:
+    image: vnti-traveller-portal:local
+    pull_policy: never
+    profiles: ["caribbean-all"]
+    environment:
+      HUB_API_URL: http://home-bs:8080
+      HOME_COUNTRY: BS
+      ORIGIN: http://localhost:3006
+      BODY_SIZE_LIMIT: 8M
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-bs.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3006:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      home-bs:
+        condition: service_started
+      traveller-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  traveller-portal-ht:
+    image: vnti-traveller-portal:local
+    pull_policy: never
+    profiles: ["caribbean-all"]
+    environment:
+      HUB_API_URL: http://home-ht:8080
+      HOME_COUNTRY: HT
+      ORIGIN: http://localhost:3007
+      BODY_SIZE_LIMIT: 8M
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ht.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3007:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      home-ht:
+        condition: service_started
+      traveller-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  traveller-portal-sr:
+    image: vnti-traveller-portal:local
+    pull_policy: never
+    profiles: ["caribbean-all"]
+    environment:
+      HUB_API_URL: http://home-sr:8080
+      HOME_COUNTRY: SR
+      ORIGIN: http://localhost:3008
+      BODY_SIZE_LIMIT: 8M
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-sr.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3008:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      home-sr:
+        condition: service_started
+      traveller-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  traveller-portal-bz:
+    image: vnti-traveller-portal:local
+    pull_policy: never
+    profiles: ["caribbean-all"]
+    environment:
+      HUB_API_URL: http://home-bz:8080
+      HOME_COUNTRY: BZ
+      ORIGIN: http://localhost:3009
+      BODY_SIZE_LIMIT: 8M
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-bz.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3009:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      home-bz:
+        condition: service_started
+      traveller-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+  government-portal-jm:
     build:
       context: ../Frontplane
       dockerfile: ../Cloud/docker/portal.Dockerfile
@@ -193,10 +560,10 @@ services:
         APP: government-portal
     image: vnti-government-portal:local
     environment:
-      NODE_API_URL: http://node-sa:8080
-      COUNTRY: SA
+      NODE_API_URL: http://node-jm:8080
+      COUNTRY: JM
       ORIGIN: http://localhost:3001
-      VNTI_TEST_USERS_FILE: /secrets/test-users-sa.json
+      VNTI_TEST_USERS_FILE: /secrets/test-users-jm.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
       - ./secrets:/secrets:ro
@@ -205,18 +572,18 @@ services:
     depends_on:
       devsetup:
         condition: service_completed_successfully
-      node-sa:
+      node-jm:
         condition: service_started
     restart: unless-stopped
 
-  government-portal-ae:
+  government-portal-tt:
     image: vnti-government-portal:local
     pull_policy: never
     environment:
-      NODE_API_URL: http://node-ae:8080
-      COUNTRY: AE
+      NODE_API_URL: http://node-tt:8080
+      COUNTRY: TT
       ORIGIN: http://localhost:3002
-      VNTI_TEST_USERS_FILE: /secrets/test-users-ae.json
+      VNTI_TEST_USERS_FILE: /secrets/test-users-tt.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
       - ./secrets:/secrets:ro
@@ -225,11 +592,148 @@ services:
     depends_on:
       devsetup:
         condition: service_completed_successfully
-      node-ae:
+      node-tt:
         condition: service_started
-      government-portal-sa:
+      government-portal-jm:
         condition: service_started
     restart: unless-stopped
 
+
+  government-portal-bb:
+    image: vnti-government-portal:local
+    pull_policy: never
+    environment:
+      NODE_API_URL: http://node-bb:8080
+      COUNTRY: BB
+      ORIGIN: http://localhost:3011
+      VNTI_TEST_USERS_FILE: /secrets/test-users-bb.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3011:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      node-bb:
+        condition: service_started
+      government-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  government-portal-gy:
+    image: vnti-government-portal:local
+    pull_policy: never
+    profiles: ["caribbean-all"]
+    environment:
+      NODE_API_URL: http://node-gy:8080
+      COUNTRY: GY
+      ORIGIN: http://localhost:3012
+      VNTI_TEST_USERS_FILE: /secrets/test-users-gy.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3012:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      node-gy:
+        condition: service_started
+      government-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  government-portal-bs:
+    image: vnti-government-portal:local
+    pull_policy: never
+    profiles: ["caribbean-all"]
+    environment:
+      NODE_API_URL: http://node-bs:8080
+      COUNTRY: BS
+      ORIGIN: http://localhost:3013
+      VNTI_TEST_USERS_FILE: /secrets/test-users-bs.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3013:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      node-bs:
+        condition: service_started
+      government-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  government-portal-ht:
+    image: vnti-government-portal:local
+    pull_policy: never
+    profiles: ["caribbean-all"]
+    environment:
+      NODE_API_URL: http://node-ht:8080
+      COUNTRY: HT
+      ORIGIN: http://localhost:3014
+      VNTI_TEST_USERS_FILE: /secrets/test-users-ht.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3014:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      node-ht:
+        condition: service_started
+      government-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  government-portal-sr:
+    image: vnti-government-portal:local
+    pull_policy: never
+    profiles: ["caribbean-all"]
+    environment:
+      NODE_API_URL: http://node-sr:8080
+      COUNTRY: SR
+      ORIGIN: http://localhost:3015
+      VNTI_TEST_USERS_FILE: /secrets/test-users-sr.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3015:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      node-sr:
+        condition: service_started
+      government-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  government-portal-bz:
+    image: vnti-government-portal:local
+    pull_policy: never
+    profiles: ["caribbean-all"]
+    environment:
+      NODE_API_URL: http://node-bz:8080
+      COUNTRY: BZ
+      ORIGIN: http://localhost:3016
+      VNTI_TEST_USERS_FILE: /secrets/test-users-bz.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3016:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      node-bz:
+        condition: service_started
+      government-portal-jm:
+        condition: service_started
+    restart: unless-stopped
 volumes:
   pgdata:

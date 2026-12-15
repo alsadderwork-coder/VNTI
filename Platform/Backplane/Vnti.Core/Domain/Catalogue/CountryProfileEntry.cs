@@ -9,9 +9,12 @@ public class CountryProfileEntry
     public virtual string Participation { get; set; } = string.Empty;
     public virtual bool HomeAttestation { get; set; }
 
-    /// <summary>ICAO alpha-3 code on this country's passports (for example SAU); null when it offers no home attestation.</summary>
+    /// <summary>ICAO alpha-3 code on this country's passports (for example JAM); null when it offers no home attestation.</summary>
     public virtual string? NationalityCode { get; set; }
     public virtual string? FastTrackLanes { get; set; }
+
+    /// <summary>Comma-separated member countries whose lane credentials this country admits to its lanes (ADR-033 R5).</summary>
+    public virtual string LaneRecognition { get; set; } = string.Empty;
     public virtual DateTimeOffset PublishedAt { get; set; }
 
     protected CountryProfileEntry()

@@ -68,7 +68,9 @@ public sealed class SvcCatalogue(UnitOfWork hub)
         var entry = await hub.Session.GetAsync<CountryProfileEntry>(profile.Country, NHibernate.LockMode.Upgrade, cancellationToken);
         if (entry is null)
         {
-            await hub.Session.SaveAsync(CountryProfileEntry.Create(profile.Country, profile.Participation, profile.HomeAttestation, profile.NationalityCode, profile.FastTrackLanes, profile.PublishedAt), cancellationToken);
+            entry = CountryProfileEntry.Create(profile.Country, profile.Participation, profile.HomeAttestation, profile.NationalityCode, profile.FastTrackLanes, profile.PublishedAt);
+            entry.LaneRecognition = string.Join(',', profile.LaneRecognition ?? []);
+            await hub.Session.SaveAsync(entry, cancellationToken);
         }
         else if (profile.PublishedAt >= entry.PublishedAt)
         {
@@ -76,13 +78,14 @@ public sealed class SvcCatalogue(UnitOfWork hub)
             entry.HomeAttestation = profile.HomeAttestation;
             entry.NationalityCode = profile.NationalityCode;
             entry.FastTrackLanes = profile.FastTrackLanes;
+            entry.LaneRecognition = string.Join(',', profile.LaneRecognition ?? []);
             entry.PublishedAt = profile.PublishedAt;
         }
     }
 
     public async Task<IReadOnlyList<CountryProfileV1>> CountryProfilesAsync(CancellationToken cancellationToken) =>
         (await hub.Session.Query<CountryProfileEntry>().OrderBy(e => e.Id).ToListAsync(cancellationToken))
-            .Select(e => new CountryProfileV1(e.Id, e.Participation, e.HomeAttestation, e.NationalityCode, e.FastTrackLanes, e.PublishedAt)).ToList();
+            .Select(e => new CountryProfileV1(e.Id, e.Participation, e.HomeAttestation, e.NationalityCode, e.FastTrackLanes, e.PublishedAt, e.LaneRecognition.Split(',', StringSplitOptions.RemoveEmptyEntries))).ToList();
 
     /// <summary>A country that has not published a profile takes applications (the pilot default before ADR-028).</summary>
     public async Task<bool> TakesApplicationsAsync(string country, CancellationToken cancellationToken) =>

@@ -15,6 +15,7 @@
 
 <LoginShell brand={t('home.title')} tagline={t('home.lead')} badge={t('app.brand')} testUsers={data.testUsers} testUsersTitle={t('login.testUsers')} testUsersHint={t('login.testUsersHint')}>
 	{#snippet header()}
+		<a class={buttonClass('ghost', 'sm')} href="/potential-countries">{t('pc.menu')}</a>
 		{#each locales.filter((l) => l !== data.locale) as l (l)}
 			<a class={buttonClass('ghost', 'sm')} href={`/locale?lang=${l}&next=${encodeURIComponent(page.url.pathname + page.url.search)}`} hreflang={l} lang={l} data-sveltekit-reload>{localeNames[l]}</a>
 		{/each}

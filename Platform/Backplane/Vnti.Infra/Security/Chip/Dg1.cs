@@ -4,7 +4,7 @@ namespace Vnti.Infra.Security.Chip;
 
 /// <summary>
 /// Reads the MRZ from DG1 (ICAO Doc 9303 Part 10: tag '61' containing tag '5F1F') and the document
-/// number from a TD3 (passport) MRZ: line 2, characters 1 to 9, '&lt;' as filler. A number longer
+/// number from a TD3 (passport) or TD1 (identity card) MRZ. TD3: line 2, characters 1 to 9, '&lt;' as filler. A number longer
 /// than nine characters keeps its first nine there, '&lt;' in the check digit position, and the rest
 /// in the optional data element followed by its check digit (Doc 9303 Part 4).
 /// </summary>
@@ -13,6 +13,11 @@ public static class Dg1
     public static string? DocumentNumber(ReadOnlySpan<byte> dg1)
     {
         var mrz = Mrz(dg1);
+        if (mrz is { Length: 90 })
+        {
+            return Td1DocumentNumber(mrz);
+        }
+
         if (mrz is not { Length: 88 })
         {
             return null;
@@ -23,6 +28,20 @@ public static class Dg1
         {
             var optional = mrz.Substring(72, 14).TrimEnd('<');
             return optional.Length > 1 ? principal + optional[..^1] : principal;
+        }
+
+        return principal.TrimEnd('<');
+    }
+
+    /// <summary>TD1 (identity card, ADR-033 R1): line 1 characters 6 to 14, continued in the first optional data element when longer (Doc 9303 Part 5).</summary>
+    private static string Td1DocumentNumber(string mrz)
+    {
+        var principal = mrz.Substring(5, 9);
+        if (mrz[14] == '<' && !principal.Contains('<', StringComparison.Ordinal))
+        {
+            var optional = mrz.Substring(15, 15);
+            var rest = optional.Contains('<', StringComparison.Ordinal) ? optional[..optional.IndexOf('<', StringComparison.Ordinal)] : optional;
+            return rest.Length > 1 ? principal + rest[..^1] : principal;
         }
 
         return principal.TrimEnd('<');

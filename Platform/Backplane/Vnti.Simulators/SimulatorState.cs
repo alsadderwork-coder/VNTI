@@ -51,5 +51,8 @@ public sealed class SimulatorState
     /// <summary>The simulated national border system's view: latest revision per authorisation number.</summary>
     public ConcurrentDictionary<string, BorderRecord> BorderAuthorisations { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Simulated national ETA or eVisa systems, keyed by "country/authorisation number" (ADR-033 R2).</summary>
+    public ConcurrentDictionary<string, NationalRecord> NationalAuthorisations { get; } = new(StringComparer.Ordinal);
+
     public bool IsDown(string service) => Outages.TryGetValue(service, out var down) && down;
 }

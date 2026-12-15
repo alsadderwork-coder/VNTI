@@ -16,7 +16,7 @@ public sealed class AuditChainTests(PostgresFixture db)
     [Fact]
     public async Task Appended_events_form_an_intact_chain()
     {
-        var trail = Trail(await db.CreateNodeDatabaseAsync("SA"), "SA");
+        var trail = Trail(await db.CreateNodeDatabaseAsync("JM"), "JM");
         for (var i = 0; i < 5; i++)
         {
             await trail.AppendAsync(Entry with { TargetId = $"case-{i}" }, TestContext.Current.CancellationToken);
@@ -30,7 +30,7 @@ public sealed class AuditChainTests(PostgresFixture db)
     [Fact]
     public async Task Concurrent_appends_are_serialised_into_one_chain()
     {
-        var trail = Trail(await db.CreateNodeDatabaseAsync("SA"), "SA");
+        var trail = Trail(await db.CreateNodeDatabaseAsync("JM"), "JM");
         await Task.WhenAll(Enumerable.Range(0, 20).Select(i => trail.AppendAsync(Entry with { TargetId = $"case-{i}" }, TestContext.Current.CancellationToken)));
 
         var result = await trail.VerifyAsync(TestContext.Current.CancellationToken);
@@ -42,8 +42,8 @@ public sealed class AuditChainTests(PostgresFixture db)
     [Fact]
     public async Task Update_and_delete_are_refused_by_the_database()
     {
-        var connection = await db.CreateNodeDatabaseAsync("SA");
-        await Trail(connection, "SA").AppendAsync(Entry, TestContext.Current.CancellationToken);
+        var connection = await db.CreateNodeDatabaseAsync("JM");
+        await Trail(connection, "JM").AppendAsync(Entry, TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(connection, "UPDATE audit_event SET reason = 'edited'"));
         await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(connection, "DELETE FROM audit_event"));
@@ -53,8 +53,8 @@ public sealed class AuditChainTests(PostgresFixture db)
     [Fact]
     public async Task Verification_detects_a_modified_row()
     {
-        var connection = await db.CreateNodeDatabaseAsync("SA");
-        var trail = Trail(connection, "SA");
+        var connection = await db.CreateNodeDatabaseAsync("JM");
+        var trail = Trail(connection, "JM");
         for (var i = 0; i < 3; i++)
         {
             await trail.AppendAsync(Entry with { TargetId = $"case-{i}" }, TestContext.Current.CancellationToken);
@@ -75,8 +75,8 @@ public sealed class AuditChainTests(PostgresFixture db)
     [Fact]
     public async Task Verification_detects_a_removed_tail()
     {
-        var connection = await db.CreateNodeDatabaseAsync("SA");
-        var trail = Trail(connection, "SA");
+        var connection = await db.CreateNodeDatabaseAsync("JM");
+        var trail = Trail(connection, "JM");
         for (var i = 0; i < 3; i++)
         {
             await trail.AppendAsync(Entry, TestContext.Current.CancellationToken);
@@ -94,8 +94,8 @@ public sealed class AuditChainTests(PostgresFixture db)
     [Fact]
     public async Task Misrouted_insert_into_a_node_database_fails_on_the_country_check()
     {
-        var trail = Trail(await db.CreateNodeDatabaseAsync("SA"), "SA");
-        var error = await Assert.ThrowsAnyAsync<Exception>(() => trail.AppendAsync(Entry with { CountryCode = "AE" }, TestContext.Current.CancellationToken));
+        var trail = Trail(await db.CreateNodeDatabaseAsync("JM"), "JM");
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => trail.AppendAsync(Entry with { CountryCode = "TT" }, TestContext.Current.CancellationToken));
         var postgres = error as PostgresException ?? error.InnerException as PostgresException;
         Assert.NotNull(postgres);
         Assert.Equal(PostgresErrorCodes.CheckViolation, postgres.SqlState);

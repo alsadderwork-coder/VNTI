@@ -2,7 +2,8 @@ namespace Vnti.Wallet.App.Services;
 
 // The Hub's traveller API as the app reads it (JSON, camelCase). Enumerations arrive as strings.
 /// <param name="DeclaresLatestVisit">A non-member national confirms the home country is the member they visited last (ADR-030).</param>
-public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, bool? DeclaresLatestVisit = null);
+/// <param name="FirstVisit">A non-member national who never visited a member: the home country is the first they will visit (ADR-034).</param>
+public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, bool? DeclaresLatestVisit = null, bool? FirstVisit = null);
 
 public sealed record DocumentView(Guid Id, string DocumentType, string IssuingCountry, string NumberMasked, DateOnly ExpiresOn, string Status, string ChipStatus, DateTimeOffset AddedAt);
 
@@ -42,7 +43,8 @@ public sealed record DraftView(
     DateTimeOffset UpdatedAt,
     string? WalletOffer,
     bool Priority = false,
-    Guid? RenewsDraftId = null);
+    Guid? RenewsDraftId = null,
+    string? IdentityCheckUrl = null);
 
 /// <summary>ADR-028: one destination on the combined card; its authorisation stays signed by that destination.</summary>
 public sealed record CardDestination(string Destination, string ProductCode, string? AuthorisationReference, DateTimeOffset? ValidUntil, bool FastTrack, string? FastTrackLanes);

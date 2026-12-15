@@ -43,13 +43,13 @@ public sealed class KycProviderRegistry
         },
         new()
         {
-            Id = "sim-kyc-gulf",
-            Name = "Simulated KYC provider (Gulf region)",
-            ProcessingLocations = ["AE"],
-            StorageLocations = ["AE"],
+            Id = "sim-kyc-caribbean",
+            Name = "Simulated KYC provider (Caribbean region)",
+            ProcessingLocations = ["TT"],
+            StorageLocations = ["TT"],
             RetentionDays = 7,
             Assurance = [new("Liveness", 2, "synthetic PAD test report, pilot only"), new("InjectionDetection", 2, "synthetic injection test report, pilot only"), new("DocumentAuthenticity", 2, "synthetic report"), new("FaceMatch", 2, "synthetic NIST FRTE style report, pilot only"), new("ChipPassiveAuthentication", 2, "synthetic conformance report, pilot only")],
-            Nationalities = ["ARE", "SAU", "OMN", "BHR", "KWT", "QAT"],
+            Nationalities = ["TTO", "JAM", "BRB", "GUY", "BHS", "HTI", "SUR", "BLZ"],
         },
     ];
 }

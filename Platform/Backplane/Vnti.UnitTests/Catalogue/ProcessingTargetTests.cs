@@ -14,19 +14,19 @@ public sealed class ProcessingTargetTests
     }
 
     [Theory]
-    [InlineData("AE")]
-    [InlineData("SA")]
+    [InlineData("TT")]
+    [InlineData("JM")]
     public void Seed_products_are_valid(string country) => Assert.Empty(Seed(country).Validate());
 
     [Fact]
     public void Expedite_needs_a_target_that_is_shorter_than_standard()
     {
-        var sa = Seed("SA");
-        Assert.Contains((sa with { Targets = null }).Validate(), p => p.Contains("expeditedHours", StringComparison.Ordinal));
-        Assert.Contains((sa with { Targets = new ProcessingTargets(24, 48) }).Validate(), p => p.Contains("shorter", StringComparison.Ordinal));
-        Assert.Contains((sa with { Targets = new ProcessingTargets(0, null) }).Validate(), p => p.Contains("between", StringComparison.Ordinal));
-        Assert.Contains((sa with { Fees = [.. sa.Fees.Where(f => f.AppliesWhen != FeeConditions.Expedited)] }).Validate(), p => p.Contains("fee line", StringComparison.Ordinal));
-        Assert.Equal(24, sa.Targets!.For(expedited: true));
-        Assert.Equal(120, sa.Targets.For(expedited: false));
+        var jm = Seed("JM");
+        Assert.Contains((jm with { Targets = null }).Validate(), p => p.Contains("expeditedHours", StringComparison.Ordinal));
+        Assert.Contains((jm with { Targets = new ProcessingTargets(24, 48) }).Validate(), p => p.Contains("shorter", StringComparison.Ordinal));
+        Assert.Contains((jm with { Targets = new ProcessingTargets(0, null) }).Validate(), p => p.Contains("between", StringComparison.Ordinal));
+        Assert.Contains((jm with { Fees = [.. jm.Fees.Where(f => f.AppliesWhen != FeeConditions.Expedited)] }).Validate(), p => p.Contains("fee line", StringComparison.Ordinal));
+        Assert.Equal(24, jm.Targets!.For(expedited: true));
+        Assert.Equal(120, jm.Targets.For(expedited: false));
     }
 }
