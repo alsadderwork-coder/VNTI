@@ -1,0 +1,61 @@
+@page "/integrations"
+@inject HubSession Session
+@inject NavigationManager Navigation
+
+<h1>Integrations</h1>
+<p class="muted">The Hub's outbound adapters and how they answered (FR-INT-007). A failure is a timeout, a connection failure or a 5xx, 408 or 429 answer; three in a row without a success marks the adapter down. Only outcomes are counted, never what was sent. Each National Node shows its own adapters on its dashboard.</p>
+
+@if (!string.IsNullOrEmpty(Error))
+{
+    <div class="alert danger">@Error</div>
+}
+
+@if (adapters is not null && health is not null)
+{
+    <table>
+        <thead><tr><th>Adapter</th><th>Processed in</th><th>Timeout</th><th>State</th><th>Last 24 hours</th><th>Last failure</th></tr></thead>
+        <tbody>
+            @foreach (var a in adapters.Where(a => a.Direction == "outbound"))
+            {
+                var h = health.FirstOrDefault(x => x.AdapterId == a.Id);
+                <tr>
+                    <td><strong>@a.Name</strong><div class="muted">@string.Join(", ", a.Operations)</div></td>
+                    <td>@string.Join(", ", a.ProcessingLocations)</td>
+                    <td>@a.TimeoutSeconds s</td>
+                    <td><span class="badge @(h?.State is "Down" or "Degraded" ? "warn" : "")">@(h?.State == "Unknown" || h is null ? "Not called yet" : h.State)</span></td>
+                    <td>@(h?.AvailabilityPercent24h is { } pct ? $"{pct}% ({h.Succeeded24h} answered, {h.Failed24h} failed)" : "")</td>
+                    <td>@(h?.LastFailureAt is { } at ? $"{at:u} {h.LastError}" : "")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    [SupplyParameterFromQuery] private string? Error { get; set; }
+    private List<AdapterInfo>? adapters;
+    private List<AdapterHealthInfo>? health;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Session.Account is null)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        try
+        {
+            adapters = await Session.GetAsync<List<AdapterInfo>>("/api/platform/integrations", CancellationToken.None);
+            health = await Session.GetAsync<List<AdapterHealthInfo>>("/api/platform/integrations/health", CancellationToken.None);
+        }
+        catch (HubApiException ex) when (ex.Status == HttpStatusCode.Unauthorized)
+        {
+            Navigation.NavigateTo("/login");
+        }
+        catch (HubApiException ex)
+        {
+            Error = ex.Message;
+        }
+    }
+}

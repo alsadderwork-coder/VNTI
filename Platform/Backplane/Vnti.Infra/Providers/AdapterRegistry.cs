@@ -17,6 +17,10 @@ public sealed class AdapterRegistry
     public const string Notification = "notification";
     public const string Payment = "payment";
     public const string MovementFeeds = "movement-feeds";
+    public const string BorderSystem = "border-system";
+
+    /// <summary>Outbound adapters whose calls are counted for integration health (FR-INT-007).</summary>
+    public static readonly IReadOnlyList<string> Monitored = [Screening, Sltd, Kyc, Financial, Deduplication, Notification, Payment, BorderSystem];
 
     public AdapterRegistry(IEnumerable<AdapterDeclaration> configured, string deployment)
     {
@@ -94,6 +98,14 @@ public sealed class AdapterRegistry
             Operations = ["border-event", "airline-event", "booking"], DataCategories = ["document-number", "flight", "crossing time and place"], Availability = ["*"],
             Authentication = "HMAC-SHA256 signature per feed", TimeoutSeconds = 10, RetryPolicy = "sender retries; events are idempotent by source event id",
             Retention = "Retention:MovementDays per destination", ProcessingLocations = ["destination country"], StorageLocations = ["destination country"],
+        },
+        new()
+        {
+            Id = BorderSystem, Name = "National border system write-back of authorisations (simulated)", Categories = [AdapterCategories.BorderSystem], Direction = "outbound",
+            Operations = ["publish-authorisation: issue, status change, re-link, stay extension"], DataCategories = ["authorisation-number", "status", "validity", "document-number", "nationality"], Availability = ["*"],
+            Authentication = "service network only (pilot); mTLS to the national border system in production", TimeoutSeconds = 10,
+            RetryPolicy = "attempted at once; on failure the node retries with exponential backoff up to 6 hours, and the case shows the write-back as failing",
+            Retention = Simulated + "; the border system keeps the latest revision per authorisation", ProcessingLocations = ["destination country"], StorageLocations = ["destination country"],
         },
     ];
 }

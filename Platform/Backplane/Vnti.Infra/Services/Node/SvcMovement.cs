@@ -70,7 +70,7 @@ public sealed record MovementComplianceSummary(
 /// out-of-order arrival. Only authoritative border events count; a discrepancy is for review and
 /// only an officer can establish a violation.
 /// </summary>
-public sealed class SvcMovement(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, NodeSettings node, TimeProvider timeProvider)
+public sealed class SvcMovement(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, SvcBorderWriteBack border, NodeSettings node, TimeProvider timeProvider)
 {
     public const string SignatureHeader = "X-Vnti-Signature";
     public const string Reconciler = "reconciliation";
@@ -332,6 +332,7 @@ public sealed class SvcMovement(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
         var session = unitOfWork.Session;
         var authorisation = await session.GetAsync<Authorisation>(authorisationId, cancellationToken) ?? throw ServiceProblemException.NotFound("authorisation");
         authorisation.StayExtensionDays += days;
+        await border.MarkChangedAsync(authorisation, authorisation.ApplicationId.ToString(), cancellationToken);
         await audit.AppendAsync(session, new AuditEntry(actor, "movement.stay-extended", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(Authorisation), TargetId: authorisationId.ToString(), Reason: $"+{days} days: {reason.Trim()}"), cancellationToken);
         await ReconcileAsync(authorisationId, cancellationToken);
     }

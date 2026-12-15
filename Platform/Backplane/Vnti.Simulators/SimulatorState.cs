@@ -46,5 +46,8 @@ public sealed class SimulatorState
     /// <summary>Surnames added to the synthetic national watchlist at run time, to exercise re-screening.</summary>
     public ConcurrentDictionary<string, DateTimeOffset> WatchlistAdditions { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The simulated national border system's view: latest revision per authorisation number.</summary>
+    public ConcurrentDictionary<string, BorderRecord> BorderAuthorisations { get; } = new(StringComparer.Ordinal);
+
     public bool IsDown(string service) => Outages.TryGetValue(service, out var down) && down;
 }

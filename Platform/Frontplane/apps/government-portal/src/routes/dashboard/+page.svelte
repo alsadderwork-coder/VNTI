@@ -98,6 +98,7 @@
 						<th class="p-2 text-start">{t('dash.adapters.where')}</th>
 						<th class="p-2 text-start">{t('dash.adapters.timeout')}</th>
 						<th class="p-2 text-start">{t('dash.adapters.retention')}</th>
+						<th class="p-2 text-start">{t('dash.adapters.health')}</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -108,6 +109,16 @@
 							<td class="p-2">{a.processingLocations.join(', ')}</td>
 							<td class="p-2">{t('dash.adapters.seconds', { n: a.timeoutSeconds })}</td>
 							<td class="p-2 text-xs">{a.retention}</td>
+							<td class="p-2">
+								{#if data.health[a.id]}
+									{@const h = data.health[a.id]}
+									<Badge variant={h.state === 'Up' ? 'success' : h.state === 'Down' ? 'destructive' : h.state === 'Degraded' ? 'warning' : 'secondary'}>{t(`dash.adapters.state.${h.state}`)}</Badge>
+									{#if h.availabilityPercent24h !== null}<div class="text-xs text-muted-foreground">{t('dash.adapters.availability', { pct: h.availabilityPercent24h, ok: h.succeeded24h, failed: h.failed24h })}</div>{/if}
+									{#if h.lastFailureAt}<div class="text-xs text-muted-foreground">{t('dash.adapters.lastFailure', { at: new Date(h.lastFailureAt).toLocaleString(), error: h.lastError ?? '' })}</div>{/if}
+								{:else}
+									<span class="text-xs text-muted-foreground">{t('dash.adapters.inbound')}</span>
+								{/if}
+							</td>
 						</tr>
 					{/each}
 				</tbody>

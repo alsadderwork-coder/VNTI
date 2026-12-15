@@ -77,6 +77,11 @@ export const actions: Actions = {
 			i18n(locals.locale).t('case.done.refund')
 		);
 	},
+	signal: async ({ request, cookies, params, locals }) => {
+		const form = await request.formData();
+		const name = String(form.get('event') ?? '').trim();
+		return post(cookies, `/applications/${params.id}/workflow/events`, { event: name }, i18n(locals.locale).t('case.done.signalled', { event: name }));
+	},
 	rfi: async ({ request, cookies, params, locals }) => {
 		const form = await request.formData();
 		return post(

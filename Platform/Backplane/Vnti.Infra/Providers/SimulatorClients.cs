@@ -193,3 +193,23 @@ internal static class CheckKindNames
     public const string Screening = Core.Services.Catalogue.CheckKinds.Screening;
     public const string Sltd = Core.Services.Catalogue.CheckKinds.Sltd;
 }
+
+public sealed class SimulatorBorderSystemProvider(HttpClient http) : IBorderSystemProvider
+{
+    public async Task<string> PublishAsync(BorderAuthorisationRecord record, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await http.PutAsJsonAsync($"border/v1/authorisations/{Uri.EscapeDataString(record.AuthorisationNumber)}", record, SimulatorJson.Options, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            var body = await response.Content.ReadFromJsonAsync<BorderAck>(SimulatorJson.Options, cancellationToken);
+            return body?.Reference ?? throw new JsonException("empty border acknowledgement");
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            throw new ProviderUnavailableException(AdapterRegistry.BorderSystem, e);
+        }
+    }
+
+    private sealed record BorderAck(string Reference, int Revision);
+}

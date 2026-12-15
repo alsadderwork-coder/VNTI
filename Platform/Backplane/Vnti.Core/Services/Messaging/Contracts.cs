@@ -27,6 +27,7 @@ public static class MessageTypes
 
     /// <summary>Local only: continue an application's workflow after the triggering transaction commits.</summary>
     public const string WorkflowAdvance = "Workflow.Advance.v1";
+    public const string BorderWriteBack = "Border.WriteBack.v1";
 
     /// <summary>Local only: send a traveller notification after the triggering transaction commits.</summary>
     public const string NotifyTraveller = "Notification.Traveller.v1";
@@ -223,6 +224,8 @@ public sealed record DocumentChangedV1(string SubjectId, DateTimeOffset Occurred
 public sealed record RelinkRequestV1(Guid DraftId, string SubjectId, DocumentData Document, IReadOnlyList<EvidenceSummary> Evidence, Guid ConsentId);
 
 public sealed record WorkflowAdvanceV1(Guid ApplicationId);
+
+public sealed record BorderWriteBackV1(Guid AuthorisationId);
 
 /// <summary>
 /// Data a country may ask another country for (FR-FED-003). Only case-level history held by the source

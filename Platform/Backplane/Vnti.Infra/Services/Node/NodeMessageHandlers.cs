@@ -106,6 +106,20 @@ public sealed class WorkflowAdvanceHandler(SvcWorkflowRuntime workflow) : IMessa
         workflow.AdvanceAsync(message.Read<WorkflowAdvanceV1>().ApplicationId, cancellationToken);
 }
 
+public sealed class BorderWriteBackHandler(SvcBorderWriteBack border) : IMessageHandler
+{
+    public string MessageType => MessageTypes.BorderWriteBack;
+
+    public string Purpose => MessagePurposes.ApplicationProcessing;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => sender == OutboxMessage.LocalRecipient;
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        border.SyncAsync(message.Read<BorderWriteBackV1>().AuthorisationId, cancellationToken);
+}
+
 public sealed class DataAccessForwardHandler(SvcCrossBorder crossBorder) : IMessageHandler
 {
     public string MessageType => MessageTypes.DataAccessForward;

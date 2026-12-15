@@ -38,6 +38,31 @@ public interface ISltdProvider
     Task<CheckResult> CheckAsync(DocumentCheckRequest request, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// What the national border system receives about an authorisation (FR-INT-002): enough to match the
+/// traveller's document at the border and apply the decision. No name, no biometrics, no case content.
+/// Revision increases with every change, so the border system keeps the latest even out of order.
+/// </summary>
+public sealed record BorderAuthorisationRecord(
+    string AuthorisationNumber,
+    int Revision,
+    string Status,
+    string ProductCode,
+    DateTimeOffset ValidFrom,
+    DateTimeOffset ValidUntil,
+    int MaxStayDays,
+    string DocumentType,
+    string DocumentIssuingCountry,
+    string DocumentNumber,
+    string Nationality);
+
+/// <summary>Write-back of authorisations to the destination's national border system (FR-INT-002).</summary>
+public interface IBorderSystemProvider
+{
+    /// <summary>Returns the border system's reference. Throws <see cref="ProviderUnavailableException"/> when it cannot be reached.</summary>
+    Task<string> PublishAsync(BorderAuthorisationRecord record, CancellationToken cancellationToken);
+}
+
 public sealed record CheckoutRequest(Guid OrderId, decimal Amount, string Currency, string Description, Uri ReturnUrl, Uri WebhookUrl);
 
 public sealed record Checkout(string CheckoutId, Uri CheckoutUrl);

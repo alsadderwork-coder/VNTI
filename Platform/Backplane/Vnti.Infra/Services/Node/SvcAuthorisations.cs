@@ -13,13 +13,30 @@ using Vnti.Infra.Persistence;
 
 namespace Vnti.Infra.Services.Node;
 
-public sealed record AuthorisationView(Guid Id, string AuthorisationNumber, Guid ApplicationId, string ApplicationNumber, string ProductCode, AuthorisationStatus Status, DateTimeOffset ValidFrom, DateTimeOffset ValidUntil, DateTimeOffset IssuedAt);
+public sealed record AuthorisationView(
+    Guid Id,
+    string AuthorisationNumber,
+    Guid ApplicationId,
+    string ApplicationNumber,
+    string ProductCode,
+    AuthorisationStatus Status,
+    DateTimeOffset ValidFrom,
+    DateTimeOffset ValidUntil,
+    DateTimeOffset IssuedAt,
+    BorderSyncView? Border = null);
+
+/// <summary>Where the national border system stands on this authorisation (FR-INT-002, FR-INT-007).</summary>
+public sealed record BorderSyncView(BorderSyncState State, int Revision, int? SyncedRevision, DateTimeOffset? SyncedAt, int Attempts, DateTimeOffset? NextAttemptAt, string? Error)
+{
+    public static BorderSyncView Of(Authorisation a) =>
+        new(SvcBorderWriteBack.StateOf(a), a.BorderRevision, a.BorderSyncedRevision, a.BorderSyncedAt, a.BorderSyncAttempts, a.BorderSyncDueAt, a.BorderSyncError);
+}
 
 /// <summary>
 /// Granted authorisations (FR-CRE): issue with a signed credential bound to one travel document,
 /// revoke and suspend, and re-link to a new document after the traveller replaced it (SRS v1.2).
 /// </summary>
-public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, CredentialSigner signer, SvcWalletIssuance wallet, NodeSettings node, TimeProvider timeProvider)
+public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, CredentialSigner signer, SvcWalletIssuance wallet, SvcBorderWriteBack border, NodeSettings node, TimeProvider timeProvider)
 {
     private const string NumberAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -48,6 +65,7 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
         await session.SaveAsync(authorisation, cancellationToken);
         await session.SaveAsync(AuthorisationStatusEvent.Create(Guid.CreateVersion7(), authorisation.Id, AuthorisationStatus.Active, actor, "issued", now), cancellationToken);
         await audit.AppendAsync(session, new AuditEntry(actor, "authorisation.issued", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), CorrelationId: application.HubDraftId.ToString()), cancellationToken);
+        await border.MarkChangedAsync(authorisation, application.HubDraftId.ToString(), cancellationToken);
         await caseStatus.MoveAsync(application, ApplicationStatus.Granted, actor, reason, cancellationToken, new StatusExtras(
             NextAction: "Your authorisation is ready",
             CredentialJws: authorisation.CredentialJws,
@@ -208,8 +226,9 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
         var session = unitOfWork.Session;
         await session.SaveAsync(AuthorisationStatusEvent.Create(Guid.CreateVersion7(), authorisation.Id, status, actor, reason, timeProvider.GetUtcNow()), cancellationToken);
         await audit.AppendAsync(session, new AuditEntry(actor, "authorisation.status-changed", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: $"{status}: {reason}"), cancellationToken);
+        await border.MarkChangedAsync(authorisation, authorisation.ApplicationId.ToString(), cancellationToken);
     }
 
     private static AuthorisationView ToView(Authorisation a, string applicationNumber) =>
-        new(a.Id, a.AuthorisationNumber, a.ApplicationId, applicationNumber, a.ProductCode, a.Status, a.ValidFrom, a.ValidUntil, a.IssuedAt);
+        new(a.Id, a.AuthorisationNumber, a.ApplicationId, applicationNumber, a.ProductCode, a.Status, a.ValidFrom, a.ValidUntil, a.IssuedAt, BorderSyncView.Of(a));
 }

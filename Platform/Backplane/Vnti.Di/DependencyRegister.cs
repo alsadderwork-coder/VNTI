@@ -135,7 +135,10 @@ public static class DependencyRegister
             options.Issuer,
             publicBaseUrl.ToString().TrimEnd('/')));
         services.AddScoped<AssertionReplayGuard>();
-        services.AddHttpClient("payments", (sp, client) => ConfigureSimulator(configuration, sp.GetRequiredService<AdapterRegistry>().TimeoutFor(AdapterRegistry.Payment))(client));
+        services.AddHttpClient("payments", (sp, client) => ConfigureSimulator(configuration, sp.GetRequiredService<AdapterRegistry>().TimeoutFor(AdapterRegistry.Payment))(client))
+            .AddHttpMessageHandler(sp => new AdapterCallHandler(AdapterRegistry.Payment, sp.GetRequiredService<AdapterHealthRecorder>()));
+        services.AddHttpClient<IBorderSystemProvider, SimulatorBorderSystemProvider>((sp, client) => ConfigureSimulator(configuration, sp.GetRequiredService<AdapterRegistry>().TimeoutFor(AdapterRegistry.BorderSystem))(client))
+            .AddHttpMessageHandler(sp => new AdapterCallHandler(AdapterRegistry.BorderSystem, sp.GetRequiredService<AdapterHealthRecorder>()));
         services.AddTransient<IPaymentProvider>(sp => new SimulatorPaymentProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("payments"), country.Value));
 
         services.AddScoped<SvcProducts>();
@@ -147,6 +150,7 @@ public static class DependencyRegister
         services.AddScoped<SvcPayments>();
         services.AddScoped<SvcWorkflowRuntime>();
         services.AddScoped<SvcAuthorisations>();
+        services.AddScoped<SvcBorderWriteBack>();
         services.AddScoped<SvcWalletIssuance>();
         services.AddScoped<SvcCaseReview>();
         services.AddScoped<SvcNodeReports>();
@@ -177,6 +181,7 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, DocumentChangedHandler>();
         services.AddScoped<IMessageHandler, RelinkRequestHandler>();
         services.AddScoped<IMessageHandler, WorkflowAdvanceHandler>();
+        services.AddScoped<IMessageHandler, BorderWriteBackHandler>();
         services.AddScoped<IMessageHandler, DataAccessForwardHandler>();
         services.AddScoped<IMessageHandler, DataAccessAnswerHandler>();
         return builder;
@@ -299,13 +304,18 @@ public static class DependencyRegister
     {
         var configuration = builder.Configuration;
         var services = builder.Services;
-        services.AddHttpClient<IScreeningProvider, SimulatorScreeningProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Screening)));
-        services.AddHttpClient<ISltdProvider, SimulatorSltdProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Sltd)));
-        services.AddHttpClient<IIdentityVerificationProvider, SimulatorIdentityVerificationProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Kyc)));
-        services.AddHttpClient<IFinancialEvidenceProvider, SimulatorFinancialEvidenceProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Financial)));
-        services.AddHttpClient<IDeduplicationProvider, SimulatorDeduplicationProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Deduplication)));
-        services.AddHttpClient<INotificationProvider, SimulatorNotificationProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Notification)));
+        services.AddSingleton<AdapterHealthRecorder>();
+        services.AddHttpClient<IScreeningProvider, SimulatorScreeningProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Screening))).AddHttpMessageHandler(Monitor(AdapterRegistry.Screening));
+        services.AddHttpClient<ISltdProvider, SimulatorSltdProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Sltd))).AddHttpMessageHandler(Monitor(AdapterRegistry.Sltd));
+        services.AddHttpClient<IIdentityVerificationProvider, SimulatorIdentityVerificationProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Kyc))).AddHttpMessageHandler(Monitor(AdapterRegistry.Kyc));
+        services.AddHttpClient<IFinancialEvidenceProvider, SimulatorFinancialEvidenceProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Financial))).AddHttpMessageHandler(Monitor(AdapterRegistry.Financial));
+        services.AddHttpClient<IDeduplicationProvider, SimulatorDeduplicationProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Deduplication))).AddHttpMessageHandler(Monitor(AdapterRegistry.Deduplication));
+        services.AddHttpClient<INotificationProvider, SimulatorNotificationProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Notification))).AddHttpMessageHandler(Monitor(AdapterRegistry.Notification));
     }
+
+    /// <summary>FR-INT-007: every outbound adapter call is counted for integration health.</summary>
+    private static Func<IServiceProvider, DelegatingHandler> Monitor(string adapterId) =>
+        sp => new AdapterCallHandler(adapterId, sp.GetRequiredService<AdapterHealthRecorder>());
 
     private static Action<HttpClient> ConfigureSimulator(IConfiguration configuration, TimeSpan timeout) => client =>
     {

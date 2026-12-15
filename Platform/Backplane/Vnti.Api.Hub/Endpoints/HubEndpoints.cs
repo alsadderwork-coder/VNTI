@@ -213,6 +213,9 @@ public static class HubEndpoints
         // Integration adapter declarations of this deployment (FR-INT-003).
         platform.MapGet("/integrations", (Vnti.Infra.Providers.AdapterRegistry adapters) => Results.Ok(adapters.Declarations))
             .RequirePermission(Permissions.PlatformStaff);
+        // FR-INT-007: health of each outbound adapter of this deployment, from recorded call outcomes.
+        platform.MapGet("/integrations/health", async (Vnti.Infra.Providers.AdapterRegistry adapters, Vnti.Infra.Providers.AdapterHealthRecorder health, CancellationToken ct) =>
+            Results.Ok(await health.ReadAsync(adapters.Declarations.Where(d => d.Direction == "outbound").Select(d => d.Id), ct))).RequirePermission(Permissions.PlatformStaff);
 
         // Platform staff administration (FR-ADM-002): platform accounts only, no case content exists here.
         platform.MapStaffAdministration();

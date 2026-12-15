@@ -522,6 +522,17 @@
     <property name="DocumentNumberProtected">
       <column name="document_number_protected" unique="false" sql-type="text" />
     </property>
+    <property name="BorderRevision" column="border_revision" not-null="true" />
+    <property name="BorderSyncedRevision" column="border_synced_revision" />
+    <property name="BorderSyncedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="border_synced_at" />
+    <property name="BorderReference">
+      <column name="border_reference" unique="false" sql-type="text" />
+    </property>
+    <property name="BorderSyncDueAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="border_sync_due_at" />
+    <property name="BorderSyncAttempts" column="border_sync_attempts" not-null="true" />
+    <property name="BorderSyncError">
+      <column name="border_sync_error" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="Vnti.Core.Domain.Authorisations.AuthorisationStatusEvent" table="authorisation_status_event" mutable="false">
     <id name="Id" column="id" type="Guid">

@@ -191,6 +191,25 @@ app.MapPost("/screening/v1/watchlist", (WatchlistAddition addition, SimulatorSta
     return Results.Ok(new { listed = addition.Surname.Trim(), count = state.WatchlistAdditions.Count });
 });
 
+// Simulated national border system (FR-INT-002): keeps the latest revision of each authorisation.
+app.MapPut("/border/v1/authorisations/{number}", (string number, BorderRecord record, SimulatorState state) =>
+{
+    if (state.IsDown("border"))
+    {
+        return Results.StatusCode(503);
+    }
+
+    if (record.AuthorisationNumber != number)
+    {
+        return Results.BadRequest();
+    }
+
+    var kept = state.BorderAuthorisations.AddOrUpdate(number, record, (_, existing) => record.Revision > existing.Revision ? record : existing);
+    return Results.Ok(new { reference = $"border-{number}-r{kept.Revision}", revision = kept.Revision });
+});
+app.MapGet("/border/v1/authorisations/{number}", (string number, SimulatorState state) =>
+    state.BorderAuthorisations.TryGetValue(number, out var record) ? Results.Ok(record) : Results.NotFound());
+
 app.MapPost("/sltd/v1/checks", (SltdRequest request, SimulatorState state) =>
 {
     if (state.IsDown("sltd"))

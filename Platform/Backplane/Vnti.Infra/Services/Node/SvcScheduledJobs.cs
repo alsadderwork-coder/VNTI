@@ -25,8 +25,12 @@ public sealed class SvcScheduledJobs(
     SvcScreening screening,
     SvcMovement movement,
     SvcCaseRetention retention,
+    SvcBorderWriteBack border,
     TimeProvider timeProvider)
 {
+    /// <summary>Border write-back retries (FR-INT-002) run in the same scheduled pass.</summary>
+    public SvcBorderWriteBack Border => border;
+
     /// <summary>Retention (FR-AUD-004) runs in the same scheduled pass.</summary>
     public SvcCaseRetention Retention => retention;
 
