@@ -30,11 +30,11 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
 
         // The phone reaches the Hub (wallet provider) and the node; keys are StrongBox keys with attestation chains.
         var phone = stack.RoutedClient();
-        var keys = new SimulatedAndroidKeyStore(stack.Secrets.Hub.AndroidTestRootKeyPath, stack.Secrets.Hub.AndroidTestRootPath);
+        var keys = new SimulatedAndroidKeyStore(stack.Secrets.Android.TestRootKeyPath, stack.Secrets.Android.TestRootPath);
         var store = new InMemoryCredentialStore();
         var anchors = new StaticTrustAnchors(new Dictionary<string, IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> { ["http://node-ae"] = stack.CredentialRoots("AE") });
-        var provider = new HubWalletProvider(phone, new Uri("http://hub"));
-        var wallet = new WalletClient(phone, keys, store, anchors, TimeProvider.System, new WalletOptions { AllowHttp = true }, provider);
+        var provider = new HubWalletProvider(phone, new Uri("http://home-sa"));
+        var wallet = new WalletClient(phone, keys, store, anchors, TimeProvider.System, new WalletOptions { AllowHttp = true, HomeCountry = () => "SA" }, provider);
 
         // ADR-027: the offer carries both grants; the app uses the authorisation code flow with sign-in at the Hub.
         var offerLink = draft.GetProperty("walletOffer").GetString()!;

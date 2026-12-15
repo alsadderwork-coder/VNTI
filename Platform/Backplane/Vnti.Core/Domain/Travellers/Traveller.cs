@@ -29,6 +29,15 @@ public class Traveller
     public virtual string? DateOfBirthProtected { get; set; }
     public virtual string? Nationality { get; set; }
 
+    /// <summary>
+    /// Keyed HMAC of the normalised surname, given names, date of birth and nationality (FR-ID-012, ADR-030): an exact
+    /// match with another profile of this home service holds activation for a reviewer. No biometric gallery.
+    /// </summary>
+    public virtual string? IdentityLookup { get; set; }
+
+    /// <summary>Why this home service vets the traveller (ADR-030/031): "home" for its own nationals, "visited" for a non-member national.</summary>
+    public virtual string? VettingBasis { get; set; }
+
     /// <summary>Employer or sponsoring organisation (ADR-028), encrypted JSON; sent only where a product asks for it.</summary>
     public virtual string? EmployerProtected { get; set; }
     public virtual DateTimeOffset? EmployerUpdatedAt { get; set; }
@@ -129,7 +138,11 @@ public enum EvidenceKind
     ChipPassiveAuthentication,
     Liveness,
     FaceMatch,
+    /// <summary>Duplicate-profile check (FR-ID-012). Since ADR-030 an exact identity lookup, no biometric search.</summary>
     Deduplication,
+
+    /// <summary>The home country's provider established that the new passport belongs to the person who held the previous one (FR-ID-011, ADR-030).</summary>
+    IdentityContinuity,
 
     /// <summary>Injection attack and deepfake detection, the provider's duty (FR-BIO-008).</summary>
     InjectionDetection,
@@ -182,6 +195,12 @@ public class EvidenceRecord
     /// <summary>The provider's declared assurance level for this kind of check (FR-KYC-007).</summary>
     public virtual int? AssuranceLevel { get; set; }
 
+    /// <summary>The member country whose provider ran the check (ADR-030/031).</summary>
+    public virtual string? VettingCountry { get; set; }
+
+    /// <summary>"home" or "visited" (VettingBases).</summary>
+    public virtual string? VettingBasis { get; set; }
+
     protected EvidenceRecord()
     {
     }
@@ -209,7 +228,7 @@ public enum ReviewStatus
     ConfirmedDuplicate,
 }
 
-/// <summary>A candidate duplicate found by the Hub face deduplication (FR-ID-012, ADR-022). Never merged automatically.</summary>
+/// <summary>A candidate duplicate found by the identity lookup (FR-ID-012, ADR-030). Never merged automatically.</summary>
 public class DuplicateReview
 {
     public virtual Guid Id { get; protected set; }
@@ -321,4 +340,14 @@ public class TravellerName
         TransliterationScheme = transliterationScheme,
         AddedAt = now,
     };
+}
+
+/// <summary>Why a home service vets a traveller (ADR-030/031).</summary>
+public static class VettingBases
+{
+    /// <summary>The traveller is a national of the home service's country.</summary>
+    public const string Home = "home";
+
+    /// <summary>A national of a non-member country who chose the member country they visited last (no proof asked).</summary>
+    public const string Visited = "visited";
 }

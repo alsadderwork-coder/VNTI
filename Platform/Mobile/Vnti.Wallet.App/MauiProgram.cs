@@ -50,13 +50,13 @@ public static class MauiProgram
         builder.Services.AddSingleton<ICredentialStore, SecureStorageCredentialStore>();
 #if DEBUG
         // The local pilot stack serves plain http; release builds refuse it.
-        builder.Services.AddSingleton(new WalletOptions { AllowHttp = true });
+        builder.Services.AddSingleton(new WalletOptions { AllowHttp = true, HomeCountry = () => AppSettings.HomeCountry });
 #else
-        builder.Services.AddSingleton(new WalletOptions());
+        builder.Services.AddSingleton(new WalletOptions { HomeCountry = () => AppSettings.HomeCountry });
 #endif
-        builder.Services.AddSingleton<ITrustAnchors>(sp => new HubTrustAnchors(sp.GetRequiredService<HttpClient>(), AppSettings.HubBaseUrl));
-        // The Hub is the wallet provider: it attests the app instance and its keys for the issuers (HAIP).
-        builder.Services.AddSingleton<IWalletProvider>(sp => new HubWalletProvider(sp.GetRequiredService<HttpClient>(), AppSettings.HubBaseUrl));
+        builder.Services.AddSingleton<ITrustAnchors>(sp => new HubTrustAnchors(sp.GetRequiredService<HttpClient>(), AppSettings.HomeBaseUrl));
+        // The home country's traveller service is the wallet provider: it attests the app instance and its keys for the issuers (HAIP).
+        builder.Services.AddSingleton<IWalletProvider>(sp => new HubWalletProvider(sp.GetRequiredService<HttpClient>(), AppSettings.HomeBaseUrl));
         builder.Services.AddSingleton(sp => new WalletClient(
             sp.GetRequiredService<HttpClient>(),
             sp.GetRequiredService<IHolderKeyStore>(),

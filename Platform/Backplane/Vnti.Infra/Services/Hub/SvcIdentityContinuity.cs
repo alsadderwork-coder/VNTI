@@ -36,16 +36,15 @@ public sealed record ContinuityOutcome(ContinuityStatus Status, PersonalDetails?
 
 /// <summary>
 /// Identity continuity (FR-ID-011). Runs on the first verification of a new travel document on an active
-/// profile, after the KYC checks: 1:1 against the profile's own gallery enrolment, 1:N for other profiles,
-/// and the chip. Automatic when the KYC checks passed, the face matches the profile's enrolment at or above
-/// <see cref="SelfMatchThreshold"/>, no other profile matches, and either nothing but the document changed or
-/// one of name or nationality changed with a chip that passed Passive Authentication. Otherwise a platform
-/// reviewer decides and the profile is on hold. A case is never merged with another profile here: other
-/// matches are shown to the reviewer, and the duplicate procedure (ADR-022) stays separate.
+/// profile, after the KYC checks: the home country's provider says from its own records whether the new passport
+/// belongs to the holder of the previous one (ADR-030), the identity lookup finds other profiles with the details
+/// the new passport shows, and the chip. Automatic when the KYC checks passed, the provider links the passports,
+/// no other profile matches, and either nothing but the document changed or one of name or nationality changed
+/// with a chip that passed Passive Authentication. Otherwise a reviewer decides and the profile is on hold. A case
+/// is never merged with another profile here: other matches are shown to the reviewer.
 /// </summary>
-public sealed class SvcIdentityContinuity(UnitOfWork vault, SvcAudit vaultAudit, FieldProtector protector, IDeduplicationProvider dedup, TimeProvider timeProvider)
+public sealed class SvcIdentityContinuity(UnitOfWork vault, SvcAudit vaultAudit, FieldProtector protector, TimeProvider timeProvider)
 {
-    public const decimal SelfMatchThreshold = 0.90m;
     private const string Purpose = "identity-continuity";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -106,36 +105,32 @@ public sealed class SvcIdentityContinuity(UnitOfWork vault, SvcAudit vaultAudit,
     /// Runs the continuity checks after the KYC checks of a new document passed or failed. Applies the change when
     /// resolved automatically; puts the profile on hold for review otherwise.
     /// </summary>
-    public async Task<ContinuityOutcome> EvaluateAsync(Traveller traveller, PersonalDetails current, TravelDocument document, string faceToken, bool kycPassed, CancellationToken cancellationToken)
+    public async Task<ContinuityOutcome> EvaluateAsync(Traveller traveller, PersonalDetails current, TravelDocument document, bool? sameHolder, bool kycPassed, Func<PersonalDetails, string> identityLookup, CancellationToken cancellationToken)
     {
         var session = vault.Session;
         var now = timeProvider.GetUtcNow();
         var @case = await session.Query<IdentityContinuityCase>().Where(c => c.TravellerId == traveller.Id && c.DocumentId == document.Id && c.Status == ContinuityStatus.AwaitingVerification).FirstOrDefaultAsync(cancellationToken)
             ?? IdentityContinuityCase.Create(Guid.CreateVersion7(), traveller.Id, document.Id, ContinuityChange.Renewal, ContinuityStatus.AwaitingVerification, string.Empty, null, now);
 
-        decimal? self;
-        IReadOnlyList<DuplicateCandidate> others;
-        try
-        {
-            self = await dedup.VerifyEnrolledAsync(traveller.Id, faceToken, cancellationToken);
-            others = (await dedup.SearchAndEnrolAsync(traveller.Id, faceToken, cancellationToken)).Where(c => c.TravellerId != traveller.Id).ToList();
-        }
-        catch (Exception e) when (e is ProviderUnavailableException or HttpRequestException)
-        {
-            // Nothing is decided without the gallery; the traveller verifies again later.
-            throw new ServiceProblemException(ProblemKind.Unavailable, "dedup-unavailable", "identity checks are unavailable right now; please try again later");
-        }
+        // ADR-030: the home country's provider links the new passport to the previous one from its own records; the
+        // details the new passport must show are looked up among this service's other profiles (no face gallery).
+        var target = (@case.ProposedProtected is { } p ? Read(p) : null) ?? current;
+        var lookup = identityLookup(target);
+        var others = await session.Query<Traveller>()
+            .Where(t => t.Id != traveller.Id && t.IdentityLookup == lookup && t.Status != ProfileStatus.Incomplete)
+            .Select(t => t.Id)
+            .ToListAsync(cancellationToken);
 
         var findings = new List<string>
         {
             $"kyc: {(kycPassed ? "passed" : "not passed")}",
-            self is { } score ? $"face against own enrolment: {score.ToString("0.00", CultureInfo.InvariantCulture)} (threshold {SelfMatchThreshold.ToString("0.00", CultureInfo.InvariantCulture)})" : "face against own enrolment: no enrolment",
-            others.Count == 0 ? "other profiles matching: none" : $"other profiles matching: {string.Join(", ", others.Select(o => $"{o.TravellerId} ({o.Score.ToString("0.00", CultureInfo.InvariantCulture)})"))}",
+            sameHolder switch { true => "home country links the new passport to the previous holder: yes", false => "home country links the new passport to the previous holder: no", null => "home country links the new passport to the previous holder: not answered" },
+            others.Count == 0 ? "other profiles with the same identity: none" : $"other profiles with the same identity: {string.Join(", ", others)}",
             $"chip: {document.ChipStatus}",
             $"change: {@case.Change}",
         };
         var automatic = kycPassed
-            && self >= SelfMatchThreshold
+            && sameHolder == true
             && others.Count == 0
             && (@case.Change == ContinuityChange.Renewal || (@case.Change is ContinuityChange.Name or ContinuityChange.Nationality && document.ChipStatus == ChipStatus.Verified));
         if (!automatic && @case.Change is ContinuityChange.Name or ContinuityChange.Nationality && document.ChipStatus != ChipStatus.Verified)

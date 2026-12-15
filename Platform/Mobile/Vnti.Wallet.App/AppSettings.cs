@@ -1,20 +1,45 @@
 namespace Vnti.Wallet.App;
 
 /// <summary>
-/// Where the app finds the platform. Debug builds default to the local pilot stack through the Android
-/// emulator's address for the development machine (10.0.2.2); a phone on the same network needs the
-/// machine's LAN address, set on the app's settings screen. Release builds use the production Hub URL.
+/// Where the app finds the platform (ADR-031): the traveller's own home country's traveller service. A national of a
+/// non-member country picks the member country they visited last. Debug builds default to the local pilot stack through
+/// the Android emulator's address for the development machine (10.0.2.2); a phone on the same network needs the
+/// machine's LAN address, set on the app's settings screen. Release builds use each member's published address.
 /// </summary>
 public static class AppSettings
 {
-    private const string HubUrlKey = "hub_url";
+    private const string HomeCountryKey = "home_country";
+    private const string HomeUrlKey = "home_url";
+
+    /// <summary>The member countries the app offers, with their traveller service addresses for this build.</summary>
+    public static IReadOnlyList<(string Country, string Name, Uri DefaultUrl)> Members { get; } =
+    [
 #if DEBUG
-    private const string DefaultHubUrl = "http://10.0.2.2:5100";
+        ("SA", "Saudi Arabia (synthetic pilot)", new Uri("http://10.0.2.2:5101")),
+        ("AE", "United Arab Emirates (synthetic pilot)", new Uri("http://10.0.2.2:5102")),
 #else
-    private const string DefaultHubUrl = "https://hub.vnti.example";
+        ("SA", "Saudi Arabia", new Uri("https://home-sa.vnti.example")),
+        ("AE", "United Arab Emirates", new Uri("https://home-ae.vnti.example")),
 #endif
+    ];
 
-    public static Uri HubBaseUrl => new(Preferences.Default.Get(HubUrlKey, DefaultHubUrl));
+    public static string HomeCountry => Preferences.Default.Get(HomeCountryKey, Members[0].Country);
 
-    public static void SetHubBaseUrl(Uri value) => Preferences.Default.Set(HubUrlKey, value.ToString().TrimEnd('/'));
+    /// <summary>The home service address: the one set on the settings screen, else the build's address for the home country.</summary>
+    public static Uri HomeBaseUrl => Preferences.Default.Get<string?>(HomeUrlKey, null) is { } saved
+        ? new Uri(saved)
+        : Members.FirstOrDefault(m => m.Country == HomeCountry).DefaultUrl ?? Members[0].DefaultUrl;
+
+    public static void SetHome(string country, Uri? url)
+    {
+        Preferences.Default.Set(HomeCountryKey, country);
+        if (url is null)
+        {
+            Preferences.Default.Remove(HomeUrlKey);
+        }
+        else
+        {
+            Preferences.Default.Set(HomeUrlKey, url.ToString().TrimEnd('/'));
+        }
+    }
 }

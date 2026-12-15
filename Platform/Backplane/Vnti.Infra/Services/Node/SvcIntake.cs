@@ -24,7 +24,7 @@ public sealed class SvcIntake(
     private const string Actor = "intake";
     private const string NumberAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-    public async Task ReceiveAsync(SubmissionPackageV1 package, CancellationToken cancellationToken)
+    public async Task ReceiveAsync(SubmissionPackageV1 package, string home, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;
         if (await session.Query<DestinationApplication>().AnyAsync(a => a.HubDraftId == package.DraftId, cancellationToken))
@@ -35,7 +35,7 @@ public sealed class SvcIntake(
         // ADR-028: a lanes-only country honours fast-track lanes but takes no applications.
         if (!node.Programme.TakesApplications)
         {
-            await caseStatus.NotifyNotAcceptedAsync(package, "not-taking-applications", "This country provides fast-track lanes only and does not take applications.", cancellationToken);
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "not-taking-applications", "This country provides fast-track lanes only and does not take applications.", cancellationToken);
             return;
         }
 
@@ -43,7 +43,7 @@ public sealed class SvcIntake(
             .SingleOrDefaultAsync(p => p.ProductCode == package.ProductCode && p.VersionNumber == package.ProductVersion, cancellationToken);
         if (product is null || product.Status != ProductVersionStatus.Published)
         {
-            await caseStatus.NotifyNotAcceptedAsync(package, "product-not-available", "This product version is no longer offered. Start a new application.", cancellationToken);
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "product-not-available", "This product version is no longer offered. Start a new application.", cancellationToken);
             return;
         }
 
@@ -51,25 +51,25 @@ public sealed class SvcIntake(
         var missing = definition.Questions.Where(q => q.Required && (!package.Answers.TryGetValue(q.Id, out var a) || string.IsNullOrWhiteSpace(a))).Select(q => q.Label).ToList();
         if (missing.Count > 0)
         {
-            await caseStatus.NotifyNotAcceptedAsync(package, "answers-missing", $"Missing answers: {string.Join(", ", missing)}", cancellationToken);
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "answers-missing", $"Missing answers: {string.Join(", ", missing)}", cancellationToken);
             return;
         }
 
         if (package.Expedited && !definition.ExpediteAvailable)
         {
-            await caseStatus.NotifyNotAcceptedAsync(package, "expedite-unavailable", "Expedited processing is not offered for this product.", cancellationToken);
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "expedite-unavailable", "Expedited processing is not offered for this product.", cancellationToken);
             return;
         }
 
         if (definition.HomeAttestation == HomeAttestationModes.Required && package.HomeAttestation is null)
         {
-            await caseStatus.NotifyNotAcceptedAsync(package, "home-attestation-missing", "This product needs an attestation from your home country. Ask for it in your profile, then apply again.", cancellationToken);
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "home-attestation-missing", "This product needs an attestation from your home country. Ask for it in your profile, then apply again.", cancellationToken);
             return;
         }
 
         if (definition.Identity?.EmployerRequired == true && package.Employer is null)
         {
-            await caseStatus.NotifyNotAcceptedAsync(package, "employer-missing", "This product needs your employer or sponsoring organisation. Add it to your profile, then apply again.", cancellationToken);
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "employer-missing", "This product needs your employer or sponsoring organisation. Add it to your profile, then apply again.", cancellationToken);
             return;
         }
 
@@ -92,6 +92,7 @@ public sealed class SvcIntake(
             package.Applicant.Nationality,
             now);
         application.Priority = package.Priority;
+        application.HomeDeployment = home;
         await session.SaveAsync(application, cancellationToken);
         await caseStatus.RecordInitialAsync(application, Actor, cancellationToken);
 

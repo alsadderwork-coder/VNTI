@@ -140,6 +140,9 @@ public class WalletAuthorization
     /// <summary>Hash of the state sent to the Hub sign-in, which comes back in the Hub's assertion.</summary>
     public virtual string? HubStateHash { get; set; }
 
+    /// <summary>The traveller's home country named in the pushed request; its traveller service signs the traveller in (ADR-031).</summary>
+    public virtual string? HomeCountry { get; set; }
+
     public virtual string? SubjectId { get; set; }
     public virtual Guid? AuthorisationId { get; set; }
     public virtual string? CodeHash { get; set; }

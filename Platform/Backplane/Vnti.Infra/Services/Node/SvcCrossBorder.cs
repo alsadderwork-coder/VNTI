@@ -97,6 +97,11 @@ public sealed partial class SvcCrossBorder(
 
         var session = unitOfWork.Session;
         var application = await session.GetAsync<DestinationApplication>(applicationId, cancellationToken) ?? throw ServiceProblemException.NotFound("application");
+        if (string.IsNullOrEmpty(application.HomeDeployment))
+        {
+            throw ServiceProblemException.Conflict("no-home", "this application has no known home service to carry the request");
+        }
+
         var open = await session.Query<CrossBorderRequest>().AnyAsync(
             r => r.ApplicationId == applicationId && r.CounterpartCountry == source && r.Status == CrossBorderStatus.Pending,
             cancellationToken);
@@ -110,9 +115,10 @@ public sealed partial class SvcCrossBorder(
         var row = CrossBorderRequest.Create(
             Guid.CreateVersion7(), settings.CountryValue, requestId, CrossBorderDirection.Outgoing, source, application.Id,
             application.ApplicationNumber, application.SubjectId, purpose, legalBasis, scope, actor, now, now);
+        row.RelayDeployment = application.HomeDeployment;
         await session.SaveAsync(row, cancellationToken);
         await session.EnqueueAsync(
-            Deployments.Hub,
+            application.HomeDeployment,
             MessageTypes.DataAccessRequest,
             MessagePurposes.CrossBorderDataRequest,
             requestId.ToString(),
@@ -142,7 +148,7 @@ public sealed partial class SvcCrossBorder(
     }
 
     /// <summary>Hub to source node: records another country's request for this country's supervisor.</summary>
-    public async Task ReceiveAsync(DataAccessForwardV1 request, CancellationToken cancellationToken)
+    public async Task ReceiveAsync(DataAccessForwardV1 request, string relay, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;
         var exists = await session.Query<CrossBorderRequest>().AnyAsync(r => r.RequestId == request.RequestId && r.Direction == CrossBorderDirection.Incoming, cancellationToken);
@@ -157,6 +163,7 @@ public sealed partial class SvcCrossBorder(
             Guid.CreateVersion7(), settings.CountryValue, request.RequestId, CrossBorderDirection.Incoming, request.RequesterCountry, null,
             Truncate(request.ApplicationNumber, 100), request.SubjectId, Truncate(request.Purpose, MaxText), Truncate(request.LegalBasis, MaxText),
             scope, Truncate(request.RequestedBy, 200), request.RequestedAt, now);
+        row.RelayDeployment = relay;
         await session.SaveAsync(row, cancellationToken);
         await audit.AppendAsync(session, new AuditEntry(
             $"node:{request.RequesterCountry}", "cross-border.received", AuditOutcomes.Succeeded, settings.CountryValue,
@@ -212,13 +219,13 @@ public sealed partial class SvcCrossBorder(
         return ToView(row, null, null);
     }
 
-    /// <summary>Hub to requesting node: the source country's answer, or the hub's notice that it could not route.</summary>
-    public async Task ReceiveResponseAsync(DataAccessResponseV1 response, CancellationToken cancellationToken)
+    /// <summary>Home service to requesting node: the source country's answer, or the home's notice that it could not route.</summary>
+    public async Task ReceiveResponseAsync(DataAccessResponseV1 response, string relay, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;
         var row = await session.Query<CrossBorderRequest>()
             .SingleOrDefaultAsync(r => r.RequestId == response.RequestId && r.Direction == CrossBorderDirection.Outgoing, cancellationToken);
-        if (row is null || row.Status != CrossBorderStatus.Pending)
+        if (row is null || row.Status != CrossBorderStatus.Pending || row.RelayDeployment != relay)
         {
             return;
         }
@@ -270,7 +277,7 @@ public sealed partial class SvcCrossBorder(
         row.Attestation = attestation;
 
         await session.EnqueueAsync(
-            Deployments.Hub,
+            row.RelayDeployment,
             MessageTypes.DataAccessResponse,
             MessagePurposes.CrossBorderDataRequest,
             row.RequestId.ToString(),

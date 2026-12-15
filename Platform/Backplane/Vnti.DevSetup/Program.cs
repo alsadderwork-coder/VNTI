@@ -16,7 +16,7 @@ if (publicHost is not null && Uri.CheckHostName(publicHost) == UriHostNameType.U
     return 1;
 }
 
-var urls = publicHost is null ? PublicUrls.Default : PublicUrls.ForHost(publicHost, countries);
+var urls = publicHost is null ? PublicUrls.Default(countries) : PublicUrls.ForHost(publicHost, countries);
 
 if (File.Exists(Path.Combine(output, "trust-bundle.json")) && !force)
 {
@@ -25,7 +25,7 @@ if (File.Exists(Path.Combine(output, "trust-bundle.json")) && !force)
     return 0;
 }
 
-var set = DevSecrets.Generate(output, countries, nodeBaseUrl: urls.Node, hubBaseUrl: urls.Hub);
+var set = DevSecrets.Generate(output, countries, nodeBaseUrl: urls.Node, homeBaseUrl: urls.Home);
 EnvFiles.Write(set, DevSecrets.Password(), urls);
 DemoData.Write(output);
 Console.WriteLine($"Development secrets written to {output}");

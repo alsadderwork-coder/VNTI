@@ -14,7 +14,7 @@ public sealed class AdapterDeclarationTests
     {
         var ids = AdapterRegistry.PilotDefaults().Select(d => d.Id).ToHashSet();
         string[] ports = [AdapterRegistry.Screening, AdapterRegistry.Sltd, AdapterRegistry.Kyc, AdapterRegistry.Financial,
-            AdapterRegistry.Deduplication, AdapterRegistry.Notification, AdapterRegistry.Payment, AdapterRegistry.MovementFeeds];
+            AdapterRegistry.Notification, AdapterRegistry.Payment, AdapterRegistry.MovementFeeds];
         Assert.All(ports, p => Assert.Contains(p, ids));
         var portInterfaces = typeof(IScreeningProvider).Assembly.GetTypes()
             .Count(t => t.IsInterface && t.Namespace == typeof(IScreeningProvider).Namespace && t.Name.EndsWith("Provider", StringComparison.Ordinal));

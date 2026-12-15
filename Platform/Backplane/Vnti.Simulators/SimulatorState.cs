@@ -6,8 +6,8 @@ public sealed class SimulatorOptions
 {
     public string PublicBaseUrl { get; set; } = "http://localhost:5300";
 
-    /// <summary>The hub, for the public carrier fallbacks when a node does not answer.</summary>
-    public string HubUrl { get; set; } = "http://localhost:5100";
+    /// <summary>Each member's traveller home service (ADR-031): demo travellers register there; any of them lists the public carrier fallbacks.</summary>
+    public Dictionary<string, string> Homes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> WebhookSecrets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> Nodes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<VerifierClient> Verifiers { get; set; } = [];
@@ -39,13 +39,11 @@ public sealed record MailMessage(DateTimeOffset SentAt, string To, string Subjec
 public sealed class SimulatorState
 {
     public ConcurrentDictionary<string, CheckoutRecord> Checkouts { get; } = new(StringComparer.Ordinal);
-    public ConcurrentDictionary<string, List<Guid>> FaceGallery { get; } = new(StringComparer.Ordinal);
     public ConcurrentQueue<MailMessage> Mailbox { get; } = new();
 
     /// <summary>Refund id by idempotency key, so a retried request refunds once.</summary>
     public ConcurrentDictionary<string, string> Refunds { get; } = new(StringComparer.Ordinal);
     public ConcurrentDictionary<string, bool> Outages { get; } = new(StringComparer.OrdinalIgnoreCase);
-    public Lock GalleryGate { get; } = new();
 
     /// <summary>Surnames added to the synthetic national watchlist at run time, to exercise re-screening.</summary>
     public ConcurrentDictionary<string, DateTimeOffset> WatchlistAdditions { get; } = new(StringComparer.OrdinalIgnoreCase);

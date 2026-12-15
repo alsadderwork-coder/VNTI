@@ -19,6 +19,12 @@ public sealed record WalletOptions
 
     /// <summary>Where the browser tab returns after sign-in; registered with each node (ADR-027).</summary>
     public string RedirectUri { get; init; } = "vnti://oid4vci/callback";
+
+    /// <summary>
+    /// The traveller's home country (ADR-031): its traveller service signs the traveller in when an issuer asks.
+    /// Sent as home_country in the pushed authorisation request; read at each call, so a change in settings applies at once.
+    /// </summary>
+    public Func<string?>? HomeCountry { get; init; }
 }
 
 /// <summary>
@@ -196,6 +202,11 @@ public sealed class WalletClient(HttpClient http, IHolderKeyStore keys, ICredent
             if (issuerState is not null)
             {
                 form["issuer_state"] = issuerState;
+            }
+
+            if (options.HomeCountry?.Invoke() is { Length: 2 } homeCountry)
+            {
+                form["home_country"] = homeCountry;
             }
 
             var par = await DpopPostAsync(issuer.ParEndpoint, () => new FormUrlEncodedContent(form), dpopKey, null, prepared, issuer.AuthorizationServer, ct);

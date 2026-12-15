@@ -28,10 +28,10 @@ public static class DemoData
             WriteUsers(Path.Combine(directory, $"test-users-{country}.json"), StaffAccounts(ReadEnv(nodeEnv)));
         }
 
-        var hubEnv = Path.Combine(directory, "hub.env");
-        if (File.Exists(hubEnv))
+        foreach (var homeEnv in Directory.GetFiles(directory, "home-*.env"))
         {
-            WriteUsers(Path.Combine(directory, "test-users-hub.json"), StaffAccounts(ReadEnv(hubEnv)));
+            var country = Path.GetFileNameWithoutExtension(homeEnv)["home-".Length..];
+            WriteUsers(Path.Combine(directory, $"test-users-home-{country}.json"), StaffAccounts(ReadEnv(homeEnv)));
         }
 
         var simulators = ReadEnv(simulatorsEnv);
@@ -55,15 +55,21 @@ public static class DemoData
             File.WriteAllText(simulatorsEnv, (existing.EndsWith('\n') || existing.Length == 0 ? existing : existing + "\n") + lines);
         }
 
-        var travellers = Enumerable.Range(1, Travellers)
-            .Select(i => new TestUser($"Demo traveller {i:D2}", $"demo{i:D2}@travellers.vnti.test", travellerPassword, "traveller"))
-            .ToList();
-        WriteUsers(Path.Combine(directory, "test-users-traveller.json"), travellers);
+        // ADR-031: each demo traveller belongs to one home service; the simulators use the same rule (DemoSeedOptions.HomeOf).
+        var countries = (simulators.GetValueOrDefault("Simulator__Seed__Countries") ?? "SA,AE").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        for (var c = 0; c < countries.Length; c++)
+        {
+            var travellers = Enumerable.Range(1, Travellers)
+                .Where(i => (i - 1) % countries.Length == c)
+                .Select(i => new TestUser($"Demo traveller {i:D2}", $"demo{i:D2}@travellers.vnti.test", travellerPassword, "traveller"))
+                .ToList();
+            WriteUsers(Path.Combine(directory, $"test-users-traveller-{countries[c].ToLowerInvariant()}.json"), travellers);
+        }
 
         var credentials = Path.Combine(directory, "credentials.txt");
         if (File.Exists(credentials) && !File.ReadAllText(credentials).Contains("Demo travellers", StringComparison.Ordinal))
         {
-            File.AppendAllText(credentials, $"{Environment.NewLine}Demo travellers (traveller portal, created by the simulators at start-up): demo01@travellers.vnti.test to demo{Travellers:D2}@travellers.vnti.test / {travellerPassword}{Environment.NewLine}The sign-in pages list these accounts (development only).{Environment.NewLine}");
+            File.AppendAllText(credentials, $"{Environment.NewLine}Demo travellers (created by the simulators at start-up): demo01@travellers.vnti.test to demo{Travellers:D2}@travellers.vnti.test / {travellerPassword}; odd numbers sign in at the {countries[0]} traveller portal, even numbers at the {countries.ElementAtOrDefault(1) ?? countries[0]} one.{Environment.NewLine}Each sign-in page lists its own accounts (development only).{Environment.NewLine}");
         }
     }
 

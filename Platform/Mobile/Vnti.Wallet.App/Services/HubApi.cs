@@ -25,7 +25,7 @@ public sealed class HubApi(HttpClient http)
 
     public event EventHandler? SessionEnded;
 
-    public static Uri BaseUrl => AppSettings.HubBaseUrl;
+    public static Uri BaseUrl => AppSettings.HomeBaseUrl;
 
     public async Task<bool> RestoreAsync() => await SecureStorage.Default.GetAsync(RefreshKey) is not null && await RefreshAsync();
 

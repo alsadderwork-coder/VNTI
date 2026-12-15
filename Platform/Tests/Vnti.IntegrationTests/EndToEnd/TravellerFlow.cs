@@ -21,7 +21,7 @@ internal static class TravellerFlow
 
     public static async Task ActivateProfileAsync(HttpClient hub, string givenNames, string surname, string passport, CancellationToken ct, string nationality = "JOR")
     {
-        (await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { givenNames, surname, dateOfBirth = "1991-03-03", nationality }, ct)).EnsureSuccessStatusCode();
+        (await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames, surname, dateOfBirth = "1991-03-03", nationality }, ct)).EnsureSuccessStatusCode();
         (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = nationality, number = passport, expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
         (await hub.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).EnsureSuccessStatusCode();
     }

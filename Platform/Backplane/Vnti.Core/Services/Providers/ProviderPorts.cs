@@ -99,7 +99,14 @@ public sealed record IdentityVerificationRequest(
     string Surname,
     DateOnly DateOfBirth,
     string FaceToken,
-    IReadOnlyList<BiometricCapture>? AdditionalCaptures = null);
+    IReadOnlyList<BiometricCapture>? AdditionalCaptures = null,
+    PreviousDocument? PreviousDocument = null);
+
+/// <summary>
+/// The passport the traveller held before (FR-ID-011): the home country's provider says whether the new passport
+/// belongs to the same person, from its own national records (ADR-030). Replaces the Hub face gallery's 1:1 check.
+/// </summary>
+public sealed record PreviousDocument(string DocumentType, string IssuingCountry, string DocumentNumber);
 
 /// <summary>
 /// A further biometric capture for the provider (FR-BIO-002): modality "fingerprint" or "iris" and the provider's
@@ -171,19 +178,6 @@ public sealed class ProviderRegistration
     public int AssuranceFor(string check) => Assurance.Where(a => string.Equals(a.Check, check, StringComparison.OrdinalIgnoreCase)).Select(a => a.Level).DefaultIfEmpty(0).Max();
 }
 
-public sealed record DuplicateCandidate(Guid TravellerId, decimal Score);
-
-/// <summary>Hub face deduplication gallery (ADR-022): 1:N search, then enrolment; 1:1 against a profile's own enrolment.</summary>
-public interface IDeduplicationProvider
-{
-    Task<IReadOnlyList<DuplicateCandidate>> SearchAndEnrolAsync(Guid travellerId, string faceToken, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Compares a new capture with the face already enrolled for this profile (identity continuity, FR-ID-011).
-    /// Null when the profile has no enrolment. Throws <see cref="ProviderUnavailableException"/> when the gallery cannot answer.
-    /// </summary>
-    Task<decimal?> VerifyEnrolledAsync(Guid travellerId, string faceToken, CancellationToken cancellationToken);
-}
 
 /// <summary>Transactional e-mail and SMS.</summary>
 public interface INotificationProvider

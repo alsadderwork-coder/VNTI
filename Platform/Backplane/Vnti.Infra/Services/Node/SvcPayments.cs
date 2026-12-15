@@ -108,7 +108,7 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
             case PaymentEvents.CheckoutFailed or PaymentEvents.CheckoutCancelled when PaymentLifecycle.AfterCheckout(order.Status, webhook.Type) is { } next:
                 order.Status = next;
                 await AuditAsync(session, webhook.Type == PaymentEvents.CheckoutFailed ? "payment.failed" : "payment.cancelled", AuditOutcomes.Failed, order, correlation, null, cancellationToken);
-                await caseStatus.NotifyHubAsync(application, new StatusExtras(
+                await caseStatus.NotifyHomeAsync(application, new StatusExtras(
                     NextAction: "The payment did not go through. Try again.",
                     Quote: JsonSerializer.Deserialize<Core.Services.Messaging.FeeQuote>(order.QuoteJson, Outbox.JsonOptions),
                     CheckoutUrl: order.CheckoutUrl), cancellationToken);

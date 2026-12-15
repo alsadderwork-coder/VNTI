@@ -187,6 +187,9 @@
       <column name="subject_id" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="HubDraftId" column="hub_draft_id" not-null="true" />
+    <property name="HomeDeployment">
+      <column name="home_deployment" not-null="true" unique="false" sql-type="text" />
+    </property>
     <property name="SubmissionId" column="submission_id" not-null="true" />
     <property name="ProductVersionId" column="product_version_id" not-null="true" />
     <property name="ProductCode">
@@ -648,6 +651,9 @@
     <property name="HubStateHash">
       <column name="hub_state_hash" unique="false" sql-type="text" />
     </property>
+    <property name="HomeCountry">
+      <column name="home_country" unique="false" sql-type="text" />
+    </property>
     <property name="SubjectId">
       <column name="subject_id" unique="false" sql-type="text" />
     </property>
@@ -792,6 +798,9 @@
     <property name="DecidedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" />
     <property name="Attestation">
       <column name="attestation" unique="false" sql-type="text" />
+    </property>
+    <property name="RelayDeployment">
+      <column name="relay_deployment" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
   </class>
@@ -1092,5 +1101,8 @@
       <column name="attestation" unique="false" sql-type="text" />
     </property>
     <property name="ExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" />
+    <property name="HomeDeployment">
+      <column name="home_deployment" not-null="true" unique="false" sql-type="text" />
+    </property>
   </class>
 </hibernate-mapping>

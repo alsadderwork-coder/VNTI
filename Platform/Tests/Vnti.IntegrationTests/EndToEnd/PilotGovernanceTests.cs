@@ -29,7 +29,7 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
         // A traveller whose screening needs an officer in both countries.
         var email = $"gov-{Guid.NewGuid():N}@example.test";
         PilotStack.UseToken(hub, await RegisterAndSignInAsync(hub, sim, email, ct));
-        (await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { givenNames = "Rana", surname = "Watchlisted", dateOfBirth = "1988-07-21", nationality = "JOR" }, ct)).EnsureSuccessStatusCode();
+        (await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames = "Rana", surname = "Watchlisted", dateOfBirth = "1988-07-21", nationality = "JOR" }, ct)).EnsureSuccessStatusCode();
         (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "JOR", number = "GOV0000001", expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
         (await hub.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).EnsureSuccessStatusCode();
         var answers = new Dictionary<string, string> { ["purpose"] = "Business", ["arrivalDate"] = "2027-04-01", ["stayDays"] = "7", ["funds"] = "4000" };
@@ -154,7 +154,7 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
 
         // Profile correction: proposed by the traveller, applied only after a reviewer approves.
         PilotStack.UseToken(hub, await RegisterAndSignInAsync(hub, sim, $"fix-{Guid.NewGuid():N}@example.test", ct));
-        (await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { givenNames = "Hadi", surname = "Typo", dateOfBirth = "1992-02-02", nationality = "JOR" }, ct)).EnsureSuccessStatusCode();
+        (await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames = "Hadi", surname = "Typo", dateOfBirth = "1992-02-02", nationality = "JOR" }, ct)).EnsureSuccessStatusCode();
         (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "JOR", number = "FIX0000001", expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
         (await hub.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).EnsureSuccessStatusCode();
         (await hub.PostAsJsonAsync("/api/traveller/data-requests", new

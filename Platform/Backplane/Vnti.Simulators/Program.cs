@@ -38,7 +38,7 @@ app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", """
     <ul>
       <li>Passport number starting FAKE: document authenticity fails. NOCHIP: no chip. BADCHIP: chip data altered (Passive Authentication fails). REVOKED: Document Signer revoked. FOREIGN: CSCA not in the trust store (unverifiable). LOST: SLTD match.</li>
       <li>Surname containing WATCH: possible match on the national watchlist. SANCTION: match on the sanctions list. PEP: commercial PEP match (supplemental: never more than a possible match). POST /screening/v1/watchlist {"surname": "..."} adds a surname for re-screening tests.</li>
-      <li>Face capture reference containing spoof: liveness fails; lowmatch: face match 0.82; nomatch: face match fails; lowquality: capture quality 0.35; inject: injection attack detected; noinject: the provider returns no injection outcome (recorded as not checked). The same reference on two profiles: deduplication candidate.</li>
+      <li>Face capture reference containing spoof: liveness fails; lowmatch: face match 0.82; nomatch: face match fails; lowquality: capture quality 0.35; inject: injection attack detected; noinject: the provider returns no injection outcome (recorded as not checked). otherperson: on a renewed passport, the home country does not link it to the previous holder. Duplicate profiles are found by identical name, date of birth and nationality at the same home service.</li>
       <li>Border and carrier feeds: POST /border/v1/{country}/crossings {"documentNumber","issuingCountry","direction":"Entry|Exit","at","eventId","correctsEventId","reversal"}, POST /carrier/v1/{country}/events and /carrier/v1/{country}/bookings. Repeating an eventId shows idempotent ingestion.</li>
       <li>Financial document file name containing payslip, unknown, badmath, dup, gap, fx, edited, stale or lowfunds: the matching extraction or validation issue. Open banking returns bank-verified data.</li>
     </ul>
@@ -118,6 +118,14 @@ app.MapPost("/kyc/v1/verifications", (KycRequest request, string? provider, Simu
         }
     }
 
+    // Identity continuity (FR-ID-011, ADR-030): the home country's records link the new passport to the previous
+    // one. A face reference containing "otherperson" is a different person.
+    if (request.PreviousDocument is not null)
+    {
+        var other = face.Contains("otherperson", StringComparison.Ordinal);
+        evidence.Add(new { kind = "IdentityContinuity", outcome = other ? "Failed" : "Passed", confidence = other ? 0.05m : 0.98m, reference, method = "national identity record links both passports" });
+    }
+
     // The chip read stands in for the native app's NFC read (FR-ID-015); VNTI verifies it, not the provider.
     var chipData = chip == "NotPresent" ? null : chips.Issue(request.IssuingCountry, number, request.Surname, request.GivenNames, request.DateOfBirth, face);
     return Results.Ok(new { provider = provider ?? "simulator-kyc", chipStatus = chip == "NotPresent" ? chip : "Read", evidence, chip = chipData });
@@ -131,44 +139,6 @@ app.MapPost("/financial/v1/documents", (FinancialDocumentRequest request, Simula
     state.IsDown("financial") ? Results.StatusCode(503) : Results.Ok(SyntheticFinancialProvider.Analyse(request)));
 app.MapPost("/financial/v1/open-banking", (OpenBankingRequest request, SimulatorState state) =>
     state.IsDown("financial") ? Results.StatusCode(503) : Results.Ok(SyntheticFinancialProvider.OpenBanking(request)));
-
-// Hub deduplication gallery: 1:N on the synthetic face reference, then enrolment.
-app.MapPost("/dedup/v1/search-and-enrol", (DedupRequest request, SimulatorState state) =>
-{
-    if (state.IsDown("dedup"))
-    {
-        return Results.StatusCode(503);
-    }
-
-    lock (state.GalleryGate)
-    {
-        var key = request.FaceToken.Trim().ToLowerInvariant();
-        var enrolled = state.FaceGallery.GetOrAdd(key, _ => []);
-        var candidates = enrolled.Where(id => id != request.TravellerId).Select(id => new { travellerId = id, score = 0.99m }).ToList();
-        if (!enrolled.Contains(request.TravellerId))
-        {
-            enrolled.Add(request.TravellerId);
-        }
-
-        return Results.Ok(new { candidates });
-    }
-});
-
-// 1:1 against the profile's own enrolment (identity continuity): the same synthetic reference matches.
-app.MapPost("/dedup/v1/verify", (DedupRequest request, SimulatorState state) =>
-{
-    if (state.IsDown("dedup"))
-    {
-        return Results.StatusCode(503);
-    }
-
-    lock (state.GalleryGate)
-    {
-        var enrolled = state.FaceGallery.Any(e => e.Value.Contains(request.TravellerId));
-        decimal? score = !enrolled ? null : state.FaceGallery.TryGetValue(request.FaceToken.Trim().ToLowerInvariant(), out var ids) && ids.Contains(request.TravellerId) ? 0.99m : 0.12m;
-        return Results.Ok(new { score });
-    }
-});
 
 app.MapPost("/screening/v1/checks", (ScreeningRequest request, SimulatorState state) =>
 {

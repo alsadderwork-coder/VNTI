@@ -51,6 +51,9 @@ public class CrossBorderRequest
 
     /// <summary>The source node's signed answer (JWS), kept as received or as sent.</summary>
     public virtual string? Attestation { get; set; }
+
+    /// <summary>The traveller's home service that carries this exchange (ADR-031): outgoing requests go to it, incoming answers return to it.</summary>
+    public virtual string RelayDeployment { get; set; } = string.Empty;
     public virtual DateTimeOffset CreatedAt { get; protected set; }
 
     protected CrossBorderRequest()

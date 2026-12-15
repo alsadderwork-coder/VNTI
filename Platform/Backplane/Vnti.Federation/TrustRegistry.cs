@@ -190,13 +190,11 @@ public sealed class TrustRegistry(TimeProvider timeProvider)
         return null;
     }
 
-    /// <summary>Who may sign what: a country root signs only its own node; the operator signs only the hub.</summary>
+    /// <summary>Who may sign what: a country root signs only its own node and its own traveller service (ADR-031). There is no hub.</summary>
     private string? RootKeysFor(string authority, string deploymentId, string? country, out IReadOnlyList<SecurityKey> rootKeys)
     {
         rootKeys = [];
-        var expectedAuthority = deploymentId == FederationProtocol.HubDeploymentId
-            ? FederationProtocol.OperatorAuthority
-            : country is not null && deploymentId == FederationProtocol.NodeDeploymentId(country) ? country : null;
+        var expectedAuthority = country is not null && (deploymentId == FederationProtocol.NodeDeploymentId(country) || deploymentId == FederationProtocol.HomeDeploymentId(country)) ? country : null;
         if (expectedAuthority is null || expectedAuthority != authority)
         {
             return $"authority '{authority}' may not sign for '{deploymentId}'";
@@ -213,6 +211,16 @@ public sealed class TrustRegistry(TimeProvider timeProvider)
         }
 
         return null;
+    }
+
+    /// <summary>Every deployment with a current entry: the member directory (ADR-031).</summary>
+    public IReadOnlyList<string> Deployments()
+    {
+        lock (_gate)
+        {
+            var now = timeProvider.GetUtcNow();
+            return _entries.Values.Where(e => e.NotAfter > now).Select(e => e.DeploymentId).OrderBy(d => d, StringComparer.Ordinal).ToList();
+        }
     }
 
     public IReadOnlyList<SecurityKey> KeysFor(string deploymentId)

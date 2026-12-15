@@ -31,7 +31,7 @@ public sealed record WalletRequestHeaders(string? Dpop, string? ClientAttestatio
 public sealed record WalletTokenRequest(string? GrantType, string? PreAuthorizedCode, string? TxCode, string? Code, string? RedirectUri, string? CodeVerifier, string? ClientId);
 
 /// <summary>Pushed authorisation request form fields (RFC 9126 with RFC 7636 and OpenID4VCI 1.0 section 5).</summary>
-public sealed record WalletParRequest(string? ResponseType, string? ClientId, string? RedirectUri, string? CodeChallenge, string? CodeChallengeMethod, string? Scope, string? IssuerState, string? State, string? DpopJkt);
+public sealed record WalletParRequest(string? ResponseType, string? ClientId, string? RedirectUri, string? CodeChallenge, string? CodeChallengeMethod, string? Scope, string? IssuerState, string? State, string? DpopJkt, string? HomeCountry = null);
 
 public sealed record WalletParResult(string RequestUri, int ExpiresIn);
 
@@ -57,8 +57,11 @@ public sealed class WalletIssuanceOptions
     /// </summary>
     public string MinimumKeyStorage { get; set; } = KeyAttestation.Moderate;
 
-    /// <summary>The Hub traveller portal page where the traveller signs in and approves (ADR-027 decision 3).</summary>
-    public string? HubSignInUrl { get; set; }
+    /// <summary>
+    /// Each member's traveller portal page where its travellers sign in and approve (ADR-027 decision 3, ADR-031),
+    /// by country code. The wallet names the traveller's home country in the pushed request (home_country).
+    /// </summary>
+    public Dictionary<string, string> HomeSignInUrls { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// OpenID4VP requests by value under the redirect_uri prefix with a plain direct_post (ADR-026). Off by default:
@@ -265,8 +268,16 @@ public sealed class SvcWalletIssuance(
             dpopThumbprint = proof.Thumbprint;
         }
 
+        var home = (request.HomeCountry ?? (options.HomeSignInUrls.Count == 1 ? options.HomeSignInUrls.Keys.First() : string.Empty)).Trim().ToUpperInvariant();
+        if (!options.HomeSignInUrls.ContainsKey(home))
+        {
+            throw new CredentialException("invalid_request", "home_country must name a member's traveller service");
+        }
+
         var requestUri = RequestUriPrefix + Token();
-        await unitOfWork.Session.SaveAsync(WalletAuthorization.Create(Guid.CreateVersion7(), Hash(requestUri), clientId, request.RedirectUri, request.CodeChallenge, request.State, offerId, dpopThumbprint, client?.KeyStorage, now, now + AuthorizationLifetime), cancellationToken);
+        var authorization = WalletAuthorization.Create(Guid.CreateVersion7(), Hash(requestUri), clientId, request.RedirectUri, request.CodeChallenge, request.State, offerId, dpopThumbprint, client?.KeyStorage, now, now + AuthorizationLifetime);
+        authorization.HomeCountry = home;
+        await unitOfWork.Session.SaveAsync(authorization, cancellationToken);
         return new WalletParResult(requestUri, (int)RequestUriLifetime.TotalSeconds);
     }
 
@@ -277,11 +288,6 @@ public sealed class SvcWalletIssuance(
     public async Task<string> AuthorizeAsync(string? clientId, string? requestUri, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
-        if (string.IsNullOrEmpty(options.HubSignInUrl))
-        {
-            throw new CredentialException("server_error", "the Hub sign-in page is not configured");
-        }
-
         var requestHash = string.IsNullOrEmpty(requestUri) ? null : Hash(requestUri);
         var authorization = requestHash is null ? null : await unitOfWork.Session.Query<WalletAuthorization>().SingleOrDefaultAsync(a => a.RequestUriHash == requestHash, cancellationToken);
         if (authorization is not null)
@@ -294,10 +300,15 @@ public sealed class SvcWalletIssuance(
             throw new CredentialException("invalid_request_uri", "the request_uri is unknown, used or expired");
         }
 
+        if (authorization.HomeCountry is null || !options.HomeSignInUrls.TryGetValue(authorization.HomeCountry, out var signInUrl))
+        {
+            throw new CredentialException("server_error", "the traveller's home sign-in page is not configured");
+        }
+
         var hubState = Token();
         authorization.HubStateHash = Hash(hubState);
         var query = $"node={Uri.EscapeDataString(node.CountryValue)}&request={authorization.Id:N}&state={Uri.EscapeDataString(hubState)}";
-        return options.HubSignInUrl + (options.HubSignInUrl.Contains('?', StringComparison.Ordinal) ? "&" : "?") + query;
+        return signInUrl + (signInUrl.Contains('?', StringComparison.Ordinal) ? "&" : "?") + query;
     }
 
     /// <summary>
@@ -320,7 +331,7 @@ public sealed class SvcWalletIssuance(
             throw new CredentialException("invalid_request", "the authorisation request is unknown, finished or expired");
         }
 
-        var check = await attestations.VerifyAsync(assertion, Deployments.Hub, id);
+        var check = await attestations.VerifyAsync(assertion, Deployments.Home(authorization.HomeCountry ?? string.Empty), id);
         var signIn = check.IsValid ? check.Body!.Value.Deserialize<WalletSignInV1>() : null;
         if (signIn is null || !FixedEquals(Hash(signIn.State), authorization.HubStateHash) || (now - signIn.IssuedAt).Duration() > HubSignInWindow)
         {
@@ -501,7 +512,7 @@ public sealed class SvcWalletIssuance(
 
         await audit.AppendAsync(session, new AuditEntry("wallet", "authorisation.wallet-issued", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: $"holder key {proof.Thumbprint}, storage {keyStorage ?? "unattested"}, client {token.ClientId ?? "anonymous"}", CorrelationId: application.HubDraftId.ToString()), cancellationToken);
         var fresh = await CreateOfferAsync(authorisation, cancellationToken);
-        await caseStatus.NotifyHubAsync(application, new StatusExtras(
+        await caseStatus.NotifyHomeAsync(application, new StatusExtras(
             NextAction: "Your authorisation was added to a wallet",
             CredentialJws: authorisation.CredentialJws,
             ValidUntil: authorisation.ValidUntil,
@@ -610,7 +621,8 @@ public sealed class SvcWalletIssuance(
         }
         else if (signIn.DraftId is { } draftId)
         {
-            var applicationId = await session.Query<DestinationApplication>().Where(a => a.HubDraftId == draftId).Select(a => (Guid?)a.Id).SingleOrDefaultAsync(cancellationToken);
+            var home = Deployments.Home(authorization.HomeCountry ?? string.Empty);
+            var applicationId = await session.Query<DestinationApplication>().Where(a => a.HubDraftId == draftId && a.HomeDeployment == home).Select(a => (Guid?)a.Id).SingleOrDefaultAsync(cancellationToken);
             authorisation = applicationId is null ? null : await session.Query<Authorisation>().Where(a => a.ApplicationId == applicationId && a.Status == AuthorisationStatus.Active).OrderByDescending(a => a.ValidUntil).FirstOrDefaultAsync(cancellationToken);
         }
 
@@ -620,7 +632,9 @@ public sealed class SvcWalletIssuance(
         }
 
         var application = await session.GetAsync<DestinationApplication>(authorisation.ApplicationId, cancellationToken);
-        return application is not null && FixedEquals(application.SubjectId, signIn.SubjectId) ? authorisation : null;
+        return application is not null
+            && application.HomeDeployment == Deployments.Home(authorization.HomeCountry ?? string.Empty)
+            && FixedEquals(application.SubjectId, signIn.SubjectId) ? authorisation : null;
     }
 
     /// <summary>The holder key's storage from a key attestation in the proof (OpenID4VCI 1.0 Appendix D.1), checked against the deployment's minimum.</summary>

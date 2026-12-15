@@ -11,15 +11,23 @@ public sealed record DevVerifier(string Country, string ClientId, string Name, s
 
 public sealed record DevNode(string Country, string TokenKeyPath, string FederationKeyPath, string CredentialKeyPath, string CredentialEcKeyPath, string CredentialChainPath, string FieldKeyId, string FieldKey, string LookupKey, string WebhookSecret, string SupervisorPassword, string OfficerPassword);
 
-public sealed record DevHub(string TokenKeyPath, string FederationKeyPath, string FieldKeyId, string FieldKey, string LookupKey, string ReviewerPassword, string WalletProviderKeyPath, string WalletProviderChainPath, string AndroidRootsPath, string AndroidTestRootKeyPath, string AndroidTestRootPath);
+/// <summary>One country's traveller home service (ADR-031): its own keys, vault keys, staff password and wallet provider certificate.</summary>
+public sealed record DevHome(string Country, string TokenKeyPath, string FederationKeyPath, string FieldKeyId, string FieldKey, string LookupKey, string ReviewerPassword, string WalletProviderKeyPath, string WalletProviderChainPath);
 
-public sealed record DevSecretSet(string Directory, string TrustBundlePath, DevHub Hub, IReadOnlyList<DevNode> Nodes, IReadOnlyList<DevVerifier> Verifiers);
+/// <summary>Android key attestation roots the home services accept: Google's and a development root for simulated devices in tests.</summary>
+public sealed record DevAndroidRoots(string RootsPath, string TestRootKeyPath, string TestRootPath);
+
+public sealed record DevSecretSet(string Directory, string TrustBundlePath, IReadOnlyList<DevHome> Homes, IReadOnlyList<DevNode> Nodes, IReadOnlyList<DevVerifier> Verifiers, DevAndroidRoots Android)
+{
+    public DevHome Home(string country) => Homes.Single(h => string.Equals(h.Country, country, StringComparison.OrdinalIgnoreCase));
+}
 
 /// <summary>
 /// Generates the local stack's development secrets (CLAUDE.md section 4: synthetic, never production).
-/// Each country gets its own root key, which signs its node's trust entry; the operator root signs
-/// only the hub entry (ADR-002). Every deployment gets its own token, federation and (nodes)
-/// credential keys, field encryption keys and webhook secret. Root private keys stay in this folder.
+/// Each country gets its own root key, which signs the directory entries of its National Node and its traveller
+/// home service (ADR-002, ADR-031: no Hub). The operator keeps only the wallet provider CA of the mobile app.
+/// Every deployment gets its own token, federation and (nodes) credential keys, field encryption keys and
+/// webhook secret. Root private keys stay in this folder.
 /// </summary>
 public static class DevSecrets
 {
@@ -28,12 +36,13 @@ public static class DevSecrets
     /// <summary>The node base URL the local compose stack uses; it is the credential issuer named in the node certificate.</summary>
     public static string ComposeNodeBaseUrl(string country) => $"http://node-{country.ToLowerInvariant()}:8080";
 
-    /// <summary>The Hub's public URL in the local stack: the wallet provider's issuer and its certificate's subject URI.</summary>
-    public const string ComposeHubBaseUrl = "http://hub:8080";
+    /// <summary>A home service's URL in the local compose stack: its wallet provider issuer and certificate subject URI.</summary>
+    public static string ComposeHomeBaseUrl(string country) => $"http://home-{country.ToLowerInvariant()}:8080";
 
-    public static DevSecretSet Generate(string directory, IReadOnlyList<string> countries, TimeSpan? trustLifetime = null, Func<string, string>? nodeBaseUrl = null, string? hubBaseUrl = null)
+    public static DevSecretSet Generate(string directory, IReadOnlyList<string> countries, TimeSpan? trustLifetime = null, Func<string, string>? nodeBaseUrl = null, Func<string, string>? homeBaseUrl = null)
     {
         nodeBaseUrl ??= ComposeNodeBaseUrl;
+        homeBaseUrl ??= ComposeHomeBaseUrl;
         Directory.CreateDirectory(directory);
         var now = DateTimeOffset.UtcNow;
         var notAfter = now + (trustLifetime ?? TimeSpan.FromDays(365));
@@ -61,28 +70,14 @@ public static class DevSecrets
 
         SigningCredentials Credentials(RSA rsa, JsonWebKey jwk) => new(new RsaSecurityKey(rsa) { KeyId = jwk.Kid }, SecurityAlgorithms.RsaSha256);
 
-        // Operator root and hub.
-        WriteKey("operator-root.pem", out var operatorRoot);
-        var operatorJwk = PublicJwk(operatorRoot);
-        roots.Add(new TrustBundle.Root(FederationProtocol.OperatorAuthority, [RootElement(operatorJwk)]));
-        var hubToken = WriteKey("hub-token.pem", out _);
-        var hubFederation = WriteKey("hub-federation.pem", out var hubFederationKey);
-        entries.Add(TrustEntryIssuer.Sign(FederationProtocol.OperatorAuthority, FederationProtocol.HubDeploymentId, null, [PublicJwk(hubFederationKey)], now.AddMinutes(-5), notAfter, Credentials(operatorRoot, operatorJwk)));
-
-        // ADR-027 decision 7: the operator's wallet provider CA (EC P-256) issues the Hub's attestation certificate.
+        // ADR-031: the operator publishes the mobile app and runs no traveller service. Its only trust material is
+        // the wallet provider CA (ADR-027 decision 7, EC P-256), which certifies each home service's wallet provider.
         using var providerCaKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         File.WriteAllText(Path.Combine(directory, "operator-wallet-provider-ca.pem"), providerCaKey.ExportPkcs8PrivateKeyPem());
         var providerCa = CertificateFactory.CreateRoot(providerCaKey, "VNTI operator wallet provider CA (development)", now.AddMinutes(-5), now.AddYears(5));
         File.WriteAllText(Path.Combine(directory, "operator-wallet-provider-ca.crt"), providerCa.ExportCertificatePem());
         certificateRoots.Add(new TrustBundle.CertificateRoot(FederationProtocol.OperatorAuthority, CertificatePurposes.WalletProvider, [Convert.ToBase64String(providerCa.RawData)]));
-        using var providerKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var providerKeyPath = Path.Combine(directory, "hub-wallet-provider-ec.pem");
-        File.WriteAllText(providerKeyPath, providerKey.ExportPkcs8PrivateKeyPem());
-        var providerLeaf = CertificateFactory.CreateLeaf(providerCa, providerCaKey, providerKey, "VNTI wallet provider (development)", hubBaseUrl ?? ComposeHubBaseUrl, now.AddMinutes(-5), notAfter);
-        var providerChainPath = Path.Combine(directory, "hub-wallet-provider-chain.pem");
-        File.WriteAllText(providerChainPath, providerLeaf.ExportCertificatePem());
-
-        // Android attestation roots the Hub accepts: Google's (real phones) and a development root for simulated devices in tests.
+        // Android attestation roots the home services accept: Google's (real phones) and a development root for simulated devices in tests.
         using var androidTestKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var androidTestKeyPath = Path.Combine(directory, "android-test-attestation-root.pem");
         File.WriteAllText(androidTestKeyPath, androidTestKey.ExportPkcs8PrivateKeyPem());
@@ -91,8 +86,9 @@ public static class DevSecrets
         File.WriteAllText(androidTestRootPath, androidTestRoot.ExportCertificatePem());
         var androidRootsPath = Path.Combine(directory, "android-attestation-roots.pem");
         File.WriteAllText(androidRootsPath, GoogleAndroidRoots() + androidTestRoot.ExportCertificatePem() + "\n");
-        var hub = new DevHub(hubToken, hubFederation, "dev1", Secret(32), Secret(32), Password(), providerKeyPath, providerChainPath, androidRootsPath, androidTestKeyPath, androidTestRootPath);
+        var android = new DevAndroidRoots(androidRootsPath, androidTestKeyPath, androidTestRootPath);
 
+        var homes = new List<DevHome>();
         var nodes = new List<DevNode>();
         var verifiers = new List<DevVerifier>();
         foreach (var country in countries.Select(c => c.ToUpperInvariant()))
@@ -120,6 +116,18 @@ public static class DevSecrets
             entries.Add(TrustEntryIssuer.Sign(country, FederationProtocol.NodeDeploymentId(country), country, [PublicJwk(federationKey)], now.AddMinutes(-5), notAfter, Credentials(countryRoot, countryJwk)));
             nodes.Add(new DevNode(country, token, federation, credential, credentialEc, credentialChain, "dev1", Secret(32), Secret(32), Secret(32), Password(), Password()));
 
+            // The country's traveller home service (ADR-031), in the directory under the same country root.
+            var homeToken = WriteKey($"home-{lower}-token.pem", out _);
+            var homeFederation = WriteKey($"home-{lower}-federation.pem", out var homeFederationKey);
+            entries.Add(TrustEntryIssuer.Sign(country, FederationProtocol.HomeDeploymentId(country), country, [PublicJwk(homeFederationKey)], now.AddMinutes(-5), notAfter, Credentials(countryRoot, countryJwk)));
+            using var providerKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var providerKeyPath = Path.Combine(directory, $"home-{lower}-wallet-provider-ec.pem");
+            File.WriteAllText(providerKeyPath, providerKey.ExportPkcs8PrivateKeyPem());
+            var providerLeaf = CertificateFactory.CreateLeaf(providerCa, providerCaKey, providerKey, $"VNTI wallet provider {country} (development)", homeBaseUrl(country), now.AddMinutes(-5), notAfter);
+            var providerChainPath = Path.Combine(directory, $"home-{lower}-wallet-provider-chain.pem");
+            File.WriteAllText(providerChainPath, providerLeaf.ExportCertificatePem());
+            homes.Add(new DevHome(country, homeToken, homeFederation, "dev1", Secret(32), Secret(32), Password(), providerKeyPath, providerChainPath));
+
             foreach (var (claimSet, name) in new[] { ("carrier", "Synthetic Air"), ("border", $"Border authority {country}") })
             {
                 var clientId = $"{claimSet}-{lower}";
@@ -132,7 +140,7 @@ public static class DevSecrets
 
         var bundlePath = Path.Combine(directory, "trust-bundle.json");
         File.WriteAllText(bundlePath, new TrustBundle(roots, entries, null, certificateRoots).ToJson());
-        return new DevSecretSet(directory, bundlePath, hub, nodes, verifiers);
+        return new DevSecretSet(directory, bundlePath, homes, nodes, verifiers, android);
     }
 
     private static string GoogleAndroidRoots()

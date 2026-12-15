@@ -23,8 +23,8 @@ public sealed class BiometricModalityTests(PostgresFixture postgres)
         Assert.Equal(("Passed", "fingerprint"), Find(evidence, "FingerprintMatch"));
         Assert.Equal(("Passed", "iris"), Find(evidence, "IrisMatch"));
 
-        // ARE is routed to the Gulf provider, which offers face only.
-        var gulf = stack.Client("hub");
+        // An AE national registers with the AE home service, whose provider (the pilot Gulf registration) offers face only.
+        var gulf = stack.Client("home-ae");
         PilotStack.UseToken(gulf, await TravellerFlow.RegisterAndSignInAsync(gulf, sim, $"bio-{Guid.NewGuid():N}@example.test", ct));
         evidence = await VerifyAsync(gulf, "ARE", ct);
         Assert.Equal(("NotChecked", "fingerprint"), Find(evidence, "FingerprintMatch"));
@@ -34,7 +34,7 @@ public sealed class BiometricModalityTests(PostgresFixture postgres)
 
     private static async Task<JsonElement> VerifyAsync(HttpClient hub, string nationality, CancellationToken ct)
     {
-        (await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { givenNames = "Noor", surname = $"Bio{Guid.NewGuid():N}"[..10], dateOfBirth = "1993-02-02", nationality }, ct)).EnsureSuccessStatusCode();
+        (await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames = "Noor", surname = $"Bio{Guid.NewGuid():N}"[..10], dateOfBirth = "1993-02-02", nationality }, ct)).EnsureSuccessStatusCode();
         (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = nationality, number = $"BI{Random.Shared.Next(1000000, 9999999)}", expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
         var response = await hub.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}", fingerprintToken = "fp-1", irisToken = "iris-1" }, ct);
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(ct));

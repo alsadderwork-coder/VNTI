@@ -2,12 +2,25 @@ using Vnti.Wallet.App.Services;
 
 namespace Vnti.Wallet.App.Pages;
 
-/// <summary>Sign in, or create an account and confirm the e-mail address with the code the Hub sends.</summary>
+/// <summary>Choose the home country, then sign in or create an account at its traveller service (ADR-031).</summary>
 public sealed class SignInPage : ContentPage
 {
     public SignInPage(HubApi hub, Action signedIn)
     {
         Title = "VNTI";
+        var home = new Picker { Title = "Home country" };
+        foreach (var member in AppSettings.Members)
+        {
+            home.Items.Add(member.Name);
+        }
+
+        home.SelectedIndex = Math.Max(0, AppSettings.Members.ToList().FindIndex(m => m.Country == AppSettings.HomeCountry));
+        var server = Ui.Note($"Server: {HubApi.BaseUrl}");
+        home.SelectedIndexChanged += (_, _) =>
+        {
+            AppSettings.SetHome(AppSettings.Members[Math.Max(0, home.SelectedIndex)].Country, null);
+            server.Text = $"Server: {HubApi.BaseUrl}";
+        };
         var email = Ui.Field("E-mail", keyboard: Keyboard.Email);
         var password = new Entry { Placeholder = "Password", IsPassword = true };
         var name = Ui.Field("Your name (for e-mails)");
@@ -49,6 +62,8 @@ public sealed class SignInPage : ContentPage
         Content = Ui.Page(
             Ui.Heading("Travel pre-clearance"),
             Ui.Note("One verified profile, one application per destination. Each destination decides under its own law."),
+            Ui.Note("Your account is with your own country's traveller service. If your country is not a member, choose the member country you visited last."),
+            home,
             email,
             password,
             name,
@@ -56,6 +71,6 @@ public sealed class SignInPage : ContentPage
             signIn,
             verify,
             register,
-            Ui.Note($"Server: {HubApi.BaseUrl}"));
+            server);
     }
 }
