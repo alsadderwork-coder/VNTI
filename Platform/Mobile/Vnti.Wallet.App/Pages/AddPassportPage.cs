@@ -6,7 +6,7 @@ namespace Vnti.Wallet.App.Pages;
 /// <summary>Adds a passport. The data page can be scanned (MRZ text recognition) to fill the fields; the traveller checks them.</summary>
 public sealed class AddPassportPage : ContentPage
 {
-    public AddPassportPage(HubApi hub, IMrzScanner scanner, PersonalDetails? personal)
+    public AddPassportPage(HomeApi home, IMrzScanner scanner, PersonalDetails? personal)
     {
         Title = "Add passport";
         var country = Ui.Field("Issuing country (3 letters, e.g. JOR)", personal?.Nationality);
@@ -34,7 +34,7 @@ public sealed class AddPassportPage : ContentPage
         save.Clicked += async (_, _) => await Ui.RunAsync(this, save, async () =>
         {
             var expiresOn = DateOnly.FromDateTime(expiry.Date ?? DateTime.Today);
-            await hub.AddPassportAsync(country.Text?.Trim().ToUpperInvariant() ?? string.Empty, number.Text?.Trim().ToUpperInvariant() ?? string.Empty, expiresOn, CancellationToken.None);
+            await home.AddPassportAsync(country.Text?.Trim().ToUpperInvariant() ?? string.Empty, number.Text?.Trim().ToUpperInvariant() ?? string.Empty, expiresOn, CancellationToken.None);
             await ChipKeys.RememberAsync(number.Text!.Trim().ToUpperInvariant(), expiresOn);
             await Navigation.PopAsync();
         });
@@ -43,7 +43,7 @@ public sealed class AddPassportPage : ContentPage
 }
 
 /// <summary>
-/// The Hub returns passport numbers masked, so the app keeps the number and expiry it was given, in
+/// The Home returns passport numbers masked, so the app keeps the number and expiry it was given, in
 /// SecureStorage, to open the chip (the MRZ key) without asking again.
 /// </summary>
 internal static class ChipKeys

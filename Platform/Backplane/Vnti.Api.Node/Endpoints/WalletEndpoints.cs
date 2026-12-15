@@ -36,7 +36,7 @@ public static class WalletEndpoints
             }
         }).AllowAnonymous().DisableAntiforgery().WithUnitOfWork().RequireRateLimiting(DependencyRegister.SignInRateLimit);
 
-        // The browser leg: the wallet opens this in a browser tab, the node sends it on to the Hub sign-in page.
+        // The browser leg: the wallet opens this in a browser tab, the node sends it on to the home service sign-in page.
         app.MapGet(SvcWalletIssuance.AuthorizePath, async ([FromQuery(Name = "client_id")] string? clientId, [FromQuery(Name = "request_uri")] string? requestUri, SvcWalletIssuance svc, HttpContext http, CancellationToken ct) =>
         {
             NoStore(http);
@@ -50,12 +50,12 @@ public static class WalletEndpoints
             }
         }).AllowAnonymous().WithUnitOfWork().RequireRateLimiting(DependencyRegister.SignInRateLimit);
 
-        app.MapGet(SvcWalletIssuance.HubCallbackPath, async ([FromQuery(Name = "request")] string? request, [FromQuery(Name = "assertion")] string? assertion, SvcWalletIssuance svc, HttpContext http, CancellationToken ct) =>
+        app.MapGet(SvcWalletIssuance.HomeCallbackPath, async ([FromQuery(Name = "request")] string? request, [FromQuery(Name = "assertion")] string? assertion, SvcWalletIssuance svc, HttpContext http, CancellationToken ct) =>
         {
             NoStore(http);
             try
             {
-                return Results.Redirect(await svc.CompleteHubSignInAsync(request, assertion, ct));
+                return Results.Redirect(await svc.CompleteHomeSignInAsync(request, assertion, ct));
             }
             catch (CredentialException e)
             {

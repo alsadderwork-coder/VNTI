@@ -1,5 +1,5 @@
 @page "/staff"
-@inject HubSession Session
+@inject HomeSession Session
 @inject NavigationManager Navigation
 
 <h1>Platform staff</h1>
@@ -103,11 +103,11 @@
         {
             staff = await Session.GetAsync<List<StaffAccount>>("/api/platform/users", CancellationToken.None);
         }
-        catch (HubApiException ex) when (ex.Status == HttpStatusCode.Unauthorized)
+        catch (HomeApiException ex) when (ex.Status == HttpStatusCode.Unauthorized)
         {
             Navigation.NavigateTo("/login");
         }
-        catch (HubApiException ex)
+        catch (HomeApiException ex)
         {
             Error = ex.Message;
         }

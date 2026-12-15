@@ -16,14 +16,14 @@ public sealed class DisclosureLogTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var hub = stack.Client("hub");
+        var home = stack.Client("home");
         var sim = stack.Client("simulators");
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
-        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"log-{Guid.NewGuid():N}@example.test", ct));
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"log-{Guid.NewGuid():N}@example.test", ct));
         var passport = $"DL{Random.Shared.Next(1000000, 9999999)}";
-        await TravellerFlow.ActivateProfileAsync(hub, "Rania", $"Log{Guid.NewGuid():N}"[..12], passport, ct);
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["TT"], ct);
-        await TravellerFlow.WaitForStatusAsync(hub, "TT", "Granted", ct);
+        await TravellerFlow.ActivateProfileAsync(home, "Rania", $"Log{Guid.NewGuid():N}"[..12], passport, ct);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["TT"], ct);
+        await TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct);
 
         foreach (var clientId in new[] { "carrier-tt", "border-tt" })
         {
@@ -32,7 +32,7 @@ public sealed class DisclosureLogTests(PostgresFixture postgres)
         }
 
         var log = await PilotStack.WaitForAsync(
-            async () => (await hub.GetFromJsonAsync<JsonElement>("/api/traveller/disclosures", ct)).EnumerateArray().ToList(),
+            async () => (await home.GetFromJsonAsync<JsonElement>("/api/traveller/disclosures", ct)).EnumerateArray().ToList(),
             l => l.Any(e => e.GetProperty("recipientKind").GetString() == "Carrier"),
             "carrier disclosure");
         var destination = log.Single(e => e.GetProperty("recipientKind").GetString() == "Destination");
@@ -48,7 +48,7 @@ public sealed class DisclosureLogTests(PostgresFixture postgres)
         await PilotStack.WaitForAsync(() => WithheldAsync(stack, ct), basis => basis is not null, "withheld record");
         Assert.Equal("TT synthetic border security exemption (test only)", await WithheldAsync(stack, ct));
         Assert.DoesNotContain(log, e => e.GetProperty("recipientKind").GetString() == "Verifier");
-        var export = await hub.GetFromJsonAsync<JsonElement>("/api/traveller/data-export", ct);
+        var export = await home.GetFromJsonAsync<JsonElement>("/api/traveller/data-export", ct);
         Assert.DoesNotContain("Border authority", export.GetProperty("disclosureLog").GetRawText(), StringComparison.Ordinal);
         Assert.DoesNotContain(passport, carrier.GetRawText(), StringComparison.Ordinal);
     }

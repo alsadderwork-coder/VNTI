@@ -150,33 +150,33 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         return seeded;
     }
 
-    private async Task<bool> SeedTravellerAsync(HttpClient http, Uri hub, int index, string[] destinations, CancellationToken ct)
+    private async Task<bool> SeedTravellerAsync(HttpClient http, Uri home, int index, string[] destinations, CancellationToken ct)
     {
         var email = Email(index);
         var person = People[(index - 1) % People.Length];
-        if (await SignInAsync(http, new Uri(hub, "auth/v1/login"), email, seed.TravellerPassword, ct) is not null)
+        if (await SignInAsync(http, new Uri(home, "auth/v1/login"), email, seed.TravellerPassword, ct) is not null)
         {
             return false;
         }
 
-        await SendAsync(http, HttpMethod.Post, new Uri(hub, "auth/v1/register"), null, new { email, password = seed.TravellerPassword, displayName = DisplayName(index) }, ct);
+        await SendAsync(http, HttpMethod.Post, new Uri(home, "auth/v1/register"), null, new { email, password = seed.TravellerPassword, displayName = DisplayName(index) }, ct);
         var code = await WaitForCodeAsync(email, ct);
-        await SendAsync(http, HttpMethod.Post, new Uri(hub, "auth/v1/verify-email"), null, new { email, code }, ct);
-        var token = await SignInAsync(http, new Uri(hub, "auth/v1/login"), email, seed.TravellerPassword, ct)
+        await SendAsync(http, HttpMethod.Post, new Uri(home, "auth/v1/verify-email"), null, new { email, code }, ct);
+        var token = await SignInAsync(http, new Uri(home, "auth/v1/login"), email, seed.TravellerPassword, ct)
             ?? throw new InvalidOperationException($"{email} could not sign in after registration");
 
         // Non-member nationals declare that this home's country is the member they visited last (ADR-030); no proof is asked.
-        await SendAsync(http, HttpMethod.Put, new Uri(hub, "api/traveller/profile/personal"), token, new { givenNames = person.Given, surname = person.Surname, dateOfBirth = person.Dob, nationality = person.Nationality, declaresLatestVisit = !MemberOf.ContainsKey(person.Nationality) }, ct);
-        await SendAsync(http, HttpMethod.Post, new Uri(hub, "api/traveller/profile/documents"), token, new { documentType = "P", issuingCountry = person.Nationality, number = $"DEMO{index:D4}{person.Nationality}", expiresOn = "2033-06-30" }, ct);
-        await SendAsync(http, HttpMethod.Post, new Uri(hub, "api/traveller/profile/verify-identity"), token, new { faceToken = $"demo-face-{index:D2}" }, ct);
+        await SendAsync(http, HttpMethod.Put, new Uri(home, "api/traveller/profile/personal"), token, new { givenNames = person.Given, surname = person.Surname, dateOfBirth = person.Dob, nationality = person.Nationality, declaresLatestVisit = !MemberOf.ContainsKey(person.Nationality) }, ct);
+        await SendAsync(http, HttpMethod.Post, new Uri(home, "api/traveller/profile/documents"), token, new { documentType = "P", issuingCountry = person.Nationality, number = $"DEMO{index:D4}{person.Nationality}", expiresOn = "2033-06-30" }, ct);
+        await SendAsync(http, HttpMethod.Post, new Uri(home, "api/traveller/profile/verify-identity"), token, new { faceToken = $"demo-face-{index:D2}" }, ct);
         if (index % 2 == 0)
         {
-            await SendAsync(http, HttpMethod.Put, new Uri(hub, "api/traveller/profile/employer"), token, new { employer = new { organisation = $"Synthetic Trading {index:D2}", role = "Sales manager", country = person.Nationality } }, ct);
+            await SendAsync(http, HttpMethod.Put, new Uri(home, "api/traveller/profile/employer"), token, new { employer = new { organisation = $"Synthetic Trading {index:D2}", role = "Sales manager", country = person.Nationality } }, ct);
         }
 
         var answers = new Dictionary<string, string> { ["purpose"] = index % 2 == 0 ? "Business meetings" : "Tourism", ["arrivalDate"] = DateTime.UtcNow.AddDays(30 + index).ToString("yyyy-MM-dd"), ["stayDays"] = (7 + index).ToString(System.Globalization.CultureInfo.InvariantCulture), ["funds"] = (4000 + (index * 250)).ToString(System.Globalization.CultureInfo.InvariantCulture) };
         // Only JM-VISIT-MULTI offers expedited processing in the pilot seed; TT-VISIT-30 does not.
-        await SendAsync(http, HttpMethod.Post, new Uri(hub, "api/traveller/submissions"), token, new
+        await SendAsync(http, HttpMethod.Post, new Uri(home, "api/traveller/submissions"), token, new
         {
             consentGiven = true,
             items = destinations.Select(d => new { destination = d, productCode = Products[d], expedited = d == "JM" && index % 5 == 0, priority = index % 4 == 0, answers }).ToArray(),
@@ -192,7 +192,7 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         var paid = new HashSet<string>();
         while (paid.Count < destinations.Length && DateTime.UtcNow < deadline)
         {
-            var drafts = await GetAsync(http, new Uri(hub, "api/traveller/applications"), token, ct);
+            var drafts = await GetAsync(http, new Uri(home, "api/traveller/applications"), token, ct);
             foreach (var draft in drafts.EnumerateArray().Where(d => d.GetProperty("status").GetString() == "PaymentRequired" && d.GetProperty("checkoutUrl").ValueKind == JsonValueKind.String))
             {
                 var checkoutId = draft.GetProperty("checkoutUrl").GetString()!.Split('/').Last();

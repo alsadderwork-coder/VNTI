@@ -1,9 +1,9 @@
 @page "/integrations"
-@inject HubSession Session
+@inject HomeSession Session
 @inject NavigationManager Navigation
 
 <h1>Integrations</h1>
-<p class="muted">The Hub's outbound adapters and how they answered (FR-INT-007). A failure is a timeout, a connection failure or a 5xx, 408 or 429 answer; three in a row without a success marks the adapter down. Only outcomes are counted, never what was sent. Each National Node shows its own adapters on its dashboard.</p>
+<p class="muted">The Home's outbound adapters and how they answered (FR-INT-007). A failure is a timeout, a connection failure or a 5xx, 408 or 429 answer; three in a row without a success marks the adapter down. Only outcomes are counted, never what was sent. Each National Node shows its own adapters on its dashboard.</p>
 
 @if (!string.IsNullOrEmpty(Error))
 {
@@ -49,11 +49,11 @@
             adapters = await Session.GetAsync<List<AdapterInfo>>("/api/platform/integrations", CancellationToken.None);
             health = await Session.GetAsync<List<AdapterHealthInfo>>("/api/platform/integrations/health", CancellationToken.None);
         }
-        catch (HubApiException ex) when (ex.Status == HttpStatusCode.Unauthorized)
+        catch (HomeApiException ex) when (ex.Status == HttpStatusCode.Unauthorized)
         {
             Navigation.NavigateTo("/login");
         }
-        catch (HubApiException ex)
+        catch (HomeApiException ex)
         {
             Error = ex.Message;
         }

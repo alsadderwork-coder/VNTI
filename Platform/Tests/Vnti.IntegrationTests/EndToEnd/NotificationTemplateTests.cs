@@ -6,7 +6,7 @@ namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
 /// Destination notification templates (FR-NOT-002): the destination's text, in the traveller's language,
-/// replaces the hub's built-in text; unknown placeholders are refused so case content cannot leak (FR-NOT-003).
+/// replaces the home's built-in text; unknown placeholders are refused so case content cannot leak (FR-NOT-003).
 /// </summary>
 public sealed class NotificationTemplateTests(PostgresFixture postgres)
 {
@@ -15,7 +15,7 @@ public sealed class NotificationTemplateTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var hub = stack.Client("hub");
+        var home = stack.Client("home");
         var sim = stack.Client("simulators");
         var tt = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");
 
@@ -29,13 +29,13 @@ public sealed class NotificationTemplateTests(PostgresFixture postgres)
         var catalogue = await tt.GetFromJsonAsync<JsonElement>("/api/countries/TT/notification-templates", ct);
         Assert.Equal(2, catalogue.GetProperty("current").GetArrayLength());
 
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
         var email = $"notice-{Guid.NewGuid():N}@example.test";
-        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, email, ct));
-        (await hub.PutAsJsonAsync("/api/traveller/language", new { language = "ar" }, ct)).EnsureSuccessStatusCode();
-        await TravellerFlow.ActivateProfileAsync(hub, "Noor", $"Note{Guid.NewGuid():N}"[..12], $"NT{Random.Shared.Next(1000000, 9999999)}", ct);
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["TT"], ct);
-        var drafts = await TravellerFlow.WaitForStatusAsync(hub, "TT", "Granted", ct);
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, email, ct));
+        (await home.PutAsJsonAsync("/api/traveller/language", new { language = "ar" }, ct)).EnsureSuccessStatusCode();
+        await TravellerFlow.ActivateProfileAsync(home, "Noor", $"Note{Guid.NewGuid():N}"[..12], $"NT{Random.Shared.Next(1000000, 9999999)}", ct);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["TT"], ct);
+        var drafts = await TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct);
         var number = drafts.Single(d => d.GetProperty("destination").GetString() == "TT").GetProperty("applicationNumber").GetString();
 
         // Arabic has only the default template, so it is used for Granted too; the English Granted text is not.

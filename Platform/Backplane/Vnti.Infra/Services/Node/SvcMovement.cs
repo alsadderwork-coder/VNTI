@@ -110,9 +110,9 @@ public sealed class SvcMovement(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
         var session = unitOfWork.Session;
         authorisation.FirstVisit = false;
         var application = await session.GetAsync<Core.Domain.Applications.DestinationApplication>(authorisation.ApplicationId, cancellationToken);
-        await session.EnqueueAsync(application.HomeDeployment, MessageTypes.FirstEntryRecorded, MessagePurposes.StatusNotification, application.HubDraftId.ToString(),
-            new FirstEntryRecordedV1(application.HubDraftId, node.CountryValue, enteredAt), timeProvider.GetUtcNow(), cancellationToken);
-        await audit.AppendAsync(session, new AuditEntry("border-feed", "authorisation.first-entry", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), CorrelationId: application.HubDraftId.ToString()), cancellationToken);
+        await session.EnqueueAsync(application.HomeDeployment, MessageTypes.FirstEntryRecorded, MessagePurposes.StatusNotification, application.HomeDraftId.ToString(),
+            new FirstEntryRecordedV1(application.HomeDraftId, node.CountryValue, enteredAt), timeProvider.GetUtcNow(), cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry("border-feed", "authorisation.first-entry", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
     }
 
     public static string Sign(string secret, string timestamp, string body) =>

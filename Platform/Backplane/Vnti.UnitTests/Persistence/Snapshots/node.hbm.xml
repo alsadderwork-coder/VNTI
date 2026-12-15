@@ -186,7 +186,7 @@
     <property name="SubjectId">
       <column name="subject_id" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="HubDraftId" column="hub_draft_id" not-null="true" />
+    <property name="HomeDraftId" column="home_draft_id" not-null="true" />
     <property name="HomeDeployment">
       <column name="home_deployment" not-null="true" unique="false" sql-type="text" />
     </property>
@@ -665,8 +665,8 @@
     </property>
     <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="ExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
-    <property name="HubStateHash">
-      <column name="hub_state_hash" unique="false" sql-type="text" />
+    <property name="HomeStateHash">
+      <column name="home_state_hash" unique="false" sql-type="text" />
     </property>
     <property name="HomeCountry">
       <column name="home_country" unique="false" sql-type="text" />

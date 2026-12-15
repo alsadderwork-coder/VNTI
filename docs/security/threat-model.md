@@ -47,7 +47,7 @@ Version 1, 14 December 2026. Scope: the code in this repository (hub, vault, nat
 | D3 | Replicas double-running jobs | Advisory-lock lease per job pass (`JobLease`), outbox `FOR UPDATE SKIP LOCKED` | None known. |
 | E1 | Officer escalates to supervisor or administrator actions | Permission checks per endpoint (`RequirePermission`), roles per country, invitations by country administrators, second-person approval for CSCA imports | No separation-of-duties rule for decision plus override by the same person beyond what roles allow. |
 | E2 | Container escape or lateral movement in the cluster | Non-root, read-only root filesystem, all capabilities dropped, seccomp RuntimeDefault, no service account token, NetworkPolicy on ingress | Egress is open; restrict at the site firewall. |
-| E3 | Supply chain | Central package management with pinned versions; a known-vulnerable transitive package was pinned to a fixed version | No SBOM, image signing or dependency scanning in CI yet. |
+| E3 | Supply chain | Central package management with pinned versions; a known-vulnerable transitive package was pinned to a fixed version | CI audits NuGet and npm packages, writes CycloneDX SBOMs of the backend and web apps and scans them with Grype (fails on fixable high or critical findings). No container image SBOM or image signing yet. |
 
 ## Out of scope for this release
 
@@ -61,6 +61,6 @@ Version 1, 14 December 2026. Scope: the code in this repository (hub, vault, nat
 2. Pinned roots files and mTLS (or mesh mTLS) in every production deployment.
 3. External anchoring of audit chain heads.
 4. HAIP items done in the mobile round (ADR-027); remaining: Chip Authentication or Active Authentication, attestation challenge endpoint, a separate verifier certificate.
-5. SBOM, image signing and dependency scanning in CI.
+5. Container image SBOM and image signing in CI (package SBOMs and dependency scanning are in place).
 6. WAF or ingress rate limits; egress allow-lists per deployment.
 7. Verifier key expiry and rotation workflow.

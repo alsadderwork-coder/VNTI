@@ -33,6 +33,7 @@ app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", """
       <li><a href="/verifier">Carrier and border verification</a></li>
       <li><a href="/outages">Provider outages</a></li>
       <li><a href="/seed">Demo data</a></li>
+      <li><a href="/print">Card bureau orders</a></li>
     </ul>
     <h2>Triggers</h2>
     <ul>
@@ -41,6 +42,7 @@ app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", """
       <li>Face capture reference containing spoof: liveness fails; lowmatch: face match 0.82; nomatch: face match fails; lowquality: capture quality 0.35; inject: injection attack detected; noinject: the provider returns no injection outcome (recorded as not checked). otherperson: on a renewed passport, the home country does not link it to the previous holder. Duplicate profiles are found by identical name, date of birth and nationality at the same home service.</li>
       <li>National ETA or eVisa system (ADR-033 R2): GET /national/v1/{country}/authorisations/{number}; POST /national/v1/{country}/authorisations/{number}/revoke {"reason","status":"revoked|suspended"} sends a signed revocation to the node.</li>
       <li>Destination identity provider (ADR-034): the link on a first-time visitor's application opens /identity/{id}; POST /identity/v1/sessions/{id}/complete?outcome=passed|review|failed completes it without the page.</li>
+      <li>Card bureau (ADR-035): home services submit physical card orders to POST /print/v1/{country}/orders and poll GET /print/v1/orders/{id}; /print/{id} shows the card and moves the order on; POST /print/v1/orders/{id}/complete?status=printed|dispatched|delivered|failed does it without the page.</li>
       <li>Border and carrier feeds: POST /border/v1/{country}/crossings {"documentNumber","issuingCountry","direction":"Entry|Exit","at","eventId","correctsEventId","reversal"}, POST /carrier/v1/{country}/events and /carrier/v1/{country}/bookings. Repeating an eventId shows idempotent ingestion.</li>
       <li>Financial document file name containing payslip, unknown, badmath, dup, gap, fx, edited, stale or lowfunds: the matching extraction or validation issue. Open banking returns bank-verified data.</li>
     </ul>
@@ -51,7 +53,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 // Demo data: status, and a manual re-run (idempotent: existing demo travellers are skipped).
 app.MapGet("/seed", (DemoSeeder seeder, DemoSeedOptions seed) => Results.Content(Html.Page("Demo data", $"""
     <p>Status: {WebUtility.HtmlEncode(seeder.LastRunStatus)}</p>
-    <p>{(seed.Enabled ? $"{seed.Travellers} synthetic travellers (demo01@travellers.vnti.test and on) are created through the hub's public APIs at start-up. Their sign-in details are on the traveller portal's sign-in page." : "Demo data is off (Simulator__Seed__Enabled).")}</p>
+    <p>{(seed.Enabled ? $"{seed.Travellers} synthetic travellers (demo01@travellers.vnti.test and on) are created through the home's public APIs at start-up. Their sign-in details are on the traveller portal's sign-in page." : "Demo data is off (Simulator__Seed__Enabled).")}</p>
     <form method="post" action="/seed/v1/demo"><button>Run again</button></form>
     """), "text/html"));
 app.MapPost("/seed/v1/demo", async (DemoSeeder seeder, DemoSeedOptions seed, CancellationToken ct) =>
@@ -312,6 +314,18 @@ app.MapPost("/identity/v1/sessions/{id}/complete", async (string id, string outc
 });
 
 // National border system and carrier feeds (FR-MOV), signed to the node.
+app.MapPost("/print/v1/{country}/orders", (string country, PrintOrderRequest request, SimulatorState state) => CardPrint.Submit(country, request, state));
+app.MapGet("/print/v1/orders/{id}", (string id, SimulatorState state) => CardPrint.Status(id, state));
+app.MapPost("/print/v1/orders/{id}/complete", (string id, string status) => CardPrint.Complete(id, status));
+app.MapGet("/print", () => CardPrint.List());
+app.MapGet("/print/{id}", (string id) => CardPrint.Page(id));
+app.MapPost("/print/{id}", async (string id, HttpRequest http) =>
+{
+    var form = await http.ReadFormAsync();
+    CardPrint.Complete(id, form["status"].ToString());
+    return Results.Redirect($"/print/{Uri.EscapeDataString(id)}");
+});
+
 app.MapPost("/border/v1/{country}/crossings", (string country, CrossingRequest request, SimulatorOptions settings, IHttpClientFactory clients) =>
     MovementFeeds.CrossingAsync(country, request, settings, clients, json));
 app.MapPost("/carrier/v1/{country}/events", (string country, AirlineRequest request, SimulatorOptions settings, IHttpClientFactory clients) =>

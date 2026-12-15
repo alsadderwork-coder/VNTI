@@ -1,5 +1,5 @@
 @page "/trust-store"
-@inject HubSession Session
+@inject HomeSession Session
 @inject NavigationManager Navigation
 
 <h1>CSCA trust store</h1>
@@ -105,11 +105,11 @@ else if (anchors is not null)
         {
             anchors = await Session.GetAsync<List<TrustAnchor>>("/api/platform/trust-anchors", CancellationToken.None);
         }
-        catch (HubApiException ex) when (ex.Status == HttpStatusCode.Unauthorized)
+        catch (HomeApiException ex) when (ex.Status == HttpStatusCode.Unauthorized)
         {
             Navigation.NavigateTo("/login");
         }
-        catch (HubApiException ex)
+        catch (HomeApiException ex)
         {
             Error = ex.Message;
         }

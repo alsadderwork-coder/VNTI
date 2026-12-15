@@ -20,19 +20,19 @@ public sealed class PresentationTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var hub = stack.Client("hub");
+        var home = stack.Client("home");
         var sim = stack.Client("simulators");
         var tt = stack.Client("TT");
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
         var email = $"vp-{Guid.NewGuid():N}@example.test";
-        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, email, ct));
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, email, ct));
         var passport = $"VP{Random.Shared.Next(1000000, 9999999)}";
-        await TravellerFlow.ActivateProfileAsync(hub, "Rana", $"Present{Guid.NewGuid():N}"[..12], passport, ct);
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["TT"], ct);
-        var draft = (await PilotStack.WaitForAsync(() => TravellerFlow.WaitForStatusAsync(hub, "TT", "Granted", ct), d => d.Single().TryGetProperty("walletOffer", out var o) && o.ValueKind == JsonValueKind.String, "wallet offer")).Single();
+        await TravellerFlow.ActivateProfileAsync(home, "Rana", $"Present{Guid.NewGuid():N}"[..12], passport, ct);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["TT"], ct);
+        var draft = (await PilotStack.WaitForAsync(() => TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct), d => d.Single().TryGetProperty("walletOffer", out var o) && o.ValueKind == JsonValueKind.String, "wallet offer")).Single();
         var (issuer, code) = WalletProtocol.ReadOffer(draft.GetProperty("walletOffer").GetString()!);
         using var dpop = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var txCode = await WalletProtocol.TxCodeAsync(hub, sim, email, draft.GetProperty("id").GetGuid(), ct);
+        var txCode = await WalletProtocol.TxCodeAsync(home, sim, email, draft.GetProperty("id").GetGuid(), ct);
         var accessToken = (await WalletProtocol.TokenAsync(tt, issuer, code, txCode, dpop, ct)).Body.GetProperty("access_token").GetString()!;
         using var holder = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var sdJwt = (await WalletProtocol.IssueAsync(tt, issuer, accessToken, dpop, holder, issuer, ct)).Body.GetProperty("credentials")[0].GetProperty("credential").GetString()!;
@@ -90,8 +90,8 @@ public sealed class PresentationTests(PostgresFixture postgres)
 
         // The traveller's disclosure log shows the carrier presentation (field names only); TT withholds border
         // entries under its law in the pilot stack, so the border presentation does not appear.
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/api/traveller/disclosures", ct), d => d.EnumerateArray().Count(e => e.GetProperty("purpose").GetString() == "verification:carrier") == 1, "carrier presentation in disclosure log");
-        Assert.DoesNotContain(passport, await hub.GetStringAsync("/api/traveller/disclosures", ct), StringComparison.Ordinal);
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/api/traveller/disclosures", ct), d => d.EnumerateArray().Count(e => e.GetProperty("purpose").GetString() == "verification:carrier") == 1, "carrier presentation in disclosure log");
+        Assert.DoesNotContain(passport, await home.GetStringAsync("/api/traveller/disclosures", ct), StringComparison.Ordinal);
     }
 
     /// <summary>Fetches the signed request object by reference and verifies it against the TT credential CA, as a wallet does.</summary>

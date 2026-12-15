@@ -13,20 +13,21 @@ public static class MessageTypes
     public const string DocumentChanged = "Traveller.DocumentChanged.v1";
     public const string RelinkRequest = "Authorisation.RelinkRequest.v1";
 
-    /// <summary>Requesting node to hub: ask another country for data about an applicant (FR-FED-003).</summary>
+    /// <summary>Requesting node to home: ask another country for data about an applicant (FR-FED-003).</summary>
     public const string DataAccessRequest = "DataAccess.Request.v1";
 
-    /// <summary>Hub to source node: the request under the source country's own subject id.</summary>
+    /// <summary>Home to source node: the request under the source country's own subject id.</summary>
     public const string DataAccessForward = "DataAccess.Forward.v1";
 
-    /// <summary>Source node to hub, and hub to requesting node: the source country's answer.</summary>
+    /// <summary>Source node to home, and home to requesting node: the source country's answer.</summary>
     public const string DataAccessResponse = "DataAccess.Response.v1";
 
-    /// <summary>Node to hub: a verifier or carrier received data about a traveller (FR-AUD-011 disclosure log).</summary>
+    /// <summary>Node to home: a verifier or carrier received data about a traveller (FR-AUD-011 disclosure log).</summary>
     public const string DisclosureNotice = "Traveller.DisclosureNotice.v1";
 
     /// <summary>Node to the traveller's service: a first-time visitor's first entry was recorded (ADR-034).</summary>
     public const string FirstEntryRecorded = "Traveller.FirstEntryRecorded.v1";
+    public const string CardIssuanceRequested = "Traveller.CardIssuanceRequested.v1";
 
     /// <summary>Local only: continue an application's workflow after the triggering transaction commits.</summary>
     public const string WorkflowAdvance = "Workflow.Advance.v1";
@@ -36,19 +37,19 @@ public static class MessageTypes
     /// <summary>Local only: send a traveller notification after the triggering transaction commits.</summary>
     public const string NotifyTraveller = "Notification.Traveller.v1";
 
-    /// <summary>Node to hub: the country's participation tier, home attestation offer and fast-track lanes (ADR-028).</summary>
+    /// <summary>Node to home: the country's participation tier, home attestation offer and fast-track lanes (ADR-028).</summary>
     public const string CountryProfile = "Catalogue.CountryProfile.v1";
 
-    /// <summary>Hub to the traveller's home node: a citizen asks for a home-country attestation (ADR-028).</summary>
+    /// <summary>Home to the traveller's home node: a citizen asks for a home-country attestation (ADR-028).</summary>
     public const string HomeAttestationRequest = "HomeAttestation.Request.v1";
 
-    /// <summary>Home node to hub: the attestation was issued, refused or revoked.</summary>
+    /// <summary>Home node to home: the attestation was issued, refused or revoked.</summary>
     public const string HomeAttestationResult = "HomeAttestation.Result.v1";
 
-    /// <summary>Hub to node: the traveller changed the employer a destination received (ADR-028).</summary>
+    /// <summary>Home to node: the traveller changed the employer a destination received (ADR-028).</summary>
     public const string EmployerChanged = "Traveller.EmployerChanged.v1";
 
-    /// <summary>Hub to node: the traveller lost a device; cancel every wallet copy and offer a fresh one (ADR-028).</summary>
+    /// <summary>Home to node: the traveller lost a device; cancel every wallet copy and offer a fresh one (ADR-028).</summary>
     public const string WalletReset = "Authorisation.WalletReset.v1";
 }
 
@@ -73,7 +74,7 @@ public sealed record NameVariantV1(string Script, string Purpose, string GivenNa
 
 public sealed record DocumentData(string DocumentType, string IssuingCountry, string Number, DateOnly ExpiresOn, string ChipStatus, ChipEvidenceV1? Chip = null);
 
-/// <summary>Public CSCA trust material from the Hub trust store (FR-ID-016): certificate and latest CRL, base64 DER.</summary>
+/// <summary>Public CSCA trust material from the home service trust store (FR-ID-016): certificate and latest CRL, base64 DER.</summary>
 public sealed record ChipTrustAnchorV1(string IssuingCountry, string Thumbprint, string Certificate, string? Crl);
 
 /// <summary>
@@ -98,7 +99,7 @@ public sealed record EvidenceSummary(
     string? VettingBasis = null);
 
 /// <summary>
-/// Hub to node: one destination application from a multi-destination submission (ADR-021). Carries
+/// Home to node: one destination application from a multi-destination submission (ADR-021). Carries
 /// only the fields the traveller consented to disclose, under the destination's subject id.
 /// </summary>
 public sealed record SubmissionPackageV1(
@@ -192,7 +193,7 @@ public sealed record FeeQuote(string Currency, IReadOnlyList<FeeLineQuote> Lines
 
 public sealed record InformationRequestView(Guid Id, string Question, DateTimeOffset RespondBy);
 
-/// <summary>Node to hub: the traveller-visible state of one application. Internal findings never travel.</summary>
+/// <summary>Node to home: the traveller-visible state of one application. Internal findings never travel.</summary>
 public sealed record StatusChangedV1(
     Guid DraftId,
     string ApplicationNumber,
@@ -218,12 +219,12 @@ public sealed record FirstEntryRecordedV1(Guid DraftId, string Country, DateTime
 
 /// <summary>
 /// The destination's own notification text for a status change, one per language and channel it has
-/// templates for (FR-NOT-002). The hub picks the traveller's language and never edits the text.
+/// templates for (FR-NOT-002). The home picks the traveller's language and never edits the text.
 /// </summary>
 public sealed record RenderedNotice(string Language, string Channel, string Subject, string Body, int TemplateVersion);
 
 /// <summary>
-/// Hub to node, through the traveller's browser and signed with the Hub federation key: the signed-in traveller
+/// Home to node, through the traveller's browser and signed with the home service federation key: the signed-in traveller
 /// approved a wallet's authorisation request (ADR-027 decision 3). The node checks the state it sent.
 /// </summary>
 public sealed record WalletSignInV1(string SubjectId, string State, Guid? DraftId, DateTimeOffset IssuedAt);
@@ -232,7 +233,7 @@ public sealed record ApplicantResponseV1(Guid DraftId, Guid InformationRequestId
 
 public sealed record WithdrawV1(Guid DraftId, string Reason);
 
-/// <summary>Hub to node: the traveller asks the destination to reconsider a refusal (FR-APP-014).</summary>
+/// <summary>Home to node: the traveller asks the destination to reconsider a refusal (FR-APP-014).</summary>
 public sealed record ReconsiderationRequestV1(Guid DraftId, string Grounds);
 
 /// <summary>
@@ -258,7 +259,7 @@ public static class FeeRecipients
     public static string Of(string? recipient) => recipient ?? Government;
 }
 
-/// <summary>The public part of a product version, mirrored in the hub catalogue.</summary>
+/// <summary>The public part of a product version, mirrored in the home catalogue.</summary>
 public sealed record ProductPublication(
     string Description,
     string Currency,
@@ -331,10 +332,10 @@ public sealed record QuestionDefinition(string Id, string Label, string Kind, bo
 
 public sealed record ProductPublishedV1(string Destination, string ProductCode, int Version, string Name, ProductPublication Publication, DateTimeOffset PublishedAt);
 
-/// <summary>Hub to node: the traveller's document was replaced; authorisations bound to the old one need re-link.</summary>
+/// <summary>Home to node: the traveller's document was replaced; authorisations bound to the old one need re-link.</summary>
 public sealed record DocumentChangedV1(string SubjectId, DateTimeOffset OccurredAt);
 
-/// <summary>Hub to node: the traveller consents to bind an authorisation to a new document.</summary>
+/// <summary>Home to node: the traveller consents to bind an authorisation to a new document.</summary>
 public sealed record RelinkRequestV1(Guid DraftId, string SubjectId, DocumentData Document, IReadOnlyList<EvidenceSummary> Evidence, Guid ConsentId);
 
 public sealed record WorkflowAdvanceV1(Guid ApplicationId);
@@ -365,11 +366,11 @@ public static class DataAccessOutcomes
     public const string Released = "Released";
     public const string Refused = "Refused";
 
-    /// <summary>Set by the hub when it cannot route the request; the source country never saw it.</summary>
+    /// <summary>Set by the home when it cannot route the request; the source country never saw it.</summary>
     public const string Undeliverable = "Undeliverable";
 }
 
-/// <summary>Requesting node to hub. The subject id is the requester's own; the hub maps it.</summary>
+/// <summary>Requesting node to home. The subject id is the requester's own; the home maps it.</summary>
 public sealed record DataAccessRequestV1(
     Guid RequestId,
     string SubjectId,
@@ -381,7 +382,7 @@ public sealed record DataAccessRequestV1(
     string RequestedBy,
     DateTimeOffset RequestedAt);
 
-/// <summary>Hub to source node, under the source country's subject id. The requester's subject id never travels.</summary>
+/// <summary>Home to source node, under the source country's subject id. The requester's subject id never travels.</summary>
 public sealed record DataAccessForwardV1(
     Guid RequestId,
     string RequesterCountry,
@@ -395,12 +396,12 @@ public sealed record DataAccessForwardV1(
 
 /// <summary>
 /// The source country's answer. Attestation is a JWS signed by the source node's federation key and
-/// addressed to the requesting node, so the hub relays it but cannot alter it (FR-FED-005).
+/// addressed to the requesting node, so the home relays it but cannot alter it (FR-FED-005).
 /// </summary>
 /// <summary>
-/// Node to hub: one disclosure to a verifier or carrier (FR-AUD-011). Carries the destination's subject id,
+/// Node to home: one disclosure to a verifier or carrier (FR-AUD-011). Carries the destination's subject id,
 /// never document data. WithheldLegalBasis is set when the destination's law requires the entry to be
-/// withheld from the traveller; the Hub then records it with that basis and does not show it.
+/// withheld from the traveller; the home service then records it with that basis and does not show it.
 /// </summary>
 public sealed record DisclosureNoticeV1(string SubjectId, string RecipientKind, string Recipient, string Purpose, IReadOnlyList<string> Fields, DateTimeOffset OccurredAt, string? WithheldLegalBasis);
 
@@ -421,7 +422,7 @@ public sealed record NotifyTravellerV1(Guid AccountId, string Subject, string Bo
 /// <summary>
 /// Deployment identifiers (ADR-031). Each participating country runs a node (destination: applications, decisions,
 /// credentials) and a traveller service, "home" (accounts and profiles of its nationals and of non-member nationals
-/// it vets). There is no hub: nodes and home services address each other directly.
+/// it vets). There is no home: nodes and home services address each other directly.
 /// </summary>
 public static class Deployments
 {
@@ -458,12 +459,12 @@ public static class ParticipationTiers
 }
 
 /// <summary>
-/// Node to hub: the country profile, public by design. Only that country's node may publish it. The
-/// nationality code is the ICAO code on the country's passports, so the Hub can find a citizen's home node.
+/// Node to home: the country profile, public by design. Only that country's node may publish it. The
+/// nationality code is the ICAO code on the country's passports, so the home service can find a citizen's home node.
 /// </summary>
 public sealed record CountryProfileV1(string Country, string Participation, bool HomeAttestation, string? NationalityCode, string? FastTrackLanes, DateTimeOffset PublishedAt, IReadOnlyList<string>? LaneRecognition = null);
 
-/// <summary>Hub to home node: the consented data a citizen sends to ask for a home-country attestation.</summary>
+/// <summary>Home to home node: the consented data a citizen sends to ask for a home-country attestation.</summary>
 public sealed record HomeAttestationRequestV1(Guid RequestId, string SubjectId, ApplicantData Applicant, DocumentData Document, IReadOnlyList<EvidenceSummary> Evidence, Guid ConsentId, DateTimeOffset RequestedAt);
 
 public static class HomeAttestationOutcomes
@@ -473,7 +474,7 @@ public static class HomeAttestationOutcomes
     public const string Revoked = "Revoked";
 }
 
-/// <summary>Home node to hub. The attestation is set when issued; the reason when refused or revoked.</summary>
+/// <summary>Home node to home. The attestation is set when issued; the reason when refused or revoked.</summary>
 public sealed record HomeAttestationResultV1(Guid RequestId, string Outcome, string? Attestation, DateTimeOffset? ExpiresAt, string? Reason, DateTimeOffset OccurredAt);
 
 public static class HomeAttestationStatements
@@ -495,8 +496,11 @@ public sealed record HomeAttestationBody(Guid AttestationId, string IssuingCount
     }
 }
 
-/// <summary>Hub to node: the employer the destination holds for an application changed (null: removed).</summary>
+/// <summary>Home to node: the employer the destination holds for an application changed (null: removed).</summary>
 public sealed record EmployerChangedV1(Guid DraftId, string SubjectId, EmployerV1? Employer, Guid ConsentId, DateTimeOffset OccurredAt);
 
-/// <summary>Hub to node: retire every wallet copy of the authorisation of this application and offer a new one.</summary>
+/// <summary>Home to node: retire every wallet copy of the authorisation of this application and offer a new one.</summary>
 public sealed record WalletResetV1(Guid DraftId, string SubjectId, DateTimeOffset OccurredAt);
+
+/// <summary>ADR-035: a destination's workflow asks the traveller's home service to put this grant on the card.</summary>
+public sealed record CardIssuanceRequestedV1(Guid DraftId, string Destination, string AuthorisationNumber, DateTimeOffset ValidUntil);

@@ -13,7 +13,7 @@ public sealed class SimulatorsEntryPoint;
 
 internal static class Services
 {
-    public static readonly string[] Switchable = ["kyc", "screening", "sltd", "notifications", "financial", "payments", "carrier-link", "border", "national", "identity"];
+    public static readonly string[] Switchable = ["kyc", "screening", "sltd", "notifications", "financial", "payments", "carrier-link", "border", "national", "identity", "card-print"];
 }
 
 /// <summary>An authorisation as the simulated national border system keeps it: the latest revision only.</summary>
@@ -144,7 +144,7 @@ internal static class Verification
 {
     /// <summary>
     /// The carrier's view (FR-CRE-012): ask the destination node; when it does not answer (or the
-    /// "carrier-link" outage is on), read that destination's fallback from the hub and return it.
+    /// "carrier-link" outage is on), read that destination's fallback from the home and return it.
     /// </summary>
     public static async Task<string> CheckAsync(SimulatorOptions settings, SimulatorState state, IHttpClientFactory clients, string clientId, string documentNumber, string issuingCountry)
     {

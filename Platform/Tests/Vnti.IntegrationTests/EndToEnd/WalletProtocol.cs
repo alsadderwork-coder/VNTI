@@ -20,12 +20,12 @@ internal static class WalletProtocol
         return (offer["credential_issuer"]!.GetValue<string>(), offer["grants"]![CredentialProtocol.PreAuthorizedCodeGrant]!["pre-authorized_code"]!.GetValue<string>());
     }
 
-    /// <summary>Asks the Hub to e-mail the offer's transaction code and reads it from the simulated mailbox.</summary>
-    public static async Task<string> TxCodeAsync(HttpClient hub, HttpClient sim, string email, Guid draftId, CancellationToken ct)
+    /// <summary>Asks the home service to e-mail the offer's transaction code and reads it from the simulated mailbox.</summary>
+    public static async Task<string> TxCodeAsync(HttpClient home, HttpClient sim, string email, Guid draftId, CancellationToken ct)
     {
         static IEnumerable<string> Codes(JsonElement mail) => mail.EnumerateArray().Select(m => m.GetProperty("body").GetString()!).Where(b => b.Contains("to your wallet is", StringComparison.Ordinal));
         var before = Codes(await sim.GetFromJsonAsync<JsonElement>($"/notifications/v1/messages?to={Uri.EscapeDataString(email)}", ct)).ToList();
-        (await hub.PostAsync($"/api/traveller/applications/{draftId}/wallet-code", null, ct)).EnsureSuccessStatusCode();
+        (await home.PostAsync($"/api/traveller/applications/{draftId}/wallet-code", null, ct)).EnsureSuccessStatusCode();
         var mail = await PilotStack.WaitForAsync(() => sim.GetFromJsonAsync<JsonElement>($"/notifications/v1/messages?to={Uri.EscapeDataString(email)}", ct), m => Codes(m).Count() > before.Count, "wallet code e-mail");
 
         // The mailbox order is not guaranteed: take the message that was not there before.

@@ -29,14 +29,14 @@ public static class StoreEntities
         typeof(UserAccount), typeof(RefreshToken),
     ];
 
-    /// <summary>Hub store: platform staff accounts and the catalogue mirror. No traveller data.</summary>
-    private static readonly Type[] Hub = [.. Common, typeof(CatalogueEntry), typeof(CarrierPolicyEntry), typeof(TrustAnchor), typeof(CountryProfileEntry)];
+    /// <summary>Home store: platform staff accounts and the catalogue mirror. No traveller data.</summary>
+    private static readonly Type[] Home = [.. Common, typeof(CatalogueEntry), typeof(CarrierPolicyEntry), typeof(TrustAnchor), typeof(CountryProfileEntry)];
 
     /// <summary>Vault store: traveller accounts, profiles, documents, evidence, consent and drafts.</summary>
     private static readonly Type[] Vault =
     [
         .. Common, typeof(Traveller), typeof(TravelDocument), typeof(TravellerName), typeof(EvidenceRecord), typeof(DuplicateReview),
-        typeof(SubjectMapping), typeof(ConsentRecord), typeof(DestinationDraft), typeof(DataSubjectRequest), typeof(IdentityContinuityCase), typeof(DataAccessRoute), typeof(FinancialDocument), typeof(DisclosureRecord), typeof(HomeAttestationRecord),
+        typeof(SubjectMapping), typeof(ConsentRecord), typeof(DestinationDraft), typeof(DataSubjectRequest), typeof(IdentityContinuityCase), typeof(DataAccessRoute), typeof(FinancialDocument), typeof(DisclosureRecord), typeof(HomeAttestationRecord), typeof(TravellerCard), typeof(CardPrintOrder),
     ];
 
     /// <summary>Node store: one country's products, cases, payments, workflow, findings and authorisations.</summary>
@@ -52,7 +52,7 @@ public static class StoreEntities
 
     public static IReadOnlyList<Type> For(StoreKind store) => store switch
     {
-        StoreKind.Hub => Hub,
+        StoreKind.Home => Home,
         StoreKind.Vault => Vault,
         StoreKind.Node => Node,
         _ => throw new ArgumentOutOfRangeException(nameof(store), store, null),

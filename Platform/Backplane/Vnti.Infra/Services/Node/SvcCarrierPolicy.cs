@@ -17,7 +17,7 @@ public sealed record CarrierPolicySettings(IReadOnlyList<string> Fallbacks, deci
 
 /// <summary>
 /// The destination's carrier check availability target and fallback (FR-CRE-012). Each save is a new
-/// version, published to the hub, which serves it publicly so carriers can read it while this node is down.
+/// version, published to the home, which serves it publicly so carriers can read it while this node is down.
 /// </summary>
 public sealed class SvcCarrierPolicy(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, IMemberDirectory directory, TimeProvider timeProvider)
 {

@@ -9,6 +9,7 @@ public sealed partial class DependencyRuleTests
     private static readonly Assembly Core = typeof(Vnti.Core.Domain.Shared.CountryCode).Assembly;
     private static readonly Assembly Infra = typeof(Vnti.Infra.Persistence.SqlMigrator).Assembly;
     private static readonly Assembly ApiCommon = typeof(Vnti.Api.Common.ApiEndpointExtensions).Assembly;
+    private static readonly Assembly WorkflowApi = typeof(Vnti.Api.Workflow.WorkflowEndpoints).Assembly;
     private static readonly Assembly Federation = typeof(Vnti.Federation.EnvelopeSigner).Assembly;
     private static readonly Assembly Credentials = typeof(Vnti.Credentials.SdJwt).Assembly;
     private static readonly Assembly WalletCore = typeof(Vnti.Wallet.Core.WalletClient).Assembly;
@@ -38,7 +39,16 @@ public sealed partial class DependencyRuleTests
     [Fact]
     public void Shared_api_plumbing_does_not_reference_hosts()
     {
-        Assert.DoesNotContain(References(ApiCommon), r => r.StartsWith("Vnti.Api.Hub", StringComparison.Ordinal) || r.StartsWith("Vnti.Api.Node", StringComparison.Ordinal));
+        Assert.DoesNotContain(References(ApiCommon), r => r.StartsWith("Vnti.Api.Home", StringComparison.Ordinal) || r.StartsWith("Vnti.Api.Node", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Workflow_endpoints_reference_shared_plumbing_and_no_host()
+    {
+        // ADR-024 amendment: the workflow routes are their own project but run inside the node host.
+        var references = References(WorkflowApi);
+        Assert.Contains("Vnti.Api.Common", references);
+        Assert.DoesNotContain(references, r => r.StartsWith("Vnti.Api.Home", StringComparison.Ordinal) || r.StartsWith("Vnti.Api.Node", StringComparison.Ordinal) || r.StartsWith("Vnti.Di", StringComparison.Ordinal));
     }
 
     [Fact]

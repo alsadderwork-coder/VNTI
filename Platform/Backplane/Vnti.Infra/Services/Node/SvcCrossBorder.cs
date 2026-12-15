@@ -63,7 +63,7 @@ public sealed record CrossBorderView(
     IReadOnlyDictionary<string, int>? AvailableRecords);
 
 /// <summary>
-/// Cross-country data requests (FR-FED-003..007). The requesting node asks through the hub, which maps
+/// Cross-country data requests (FR-FED-003..007). The requesting node asks through the home, which maps
 /// subject ids; the source country's supervisor decides under its own law and returns only the scopes
 /// it allows, in an attestation signed by the source node. Both sides keep the request and audit it.
 /// </summary>
@@ -147,7 +147,7 @@ public sealed partial class SvcCrossBorder(
         return views;
     }
 
-    /// <summary>Hub to source node: records another country's request for this country's supervisor.</summary>
+    /// <summary>Home to source node: records another country's request for this country's supervisor.</summary>
     public async Task ReceiveAsync(DataAccessForwardV1 request, string relay, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;

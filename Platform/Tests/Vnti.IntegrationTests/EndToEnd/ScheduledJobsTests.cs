@@ -19,21 +19,21 @@ public sealed class ScheduledJobsTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var hub = stack.Client("hub");
+        var home = stack.Client("home");
         var sim = stack.Client("simulators");
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
 
         var surname = $"Later{Guid.NewGuid():N}"[..14];
-        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"jobs-{Guid.NewGuid():N}@example.test", ct));
-        await TravellerFlow.ActivateProfileAsync(hub, "Sami", surname, "JOBS000001", ct);
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["JM"], ct);
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"jobs-{Guid.NewGuid():N}@example.test", ct));
+        await TravellerFlow.ActivateProfileAsync(home, "Sami", surname, "JOBS000001", ct);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM"], ct);
 
         var officer = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
         var queue = await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM queue");
         var caseId = queue[0].GetProperty("id").GetGuid();
         (await officer.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
         (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/information-requests", new { question = "Return ticket?", respondWithinDays = 3 }, ct)).EnsureSuccessStatusCode();
-        await TravellerFlow.WaitForStatusAsync(hub, "JM", "InformationRequested", ct);
+        await TravellerFlow.WaitForStatusAsync(home, "JM", "InformationRequested", ct);
 
         // The deadline passes without an answer: the case returns to the officer.
         await ExecuteAsync(stack, "JM", "UPDATE information_request SET respond_by = now() - interval '1 hour'", ct);
@@ -45,7 +45,7 @@ public sealed class ScheduledJobsTests(PostgresFixture postgres)
 
         (await officer.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
         (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/decision", new { outcome = "Grant", reasonCode = "criteria-met", reasonText = (string?)null }, ct)).EnsureSuccessStatusCode();
-        await TravellerFlow.WaitForStatusAsync(hub, "JM", "Granted", ct);
+        await TravellerFlow.WaitForStatusAsync(home, "JM", "Granted", ct);
 
         // The traveller is later added to the national watchlist; the 30-day re-screening is due.
         (await sim.PostAsJsonAsync("/screening/v1/watchlist", new { surname }, ct)).EnsureSuccessStatusCode();
@@ -71,7 +71,7 @@ public sealed class ScheduledJobsTests(PostgresFixture postgres)
         // The validity period ends.
         await ExecuteAsync(stack, "JM", "UPDATE authorisation SET valid_from = now() - interval '2 days', valid_until = now() - interval '1 minute'", ct);
         await jobs.RunOnceAsync(ct);
-        await TravellerFlow.WaitForStatusAsync(hub, "JM", "Expired", ct);
+        await TravellerFlow.WaitForStatusAsync(home, "JM", "Expired", ct);
     }
 
     private static async Task ExecuteAsync(PilotStack stack, string node, string sql, CancellationToken ct)

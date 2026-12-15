@@ -425,7 +425,13 @@ public static class WorkflowActivities
     /// </summary>
     public const string DestinationIdentity = "destinationIdentity";
 
-    public static readonly IReadOnlyList<string> All = [Screening, Sltd, ChipVerification, IdentityEvidence, FinancialEvidence, Payment, HomeAttestation, DestinationIdentity];
+    /// <summary>
+    /// ADR-035: after a grant, the traveller's home service puts this authorisation on the traveller's card (wallet
+    /// card, and a physical print where the home country prints cards). Never waits; without a grant it is skipped.
+    /// </summary>
+    public const string CardIssuance = "cardIssuance";
+
+    public static readonly IReadOnlyList<string> All = [Screening, Sltd, ChipVerification, IdentityEvidence, FinancialEvidence, Payment, HomeAttestation, DestinationIdentity, CardIssuance];
 
     /// <summary>Activities that wait for something outside the run; they cannot sit in a parallel branch.</summary>
     public static bool Waits(string? activity) => activity is Payment or DestinationIdentity;
@@ -436,6 +442,8 @@ public static class ActivityResults
     public const string Passed = "passed";
     public const string Review = "review";
     public const string Failed = "failed";
+    public const string Skipped = "skipped";
+    public const string Requested = "requested";
 }
 
 /// <summary>Events the system raises itself; a country may not signal them by hand.</summary>

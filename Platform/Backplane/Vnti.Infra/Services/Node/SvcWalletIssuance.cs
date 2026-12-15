@@ -80,7 +80,7 @@ public sealed class WalletClientOptions
 
 /// <summary>
 /// The node as OpenID4VCI 1.0 credential issuer and its own authorisation server (ADR-026, ADR-027). Two grants:
-/// the authorisation code flow of HAIP 1.0 (PAR, PKCE S256, client attestation, sign-in at the Hub) and the
+/// the authorisation code flow of HAIP 1.0 (PAR, PKCE S256, client attestation, sign-in at the home service) and the
 /// pre-authorised code with a transaction code for an offer shown on another device. Access tokens are DPoP
 /// bound with a server nonce; holder keys may need a key attestation. Errors use the protocol's codes.
 /// </summary>
@@ -101,7 +101,7 @@ public sealed class SvcWalletIssuance(
     public const string NoncePath = "/oid4vci/nonce";
     public const string ParPath = "/oid4vci/par";
     public const string AuthorizePath = "/oid4vci/authorize";
-    public const string HubCallbackPath = "/oid4vci/hub-callback";
+    public const string HomeCallbackPath = "/oid4vci/home-callback";
     public const string RequestUriPrefix = "urn:ietf:params:oauth:request_uri:";
     public const string AuthorizationCodeGrant = "authorization_code";
     public const int TxCodeLength = 6;
@@ -114,7 +114,7 @@ public sealed class SvcWalletIssuance(
     public static readonly TimeSpan RequestUriLifetime = TimeSpan.FromSeconds(90);
     public static readonly TimeSpan AuthorizationLifetime = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromSeconds(60);
-    public static readonly TimeSpan HubSignInWindow = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan HomeSignInWindow = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan StatusListLifetime = TimeSpan.FromHours(24);
     public static readonly TimeSpan StatusListTimeToLive = TimeSpan.FromMinutes(5);
 
@@ -282,8 +282,8 @@ public sealed class SvcWalletIssuance(
     }
 
     /// <summary>
-    /// Authorisation endpoint: takes the pushed request once and sends the browser to the Hub, where the traveller
-    /// signs in and approves. Returns the Hub URL.
+    /// Authorisation endpoint: takes the pushed request once and sends the browser to the home service, where the traveller
+    /// signs in and approves. Returns the home service URL.
     /// </summary>
     public async Task<string> AuthorizeAsync(string? clientId, string? requestUri, CancellationToken cancellationToken)
     {
@@ -295,7 +295,7 @@ public sealed class SvcWalletIssuance(
             await unitOfWork.Session.LockAsync(authorization, LockMode.Upgrade, cancellationToken);
         }
 
-        if (authorization is null || authorization.ClientId != clientId || authorization.HubStateHash is not null || authorization.CreatedAt + RequestUriLifetime <= now)
+        if (authorization is null || authorization.ClientId != clientId || authorization.HomeStateHash is not null || authorization.CreatedAt + RequestUriLifetime <= now)
         {
             throw new CredentialException("invalid_request_uri", "the request_uri is unknown, used or expired");
         }
@@ -305,18 +305,18 @@ public sealed class SvcWalletIssuance(
             throw new CredentialException("server_error", "the traveller's home sign-in page is not configured");
         }
 
-        var hubState = Token();
-        authorization.HubStateHash = Hash(hubState);
-        var query = $"node={Uri.EscapeDataString(node.CountryValue)}&request={authorization.Id:N}&state={Uri.EscapeDataString(hubState)}";
+        var homeState = Token();
+        authorization.HomeStateHash = Hash(homeState);
+        var query = $"node={Uri.EscapeDataString(node.CountryValue)}&request={authorization.Id:N}&state={Uri.EscapeDataString(homeState)}";
         return signInUrl + (signInUrl.Contains('?', StringComparison.Ordinal) ? "&" : "?") + query;
     }
 
     /// <summary>
-    /// The Hub sends the browser back with its signed statement (the Hub federation key, for this node, about this
+    /// The home service sends the browser back with its signed statement (the home service federation key, for this node, about this
     /// request). The node checks the traveller is the subject of the authorisation and redirects to the wallet with
     /// a single-use code. Returns the redirect, which carries an OAuth error when the request cannot continue.
     /// </summary>
-    public async Task<string> CompleteHubSignInAsync(string? requestId, string? assertion, CancellationToken cancellationToken)
+    public async Task<string> CompleteHomeSignInAsync(string? requestId, string? assertion, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var session = unitOfWork.Session;
@@ -326,17 +326,17 @@ public sealed class SvcWalletIssuance(
         }
 
         var authorization = await session.GetAsync<WalletAuthorization>(id, LockMode.Upgrade, cancellationToken);
-        if (authorization is null || authorization.HubStateHash is null || authorization.CodeHash is not null || authorization.ExpiresAt <= now)
+        if (authorization is null || authorization.HomeStateHash is null || authorization.CodeHash is not null || authorization.ExpiresAt <= now)
         {
             throw new CredentialException("invalid_request", "the authorisation request is unknown, finished or expired");
         }
 
         var check = await attestations.VerifyAsync(assertion, Deployments.Home(authorization.HomeCountry ?? string.Empty), id);
         var signIn = check.IsValid ? check.Body!.Value.Deserialize<WalletSignInV1>() : null;
-        if (signIn is null || !FixedEquals(Hash(signIn.State), authorization.HubStateHash) || (now - signIn.IssuedAt).Duration() > HubSignInWindow)
+        if (signIn is null || !FixedEquals(Hash(signIn.State), authorization.HomeStateHash) || (now - signIn.IssuedAt).Duration() > HomeSignInWindow)
         {
             await audit.AppendAsync(session, new AuditEntry("wallet", "wallet.sign-in-refused", AuditOutcomes.Denied, TargetType: nameof(WalletAuthorization), TargetId: id.ToString(), Reason: check.Problem ?? "state or time does not match"), cancellationToken);
-            authorization.HubStateHash = null;
+            authorization.HomeStateHash = null;
             return Redirect(authorization, ("error", "access_denied"));
         }
 
@@ -344,7 +344,7 @@ public sealed class SvcWalletIssuance(
         if (authorisation is null)
         {
             await audit.AppendAsync(session, new AuditEntry("wallet", "wallet.sign-in-refused", AuditOutcomes.Denied, TargetType: nameof(WalletAuthorization), TargetId: id.ToString(), Reason: "no active authorisation of this subject"), cancellationToken);
-            authorization.HubStateHash = null;
+            authorization.HomeStateHash = null;
             return Redirect(authorization, ("error", "access_denied"));
         }
 
@@ -510,7 +510,7 @@ public sealed class SvcWalletIssuance(
             offer.CredentialIssuedAt = now;
         }
 
-        await audit.AppendAsync(session, new AuditEntry("wallet", "authorisation.wallet-issued", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: $"holder key {proof.Thumbprint}, storage {keyStorage ?? "unattested"}, client {token.ClientId ?? "anonymous"}", CorrelationId: application.HubDraftId.ToString()), cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry("wallet", "authorisation.wallet-issued", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: $"holder key {proof.Thumbprint}, storage {keyStorage ?? "unattested"}, client {token.ClientId ?? "anonymous"}", CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
         var fresh = await CreateOfferAsync(authorisation, cancellationToken);
         await caseStatus.NotifyHomeAsync(application, new StatusExtras(
             NextAction: "Your authorisation was added to a wallet",
@@ -622,7 +622,7 @@ public sealed class SvcWalletIssuance(
         else if (signIn.DraftId is { } draftId)
         {
             var home = Deployments.Home(authorization.HomeCountry ?? string.Empty);
-            var applicationId = await session.Query<DestinationApplication>().Where(a => a.HubDraftId == draftId && a.HomeDeployment == home).Select(a => (Guid?)a.Id).SingleOrDefaultAsync(cancellationToken);
+            var applicationId = await session.Query<DestinationApplication>().Where(a => a.HomeDraftId == draftId && a.HomeDeployment == home).Select(a => (Guid?)a.Id).SingleOrDefaultAsync(cancellationToken);
             authorisation = applicationId is null ? null : await session.Query<Authorisation>().Where(a => a.ApplicationId == applicationId && a.Status == AuthorisationStatus.Active).OrderByDescending(a => a.ValidUntil).FirstOrDefaultAsync(cancellationToken);
         }
 

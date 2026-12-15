@@ -1,6 +1,6 @@
 # VNTI deployment on bare-metal Kubernetes (ADR-002, ADR-025).
 #   helmfile -e pilot diff | apply
-# One release per process; no Hub (ADR-031). Each country's home service (traveller portal, ops console) and its
+# One release per process; no Home (ADR-031). Each country's home service (traveller portal, ops console) and its
 # node (government portal) get namespaces of their own; in production each country runs its releases in its own
 # cluster with this file and its own environment values, so no cluster holds two countries' data or keys.
 # Secrets and the trust bundle ConfigMap are created out of band (docs/deployment/kubernetes.md).
@@ -24,14 +24,14 @@ releases:
     chart: ./charts/vnti-backplane
     values:
       - image: {{ toYaml $.Values.images.backplane | nindent 10 }}
-        project: Vnti.Api.Hub
+        project: Vnti.Api.Home
         replicaCount: {{ .homeReplicas }}
         secretEnvName: vnti-home-env
         secretFilesName: vnti-home-keys
         trustBundleConfigMap: vnti-trust-bundle
         pinnedRootsConfigMap: vnti-pinned-roots
         migration:
-          stores: [hub, vault]
+          stores: [home, vault]
         env:
           ASPNETCORE_ENVIRONMENT: Production
           Deployment__CountryCode: {{ .code }}
@@ -42,7 +42,9 @@ releases:
           Federation__SigningKeyPemPath: /secrets/home-federation.pem
           Federation__TrustBundlePath: /trust/trust-bundle.json
           Federation__PinnedRootsPath: /pinned/pinned-roots.json
-          Hub__TravellerPortalUrl: https://{{ .travellerPortalHost }}
+          Home__TravellerPortalUrl: https://{{ .travellerPortalHost }}
+          # Physical card (ADR-035): printed by the country's card bureau when the country issues one; wallet card always.
+          Programme__PhysicalCard__Enabled: {{ .physicalCard | default false | quote }}
           ForwardedHeaders__TrustedNetworks__0: {{ $.Values.podNetwork }}
           # Wallet provider (ADR-027): attests the Android app and its Keystore keys for the issuing nodes.
           WalletProvider__Issuer: https://{{ .homeHost }}
@@ -73,7 +75,7 @@ releases:
     values:
       - image: {{ toYaml $.Values.images.travellerPortal | nindent 10 }}
         env:
-          HUB_API_URL: http://vnti-home-{{ $lower }}
+          HOME_API_URL: http://vnti-home-{{ $lower }}
           HOME_COUNTRY: {{ .code }}
           ORIGIN: https://{{ .travellerPortalHost }}
           BODY_SIZE_LIMIT: 8M
@@ -99,7 +101,7 @@ releases:
         migration: { enabled: false }
         env:
           ASPNETCORE_ENVIRONMENT: Production
-          Hub__BaseUrl: http://vnti-home-{{ $lower }}
+          Home__BaseUrl: http://vnti-home-{{ $lower }}
         ingress:
           enabled: true
           className: {{ $.Values.ingressClass }}

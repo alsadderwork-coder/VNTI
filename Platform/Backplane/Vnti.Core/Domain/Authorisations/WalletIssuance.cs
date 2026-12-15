@@ -113,7 +113,7 @@ public class PresentationSession
 
 /// <summary>
 /// One run of the OpenID4VCI authorisation code flow (HAIP 1.0 section 4): the pushed authorisation request,
-/// the traveller's sign-in at the Hub, and the code. Hashes only for request URI, codes and states.
+/// the traveller's sign-in at the home service, and the code. Hashes only for request URI, codes and states.
 /// </summary>
 public class WalletAuthorization
 {
@@ -137,8 +137,8 @@ public class WalletAuthorization
     public virtual DateTimeOffset CreatedAt { get; protected set; }
     public virtual DateTimeOffset ExpiresAt { get; protected set; }
 
-    /// <summary>Hash of the state sent to the Hub sign-in, which comes back in the Hub's assertion.</summary>
-    public virtual string? HubStateHash { get; set; }
+    /// <summary>Hash of the state sent to the home service sign-in, which comes back in the home service's assertion.</summary>
+    public virtual string? HomeStateHash { get; set; }
 
     /// <summary>The traveller's home country named in the pushed request; its traveller service signs the traveller in (ADR-031).</summary>
     public virtual string? HomeCountry { get; set; }

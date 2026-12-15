@@ -1,5 +1,5 @@
 @page "/data-requests"
-@inject HubSession Session
+@inject HomeSession Session
 @inject NavigationManager Navigation
 
 <h1>Data subject requests</h1>
@@ -86,11 +86,11 @@ else if (requests is not null)
         {
             requests = await Session.GetAsync<List<DataRequestCase>>($"/api/platform/data-requests?openOnly={(!All).ToString().ToLowerInvariant()}", CancellationToken.None);
         }
-        catch (HubApiException ex) when (ex.Status == HttpStatusCode.Unauthorized)
+        catch (HomeApiException ex) when (ex.Status == HttpStatusCode.Unauthorized)
         {
             Navigation.NavigateTo("/login");
         }
-        catch (HubApiException ex)
+        catch (HomeApiException ex)
         {
             Error = ex.Message;
         }

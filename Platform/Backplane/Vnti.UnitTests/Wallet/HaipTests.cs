@@ -33,7 +33,7 @@ public sealed class HaipTests
     {
         var (root, provider) = Provider();
         using var instance = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var attestation = ClientAttestation.Create("https://hub.example", "vnti-wallet-android", EcJwk.PublicJwk(instance), "VNTI Wallet", null, KeyAttestation.High, Now, TimeSpan.FromHours(24), provider.Credentials, provider.Chain);
+        var attestation = ClientAttestation.Create("https://home.example", "vnti-wallet-android", EcJwk.PublicJwk(instance), "VNTI Wallet", null, KeyAttestation.High, Now, TimeSpan.FromHours(24), provider.Credentials, provider.Chain);
         var pop = ClientAttestation.CreatePop(instance, "vnti-wallet-android", "https://node.example", Now);
 
         var verified = await ClientAttestation.VerifyAsync(attestation, pop, "https://node.example", [root], Now);
@@ -52,7 +52,7 @@ public sealed class HaipTests
     {
         var (root, provider) = Provider();
         using var holder = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var attestation = KeyAttestation.Create("https://hub.example", [EcJwk.PublicJwk(holder)], KeyAttestation.Moderate, [], Now, TimeSpan.FromHours(24), null, provider.Credentials, provider.Chain);
+        var attestation = KeyAttestation.Create("https://home.example", [EcJwk.PublicJwk(holder)], KeyAttestation.Moderate, [], Now, TimeSpan.FromHours(24), null, provider.Credentials, provider.Chain);
         var verified = await KeyAttestation.VerifyAsync(attestation, [root], Now);
         Assert.Equal([EcJwk.Thumbprint(EcJwk.PublicJwk(holder))], verified.AttestedKeyThumbprints);
         Assert.Equal([KeyAttestation.Moderate], verified.KeyStorage);
@@ -94,7 +94,7 @@ public sealed class HaipTests
 
     private static (X509Certificate2 Root, Vnti.Infra.Security.Tokens.IssuerCertificate Provider) Provider()
     {
-        var provider = Vnti.Infra.Security.Tokens.IssuerCertificate.CreateEphemeral("https://hub.example", TimeProvider.System);
+        var provider = Vnti.Infra.Security.Tokens.IssuerCertificate.CreateEphemeral("https://home.example", TimeProvider.System);
         return (provider.EphemeralAnchor!, provider);
     }
 

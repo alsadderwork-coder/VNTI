@@ -67,7 +67,7 @@ public sealed class SvcDestinationIdentity(UnitOfWork unitOfWork, SvcAudit audit
         await caseStatus.NotifyHomeAsync(application, new StatusExtras(
             NextAction: $"Verify your identity for {node.CountryValue}: read your passport chip and take a selfie in the destination's verification session.",
             IdentityCheckUrl: session.SessionUrl.ToString()), cancellationToken);
-        await audit.AppendAsync(unitOfWork.Session, new AuditEntry(Actor, "identity.session-opened", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), CorrelationId: application.HubDraftId.ToString()), cancellationToken);
+        await audit.AppendAsync(unitOfWork.Session, new AuditEntry(Actor, "identity.session-opened", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
         return true;
     }
 
@@ -96,7 +96,7 @@ public sealed class SvcDestinationIdentity(UnitOfWork unitOfWork, SvcAudit audit
         await session.SaveAsync(ExternalCheck.Create(Guid.CreateVersion7(), applicationId, WorkflowActivities.DestinationIdentity, CheckStatus.Completed, ProviderName, result.SessionId, outcome, detail, timeProvider.GetUtcNow()), cancellationToken);
         var application = await session.GetAsync<DestinationApplication>(applicationId, cancellationToken);
         await caseStatus.NotifyHomeAsync(application, new StatusExtras(NextAction: null), cancellationToken);
-        await audit.AppendAsync(session, new AuditEntry(Actor, "identity.session-result", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(DestinationApplication), TargetId: applicationId.ToString(), Reason: $"{outcome}: {detail}", CorrelationId: application.HubDraftId.ToString()), cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry(Actor, "identity.session-result", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(DestinationApplication), TargetId: applicationId.ToString(), Reason: $"{outcome}: {detail}", CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
         return applicationId;
     }
 

@@ -8,18 +8,18 @@ using Vnti.Infra.Persistence;
 namespace Vnti.IntegrationTests;
 
 /// <summary>
-/// One disposable PostgreSQL server with one database per store: hub, vault and two synthetic nodes
+/// One disposable PostgreSQL server with one database per store: home, vault and two synthetic nodes
 /// (JM, TT), each migrated with Vnti.Migrator's runner. Synthetic data only.
 /// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17-alpine")
-        // Several pilot stacks (two home services with a hub and a vault store each, two nodes, all pooled) share this
+        // Several pilot stacks (two home services with a home and a vault store each, two nodes, all pooled) share this
         // server when test classes run in parallel (ADR-031 doubled the traveller-side databases).
         .WithCommand("-c", "max_connections=1000")
         .Build();
 
-    public string Hub { get; private set; } = string.Empty;
+    public string Home { get; private set; } = string.Empty;
     public string Vault { get; private set; } = string.Empty;
     public string NodeSa { get; private set; } = string.Empty;
     public string NodeAe { get; private set; } = string.Empty;
@@ -27,7 +27,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await _container.StartAsync();
-        Hub = await CreateAndMigrateAsync("vnti_hub", StoreKind.Hub, null);
+        Home = await CreateAndMigrateAsync("vnti_home", StoreKind.Home, null);
         Vault = await CreateAndMigrateAsync("vnti_vault", StoreKind.Vault, null);
         NodeSa = await CreateAndMigrateAsync("vnti_node_jm", StoreKind.Node, CountryCode.Parse("JM"));
         NodeAe = await CreateAndMigrateAsync("vnti_node_tt", StoreKind.Node, CountryCode.Parse("TT"));

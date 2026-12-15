@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Federation protocol v1 (ADR-002). Used inside each hub and node process; each signs with its own key. -->
+  <!-- Federation protocol v1 (ADR-002). Used inside each home and node process; each signs with its own key. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
   </ItemGroup>

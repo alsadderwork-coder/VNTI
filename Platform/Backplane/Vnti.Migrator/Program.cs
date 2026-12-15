@@ -2,11 +2,11 @@ using Vnti.Core.Domain.Shared;
 using Vnti.Infra.Persistence;
 
 // Runs the migrations of one store per invocation (ADR-010), in a pipeline step or Kubernetes Job.
-// Usage: Vnti.Migrator <hub|vault|node> [country-code]
+// Usage: Vnti.Migrator <home|vault|node> [country-code]
 // The connection string comes from the VNTI_MIGRATOR_CONNECTION environment variable, never from arguments.
 if (args.Length is < 1 or > 2 || !Enum.TryParse<StoreKind>(args[0], ignoreCase: true, out var store))
 {
-    await Console.Error.WriteLineAsync("Usage: Vnti.Migrator <hub|vault|node> [country-code]");
+    await Console.Error.WriteLineAsync("Usage: Vnti.Migrator <home|vault|node> [country-code]");
     return 2;
 }
 

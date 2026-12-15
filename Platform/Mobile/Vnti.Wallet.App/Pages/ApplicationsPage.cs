@@ -6,13 +6,13 @@ namespace Vnti.Wallet.App.Pages;
 /// <summary>The traveller's applications, one per destination, with the action each one waits for.</summary>
 public sealed class ApplicationsPage : ContentPage
 {
-    private readonly HubApi _hub;
+    private readonly HomeApi _home;
     private readonly DeepLinkRouter _router;
     private readonly VerticalStackLayout _list = new() { Spacing = 12 };
 
-    public ApplicationsPage(HubApi hub, DeepLinkRouter router)
+    public ApplicationsPage(HomeApi home, DeepLinkRouter router)
     {
-        _hub = hub;
+        _home = home;
         _router = router;
         Title = "Applications";
         var refresh = new RefreshView { Content = new ScrollView { Content = new VerticalStackLayout { Padding = 20, Children = { _list } } } };
@@ -32,7 +32,7 @@ public sealed class ApplicationsPage : ContentPage
 
     private async Task RefreshAsync()
     {
-        var drafts = await _hub.ApplicationsAsync(CancellationToken.None);
+        var drafts = await _home.ApplicationsAsync(CancellationToken.None);
         _list.Children.Clear();
         if (drafts.Count == 0)
         {
@@ -42,7 +42,7 @@ public sealed class ApplicationsPage : ContentPage
         foreach (var draft in drafts.OrderByDescending(d => d.UpdatedAt))
         {
             var open = new Button { Text = "Open", HorizontalOptions = LayoutOptions.End };
-            open.Clicked += async (_, _) => await Navigation.PushAsync(new ApplicationPage(_hub, _router, draft));
+            open.Clicked += async (_, _) => await Navigation.PushAsync(new ApplicationPage(_home, _router, draft));
             _list.Children.Add(Ui.Card(
                 new Label { Text = $"{draft.Destination} · {draft.ProductCode}", FontAttributes = FontAttributes.Bold },
                 new Label { Text = Describe(draft) },
@@ -67,7 +67,7 @@ public sealed class ApplicationsPage : ContentPage
 /// <summary>One application: pay, answer an information request, withdraw, ask for reconsideration, or add the grant to the wallet.</summary>
 public sealed class ApplicationPage : ContentPage
 {
-    public ApplicationPage(HubApi hub, DeepLinkRouter router, DraftView draft)
+    public ApplicationPage(HomeApi home, DeepLinkRouter router, DraftView draft)
     {
         Title = draft.Destination;
         var stack = new VerticalStackLayout { Spacing = 12, Padding = 20 };
@@ -115,7 +115,7 @@ public sealed class ApplicationPage : ContentPage
             var send = new Button { Text = "Send answer" };
             send.Clicked += async (_, _) => await Ui.RunAsync(this, send, async () =>
             {
-                await hub.RespondAsync(draft.Id, rfi.Id, answer.Text?.Trim() ?? string.Empty, CancellationToken.None);
+                await home.RespondAsync(draft.Id, rfi.Id, answer.Text?.Trim() ?? string.Empty, CancellationToken.None);
                 await Navigation.PopAsync();
             });
             stack.Children.Add(Ui.Card(new Label { Text = rfi.Question }, Ui.Note($"Answer by {rfi.RespondBy.LocalDateTime:d MMM yyyy HH:mm}"), answer, send));
@@ -128,7 +128,7 @@ public sealed class ApplicationPage : ContentPage
             var code = new Button { Text = "E-mail me a code for another device", BackgroundColor = Colors.Transparent, TextColor = Colors.DarkBlue };
             code.Clicked += async (_, _) => await Ui.RunAsync(this, code, async () =>
             {
-                await hub.EmailWalletCodeAsync(draft.Id, CancellationToken.None);
+                await home.EmailWalletCodeAsync(draft.Id, CancellationToken.None);
                 await DisplayAlertAsync("Code sent", "Enter the e-mailed code in the wallet that scans this offer.", "OK");
             });
             stack.Children.Add(add);
@@ -142,7 +142,7 @@ public sealed class ApplicationPage : ContentPage
             {
                 if (await DisplayAlertAsync("Renew", $"A new application with the same answers goes to {draft.Destination}, which decides it again. Your consent covers sending your verified profile and answers. Fees apply as published.", "Renew", "Cancel"))
                 {
-                    await hub.RenewAsync(draft.Id, CancellationToken.None);
+                    await home.RenewAsync(draft.Id, CancellationToken.None);
                     await Navigation.PopAsync();
                 }
             });
@@ -157,7 +157,7 @@ public sealed class ApplicationPage : ContentPage
                 var grounds = await DisplayPromptAsync("Reconsideration", "Why should the destination reconsider?", "Send", "Cancel", maxLength: 2000);
                 if (!string.IsNullOrWhiteSpace(grounds))
                 {
-                    await hub.ReconsiderAsync(draft.Id, grounds.Trim(), CancellationToken.None);
+                    await home.ReconsiderAsync(draft.Id, grounds.Trim(), CancellationToken.None);
                     await Navigation.PopAsync();
                 }
             });
@@ -171,7 +171,7 @@ public sealed class ApplicationPage : ContentPage
             {
                 if (await DisplayAlertAsync("Withdraw", "The destination stops assessing this application. Fees already paid follow the destination's rules.", "Withdraw", "Keep"))
                 {
-                    await hub.WithdrawAsync(draft.Id, CancellationToken.None);
+                    await home.WithdrawAsync(draft.Id, CancellationToken.None);
                     await Navigation.PopAsync();
                 }
             });

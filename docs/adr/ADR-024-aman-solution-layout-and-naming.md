@@ -15,7 +15,7 @@ Use AMAN's layout and naming:
 ```text
 Platform/
   Backplane/  Vnti.Core (Domain/ entities, Services/ contracts and pure rules), Vnti.Infra (Svc* implementations, NHibernate, migrations),
-              Vnti.Di (composition root), Vnti.Api.Common (shared API plumbing), Vnti.Api.Hub, Vnti.Api.Node (hosts),
+              Vnti.Di (composition root), Vnti.Api.Common (shared API plumbing), Vnti.Api.Home, Vnti.Api.Node (hosts), Vnti.Api.Workflow (workflow endpoints, loaded by the node host),
               Vnti.Federation (protocol library), Vnti.Migrator, Vnti.UnitTests
   Frontplane/ web portals
   Cloud/      local stack and deployment
@@ -31,3 +31,7 @@ Clean Architecture rules still hold and are tested: `Vnti.Core` references nothi
 ## Alternatives considered
 
 Keep the SRS 9.4 layout: no rework, unfamiliar to the team. AMAN naming with `src/` folders: halfway option, rejected.
+
+## Amendment (15 December 2026)
+
+After ADR-031 the Hub host became the traveller home service of each member country; the code now says so (`Vnti.Api.Home`, `Vnti.Infra/Services/Home`, `Migrations/Home`, `StoreKind.Home`; Node migration 0027 renames `hub_draft_id` and `hub_state_hash`). Ahmad noted that AMAN keeps its workflow in `Aman.Api.Workflow`. VNTI keeps the runtime inside each node process, because a workflow step and the case change it causes commit in one transaction (ADR-007) and hosts stay split by deployment; for the same orientation the workflow endpoints sit in their own project, `Vnti.Api.Workflow`, which the node host maps, and the engine lives in `Vnti.Infra/Services/Workflow`. Ahmad accepted this on 15 December 2026 (12:37 UTC).

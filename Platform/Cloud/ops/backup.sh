@@ -1,5 +1,5 @@
 #!/bin/sh
-# Backs up one VNTI database (hub, vault or one country's node) with pg_dump custom format.
+# Backs up one VNTI database (home, vault or one country's node) with pg_dump custom format.
 #   backup.sh <libpq connection URI> <output directory> [label]
 # Writes <label>-<UTC timestamp>.dump and a .sha256 beside it. When VNTI_BACKUP_AGE_RECIPIENT is set and
 # age(1) is installed, the dump is encrypted to that recipient and the plain file is removed.

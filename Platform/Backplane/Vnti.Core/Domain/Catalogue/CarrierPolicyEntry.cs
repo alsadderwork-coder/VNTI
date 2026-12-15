@@ -1,6 +1,6 @@
 namespace Vnti.Core.Domain.Catalogue;
 
-/// <summary>The hub's public copy of each destination's current carrier policy (FR-CRE-012). Written only by that destination's node.</summary>
+/// <summary>The home's public copy of each destination's current carrier policy (FR-CRE-012). Written only by that destination's node.</summary>
 public class CarrierPolicyEntry
 {
     /// <summary>The destination's country code.</summary>

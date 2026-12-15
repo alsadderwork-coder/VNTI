@@ -13,7 +13,7 @@ public partial class App : Application
     {
         InitializeComponent();
         _services = services;
-        _services.GetRequiredService<HubApi>().SessionEnded += (_, _) => MainThread.BeginInvokeOnMainThread(ShowSignIn);
+        _services.GetRequiredService<HomeApi>().SessionEnded += (_, _) => MainThread.BeginInvokeOnMainThread(ShowSignIn);
     }
 
     protected override Window CreateWindow(IActivationState? activationState)
@@ -24,7 +24,7 @@ public partial class App : Application
             var restored = false;
             try
             {
-                restored = await _services.GetRequiredService<HubApi>().RestoreAsync();
+                restored = await _services.GetRequiredService<HomeApi>().RestoreAsync();
             }
             catch (HttpRequestException)
             {
@@ -59,7 +59,7 @@ public partial class App : Application
     {
         if (_window is not null)
         {
-            _window.Page = new NavigationPage(new SignInPage(_services.GetRequiredService<HubApi>(), ShowApp));
+            _window.Page = new NavigationPage(new SignInPage(_services.GetRequiredService<HomeApi>(), ShowApp));
         }
     }
 

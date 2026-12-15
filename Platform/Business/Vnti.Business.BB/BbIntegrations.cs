@@ -22,6 +22,8 @@ public sealed class BbIntegrations : ICountryIntegrations
         builder.AddHttpAdapter<INotificationProvider>(AdapterRegistry.Notification, builder.BaseUrlOf("Notifications"), (http, _) => new SimulatorNotificationProvider(http));
         if (builder.Deployment != CountryDeployment.Node)
         {
+            // The home country's card print bureau (ADR-035).
+            builder.AddHttpAdapter<ICardPrintProvider>(AdapterRegistry.CardPrint, builder.BaseUrlOf("CardPrint"), (http, _) => new SimulatorCardPrintProvider(http, Country));
             return;
         }
 

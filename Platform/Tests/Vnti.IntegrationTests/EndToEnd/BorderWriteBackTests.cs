@@ -18,13 +18,13 @@ public sealed class BorderWriteBackTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var hub = stack.Client("hub");
+        var home = stack.Client("home");
         var sim = stack.Client("simulators");
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
 
-        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"border-{Guid.NewGuid():N}@example.test", ct));
-        await TravellerFlow.ActivateProfileAsync(hub, "Lina", $"Border{Guid.NewGuid():N}"[..14], "BORDER0001", ct);
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["JM"], ct);
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"border-{Guid.NewGuid():N}@example.test", ct));
+        await TravellerFlow.ActivateProfileAsync(home, "Lina", $"Border{Guid.NewGuid():N}"[..14], "BORDER0001", ct);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM"], ct);
 
         var supervisor = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor@jm.vnti.test");
         var queue = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM queue");

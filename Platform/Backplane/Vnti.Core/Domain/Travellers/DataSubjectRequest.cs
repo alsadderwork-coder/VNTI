@@ -16,7 +16,7 @@ public enum DataRequestStatus
 }
 
 /// <summary>
-/// A traveller's request about their own data in the Hub vault, decided by a platform reviewer.
+/// A traveller's request about their own data in the home service vault, decided by a platform reviewer.
 /// Corrections keep the details before and after, encrypted. Access and export are served at once
 /// and only audited, so they have no request row. Destinations hold their own copies under their
 /// own law; a request here never changes a node's records.

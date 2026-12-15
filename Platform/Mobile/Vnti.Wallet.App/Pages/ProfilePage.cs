@@ -5,13 +5,13 @@ namespace Vnti.Wallet.App.Pages;
 /// <summary>The traveller's profile: personal details, passports with their chip status, and identity evidence outcomes.</summary>
 public sealed class ProfilePage : ContentPage
 {
-    private readonly HubApi _hub;
+    private readonly HomeApi _home;
     private readonly IServiceProvider _services;
     private readonly VerticalStackLayout _body = new() { Spacing = 14 };
 
-    public ProfilePage(HubApi hub, IServiceProvider services)
+    public ProfilePage(HomeApi home, IServiceProvider services)
     {
-        _hub = hub;
+        _home = home;
         _services = services;
         Title = "Profile";
         Content = new ScrollView { Content = new VerticalStackLayout { Padding = 20, Children = { _body } } };
@@ -25,13 +25,13 @@ public sealed class ProfilePage : ContentPage
 
     private async Task RefreshAsync()
     {
-        var profile = await _hub.ProfileAsync(CancellationToken.None);
+        var profile = await _home.ProfileAsync(CancellationToken.None);
         _body.Children.Clear();
         _body.Children.Add(Ui.Heading(profile.Personal is { } p ? $"{p.GivenNames} {p.Surname}" : "Your profile"));
         _body.Children.Add(new Label { Text = $"Status: {Describe(profile.Status)}" });
 
         var details = new Button { Text = profile.Personal is null ? "Add personal details" : "Edit personal details" };
-        details.Clicked += async (_, _) => await Navigation.PushAsync(new PersonalDetailsPage(_hub, profile.Personal));
+        details.Clicked += async (_, _) => await Navigation.PushAsync(new PersonalDetailsPage(_home, profile.Personal));
         _body.Children.Add(details);
 
         foreach (var document in profile.Documents)
@@ -43,13 +43,13 @@ public sealed class ProfilePage : ContentPage
         }
 
         var passport = new Button { Text = profile.Documents.Count == 0 ? "Add passport" : "Add a new passport" };
-        passport.Clicked += async (_, _) => await Navigation.PushAsync(new AddPassportPage(_hub, _services.GetRequiredService<IMrzScanner>(), profile.Personal));
+        passport.Clicked += async (_, _) => await Navigation.PushAsync(new AddPassportPage(_home, _services.GetRequiredService<IMrzScanner>(), profile.Personal));
         _body.Children.Add(passport);
 
         if (profile.Personal is not null && profile.Documents.Count > 0)
         {
             var verify = new Button { Text = "Verify identity (passport chip and selfie)" };
-            verify.Clicked += async (_, _) => await Navigation.PushAsync(new VerifyIdentityPage(_hub, _services.GetRequiredService<IPassportChipReader>(), profile.Personal));
+            verify.Clicked += async (_, _) => await Navigation.PushAsync(new VerifyIdentityPage(_home, _services.GetRequiredService<IPassportChipReader>(), profile.Personal));
             _body.Children.Add(verify);
         }
 
@@ -78,7 +78,7 @@ public sealed class ProfilePage : ContentPage
 
 public sealed class PersonalDetailsPage : ContentPage
 {
-    public PersonalDetailsPage(HubApi hub, PersonalDetails? current)
+    public PersonalDetailsPage(HomeApi home, PersonalDetails? current)
     {
         Title = "Personal details";
         var given = Ui.Field("Given names (as in the passport)", current?.GivenNames);
@@ -95,7 +95,7 @@ public sealed class PersonalDetailsPage : ContentPage
         var save = new Button { Text = "Save" };
         save.Clicked += async (_, _) => await Ui.RunAsync(this, save, async () =>
         {
-            await hub.SavePersonalAsync(new PersonalDetails(given.Text?.Trim() ?? string.Empty, surname.Text?.Trim() ?? string.Empty, DateOnly.FromDateTime(birth.Date ?? DateTime.Today), nationality.Text?.Trim().ToUpperInvariant() ?? string.Empty, visited.IsChecked, first.IsChecked), CancellationToken.None);
+            await home.SavePersonalAsync(new PersonalDetails(given.Text?.Trim() ?? string.Empty, surname.Text?.Trim() ?? string.Empty, DateOnly.FromDateTime(birth.Date ?? DateTime.Today), nationality.Text?.Trim().ToUpperInvariant() ?? string.Empty, visited.IsChecked, first.IsChecked), CancellationToken.None);
             await Navigation.PopAsync();
         });
         Content = Ui.Page(given, surname, new Label { Text = "Date of birth" }, birth, nationality, visitedRow, firstRow, save);

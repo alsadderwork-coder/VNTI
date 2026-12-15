@@ -8,7 +8,7 @@ namespace Vnti.UnitTests.Federation;
 
 /// <summary>
 /// Federation protocol spike: per-process signing, country-root trust entries, replay protection.
-/// Synthetic deployments: hub, node:JM, node:TT. No real keys or data.
+/// Synthetic deployments: home, node:JM, node:TT. No real keys or data.
 /// </summary>
 public sealed class FederationEnvelopeTests
 {

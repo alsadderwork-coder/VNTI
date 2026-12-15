@@ -5,7 +5,7 @@
  */
 export const STEP_TYPES = ['activity', 'externalCheck', 'policy', 'branch', 'humanTask', 'autoGrant', 'timer', 'waitForEvent', 'parallel', 'end'] as const;
 export type StepType = (typeof STEP_TYPES)[number];
-export const ACTIVITIES = ['screening', 'sltd', 'chipVerification', 'identityEvidence', 'financialEvidence', 'homeAttestation', 'payment', 'destinationIdentity'] as const;
+export const ACTIVITIES = ['screening', 'sltd', 'chipVerification', 'identityEvidence', 'financialEvidence', 'homeAttestation', 'payment', 'destinationIdentity', 'cardIssuance'] as const;
 export const CHECKS = ['screening', 'sltd'] as const;
 
 export type Step = {

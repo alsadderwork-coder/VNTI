@@ -1,7 +1,9 @@
+using Vnti.Infra.Services.Workflow;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Vnti.Api.Common;
+using Vnti.Api.Workflow;
 using Vnti.Core.Domain.Applications;
 using Vnti.Core.Domain.Authorisations;
 using Vnti.Core.Domain.Identity;
@@ -38,8 +40,6 @@ public sealed record RefundInput(decimal Amount, string Reason);
 public sealed record LegalHoldRequest(bool Hold, string Reason);
 
 public sealed record RfiRequest(string Question, int RespondWithinDays);
-
-public sealed record WorkflowEventInput(string Event);
 
 public sealed record AdapterDecisionInput(bool Approve, string? Note);
 
@@ -120,31 +120,7 @@ public static class NodeEndpoints
             return await authorisations.NationalRevocationAsync(national, input, ct) ? Results.Ok() : Results.NotFound();
         }).AllowAnonymous().WithUnitOfWork();
 
-        // Destination identity provider callback (ADR-034): the outcomes of a traveller's session, authenticated by HMAC signature.
-        app.MapPost("/identity/v1/sessions/result", async (HttpContext http, SvcDestinationIdentity identity, SvcWorkflowRuntime workflow, CancellationToken ct) =>
-        {
-            using var reader = new StreamReader(http.Request.Body);
-            var body = await reader.ReadToEndAsync(ct);
-            if (!identity.VerifySignature(http.Request.Headers[SvcDestinationIdentity.SignatureHeader], body))
-            {
-                await AccessDenial.AuditAsync(http, "identity.callback-rejected", "signature missing, wrong or outside tolerance");
-                return Results.Unauthorized();
-            }
-
-            var input = JsonSerializer.Deserialize<IdentitySessionResult>(body, FeedJson);
-            if (input is null || string.IsNullOrWhiteSpace(input.Reference) || string.IsNullOrWhiteSpace(input.SessionId))
-            {
-                return Results.BadRequest();
-            }
-
-            if (await identity.ApplyResultAsync(input with { Checks = input.Checks ?? [] }, ct) is not { } applicationId)
-            {
-                return Results.NotFound();
-            }
-
-            await workflow.SignalAsync(applicationId, SystemEvents.IdentityVerified, SvcDestinationIdentity.Actor, system: true, ct);
-            return Results.Ok();
-        }).AllowAnonymous().WithUnitOfWork();
+        app.MapWorkflowCallbacks();
 
         // Movement feeds (FR-MOV): border system, carrier API and PNR, authenticated by HMAC signature.
         app.MapPost("/movement/v1/border-events", (HttpContext http, SvcMovement svc, CancellationToken ct) =>
@@ -205,12 +181,7 @@ public static class NodeEndpoints
             await svc.DecideAsync(id, input, user.Subject(), ct);
             return Results.NoContent();
         }).RequirePermission(Permissions.ApplicationsDecide);
-        // ADR-007: an officer signals a country-defined event that a waitForEvent step is waiting for.
-        country.MapPost("/applications/{id:guid}/workflow/events", async (Guid id, WorkflowEventInput input, ClaimsPrincipal user, SvcWorkflowRuntime svc, CancellationToken ct) =>
-            await svc.SignalAsync(id, input.Event, user.Subject(), system: false, ct)
-                ? Results.NoContent()
-                : throw ServiceProblemException.Conflict("not-waiting", $"the workflow is not waiting for '{input.Event}'"))
-            .RequirePermission(Permissions.ApplicationsDecide);
+        country.MapWorkflowEndpoints();
         country.MapPost("/applications/{id:guid}/information-requests", async (Guid id, RfiRequest input, ClaimsPrincipal user, SvcCaseReview svc, CancellationToken ct) =>
         {
             await svc.RequestInformationAsync(id, input.Question, input.RespondWithinDays, user.Subject(), ct);
@@ -274,7 +245,7 @@ public static class NodeEndpoints
         country.MapGet("/integrations/health", async (Vnti.Infra.Providers.AdapterRegistry adapters, Vnti.Infra.Providers.AdapterHealthRecorder health, CancellationToken ct) =>
             Results.Ok(await health.ReadAsync(adapters.Declarations.Where(d => d.Direction == "outbound").Select(d => d.Id), ct))).RequirePermission(Permissions.ReportsRead);
 
-        // Carrier check service level and fallback (FR-CRE-012), published to the hub.
+        // Carrier check service level and fallback (FR-CRE-012), published to the home.
         country.MapGet("/carrier-policy", async (SvcCarrierPolicy svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(ct)))
             .RequirePermission(Permissions.VerifiersManage);
         country.MapPost("/carrier-policy", async (CarrierPolicyInput input, ClaimsPrincipal user, SvcCarrierPolicy svc, CancellationToken ct) =>

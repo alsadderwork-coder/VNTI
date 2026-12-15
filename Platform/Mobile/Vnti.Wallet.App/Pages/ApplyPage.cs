@@ -6,13 +6,13 @@ namespace Vnti.Wallet.App.Pages;
 /// <summary>One submission, one independent application per chosen destination (ADR-021). Fees come from each destination's catalogue.</summary>
 public sealed class ApplyPage : ContentPage
 {
-    private readonly HubApi _hub;
+    private readonly HomeApi _home;
     private readonly VerticalStackLayout _products = new() { Spacing = 12 };
     private readonly List<(CatalogueItem Item, CheckBox Selected, Switch Expedite, Switch Priority, Dictionary<string, Entry> Answers)> _rows = [];
 
-    public ApplyPage(HubApi hub)
+    public ApplyPage(HomeApi home)
     {
-        _hub = hub;
+        _home = home;
         Title = "Apply";
         var consent = new CheckBox();
         var submit = new Button { Text = "Submit applications" };
@@ -36,7 +36,7 @@ public sealed class ApplyPage : ContentPage
                 return;
             }
 
-            await _hub.SubmitAsync(items, CancellationToken.None);
+            await _home.SubmitAsync(items, CancellationToken.None);
             await DisplayAlertAsync("Submitted", "Each destination now handles its own application. Pay the fees from Applications.", "OK");
             await Shell.Current.GoToAsync("//applications");
         });
@@ -70,7 +70,7 @@ public sealed class ApplyPage : ContentPage
 
     private async Task LoadAsync()
     {
-        foreach (var item in await _hub.CatalogueAsync(CancellationToken.None))
+        foreach (var item in await _home.CatalogueAsync(CancellationToken.None))
         {
             var selected = new CheckBox();
             var expedite = new Switch { IsVisible = item.Publication.ExpediteAvailable };

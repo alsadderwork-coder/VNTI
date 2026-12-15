@@ -6,14 +6,14 @@ namespace Vnti.Wallet.App.Pages;
 /// <summary>
 /// Identity verification from the phone (ADR-027): 1. read the passport chip over NFC with the MRZ key;
 /// 2. take a selfie with the KYC provider's capture (the simulator in the pilot); 3. send EF.SOD and DG1 with
-/// the capture reference. The Hub runs Passive Authentication; the chip photo (DG2) is only shown here.
+/// the capture reference. The Home runs Passive Authentication; the chip photo (DG2) is only shown here.
 /// </summary>
 public sealed class VerifyIdentityPage : ContentPage
 {
     private ChipReadResult? _chip;
     private string? _face;
 
-    public VerifyIdentityPage(HubApi hub, IPassportChipReader reader, PersonalDetails personal)
+    public VerifyIdentityPage(HomeApi home, IPassportChipReader reader, PersonalDetails personal)
     {
         Title = "Verify identity";
         var number = Ui.Field("Passport number");
@@ -84,7 +84,7 @@ public sealed class VerifyIdentityPage : ContentPage
             }
 
             var chip = _chip is null ? null : new ChipDataInput(Convert.ToBase64String(_chip.Sod), new Dictionary<int, string> { [1] = Convert.ToBase64String(_chip.Dg1) });
-            var profile = await hub.VerifyIdentityAsync(_face, chip, CancellationToken.None);
+            var profile = await home.VerifyIdentityAsync(_face, chip, CancellationToken.None);
             var document = profile.Documents is { Count: > 0 } documents ? documents[^1] : null;
             await DisplayAlertAsync("Verification finished", $"Profile: {profile.Status}. Chip: {document?.ChipStatus ?? "none"}.", "OK");
             await Navigation.PopAsync();

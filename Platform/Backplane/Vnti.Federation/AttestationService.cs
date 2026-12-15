@@ -5,7 +5,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace Vnti.Federation;
 
 /// <summary>
-/// Signed answers between deployments that pass through an intermediary (the hub). Signed with the
+/// Signed answers between deployments that pass through an intermediary (the home). Signed with the
 /// sender's federation key, checked against the trust registry, typed differently from envelopes so
 /// one can never be replayed as the other.
 /// </summary>

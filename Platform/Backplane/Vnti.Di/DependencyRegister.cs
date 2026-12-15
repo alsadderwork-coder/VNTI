@@ -1,3 +1,4 @@
+using Vnti.Infra.Services.Workflow;
 using System.Security.Cryptography;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -28,13 +29,13 @@ using Vnti.Infra.Persistence;
 using Vnti.Infra.Providers;
 using Vnti.Infra.Security;
 using Vnti.Infra.Security.Tokens;
-using Vnti.Infra.Services.Hub;
+using Vnti.Infra.Services.Home;
 using Vnti.Infra.Services.Identity;
 using Vnti.Infra.Services.Node;
 
 namespace Vnti.Di;
 
-/// <summary>Composition root shared by the hub and node API hosts (AMAN Aman.Di convention).</summary>
+/// <summary>Composition root shared by the home and node API hosts (AMAN Aman.Di convention).</summary>
 public static class DependencyRegister
 {
     public const string VaultStoreKey = MessageDispatcher.VaultStoreKey;
@@ -65,7 +66,7 @@ public static class DependencyRegister
         services.AddSingleton(new TokenIssuerOptions(options.Issuer, options.Audience, TimeSpan.FromMinutes(options.AccessTokenMinutes)));
         services.AddSingleton<SvcAccessToken>();
         services.AddSingleton(new PasswordHasher(configuration.GetValue("Security:PasswordIterations", PasswordHasher.DefaultIterations)));
-        services.AddSingleton(_ => CreateFieldProtector(configuration, environment, primaryStore == StoreKind.Hub ? "Vault" : "Node"));
+        services.AddSingleton(_ => CreateFieldProtector(configuration, environment, primaryStore == StoreKind.Home ? "Vault" : "Node"));
 
         // Persistence: one session factory per store this host owns; one unit of work per request or message.
         var primaryConnection = configuration.GetConnectionString(primaryStore.ToString())
@@ -74,7 +75,7 @@ public static class DependencyRegister
         services.AddScoped(sp => new UnitOfWork(sp.GetRequiredService<ISessionFactory>()));
         services.AddSingleton(sp => new SvcAudit(sp.GetRequiredService<ISessionFactory>(), primaryStore, country, sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<ISvcAudit>(sp => sp.GetRequiredService<SvcAudit>());
-        if (primaryStore == StoreKind.Hub)
+        if (primaryStore == StoreKind.Home)
         {
             var vaultConnection = configuration.GetConnectionString(nameof(StoreKind.Vault))
                 ?? throw new InvalidOperationException("Missing ConnectionStrings:Vault.");
@@ -86,7 +87,7 @@ public static class DependencyRegister
         services.AddScoped<SvcAccountAuth>();
 
         AddFederation(builder, deploymentId, primaryStore);
-        var adapters = new AdapterRegistry(configuration.GetSection("Integrations:Adapters").Get<List<AdapterDeclaration>>() ?? [], country?.Value ?? "hub");
+        var adapters = new AdapterRegistry(configuration.GetSection("Integrations:Adapters").Get<List<AdapterDeclaration>>() ?? [], country?.Value ?? "home");
         services.AddSingleton(adapters);
         AddProviders(builder, adapters);
 
@@ -218,8 +219,8 @@ public static class DependencyRegister
         return builder;
     }
 
-    /// <summary>Platform Hub services. Vault-bound services receive the vault unit of work and audit chain explicitly.</summary>
-    public static WebApplicationBuilder AddVntiHub(this WebApplicationBuilder builder)
+    /// <summary>Platform Home services. Vault-bound services receive the vault unit of work and audit chain explicitly.</summary>
+    public static WebApplicationBuilder AddVntiHome(this WebApplicationBuilder builder)
     {
         var services = builder.Services;
         var configuration = builder.Configuration;
@@ -230,7 +231,7 @@ public static class DependencyRegister
             throw new InvalidOperationException("Home:NationalityCode must be the 3-letter nationality code (ICAO Doc 9303) of this country's nationals.");
         }
 
-        services.AddSingleton(new HubSettings(new Uri(configuration["Hub:TravellerPortalUrl"] ?? "http://localhost:3000"), homeCountry, nationalityCode));
+        services.AddSingleton(new HomeSettings(new Uri(configuration["Home:TravellerPortalUrl"] ?? "http://localhost:3000"), homeCountry, nationalityCode));
 
         static T Vault<T>(IServiceProvider sp, params object[] extra) => ActivatorUtilities.CreateInstance<T>(
             sp,
@@ -246,15 +247,15 @@ public static class DependencyRegister
         services.AddScoped<SvcCatalogue>();
         services.AddScoped<SvcTrustStore>();
         services.AddScoped(sp => StaffAccounts(sp, null));
-        services.AddSingleton(configuration.GetSection(HubProgrammeOptions.Section).Get<HubProgrammeOptions>() ?? new HubProgrammeOptions());
+        services.AddSingleton(configuration.GetSection(HomeProgrammeOptions.Section).Get<HomeProgrammeOptions>() ?? new HomeProgrammeOptions());
         services.AddScoped(sp => Vault<SvcSubmissions>(sp));
         services.AddScoped(sp => Vault<SvcHomeAttestationRequests>(sp));
         services.AddScoped(sp => Vault<SvcDataRights>(sp));
-        var hubWallet = configuration.GetSection("Wallet").Get<HubWalletOptions>() ?? new HubWalletOptions();
-        services.AddSingleton(new HubWalletOptions { CredentialIssuers = new Dictionary<string, string>(hubWallet.CredentialIssuers, StringComparer.OrdinalIgnoreCase) });
+        var homeWallet = configuration.GetSection("Wallet").Get<HomeWalletOptions>() ?? new HomeWalletOptions();
+        services.AddSingleton(new HomeWalletOptions { CredentialIssuers = new Dictionary<string, string>(homeWallet.CredentialIssuers, StringComparer.OrdinalIgnoreCase) });
         services.AddScoped(sp => Vault<SvcWalletSignIn>(sp));
 
-        // ADR-027 decision 7: the Hub as wallet provider for the VNTI Android app.
+        // ADR-027 decision 7: the home service as wallet provider for the VNTI Android app.
         var walletProvider = configuration.GetSection(WalletProviderOptions.Section).Get<WalletProviderOptions>() ?? new WalletProviderOptions();
         services.AddSingleton(walletProvider);
         services.AddSingleton(sp => new WalletProviderCertificate(
@@ -270,21 +271,26 @@ public static class DependencyRegister
         services.AddScoped(sp => Vault<SvcDisclosureLog>(sp));
         services.AddScoped(sp => Vault<SvcDataAccessRouting>(sp));
         services.AddScoped(sp => Vault<SvcFinancialEvidence>(sp));
+        services.AddSingleton(configuration.GetSection(CardOptions.Section).Get<CardOptions>() ?? new CardOptions());
+        services.AddHttpClient("card-print", ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.CardPrint));
+        services.AddTransient<ICardPrintProvider>(sp => new SimulatorCardPrintProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("card-print"), homeCountry));
+        services.AddScoped(sp => Vault<SvcCards>(sp));
 
-        services.AddSingleton(sp => new HubJobsWorker(
+        services.AddSingleton(sp => new HomeJobsWorker(
             sp.GetRequiredKeyedService<ISessionFactory>(VaultStoreKey),
             sp.GetRequiredService<IServiceScopeFactory>(),
             TimeSpan.FromSeconds(configuration.GetValue("Jobs:IntervalSeconds", 300)),
             sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<ILogger<HubJobsWorker>>()));
+            sp.GetRequiredService<ILogger<HomeJobsWorker>>()));
         if (configuration.GetValue("Jobs:Enabled", true) && configuration.GetValue("Federation:RelayEnabled", true))
         {
-            services.AddHostedService(sp => sp.GetRequiredService<HubJobsWorker>());
+            services.AddHostedService(sp => sp.GetRequiredService<HomeJobsWorker>());
         }
 
         services.AddScoped<IMessageHandler, StatusChangedHandler>();
         services.AddScoped<IMessageHandler, DisclosureNoticeHandler>();
         services.AddScoped<IMessageHandler, FirstEntryRecordedHandler>();
+        services.AddScoped<IMessageHandler, CardIssuanceRequestedHandler>();
         services.AddScoped<IMessageHandler, ProductPublishedHandler>();
         services.AddScoped<IMessageHandler, CarrierPolicyPublishedHandler>();
         services.AddScoped<IMessageHandler, DataAccessRequestHandler>();
@@ -360,7 +366,7 @@ public static class DependencyRegister
         services.AddSingleton<MessageDispatcher>();
         services.AddSingleton(sp =>
         {
-            IReadOnlyList<ISessionFactory> stores = primaryStore == StoreKind.Hub
+            IReadOnlyList<ISessionFactory> stores = primaryStore == StoreKind.Home
                 ? [sp.GetRequiredService<ISessionFactory>(), sp.GetRequiredKeyedService<ISessionFactory>(VaultStoreKey)]
                 : [sp.GetRequiredService<ISessionFactory>()];
             return new OutboxRelay(stores, sp.GetRequiredService<MessageDispatcher>(), sp.GetRequiredService<IFederationTransport>(), sp.GetRequiredService<EnvelopeSigner>(), federation, deploymentId, sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<OutboxRelay>>());
@@ -375,7 +381,7 @@ public static class DependencyRegister
         if (configuration.GetValue("Retention:Enabled", true) && configuration.GetValue("Federation:RelayEnabled", true))
         {
             services.AddHostedService(sp => new RetentionWorker(
-                primaryStore == StoreKind.Hub
+                primaryStore == StoreKind.Home
                     ? [sp.GetRequiredService<ISessionFactory>(), sp.GetRequiredKeyedService<ISessionFactory>(VaultStoreKey)]
                     : [sp.GetRequiredService<ISessionFactory>()],
                 sp.GetRequiredService<IServiceScopeFactory>(),
@@ -386,7 +392,7 @@ public static class DependencyRegister
         }
     }
 
-    // Staff administration works on the deployment's primary store (node, or hub for platform staff).
+    // Staff administration works on the deployment's primary store (node, or home for platform staff).
     private static SvcStaffAccounts StaffAccounts(IServiceProvider sp, string? countryCode) => new(
         sp.GetRequiredService<UnitOfWork>(),
         sp.GetRequiredService<SvcAudit>(),

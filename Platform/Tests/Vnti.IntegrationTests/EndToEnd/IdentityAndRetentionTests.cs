@@ -19,30 +19,30 @@ public sealed class IdentityAndRetentionTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var hub = stack.Client("hub");
+        var home = stack.Client("home");
         var sim = stack.Client("simulators");
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
-        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"names-{Guid.NewGuid():N}@example.test", ct));
-        await TravellerFlow.ActivateProfileAsync(hub, "Omar", $"Hassan{Guid.NewGuid():N}"[..12], $"NM{Random.Shared.Next(1000000, 9999999)}", ct);
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"names-{Guid.NewGuid():N}@example.test", ct));
+        await TravellerFlow.ActivateProfileAsync(home, "Omar", $"Hassan{Guid.NewGuid():N}"[..12], $"NM{Random.Shared.Next(1000000, 9999999)}", ct);
 
         // Name variants: the text must be in the script it claims.
-        var wrong = await hub.PutAsJsonAsync("/api/traveller/profile/names", new[] { new { script = "Arab", purpose = "native", givenNames = "Omar", surname = "Hassan", transliterationScheme = (string?)null } }, ct);
+        var wrong = await home.PutAsJsonAsync("/api/traveller/profile/names", new[] { new { script = "Arab", purpose = "native", givenNames = "Omar", surname = "Hassan", transliterationScheme = (string?)null } }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
-        (await hub.PutAsJsonAsync("/api/traveller/profile/names", new object[]
+        (await home.PutAsJsonAsync("/api/traveller/profile/names", new object[]
         {
             new { script = "Arab", purpose = "native", givenNames = "عُمَر", surname = "حسن", transliterationScheme = "ICAO Doc 9303" },
             new { script = "Latn", purpose = "previous", givenNames = "Omar", surname = "Al-Hassan", transliterationScheme = (string?)null },
         }, ct)).EnsureSuccessStatusCode();
 
         // A residence permit sits beside the passport; it does not replace it.
-        Assert.Equal(HttpStatusCode.BadRequest, (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "XX", issuingCountry = "TTO", number = "RP1", expiresOn = "2030-01-01" }, ct)).StatusCode);
-        (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "RP", issuingCountry = "TTO", number = $"RP{Random.Shared.Next(1000000, 9999999)}", expiresOn = "2030-01-01" }, ct)).EnsureSuccessStatusCode();
-        var profile = await hub.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct);
+        Assert.Equal(HttpStatusCode.BadRequest, (await home.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "XX", issuingCountry = "TTO", number = "RP1", expiresOn = "2030-01-01" }, ct)).StatusCode);
+        (await home.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "RP", issuingCountry = "TTO", number = $"RP{Random.Shared.Next(1000000, 9999999)}", expiresOn = "2030-01-01" }, ct)).EnsureSuccessStatusCode();
+        var profile = await home.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct);
         Assert.Equal(2, profile.GetProperty("documents").EnumerateArray().Count(d => d.GetProperty("status").GetString() == "Active"));
         Assert.Equal(2, profile.GetProperty("names").GetArrayLength());
 
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["JM", "TT"], ct);
-        await TravellerFlow.WaitForStatusAsync(hub, "TT", "Granted", ct);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM", "TT"], ct);
+        await TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct);
 
         // JM asks for the Arabic name only; TT asks for the residence permit only.
         var jmOfficer = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");

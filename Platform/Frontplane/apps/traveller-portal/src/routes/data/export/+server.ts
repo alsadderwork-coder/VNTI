@@ -2,7 +2,7 @@ import { api } from '#lib/server/api.js';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import type { RequestHandler } from './$types';
 
-/** Download of everything the Hub keeps about the traveller (FR-AUD-007 access and export). */
+/** Download of everything the home service keeps about the traveller (FR-AUD-007 access and export). */
 export const GET: RequestHandler = async ({ locals, cookies }) => {
 	requireAccount(locals);
 	const data = await api.call<unknown>(cookies, '/api/traveller/data-export').catch(onSessionEnd);

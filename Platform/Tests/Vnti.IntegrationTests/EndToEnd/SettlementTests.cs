@@ -17,9 +17,9 @@ public sealed class SettlementTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var hub = stack.Client("hub");
+        var home = stack.Client("home");
         var sim = stack.Client("simulators");
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
 
         // A version with a levy Jordanians are exempt from. The platform fee (20 JMD, 15% tax included) is the operator's
         // signed schedule, not the product's (ADR-032 A4).
@@ -33,19 +33,19 @@ public sealed class SettlementTests(PostgresFixture postgres)
         var draftId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
         (await supervisor.PostAsync($"/api/countries/JM/products/{draftId}/publish", null, ct)).EnsureSuccessStatusCode();
         (await (await TravellerFlow.SignedInAsync(stack, "JM", "supervisor2@jm.vnti.test")).PostAsync($"/api/countries/JM/products/{draftId}/approve", null, ct)).EnsureSuccessStatusCode();
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.EnumerateArray().Any(p => p.GetProperty("name").GetString() == "JM visit (settlement)"), "new version in catalogue");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.EnumerateArray().Any(p => p.GetProperty("name").GetString() == "JM visit (settlement)"), "new version in catalogue");
 
         // A Jordanian traveller pays 320 (levy exempted); part of it is refunded.
-        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"settle-a-{Guid.NewGuid():N}@example.test", ct));
-        await TravellerFlow.ActivateProfileAsync(hub, "Omar", $"Settle{Guid.NewGuid():N}"[..14], "SETTLE0001", ct);
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["JM"], ct);
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"settle-a-{Guid.NewGuid():N}@example.test", ct));
+        await TravellerFlow.ActivateProfileAsync(home, "Omar", $"Settle{Guid.NewGuid():N}"[..14], "SETTLE0001", ct);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM"], ct);
         var queue = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM queue");
         var caseId = queue[0].GetProperty("id").GetGuid();
         (await supervisor.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/payment/refund", new { amount = 32m, reason = "Part refund (synthetic)" }, ct)).EnsureSuccessStatusCode();
         await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct), d => d.GetProperty("payment").GetProperty("refundedAmount").GetDecimal() == 32m, "refund confirmed");
 
         // A second traveller's payment is captured by the provider but its webhook never arrives.
-        var second = stack.Client("hub");
+        var second = stack.Client("home");
         PilotStack.UseToken(second, await TravellerFlow.RegisterAndSignInAsync(second, sim, $"settle-b-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(second, "Hala", $"Settle{Guid.NewGuid():N}"[..14], "SETTLE0002", ct);
         (await second.PostAsJsonAsync("/api/traveller/submissions", new { consentGiven = true, items = new[] { new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = false, answers = TravellerFlow.Answers } } }, ct)).EnsureSuccessStatusCode();

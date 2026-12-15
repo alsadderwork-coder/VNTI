@@ -60,13 +60,13 @@ public static class EnvFiles
         var nodes = set.Nodes;
         var connection = (string db) => $"Host=postgres;Port=5432;Database={db};Username=vnti;Password={postgresPassword}";
 
-        // ADR-031: one traveller home service per country, no Hub.
+        // ADR-031: one traveller home service per country, no central hub.
         foreach (var home in set.Homes)
         {
             var lower = home.Country.ToLowerInvariant();
             var env = new StringBuilder()
                 .AppendLine("ASPNETCORE_ENVIRONMENT=Development")
-                .AppendLine($"ConnectionStrings__Hub={connection($"vnti_home_{lower}")}")
+                .AppendLine($"ConnectionStrings__Home={connection($"vnti_home_{lower}")}")
                 .AppendLine($"ConnectionStrings__Vault={connection($"vnti_vault_{lower}")}")
                 .AppendLine($"Deployment__Issuer=https://home-{lower}.vnti.local")
                 .AppendLine($"Deployment__Audience=vnti-home-{lower}")
@@ -79,7 +79,8 @@ public static class EnvFiles
                 .AppendLine($"Crypto__Vault__FieldKey={home.FieldKey}")
                 .AppendLine($"Crypto__Vault__LookupKey={home.LookupKey}")
                 .AppendLine("Providers__SimulatorBaseUrl=http://simulators:8080/")
-                .AppendLine($"Hub__TravellerPortalUrl={urls.Portal(home.Country)}")
+                .AppendLine($"Home__TravellerPortalUrl={urls.Portal(home.Country)}")
+                .AppendLine("Programme__PhysicalCard__Enabled=true")
                 .AppendLine($"Seed__Accounts__0__Email=reviewer@home-{lower}.vnti.test")
                 .AppendLine($"Seed__Accounts__0__Password={home.ReviewerPassword}")
                 .AppendLine("Seed__Accounts__0__Role=platform-reviewer")

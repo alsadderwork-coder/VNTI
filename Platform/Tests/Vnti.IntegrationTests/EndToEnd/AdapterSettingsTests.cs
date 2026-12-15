@@ -16,9 +16,9 @@ public sealed class AdapterSettingsTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var hub = stack.Client("hub");
+        var home = stack.Client("home");
         var sim = stack.Client("simulators");
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
 
         var admin = await TravellerFlow.SignedInAsync(stack, "JM", "admin@jm.vnti.test");
         var supervisor = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor@jm.vnti.test");
@@ -39,9 +39,9 @@ public sealed class AdapterSettingsTests(PostgresFixture postgres)
         Assert.Equal(JsonValueKind.Null, screening.GetProperty("pending").ValueKind);
 
         // An application now: screening is not called and reads as unavailable; a human decides.
-        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"adapters-{Guid.NewGuid():N}@example.test", ct));
-        await TravellerFlow.ActivateProfileAsync(hub, "Nour", $"Adapter{Guid.NewGuid():N}"[..14], "ADAPTER001", ct);
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["JM"], ct);
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"adapters-{Guid.NewGuid():N}@example.test", ct));
+        await TravellerFlow.ActivateProfileAsync(home, "Nour", $"Adapter{Guid.NewGuid():N}"[..14], "ADAPTER001", ct);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM"], ct);
         var queue = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM queue");
         var detail = await supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{queue[0].GetProperty("id").GetGuid()}", ct);
         var check = detail.GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("checkKind").GetString() == "screening");

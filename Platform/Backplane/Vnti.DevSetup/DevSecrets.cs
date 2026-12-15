@@ -27,7 +27,7 @@ public sealed record DevSecretSet(string Directory, string TrustBundlePath, IRea
 /// <summary>
 /// Generates the local stack's development secrets (CLAUDE.md section 4: synthetic, never production).
 /// Each country gets its own root key, which signs the directory entries of its National Node and its traveller
-/// home service (ADR-002, ADR-031: no Hub). The operator keeps the wallet provider CA of the mobile app and a root
+/// home service (ADR-002, ADR-031: no central hub). The operator keeps the wallet provider CA of the mobile app and a root
 /// that signs only its platform fee schedules (ADR-032), never a deployment entry.
 /// Every deployment gets its own token, federation and (nodes) credential keys, field encryption keys and
 /// webhook secret. Root private keys stay in this folder.

@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
     <ProjectReference Include="..\Vnti.Di\Vnti.Di.csproj" />
+    <ProjectReference Include="..\Vnti.Api.Workflow\Vnti.Api.Workflow.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Content Update="SeedData\*.json" CopyToOutputDirectory="PreserveNewest" />

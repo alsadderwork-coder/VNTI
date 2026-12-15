@@ -15,7 +15,7 @@ public sealed record SetStaffActiveRequest(bool Active, string Reason);
 
 public sealed record AcceptInvitationRequest(string Email, string Code, string Password);
 
-/// <summary>Staff administration routes shared by the hub (platform staff) and each node (officers).</summary>
+/// <summary>Staff administration routes shared by the home (platform staff) and each node (officers).</summary>
 public static class StaffEndpoints
 {
     public static void MapStaffAdministration(this RouteGroupBuilder group)

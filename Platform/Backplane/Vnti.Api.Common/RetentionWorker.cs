@@ -2,13 +2,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NHibernate;
-using Vnti.Infra.Services.Hub;
+using Vnti.Infra.Services.Home;
 
 namespace Vnti.Api.Common;
 
 /// <summary>
 /// Applies the retention settings (FR-AUD-004) on a schedule: purges delivered outbox rows and old
-/// inbox ids in every store of this process and, in the hub, erases profiles whose approved deletion
+/// inbox ids in every store of this process and, in the home, erases profiles whose approved deletion
 /// passed its hold period. Each step runs in its own transaction and is safe to repeat.
 /// </summary>
 public sealed partial class RetentionWorker(

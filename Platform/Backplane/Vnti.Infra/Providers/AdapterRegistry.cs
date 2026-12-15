@@ -19,9 +19,10 @@ public sealed class AdapterRegistry
     public const string BorderSystem = "border-system";
     public const string NationalAuthorisation = "national-authorisation";
     public const string IdentitySession = "identity-session";
+    public const string CardPrint = "card-print";
 
     /// <summary>Outbound adapters whose calls are counted for integration health (FR-INT-007).</summary>
-    public static readonly IReadOnlyList<string> Monitored = [Screening, Sltd, Kyc, Financial, Notification, Payment, BorderSystem, NationalAuthorisation, IdentitySession];
+    public static readonly IReadOnlyList<string> Monitored = [Screening, Sltd, Kyc, Financial, Notification, Payment, BorderSystem, NationalAuthorisation, IdentitySession, CardPrint];
 
     public AdapterRegistry(IEnumerable<AdapterDeclaration> configured, string deployment)
     {
@@ -61,16 +62,16 @@ public sealed class AdapterRegistry
         new()
         {
             Id = Kyc, Name = "Identity verification: document, chip, liveness, face match (simulated)", Categories = [AdapterCategories.Kyc, AdapterCategories.Biometric, AdapterCategories.DocumentVerification], Direction = "outbound",
-            Operations = ["verify-identity", "link-previous-passport"], DataCategories = ["document-data", "face-image-reference", "chip-data", "previous-document-number"], Availability = ["hub"],
+            Operations = ["verify-identity", "link-previous-passport"], DataCategories = ["document-data", "face-image-reference", "chip-data", "previous-document-number"], Availability = ["home"],
             Authentication = "service network only (pilot); provider API key or mTLS in production", TimeoutSeconds = 20, RetryPolicy = "none: the traveller retries the step",
             Retention = "per provider registration (Providers:Kyc), 7 to 30 days in the pilot", ProcessingLocations = ["EU", "TT"], StorageLocations = ["EU", "TT"],
         },
         new()
         {
             Id = Financial, Name = "Financial document intelligence and open banking (simulated)", Categories = [AdapterCategories.Financial], Direction = "outbound",
-            Operations = ["analyse-document", "fetch-account-summary"], DataCategories = ["bank-statement", "account-balances", "income"], Availability = ["hub"],
+            Operations = ["analyse-document", "fetch-account-summary"], DataCategories = ["bank-statement", "account-balances", "income"], Availability = ["home"],
             Authentication = "service network only (pilot); provider credentials and traveller consent token in production", TimeoutSeconds = 30, RetryPolicy = "none: the traveller uploads again",
-            Retention = "provider deletes after analysis; the vault keeps the document until the traveller deletes it", ProcessingLocations = ["hub hosting country"], StorageLocations = ["hub hosting country"],
+            Retention = "provider deletes after analysis; the vault keeps the document until the traveller deletes it", ProcessingLocations = ["home hosting country"], StorageLocations = ["home hosting country"],
         },
         new()
         {
@@ -116,6 +117,14 @@ public sealed class AdapterRegistry
             Authentication = "outbound: service network only (pilot), mTLS in production; inbound callback: HMAC-SHA256 signature with a 5 minute tolerance", TimeoutSeconds = 10,
             RetryPolicy = "attempted when the workflow reaches the step; on failure the activity records unavailable and an officer decides",
             Retention = Simulated + "; images and chip data stay with the provider, VNTI keeps outcomes only", ProcessingLocations = ["destination country"], StorageLocations = ["destination country"],
+        },
+        new()
+        {
+            Id = CardPrint, Name = "Card print bureau of the home country: physical pre-clearance cards (simulated, ADR-035)", Categories = [AdapterCategories.CardProduction], Direction = "outbound",
+            Operations = ["submit-order: the printed content of one card version", "order-status: printed, dispatched, delivered or failed (polled)"], DataCategories = ["card-number", "names", "date-of-birth", "nationality", "document-number", "destinations", "validity"], Availability = ["*"],
+            Authentication = "outbound: service network only (pilot), mTLS in production", TimeoutSeconds = 10,
+            RetryPolicy = "submitted when the card is issued or reprinted; a failed submission stays Requested and the home job retries; status is polled by the home job and on the traveller's card page",
+            Retention = Simulated + "; the bureau keeps orders for its production and delivery records", ProcessingLocations = ["home country"], StorageLocations = ["home country"],
         },
     ];
 }

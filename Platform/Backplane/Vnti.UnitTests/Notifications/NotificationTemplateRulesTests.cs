@@ -1,7 +1,7 @@
 using Vnti.Core.Services;
 using Vnti.Core.Services.Messaging;
 using Vnti.Core.Services.Notifications;
-using Vnti.Infra.Services.Hub;
+using Vnti.Infra.Services.Home;
 
 namespace Vnti.UnitTests.Notifications;
 
@@ -38,7 +38,7 @@ public sealed class NotificationTemplateRulesTests
     }
 
     [Fact]
-    public void Hub_picks_traveller_language_then_English_then_built_in_text()
+    public void Home_picks_traveller_language_then_English_then_built_in_text()
     {
         RenderedNotice[] notices = [new("en", "email", "EN subject", "EN body", 3), new("ar", "email", "AR subject", "AR body", 1)];
         Assert.Equal(("AR subject", "AR body", (int?)1), TravellerNotices.ForStatus("ar", notices, "TT-1", "TT", "Granted", null));

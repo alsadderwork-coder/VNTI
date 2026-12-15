@@ -1,4 +1,4 @@
-# VNTI local stack (ADR-031, no Hub; ADR-033 D1 Caribbean demo countries): for each member country a traveller home
+# VNTI local stack (ADR-031, no central hub; ADR-033 D1 Caribbean demo countries): for each member country a traveller home
 # service with its traveller portal and operations console, and a National Node with its government portal; plus
 # the provider simulators. Only country names, codes and currencies are real; everything else is synthetic.
 # Default: Jamaica (JM), Trinidad and Tobago (TT) and Barbados (BB, lanes only).
@@ -73,7 +73,7 @@ services:
 
   home-jm:
     <<: *backplane
-    command: ["home-jm.env", "Vnti.Api.Hub"]
+    command: ["home-jm.env", "Vnti.Api.Home"]
     ports:
       - "5101:8080"
     depends_on:
@@ -84,7 +84,7 @@ services:
 
   home-tt:
     <<: *backplane
-    command: ["home-tt.env", "Vnti.Api.Hub"]
+    command: ["home-tt.env", "Vnti.Api.Home"]
     ports:
       - "5102:8080"
     depends_on:
@@ -96,7 +96,7 @@ services:
 
   home-bb:
     <<: *backplane
-    command: ["home-bb.env", "Vnti.Api.Hub"]
+    command: ["home-bb.env", "Vnti.Api.Home"]
     ports:
       - "5103:8080"
     depends_on:
@@ -108,7 +108,7 @@ services:
   home-gy:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["home-gy.env", "Vnti.Api.Hub"]
+    command: ["home-gy.env", "Vnti.Api.Home"]
     ports:
       - "5104:8080"
     depends_on:
@@ -120,7 +120,7 @@ services:
   home-bs:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["home-bs.env", "Vnti.Api.Hub"]
+    command: ["home-bs.env", "Vnti.Api.Home"]
     ports:
       - "5105:8080"
     depends_on:
@@ -132,7 +132,7 @@ services:
   home-ht:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["home-ht.env", "Vnti.Api.Hub"]
+    command: ["home-ht.env", "Vnti.Api.Home"]
     ports:
       - "5106:8080"
     depends_on:
@@ -144,7 +144,7 @@ services:
   home-sr:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["home-sr.env", "Vnti.Api.Hub"]
+    command: ["home-sr.env", "Vnti.Api.Home"]
     ports:
       - "5107:8080"
     depends_on:
@@ -156,7 +156,7 @@ services:
   home-bz:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["home-bz.env", "Vnti.Api.Hub"]
+    command: ["home-bz.env", "Vnti.Api.Home"]
     ports:
       - "5108:8080"
     depends_on:
@@ -262,7 +262,7 @@ services:
     command: ["-", "Vnti.OpsConsole"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      Hub__BaseUrl: http://home-jm:8080
+      Home__BaseUrl: http://home-jm:8080
       # Development only: the sign-in page lists the home service's staff test users (ADR-029).
       TestUsers__File: /secrets/test-users-home-jm.json
     ports:
@@ -275,7 +275,7 @@ services:
     command: ["-", "Vnti.OpsConsole"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      Hub__BaseUrl: http://home-tt:8080
+      Home__BaseUrl: http://home-tt:8080
       TestUsers__File: /secrets/test-users-home-tt.json
     ports:
       - "5401:8080"
@@ -288,7 +288,7 @@ services:
     command: ["-", "Vnti.OpsConsole"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      Hub__BaseUrl: http://home-bb:8080
+      Home__BaseUrl: http://home-bb:8080
       TestUsers__File: /secrets/test-users-home-bb.json
     ports:
       - "5402:8080"
@@ -301,7 +301,7 @@ services:
     command: ["-", "Vnti.OpsConsole"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      Hub__BaseUrl: http://home-gy:8080
+      Home__BaseUrl: http://home-gy:8080
       TestUsers__File: /secrets/test-users-home-gy.json
     ports:
       - "5403:8080"
@@ -314,7 +314,7 @@ services:
     command: ["-", "Vnti.OpsConsole"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      Hub__BaseUrl: http://home-bs:8080
+      Home__BaseUrl: http://home-bs:8080
       TestUsers__File: /secrets/test-users-home-bs.json
     ports:
       - "5404:8080"
@@ -327,7 +327,7 @@ services:
     command: ["-", "Vnti.OpsConsole"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      Hub__BaseUrl: http://home-ht:8080
+      Home__BaseUrl: http://home-ht:8080
       TestUsers__File: /secrets/test-users-home-ht.json
     ports:
       - "5405:8080"
@@ -340,7 +340,7 @@ services:
     command: ["-", "Vnti.OpsConsole"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      Hub__BaseUrl: http://home-sr:8080
+      Home__BaseUrl: http://home-sr:8080
       TestUsers__File: /secrets/test-users-home-sr.json
     ports:
       - "5406:8080"
@@ -353,7 +353,7 @@ services:
     command: ["-", "Vnti.OpsConsole"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      Hub__BaseUrl: http://home-bz:8080
+      Home__BaseUrl: http://home-bz:8080
       TestUsers__File: /secrets/test-users-home-bz.json
     ports:
       - "5407:8080"
@@ -367,7 +367,7 @@ services:
         APP: traveller-portal
     image: vnti-traveller-portal:local
     environment:
-      HUB_API_URL: http://home-jm:8080
+      HOME_API_URL: http://home-jm:8080
       HOME_COUNTRY: JM
       ORIGIN: http://localhost:3000
       # Financial evidence uploads are up to 5 MB (FR-FIN-004); adapter-node's default body limit is 512 KB.
@@ -390,7 +390,7 @@ services:
     image: vnti-traveller-portal:local
     pull_policy: never
     environment:
-      HUB_API_URL: http://home-tt:8080
+      HOME_API_URL: http://home-tt:8080
       HOME_COUNTRY: TT
       ORIGIN: http://localhost:3003
       BODY_SIZE_LIMIT: 8M
@@ -414,7 +414,7 @@ services:
     image: vnti-traveller-portal:local
     pull_policy: never
     environment:
-      HUB_API_URL: http://home-bb:8080
+      HOME_API_URL: http://home-bb:8080
       HOME_COUNTRY: BB
       ORIGIN: http://localhost:3004
       BODY_SIZE_LIMIT: 8M
@@ -438,7 +438,7 @@ services:
     pull_policy: never
     profiles: ["caribbean-all"]
     environment:
-      HUB_API_URL: http://home-gy:8080
+      HOME_API_URL: http://home-gy:8080
       HOME_COUNTRY: GY
       ORIGIN: http://localhost:3005
       BODY_SIZE_LIMIT: 8M
@@ -462,7 +462,7 @@ services:
     pull_policy: never
     profiles: ["caribbean-all"]
     environment:
-      HUB_API_URL: http://home-bs:8080
+      HOME_API_URL: http://home-bs:8080
       HOME_COUNTRY: BS
       ORIGIN: http://localhost:3006
       BODY_SIZE_LIMIT: 8M
@@ -486,7 +486,7 @@ services:
     pull_policy: never
     profiles: ["caribbean-all"]
     environment:
-      HUB_API_URL: http://home-ht:8080
+      HOME_API_URL: http://home-ht:8080
       HOME_COUNTRY: HT
       ORIGIN: http://localhost:3007
       BODY_SIZE_LIMIT: 8M
@@ -510,7 +510,7 @@ services:
     pull_policy: never
     profiles: ["caribbean-all"]
     environment:
-      HUB_API_URL: http://home-sr:8080
+      HOME_API_URL: http://home-sr:8080
       HOME_COUNTRY: SR
       ORIGIN: http://localhost:3008
       BODY_SIZE_LIMIT: 8M
@@ -534,7 +534,7 @@ services:
     pull_policy: never
     profiles: ["caribbean-all"]
     environment:
-      HUB_API_URL: http://home-bz:8080
+      HOME_API_URL: http://home-bz:8080
       HOME_COUNTRY: BZ
       ORIGIN: http://localhost:3009
       BODY_SIZE_LIMIT: 8M

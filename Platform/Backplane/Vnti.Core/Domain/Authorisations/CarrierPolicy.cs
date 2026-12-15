@@ -2,7 +2,7 @@ namespace Vnti.Core.Domain.Authorisations;
 
 /// <summary>
 /// A destination's carrier check service level and the fallback carriers apply when its node does not
-/// answer (FR-CRE-012). Versions are never edited; the newest is current and is published to the hub
+/// answer (FR-CRE-012). Versions are never edited; the newest is current and is published to the home
 /// so that carriers can read it while the node is down.
 /// </summary>
 public class CarrierPolicy

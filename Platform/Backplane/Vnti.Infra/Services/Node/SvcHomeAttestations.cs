@@ -147,7 +147,7 @@ public sealed class SvcHomeAttestations(UnitOfWork unitOfWork, SvcAudit audit, S
     }
 
     /// <summary>
-    /// Withdraws an issued attestation. The Hub stops sending it with new applications; destinations that
+    /// Withdraws an issued attestation. The Home stops sending it with new applications; destinations that
     /// already received it decide for themselves (their authorisations are not touched).
     /// </summary>
     public async Task<HomeAttestationCaseView> RevokeAsync(Guid id, string reason, string actor, CancellationToken cancellationToken)

@@ -2,8 +2,9 @@
   <Folder Name="/Platform/" />
   <Folder Name="/Platform/Backplane/">
     <Project Path="Platform/Backplane/Vnti.Api.Common/Vnti.Api.Common.csproj" />
-    <Project Path="Platform/Backplane/Vnti.Api.Hub/Vnti.Api.Hub.csproj" />
+    <Project Path="Platform/Backplane/Vnti.Api.Home/Vnti.Api.Home.csproj" />
     <Project Path="Platform/Backplane/Vnti.Api.Node/Vnti.Api.Node.csproj" />
+    <Project Path="Platform/Backplane/Vnti.Api.Workflow/Vnti.Api.Workflow.csproj" />
     <Project Path="Platform/Backplane/Vnti.Core/Vnti.Core.csproj" />
     <Project Path="Platform/Backplane/Vnti.Credentials/Vnti.Credentials.csproj" />
     <Project Path="Platform/Backplane/Vnti.DevSetup/Vnti.DevSetup.csproj" />

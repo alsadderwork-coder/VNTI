@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using Vnti.Api.Hub;
+using Vnti.Api.Home;
 using Vnti.Api.Node;
 using Vnti.Core.Domain.Shared;
 using Vnti.DevSetup;
@@ -14,7 +14,7 @@ using Vnti.Simulators;
 namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
-/// The whole pilot in one process (ADR-031, no Hub): a traveller home service and a National Node for each of
+/// The whole pilot in one process (ADR-031, no central hub): a traveller home service and a National Node for each of
 /// JM and TT, and the simulators, each with its own databases and keys from the dev secrets tool. Cross-host HTTP
 /// goes through the test servers by host name, so federation, payments webhooks and verification run over real HTTP.
 /// </summary>
@@ -29,17 +29,17 @@ public sealed class PilotStack : IAsyncDisposable
     public static readonly IReadOnlyDictionary<string, string> Nationalities = new Dictionary<string, string> { ["JM"] = "JAM", ["TT"] = "TTO" };
 
     /// <summary>Each member's traveller home service, by country.</summary>
-    public required IReadOnlyDictionary<string, WebApplicationFactory<HubApiEntryPoint>> Homes { get; init; }
+    public required IReadOnlyDictionary<string, WebApplicationFactory<HomeApiEntryPoint>> Homes { get; init; }
 
     /// <summary>The JM home service, where most tests register their (non-member national) travellers.</summary>
-    public WebApplicationFactory<HubApiEntryPoint> Hub => Homes["JM"];
+    public WebApplicationFactory<HomeApiEntryPoint> Home => Homes["JM"];
     public required IReadOnlyDictionary<string, WebApplicationFactory<NodeApiEntryPoint>> Nodes { get; init; }
     public required WebApplicationFactory<SimulatorsEntryPoint> Simulators { get; init; }
     public required DevSecretSet Secrets { get; init; }
 
     private Dictionary<string, Func<HttpMessageHandler>> Router { get; init; } = [];
 
-    /// <summary>A client that reaches every test server by its host name, as a phone reaches the Hub and the nodes; redirects are not followed.</summary>
+    /// <summary>A client that reaches every test server by its host name, as a phone reaches the home service and the nodes; redirects are not followed.</summary>
     public HttpClient RoutedClient() => new(new HostRouter(Router));
 
     /// <summary>The country's development credential CA (ADR-027), as a wallet or verifier pins it.</summary>
@@ -64,7 +64,7 @@ public sealed class PilotStack : IAsyncDisposable
         foreach (var country in new[] { "JM", "TT" })
         {
             var lower = country.ToLowerInvariant();
-            homeDbs[country] = await postgres.CreateAndMigrateAsync($"e2e_home_{lower}_{suffix}", StoreKind.Hub, null);
+            homeDbs[country] = await postgres.CreateAndMigrateAsync($"e2e_home_{lower}_{suffix}", StoreKind.Home, null);
             vaultDbs[country] = await postgres.CreateAndMigrateAsync($"e2e_vault_{lower}_{suffix}", StoreKind.Vault, null);
             nodeDbs[country] = await postgres.CreateAndMigrateAsync($"e2e_node_{lower}_{suffix}", StoreKind.Node, CountryCode.Parse(country));
         }
@@ -85,18 +85,19 @@ public sealed class PilotStack : IAsyncDisposable
             builder.ConfigureTestServices(services => services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router))));
         }
 
-        var homes = new Dictionary<string, WebApplicationFactory<HubApiEntryPoint>>();
+        var homes = new Dictionary<string, WebApplicationFactory<HomeApiEntryPoint>>();
         foreach (var home in secrets.Homes)
         {
             var lower = home.Country.ToLowerInvariant();
-            homes[home.Country] = new Configured<HubApiEntryPoint>(builder =>
+            homes[home.Country] = new Configured<HomeApiEntryPoint>(builder =>
             {
                 Common(builder);
                 builder.UseSetting("Deployment:Issuer", $"https://home-{lower}.vnti.test");
                 builder.UseSetting("Deployment:Audience", $"vnti-home-{lower}");
                 builder.UseSetting("Deployment:CountryCode", home.Country);
                 builder.UseSetting("Home:NationalityCode", Nationalities[home.Country]);
-                builder.UseSetting("ConnectionStrings:Hub", homeDbs[home.Country]);
+                builder.UseSetting("Programme:PhysicalCard:Enabled", "true");
+                builder.UseSetting("ConnectionStrings:Home", homeDbs[home.Country]);
                 builder.UseSetting("ConnectionStrings:Vault", vaultDbs[home.Country]);
                 builder.UseSetting("Tokens:SigningKeyPemPath", home.TokenKeyPath);
                 builder.UseSetting("Federation:SigningKeyPemPath", home.FederationKeyPath);
@@ -253,10 +254,10 @@ public sealed class PilotStack : IAsyncDisposable
         return new PilotStack { Router = router, Homes = homes, Nodes = nodes, Simulators = simulators, Secrets = secrets, NodeDatabases = nodeDbs, VaultDatabases = vaultDbs };
     }
 
-    /// <summary>"home-jm" / "home-tt" for a home service ("hub" is the JM one), "simulators", or a node by country code.</summary>
+    /// <summary>"home-jm" / "home-tt" for a home service ("home" is the JM one), "simulators", or a node by country code.</summary>
     public HttpClient Client(string host) => host switch
     {
-        "hub" or "home-jm" => Homes["JM"].CreateClient(),
+        "home" or "home-jm" => Homes["JM"].CreateClient(),
         "home-tt" => Homes["TT"].CreateClient(),
         "simulators" => Simulators.CreateClient(),
         _ => Nodes[host].CreateClient(),

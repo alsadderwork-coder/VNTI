@@ -28,7 +28,7 @@ Apply a store's migrations: `VNTI_MIGRATOR_CONNECTION="<connection string>" dotn
 
 | Path | Contents |
 |---|---|
-| `Platform/Backplane` | .NET: `Vnti.Core` (domain, contracts, policy), `Vnti.Infra` (NHibernate, services, providers), `Vnti.Federation`, `Vnti.Api.Common`, `Vnti.Di`, `Vnti.Api.Hub`, `Vnti.Api.Node`, `Vnti.Migrator`, `Vnti.Simulators`, `Vnti.DevSetup`, unit tests |
+| `Platform/Backplane` | .NET: `Vnti.Core` (domain, contracts, policy), `Vnti.Infra` (NHibernate, services, providers), `Vnti.Federation`, `Vnti.Api.Common`, `Vnti.Di`, `Vnti.Api.Home`, `Vnti.Api.Node`, `Vnti.Api.Workflow`, `Vnti.Migrator`, `Vnti.Simulators`, `Vnti.DevSetup`, unit tests |
 | `Platform/Frontplane` | SvelteKit traveller and government portals (`apps/`), shared UI and session packages (`packages/`), Blazor operations console (`Vnti.OpsConsole`) |
 | `Platform/Cloud` | Docker Compose local stack |
 | `Platform/Tests` | Architecture and integration tests |

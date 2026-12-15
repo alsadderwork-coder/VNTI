@@ -12,7 +12,7 @@ namespace Vnti.Wallet.App.Droid;
 /// <summary>
 /// Holder and wallet instance keys in the Android Keystore (ADR-027): P-256, generated in StrongBox when the
 /// phone has one and in the TEE otherwise, never exportable. With the wallet provider's challenge the key gets
-/// a Keystore attestation chain that the Hub verifies against Google's roots. Replaces the SecureStorage
+/// a Keystore attestation chain that the home service verifies against Google's roots. Replaces the SecureStorage
 /// software keys of ADR-026 on Android.
 /// </summary>
 public sealed class AndroidKeystoreHolderKeyStore : IHolderKeyStore

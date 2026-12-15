@@ -1,5 +1,5 @@
 #!/bin/sh
-# Applies the SQL migrations of every store of the local stack: per country its home service (hub and vault stores) and its node.
+# Applies the SQL migrations of every store of the local stack: per country its home service (home and vault stores) and its node.
 set -eu
 while IFS='=' read -r key value || [ -n "$key" ]; do
   case "$key" in ''|'#'*) continue ;; esac
@@ -13,7 +13,7 @@ migrate() {
 
 for country in $(echo "$VNTI_COUNTRIES" | tr ',' ' '); do
   lower=$(echo "$country" | tr 'A-Z' 'a-z')
-  migrate "vnti_home_$lower" hub
+  migrate "vnti_home_$lower" home
   migrate "vnti_vault_$lower" vault
   migrate "vnti_node_$lower" node "$country"
 done

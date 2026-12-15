@@ -18,14 +18,14 @@ public sealed class MovementComplianceTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var hub = stack.Client("hub");
+        var home = stack.Client("home");
         var sim = stack.Client("simulators");
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
-        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"mov-{Guid.NewGuid():N}@example.test", ct));
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"mov-{Guid.NewGuid():N}@example.test", ct));
         var passport = $"MV{Random.Shared.Next(1000000, 9999999)}";
-        await TravellerFlow.ActivateProfileAsync(hub, "Omar", $"Travel{Guid.NewGuid():N}"[..12], passport, ct);
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["JM", "TT"], ct);
-        await TravellerFlow.WaitForStatusAsync(hub, "TT", "Granted", ct);
+        await TravellerFlow.ActivateProfileAsync(home, "Omar", $"Travel{Guid.NewGuid():N}"[..12], passport, ct);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM", "TT"], ct);
+        await TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct);
         var now = DateTimeOffset.UtcNow;
         var run = Guid.NewGuid().ToString("N")[..8];
 
