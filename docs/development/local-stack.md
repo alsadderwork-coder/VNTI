@@ -146,7 +146,7 @@ Keep `Platform/Cloud/secrets/` unless you also delete the databases: new field k
 
 - The portals build with `npm install` because the repository ignores `package-lock.json`; versions follow the ranges in each `package.json`.
 - The development secrets are readable by every container user (`chmod a+r`) so the non-root .NET user and PostgreSQL can read them. They are for local use only.
-- Running a service outside Docker: the hub, nodes and simulators read the same settings as the env files in `secrets/` (for example `dotnet run --project Platform/Backplane/Vnti.Api.Hub` with those variables set and host names changed to localhost).
+- Running a service outside Docker: the home services, nodes and simulators read the same settings as the env files in `secrets/` (for example `dotnet run --project Platform/Backplane/Vnti.Api.Home` with those variables set and host names changed to localhost).
 
 ## Member lists, platform fee and country projects (ADR-032)
 

@@ -7,7 +7,7 @@ namespace Vnti.Federation;
 /// <summary>
 /// The verified view one process holds of its peers (ADR-002 root of trust). Each country's root
 /// public key is pinned at onboarding, out of band. An entry describing a node is accepted only when
-/// it is signed by the root of that node's own country; the operator root may sign only the hub's entry.
+/// it is signed by the root of that node's own country; the operator root may sign only the home's entry.
 /// So the operator can publish entries but cannot add or replace a country's keys.
 /// Rotation: a newer entry (later iat) replaces the one in force and may list old and new keys for an
 /// overlap period; an older entry never replaces a newer one. Revocation: a signed revocation by the same
@@ -218,7 +218,7 @@ public sealed class TrustRegistry(TimeProvider timeProvider)
         return null;
     }
 
-    /// <summary>Who may sign what: a country root signs only its own node and its own traveller service (ADR-031). There is no hub, and the operator root signs no deployment (ADR-032).</summary>
+    /// <summary>Who may sign what: a country root signs only its own node and its own traveller service (ADR-031). There is no home, and the operator root signs no deployment (ADR-032).</summary>
     private string? RootKeysFor(string authority, string deploymentId, string? country, out IReadOnlyList<SecurityKey> rootKeys)
     {
         rootKeys = [];

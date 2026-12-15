@@ -3,7 +3,7 @@ using Vnti.Infra.Services.Node;
 
 namespace Vnti.Api.Node;
 
-/// <summary>Publishes the country profile once at start, so a configuration change reaches the Hub with the next deployment.</summary>
+/// <summary>Publishes the country profile once at start, so a configuration change reaches the Home with the next deployment.</summary>
 public sealed partial class CountryProfilePublisher(IServiceScopeFactory scopes, ILogger<CountryProfilePublisher> logger) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)

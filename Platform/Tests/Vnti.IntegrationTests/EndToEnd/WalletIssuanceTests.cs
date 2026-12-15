@@ -20,16 +20,16 @@ public sealed class WalletIssuanceTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var hub = stack.Client("hub");
+        var home = stack.Client("home");
         var sim = stack.Client("simulators");
         var tt = stack.Client("TT");
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
         var email = $"wallet-{Guid.NewGuid():N}@example.test";
-        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, email, ct));
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, email, ct));
         var passport = $"WL{Random.Shared.Next(1000000, 9999999)}";
-        await TravellerFlow.ActivateProfileAsync(hub, "Lina", $"Wallet{Guid.NewGuid():N}"[..12], passport, ct);
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["TT"], ct);
-        var draft = (await PilotStack.WaitForAsync(() => TravellerFlow.WaitForStatusAsync(hub, "TT", "Granted", ct), d => d.Single().TryGetProperty("walletOffer", out var o) && o.ValueKind == JsonValueKind.String, "wallet offer")).Single();
+        await TravellerFlow.ActivateProfileAsync(home, "Lina", $"Wallet{Guid.NewGuid():N}"[..12], passport, ct);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["TT"], ct);
+        var draft = (await PilotStack.WaitForAsync(() => TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct), d => d.Single().TryGetProperty("walletOffer", out var o) && o.ValueKind == JsonValueKind.String, "wallet offer")).Single();
 
         // The offer: openid-credential-offer://?credential_offer=<json> with a pre-authorised code.
         var offerUri = draft.GetProperty("walletOffer").GetString()!;
@@ -49,7 +49,7 @@ public sealed class WalletIssuanceTests(PostgresFixture postgres)
         Assert.Equal("invalid_dpop_proof", (await noProof.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("error").GetString());
         var wrongCode = await WalletProtocol.TokenAsync(tt, issuer, code, "000000", dpop, ct);
         Assert.Equal("invalid_grant", wrongCode.Body.GetProperty("error").GetString());
-        var txCode = await WalletProtocol.TxCodeAsync(hub, sim, email, draft.GetProperty("id").GetGuid(), ct);
+        var txCode = await WalletProtocol.TxCodeAsync(home, sim, email, draft.GetProperty("id").GetGuid(), ct);
         var token = await WalletProtocol.TokenAsync(tt, issuer, code, txCode, dpop, ct);
         Assert.True(token.Status == HttpStatusCode.OK, token.Body.GetRawText());
         Assert.Equal("DPoP", token.Body.GetProperty("token_type").GetString());
@@ -71,7 +71,7 @@ public sealed class WalletIssuanceTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Unauthorized, (await WalletProtocol.IssueAsync(tt, issuer, accessToken, dpop, holder, issuer, ct)).Status);
 
         // After issuing, the traveller gets a fresh offer for another device.
-        var refreshed = (await PilotStack.WaitForAsync(() => TravellerFlow.WaitForStatusAsync(hub, "TT", "Granted", ct), d => d.Single().GetProperty("walletOffer").GetString() != offerUri, "fresh wallet offer")).Single();
+        var refreshed = (await PilotStack.WaitForAsync(() => TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct), d => d.Single().GetProperty("walletOffer").GetString() != offerUri, "fresh wallet offer")).Single();
         var secondCode = WalletProtocol.ReadOffer(refreshed.GetProperty("walletOffer").GetString()!).Code;
 
         // A border verifier receives the authorisation number only, bound to its nonce.
@@ -96,17 +96,17 @@ public sealed class WalletIssuanceTests(PostgresFixture postgres)
         Assert.False(snapshot.IsExpired(DateTimeOffset.UtcNow.AddHours(23)));
         Assert.True(snapshot.IsExpired(DateTimeOffset.UtcNow.AddHours(25)));
         Assert.Equal("invalid_grant", (await WalletProtocol.TokenAsync(tt, issuer, secondCode, "000000", dpop, ct)).Body.GetProperty("error").GetString());
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct), d => d[0].GetProperty("walletOffer").ValueKind == JsonValueKind.Null, "offer withdrawn at hub");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct), d => d[0].GetProperty("walletOffer").ValueKind == JsonValueKind.Null, "offer withdrawn at home");
 
         // Reinstated: valid again, and a new offer reaches the traveller.
         (await supervisor.PostAsJsonAsync($"/api/countries/TT/authorisations/{authorisationId}/status", new { status = "Active", reason = "Check completed" }, ct)).EnsureSuccessStatusCode();
         Assert.Equal(TokenStatus.Valid, (await StatusAsync(tt, keys, status, ct)).StatusOf(status.Index));
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct), d => d[0].GetProperty("walletOffer").ValueKind == JsonValueKind.String, "offer after reinstatement");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct), d => d[0].GetProperty("walletOffer").ValueKind == JsonValueKind.String, "offer after reinstatement");
 
         // Wrong proof audience is refused with the protocol error.
-        var reinstated = await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct), d => d[0].GetProperty("walletOffer").GetString() is { } o && o != refreshed.GetProperty("walletOffer").GetString(), "new offer");
+        var reinstated = await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct), d => d[0].GetProperty("walletOffer").GetString() is { } o && o != refreshed.GetProperty("walletOffer").GetString(), "new offer");
         var thirdCode = WalletProtocol.ReadOffer(reinstated[0].GetProperty("walletOffer").GetString()!).Code;
-        var token2Response = await WalletProtocol.TokenAsync(tt, issuer, thirdCode, await WalletProtocol.TxCodeAsync(hub, sim, email, draft.GetProperty("id").GetGuid(), ct), dpop, ct);
+        var token2Response = await WalletProtocol.TokenAsync(tt, issuer, thirdCode, await WalletProtocol.TxCodeAsync(home, sim, email, draft.GetProperty("id").GetGuid(), ct), dpop, ct);
         Assert.True(token2Response.Status == HttpStatusCode.OK, token2Response.Body.GetRawText());
         var token2 = token2Response.Body.GetProperty("access_token").GetString()!;
         var wrongAudience = await WalletProtocol.IssueAsync(tt, issuer, token2, dpop, holder, "https://elsewhere.example", ct);

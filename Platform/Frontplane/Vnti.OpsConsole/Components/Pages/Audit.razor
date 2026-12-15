@@ -1,9 +1,9 @@
 @page "/audit"
-@inject HubSession Session
+@inject HomeSession Session
 @inject NavigationManager Navigation
 
 <h1>Audit chains</h1>
-<p class="muted">Recomputes the hash chains of the hub and vault audit logs.</p>
+<p class="muted">Recomputes the hash chains of the home and vault audit logs.</p>
 
 @if (!string.IsNullOrEmpty(error))
 {
@@ -15,7 +15,7 @@
         <table>
             <thead><tr><th>Store</th><th>Intact</th><th>Events checked</th><th>Problem</th></tr></thead>
             <tbody>
-                @foreach (var (store, chain) in new[] { ("Hub", result.Hub), ("Vault", result.Vault) })
+                @foreach (var (store, chain) in new[] { ("Home", result.Home), ("Vault", result.Vault) })
                 {
                     <tr>
                         <td>@store</td>
@@ -45,11 +45,11 @@
         {
             result = await Session.GetAsync<AuditVerification>("/api/platform/audit/verify", CancellationToken.None);
         }
-        catch (HubApiException ex) when (ex.Status == HttpStatusCode.Unauthorized)
+        catch (HomeApiException ex) when (ex.Status == HttpStatusCode.Unauthorized)
         {
             Navigation.NavigateTo("/login");
         }
-        catch (HubApiException ex)
+        catch (HomeApiException ex)
         {
             error = ex.Message;
         }

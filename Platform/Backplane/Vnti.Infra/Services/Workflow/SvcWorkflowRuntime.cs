@@ -1,0 +1,617 @@
+using System.Text.Json;
+using NHibernate;
+using NHibernate.Linq;
+using Vnti.Core.Domain.Applications;
+using Vnti.Core.Domain.Assessments;
+using Vnti.Core.Domain.Audit;
+using Vnti.Core.Domain.Catalogue;
+using Vnti.Core.Domain.Travellers;
+using Vnti.Core.Domain.Workflow;
+using Vnti.Core.Services;
+using Vnti.Core.Services.Applications;
+using Vnti.Core.Services.Assessments;
+using Vnti.Core.Services.Catalogue;
+using Vnti.Core.Services.Messaging;
+using Vnti.Core.Services.Providers;
+using Vnti.Infra.Audit;
+using Vnti.Infra.Messaging;
+using Vnti.Infra.Persistence;
+using Vnti.Infra.Security.Chip;
+using Vnti.Infra.Services.Node;
+
+namespace Vnti.Infra.Services.Workflow;
+
+/// <summary>
+/// VNTI-owned workflow runtime (ADR-007). Instances are persisted and pinned to the product version
+/// they started on. A run advances step by step until it waits for a human or ends; each step is
+/// logged. External calls that fail produce Unavailable results, which the policy reads as Unknown.
+/// Automation may grant but never refuse: refusal is only possible through a human task.
+/// </summary>
+public sealed class SvcWorkflowRuntime(
+    UnitOfWork unitOfWork,
+    SvcAudit audit,
+    SvcCaseStatus caseStatus,
+    SvcAuthorisations authorisations,
+    SvcScreening screening,
+    SvcFeeCheckout fees,
+    ISltdProvider sltd,
+    ISourceAttestations attestations,
+    SvcDestinationIdentity destinationIdentity,
+    TimeProvider timeProvider)
+{
+    public const string Actor = "workflow";
+    private const int MaxStepsPerRun = 100;
+    private const int Batch = 50;
+
+    /// <summary>Everything one run needs, read once per run.</summary>
+    private sealed record Run(DestinationApplication Application, ProductVersion Product, ProductDefinition Definition, SubmissionPackageV1 Package, WorkflowInstance Instance);
+
+    public async Task StartAsync(DestinationApplication application, ProductVersion product, CancellationToken cancellationToken)
+    {
+        var definition = ProductDefinition.Parse(product.DefinitionJson);
+        var now = timeProvider.GetUtcNow();
+        var instance = WorkflowInstance.Create(Guid.CreateVersion7(), application.Id, product.Id, definition.Workflow.First.Id, now);
+        await unitOfWork.Session.SaveAsync(instance, cancellationToken);
+        await EnqueueAdvanceAsync(application, cancellationToken);
+    }
+
+    public async Task AdvanceAsync(Guid applicationId, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var instance = await session.Query<WorkflowInstance>().SingleOrDefaultAsync(i => i.ApplicationId == applicationId, cancellationToken);
+        if (instance is null)
+        {
+            return;
+        }
+
+        await session.LockAsync(instance, LockMode.Upgrade, cancellationToken);
+        if (instance.Status != WorkflowStatus.Running)
+        {
+            return;
+        }
+
+        var application = await session.GetAsync<DestinationApplication>(applicationId, LockMode.Upgrade, cancellationToken);
+        var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
+        var definition = ProductDefinition.Parse(product.DefinitionJson);
+        var run = new Run(application, product, definition, caseStatus.ReadPackage(application), instance);
+
+        for (var i = 0; i < MaxStepsPerRun; i++)
+        {
+            var step = definition.Workflow.Get(instance.CurrentStepId);
+            switch (step.Type)
+            {
+                case StepTypes.ExternalCheck or StepTypes.Activity:
+                    if (await RunActivityAsync(run, step, branch: null, cancellationToken))
+                    {
+                        Wait(instance);
+                        return;
+                    }
+
+                    instance.CurrentStepId = step.Next!;
+                    break;
+
+                case StepTypes.Timer or StepTypes.WaitForEvent:
+                    await OpenWaitAsync(run, step, branch: null, cancellationToken);
+                    Wait(instance);
+                    return;
+
+                case StepTypes.Parallel:
+                    if (!await RunBranchesAsync(run, step, cancellationToken))
+                    {
+                        Wait(instance);
+                        return;
+                    }
+
+                    await LogAsync(instance, step, "joined", $"every branch reached {step.Join}", cancellationToken);
+                    instance.CurrentStepId = step.Join!;
+                    break;
+
+                case StepTypes.Policy:
+                    var round = await EvaluateAsync(application, product, definition, run.Package, cancellationToken);
+                    await LogAsync(instance, step, $"round {round.Round}", string.Join(", ", round.Findings.GroupBy(f => f.Outcome).Select(g => $"{g.Key}: {g.Count()}")), cancellationToken);
+                    instance.CurrentStepId = step.Next!;
+                    break;
+
+                case StepTypes.Branch:
+                    var satisfied = step.When switch
+                    {
+                        BranchConditions.ActivityPassed => await ActivityPassedAsync(application.Id, step.Activity!, cancellationToken),
+                        BranchConditions.FirstVisit => SvcDestinationIdentity.IsFirstVisit(run.Package),
+                        _ => PolicyEvaluator.AllSatisfied(await LatestOutcomesAsync(application.Id, cancellationToken)),
+                    };
+                    await LogAsync(instance, step, satisfied ? "then" : "else", step.When == BranchConditions.ActivityPassed ? $"{step.When} {step.Activity}" : step.When, cancellationToken);
+                    instance.CurrentStepId = satisfied ? step.Then! : step.Else!;
+                    break;
+
+                case StepTypes.HumanTask:
+                    await OpenReviewTaskAsync(application, instance, step, cancellationToken);
+                    return;
+
+                case StepTypes.AutoGrant:
+                    if (!PolicyEvaluator.AllSatisfied(await LatestOutcomesAsync(application.Id, cancellationToken)))
+                    {
+                        // Guard: a definition may route here wrongly; anything short of all Satisfied goes to a human.
+                        await LogAsync(instance, step, "blocked", "not every finding is Satisfied; routed to human review", cancellationToken);
+                        var human = definition.Workflow.Steps.First(s => s.Type == StepTypes.HumanTask);
+                        instance.CurrentStepId = human.Id;
+                        break;
+                    }
+
+                    await LogAsync(instance, step, "granted", null, cancellationToken);
+                    await session.SaveAsync(Decision.Create(Guid.CreateVersion7(), application.Id, DecisionOutcome.Grant, automated: true, Actor, "all-findings-satisfied", "Every policy finding was Satisfied.", application.ProductVersionNumber, timeProvider.GetUtcNow()), cancellationToken);
+                    await authorisations.GrantAsync(application, definition, run.Package, Actor, "automated grant: every finding Satisfied", cancellationToken);
+                    instance.CurrentStepId = step.Next!;
+                    break;
+
+                case StepTypes.End:
+                    instance.Status = WorkflowStatus.Completed;
+                    instance.UpdatedAt = timeProvider.GetUtcNow();
+                    await LogAsync(instance, step, "completed", null, cancellationToken);
+                    return;
+
+                default:
+                    instance.Status = WorkflowStatus.Failed;
+                    await LogAsync(instance, step, "failed", $"unknown step type {step.Type}", cancellationToken);
+                    return;
+            }
+
+            instance.UpdatedAt = timeProvider.GetUtcNow();
+        }
+
+        instance.Status = WorkflowStatus.Failed;
+        await audit.AppendAsync(session, new AuditEntry(Actor, "workflow.step-limit", AuditOutcomes.Failed, TargetType: nameof(WorkflowInstance), TargetId: instance.Id.ToString()), cancellationToken);
+    }
+
+    /// <summary>
+    /// Fires every open wait for <paramref name="eventName"/> on the application's run. Returns false
+    /// when nothing was waiting for it. Countries signal their own events; system events (payment) are
+    /// raised only by the platform.
+    /// </summary>
+    public async Task<bool> SignalAsync(Guid applicationId, string eventName, string actor, bool system, CancellationToken cancellationToken)
+    {
+        if (!WorkflowDefinition.IsEventName(eventName))
+        {
+            throw ServiceProblemException.Invalid("event", "an event name is letters and digits");
+        }
+
+        if (!system && SystemEvents.IsReserved(eventName))
+        {
+            throw ServiceProblemException.Forbidden("system-event", $"'{eventName}' is raised by the platform only");
+        }
+
+        var session = unitOfWork.Session;
+        var waits = await session.Query<WorkflowWait>()
+            .Where(w => w.ApplicationId == applicationId && w.Status == WorkflowWaitStatus.Open && w.Kind == WorkflowWaitKind.Event && w.EventName == eventName)
+            .OrderBy(w => w.CreatedAt).ToListAsync(cancellationToken);
+        foreach (var wait in waits)
+        {
+            await ResumeAsync(wait, WorkflowWaitStatus.Fired, actor, cancellationToken);
+        }
+
+        if (waits.Count > 0)
+        {
+            await audit.AppendAsync(session, new AuditEntry(actor, "workflow.signal", AuditOutcomes.Succeeded, TargetType: nameof(WorkflowInstance), TargetId: waits[0].InstanceId.ToString(), Reason: eventName), cancellationToken);
+        }
+
+        return waits.Count > 0;
+    }
+
+    /// <summary>Open waits whose time has come: timers, and event waits that timed out.</summary>
+    public async Task<IReadOnlyList<Guid>> DueWaitsAsync(CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        return await unitOfWork.Session.Query<WorkflowWait>()
+            .Where(w => w.Status == WorkflowWaitStatus.Open && w.DueAt != null && w.DueAt <= now)
+            .OrderBy(w => w.DueAt).Select(w => w.Id).Take(Batch).ToListAsync(cancellationToken);
+    }
+
+    public async Task FireDueWaitAsync(Guid waitId, CancellationToken cancellationToken)
+    {
+        var wait = await unitOfWork.Session.GetAsync<WorkflowWait>(waitId, LockMode.Upgrade, cancellationToken);
+        if (wait is null || wait.Status != WorkflowWaitStatus.Open || wait.DueAt is null || wait.DueAt > timeProvider.GetUtcNow())
+        {
+            return;
+        }
+
+        await ResumeAsync(wait, wait.Kind == WorkflowWaitKind.Timer ? WorkflowWaitStatus.Fired : WorkflowWaitStatus.TimedOut, SvcScheduledJobs.Actor, cancellationToken);
+    }
+
+    /// <summary>A withdrawn or closed case leaves nothing waiting.</summary>
+    public async Task CancelWaitsAsync(Guid applicationId, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        foreach (var wait in await unitOfWork.Session.Query<WorkflowWait>().Where(w => w.ApplicationId == applicationId && w.Status == WorkflowWaitStatus.Open).ToListAsync(cancellationToken))
+        {
+            wait.Status = WorkflowWaitStatus.Cancelled;
+            wait.ResolvedAt = now;
+        }
+    }
+
+    /// <summary>Open waits of an application, for the officer's case view.</summary>
+    public async Task<IReadOnlyList<WorkflowWait>> OpenWaitsAsync(Guid applicationId, CancellationToken cancellationToken) =>
+        await unitOfWork.Session.Query<WorkflowWait>().Where(w => w.ApplicationId == applicationId && w.Status == WorkflowWaitStatus.Open).OrderBy(w => w.CreatedAt).ToListAsync(cancellationToken);
+
+    private async Task ResumeAsync(WorkflowWait wait, WorkflowWaitStatus result, string actor, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var now = timeProvider.GetUtcNow();
+        var instance = await session.GetAsync<WorkflowInstance>(wait.InstanceId, LockMode.Upgrade, cancellationToken);
+        var application = await session.GetAsync<DestinationApplication>(wait.ApplicationId, cancellationToken);
+        wait.ResolvedAt = now;
+        wait.ResolvedBy = actor;
+        if (instance.Status is WorkflowStatus.Completed or WorkflowStatus.Failed || ApplicationLifecycle.IsFinal(application.Status))
+        {
+            wait.Status = WorkflowWaitStatus.Cancelled;
+            return;
+        }
+
+        wait.Status = result;
+        var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
+        var step = ProductDefinition.Parse(product.DefinitionJson).Workflow.Get(wait.StepId);
+        var next = result == WorkflowWaitStatus.TimedOut ? step.OnTimeout! : step.Next!;
+        if (step.ActivityName == WorkflowActivities.Payment)
+        {
+            await RecordAsync(application, WorkflowActivities.Payment, CheckStatus.Completed, ActivityResults.Passed, "payment confirmed by the provider", cancellationToken);
+        }
+
+        await LogAsync(instance, step, result == WorkflowWaitStatus.TimedOut ? "timed out" : step.Type == StepTypes.Timer ? "elapsed" : "received", wait.EventName, cancellationToken);
+        if (wait.BranchId is { } branchId)
+        {
+            var branch = await session.GetAsync<WorkflowBranch>(branchId, LockMode.Upgrade, cancellationToken);
+            branch.CurrentStepId = next;
+            branch.Status = WorkflowBranchStatus.Running;
+            branch.UpdatedAt = now;
+        }
+        else
+        {
+            instance.CurrentStepId = next;
+        }
+
+        if (instance.Status == WorkflowStatus.WaitingExternal)
+        {
+            instance.Status = WorkflowStatus.Running;
+            instance.UpdatedAt = now;
+            await EnqueueAdvanceAsync(application, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Runs every branch of a parallel step that is not waiting, as far as it can go. Returns true once
+    /// every branch has reached the join.
+    /// </summary>
+    private async Task<bool> RunBranchesAsync(Run run, WorkflowStep parallel, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var branches = await session.Query<WorkflowBranch>().Where(b => b.InstanceId == run.Instance.Id && b.ParallelStepId == parallel.Id).ToListAsync(cancellationToken);
+        if (branches.Count == 0)
+        {
+            foreach (var start in parallel.Branches!)
+            {
+                var created = WorkflowBranch.Create(Guid.CreateVersion7(), run.Instance.Id, parallel.Id, start, timeProvider.GetUtcNow());
+                await session.SaveAsync(created, cancellationToken);
+                branches.Add(created);
+            }
+
+            await LogAsync(run.Instance, parallel, "started", $"{branches.Count} branches: {string.Join(", ", parallel.Branches!)}", cancellationToken);
+        }
+
+        foreach (var branch in branches.Where(b => b.Status == WorkflowBranchStatus.Running))
+        {
+            for (var i = 0; i < MaxStepsPerRun && branch.Status == WorkflowBranchStatus.Running; i++)
+            {
+                if (branch.CurrentStepId == parallel.Join)
+                {
+                    branch.Status = WorkflowBranchStatus.Completed;
+                    break;
+                }
+
+                var step = run.Definition.Workflow.Get(branch.CurrentStepId);
+                if (step.Type is StepTypes.Timer or StepTypes.WaitForEvent)
+                {
+                    await OpenWaitAsync(run, step, branch, cancellationToken);
+                    branch.Status = WorkflowBranchStatus.Waiting;
+                }
+                else
+                {
+                    // The validator allows only activities other than payment here, so nothing else waits.
+                    await RunActivityAsync(run, step, branch, cancellationToken);
+                    branch.CurrentStepId = step.Next!;
+                }
+            }
+
+            branch.UpdatedAt = timeProvider.GetUtcNow();
+        }
+
+        return branches.All(b => b.Status == WorkflowBranchStatus.Completed);
+    }
+
+    private async Task OpenWaitAsync(Run run, WorkflowStep step, WorkflowBranch? branch, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var (kind, name, due, detail) = step.Type == StepTypes.Timer
+            ? (WorkflowWaitKind.Timer, (string?)null, (DateTimeOffset?)now.AddMinutes(step.Minutes!.Value), $"until {now.AddMinutes(step.Minutes!.Value):O}")
+            : (WorkflowWaitKind.Event, step.Event, step.TimeoutMinutes is { } timeout ? now.AddMinutes(timeout) : null, step.Event);
+        await unitOfWork.Session.SaveAsync(WorkflowWait.Create(Guid.CreateVersion7(), run.Instance.Id, run.Application.Id, branch?.Id, step.Id, kind, name, due, now), cancellationToken);
+        await LogAsync(run.Instance, step, "waiting", detail, cancellationToken);
+    }
+
+    private void Wait(WorkflowInstance instance)
+    {
+        instance.Status = WorkflowStatus.WaitingExternal;
+        instance.UpdatedAt = timeProvider.GetUtcNow();
+    }
+
+    /// <summary>
+    /// Runs one business activity and records its result as an external check, so policy rules and
+    /// branch conditions can read it. Returns true when the run must wait (payment, destination identity).
+    /// </summary>
+    private async Task<bool> RunActivityAsync(Run run, WorkflowStep step, WorkflowBranch? branch, CancellationToken cancellationToken)
+    {
+        var (application, package) = (run.Application, run.Package);
+        string outcome;
+        string? detail = null;
+        switch (step.ActivityName)
+        {
+            case WorkflowActivities.Screening:
+                var (screeningCheck, hits) = await screening.RunAsync(application, package, cancellationToken);
+                outcome = screeningCheck.Status == CheckStatus.Completed ? screeningCheck.ResultCode : "unavailable";
+                detail = hits.Count == 0 ? null : $"{hits.Count} hit(s)";
+                break;
+
+            case WorkflowActivities.Sltd:
+                var result = await sltd.CheckAsync(new DocumentCheckRequest(package.Document.IssuingCountry, package.Document.DocumentType, package.Document.Number), cancellationToken);
+                await unitOfWork.Session.SaveAsync(ExternalCheck.Create(Guid.CreateVersion7(), application.Id, result.CheckKind, result.Status, "node-sltd", result.Reference, result.ResultCode, null, timeProvider.GetUtcNow()), cancellationToken);
+                outcome = result.Status == CheckStatus.Completed ? result.ResultCode : "unavailable";
+                break;
+
+            case WorkflowActivities.ChipVerification:
+                (outcome, detail) = ReverifyChip(package.Document) switch
+                {
+                    "passed" => (ActivityResults.Passed, "Passive Authentication re-verified by this destination"),
+                    "failed" => (ActivityResults.Failed, "Passive Authentication failed at this destination"),
+                    "inconclusive" => (ActivityResults.Review, "trust material or CRL not current; an officer must examine the chip evidence"),
+                    _ => (ActivityResults.Review, $"no chip evidence disclosed (chip status {package.Document.ChipStatus})"),
+                };
+                await RecordAsync(application, WorkflowActivities.ChipVerification, CheckStatus.Completed, outcome, detail, cancellationToken);
+                break;
+
+            case WorkflowActivities.IdentityEvidence:
+                (outcome, detail) = IdentityEvidence(package.Evidence);
+                await RecordAsync(application, WorkflowActivities.IdentityEvidence, CheckStatus.Completed, outcome, detail, cancellationToken);
+                break;
+
+            case WorkflowActivities.FinancialEvidence:
+                (outcome, detail) = package.Financial switch
+                {
+                    null or { AverageBalance: null } => (ActivityResults.Review, "no financial evidence was disclosed"),
+                    { Issues.Count: > 0 } f => (ActivityResults.Review, $"validation issues: {string.Join(", ", f.Issues)}"),
+                    { SourceVerified: true } => (ActivityResults.Passed, "verified source, no validation issue"),
+                    _ => (ActivityResults.Passed, "document evidence without validation issues; authenticity is not established by OCR (FR-FIN-010)"),
+                };
+                await RecordAsync(application, WorkflowActivities.FinancialEvidence, CheckStatus.Completed, outcome, detail, cancellationToken);
+                break;
+
+            case WorkflowActivities.HomeAttestation:
+                (outcome, detail) = await HomeAttestationAsync(package);
+                await RecordAsync(application, WorkflowActivities.HomeAttestation, CheckStatus.Completed, outcome, detail, cancellationToken);
+                break;
+
+            case WorkflowActivities.Payment:
+                var quote = await fees.OpenAsync(application, run.Product, run.Definition, Actor, cancellationToken);
+                if (quote.Total > 0)
+                {
+                    await unitOfWork.Session.SaveAsync(WorkflowWait.Create(Guid.CreateVersion7(), run.Instance.Id, application.Id, branch?.Id, step.Id, WorkflowWaitKind.Event, SystemEvents.PaymentConfirmed, null, timeProvider.GetUtcNow()), cancellationToken);
+                    await LogAsync(run.Instance, step, "waiting", $"{quote.Total} {quote.Currency} due", cancellationToken);
+                    return true;
+                }
+
+                outcome = ActivityResults.Passed;
+                detail = "no fee due";
+                await RecordAsync(application, WorkflowActivities.Payment, CheckStatus.Completed, outcome, detail, cancellationToken);
+                break;
+
+            case WorkflowActivities.DestinationIdentity:
+                if (await destinationIdentity.StartAsync(application, package, cancellationToken))
+                {
+                    await unitOfWork.Session.SaveAsync(WorkflowWait.Create(Guid.CreateVersion7(), run.Instance.Id, application.Id, branch?.Id, step.Id, WorkflowWaitKind.Event, SystemEvents.IdentityVerified, null, timeProvider.GetUtcNow()), cancellationToken);
+                    await LogAsync(run.Instance, step, "waiting", "the traveller completes the destination's identity session", cancellationToken);
+                    return true;
+                }
+
+                outcome = "unavailable";
+                detail = "the identity provider could not be reached; an officer decides";
+                break;
+
+            default:
+                outcome = "unavailable";
+                detail = $"unknown activity {step.ActivityName}";
+                break;
+        }
+
+        await LogAsync(run.Instance, step, outcome, branch is null ? detail : $"branch {branch.StartStepId}: {detail}", cancellationToken);
+        return false;
+    }
+
+    /// <summary>
+    /// The identity and biometric evidence the traveller disclosed: any failure fails, anything not
+    /// passed (inconclusive, unavailable) or a missing face match goes to an officer. Checks the provider
+    /// did not perform (NotChecked) are neither passed nor failed.
+    /// </summary>
+    private static (string Outcome, string Detail) IdentityEvidence(IReadOnlyList<EvidenceSummary> evidence)
+    {
+        var reported = evidence.Where(e => e.Outcome != nameof(EvidenceOutcome.NotChecked)).ToList();
+        if (reported.FirstOrDefault(e => e.Outcome == nameof(EvidenceOutcome.Failed)) is { } failed)
+        {
+            return (ActivityResults.Failed, $"{failed.Kind} failed");
+        }
+
+        if (reported.FirstOrDefault(e => e.Outcome != nameof(EvidenceOutcome.Passed)) is { } open)
+        {
+            return (ActivityResults.Review, $"{open.Kind} {open.Outcome}");
+        }
+
+        if (!reported.Any(e => e.Kind == nameof(EvidenceKind.FaceMatch)))
+        {
+            return (ActivityResults.Review, "no face match was disclosed");
+        }
+
+        return (ActivityResults.Passed, string.Join(", ", reported.Select(e => e.Kind).Distinct(StringComparer.Ordinal)) + " passed");
+    }
+
+    /// <summary>
+    /// Re-verifies the home-country attestation in the package (ADR-028): signed by the named country's node
+    /// (trust bundle), not expired, about this applicant's passport and date of birth, and for their nationality.
+    /// A missing attestation goes to an officer; a bad one fails (and an officer still decides).
+    /// </summary>
+    private async Task<(string Outcome, string Detail)> HomeAttestationAsync(SubmissionPackageV1 package)
+    {
+        if (package.HomeAttestation is not { } held)
+        {
+            return (ActivityResults.Review, "no home-country attestation was disclosed");
+        }
+
+        var check = await attestations.VerifyHomeAttestationAsync(held.Attestation, Deployments.Node(held.IssuingCountry));
+        if (!check.IsValid || check.Body is not { } element)
+        {
+            return (ActivityResults.Failed, $"attestation from {held.IssuingCountry} did not verify: {check.Problem}");
+        }
+
+        var body = element.Deserialize<HomeAttestationBody>(Outbox.JsonOptions);
+        if (body is null || body.IssuingCountry != held.IssuingCountry)
+        {
+            return (ActivityResults.Failed, "attestation body does not name its signer");
+        }
+
+        if (body.Nationality != package.Applicant.Nationality)
+        {
+            return (ActivityResults.Failed, $"attestation is for nationality {body.Nationality}, the applicant declared {package.Applicant.Nationality}");
+        }
+
+        if (body.SubjectDigest != HomeAttestationBody.Digest(body.AttestationId, package.Document.IssuingCountry, package.Document.Number, package.Applicant.DateOfBirth))
+        {
+            return (ActivityResults.Failed, "attestation is about another passport or person");
+        }
+
+        return (ActivityResults.Passed, $"{body.IssuingCountry} attests {string.Join(" and ", body.Statements)}, valid until {body.ExpiresAt:yyyy-MM-dd}");
+    }
+
+    private Task RecordAsync(DestinationApplication application, string activity, CheckStatus status, string result, string? detail, CancellationToken cancellationToken) =>
+        unitOfWork.Session.SaveAsync(ExternalCheck.Create(Guid.CreateVersion7(), application.Id, activity, status, "node", null, result, detail, timeProvider.GetUtcNow()), cancellationToken);
+
+    private async Task<bool> ActivityPassedAsync(Guid applicationId, string activity, CancellationToken cancellationToken)
+    {
+        var latest = await unitOfWork.Session.Query<ExternalCheck>().Where(c => c.ApplicationId == applicationId && c.CheckKind == activity)
+            .OrderByDescending(c => c.CompletedAt).Select(c => new { c.Status, c.ResultCode }).FirstOrDefaultAsync(cancellationToken);
+        return latest is not null && latest.Status == CheckStatus.Completed && latest.ResultCode is ActivityResults.Passed or CheckResultCodes.Clear;
+    }
+
+    private Task EnqueueAdvanceAsync(DestinationApplication application, CancellationToken cancellationToken) =>
+        unitOfWork.Session.EnqueueAsync(OutboxMessageLocal, MessageTypes.WorkflowAdvance, MessagePurposes.ApplicationProcessing, application.HomeDraftId.ToString(), new WorkflowAdvanceV1(application.Id), timeProvider.GetUtcNow(), cancellationToken);
+
+    /// <summary>Called when the human task's decision is recorded: the run moves past the task and finishes.</summary>
+    public async Task CompleteHumanTaskAsync(Guid applicationId, string outcome, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var instance = await session.Query<WorkflowInstance>().SingleOrDefaultAsync(i => i.ApplicationId == applicationId, cancellationToken);
+        if (instance is null)
+        {
+            return;
+        }
+
+        var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
+        var step = ProductDefinition.Parse(product.DefinitionJson).Workflow.Get(instance.CurrentStepId);
+        await LogAsync(instance, step, outcome, null, cancellationToken);
+        instance.CurrentStepId = step.Next ?? instance.CurrentStepId;
+        instance.Status = WorkflowStatus.Completed;
+        instance.UpdatedAt = timeProvider.GetUtcNow();
+    }
+
+    /// <summary>Re-opens the human task after the applicant answered a request for information.</summary>
+    public async Task ReopenHumanTaskAsync(DestinationApplication application, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var instance = await session.Query<WorkflowInstance>().SingleAsync(i => i.ApplicationId == application.Id, cancellationToken);
+        var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
+        var step = ProductDefinition.Parse(product.DefinitionJson).Workflow.Get(instance.CurrentStepId);
+        await session.SaveAsync(ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, step.Id, step.Role ?? "officer", timeProvider.GetUtcNow()), cancellationToken);
+        instance.Status = WorkflowStatus.WaitingHuman;
+        await LogAsync(instance, step, "reopened", "applicant answered the request for information", cancellationToken);
+    }
+
+    private async Task OpenReviewTaskAsync(DestinationApplication application, WorkflowInstance instance, WorkflowStep step, CancellationToken cancellationToken)
+    {
+        await unitOfWork.Session.SaveAsync(ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, step.Id, step.Role!, timeProvider.GetUtcNow()), cancellationToken);
+        instance.Status = WorkflowStatus.WaitingHuman;
+        instance.UpdatedAt = timeProvider.GetUtcNow();
+        await LogAsync(instance, step, "waiting", $"task for role {step.Role}", cancellationToken);
+        await caseStatus.MoveAsync(application, ApplicationStatus.UnderReview, Actor, "human review", cancellationToken);
+    }
+
+    /// <summary>FR-ID-016: the destination re-runs Passive Authentication on the disclosed SOD and DG1 itself.</summary>
+    private string? ReverifyChip(DocumentData document)
+    {
+        if (document.Chip is not { } chip)
+        {
+            return null;
+        }
+
+        var material = ChipTrustMaterial.From(chip.TrustAnchors);
+        try
+        {
+            var groups = chip.Dg1 is null ? new Dictionary<int, byte[]>() : new Dictionary<int, byte[]> { [1] = Convert.FromBase64String(chip.Dg1) };
+            return PassiveAuthenticator.Verify(Convert.FromBase64String(chip.Sod), groups, material, timeProvider.GetUtcNow(), document.Number).Outcome switch
+            {
+                PassiveAuthenticationOutcome.Passed => "passed",
+                PassiveAuthenticationOutcome.Failed => "failed",
+                _ => "inconclusive",
+            };
+        }
+        catch (FormatException)
+        {
+            return "failed";
+        }
+        finally
+        {
+            foreach (var item in material)
+            {
+                item.Certificate.Dispose();
+            }
+        }
+    }
+
+    private sealed record PolicyRound(int Round, IReadOnlyList<FindingResult> Findings);
+
+    private async Task<PolicyRound> EvaluateAsync(DestinationApplication application, ProductVersion product, ProductDefinition definition, SubmissionPackageV1 package, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var checks = (await session.Query<ExternalCheck>().Where(c => c.ApplicationId == application.Id).OrderBy(c => c.CompletedAt).ToListAsync(cancellationToken))
+            .Select(c => new CheckResult(c.CheckKind, c.Status, c.ResultCode, c.ProviderReference)).ToList();
+        var findings = PolicyEvaluator.Evaluate(definition.Rules, new AssessmentInput(package, checks, definition.MaxStayDays, timeProvider.GetUtcNow(), ReverifyChip(package.Document)));
+        var previous = await session.Query<AssessmentFinding>().Where(f => f.ApplicationId == application.Id).Select(f => (int?)f.Round).MaxAsync(cancellationToken);
+        var round = (previous ?? 0) + 1;
+        var now = timeProvider.GetUtcNow();
+        foreach (var finding in findings)
+        {
+            await session.SaveAsync(AssessmentFinding.Create(Guid.CreateVersion7(), application.Id, round, finding.Dimension, finding.RuleId, finding.Outcome, finding.Explanation, finding.EvidenceRef, product.VersionNumber, now), cancellationToken);
+        }
+
+        return new PolicyRound(round, findings);
+    }
+
+    private async Task<IReadOnlyList<FindingOutcome>> LatestOutcomesAsync(Guid applicationId, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var round = await session.Query<AssessmentFinding>().Where(f => f.ApplicationId == applicationId).Select(f => (int?)f.Round).MaxAsync(cancellationToken);
+        if (round is null)
+        {
+            return [];
+        }
+
+        return await session.Query<AssessmentFinding>().Where(f => f.ApplicationId == applicationId && f.Round == round).Select(f => f.Outcome).ToListAsync(cancellationToken);
+    }
+
+    private Task LogAsync(WorkflowInstance instance, WorkflowStep step, string outcome, string? detail, CancellationToken cancellationToken) =>
+        unitOfWork.Session.SaveAsync(WorkflowStepLog.Create(Guid.CreateVersion7(), instance.Id, step.Id, step.Type, outcome, detail, timeProvider.GetUtcNow()), cancellationToken);
+
+    private const string OutboxMessageLocal = Core.Domain.Messaging.OutboxMessage.LocalRecipient;
+}

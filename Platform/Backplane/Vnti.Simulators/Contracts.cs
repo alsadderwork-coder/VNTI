@@ -144,7 +144,7 @@ internal static class Verification
 {
     /// <summary>
     /// The carrier's view (FR-CRE-012): ask the destination node; when it does not answer (or the
-    /// "carrier-link" outage is on), read that destination's fallback from the hub and return it.
+    /// "carrier-link" outage is on), read that destination's fallback from the home and return it.
     /// </summary>
     public static async Task<string> CheckAsync(SimulatorOptions settings, SimulatorState state, IHttpClientFactory clients, string clientId, string documentNumber, string issuingCountry)
     {

@@ -6,7 +6,7 @@ imagePullSecrets: []
 
 replicaCount: 2
 
-# Settings read by the portal server (adapter-node): ORIGIN, HUB_API_URL or NODE_API_URL, COUNTRY, BODY_SIZE_LIMIT.
+# Settings read by the portal server (adapter-node): ORIGIN, HOME_API_URL or NODE_API_URL, COUNTRY, BODY_SIZE_LIMIT.
 env: {}
 
 service:

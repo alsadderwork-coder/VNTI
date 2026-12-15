@@ -6,7 +6,7 @@ namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
 /// FR-CRE-012: each destination sets a carrier check availability target (not below NFR-AVL-001) and a
-/// fallback; the hub serves it publicly, so a carrier still gets the fallback when the node does not answer.
+/// fallback; the home serves it publicly, so a carrier still gets the fallback when the node does not answer.
 /// </summary>
 public sealed class CarrierFallbackTests(PostgresFixture postgres)
 {
@@ -15,9 +15,9 @@ public sealed class CarrierFallbackTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var hub = stack.Client("hub");
+        var home = stack.Client("home");
         var sim = stack.Client("simulators");
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/carrier-policies", ct), p => p.GetArrayLength() == 2, "carrier policies on the hub");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/carrier-policies", ct), p => p.GetArrayLength() == 2, "carrier policies on the home");
 
         var tt = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");
         var tooLow = await tt.PostAsJsonAsync("/api/countries/TT/carrier-policy", new { availabilityTargetPercent = 99.0m, fallback = "do-not-board", instructions = "x", contact = "" }, ct);
@@ -26,7 +26,7 @@ public sealed class CarrierFallbackTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.BadRequest, noContact.StatusCode);
         (await tt.PostAsJsonAsync("/api/countries/TT/carrier-policy", new { availabilityTargetPercent = 99.95m, fallback = "do-not-board", instructions = "Synthetic: hold boarding until the TT check answers.", contact = "" }, ct)).EnsureSuccessStatusCode();
         var ttPolicy = await PilotStack.WaitForAsync(
-            async () => (await hub.GetFromJsonAsync<JsonElement>("/carrier-policies", ct)).EnumerateArray().Single(p => p.GetProperty("destination").GetString() == "TT"),
+            async () => (await home.GetFromJsonAsync<JsonElement>("/carrier-policies", ct)).EnumerateArray().Single(p => p.GetProperty("destination").GetString() == "TT"),
             p => p.GetProperty("version").GetInt32() == 2,
             "TT policy version 2");
         Assert.Equal("do-not-board", ttPolicy.GetProperty("fallback").GetString());

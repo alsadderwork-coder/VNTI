@@ -36,9 +36,9 @@ public sealed class WorkflowActivityTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var hub = stack.Client("hub");
+        var home = stack.Client("home");
         var sim = stack.Client("simulators");
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
 
         // The supervisor publishes a version whose fee is due inside the workflow; a second supervisor approves it.
         var supervisor = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor@jm.vnti.test");
@@ -53,7 +53,7 @@ public sealed class WorkflowActivityTests(PostgresFixture postgres)
         (await supervisor.PostAsync($"/api/countries/JM/products/{draftId}/publish", null, ct)).EnsureSuccessStatusCode();
         var second = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor2@jm.vnti.test");
         (await second.PostAsync($"/api/countries/JM/products/{draftId}/approve", null, ct)).EnsureSuccessStatusCode();
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.EnumerateArray().Any(p => p.GetProperty("name").GetString() == "JM visit (workflow fee)"), "new version in catalogue");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.EnumerateArray().Any(p => p.GetProperty("name").GetString() == "JM visit (workflow fee)"), "new version in catalogue");
 
         var officer = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
 
@@ -100,15 +100,15 @@ public sealed class WorkflowActivityTests(PostgresFixture postgres)
 
     private static async Task<HttpClient> SubmitAsync(PilotStack stack, string email, string passport, CancellationToken ct)
     {
-        var hub = stack.Client("hub");
-        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, stack.Client("simulators"), email, ct));
-        await TravellerFlow.ActivateProfileAsync(hub, "Rana", $"Flow{Guid.NewGuid():N}"[..12], passport, ct);
-        (await hub.PostAsJsonAsync("/api/traveller/submissions", new
+        var home = stack.Client("home");
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, stack.Client("simulators"), email, ct));
+        await TravellerFlow.ActivateProfileAsync(home, "Rana", $"Flow{Guid.NewGuid():N}"[..12], passport, ct);
+        (await home.PostAsJsonAsync("/api/traveller/submissions", new
         {
             consentGiven = true,
             items = new[] { new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = false, answers = TravellerFlow.Answers } },
         }, ct)).EnsureSuccessStatusCode();
-        return hub;
+        return home;
     }
 
     /// <summary>The newest case once its run waits for the country event.</summary>

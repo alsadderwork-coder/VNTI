@@ -35,7 +35,7 @@ public sealed record AdapterDeclaration
     public required IReadOnlyList<string> Operations { get; init; }
     public required IReadOnlyList<string> DataCategories { get; init; }
 
-    /// <summary>Deployments where the adapter is used: "hub" or a country code.</summary>
+    /// <summary>Deployments where the adapter is used: "home" or a country code.</summary>
     public required IReadOnlyList<string> Availability { get; init; }
     public required string Authentication { get; init; }
     public required int TimeoutSeconds { get; init; }

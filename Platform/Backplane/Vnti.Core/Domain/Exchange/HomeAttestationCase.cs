@@ -19,7 +19,7 @@ public class HomeAttestationCase
     public virtual int Version { get; protected set; }
     public virtual string CountryCode { get; protected set; } = string.Empty;
 
-    /// <summary>The Hub's request id; one case per request.</summary>
+    /// <summary>The Home's request id; one case per request.</summary>
     public virtual Guid RequestId { get; protected set; }
     public virtual string SubjectId { get; protected set; } = string.Empty;
 

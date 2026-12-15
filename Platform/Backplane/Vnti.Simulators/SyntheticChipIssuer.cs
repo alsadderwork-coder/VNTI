@@ -25,7 +25,7 @@ public sealed class SyntheticChipIssuer
     private const string LdsSecurityObjectOid = "2.23.136.1.1.1";
     private const string Sha256Oid = "2.16.840.1.101.3.4.2.1";
 
-    /// <summary>Issuing states whose CSCA exists from start-up, so the Hub can import them.</summary>
+    /// <summary>Issuing states whose CSCA exists from start-up, so the Home can import them.</summary>
     public static readonly string[] PilotIssuers = ["JOR", "JAM", "TTO", "GBR", "IND", "EGY", "PAK", "PHL", "FRA", "USA"];
 
     private readonly ConcurrentDictionary<string, CountryPki> _pki = new(StringComparer.Ordinal);

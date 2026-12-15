@@ -1,3 +1,4 @@
+using Vnti.Infra.Services.Workflow;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -74,7 +75,7 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
         await session.SaveAsync(PaymentEvent.Create(webhook.EventId, order.Id, webhook.Type, rawBody, timeProvider.GetUtcNow()), cancellationToken);
         var application = await session.GetAsync<DestinationApplication>(order.ApplicationId, NHibernate.LockMode.Upgrade, cancellationToken)
             ?? throw ServiceProblemException.NotFound("application");
-        var correlation = application.HubDraftId.ToString();
+        var correlation = application.HomeDraftId.ToString();
         var product = await session.GetAsync<ProductVersion>(application.ProductVersionId, cancellationToken);
         var definition = Core.Services.Catalogue.ProductDefinition.Parse(product.DefinitionJson);
         switch (webhook.Type)

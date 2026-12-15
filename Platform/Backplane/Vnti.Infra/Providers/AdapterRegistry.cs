@@ -61,16 +61,16 @@ public sealed class AdapterRegistry
         new()
         {
             Id = Kyc, Name = "Identity verification: document, chip, liveness, face match (simulated)", Categories = [AdapterCategories.Kyc, AdapterCategories.Biometric, AdapterCategories.DocumentVerification], Direction = "outbound",
-            Operations = ["verify-identity", "link-previous-passport"], DataCategories = ["document-data", "face-image-reference", "chip-data", "previous-document-number"], Availability = ["hub"],
+            Operations = ["verify-identity", "link-previous-passport"], DataCategories = ["document-data", "face-image-reference", "chip-data", "previous-document-number"], Availability = ["home"],
             Authentication = "service network only (pilot); provider API key or mTLS in production", TimeoutSeconds = 20, RetryPolicy = "none: the traveller retries the step",
             Retention = "per provider registration (Providers:Kyc), 7 to 30 days in the pilot", ProcessingLocations = ["EU", "TT"], StorageLocations = ["EU", "TT"],
         },
         new()
         {
             Id = Financial, Name = "Financial document intelligence and open banking (simulated)", Categories = [AdapterCategories.Financial], Direction = "outbound",
-            Operations = ["analyse-document", "fetch-account-summary"], DataCategories = ["bank-statement", "account-balances", "income"], Availability = ["hub"],
+            Operations = ["analyse-document", "fetch-account-summary"], DataCategories = ["bank-statement", "account-balances", "income"], Availability = ["home"],
             Authentication = "service network only (pilot); provider credentials and traveller consent token in production", TimeoutSeconds = 30, RetryPolicy = "none: the traveller uploads again",
-            Retention = "provider deletes after analysis; the vault keeps the document until the traveller deletes it", ProcessingLocations = ["hub hosting country"], StorageLocations = ["hub hosting country"],
+            Retention = "provider deletes after analysis; the vault keeps the document until the traveller deletes it", ProcessingLocations = ["home hosting country"], StorageLocations = ["home hosting country"],
         },
         new()
         {

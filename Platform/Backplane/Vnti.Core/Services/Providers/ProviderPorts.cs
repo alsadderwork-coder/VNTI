@@ -153,7 +153,7 @@ public sealed record IdentityVerificationRequest(
 
 /// <summary>
 /// The passport the traveller held before (FR-ID-011): the home country's provider says whether the new passport
-/// belongs to the same person, from its own national records (ADR-030). Replaces the Hub face gallery's 1:1 check.
+/// belongs to the same person, from its own national records (ADR-030). Replaces the Home face gallery's 1:1 check.
 /// </summary>
 public sealed record PreviousDocument(string DocumentType, string IssuingCountry, string DocumentNumber);
 
@@ -247,8 +247,8 @@ public interface IFinancialEvidenceProvider
     Task<Services.Financial.FinancialExtraction> ReadOpenBankingAsync(string travellerRef, string bankId, string consentReference, CancellationToken cancellationToken);
 }
 
-/// <summary>Provider name of evidence VNTI produces itself (Passive Authentication at the Hub), as opposed to an external provider.</summary>
+/// <summary>Provider name of evidence VNTI produces itself (Passive Authentication at the Home), as opposed to an external provider.</summary>
 public static class VntiEvidence
 {
-    public const string HubProvider = "vnti-hub";
+    public const string HomeProvider = "vnti-home";
 }

@@ -54,9 +54,9 @@ public static class MauiProgram
 #else
         builder.Services.AddSingleton(new WalletOptions { HomeCountry = () => AppSettings.HomeCountry });
 #endif
-        builder.Services.AddSingleton<ITrustAnchors>(sp => new HubTrustAnchors(sp.GetRequiredService<HttpClient>(), AppSettings.HomeBaseUrl));
+        builder.Services.AddSingleton<ITrustAnchors>(sp => new HomeTrustAnchors(sp.GetRequiredService<HttpClient>(), AppSettings.HomeBaseUrl));
         // The home country's traveller service is the wallet provider: it attests the app instance and its keys for the issuers (HAIP).
-        builder.Services.AddSingleton<IWalletProvider>(sp => new HubWalletProvider(sp.GetRequiredService<HttpClient>(), AppSettings.HomeBaseUrl));
+        builder.Services.AddSingleton<IWalletProvider>(sp => new HomeWalletProvider(sp.GetRequiredService<HttpClient>(), AppSettings.HomeBaseUrl));
         builder.Services.AddSingleton(sp => new WalletClient(
             sp.GetRequiredService<HttpClient>(),
             sp.GetRequiredService<IHolderKeyStore>(),
@@ -65,7 +65,7 @@ public static class MauiProgram
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<WalletOptions>(),
             sp.GetRequiredService<IWalletProvider>()));
-        builder.Services.AddSingleton<HubApi>();
+        builder.Services.AddSingleton<HomeApi>();
         builder.Services.AddSingleton<DeepLinkRouter>();
         builder.Services.AddTransient<CredentialsPage>();
         builder.Services.AddTransient<PresentPage>();

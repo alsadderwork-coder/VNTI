@@ -18,24 +18,24 @@ public sealed class FirstVisitTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var hub = stack.Client("hub");
+        var home = stack.Client("home");
         var sim = stack.Client("simulators");
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
 
         // A Kenyan national who has never visited a member registers with Jamaica, the member they will visit first.
-        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"first-{Guid.NewGuid():N}@example.test", ct));
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"first-{Guid.NewGuid():N}@example.test", ct));
         var passport = $"FV{Random.Shared.Next(1000000, 9999999)}";
-        var neither = await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { givenNames = "Wanjiru", surname = "Firstvisit", dateOfBirth = "1993-04-04", nationality = "KEN" }, ct);
+        var neither = await home.PutAsJsonAsync("/api/traveller/profile/personal", new { givenNames = "Wanjiru", surname = "Firstvisit", dateOfBirth = "1993-04-04", nationality = "KEN" }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, neither.StatusCode);
-        (await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { firstVisit = true, givenNames = "Wanjiru", surname = "Firstvisit", dateOfBirth = "1993-04-04", nationality = "KEN" }, ct)).EnsureSuccessStatusCode();
-        (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "KEN", number = passport, expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
-        (await hub.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).EnsureSuccessStatusCode();
-        Assert.Equal("firstVisit", (await hub.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct)).GetProperty("vettingBasis").GetString());
+        (await home.PutAsJsonAsync("/api/traveller/profile/personal", new { firstVisit = true, givenNames = "Wanjiru", surname = "Firstvisit", dateOfBirth = "1993-04-04", nationality = "KEN" }, ct)).EnsureSuccessStatusCode();
+        (await home.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "KEN", number = passport, expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
+        (await home.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).EnsureSuccessStatusCode();
+        Assert.Equal("firstVisit", (await home.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct)).GetProperty("vettingBasis").GetString());
 
         // JM's workflow branches on firstVisit to its destination identity step, which waits for the traveller.
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["JM"], ct);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM"], ct);
         var drafts = await PilotStack.WaitForAsync(
-            async () => (await hub.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().ToList(),
+            async () => (await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().ToList(),
             d => d.Any(x => x.GetProperty("destination").GetString() == "JM" && x.TryGetProperty("identityCheckUrl", out var url) && url.ValueKind == JsonValueKind.String),
             "identity session link");
         var sessionId = drafts.Single(x => x.GetProperty("destination").GetString() == "JM").GetProperty("identityCheckUrl").GetString()!.Split('/').Last();
@@ -48,7 +48,7 @@ public sealed class FirstVisitTests(PostgresFixture postgres)
         var completed = await sim.PostAsync($"/identity/v1/sessions/{sessionId}/complete?outcome=passed", null, ct);
         Assert.Equal(200, (await completed.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("callbackStatus").GetInt32());
         await PilotStack.WaitForAsync(
-            async () => (await hub.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().Single(x => x.GetProperty("destination").GetString() == "JM"),
+            async () => (await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().Single(x => x.GetProperty("destination").GetString() == "JM"),
             d => !d.TryGetProperty("identityCheckUrl", out var url) || url.ValueKind == JsonValueKind.Null,
             "identity link cleared");
 
@@ -59,7 +59,7 @@ public sealed class FirstVisitTests(PostgresFixture postgres)
         Assert.Equal("firstVisit", detail.GetProperty("package").GetProperty("applicant").GetProperty("vettingBasis").GetString());
         (await officer.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
         (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/decision", new { outcome = "Grant", reasonCode = "criteria-met", reasonText = (string?)null }, ct)).EnsureSuccessStatusCode();
-        await TravellerFlow.WaitForStatusAsync(hub, "JM", "Granted", ct);
+        await TravellerFlow.WaitForStatusAsync(home, "JM", "Granted", ct);
 
         // Lower assurance: authorised, but no fast-track lanes even though JM's product offers them; first arrival flagged.
         var first = await CheckAsync(sim, passport, ct);
@@ -70,7 +70,7 @@ public sealed class FirstVisitTests(PostgresFixture postgres)
         // The JM border records the entry: the authorisation is no longer a first visit, and the traveller is now a visited one.
         (await sim.PostAsJsonAsync("/border/v1/JM/crossings", new { documentNumber = passport, issuingCountry = "KEN", direction = "Entry", at = DateTimeOffset.UtcNow.AddMinutes(-5), eventId = $"fv-{Guid.NewGuid():N}", timeZone = "America/Jamaica" }, ct)).EnsureSuccessStatusCode();
         Assert.False((await CheckAsync(sim, passport, ct)).GetProperty("firstVisit").GetBoolean());
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct), p => p.GetProperty("vettingBasis").GetString() == "visited", "upgraded to visited");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct), p => p.GetProperty("vettingBasis").GetString() == "visited", "upgraded to visited");
     }
 
     [Fact]

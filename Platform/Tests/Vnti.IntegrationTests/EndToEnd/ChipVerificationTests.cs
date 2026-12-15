@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
-/// VNTI's own Passive Authentication (FR-ID-015) against the Hub CSCA trust store (FR-ID-016): the
+/// VNTI's own Passive Authentication (FR-ID-015) against the Home CSCA trust store (FR-ID-016): the
 /// trust store needs two administrators to accept a CSCA, and genuine, altered, revoked-signer and
 /// unknown-issuer chips end in distinct states (unverifiable is not a failure).
 /// </summary>
@@ -19,9 +19,9 @@ public sealed class ChipVerificationTests(PostgresFixture postgres)
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
 
-        var admin = stack.Client("hub");
+        var admin = stack.Client("home");
         PilotStack.UseToken(admin, await PilotStack.SignInAsync(admin, "/auth/v1/platform/login", "admin@platform.vnti.test", PilotStack.Password));
-        var admin2 = stack.Client("hub");
+        var admin2 = stack.Client("home");
         PilotStack.UseToken(admin2, await PilotStack.SignInAsync(admin2, "/auth/v1/platform/login", "admin2@platform.vnti.test", PilotStack.Password));
 
         var seeded = await admin.GetFromJsonAsync<JsonElement>("/api/platform/trust-anchors", ct);
@@ -38,7 +38,7 @@ public sealed class ChipVerificationTests(PostgresFixture postgres)
         var approved = await (await admin2.PostAsync($"/api/platform/trust-anchors/{id}/approve", null, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Equal("Active", approved.GetProperty("status").GetString());
 
-        var reviewer = stack.Client("hub");
+        var reviewer = stack.Client("home");
         PilotStack.UseToken(reviewer, await PilotStack.SignInAsync(reviewer, "/auth/v1/platform/login", "reviewer@platform.vnti.test", PilotStack.Password));
         Assert.Equal(HttpStatusCode.Forbidden, (await reviewer.GetAsync("/api/platform/trust-anchors", ct)).StatusCode);
 
@@ -51,11 +51,11 @@ public sealed class ChipVerificationTests(PostgresFixture postgres)
 
     private static async Task<string> ChipStatusAsync(PilotStack stack, string passport, CancellationToken ct)
     {
-        var hub = stack.Client("hub");
+        var home = stack.Client("home");
         var sim = stack.Client("simulators");
-        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"chip-{Guid.NewGuid():N}@example.test", ct));
-        await TravellerFlow.ActivateProfileAsync(hub, "Chip", $"Holder{Guid.NewGuid():N}"[..12], passport, ct);
-        var profile = await hub.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct);
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"chip-{Guid.NewGuid():N}@example.test", ct));
+        await TravellerFlow.ActivateProfileAsync(home, "Chip", $"Holder{Guid.NewGuid():N}"[..12], passport, ct);
+        var profile = await home.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct);
         return profile.GetProperty("documents")[0].GetProperty("chipStatus").GetString()!;
     }
 }

@@ -16,8 +16,8 @@ public sealed record NotificationTemplateCatalogue(IReadOnlyList<string> Events,
 
 /// <summary>
 /// This destination's traveller notification templates (FR-NOT-002, FR-ADM-001). The node fills
-/// them in when a status changes and sends the text to the hub; a status without a template of its
-/// own uses the "default" template, and without any template the hub's built-in text is used.
+/// them in when a status changes and sends the text to the home; a status without a template of its
+/// own uses the "default" template, and without any template the home's built-in text is used.
 /// </summary>
 public sealed class SvcNotificationTemplates(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, TimeProvider timeProvider)
 {

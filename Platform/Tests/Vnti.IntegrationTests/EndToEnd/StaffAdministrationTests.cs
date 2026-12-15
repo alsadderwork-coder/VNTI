@@ -58,13 +58,13 @@ public sealed class StaffAdministrationTests(PostgresFixture postgres)
         (await admin.PostAsJsonAsync($"/api/countries/TT/users/{id}/active", new { active = false, reason = "Left the service (synthetic)" }, ct)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Unauthorized, (await node.PostAsJsonAsync("/auth/v1/login", new { email, password = NewPassword }, ct)).StatusCode);
 
-        // Platform administrators manage platform staff on the hub, never officers.
-        var hub = stack.Client("hub");
-        PilotStack.UseToken(hub, await PilotStack.SignInAsync(hub, "/auth/v1/platform/login", "admin@platform.vnti.test", PilotStack.Password));
-        var platformUsers = await hub.GetFromJsonAsync<JsonElement>("/api/platform/users", ct);
+        // Platform administrators manage platform staff on the home, never officers.
+        var home = stack.Client("home");
+        PilotStack.UseToken(home, await PilotStack.SignInAsync(home, "/auth/v1/platform/login", "admin@platform.vnti.test", PilotStack.Password));
+        var platformUsers = await home.GetFromJsonAsync<JsonElement>("/api/platform/users", ct);
         Assert.All(platformUsers.EnumerateArray(), u => Assert.StartsWith("platform-", u.GetProperty("role").GetString(), StringComparison.Ordinal));
-        Assert.Equal(HttpStatusCode.BadRequest, (await hub.PostAsJsonAsync("/api/platform/users", new { email = "x@platform.vnti.test", displayName = "X", role = "officer" }, ct)).StatusCode);
-        var reviewer = stack.Client("hub");
+        Assert.Equal(HttpStatusCode.BadRequest, (await home.PostAsJsonAsync("/api/platform/users", new { email = "x@platform.vnti.test", displayName = "X", role = "officer" }, ct)).StatusCode);
+        var reviewer = stack.Client("home");
         PilotStack.UseToken(reviewer, await PilotStack.SignInAsync(reviewer, "/auth/v1/platform/login", "reviewer@platform.vnti.test", PilotStack.Password));
         Assert.Equal(HttpStatusCode.Forbidden, (await reviewer.GetAsync("/api/platform/users", ct)).StatusCode);
     }

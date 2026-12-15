@@ -9,7 +9,7 @@
     <ProjectReference Include="..\Vnti.Credentials\Vnti.Credentials.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- ADR-027: Google's Android attestation roots, so a real phone can attest its keys to the local Hub. -->
+    <!-- ADR-027: Google's Android attestation roots, so a real phone can attest its keys to the local Home. -->
     <EmbeddedResource Include="..\..\Cloud\trust\google-android-attestation-roots.pem" LogicalName="google-android-attestation-roots.pem" />
   </ItemGroup>
 </Project>

@@ -1,6 +1,6 @@
 namespace Vnti.Core.Domain.Travellers;
 
-/// <summary>Hub-side state of one destination application, as the traveller sees it.</summary>
+/// <summary>Home-side state of one destination application, as the traveller sees it.</summary>
 public enum DraftStatus
 {
     Draft,
@@ -20,7 +20,7 @@ public enum DraftStatus
 }
 
 /// <summary>
-/// One destination application within a submission (ADR-021). The hub keeps the draft and a
+/// One destination application within a submission (ADR-021). The home keeps the draft and a
 /// traveller-visible projection of the node's status; the case itself lives in the node.
 /// </summary>
 public class DestinationDraft
@@ -86,7 +86,7 @@ public class DestinationDraft
     };
 }
 
-/// <summary>Published product as mirrored in the hub catalogue (read-only copy of a node publication).</summary>
+/// <summary>Published product as mirrored in the home catalogue (read-only copy of a node publication).</summary>
 public class CatalogueEntry
 {
     public virtual Guid Id { get; protected set; }

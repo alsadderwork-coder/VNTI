@@ -17,7 +17,7 @@ public sealed class BiometricModalityTests(PostgresFixture postgres)
         var sim = stack.Client("simulators");
 
         // JOR is routed to the global provider, which offers fingerprint and iris.
-        var global = stack.Client("hub");
+        var global = stack.Client("home");
         PilotStack.UseToken(global, await TravellerFlow.RegisterAndSignInAsync(global, sim, $"bio-{Guid.NewGuid():N}@example.test", ct));
         var evidence = await VerifyAsync(global, "JOR", ct);
         Assert.Equal(("Passed", "fingerprint"), Find(evidence, "FingerprintMatch"));
@@ -32,11 +32,11 @@ public sealed class BiometricModalityTests(PostgresFixture postgres)
         Assert.Equal("Passed", Find(evidence, "FaceMatch").Outcome);
     }
 
-    private static async Task<JsonElement> VerifyAsync(HttpClient hub, string nationality, CancellationToken ct)
+    private static async Task<JsonElement> VerifyAsync(HttpClient home, string nationality, CancellationToken ct)
     {
-        (await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames = "Noor", surname = $"Bio{Guid.NewGuid():N}"[..10], dateOfBirth = "1993-02-02", nationality }, ct)).EnsureSuccessStatusCode();
-        (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = nationality, number = $"BI{Random.Shared.Next(1000000, 9999999)}", expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
-        var response = await hub.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}", fingerprintToken = "fp-1", irisToken = "iris-1" }, ct);
+        (await home.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames = "Noor", surname = $"Bio{Guid.NewGuid():N}"[..10], dateOfBirth = "1993-02-02", nationality }, ct)).EnsureSuccessStatusCode();
+        (await home.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = nationality, number = $"BI{Random.Shared.Next(1000000, 9999999)}", expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
+        var response = await home.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}", fingerprintToken = "fp-1", irisToken = "iris-1" }, ct);
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(ct));
         return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("evidence");
     }

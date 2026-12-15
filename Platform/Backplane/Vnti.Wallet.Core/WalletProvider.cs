@@ -31,12 +31,12 @@ public interface IWalletProvider
     Task<Attestations> AttestAsync(AttestationRequest request, CancellationToken ct);
 }
 
-/// <summary>The VNTI Hub as wallet provider.</summary>
-public sealed class HubWalletProvider(HttpClient http, Uri hubBaseUrl) : IWalletProvider
+/// <summary>The VNTI Home as wallet provider.</summary>
+public sealed class HomeWalletProvider(HttpClient http, Uri homeBaseUrl) : IWalletProvider
 {
     public async Task<string> ChallengeAsync(CancellationToken ct)
     {
-        using var response = await http.PostAsync(new Uri(hubBaseUrl, "/wallet/provider/challenge"), null, ct);
+        using var response = await http.PostAsync(new Uri(homeBaseUrl, "/wallet/provider/challenge"), null, ct);
         await EnsureAsync(response, ct);
         var body = await response.Content.ReadFromJsonAsync<JsonObject>(ct);
         return body?["challenge"]?.GetValue<string>() ?? throw new WalletException("server_error", "the wallet provider gave no challenge");
@@ -44,7 +44,7 @@ public sealed class HubWalletProvider(HttpClient http, Uri hubBaseUrl) : IWallet
 
     public async Task<Attestations> AttestAsync(AttestationRequest request, CancellationToken ct)
     {
-        using var response = await http.PostAsJsonAsync(new Uri(hubBaseUrl, "/wallet/provider/attestations"), request, ct);
+        using var response = await http.PostAsJsonAsync(new Uri(homeBaseUrl, "/wallet/provider/attestations"), request, ct);
         await EnsureAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<Attestations>(ct) ?? throw new WalletException("server_error", "the wallet provider gave no attestation");
     }

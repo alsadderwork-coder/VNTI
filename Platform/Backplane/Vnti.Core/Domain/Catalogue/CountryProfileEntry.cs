@@ -1,6 +1,6 @@
 namespace Vnti.Core.Domain.Catalogue;
 
-/// <summary>The hub's public copy of a country's profile (ADR-028): participation tier, home attestation offer, fast-track lanes. Written only by that country's node.</summary>
+/// <summary>The home's public copy of a country's profile (ADR-028): participation tier, home attestation offer, fast-track lanes. Written only by that country's node.</summary>
 public class CountryProfileEntry
 {
     /// <summary>The country code.</summary>

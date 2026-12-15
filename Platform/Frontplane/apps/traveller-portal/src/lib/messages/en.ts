@@ -186,7 +186,7 @@ export const en = {
 	'applications.noneLink': 'Apply to one or more destinations.',
 
 	'data.title': 'Your data',
-	'data.lead': 'What the VNTI Hub keeps about you. Each destination keeps its own application records under its own law; ask that destination for them.',
+	'data.lead': 'What the VNTI Home keeps about you. Each destination keeps its own application records under its own law; ask that destination for them.',
 	'data.download.title': 'Download your data',
 	'data.download.lead': 'Your profile, passports, verification results, the record of what you agreed to share with each destination, your applications and your requests, as JSON.',
 	'data.download.button': 'Download (JSON)',
@@ -210,7 +210,7 @@ export const en = {
 	'data.request.Correction': 'Correct my verified details',
 	'data.request.Restriction': 'Restrict use of my profile',
 	'data.request.Deletion': 'Delete my profile',
-	'data.request.deletionNote': 'After approval you can no longer sign in. Your personal data in the Hub is erased after a hold period; verification outcomes and the audit trail are kept without your personal details.',
+	'data.request.deletionNote': 'After approval you can no longer sign in. Your personal data in the Home is erased after a hold period; verification outcomes and the audit trail are kept without your personal details.',
 	'data.request.send': 'Send request',
 	'data.request.sent': 'Request sent. A platform reviewer decides it and the result appears here.',
 	'data.requests.title': 'Your requests',

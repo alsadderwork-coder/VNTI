@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Workflow endpoints (ADR-007, ADR-024 amendment): mapped by the node host, so a step and its case change still
+       commit in one transaction. The engine itself is Vnti.Infra/Services/Workflow/SvcWorkflowRuntime. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Vnti.Api.Common\Vnti.Api.Common.csproj" />
+  </ItemGroup>
+</Project>

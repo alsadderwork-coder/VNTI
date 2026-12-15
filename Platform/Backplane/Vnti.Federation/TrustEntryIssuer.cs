@@ -4,7 +4,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace Vnti.Federation;
 
 /// <summary>
-/// Produces a signed trust entry. Run by a country (or, for the hub entry, by the operator) with its
+/// Produces a signed trust entry. Run by a country (or, for the home entry, by the operator) with its
 /// root key under dual control at onboarding and at key rotation; never inside an application host.
 /// </summary>
 public static class TrustEntryIssuer

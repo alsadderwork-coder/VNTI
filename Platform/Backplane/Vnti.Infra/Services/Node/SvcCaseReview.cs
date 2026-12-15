@@ -1,3 +1,4 @@
+using Vnti.Infra.Services.Workflow;
 using NHibernate;
 using NHibernate.Linq;
 using Vnti.Core.Domain.Applications;
@@ -220,7 +221,7 @@ public sealed class SvcCaseReview(
     public async Task RequestReconsiderationAsync(ReconsiderationRequestV1 request, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;
-        var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HubDraftId == request.DraftId, cancellationToken);
+        var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HomeDraftId == request.DraftId, cancellationToken);
         if (application is null)
         {
             return;
@@ -278,7 +279,7 @@ public sealed class SvcCaseReview(
     public async Task ApplicantRespondedAsync(ApplicantResponseV1 response, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;
-        var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HubDraftId == response.DraftId, cancellationToken);
+        var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HomeDraftId == response.DraftId, cancellationToken);
         if (application is null || application.Status != ApplicationStatus.InformationRequested)
         {
             return;
@@ -300,7 +301,7 @@ public sealed class SvcCaseReview(
     public async Task WithdrawAsync(WithdrawV1 withdraw, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;
-        var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HubDraftId == withdraw.DraftId, cancellationToken);
+        var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HomeDraftId == withdraw.DraftId, cancellationToken);
         if (application is null || ApplicationLifecycle.IsFinal(application.Status))
         {
             return;

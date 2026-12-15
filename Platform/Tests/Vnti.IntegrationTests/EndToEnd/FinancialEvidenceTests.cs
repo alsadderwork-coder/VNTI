@@ -17,17 +17,17 @@ public sealed class FinancialEvidenceTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var hub = stack.Client("hub");
+        var home = stack.Client("home");
         var sim = stack.Client("simulators");
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
-        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"fin-{Guid.NewGuid():N}@example.test", ct));
-        await TravellerFlow.ActivateProfileAsync(hub, "Rana", $"Funds{Guid.NewGuid():N}"[..12], "FIN0000001", ct);
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"fin-{Guid.NewGuid():N}@example.test", ct));
+        await TravellerFlow.ActivateProfileAsync(home, "Rana", $"Funds{Guid.NewGuid():N}"[..12], "FIN0000001", ct);
 
         var pdf = Convert.ToBase64String(Encoding.ASCII.GetBytes("%PDF-1.4 synthetic statement"));
         var notPdf = Convert.ToBase64String(Encoding.ASCII.GetBytes("just text"));
-        Assert.Equal(HttpStatusCode.BadRequest, (await hub.PostAsJsonAsync("/api/traveller/financial/documents", new { fileName = "statement.pdf", mediaType = "application/pdf", contentBase64 = notPdf }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await home.PostAsJsonAsync("/api/traveller/financial/documents", new { fileName = "statement.pdf", mediaType = "application/pdf", contentBase64 = notPdf }, ct)).StatusCode);
 
-        var flawed = await (await hub.PostAsJsonAsync("/api/traveller/financial/documents", new { fileName = "statement-badmath-dup-gap-edited.pdf", mediaType = "application/pdf", contentBase64 = pdf }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        var flawed = await (await home.PostAsJsonAsync("/api/traveller/financial/documents", new { fileName = "statement-badmath-dup-gap-edited.pdf", mediaType = "application/pdf", contentBase64 = pdf }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
         var codes = flawed.GetProperty("issues").EnumerateArray().Select(i => i.GetProperty("code").GetString()).ToList();
         Assert.Contains("arithmetic", codes);
         Assert.Contains("duplicate-transactions", codes);
@@ -35,11 +35,11 @@ public sealed class FinancialEvidenceTests(PostgresFixture postgres)
         Assert.Contains("authenticity-indicator", codes);
         Assert.False(flawed.GetProperty("assertions").GetProperty("sourceVerified").GetBoolean());
 
-        var clean = await (await hub.PostAsJsonAsync("/api/traveller/financial/documents", new { fileName = "statement.pdf", mediaType = "application/pdf", contentBase64 = pdf }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        var clean = await (await home.PostAsJsonAsync("/api/traveller/financial/documents", new { fileName = "statement.pdf", mediaType = "application/pdf", contentBase64 = pdf }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Empty(clean.GetProperty("issues").EnumerateArray());
         Assert.True(clean.GetProperty("assertions").GetProperty("recurringIncome").GetBoolean());
 
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["JM", "TT"], ct);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM", "TT"], ct);
         var jm = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
         var jmCase = await PilotStack.WaitForAsync(() => jm.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM review queue");
         var detail = await jm.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{jmCase[0].GetProperty("id").GetGuid()}", ct);
@@ -51,7 +51,7 @@ public sealed class FinancialEvidenceTests(PostgresFixture postgres)
         Assert.Contains("authenticity not established", finding.GetProperty("explanation").GetString(), StringComparison.Ordinal);
 
         // TT's product does not ask for financial evidence, so nothing financial travels there.
-        var drafts = await TravellerFlow.WaitForStatusAsync(hub, "TT", "Granted", ct);
+        var drafts = await TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct);
         var tt = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");
         var ttApplications = await tt.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications", ct);
         var ttDetail = await tt.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{ttApplications[0].GetProperty("id").GetGuid()}", ct);

@@ -1,3 +1,4 @@
+using Vnti.Infra.Services.Workflow;
 using System.Security.Cryptography;
 using NHibernate.Linq;
 using Vnti.Core.Domain.Applications;
@@ -9,9 +10,9 @@ using Vnti.Infra.Persistence;
 namespace Vnti.Infra.Services.Node;
 
 /// <summary>
-/// Receives one destination application from the hub (ADR-021): checks it against the pinned,
+/// Receives one destination application from the home (ADR-021): checks it against the pinned,
 /// published product version, stores the disclosed package encrypted, prices it and either opens a
-/// checkout or starts the workflow (where the product places the fee in the workflow, it starts it). Idempotent per hub draft.
+/// checkout or starts the workflow (where the product places the fee in the workflow, it starts it). Idempotent per home draft.
 /// </summary>
 public sealed class SvcIntake(
     UnitOfWork unitOfWork,
@@ -27,7 +28,7 @@ public sealed class SvcIntake(
     public async Task ReceiveAsync(SubmissionPackageV1 package, string home, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;
-        if (await session.Query<DestinationApplication>().AnyAsync(a => a.HubDraftId == package.DraftId, cancellationToken))
+        if (await session.Query<DestinationApplication>().AnyAsync(a => a.HomeDraftId == package.DraftId, cancellationToken))
         {
             return;
         }

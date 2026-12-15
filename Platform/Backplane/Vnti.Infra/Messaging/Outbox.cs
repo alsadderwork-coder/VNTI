@@ -67,7 +67,7 @@ public interface IMessageHandler
 
     string Purpose { get; }
 
-    /// <summary>The store whose transaction the handler writes in (the hub host owns two).</summary>
+    /// <summary>The store whose transaction the handler writes in (the home host owns two).</summary>
     StoreKind Store { get; }
 
     /// <summary>Whether this sender (a deployment id, or "local") may send this message type.</summary>

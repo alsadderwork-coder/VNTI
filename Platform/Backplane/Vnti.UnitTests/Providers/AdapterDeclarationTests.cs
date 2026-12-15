@@ -34,13 +34,13 @@ public sealed class AdapterDeclarationTests
         var node = new AdapterRegistry([], "JAM");
         Assert.DoesNotContain(node.Declarations, d => d.Id == AdapterRegistry.Kyc);
         Assert.Contains(node.Declarations, d => d.Id == AdapterRegistry.Payment);
-        Assert.Contains(new AdapterRegistry([], "hub").Declarations, d => d.Id == AdapterRegistry.Kyc);
+        Assert.Contains(new AdapterRegistry([], "home").Declarations, d => d.Id == AdapterRegistry.Kyc);
     }
 
     [Fact]
     public void An_incomplete_declaration_stops_the_deployment()
     {
         var bad = AdapterRegistry.PilotDefaults()[0] with { DataCategories = [], TimeoutSeconds = 0 };
-        Assert.Throws<InvalidOperationException>(() => new AdapterRegistry([bad], "hub"));
+        Assert.Throws<InvalidOperationException>(() => new AdapterRegistry([bad], "home"));
     }
 }

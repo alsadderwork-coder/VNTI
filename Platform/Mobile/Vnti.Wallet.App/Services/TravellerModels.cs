@@ -1,6 +1,6 @@
 namespace Vnti.Wallet.App.Services;
 
-// The Hub's traveller API as the app reads it (JSON, camelCase). Enumerations arrive as strings.
+// The Home's traveller API as the app reads it (JSON, camelCase). Enumerations arrive as strings.
 /// <param name="DeclaresLatestVisit">A non-member national confirms the home country is the member they visited last (ADR-030).</param>
 /// <param name="FirstVisit">A non-member national who never visited a member: the home country is the first they will visit (ADR-034).</param>
 public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, bool? DeclaresLatestVisit = null, bool? FirstVisit = null);
@@ -49,7 +49,7 @@ public sealed record DraftView(
 /// <summary>ADR-028: one destination on the combined card; its authorisation stays signed by that destination.</summary>
 public sealed record CardDestination(string Destination, string ProductCode, string? AuthorisationReference, DateTimeOffset? ValidUntil, bool FastTrack, string? FastTrackLanes);
 
-/// <summary>ADR-028: every valid authorisation in one view (no Hub-signed combined credential).</summary>
+/// <summary>ADR-028: every valid authorisation in one view (no Home-signed combined credential).</summary>
 public sealed record CombinedCard(
     string GivenNames,
     string Surname,
@@ -65,5 +65,5 @@ public sealed record CombinedCard(
 
 public sealed record SubmissionItem(string Destination, string ProductCode, bool Expedited, Dictionary<string, string> Answers, bool Priority = false);
 
-/// <summary>EF.SOD and DG1, base64, as the Hub's verify-identity request takes them (ADR-027).</summary>
+/// <summary>EF.SOD and DG1, base64, as the Home's verify-identity request takes them (ADR-027).</summary>
 public sealed record ChipDataInput(string Sod, Dictionary<int, string> DataGroups);

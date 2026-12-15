@@ -7,7 +7,7 @@ namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
 /// The mobile wallet's protocol core (ADR-026, ADR-027) against a pilot node, as the app drives it: attest its keys
-/// at the Hub, receive the credential through the authorisation code flow with sign-in at the Hub and through a
+/// at the Home, receive the credential through the authorisation code flow with sign-in at the Home and through a
 /// cross-device offer with the e-mailed transaction code, verify and store the credential, answer a border verifier with only the claims the
 /// traveller approved, decline a carrier request, and remove the credential with its key.
 /// </summary>
@@ -18,31 +18,31 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var hub = stack.Client("hub");
+        var home = stack.Client("home");
         var sim = stack.Client("simulators");
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
         var email = $"app-{Guid.NewGuid():N}@example.test";
-        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, email, ct));
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, email, ct));
         var passport = $"AP{Random.Shared.Next(1000000, 9999999)}";
-        await TravellerFlow.ActivateProfileAsync(hub, "Huda", $"Mobile{Guid.NewGuid():N}"[..12], passport, ct);
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["TT"], ct);
-        var draft = (await PilotStack.WaitForAsync(() => TravellerFlow.WaitForStatusAsync(hub, "TT", "Granted", ct), d => d.Single().TryGetProperty("walletOffer", out var o) && o.ValueKind == JsonValueKind.String, "wallet offer")).Single();
+        await TravellerFlow.ActivateProfileAsync(home, "Huda", $"Mobile{Guid.NewGuid():N}"[..12], passport, ct);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["TT"], ct);
+        var draft = (await PilotStack.WaitForAsync(() => TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct), d => d.Single().TryGetProperty("walletOffer", out var o) && o.ValueKind == JsonValueKind.String, "wallet offer")).Single();
 
-        // The phone reaches the Hub (wallet provider) and the node; keys are StrongBox keys with attestation chains.
+        // The phone reaches the Home (wallet provider) and the node; keys are StrongBox keys with attestation chains.
         var phone = stack.RoutedClient();
         var keys = new SimulatedAndroidKeyStore(stack.Secrets.Android.TestRootKeyPath, stack.Secrets.Android.TestRootPath);
         var store = new InMemoryCredentialStore();
         var anchors = new StaticTrustAnchors(new Dictionary<string, IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> { ["http://node-tt"] = stack.CredentialRoots("TT") });
-        var provider = new HubWalletProvider(phone, new Uri("http://home-jm"));
+        var provider = new HomeWalletProvider(phone, new Uri("http://home-jm"));
         var wallet = new WalletClient(phone, keys, store, anchors, TimeProvider.System, new WalletOptions { AllowHttp = true, HomeCountry = () => "JM" }, provider);
 
-        // ADR-027: the offer carries both grants; the app uses the authorisation code flow with sign-in at the Hub.
+        // ADR-027: the offer carries both grants; the app uses the authorisation code flow with sign-in at the Home.
         var offerLink = draft.GetProperty("walletOffer").GetString()!;
         var offer = await wallet.ReadOfferAsync(offerLink, ct);
         Assert.NotNull(offer.TxCode);
         Assert.NotNull(offer.IssuerState);
         using var session = await wallet.BeginAuthorizationAsync(offer.CredentialIssuer, offer.IssuerState, offer.CredentialConfigurationIds, ct);
-        var credential = await wallet.CompleteAuthorizationAsync(session, await SignInAtHubAsync(phone, hub, session, null, ct), ct);
+        var credential = await wallet.CompleteAuthorizationAsync(session, await SignInAtHomeAsync(phone, home, session, null, ct), ct);
         Assert.Equal(CredentialProtocol.AuthorisationVct, credential.Vct);
         Assert.Equal("http://node-tt", credential.Issuer);
         Assert.Contains("document_number", credential.DisclosableClaims);
@@ -55,18 +55,18 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
         Assert.Single(await store.ListAsync(ct));
 
         // Cross-device: the fresh offer with the e-mailed transaction code; a wrong code is refused.
-        var fresh = await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct), d => d[0].GetProperty("walletOffer").GetString() is { } o && o != offerLink, "fresh offer");
+        var fresh = await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct), d => d[0].GetProperty("walletOffer").GetString() is { } o && o != offerLink, "fresh offer");
         var freshLink = fresh[0].GetProperty("walletOffer").GetString()!;
         Assert.Equal("tx_code_required", (await Assert.ThrowsAsync<WalletException>(() => wallet.ReceiveOfferAsync(freshLink, null, ct))).Code);
         Assert.Equal("invalid_grant", (await Assert.ThrowsAsync<WalletException>(() => wallet.ReceiveOfferAsync(freshLink, "999999", ct))).Code);
-        var txCode = await WalletProtocol.TxCodeAsync(hub, sim, email, draft.GetProperty("id").GetGuid(), ct);
+        var txCode = await WalletProtocol.TxCodeAsync(home, sim, email, draft.GetProperty("id").GetGuid(), ct);
         var crossDevice = await wallet.ReceiveOfferAsync(freshLink, txCode, ct);
         await wallet.RemoveAsync(crossDevice, ct);
         Assert.Single(await store.ListAsync(ct));
 
-        // Wallet-initiated sign-in for a second device: the traveller picks the granted application at the Hub.
+        // Wallet-initiated sign-in for a second device: the traveller picks the granted application at the Home.
         using var second = await wallet.BeginAuthorizationAsync("http://node-tt", null, null, ct);
-        var secondCredential = await wallet.CompleteAuthorizationAsync(second, await SignInAtHubAsync(phone, hub, second, draft.GetProperty("id").GetGuid(), ct), ct);
+        var secondCredential = await wallet.CompleteAuthorizationAsync(second, await SignInAtHomeAsync(phone, home, second, draft.GetProperty("id").GetGuid(), ct), ct);
         Assert.NotEqual(credential.KeyId, secondCredential.KeyId);
         await wallet.RemoveAsync(secondCredential, ct);
 
@@ -115,17 +115,17 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
     }
 
     /// <summary>
-    /// Plays the browser tab and the traveller portal: the node sends the browser to the Hub sign-in page, the signed-in
-    /// traveller approves, the Hub sends the browser back to the node, which redirects to the app with the code.
+    /// Plays the browser tab and the traveller portal: the node sends the browser to the Home sign-in page, the signed-in
+    /// traveller approves, the Home sends the browser back to the node, which redirects to the app with the code.
     /// </summary>
-    internal static async Task<string> SignInAtHubAsync(HttpClient browser, HttpClient signedInHub, AuthorizationSession session, Guid? draftId, CancellationToken ct)
+    internal static async Task<string> SignInAtHomeAsync(HttpClient browser, HttpClient signedInHome, AuthorizationSession session, Guid? draftId, CancellationToken ct)
     {
         using var toPortal = await browser.GetAsync(session.AuthorizationUrl, ct);
         Assert.Equal(System.Net.HttpStatusCode.Redirect, toPortal.StatusCode);
         var portal = toPortal.Headers.Location!.ToString();
         Assert.StartsWith(PilotStack.PortalSignInUrl, portal);
         var query = portal[(portal.IndexOf('?') + 1)..].Split('&').Select(p => p.Split('=', 2)).ToDictionary(p => p[0], p => Uri.UnescapeDataString(p[1]));
-        var approval = await (await signedInHub.PostAsJsonAsync("/api/traveller/wallet/approve", new { node = query["node"], request = Guid.ParseExact(query["request"], "N"), state = query["state"], draftId }, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
+        var approval = await (await signedInHome.PostAsJsonAsync("/api/traveller/wallet/approve", new { node = query["node"], request = Guid.ParseExact(query["request"], "N"), state = query["state"], draftId }, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
         using var back = await browser.GetAsync(approval.GetProperty("redirect").GetString(), ct);
         Assert.Equal(System.Net.HttpStatusCode.Redirect, back.StatusCode);
         var callback = back.Headers.Location!.ToString();

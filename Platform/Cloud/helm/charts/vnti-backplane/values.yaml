@@ -7,7 +7,7 @@ image:
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
-# Project folder under /app in the image: Vnti.Api.Hub, Vnti.Api.Node, Vnti.OpsConsole or Vnti.Simulators.
+# Project folder under /app in the image: Vnti.Api.Home, Vnti.Api.Node, Vnti.OpsConsole or Vnti.Simulators.
 project: Vnti.Api.Node
 
 replicaCount: 2
@@ -31,13 +31,13 @@ pinnedRootsConfigMap: ""
 
 migration:
   enabled: true
-  # Store migrated before the release starts: hub, vault or node.
+  # Store migrated before the release starts: home, vault or node.
   stores: [node]
   # Country code for node migrations (alpha-2 as the deployment is configured).
   country: ""
   # Secret key (in secretEnvName) per store holding an Npgsql connection string for the migration role.
   connectionSecretKeys:
-    hub: ConnectionStrings__Hub
+    home: ConnectionStrings__Home
     vault: ConnectionStrings__Vault
     node: ConnectionStrings__Node
   backoffLimit: 2
@@ -102,6 +102,6 @@ backup:
   keepDays: 14
   # Secret key (in secretEnvName) per store holding a libpq connection URI for a read-only backup role.
   uriSecretKeys:
-    hub: Backup__Hub
+    home: Backup__Home
     vault: Backup__Vault
     node: Backup__Node

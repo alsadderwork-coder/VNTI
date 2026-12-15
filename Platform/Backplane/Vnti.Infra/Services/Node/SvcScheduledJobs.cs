@@ -1,3 +1,4 @@
+using Vnti.Infra.Services.Workflow;
 using NHibernate;
 using NHibernate.Linq;
 using Vnti.Core.Domain.Applications;

@@ -15,13 +15,13 @@ public sealed class PaymentRefundTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var hub = stack.Client("hub");
+        var home = stack.Client("home");
         var sim = stack.Client("simulators");
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
-        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"refund-{Guid.NewGuid():N}@example.test", ct));
-        await TravellerFlow.ActivateProfileAsync(hub, "Hala", $"Refund{Guid.NewGuid():N}"[..12], $"RF{Random.Shared.Next(1000000, 9999999)}", ct);
-        var checkouts = await TravellerFlow.ApplyAndPayAsync(hub, sim, ["TT"], ct);
-        await TravellerFlow.WaitForStatusAsync(hub, "TT", "Granted", ct);
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"refund-{Guid.NewGuid():N}@example.test", ct));
+        await TravellerFlow.ActivateProfileAsync(home, "Hala", $"Refund{Guid.NewGuid():N}"[..12], $"RF{Random.Shared.Next(1000000, 9999999)}", ct);
+        var checkouts = await TravellerFlow.ApplyAndPayAsync(home, sim, ["TT"], ct);
+        await TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct);
 
         var tt = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");
         var applicationId = (await tt.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications", ct))[0].GetProperty("id").GetGuid();
@@ -53,6 +53,6 @@ public sealed class PaymentRefundTests(PostgresFixture postgres)
         await PilotStack.WaitForAsync(PaymentAsync, p => p.GetProperty("status").GetString() == "ChargedBack", "chargeback");
 
         // A chargeback does not change the decision on its own.
-        await TravellerFlow.WaitForStatusAsync(hub, "TT", "Granted", ct);
+        await TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct);
     }
 }

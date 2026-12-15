@@ -1,5 +1,5 @@
 @page "/"
-@inject HubSession Session
+@inject HomeSession Session
 @inject NavigationManager Navigation
 
 <h1>Duplicate review</h1>
@@ -95,11 +95,11 @@ else if (cases is not null)
         {
             cases = await Session.GetAsync<List<DuplicateCase>>($"/api/platform/duplicates?openOnly={(!All).ToString().ToLowerInvariant()}", CancellationToken.None);
         }
-        catch (HubApiException ex) when (ex.Status == HttpStatusCode.Unauthorized)
+        catch (HomeApiException ex) when (ex.Status == HttpStatusCode.Unauthorized)
         {
             Navigation.NavigateTo("/login");
         }
-        catch (HubApiException ex)
+        catch (HomeApiException ex)
         {
             Error = ex.Message;
         }

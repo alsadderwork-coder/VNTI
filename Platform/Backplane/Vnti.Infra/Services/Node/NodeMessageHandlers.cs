@@ -1,3 +1,4 @@
+using Vnti.Infra.Services.Workflow;
 using Vnti.Core.Domain.Messaging;
 using Vnti.Core.Domain.Shared;
 using Vnti.Core.Services.Messaging;
@@ -40,7 +41,7 @@ public sealed class ApplicantResponseHandler(SvcCaseReview review, UnitOfWork un
     public async Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken)
     {
         var body = message.Read<ApplicantResponseV1>();
-        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HubDraftId == body.DraftId, message.Sender, cancellationToken);
+        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HomeDraftId == body.DraftId, message.Sender, cancellationToken);
         await review.ApplicantRespondedAsync(body, cancellationToken);
     }
 }
@@ -58,7 +59,7 @@ public sealed class WithdrawHandler(SvcCaseReview review, UnitOfWork unitOfWork)
     public async Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken)
     {
         var body = message.Read<WithdrawV1>();
-        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HubDraftId == body.DraftId, message.Sender, cancellationToken);
+        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HomeDraftId == body.DraftId, message.Sender, cancellationToken);
         await review.WithdrawAsync(body, cancellationToken);
     }
 }
@@ -76,7 +77,7 @@ public sealed class ReconsiderationRequestHandler(SvcCaseReview review, UnitOfWo
     public async Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken)
     {
         var body = message.Read<ReconsiderationRequestV1>();
-        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HubDraftId == body.DraftId, message.Sender, cancellationToken);
+        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HomeDraftId == body.DraftId, message.Sender, cancellationToken);
         await review.RequestReconsiderationAsync(body, cancellationToken);
     }
 }
@@ -112,7 +113,7 @@ public sealed class RelinkRequestHandler(SvcAuthorisations authorisations, UnitO
     public async Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken)
     {
         var body = message.Read<RelinkRequestV1>();
-        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HubDraftId == body.DraftId, message.Sender, cancellationToken);
+        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HomeDraftId == body.DraftId, message.Sender, cancellationToken);
         await authorisations.RelinkAsync(body, cancellationToken);
     }
 }
@@ -214,7 +215,7 @@ public sealed class EmployerChangedHandler(SvcAuthorisations authorisations, Uni
     public async Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken)
     {
         var body = message.Read<EmployerChangedV1>();
-        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HubDraftId == body.DraftId, message.Sender, cancellationToken);
+        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HomeDraftId == body.DraftId, message.Sender, cancellationToken);
         await authorisations.EmployerChangedAsync(body, cancellationToken);
     }
 }
@@ -232,7 +233,7 @@ public sealed class WalletResetHandler(SvcAuthorisations authorisations, UnitOfW
     public async Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken)
     {
         var body = message.Read<WalletResetV1>();
-        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HubDraftId == body.DraftId, message.Sender, cancellationToken);
+        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HomeDraftId == body.DraftId, message.Sender, cancellationToken);
         await authorisations.WalletResetAsync(body, cancellationToken);
     }
 }

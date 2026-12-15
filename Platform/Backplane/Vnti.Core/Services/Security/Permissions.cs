@@ -8,10 +8,10 @@ public static class Permissions
     /// <summary>Manage staff accounts of the same deployment (FR-ADM-001, FR-ADM-002). Not traveller accounts.</summary>
     public const string UsersManage = "users.manage";
 
-    // Traveller (hub)
+    // Traveller (home)
     public const string ProfileSelf = "profile.self";
 
-    // Platform staff (hub)
+    // Platform staff (home)
     public const string PlatformStaff = "platform.staff";
     public const string DuplicateReview = "dedup.review";
     public const string TrustStoreManage = "trust-store.manage";

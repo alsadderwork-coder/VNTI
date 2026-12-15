@@ -10,7 +10,7 @@ namespace Vnti.Wallet.App.Pages;
 /// </summary>
 public sealed class CardPage : ContentPage
 {
-    private readonly HubApi _hub;
+    private readonly HomeApi _home;
     private readonly TimeProvider _time;
     private readonly VerticalStackLayout _content = new() { Spacing = 12 };
     private readonly Label _refreshed = new() { Style = Ui.Caption };
@@ -27,9 +27,9 @@ public sealed class CardPage : ContentPage
 
     private IDispatcherTimer? _timer;
 
-    public CardPage(HubApi hub, TimeProvider time)
+    public CardPage(HomeApi home, TimeProvider time)
     {
-        _hub = hub;
+        _home = home;
         _time = time;
         Title = "Card";
         var refresh = new RefreshView { Content = new ScrollView { Content = new VerticalStackLayout { Padding = 20, Spacing = 12, Children = { _content, _refreshed } } } };
@@ -72,7 +72,7 @@ public sealed class CardPage : ContentPage
 
     private async Task LoadAsync()
     {
-        var card = await _hub.CardAsync(CancellationToken.None);
+        var card = await _home.CardAsync(CancellationToken.None);
         _content.Children.Clear();
         _content.Children.Add(Ui.Heading($"{card.Surname}, {card.GivenNames}"));
         _content.Children.Add(Ui.Note($"Born {card.DateOfBirth.ToString("d MMM yyyy", CultureInfo.CurrentCulture)} · {card.Nationality}"));

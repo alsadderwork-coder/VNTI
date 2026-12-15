@@ -50,7 +50,7 @@ internal static class Ui
         {
             await action();
         }
-        catch (HubException e)
+        catch (HomeException e)
         {
             await page.DisplayAlertAsync("Not completed", e.Message, "OK");
         }

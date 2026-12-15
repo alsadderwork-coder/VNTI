@@ -75,8 +75,8 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
         var session = unitOfWork.Session;
         await session.SaveAsync(authorisation, cancellationToken);
         await session.SaveAsync(AuthorisationStatusEvent.Create(Guid.CreateVersion7(), authorisation.Id, AuthorisationStatus.Active, actor, "issued", now), cancellationToken);
-        await audit.AppendAsync(session, new AuditEntry(actor, "authorisation.issued", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), CorrelationId: application.HubDraftId.ToString()), cancellationToken);
-        await border.MarkChangedAsync(authorisation, application.HubDraftId.ToString(), cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry(actor, "authorisation.issued", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
+        await border.MarkChangedAsync(authorisation, application.HomeDraftId.ToString(), cancellationToken);
         var offer = await wallet.CreateOfferAsync(authorisation, cancellationToken);
         await caseStatus.MoveAsync(application, ApplicationStatus.Granted, actor, reason, cancellationToken, new StatusExtras(
             NextAction: "Your authorisation is ready",
@@ -220,7 +220,7 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
     public async Task RelinkAsync(RelinkRequestV1 request, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;
-        var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HubDraftId == request.DraftId, cancellationToken);
+        var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HomeDraftId == request.DraftId, cancellationToken);
         if (application is null || application.SubjectId != request.SubjectId)
         {
             return;
@@ -272,7 +272,7 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
     public async Task WalletResetAsync(WalletResetV1 request, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;
-        var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HubDraftId == request.DraftId, cancellationToken);
+        var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HomeDraftId == request.DraftId, cancellationToken);
         if (application is null || application.SubjectId != request.SubjectId)
         {
             return;
@@ -286,7 +286,7 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
 
         await session.LockAsync(authorisation, LockMode.Upgrade, cancellationToken);
         await wallet.RetireStatusIndexAsync(authorisation, "wallet reset by the traveller (lost or replaced device)", cancellationToken);
-        await audit.AppendAsync(session, new AuditEntry("home-service", "authorisation.wallet-reset", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: "every wallet copy cancelled", CorrelationId: application.HubDraftId.ToString()), cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry("home-service", "authorisation.wallet-reset", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: "every wallet copy cancelled", CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
         var offer = authorisation.Status == AuthorisationStatus.Active && authorisation.ValidUntil > timeProvider.GetUtcNow()
             ? await wallet.CreateOfferAsync(authorisation, cancellationToken)
             : null;
@@ -312,7 +312,7 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
     public async Task EmployerChangedAsync(EmployerChangedV1 notice, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;
-        var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HubDraftId == notice.DraftId, cancellationToken);
+        var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HomeDraftId == notice.DraftId, cancellationToken);
         if (application is null || application.SubjectId != notice.SubjectId || application.ContentRedactedAt is not null)
         {
             return;
@@ -333,7 +333,7 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
             await session.SaveAsync(Core.Domain.Workflow.ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, EmployerChangeStep, Core.Services.Security.Roles.Officer, timeProvider.GetUtcNow()), cancellationToken);
         }
 
-        await audit.AppendAsync(session, new AuditEntry("home-service", "application.employer-changed", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), Reason: active ? "review task opened; authorisation unchanged until an officer acts" : "recorded", Purpose: MessagePurposes.AuthorisationMaintenance, CorrelationId: application.HubDraftId.ToString()), cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry("home-service", "application.employer-changed", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), Reason: active ? "review task opened; authorisation unchanged until an officer acts" : "recorded", Purpose: MessagePurposes.AuthorisationMaintenance, CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
     }
 
     /// <summary>An officer closes the employer change review with a note (the authorisation is changed only through the status endpoint).</summary>

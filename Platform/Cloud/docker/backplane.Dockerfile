@@ -1,4 +1,4 @@
-# One image for every .NET process of the local stack (hub, nodes, simulators, migrator, dev setup, ops console).
+# One image for every .NET process of the local stack (home, nodes, simulators, migrator, dev setup, ops console).
 # Build context: repository root.
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
@@ -9,7 +9,7 @@ COPY Platform/Business Platform/Business
 COPY Platform/Frontplane/Vnti.OpsConsole Platform/Frontplane/Vnti.OpsConsole
 COPY Platform/Cloud/trust Platform/Cloud/trust
 RUN set -e; \
-    for p in Vnti.Api.Hub Vnti.Api.Node Vnti.Simulators Vnti.Migrator Vnti.DevSetup; do \
+    for p in Vnti.Api.Home Vnti.Api.Node Vnti.Simulators Vnti.Migrator Vnti.DevSetup; do \
       dotnet publish "Platform/Backplane/$p/$p.csproj" -c Release -o "/out/$p"; \
     done; \
     dotnet publish Platform/Frontplane/Vnti.OpsConsole/Vnti.OpsConsole.csproj -c Release -o /out/Vnti.OpsConsole

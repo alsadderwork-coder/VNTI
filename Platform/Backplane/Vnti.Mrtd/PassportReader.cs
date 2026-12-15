@@ -11,7 +11,7 @@ public sealed record ChipReadOptions(bool ReadFace = true, bool AllowBacFallback
 public sealed record ChipReadProgress(string Step, int BytesRead, int BytesTotal);
 
 /// <summary>
-/// What was read from the chip. <see cref="Sod"/> and <see cref="Dg1"/> go to the Hub for Passive
+/// What was read from the chip. <see cref="Sod"/> and <see cref="Dg1"/> go to the Home for Passive
 /// Authentication; <see cref="Dg2"/> stays on the phone.
 /// </summary>
 public sealed record ChipReadResult(ChipAccessProtocol Protocol, SmCipher Cipher, byte[] Com, byte[] Sod, byte[] Dg1, byte[]? Dg2, MrzData? Mrz);
@@ -19,7 +19,7 @@ public sealed record ChipReadResult(ChipAccessProtocol Protocol, SmCipher Cipher
 /// <summary>
 /// Reads an ePassport chip (Doc 9303 Parts 10 and 11): PACE when EF.CardAccess offers a supported variant,
 /// BAC otherwise (or when PACE fails and the fallback is allowed), then EF.COM, DG1, EF.SOD and optionally
-/// DG2 under secure messaging. Chip and Active Authentication are not run: Passive Authentication on the Hub
+/// DG2 under secure messaging. Chip and Active Authentication are not run: Passive Authentication on the Home
 /// proves the data is genuine, not that the chip is not a clone (ADR-027 limitation).
 /// </summary>
 public sealed class PassportReader(IChipTransport transport, TimeProvider? timeProvider = null)

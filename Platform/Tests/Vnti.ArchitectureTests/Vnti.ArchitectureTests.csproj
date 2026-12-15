@@ -8,7 +8,7 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\Backplane\Vnti.Api.Hub\Vnti.Api.Hub.csproj" />
+    <ProjectReference Include="..\..\Backplane\Vnti.Api.Home\Vnti.Api.Home.csproj" />
     <ProjectReference Include="..\..\Backplane\Vnti.Api.Node\Vnti.Api.Node.csproj" />
     <ProjectReference Include="..\..\Backplane\Vnti.Federation\Vnti.Federation.csproj" />
     <ProjectReference Include="..\..\Backplane\Vnti.Migrator\Vnti.Migrator.csproj" />

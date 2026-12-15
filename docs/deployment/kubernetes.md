@@ -6,7 +6,7 @@ Status: buildable and rendered with `helm template` and `helmfile template` (Hel
 
 | Path | Purpose |
 | --- | --- |
-| `Platform/Cloud/helm/charts/vnti-backplane` | One .NET process: a traveller home service (`Vnti.Api.Hub`, ADR-031), National Node (`Vnti.Api.Node`), operations console or simulators. Includes the migration job, probes, PodDisruptionBudget, NetworkPolicy, optional Ingress and optional backup CronJob. |
+| `Platform/Cloud/helm/charts/vnti-backplane` | One .NET process: a traveller home service (`Vnti.Api.Home`, ADR-031), National Node (`Vnti.Api.Node`), operations console or simulators. Includes the migration job, probes, PodDisruptionBudget, NetworkPolicy, optional Ingress and optional backup CronJob. |
 | `Platform/Cloud/helm/charts/vnti-portal` | One SvelteKit portal (traveller portal or one destination's government portal). |
 | `Platform/Cloud/helm/helmfile.yaml.gotmpl` | Releases per member country: the home service, its traveller portal and operations console (namespace `vnti-home-<cc>`), and the node with its government portal (`vnti-node-<cc>`). No central release (ADR-031). |
 | `Platform/Cloud/helm/environments/pilot.yaml` | Pilot values: host names (placeholders), image tags, countries, pod network. |

@@ -8,7 +8,7 @@ namespace Vnti.Infra.Persistence;
 
 /// <summary>
 /// Applies the versioned SQL scripts of one store (ADR-010). Scripts are embedded resources under
-/// Migrations/{Hub|Vault|Node}, applied in file-name order, each in its own transaction, recorded in
+/// Migrations/{Home|Vault|Node}, applied in file-name order, each in its own transaction, recorded in
 /// schema_migrations with a checksum. A changed script that was already applied stops the run.
 /// A session-level advisory lock prevents two migrators running against one database.
 /// Node scripts receive the node's country code through the {{country_code}} placeholder.

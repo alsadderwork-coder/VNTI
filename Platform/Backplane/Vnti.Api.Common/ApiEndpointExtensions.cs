@@ -16,7 +16,7 @@ using Vnti.Infra.Security.Tokens;
 
 namespace Vnti.Api.Common;
 
-/// <summary>Endpoint and middleware plumbing shared by the hub and node API hosts.</summary>
+/// <summary>Endpoint and middleware plumbing shared by the home and node API hosts.</summary>
 public static class ApiEndpointExtensions
 {
     /// <summary>

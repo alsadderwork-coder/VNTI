@@ -5,7 +5,7 @@ namespace Vnti.Wallet.App.Pages;
 /// <summary>Choose the home country, then sign in or create an account at its traveller service (ADR-031).</summary>
 public sealed class SignInPage : ContentPage
 {
-    public SignInPage(HubApi hub, Action signedIn)
+    public SignInPage(HomeApi api, Action signedIn)
     {
         Title = "VNTI";
         var home = new Picker { Title = "Home country" };
@@ -15,11 +15,11 @@ public sealed class SignInPage : ContentPage
         }
 
         home.SelectedIndex = Math.Max(0, AppSettings.Members.ToList().FindIndex(m => m.Country == AppSettings.HomeCountry));
-        var server = Ui.Note($"Server: {HubApi.BaseUrl}");
+        var server = Ui.Note($"Server: {HomeApi.BaseUrl}");
         home.SelectedIndexChanged += (_, _) =>
         {
             AppSettings.SetHome(AppSettings.Members[Math.Max(0, home.SelectedIndex)].Country, null);
-            server.Text = $"Server: {HubApi.BaseUrl}";
+            server.Text = $"Server: {HomeApi.BaseUrl}";
         };
         var email = Ui.Field("E-mail", keyboard: Keyboard.Email);
         var password = new Entry { Placeholder = "Password", IsPassword = true };
@@ -33,7 +33,7 @@ public sealed class SignInPage : ContentPage
 
         signIn.Clicked += async (_, _) => await Ui.RunAsync(this, signIn, async () =>
         {
-            await hub.SignInAsync(email.Text?.Trim() ?? string.Empty, password.Text ?? string.Empty, CancellationToken.None);
+            await api.SignInAsync(email.Text?.Trim() ?? string.Empty, password.Text ?? string.Empty, CancellationToken.None);
             signedIn();
         });
         register.Clicked += async (_, _) =>
@@ -47,15 +47,15 @@ public sealed class SignInPage : ContentPage
 
             await Ui.RunAsync(this, register, async () =>
             {
-                await hub.RegisterAsync(email.Text?.Trim() ?? string.Empty, password.Text ?? string.Empty, name.Text?.Trim() ?? string.Empty, CancellationToken.None);
+                await api.RegisterAsync(email.Text?.Trim() ?? string.Empty, password.Text ?? string.Empty, name.Text?.Trim() ?? string.Empty, CancellationToken.None);
                 code.IsVisible = verify.IsVisible = true;
                 register.IsVisible = signIn.IsVisible = false;
             });
         };
         verify.Clicked += async (_, _) => await Ui.RunAsync(this, verify, async () =>
         {
-            await hub.VerifyEmailAsync(email.Text?.Trim() ?? string.Empty, code.Text?.Trim() ?? string.Empty, CancellationToken.None);
-            await hub.SignInAsync(email.Text?.Trim() ?? string.Empty, password.Text ?? string.Empty, CancellationToken.None);
+            await api.VerifyEmailAsync(email.Text?.Trim() ?? string.Empty, code.Text?.Trim() ?? string.Empty, CancellationToken.None);
+            await api.SignInAsync(email.Text?.Trim() ?? string.Empty, password.Text ?? string.Empty, CancellationToken.None);
             signedIn();
         });
 

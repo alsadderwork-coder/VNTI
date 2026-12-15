@@ -99,7 +99,7 @@ Sections 2 and 3 describe the original SRS 9.4 layout. Ahmad chose AMAN's layout
 
 ```text
 Vnti.slnx  global.json  Directory.Build.props  Directory.Packages.props  .editorconfig
-Platform/Backplane/  Vnti.Core  Vnti.Infra  Vnti.Di  Vnti.Api.Common  Vnti.Api.Hub  Vnti.Api.Node
+Platform/Backplane/  Vnti.Core  Vnti.Infra  Vnti.Di  Vnti.Api.Common  Vnti.Api.Home  Vnti.Api.Node  Vnti.Api.Workflow
                      Vnti.Federation  Vnti.Migrator  Vnti.UnitTests
 Platform/Frontplane/ portals (SvelteKit)
 Platform/Cloud/      local stack, deployment

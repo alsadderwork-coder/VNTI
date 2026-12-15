@@ -24,7 +24,7 @@ public sealed class EndpointGuardCoverageTests
             builder.UseSetting("Deployment:Audience", "arch-test");
             builder.UseSetting("Deployment:CountryCode", "JM");
             builder.UseSetting("Home:NationalityCode", "JAM");
-            builder.UseSetting(node ? "ConnectionStrings:Node" : "ConnectionStrings:Hub", "Host=unused");
+            builder.UseSetting(node ? "ConnectionStrings:Node" : "ConnectionStrings:Home", "Host=unused");
             builder.UseSetting("ConnectionStrings:Vault", "Host=unused");
             builder.UseSetting("Federation:RelayEnabled", "false");
         }
@@ -59,9 +59,9 @@ public sealed class EndpointGuardCoverageTests
     }
 
     [Fact]
-    public void Hub_endpoints_are_guarded()
+    public void Home_endpoints_are_guarded()
     {
-        using var host = new Host<Vnti.Api.Hub.HubApiEntryPoint>(node: false);
+        using var host = new Host<Vnti.Api.Home.HomeApiEntryPoint>(node: false);
         var endpoints = Endpoints(host);
         Assert.NotEmpty(endpoints);
         AssertGuarded(endpoints);

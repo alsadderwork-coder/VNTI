@@ -10,32 +10,32 @@ internal static class TravellerFlow
 
     private static readonly Dictionary<string, string> Products = new() { ["JM"] = "JM-VISIT-MULTI", ["TT"] = "TT-VISIT-30" };
 
-    public static async Task<string> RegisterAndSignInAsync(HttpClient hub, HttpClient sim, string email, CancellationToken ct)
+    public static async Task<string> RegisterAndSignInAsync(HttpClient home, HttpClient sim, string email, CancellationToken ct)
     {
-        (await hub.PostAsJsonAsync("/auth/v1/register", new { email, password = PilotStack.Password, displayName = "Synthetic traveller" }, ct)).EnsureSuccessStatusCode();
+        (await home.PostAsJsonAsync("/auth/v1/register", new { email, password = PilotStack.Password, displayName = "Synthetic traveller" }, ct)).EnsureSuccessStatusCode();
         var mail = await PilotStack.WaitForAsync(() => sim.GetFromJsonAsync<JsonElement>($"/notifications/v1/messages?to={Uri.EscapeDataString(email)}", ct), m => m.GetArrayLength() > 0, "verification e-mail");
         var code = mail[0].GetProperty("body").GetString()!.Split(' ').First(w => w.Length == 7 && w.EndsWith('.')).TrimEnd('.');
-        (await hub.PostAsJsonAsync("/auth/v1/verify-email", new { email, code }, ct)).EnsureSuccessStatusCode();
-        return await PilotStack.SignInAsync(hub, "/auth/v1/login", email, PilotStack.Password);
+        (await home.PostAsJsonAsync("/auth/v1/verify-email", new { email, code }, ct)).EnsureSuccessStatusCode();
+        return await PilotStack.SignInAsync(home, "/auth/v1/login", email, PilotStack.Password);
     }
 
-    public static async Task ActivateProfileAsync(HttpClient hub, string givenNames, string surname, string passport, CancellationToken ct, string nationality = "JOR")
+    public static async Task ActivateProfileAsync(HttpClient home, string givenNames, string surname, string passport, CancellationToken ct, string nationality = "JOR")
     {
-        (await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames, surname, dateOfBirth = "1991-03-03", nationality }, ct)).EnsureSuccessStatusCode();
-        (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = nationality, number = passport, expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
-        (await hub.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).EnsureSuccessStatusCode();
+        (await home.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames, surname, dateOfBirth = "1991-03-03", nationality }, ct)).EnsureSuccessStatusCode();
+        (await home.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = nationality, number = passport, expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
+        (await home.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).EnsureSuccessStatusCode();
     }
 
     /// <returns>The checkout id per destination.</returns>
-    public static async Task<Dictionary<string, string>> ApplyAndPayAsync(HttpClient hub, HttpClient sim, string[] destinations, CancellationToken ct, IReadOnlyDictionary<string, string>? answers = null)
+    public static async Task<Dictionary<string, string>> ApplyAndPayAsync(HttpClient home, HttpClient sim, string[] destinations, CancellationToken ct, IReadOnlyDictionary<string, string>? answers = null)
     {
-        (await hub.PostAsJsonAsync("/api/traveller/submissions", new
+        (await home.PostAsJsonAsync("/api/traveller/submissions", new
         {
             consentGiven = true,
             items = destinations.Select(d => new { destination = d, productCode = Products[d], expedited = false, answers = answers ?? Answers }).ToArray(),
         }, ct)).EnsureSuccessStatusCode();
         var drafts = await PilotStack.WaitForAsync(
-            async () => (await hub.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().ToList(),
+            async () => (await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().ToList(),
             d => d.Count(x => x.GetProperty("status").GetString() == "PaymentRequired") == destinations.Length,
             "payment required");
         var checkouts = new Dictionary<string, string>();
@@ -49,9 +49,9 @@ internal static class TravellerFlow
         return checkouts;
     }
 
-    public static Task<List<JsonElement>> WaitForStatusAsync(HttpClient hub, string destination, string status, CancellationToken ct) =>
+    public static Task<List<JsonElement>> WaitForStatusAsync(HttpClient home, string destination, string status, CancellationToken ct) =>
         PilotStack.WaitForAsync(
-            async () => (await hub.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().ToList(),
+            async () => (await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().ToList(),
             d => d.Any(x => x.GetProperty("destination").GetString() == destination && x.GetProperty("status").GetString() == status),
             $"{destination} {status}");
 

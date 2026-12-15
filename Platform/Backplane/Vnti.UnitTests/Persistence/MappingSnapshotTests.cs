@@ -10,7 +10,7 @@ namespace Vnti.UnitTests.Persistence;
 public sealed class MappingSnapshotTests
 {
     [Theory]
-    [InlineData(StoreKind.Hub)]
+    [InlineData(StoreKind.Home)]
     [InlineData(StoreKind.Vault)]
     [InlineData(StoreKind.Node)]
     public void Generated_mapping_matches_committed_snapshot(StoreKind store)

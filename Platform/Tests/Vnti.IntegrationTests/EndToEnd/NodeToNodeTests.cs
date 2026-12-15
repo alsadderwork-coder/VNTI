@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
-/// ADR-031, no Hub: each member country runs its travellers' home service; a destination node answers the home
+/// ADR-031, no Home: each member country runs its travellers' home service; a destination node answers the home
 /// service that sent the application. ADR-030: who may register where, and the vetting country travels with the evidence.
 /// </summary>
 public sealed class NodeToNodeTests(PostgresFixture postgres)

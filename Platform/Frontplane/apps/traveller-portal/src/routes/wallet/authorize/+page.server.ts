@@ -6,8 +6,8 @@ import type { DraftView } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
- * The Hub sign-in step of OpenID4VCI authorisation code issuance (ADR-027). A destination node sends the
- * browser here with its request id and state; the signed-in traveller approves, the Hub signs a statement
+ * The Home sign-in step of OpenID4VCI authorisation code issuance (ADR-027). A destination node sends the
+ * browser here with its request id and state; the signed-in traveller approves, the Home signs a statement
  * for that node, and the browser goes back to the node, which redirects to the wallet with a code.
  */
 function params(url: URL) {

@@ -17,7 +17,7 @@ public sealed record ProductVersionView(Guid Id, string ProductCode, int Version
 /// <summary>
 /// Product versions of this destination (FR-CAT). A draft may change; publishing validates the
 /// definition, retires the previous published version of the same product and announces the new
-/// one to the hub catalogue. Published definitions are immutable (also enforced by a DB trigger).
+/// one to the home catalogue. Published definitions are immutable (also enforced by a DB trigger).
 /// </summary>
 public sealed record PolicySimulationView(Guid VersionId, string ProductCode, int VersionNumber, int? ComparedWithVersion, IReadOnlyList<SimulationResult> Results);
 
@@ -152,7 +152,7 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         return ToView(version);
     }
 
-    /// <summary>Sends the current published versions to the hub again (after a hub catalogue reset).</summary>
+    /// <summary>Sends the current published versions to the home again (after a home catalogue reset).</summary>
     public async Task<int> RepublishAllAsync(CancellationToken cancellationToken)
     {
         var published = await unitOfWork.Session.Query<ProductVersion>().Where(p => p.Status == ProductVersionStatus.Published).ToListAsync(cancellationToken);

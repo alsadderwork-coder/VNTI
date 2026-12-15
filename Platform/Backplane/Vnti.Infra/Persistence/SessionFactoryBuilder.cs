@@ -8,7 +8,7 @@ namespace Vnti.Infra.Persistence;
 
 /// <summary>
 /// Builds the NHibernate configuration for one store. A host builds one factory per store it owns:
-/// one for a node, two for the hub (hub and vault). No SchemaUpdate or SchemaExport (ADR-010).
+/// one for a node, two for the home (home and vault). No SchemaUpdate or SchemaExport (ADR-010).
 /// </summary>
 public static class SessionFactoryBuilder
 {

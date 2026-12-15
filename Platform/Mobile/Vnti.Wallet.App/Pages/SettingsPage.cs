@@ -5,7 +5,7 @@ namespace Vnti.Wallet.App.Pages;
 /// <summary>The traveller's home country and its service address (ADR-031), lost-phone reset, and sign out.</summary>
 public sealed class SettingsPage : ContentPage
 {
-    public SettingsPage(HubApi hub)
+    public SettingsPage(HomeApi api)
     {
         Title = "Settings";
         var home = new Picker { Title = "Home country" };
@@ -26,7 +26,7 @@ public sealed class SettingsPage : ContentPage
             {
                 var custom = string.IsNullOrEmpty(typed) || new Uri(typed) == member.DefaultUrl ? null : new Uri(typed);
                 AppSettings.SetHome(member.Country, custom);
-                await hub.SignOutAsync();
+                await api.SignOutAsync();
                 await DisplayAlertAsync("Saved", "Close and reopen the app, then sign in with your account at this country's service.", "OK");
             }
             else
@@ -39,12 +39,12 @@ public sealed class SettingsPage : ContentPage
         {
             if (await DisplayAlertAsync("Cancel wallet copies", "Every destination cancels the wallet copies of your authorisations, on every device, and sends a new offer. Your authorisations stay valid. Add them again from Applications.", "Cancel copies", "Keep"))
             {
-                await hub.ResetWalletAsync(CancellationToken.None);
+                await api.ResetWalletAsync(CancellationToken.None);
                 await DisplayAlertAsync("Requested", "New wallet offers appear in Applications shortly.", "OK");
             }
         });
         var signOut = new Button { Text = "Sign out", BackgroundColor = Colors.Transparent, TextColor = Colors.DarkRed };
-        signOut.Clicked += async (_, _) => await hub.SignOutAsync();
+        signOut.Clicked += async (_, _) => await api.SignOutAsync();
         Content = Ui.Page(
             Ui.Note("Your account is with your own country's traveller service. If your country is not a member, choose the member country you visited last."),
             home,

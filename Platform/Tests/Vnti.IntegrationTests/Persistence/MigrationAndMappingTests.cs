@@ -7,14 +7,14 @@ namespace Vnti.IntegrationTests.Persistence;
 public sealed class MigrationAndMappingTests(PostgresFixture db)
 {
     [Theory]
-    [InlineData(StoreKind.Hub)]
+    [InlineData(StoreKind.Home)]
     [InlineData(StoreKind.Vault)]
     [InlineData(StoreKind.Node)]
     public void Generated_mappings_match_the_migrated_schema(StoreKind store)
     {
         var connection = store switch
         {
-            StoreKind.Hub => db.Hub,
+            StoreKind.Home => db.Home,
             StoreKind.Vault => db.Vault,
             _ => db.NodeSa,
         };
@@ -47,11 +47,11 @@ public sealed class MigrationAndMappingTests(PostgresFixture db)
     }
 
     [Fact]
-    public async Task Hub_schema_starts_without_session_factory_side_effects()
+    public async Task Home_schema_starts_without_session_factory_side_effects()
     {
         var connection = await db.CreateEmptyDatabaseAsync($"vnti_unmigrated_{Guid.NewGuid():N}");
         // No SchemaUpdate anywhere: an unmigrated database makes the factory fail instead of being changed.
-        Assert.ThrowsAny<Exception>(() => SessionFactoryBuilder.Build(StoreKind.Hub, connection));
+        Assert.ThrowsAny<Exception>(() => SessionFactoryBuilder.Build(StoreKind.Home, connection));
         await using var conn = new NpgsqlConnection(connection);
         await conn.OpenAsync(TestContext.Current.CancellationToken);
         await using var command = new NpgsqlCommand("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'", conn);

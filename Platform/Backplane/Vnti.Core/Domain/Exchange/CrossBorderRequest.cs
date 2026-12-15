@@ -95,8 +95,8 @@ public class CrossBorderRequest
 }
 
 /// <summary>
-/// The hub's routing record for a cross-country request: who asked whom, about which traveller, why,
-/// and the outcome. The hub relays the signed answer but does not keep the released data.
+/// The home's routing record for a cross-country request: who asked whom, about which traveller, why,
+/// and the outcome. The home relays the signed answer but does not keep the released data.
 /// </summary>
 public class DataAccessRoute
 {

@@ -46,7 +46,7 @@ public sealed class FederationMtlsTests : IDisposable
     [Fact]
     public void When_not_required_nothing_is_checked_and_a_required_option_needs_a_ca_bundle()
     {
-        Assert.Null(new FederationMtls(new FederationMtlsOptions(), TimeProvider.System).Check(null, "hub"));
+        Assert.Null(new FederationMtls(new FederationMtlsOptions(), TimeProvider.System).Check(null, "home"));
         Assert.Throws<InvalidOperationException>(() => new FederationMtls(new FederationMtlsOptions { Required = true }, TimeProvider.System));
     }
 
