@@ -80,3 +80,5 @@ Platform/Frontplane/apps/*/build/
 Platform/Frontplane/apps/*/.svelte-kit/
 # Public trust anchors that ship with the repository (not secrets).
 !Platform/Cloud/trust/*.pem
+Platform/Cloud/secrets.previous/
+Platform/Cloud/secrets.restoring/

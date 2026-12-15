@@ -293,12 +293,16 @@ public class ConsentRecord
     public virtual DateTimeOffset GrantedAt { get; protected set; }
     public virtual DateTimeOffset? WithdrawnAt { get; set; }
 
+    /// <summary>The consent wording the traveller saw (FR-AUD-005 version), from <see cref="ConsentNotices"/>.</summary>
+    public virtual string NoticeVersion { get; protected set; } = ConsentNotices.Unversioned;
+
     protected ConsentRecord()
     {
     }
 
-    public static ConsentRecord Create(Guid id, Guid travellerId, string destination, Guid draftId, string purpose, string disclosedFields, DateTimeOffset now) => new()
+    public static ConsentRecord Create(Guid id, Guid travellerId, string destination, Guid draftId, string purpose, string disclosedFields, DateTimeOffset now, string noticeVersion = ConsentNotices.Unversioned) => new()
     {
+        NoticeVersion = noticeVersion,
         Id = id,
         TravellerId = travellerId,
         Destination = destination,
@@ -356,4 +360,17 @@ public static class VettingBases
     /// first. No home or earlier-visit vetting stands behind them; destinations verify them in their own workflow.
     /// </summary>
     public const string FirstVisit = "firstVisit";
+}
+
+/// <summary>
+/// Versions of the consent wording shown to travellers (FR-AUD-005). A new version is added when the wording
+/// changes, so each consent record shows which text was agreed to.
+/// </summary>
+public static class ConsentNotices
+{
+    /// <summary>Records made before the wording was versioned, and consents given without a traveller-facing text.</summary>
+    public const string Unversioned = "unversioned";
+
+    /// <summary>Submission consent stating that the registering country's service sees the applications (ADR-037, 15 December 2026).</summary>
+    public const string SubmissionHomeVisibility = "submission-2026-12-15";
 }

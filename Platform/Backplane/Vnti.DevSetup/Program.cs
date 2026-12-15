@@ -1,6 +1,6 @@
 using Vnti.DevSetup;
 
-// Usage: dotnet run --project Platform/Backplane/Vnti.DevSetup -- [output folder] [countries] [--force] [--public-host=HOST]
+// Usage: dotnet run --project Platform/Backplane/Vnti.DevSetup -- [output folder] [countries] [--force] [--public-host=HOST | --public-domain=DOMAIN]
 // Default: Platform/Cloud/secrets for the default demo countries (JM,TT,BB). Existing secrets are kept unless --force is given,
 // because new field keys make data already stored in the local databases unreadable.
 var positional = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToList();
@@ -16,7 +16,29 @@ if (publicHost is not null && Uri.CheckHostName(publicHost) == UriHostNameType.U
     return 1;
 }
 
-var urls = publicHost is null ? PublicUrls.Default(countries) : PublicUrls.ForHost(publicHost, countries);
+// --public-domain=demo.example.com: a hosted demo behind the reverse proxy (deployment/hostinger.md); every address is
+// https://<service>-<country>.<domain>, and the proxy configuration is written beside the secrets.
+var publicDomain = args.FirstOrDefault(a => a.StartsWith("--public-domain=", StringComparison.Ordinal))?["--public-domain=".Length..].Trim().TrimEnd('.').ToLowerInvariant();
+if (publicDomain is not null && (Uri.CheckHostName(publicDomain) != UriHostNameType.Dns || !publicDomain.Contains('.', StringComparison.Ordinal)))
+{
+    Console.Error.WriteLine($"'{publicDomain}' is not a domain name.");
+    return 1;
+}
+
+if (publicDomain is not null && publicHost is not null)
+{
+    Console.Error.WriteLine("Use either --public-host or --public-domain, not both.");
+    return 1;
+}
+
+var urls = publicDomain is not null ? PublicUrls.ForDomain(publicDomain)
+    : publicHost is not null ? PublicUrls.ForHost(publicHost, countries)
+    : PublicUrls.Default(countries);
+if (publicDomain is not null)
+{
+    Directory.CreateDirectory(output);
+    HostedProxy.Write(output, publicDomain, countries);
+}
 
 if (File.Exists(Path.Combine(output, "trust-bundle.json")) && !force)
 {

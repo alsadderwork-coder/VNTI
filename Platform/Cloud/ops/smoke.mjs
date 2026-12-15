@@ -5,6 +5,9 @@
 // country, pay at the payment simulator, and have that country's officer grant the case.
 //   node Platform/Cloud/ops/smoke.mjs                 (JM,TT,BB, the default stack)
 //   VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ node Platform/Cloud/ops/smoke.mjs
+// Hosted demo (deployment/hostinger.md): VNTI_SMOKE_DOMAIN=<domain> uses https://<service>-<country>.<domain>; with the
+// demo gate on, VNTI_SMOKE_AUTH=user:password is sent to the portals, consoles and simulators. VNTI_SECRETS points at
+// a copy of the server's secrets folder (the test reads the demo users from it).
 // Exit code 0 when everything passed. Synthetic data only; never point this at a real deployment.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -12,6 +15,8 @@ import { fileURLToPath } from 'node:url';
 
 const secrets = process.env.VNTI_SECRETS ?? join(dirname(fileURLToPath(import.meta.url)), '..', 'secrets');
 const host = process.env.VNTI_SMOKE_HOST ?? 'localhost';
+const domain = process.env.VNTI_SMOKE_DOMAIN;
+const gate = process.env.VNTI_SMOKE_AUTH ? `Basic ${Buffer.from(process.env.VNTI_SMOKE_AUTH).toString('base64')}` : null;
 const countries = (process.env.VNTI_COUNTRIES ?? 'JM,TT,BB').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean);
 
 // Port plan of docker-compose.yml, in the order of Vnti.DevSetup/DemoCountries.cs.
@@ -23,9 +28,19 @@ const ports = (cc) => {
 	if (i < 0) throw new Error(`Unknown demo country ${cc}`);
 	return { home: 5101 + i, node: 5201 + i, ops: 5400 + i, traveller: travellerPorts[i], government: governmentPorts[i] };
 };
+// Base URL of each service of a country: published ports locally, subdomains when hosted.
+const urls = (cc) => {
+	if (domain) {
+		const c = cc.toLowerCase();
+		return { home: `https://home-${c}.${domain}`, node: `https://node-${c}.${domain}`, ops: `https://ops-${c}.${domain}`, traveller: `https://travel-${c}.${domain}`, government: `https://gov-${c}.${domain}` };
+	}
+	const p = ports(cc);
+	return { home: `http://${host}:${p.home}`, node: `http://${host}:${p.node}`, ops: `http://${host}:${p.ops}`, traveller: `http://${host}:${p.traveller}`, government: `http://${host}:${p.government}` };
+};
+const gated = (url) => gate && domain && /^https:\/\/(sim|travel-|gov-|ops-)/.test(url);
 const products = { JM: 'JM-VISIT-MULTI', TT: 'TT-VISIT-30' };
 const nationalities = { JM: 'JAM', TT: 'TTO', BB: 'BRB', GY: 'GUY', BS: 'BHS', HT: 'HTI', SR: 'SUR', BZ: 'BLZ' };
-const simulators = `http://${host}:5300`;
+const simulators = domain ? `https://sim.${domain}` : `http://${host}:5300`;
 
 let failures = 0;
 let chain = true; // end-to-end steps run only while the previous step passed
@@ -46,7 +61,7 @@ async function check(name, fn, { step = false } = {}) {
 async function call(url, { method = 'GET', body, token, expect = [200] } = {}) {
 	const response = await fetch(url, {
 		method,
-		headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+		headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : gated(url) ? { authorization: gate } : {}) },
 		body: body ? JSON.stringify(body) : undefined,
 		redirect: 'manual'
 	});
@@ -76,31 +91,31 @@ const signIn = async (base, email, password) => (await call(`${base}/auth/v1/log
 // 1. Every service answers.
 await check('simulators /health', () => call(`${simulators}/health`));
 for (const cc of countries) {
-	const p = ports(cc);
-	await check(`home ${cc} /health`, () => call(`http://${host}:${p.home}/health`));
-	await check(`node ${cc} /health`, () => call(`http://${host}:${p.node}/health`));
+	const u = urls(cc);
+	await check(`home ${cc} /health`, () => call(`${u.home}/health`));
+	await check(`node ${cc} /health`, () => call(`${u.node}/health`));
 	await check(`node ${cc} member list covers ${countries.length} countries`, async () => {
-		const members = await call(`http://${host}:${p.node}/federation/v1/members/status`);
+		const members = await call(`${u.node}/federation/v1/members/status`);
 		const count = Array.isArray(members) ? members.length : (members.members ?? members.entries ?? []).length;
 		if (count < countries.length) throw new Error(`${count} members: ${JSON.stringify(members).slice(0, 200)}`);
 		return `${count}`;
 	});
-	await check(`ops console ${cc} sign-in page`, () => call(`http://${host}:${p.ops}/login`));
-	await check(`traveller portal ${cc} sign-in page`, () => call(`http://${host}:${p.traveller}/login`));
-	await check(`government portal ${cc} sign-in page`, () => call(`http://${host}:${p.government}/login`));
-	await check(`government portal ${cc} potential countries`, () => call(`http://${host}:${p.government}/potential-countries`));
+	await check(`ops console ${cc} sign-in page`, () => call(`${u.ops}/login`));
+	await check(`traveller portal ${cc} sign-in page`, () => call(`${u.traveller}/login`));
+	await check(`government portal ${cc} sign-in page`, () => call(`${u.government}/login`));
+	await check(`government portal ${cc} potential countries`, () => call(`${u.government}/potential-countries`));
 	await check(`officer sign-in at node ${cc}`, async () => {
 		const officer = testUsers(`test-users-${cc.toLowerCase()}.json`).find((u) => u.role === 'officer');
 		if (!officer) throw new Error('no officer test user');
-		await signIn(`http://${host}:${p.node}`, officer.email, officer.password);
+		await signIn(u.node, officer.email, officer.password);
 	});
 }
 
 // 2. One traveller end to end: home = first country, destination = second (both need a visit product).
 const [homeCc, destinationCc] = countries.filter((c) => products[c]);
 if (homeCc && destinationCc) {
-	const home = `http://${host}:${ports(homeCc).home}`;
-	const node = `http://${host}:${ports(destinationCc).node}`;
+	const home = urls(homeCc).home;
+	const node = urls(destinationCc).node;
 	const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
 	const email = `smoke-${run}@travellers.vnti.test`;
 	const password = `Smoke-${run}-Pass!`;

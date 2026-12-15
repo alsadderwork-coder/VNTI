@@ -124,7 +124,7 @@ public static class CardPrint
                 <div class="number">{E(r.CardNumber)}</div>
               </div>
               <div class="card back">
-                <h3>PRE-CLEARED DESTINATIONS</h3>
+                <h3>AUTHORISATIONS HELD</h3>
                 <table><tr><th>Country</th><th>Valid until</th></tr>{destinations}</table>
                 <p class="note">Valid only with the passport shown on the front. Each destination decides entry under its own law.</p>
               </div>
