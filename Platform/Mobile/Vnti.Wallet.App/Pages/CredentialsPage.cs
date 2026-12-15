@@ -12,7 +12,7 @@ public sealed class CredentialsPage : ContentPage
     private readonly VerticalStackLayout _list = new() { Spacing = 12 };
     private readonly Entry _link = new() { Placeholder = "Paste an offer or request link" };
 
-    public CredentialsPage(WalletClient wallet, ICredentialStore store, DeepLinkRouter router)
+    public CredentialsPage(WalletClient wallet, ICredentialStore store, DeepLinkRouter router, IServiceProvider services)
     {
         _wallet = wallet;
         _store = store;
@@ -27,6 +27,8 @@ public sealed class CredentialsPage : ContentPage
                 _link.Text = string.Empty;
             }
         };
+        var scan = new Button { Text = "Scan QR code" };
+        scan.Clicked += async (_, _) => await Navigation.PushAsync(services.GetRequiredService<ScanPage>());
         _router.CredentialsChanged += async (_, _) => await RefreshAsync();
         Content = new ScrollView
         {
@@ -38,6 +40,7 @@ public sealed class CredentialsPage : ContentPage
                 {
                     new Label { Text = "Destination authorisations you hold. Each one is shown to a verifier only when you approve it.", Style = Caption },
                     _list,
+                    scan,
                     new BoxView { HeightRequest = 1, Color = Colors.LightGray },
                     _link,
                     open,
@@ -60,7 +63,7 @@ public sealed class CredentialsPage : ContentPage
         _list.Children.Clear();
         if (credentials.Count == 0)
         {
-            _list.Children.Add(new Label { Text = "No authorisations yet. Open the wallet offer from your granted application in the traveller portal." });
+            _list.Children.Add(new Label { Text = "No authorisations yet. Open a granted application and tap Add to wallet, or scan the offer's QR code." });
             return;
         }
 

@@ -19,6 +19,8 @@
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
     <!-- Traveller wallet app (ADR-026), Platform/Mobile only; matches the maui workload manifest 10.0.110 -->
     <PackageVersion Include="Microsoft.Maui.Controls" Version="10.0.110" />
+    <PackageVersion Include="BarcodeScanning.Native.Maui" Version="3.1.0" />
+    <PackageVersion Include="Xamarin.Google.MLKit.TextRecognition" Version="116.0.1.9" />
     <!-- Tests -->
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />

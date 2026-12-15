@@ -1,7 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 	<!-- No backup: SecureStorage values cannot be decrypted on another device, and credentials must not leave it. -->
-	<application android:allowBackup="false" android:supportsRtl="true" android:label="VNTI Wallet"></application>
+	<application android:allowBackup="false" android:supportsRtl="true" android:label="VNTI" android:usesCleartextTraffic="true"></application>
 	<uses-permission android:name="android.permission.INTERNET" />
 	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+	<!-- Passport chip (ISO-DEP); the app still installs on phones without NFC and explains why the chip step is off. -->
+	<uses-permission android:name="android.permission.NFC" />
+	<uses-feature android:name="android.hardware.nfc" android:required="false" />
+	<!-- QR codes, the passport data page and the selfie; processed on the device. -->
+	<uses-permission android:name="android.permission.CAMERA" />
+	<uses-feature android:name="android.hardware.camera" android:required="false" />
+	<queries>
+		<!-- WebAuthenticator opens the authorisation page in a Custom Tab. -->
+		<intent>
+			<action android:name="android.support.customtabs.action.CustomTabsService" />
+		</intent>
+		<intent>
+			<action android:name="android.media.action.IMAGE_CAPTURE" />
+		</intent>
+	</queries>
 </manifest>
