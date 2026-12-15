@@ -79,7 +79,9 @@ public static class EnvFiles
             .AppendLine($"WalletProvider__SigningKeyPemPath={InContainer(set.Hub.WalletProviderKeyPath)}")
             .AppendLine($"WalletProvider__CertificateChainPemPath={InContainer(set.Hub.WalletProviderChainPath)}")
             .AppendLine($"WalletProvider__AndroidRootsPemPath={InContainer(set.Hub.AndroidRootsPath)}")
-            .AppendLine("WalletProvider__AllowSoftwareKeys=true");
+            .AppendLine("WalletProvider__AllowSoftwareKeys=true")
+            // Local only: development phones may have an unlocked bootloader; deployments keep the default (true).
+            .AppendLine("WalletProvider__RequireVerifiedBoot=false");
         foreach (var node in nodes)
         {
             hub.AppendLine($"Federation__Peers__node-{node.Country}=http://node-{node.Country.ToLowerInvariant()}:8080");

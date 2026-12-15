@@ -17,7 +17,10 @@ services:
       dockerfile: Platform/Cloud/docker/backplane.Dockerfile
     image: vnti-backplane:local
     user: root
-    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.DevSetup && dotnet Vnti.DevSetup.dll /secrets SA,AE && chmod -R a+rX /secrets"]
+    environment:
+      # Optional: the LAN address of this machine, so a phone on the same network can use the stack (development/local-stack.md).
+      VNTI_PUBLIC_HOST: ${VNTI_PUBLIC_HOST:-}
+    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.DevSetup && dotnet Vnti.DevSetup.dll /secrets SA,AE $${VNTI_PUBLIC_HOST:+--public-host=$$VNTI_PUBLIC_HOST} && chmod -R a+rX /secrets"]
     volumes:
       - ./secrets:/secrets
 

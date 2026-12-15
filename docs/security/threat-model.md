@@ -51,7 +51,7 @@ Version 1, 14 December 2026. Scope: the code in this repository (hub, vault, nat
 
 ## Out of scope for this release
 
-- The native mobile wallet (not built; ADR-026). Its threats (device compromise, key extraction, screenshot of QR codes) need their own model.
+- The Android traveller app (ADR-027) needs its own model: device compromise, screenshots of QR codes, cloned chips (no Chip or Active Authentication yet), and the local-only settings (cleartext HTTP, software keys accepted). Key extraction is reduced by Keystore keys with attestation checked by the Hub.
 - Real provider integrations: simulators only. Each adapter declaration lists data categories and locations to review per provider contract.
 - Physical and personnel security of sites and custodians.
 
@@ -60,7 +60,7 @@ Version 1, 14 December 2026. Scope: the code in this repository (hub, vault, nat
 1. MFA or national IdP for officers and administrators.
 2. Pinned roots files and mTLS (or mesh mTLS) in every production deployment.
 3. External anchoring of audit chain heads.
-4. ES256 credential keys, wallet attestation and DPoP for HAIP conformance.
+4. HAIP items done in the mobile round (ADR-027); remaining: Chip Authentication or Active Authentication, attestation challenge endpoint, a separate verifier certificate.
 5. SBOM, image signing and dependency scanning in CI.
 6. WAF or ingress rate limits; egress allow-lists per deployment.
 7. Verifier key expiry and rotation workflow.
