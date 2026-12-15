@@ -27,6 +27,9 @@ public class WorkflowInstance
     /// <summary>ADR-038: facts set during the run (HTTP step results), as a JSON object of strings. Case facts are read from the case itself.</summary>
     public virtual string? FactsJson { get; set; }
 
+    /// <summary>ADR-041: the pre-travel check the run was reopened for; null for the application's own run.</summary>
+    public virtual Guid? TripCheckId { get; set; }
+
     protected WorkflowInstance()
     {
     }

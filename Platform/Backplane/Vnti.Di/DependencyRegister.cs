@@ -200,6 +200,7 @@ public static class DependencyRegister
         services.AddScoped<SvcScreening>();
         services.AddScoped<SvcScheduledJobs>();
         services.AddScoped<SvcMovement>();
+        services.AddScoped<SvcTripChecks>();
         services.AddSingleton(configuration.GetSection("Retention").Get<CaseRetentionOptions>() ?? new CaseRetentionOptions());
         services.AddScoped<SvcCaseRetention>();
         services.AddSingleton(sp => new NodeJobsWorker(
@@ -230,6 +231,8 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, HomeAttestationRequestHandler>();
         services.AddScoped<IMessageHandler, EmployerChangedHandler>();
         services.AddScoped<IMessageHandler, WalletResetHandler>();
+        services.AddScoped<IMessageHandler, TripDeclaredHandler>();
+        services.AddScoped<IMessageHandler, IssuerConsultationResultHandler>();
         ApplyCountryIntegrations(builder, country.Value, CountryDeployment.Node);
         return builder;
     }
@@ -293,6 +296,7 @@ public static class DependencyRegister
         services.AddHttpClient("card-print", ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.CardPrint));
         services.AddTransient<ICardPrintProvider>(sp => new SimulatorCardPrintProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("card-print"), homeCountry));
         services.AddScoped(sp => Vault<SvcCards>(sp));
+        services.AddScoped(sp => Vault<SvcTrips>(sp));
 
         services.AddSingleton(sp => new HomeJobsWorker(
             sp.GetRequiredKeyedService<ISessionFactory>(VaultStoreKey),
@@ -309,6 +313,8 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, DisclosureNoticeHandler>();
         services.AddScoped<IMessageHandler, FirstEntryRecordedHandler>();
         services.AddScoped<IMessageHandler, CardIssuanceRequestedHandler>();
+        services.AddScoped<IMessageHandler, TripCheckResultHandler>();
+        services.AddScoped<IMessageHandler, IssuerConsultationRequestHandler>();
         services.AddScoped<IMessageHandler, ProductPublishedHandler>();
         services.AddScoped<IMessageHandler, CarrierPolicyPublishedHandler>();
         services.AddScoped<IMessageHandler, DataAccessRequestHandler>();
