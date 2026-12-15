@@ -119,10 +119,16 @@ public sealed class ProviderRegistration
 
 public sealed record DuplicateCandidate(Guid TravellerId, decimal Score);
 
-/// <summary>Hub face deduplication gallery (ADR-022): 1:N search, then enrolment.</summary>
+/// <summary>Hub face deduplication gallery (ADR-022): 1:N search, then enrolment; 1:1 against a profile's own enrolment.</summary>
 public interface IDeduplicationProvider
 {
     Task<IReadOnlyList<DuplicateCandidate>> SearchAndEnrolAsync(Guid travellerId, string faceToken, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Compares a new capture with the face already enrolled for this profile (identity continuity, FR-ID-011).
+    /// Null when the profile has no enrolment. Throws <see cref="ProviderUnavailableException"/> when the gallery cannot answer.
+    /// </summary>
+    Task<decimal?> VerifyEnrolledAsync(Guid travellerId, string faceToken, CancellationToken cancellationToken);
 }
 
 /// <summary>Transactional e-mail and SMS.</summary>

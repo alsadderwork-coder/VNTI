@@ -9,6 +9,9 @@ public enum ProfileStatus
     Active,
     CorrectionRequired,
     Suspended,
+
+    /// <summary>A new passport or a name or nationality change awaits a platform reviewer (FR-ID-011).</summary>
+    ContinuityReview,
 }
 
 /// <summary>

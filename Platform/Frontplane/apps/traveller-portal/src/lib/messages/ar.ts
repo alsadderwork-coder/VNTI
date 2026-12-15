@@ -211,6 +211,7 @@ export const ar = {
 	'status.Incomplete': 'غير مكتمل',
 	'status.IdentityPending': 'بانتظار التحقق من الهوية',
 	'status.DuplicateReview': 'مراجعة الازدواج',
+	'status.ContinuityReview': 'مراجعة استمرارية الهوية',
 	'status.CorrectionRequired': 'يلزم التصحيح',
 	'status.Suspended': 'موقوف',
 	'status.Restricted': 'مقيّد',

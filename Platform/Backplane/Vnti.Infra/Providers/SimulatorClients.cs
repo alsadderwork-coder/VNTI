@@ -153,7 +153,23 @@ public sealed class SimulatorDeduplicationProvider(HttpClient http) : IDeduplica
         return body!.Candidates;
     }
 
+    public async Task<decimal?> VerifyEnrolledAsync(Guid travellerId, string faceToken, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await http.PostAsJsonAsync("dedup/v1/verify", new { travellerId, faceToken }, SimulatorJson.Options, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<VerifyResponse>(SimulatorJson.Options, cancellationToken))!.Score;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            throw new ProviderUnavailableException("dedup", e);
+        }
+    }
+
     private sealed record DedupResponse(IReadOnlyList<DuplicateCandidate> Candidates);
+
+    private sealed record VerifyResponse(decimal? Score);
 }
 
 public sealed class SimulatorNotificationProvider(HttpClient http) : INotificationProvider

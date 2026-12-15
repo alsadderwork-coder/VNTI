@@ -206,6 +206,7 @@ export const en = {
 	'status.Incomplete': 'Incomplete',
 	'status.IdentityPending': 'Identity pending',
 	'status.DuplicateReview': 'Duplicate review',
+	'status.ContinuityReview': 'Identity continuity review',
 	'status.CorrectionRequired': 'Correction required',
 	'status.Suspended': 'Suspended',
 	'status.Restricted': 'Restricted',

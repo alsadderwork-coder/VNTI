@@ -111,6 +111,22 @@ app.MapPost("/dedup/v1/search-and-enrol", (DedupRequest request, SimulatorState 
     }
 });
 
+// 1:1 against the profile's own enrolment (identity continuity): the same synthetic reference matches.
+app.MapPost("/dedup/v1/verify", (DedupRequest request, SimulatorState state) =>
+{
+    if (state.IsDown("dedup"))
+    {
+        return Results.StatusCode(503);
+    }
+
+    lock (state.GalleryGate)
+    {
+        var enrolled = state.FaceGallery.Any(e => e.Value.Contains(request.TravellerId));
+        decimal? score = !enrolled ? null : state.FaceGallery.TryGetValue(request.FaceToken.Trim().ToLowerInvariant(), out var ids) && ids.Contains(request.TravellerId) ? 0.99m : 0.12m;
+        return Results.Ok(new { score });
+    }
+});
+
 app.MapPost("/screening/v1/checks", (ScreeningRequest request, SimulatorState state) =>
 {
     // Three synthetic sources: an official sanctions list, a national watchlist and a commercial PEP

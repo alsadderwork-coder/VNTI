@@ -120,6 +120,15 @@ public static class HubEndpoints
         traveller.MapPost("/profile/documents", async (DocumentInput input, ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) =>
             Results.Ok(await svc.AddDocumentAsync(user.AccountId(), input, ct)))
             .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapGet("/profile/continuity", async (ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) => Results.Ok(await svc.ContinuityCasesAsync(user.AccountId(), ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/profile/continuity", async (ContinuityRequestInput input, ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) => Results.Ok(await svc.RequestContinuityAsync(user.AccountId(), input, ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/profile/continuity/withdraw", async (ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) =>
+        {
+            await svc.WithdrawContinuityAsync(user.AccountId(), ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.ProfileSelf);
         traveller.MapPost("/profile/verify-identity", async (VerifyIdentityRequest input, ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) =>
             Results.Ok(await svc.VerifyIdentityAsync(user.AccountId(), input.FaceToken, ct)))
             .RequirePermission(Permissions.ProfileSelf);
@@ -173,6 +182,15 @@ public static class HubEndpoints
         platform.MapPost("/duplicates/{id:guid}/resolve", async (Guid id, ResolveDuplicateRequest input, ClaimsPrincipal user, SvcDuplicateReview svc, CancellationToken ct) =>
         {
             await svc.ResolveAsync(id, input.Duplicate, input.Reason, user.Subject(), ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.DuplicateReview);
+        // Identity continuity (FR-ID-011) is decided by the same reviewers as duplicates: both are identity reviews.
+        platform.MapGet("/continuity", async (bool? openOnly, ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) =>
+            Results.Ok(await svc.ContinuityReviewAsync(openOnly ?? true, user.Subject(), ct)))
+            .RequirePermission(Permissions.DuplicateReview);
+        platform.MapPost("/continuity/{id:guid}/decide", async (Guid id, DecideDataRequest input, ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) =>
+        {
+            await svc.DecideContinuityAsync(id, input.Approve, input.Note, user.Subject(), ct);
             return Results.NoContent();
         }).RequirePermission(Permissions.DuplicateReview);
         platform.MapGet("/audit/head", async (ISvcAudit audit, CancellationToken ct) => Results.Ok(await audit.GetHeadAsync(ct)))
