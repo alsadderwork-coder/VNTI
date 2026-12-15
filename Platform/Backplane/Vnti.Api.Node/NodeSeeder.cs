@@ -67,7 +67,7 @@ public sealed class NodeSeeder(IServiceScopeFactory scopes, SeedOptions options,
             using var document = JsonDocument.Parse(await File.ReadAllTextAsync(sample, cancellationToken));
             var root = document.RootElement;
             var draft = await products.CreateDraftAsync(root.GetProperty("productCode").GetString()!, root.GetProperty("name").GetString()!, root.GetProperty("definition").GetRawText(), "seed", cancellationToken);
-            await products.RequestPublicationAsync(draft.Id, "seed:submitter", cancellationToken);
+            await products.RequestPublicationAsync(draft.Id, "seed:submitter", "Seeded by the demo setup", cancellationToken);
             await products.ApprovePublicationAsync(draft.Id, "seed:approver", cancellationToken);
             if (root.TryGetProperty("carrierPolicy", out var carrier))
             {

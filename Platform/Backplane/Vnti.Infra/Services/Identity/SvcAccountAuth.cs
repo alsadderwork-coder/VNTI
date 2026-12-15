@@ -14,7 +14,7 @@ namespace Vnti.Infra.Services.Identity;
 
 public sealed record SignInResult(bool Succeeded, string? Failure, string? AccessToken, string? RefreshToken, int ExpiresInSeconds, AccountView? Account);
 
-public sealed record AccountView(Guid Id, string Email, string DisplayName, string Role, string? CountryCode, AccountKind Kind);
+public sealed record AccountView(Guid Id, string Email, string DisplayName, string Role, string? CountryCode, AccountKind Kind, IReadOnlyList<string>? Permissions = null);
 
 /// <summary>
 /// Sign-in for one store's accounts (ADR-020): PBKDF2 passwords, lockout after repeated failures,
@@ -35,7 +35,7 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
             throw ServiceProblemException.Invalid("weak-password", policyProblem);
         }
 
-        if (!Roles.Exists(role))
+        if (!Roles.Exists(role) && !(AccessResolver.Editable(unitOfWork.Session) && await unitOfWork.Session.Query<StaffRole>().AnyAsync(r => r.Code == role && r.Active, cancellationToken)))
         {
             throw ServiceProblemException.Invalid("unknown-role", $"unknown role '{role}'");
         }
@@ -161,8 +161,10 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
         var now = timeProvider.GetUtcNow();
         var refresh = Base64UrlToken(32);
         await unitOfWork.Session.SaveAsync(RefreshToken.Create(Guid.CreateVersion7(), account.Id, familyId, Hash(refresh), now, now + RefreshLifetime), cancellationToken);
-        var access = tokens.Issue(account.Id.ToString(), account.CountryCode, account.Role, Roles.PermissionsOf(account.Role));
-        return new SignInResult(true, null, access, refresh, (int)tokens.Lifetime.TotalSeconds, ToView(account));
+        // ADR-039: the role's current permissions plus the person's active exceptions.
+        var permissions = await AccessResolver.EffectiveAsync(unitOfWork.Session, account, now, cancellationToken);
+        var access = tokens.Issue(account.Id.ToString(), account.CountryCode, account.Role, permissions);
+        return new SignInResult(true, null, access, refresh, (int)tokens.Lifetime.TotalSeconds, ToView(account) with { Permissions = permissions });
     }
 
     private async Task RevokeFamilyAsync(Guid familyId, DateTimeOffset now, CancellationToken cancellationToken)

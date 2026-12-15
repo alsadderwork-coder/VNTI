@@ -73,6 +73,9 @@ export interface CaseDetail {
 	payment: { amount: number; currency: string; status: string; completedAt: string | null; refundedAmount: number; refundRequestedAmount: number } | null;
 	authorisation: AuthorisationView | null;
 	waits?: { stepId: string; kind: 'Timer' | 'Event'; eventName: string | null; dueAt: string | null; createdAt: string }[] | null;
+	/** Officer outcomes the workflow's review step allows now (ADR-038); null = every outcome. */
+	allowedOutcomes?: string[] | null;
+	taskDueAt?: string | null;
 }
 
 export interface AuthorisationView {
@@ -101,6 +104,10 @@ export interface ProductVersionView {
 	submittedAt: string | null;
 	publishedAt: string | null;
 	publishedBy: string | null;
+	/** ADR-038: what the submitter said changed, and the definition as designed (with block steps). */
+	changeNote?: string | null;
+	designJson?: string | null;
+	createdBy?: string | null;
 }
 
 export interface VerifierView {

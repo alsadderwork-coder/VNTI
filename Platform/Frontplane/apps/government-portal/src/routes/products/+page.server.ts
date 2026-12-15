@@ -45,7 +45,8 @@ export const actions: Actions = {
 	publish: async ({ request, cookies, locals }) => {
 		const form = await request.formData();
 		try {
-			await api.call(cookies, countryPath(`/products/${form.get('id')}/publish`), { method: 'POST' });
+			const changeNote = String(form.get('changeNote') ?? '').trim();
+			await api.call(cookies, countryPath(`/products/${form.get('id')}/publish`), { method: 'POST', body: JSON.stringify({ changeNote }) });
 			return { done: i18n(locals.locale).t('prod.done.submitted') };
 		} catch (error) {
 			return fail(400, { error: message(error) });

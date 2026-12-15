@@ -86,7 +86,8 @@
 								{/if}
 								<Button size="sm" variant="outline" onclick={() => edit(p)}>{p.status === 'Draft' ? t('prod.editDraft') : t('prod.newVersion')}</Button>
 								{#if p.status === 'Draft'}
-									<form method="POST" action="?/publish"><input type="hidden" name="id" value={p.id} /><Button size="sm" type="submit">{t('prod.submit')}</Button></form>
+									<Button size="sm" variant="ghost" href={`/workflows/${p.id}`}>{t('nav.workflows')}</Button>
+									<form method="POST" action="?/publish" class="flex gap-1"><input type="hidden" name="id" value={p.id} /><Input name="changeNote" required minlength={3} maxlength={1000} placeholder={t('des.changeNote')} class="h-8 w-44" /><Button size="sm" type="submit">{t('prod.submit')}</Button></form>
 								{:else if p.status === 'AwaitingApproval'}
 									{#if p.submittedBy === data.me}
 										<span class="text-xs text-muted-foreground">{t('prod.waiting')}</span>

@@ -241,4 +241,86 @@
     </property>
     <property name="PublishedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="published_at" not-null="true" />
   </class>
+  <class name="Vnti.Core.Domain.Identity.StaffRole" table="staff_role">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="Code">
+      <column name="code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Name">
+      <column name="name" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="NameAr">
+      <column name="name_ar" unique="false" sql-type="text" />
+    </property>
+    <property name="Description">
+      <column name="description" unique="false" sql-type="text" />
+    </property>
+    <property name="PermissionsJson">
+      <column name="permissions_json" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="BuiltIn" column="built_in" not-null="true" />
+    <property name="Active" column="active" not-null="true" />
+    <property name="UpdatedBy">
+      <column name="updated_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="UpdatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Identity.PermissionOverride" table="permission_override">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="AccountId" column="account_id" not-null="true" />
+    <property name="Permission">
+      <column name="permission" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="IsGrant" column="is_grant" not-null="true" />
+    <property name="StartsAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="starts_at" not-null="true" />
+    <property name="EndsAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="ends_at" />
+    <property name="Reason">
+      <column name="reason" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedBy">
+      <column name="created_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="RevokedBy">
+      <column name="revoked_by" unique="false" sql-type="text" />
+    </property>
+    <property name="RevokedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="revoked_at" />
+  </class>
+  <class name="Vnti.Core.Domain.Settings.CountrySettingsVersion" table="country_settings_version">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="VersionNumber" column="version_number" not-null="true" />
+    <property name="Name">
+      <column name="name" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Description">
+      <column name="description" unique="false" sql-type="text" />
+    </property>
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Settings.SettingsStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="BodyJson">
+      <column name="body_json" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedBy">
+      <column name="created_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="SubmittedBy">
+      <column name="submitted_by" unique="false" sql-type="text" />
+    </property>
+    <property name="SubmittedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="submitted_at" />
+    <property name="ActivatedBy">
+      <column name="activated_by" unique="false" sql-type="text" />
+    </property>
+    <property name="ActivatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="activated_at" />
+  </class>
 </hibernate-mapping>

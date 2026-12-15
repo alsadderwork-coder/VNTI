@@ -30,7 +30,7 @@ public static class StoreEntities
     ];
 
     /// <summary>Home store: platform staff accounts and the catalogue mirror. No traveller data.</summary>
-    private static readonly Type[] Home = [.. Common, typeof(CatalogueEntry), typeof(CarrierPolicyEntry), typeof(TrustAnchor), typeof(CountryProfileEntry)];
+    private static readonly Type[] Home = [.. Common, typeof(CatalogueEntry), typeof(CarrierPolicyEntry), typeof(TrustAnchor), typeof(CountryProfileEntry), typeof(StaffRole), typeof(PermissionOverride), typeof(Core.Domain.Settings.CountrySettingsVersion)];
 
     /// <summary>Vault store: traveller accounts, profiles, documents, evidence, consent and drafts.</summary>
     private static readonly Type[] Vault =
@@ -48,6 +48,7 @@ public static class StoreEntities
         typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(WalletOffer), typeof(WalletNonce), typeof(WalletAuthorization), typeof(WalletAccessToken), typeof(PresentationSession), typeof(Verifier), typeof(CrossBorderRequest), typeof(ScreeningHit), typeof(NotificationTemplate), typeof(CarrierPolicy), typeof(Core.Domain.Integrations.AdapterSettingChange),
         typeof(PassengerBooking), typeof(AirlineEvent), typeof(MovementEvent), typeof(MovementDiscrepancy),
         typeof(RetiredStatusIndex), typeof(HomeAttestationCase),
+        typeof(WorkflowBlock), typeof(StaffRole), typeof(PermissionOverride), typeof(IntegrationClient), typeof(Core.Domain.Settings.CountrySettingsVersion),
     ];
 
     public static IReadOnlyList<Type> For(StoreKind store) => store switch

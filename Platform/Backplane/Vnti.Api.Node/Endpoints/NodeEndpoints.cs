@@ -35,11 +35,14 @@ public sealed record ProductUpdateRequest(string Name, JsonElement Definition);
 
 public sealed record ReasonRequest(string Reason);
 
+public sealed record PublishRequest(string? ChangeNote);
+
 public sealed record RefundInput(decimal Amount, string Reason);
 
 public sealed record LegalHoldRequest(bool Hold, string Reason);
 
-public sealed record RfiRequest(string Question, int RespondWithinDays);
+/// <summary>An information request; without a reply time the country settings' default applies (ADR-039).</summary>
+public sealed record RfiRequest(string Question, int? RespondWithinDays);
 
 public sealed record AdapterDecisionInput(bool Approve, string? Note);
 
@@ -121,6 +124,27 @@ public static class NodeEndpoints
         }).AllowAnonymous().WithUnitOfWork();
 
         app.MapWorkflowCallbacks();
+        app.MapPublicBranding();
+
+        // ADR-039: integration client token (client credentials), refused outside the client's networks.
+        app.MapPost("/integration/v1/token", async (HttpContext http, SvcIntegrationClients clients, CancellationToken ct) =>
+        {
+            var (grantType, clientId, secret) = await IntegrationTokenRequest.ReadAsync(http.Request, ct);
+            if (grantType != "client_credentials")
+            {
+                return Results.BadRequest(new { error = "unsupported_grant_type" });
+            }
+
+            if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(secret))
+            {
+                return Results.BadRequest(new { error = "invalid_request" });
+            }
+
+            var token = await clients.TokenAsync(clientId, secret, http.Connection.RemoteIpAddress, ct);
+            return token is null
+                ? Results.Json(new { error = "invalid_client" }, statusCode: StatusCodes.Status401Unauthorized)
+                : Results.Ok(new { access_token = token.AccessToken, token_type = "Bearer", expires_in = token.ExpiresInSeconds, scope = string.Join(' ', token.Scopes) });
+        }).AllowAnonymous().DisableAntiforgery().WithUnitOfWork().RequireRateLimiting(DependencyRegister.SignInRateLimit);
 
         // Movement feeds (FR-MOV): border system, carrier API and PNR, authenticated by HMAC signature.
         app.MapPost("/movement/v1/border-events", (HttpContext http, SvcMovement svc, CancellationToken ct) =>
@@ -134,6 +158,9 @@ public static class NodeEndpoints
 
         // Country staff administration (FR-ADM-001): officers of this node only.
         country.MapStaffAdministration();
+        // ADR-039: editable roles, per-user exceptions and versioned country settings.
+        country.MapAccessAdministration();
+        country.MapIntegrationClients();
 
         // ADR-033 R3: the legal-basis register and what still blocks go-live.
         country.MapGet("/legal-basis", (SvcProducts products) => Results.Ok(products.LegalBasis()))
@@ -182,9 +209,11 @@ public static class NodeEndpoints
             return Results.NoContent();
         }).RequirePermission(Permissions.ApplicationsDecide);
         country.MapWorkflowEndpoints();
-        country.MapPost("/applications/{id:guid}/information-requests", async (Guid id, RfiRequest input, ClaimsPrincipal user, SvcCaseReview svc, CancellationToken ct) =>
+        country.MapPost("/applications/{id:guid}/information-requests", async (Guid id, RfiRequest input, ClaimsPrincipal user, SvcCaseReview svc, Vnti.Infra.Services.Settings.SvcCountrySettings settings, CancellationToken ct) =>
         {
-            await svc.RequestInformationAsync(id, input.Question, input.RespondWithinDays, user.Subject(), ct);
+            var days = input.RespondWithinDays is > 0 ? input.RespondWithinDays.Value
+                : (await settings.ActiveAsync(ct)).Body.CaseHandling?.RfiDefaultDays ?? new Vnti.Infra.Services.Settings.CaseHandlingSettings().RfiDefaultDays;
+            await svc.RequestInformationAsync(id, input.Question, days, user.Subject(), ct);
             return Results.NoContent();
         }).RequirePermission(Permissions.ApplicationsDecide);
 
@@ -204,8 +233,9 @@ public static class NodeEndpoints
         country.MapPut("/products/{id:guid}", async (Guid id, ProductUpdateRequest input, ClaimsPrincipal user, SvcProducts svc, CancellationToken ct) =>
             Results.Ok(await svc.UpdateDraftAsync(id, input.Name, input.Definition.GetRawText(), user.Subject(), ct)))
             .RequirePermission(Permissions.ProductsManage);
-        country.MapPost("/products/{id:guid}/publish", async (Guid id, ClaimsPrincipal user, SvcProducts svc, CancellationToken ct) =>
-            Results.Ok(await svc.RequestPublicationAsync(id, user.Subject(), ct)))
+        // ADR-038 C9: the submitter says what changed; the approver reads it before publishing.
+        country.MapPost("/products/{id:guid}/publish", async (Guid id, PublishRequest? input, ClaimsPrincipal user, SvcProducts svc, CancellationToken ct) =>
+            Results.Ok(await svc.RequestPublicationAsync(id, user.Subject(), input?.ChangeNote, ct)))
             .RequirePermission(Permissions.ProductsManage);
 
         // FR-POL-010: synthetic cases against this version and the published one, before publication.

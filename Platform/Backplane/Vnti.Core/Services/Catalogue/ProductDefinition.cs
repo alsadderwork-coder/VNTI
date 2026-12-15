@@ -279,7 +279,7 @@ public sealed record ProductDefinition(
             }
         }
 
-        problems.AddRange(Workflow.Validate());
+        problems.AddRange(Workflow.Validate(Questions));
         return problems;
     }
 }
@@ -391,8 +391,19 @@ public static class StepTypes
     public const string Parallel = "parallel";
     public const string End = "end";
 
+    /// <summary>ADR-038: calls a named outbound connection of this node; the response sets facts for later steps.</summary>
+    public const string Http = "http";
+
+    /// <summary>ADR-038: sends the traveller a message through their home service, with the country's wording.</summary>
+    public const string Notification = "notification";
+
+    /// <summary>ADR-038: a published reusable block of this country, copied into the product version when it is submitted.</summary>
+    public const string Block = "block";
+
+    public static readonly IReadOnlyList<string> All = [Activity, Policy, Branch, HumanTask, AutoGrant, Timer, WaitForEvent, Parallel, Http, Notification, Block, End, ExternalCheck];
+
     /// <summary>Step types allowed inside a parallel branch: work that records results, and waits.</summary>
-    public static readonly IReadOnlySet<string> InBranch = new HashSet<string>(StringComparer.Ordinal) { ExternalCheck, Activity, Timer, WaitForEvent };
+    public static readonly IReadOnlySet<string> InBranch = new HashSet<string>(StringComparer.Ordinal) { ExternalCheck, Activity, Timer, WaitForEvent, Http, Notification };
 }
 
 /// <summary>
@@ -469,6 +480,67 @@ public static class BranchConditions
     public const string FirstVisit = "firstVisit";
 }
 
+/// <summary>ADR-038 C5: one way out of a branch step; the first case whose condition matches is taken, else the step's Else.</summary>
+public sealed record BranchCase(string Label, ConditionGroup Condition, string Next);
+
+/// <summary>Decisions a human task may record (ADR-038 C6).</summary>
+public static class HumanOutcomes
+{
+    public const string Grant = "grant";
+    public const string Refuse = "refuse";
+    public const string RequestInformation = "requestInformation";
+
+    public static readonly IReadOnlyList<string> All = [Grant, Refuse, RequestInformation];
+}
+
+/// <summary>A decision the officer may take at a human task, optionally only when a condition holds.</summary>
+public sealed record HumanOutcome(string Outcome, ConditionGroup? When = null);
+
+/// <summary>
+/// ADR-038: an HTTP call through a connection named in this node's configuration (base address, credentials and
+/// allowed host live there, never in the definition). The body carries only the named facts; the response may set
+/// a few text outputs read by JSON pointer.
+/// </summary>
+public sealed record HttpStepConfig(
+    string Connection,
+    string Method,
+    string Path,
+    IReadOnlyList<HttpField>? Body = null,
+    IReadOnlyList<HttpOutput>? Outputs = null,
+    IReadOnlyList<int>? SuccessCodes = null)
+{
+    public const int MaxFields = 20;
+    public const int MaxOutputs = 10;
+    public static readonly IReadOnlyList<string> Methods = ["GET", "POST", "PUT"];
+
+    /// <summary>Facts an HTTP step may send. Identity data (names, document number, date of birth) never leaves by this route.</summary>
+    public static bool MaySend(string fact) =>
+        fact is WorkflowFacts.Expedited or WorkflowFacts.Priority or WorkflowFacts.FirstVisit or WorkflowFacts.VettingBasis or WorkflowFacts.Nationality
+            or WorkflowFacts.AllSatisfied or WorkflowFacts.HomeAttestation or HttpFacts.ApplicationNumber or HttpFacts.ProductCode or HttpFacts.ProductVersion
+        || fact.StartsWith(WorkflowFacts.ActivityPrefix, StringComparison.Ordinal)
+        || fact.StartsWith(WorkflowFacts.FindingPrefix, StringComparison.Ordinal)
+        || fact.StartsWith(WorkflowFacts.HttpPrefix, StringComparison.Ordinal);
+}
+
+/// <summary>Facts that only HTTP steps send: references of the case, not of the person.</summary>
+public static class HttpFacts
+{
+    public const string ApplicationNumber = "application.number";
+    public const string ProductCode = "application.productCode";
+    public const string ProductVersion = "application.productVersion";
+}
+
+public sealed record HttpField(string Name, string Fact);
+
+/// <summary>A response value kept as fact <c>http.{stepId}.{Name}</c>; <see cref="Path"/> is an RFC 6901 JSON pointer.</summary>
+public sealed record HttpOutput(string Name, string Path);
+
+/// <summary>ADR-038: a message to the traveller; only the notification placeholders may appear in it (FR-NOT-003).</summary>
+public sealed record NotificationStepConfig(string Message)
+{
+    public const int MaxLength = 500;
+}
+
 /// <summary>
 /// One workflow step. Which optional fields apply depends on <see cref="Type"/>: activity names
 /// <see cref="Activity"/>; timer waits <see cref="Minutes"/>; waitForEvent waits for <see cref="Event"/>
@@ -490,7 +562,16 @@ public sealed record WorkflowStep(
     int? TimeoutMinutes = null,
     string? OnTimeout = null,
     IReadOnlyList<string>? Branches = null,
-    string? Join = null)
+    string? Join = null,
+    string? Name = null,
+    string? Description = null,
+    IReadOnlyList<BranchCase>? Cases = null,
+    IReadOnlyList<HumanOutcome>? Outcomes = null,
+    int? DueHours = null,
+    HttpStepConfig? Http = null,
+    NotificationStepConfig? Notification = null,
+    string? Block = null,
+    int? BlockVersion = null)
 {
     /// <summary>The activity this step runs: the activity name, or the check of a legacy externalCheck step.</summary>
     public string? ActivityName => Type == StepTypes.ExternalCheck ? Check : Activity;
@@ -498,12 +579,43 @@ public sealed record WorkflowStep(
     /// <summary>Every step this step can continue to.</summary>
     public IEnumerable<string?> Targets() => Type switch
     {
+        StepTypes.Branch when Cases is { Count: > 0 } => [.. Cases.Select(c => (string?)c.Next), Else],
         StepTypes.Branch => [Then, Else],
         StepTypes.End => [],
         StepTypes.Parallel => [.. Branches ?? [], Join],
         StepTypes.WaitForEvent when TimeoutMinutes is not null => [Next, OnTimeout],
         _ => [Next],
     };
+}
+
+/// <summary>A validation problem with a stable code (translated by the portal) and the step it concerns.</summary>
+public sealed record WorkflowIssue(string Code, string? StepId, string Message);
+
+public static class WorkflowIssueCodes
+{
+    public const string Empty = "empty";
+    public const string DuplicateId = "duplicateId";
+    public const string BadId = "badId";
+    public const string UnknownTarget = "unknownTarget";
+    public const string UnknownCheck = "unknownCheck";
+    public const string UnknownActivity = "unknownActivity";
+    public const string UnknownType = "unknownType";
+    public const string Condition = "condition";
+    public const string TooManyCases = "tooManyCases";
+    public const string CaseLabel = "caseLabel";
+    public const string RoleRequired = "roleRequired";
+    public const string DueHours = "dueHours";
+    public const string Outcome = "outcome";
+    public const string Minutes = "minutes";
+    public const string Event = "event";
+    public const string Parallel = "parallel";
+    public const string Http = "http";
+    public const string Notification = "notification";
+    public const string Block = "block";
+    public const string Text = "text";
+    public const string Cycle = "cycle";
+    public const string NoHumanTask = "noHumanTask";
+    public const string Unreachable = "unreachable";
 }
 
 /// <summary>
@@ -523,88 +635,264 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps)
 
     public static bool IsEventName(string? name) => name is not null && EventName.IsMatch(name);
 
-    public IReadOnlyList<string> Validate()
+    public IReadOnlyList<string> Validate(IReadOnlyList<QuestionDefinition>? questions = null) => Issues(questions).Select(i => i.Message).ToList();
+
+    /// <summary>
+    /// Every problem that blocks submission (ADR-038 C4), with a stable code and the step it concerns, so the designer
+    /// can show it on the canvas. Drafts may be saved with issues; submission is refused while any remain.
+    /// </summary>
+    public IReadOnlyList<WorkflowIssue> Issues(IReadOnlyList<QuestionDefinition>? questions = null)
     {
-        var problems = new List<string>();
+        var issues = new List<WorkflowIssue>();
+        void Add(string code, string? stepId, string message) => issues.Add(new WorkflowIssue(code, stepId, message));
         if (Steps.Count == 0)
         {
-            return ["workflow has no steps"];
+            return [new WorkflowIssue(WorkflowIssueCodes.Empty, null, "workflow has no steps")];
         }
 
         var ids = Steps.Select(s => s.Id).ToList();
         if (ids.Distinct(StringComparer.Ordinal).Count() != ids.Count)
         {
-            problems.Add("workflow step ids must be unique");
+            Add(WorkflowIssueCodes.DuplicateId, null, "workflow step ids must be unique");
+        }
+
+        foreach (var step in Steps.Where(s => !StepId.IsMatch(s.Id ?? string.Empty)))
+        {
+            Add(WorkflowIssueCodes.BadId, step.Id, $"step id '{step.Id}' must be letters, digits, '-', '_' or ':' (at most 64)");
         }
 
         var known = ids.ToHashSet(StringComparer.Ordinal);
+        string? FactType(string field) => WorkflowFacts.TypeOf(field, this, questions);
         foreach (var step in Steps)
         {
             foreach (var target in step.Targets())
             {
                 if (target is null || !known.Contains(target))
                 {
-                    problems.Add($"step '{step.Id}' links to unknown step '{target}'");
+                    Add(WorkflowIssueCodes.UnknownTarget, step.Id, $"step '{step.Id}' links to unknown step '{target}'");
                 }
             }
 
             switch (step.Type)
             {
                 case StepTypes.ExternalCheck when step.Check is not (CheckKinds.Screening or CheckKinds.Sltd):
-                    problems.Add($"step '{step.Id}': unknown check '{step.Check}'");
+                    Add(WorkflowIssueCodes.UnknownCheck, step.Id, $"step '{step.Id}': unknown check '{step.Check}'");
                     break;
                 case StepTypes.Activity when !WorkflowActivities.All.Contains(step.Activity ?? string.Empty):
-                    problems.Add($"step '{step.Id}': unknown activity '{step.Activity}' ({string.Join(", ", WorkflowActivities.All)})");
+                    Add(WorkflowIssueCodes.UnknownActivity, step.Id, $"step '{step.Id}': unknown activity '{step.Activity}' ({string.Join(", ", WorkflowActivities.All)})");
+                    break;
+                case StepTypes.Branch when step.Cases is { Count: > 0 }:
+                    if (step.Cases.Count > 10)
+                    {
+                        Add(WorkflowIssueCodes.TooManyCases, step.Id, $"step '{step.Id}': a branch has at most 10 cases");
+                    }
+
+                    foreach (var (c, i) in step.Cases.Select((c, i) => (c, i)))
+                    {
+                        if (string.IsNullOrWhiteSpace(c.Label) || c.Label.Length > 80)
+                        {
+                            Add(WorkflowIssueCodes.CaseLabel, step.Id, $"step '{step.Id}': case {i + 1} needs a label of at most 80 characters");
+                        }
+
+                        foreach (var problem in ConditionEvaluator.Validate(c.Condition, FactType))
+                        {
+                            Add(WorkflowIssueCodes.Condition, step.Id, $"step '{step.Id}', case '{c.Label}': {problem}");
+                        }
+                    }
+
                     break;
                 case StepTypes.Branch when step.When == BranchConditions.ActivityPassed && !WorkflowActivities.All.Contains(step.Activity ?? string.Empty):
-                    problems.Add($"step '{step.Id}': activityPassed needs an activity");
+                    Add(WorkflowIssueCodes.Condition, step.Id, $"step '{step.Id}': activityPassed needs an activity");
                     break;
                 case StepTypes.Branch when step.When is not (BranchConditions.AllSatisfied or BranchConditions.ActivityPassed or BranchConditions.FirstVisit):
-                    problems.Add($"step '{step.Id}': unknown condition '{step.When}'");
+                    Add(WorkflowIssueCodes.Condition, step.Id, $"step '{step.Id}': unknown condition '{step.When}'");
                     break;
-                case StepTypes.HumanTask when string.IsNullOrWhiteSpace(step.Role):
-                    problems.Add($"step '{step.Id}': role required");
+                case StepTypes.HumanTask:
+                    if (string.IsNullOrWhiteSpace(step.Role))
+                    {
+                        Add(WorkflowIssueCodes.RoleRequired, step.Id, $"step '{step.Id}': role required");
+                    }
+
+                    if (step.DueHours is < 1 or > 8760)
+                    {
+                        Add(WorkflowIssueCodes.DueHours, step.Id, $"step '{step.Id}': dueHours must be between 1 and 8760");
+                    }
+
+                    foreach (var outcome in step.Outcomes ?? [])
+                    {
+                        if (!HumanOutcomes.All.Contains(outcome.Outcome))
+                        {
+                            Add(WorkflowIssueCodes.Outcome, step.Id, $"step '{step.Id}': unknown outcome '{outcome.Outcome}' ({string.Join(", ", HumanOutcomes.All)})");
+                        }
+                        else if (outcome.When is not null)
+                        {
+                            foreach (var problem in ConditionEvaluator.Validate(outcome.When, FactType))
+                            {
+                                Add(WorkflowIssueCodes.Condition, step.Id, $"step '{step.Id}', outcome '{outcome.Outcome}': {problem}");
+                            }
+                        }
+                    }
+
+                    if (step.Outcomes is { Count: > 0 } && (step.Outcomes.Select(o => o.Outcome).Distinct().Count() != step.Outcomes.Count || !step.Outcomes.Any(o => o.Outcome == HumanOutcomes.Grant && o.When is null) && !step.Outcomes.Any(o => o.Outcome == HumanOutcomes.Refuse && o.When is null)))
+                    {
+                        Add(WorkflowIssueCodes.Outcome, step.Id, $"step '{step.Id}': outcomes are listed once each, and grant or refuse must be allowed without a condition so the officer can always decide");
+                    }
+
                     break;
                 case StepTypes.Timer when step.Minutes is null or < 1 or > MaxWaitMinutes:
-                    problems.Add($"step '{step.Id}': minutes must be between 1 and {MaxWaitMinutes}");
+                    Add(WorkflowIssueCodes.Minutes, step.Id, $"step '{step.Id}': minutes must be between 1 and {MaxWaitMinutes}");
                     break;
                 case StepTypes.WaitForEvent when !IsEventName(step.Event) || SystemEvents.IsReserved(step.Event!):
-                    problems.Add($"step '{step.Id}': event must be a name of letters and digits, not a system event");
+                    Add(WorkflowIssueCodes.Event, step.Id, $"step '{step.Id}': event must be a name of letters and digits, not a system event");
                     break;
                 case StepTypes.WaitForEvent when step.TimeoutMinutes is < 1 or > MaxWaitMinutes:
-                    problems.Add($"step '{step.Id}': timeoutMinutes must be between 1 and {MaxWaitMinutes}");
+                    Add(WorkflowIssueCodes.Minutes, step.Id, $"step '{step.Id}': timeoutMinutes must be between 1 and {MaxWaitMinutes}");
                     break;
                 case StepTypes.WaitForEvent when step.OnTimeout is not null && step.TimeoutMinutes is null:
-                    problems.Add($"step '{step.Id}': onTimeout needs timeoutMinutes");
+                    Add(WorkflowIssueCodes.Minutes, step.Id, $"step '{step.Id}': onTimeout needs timeoutMinutes");
                     break;
                 case StepTypes.Parallel when step.Branches is not { Count: >= 2 } || step.Branches.Distinct(StringComparer.Ordinal).Count() != step.Branches.Count:
-                    problems.Add($"step '{step.Id}': a parallel step needs at least two distinct branches");
+                    Add(WorkflowIssueCodes.Parallel, step.Id, $"step '{step.Id}': a parallel step needs at least two distinct branches");
+                    break;
+                case StepTypes.Http:
+                    foreach (var problem in ValidateHttp(step, FactType))
+                    {
+                        Add(WorkflowIssueCodes.Http, step.Id, $"step '{step.Id}': {problem}");
+                    }
+
+                    break;
+                case StepTypes.Notification when step.Notification is null || string.IsNullOrWhiteSpace(step.Notification.Message) || step.Notification.Message.Length > NotificationStepConfig.MaxLength:
+                    Add(WorkflowIssueCodes.Notification, step.Id, $"step '{step.Id}': a notification needs a message of at most {NotificationStepConfig.MaxLength} characters");
+                    break;
+                case StepTypes.Block when string.IsNullOrWhiteSpace(step.Block) || step.BlockVersion is null or < 1:
+                    Add(WorkflowIssueCodes.Block, step.Id, $"step '{step.Id}': a block step names a published block and its version");
                     break;
                 case StepTypes.ExternalCheck or StepTypes.Activity or StepTypes.Policy or StepTypes.Branch or StepTypes.HumanTask or StepTypes.AutoGrant
-                    or StepTypes.Timer or StepTypes.WaitForEvent or StepTypes.Parallel or StepTypes.End:
+                    or StepTypes.Timer or StepTypes.WaitForEvent or StepTypes.Parallel or StepTypes.End or StepTypes.Notification or StepTypes.Block:
                     break;
                 default:
-                    problems.Add($"step '{step.Id}': unknown type '{step.Type}'");
+                    Add(WorkflowIssueCodes.UnknownType, step.Id, $"step '{step.Id}': unknown type '{step.Type}'");
                     break;
+            }
+
+            if (step.Name is { Length: > 80 } || step.Description is { Length: > 500 })
+            {
+                Add(WorkflowIssueCodes.Text, step.Id, $"step '{step.Id}': name is at most 80 characters and description at most 500");
             }
         }
 
-        if (problems.Count == 0)
+        if (issues.Count == 0)
         {
-            problems.AddRange(ValidateParallel());
+            foreach (var problem in ValidateParallel())
+            {
+                Add(WorkflowIssueCodes.Parallel, null, problem);
+            }
         }
 
-        if (problems.Count == 0 && HasCycle())
+        if (issues.Count == 0 && HasCycle())
         {
-            problems.Add("workflow must not contain cycles");
+            Add(WorkflowIssueCodes.Cycle, null, "workflow must not contain cycles");
         }
 
-        if (problems.Count == 0 && !Steps.Any(s => s.Type == StepTypes.HumanTask))
+        if (issues.Count == 0 && !Steps.Any(s => s.Type == StepTypes.HumanTask))
         {
-            problems.Add("workflow needs a humanTask step: automated processing may never refuse, so a human path is required");
+            Add(WorkflowIssueCodes.NoHumanTask, null, "workflow needs a humanTask step: automated processing may never refuse, so a human path is required");
         }
 
-        return problems;
+        if (issues.Count == 0)
+        {
+            foreach (var orphan in Unreachable())
+            {
+                Add(WorkflowIssueCodes.Unreachable, orphan, $"step '{orphan}' cannot be reached from the first step");
+            }
+        }
+
+        return issues;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex StepId = new("^[A-Za-z0-9_:-]{1,64}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex OutputName = new("^[A-Za-z][A-Za-z0-9]{0,31}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static IEnumerable<string> ValidateHttp(WorkflowStep step, Func<string, string?> factType)
+    {
+        if (step.Http is not { } http)
+        {
+            yield return "an HTTP step needs a connection, method and path";
+            yield break;
+        }
+
+        if (string.IsNullOrWhiteSpace(http.Connection))
+        {
+            yield return "connection is required";
+        }
+
+        if (!HttpStepConfig.Methods.Contains(http.Method))
+        {
+            yield return $"method must be one of {string.Join(", ", HttpStepConfig.Methods)}";
+        }
+
+        // A relative path only: the host comes from the connection, so a definition can never point elsewhere.
+        if (string.IsNullOrWhiteSpace(http.Path) || !http.Path.StartsWith('/') || http.Path.StartsWith("//", StringComparison.Ordinal) || http.Path.Contains("://", StringComparison.Ordinal) || http.Path.Contains("..", StringComparison.Ordinal) || http.Path.Length > 200)
+        {
+            yield return "path must be a relative path starting with '/' (at most 200 characters, no '..')";
+        }
+
+        if ((http.Body?.Count ?? 0) > HttpStepConfig.MaxFields || (http.Outputs?.Count ?? 0) > HttpStepConfig.MaxOutputs)
+        {
+            yield return $"at most {HttpStepConfig.MaxFields} body fields and {HttpStepConfig.MaxOutputs} outputs";
+        }
+
+        foreach (var field in http.Body ?? [])
+        {
+            if (!OutputName.IsMatch(field.Name ?? string.Empty))
+            {
+                yield return $"body field name '{field.Name}' must be letters and digits";
+            }
+
+            if (!HttpStepConfig.MaySend(field.Fact) || (field.Fact is not (HttpFacts.ApplicationNumber or HttpFacts.ProductCode or HttpFacts.ProductVersion) && factType(field.Fact) is null))
+            {
+                yield return $"'{field.Fact}' may not be sent: only case facts, never identity data";
+            }
+        }
+
+        foreach (var output in http.Outputs ?? [])
+        {
+            if (!OutputName.IsMatch(output.Name ?? string.Empty) || output.Name is "status" or "result")
+            {
+                yield return $"output name '{output.Name}' must be letters and digits, not status or result";
+            }
+
+            if (string.IsNullOrEmpty(output.Path) || !output.Path.StartsWith('/') || output.Path.Length > 200)
+            {
+                yield return $"output '{output.Name}' needs a JSON pointer such as /decision";
+            }
+        }
+
+        if (http.SuccessCodes is { } codes && codes.Any(c => c is < 200 or > 299))
+        {
+            yield return "success codes are 2xx codes";
+        }
+    }
+
+    private IEnumerable<string> Unreachable()
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<string>([First.Id]);
+        while (pending.Count > 0)
+        {
+            var id = pending.Pop();
+            if (!seen.Add(id))
+            {
+                continue;
+            }
+
+            foreach (var target in Get(id).Targets().OfType<string>())
+            {
+                pending.Push(target);
+            }
+        }
+
+        return Steps.Select(s => s.Id).Where(id => !seen.Contains(id));
     }
 
     /// <summary>The steps of each branch of a parallel step, by parallel step id then branch start.</summary>

@@ -37,7 +37,7 @@ public sealed class SvcStaffAccounts(UnitOfWork unitOfWork, SvcAudit audit, Pass
 
     public async Task<StaffAccountView> InviteAsync(string email, string displayName, string role, string actor, CancellationToken cancellationToken)
     {
-        RequireAssignable(role);
+        await RequireAssignableAsync(role, cancellationToken);
         var normalised = SvcAccountAuth.NormaliseEmail(email);
         if (normalised.Length is < 3 or > 254 || !normalised.Contains('@', StringComparison.Ordinal))
         {
@@ -134,7 +134,7 @@ public sealed class SvcStaffAccounts(UnitOfWork unitOfWork, SvcAudit audit, Pass
 
     public async Task<StaffAccountView> ChangeRoleAsync(Guid id, string role, string reason, string actor, CancellationToken cancellationToken)
     {
-        RequireAssignable(role);
+        await RequireAssignableAsync(role, cancellationToken);
         RequireReason(reason);
         var account = await LoadAsync(id, cancellationToken);
         RequireNotSelf(account, actor, "change your own role");
@@ -182,11 +182,15 @@ public sealed class SvcStaffAccounts(UnitOfWork unitOfWork, SvcAudit audit, Pass
         return account is not null && account.Kind == Kind ? account : throw ServiceProblemException.NotFound("staff account");
     }
 
-    private void RequireAssignable(string role)
+    private async Task RequireAssignableAsync(string role, CancellationToken cancellationToken)
     {
-        if (!Roles.StaffRolesFor(Platform).Contains(role))
+        // ADR-039: built-in staff roles and the deployment's active custom roles.
+        var custom = AccessResolver.Editable(unitOfWork.Session)
+            ? await unitOfWork.Session.Query<StaffRole>().Where(r => !r.BuiltIn && r.Active).Select(r => r.Code).ToListAsync(cancellationToken)
+            : [];
+        if (!Roles.StaffRolesFor(Platform).Contains(role) && !custom.Contains(role))
         {
-            throw ServiceProblemException.Invalid("role", $"one of {string.Join(", ", Roles.StaffRolesFor(Platform))}");
+            throw ServiceProblemException.Invalid("role", $"one of {string.Join(", ", Roles.StaffRolesFor(Platform).Concat(custom))}");
         }
     }
 

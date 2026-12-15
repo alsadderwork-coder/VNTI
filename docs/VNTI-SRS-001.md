@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 2.0, card issuance as a workflow step: wallet card and physical card (supersedes 1.9; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 2.1, workflow authoring aligned with AMAN, editable roles, integration clients with IP allowlists, versioned country settings (supersedes 2.0; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 15 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -27,6 +27,7 @@ security team, government stakeholders, and Claude Code\
 | 1.8 | 15 December 2026 | Ahmad (09:48 UTC decision card "Approve R1-R5 and D1"; 09:56 UTC "lets start with actual potential countries like Caribbean 8 countries"; 09:58 UTC "start with all Caribbean countries") | ADR-033: new section 2.8, FR-MKT-001 to FR-MKT-006 (national ID card as travel document, link to the national ETA or eVisa, legal-basis go-live gate, lane enrolment without visa effect, per-country lane recognition) and AT-032 to AT-036; demo countries are the eight Caribbean targets (Jamaica and Trinidad and Tobago replace the earlier synthetic SA and AE). Assumptions A72 to A80 |
 | 1.9 | 15 December 2026 | Ahmad (11:10 UTC "okay apply it, but again this should be a step in the dynamic workflow, just like AMAN scanned passport step") | ADR-034: FR-KYC-009 amended (a non-member national who never visited a member may register as a first-time visitor), FR-KYC-010 rewritten (activity `destinationIdentity` with the destination's own provider session, branch condition `firstVisit`), new FR-KYC-011 (lower assurance and upgrade at first entry), AT-037 and AT-038. Assumptions A81 to A87 |
 | 2.0 | 15 December 2026 | Ahmad (12:39 UTC "also what i would like to add is printing card simulation service, mock the card from APEC card, wallet card and physical card, you can mock the service for now, but it will be from the flow") | ADR-035: the "no physical card" choice of v1.4 is reversed. Workflow activity `cardIssuance`; the home service issues one card per traveller and travel document (wallet card always, printed card where the home country turns it on), print bureau port with a simulator, reprint on request. Section 2.5 note amended, new FR-PRG-012 to FR-PRG-015, AT-039 and AT-040. Assumptions A88 to A95 |
+| 2.1 | 15 December 2026 | Ahmad (15:04 UTC "make it a more latest modern ui/ux ... with animations"; 15:05 UTC "All, following aman workflow design"; 15:07 UTC "integration client with ip white listing"; 15:09 UTC "read aman configuration and user roles and permissions i want to make the same here"; 15:12 UTC "check what you can take from system preferences") | ADR-038 and ADR-039: new FR-ADM-006 to FR-ADM-009 and FR-WFA-001 to FR-WFA-006 (section 8.5), AT-041 to AT-045. Assumptions A105 to A120 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -1523,6 +1524,27 @@ permission-controlled.
 **FR-ADM-005 (P1):** The platform SHOULD support aggregated, anonymised
 programme metrics for the VNTI operator, subject to country agreements.
 
+**FR-ADM-006 (P1) (v2.1):** Each deployment MUST keep editable staff
+roles whose permissions come from a catalogue defined in code, grouped
+by module. The administrator role MUST always keep user and role
+management. Effective permissions MUST be issued at sign-in (ADR-039).
+
+**FR-ADM-007 (P1) (v2.1):** An administrator MUST be able to grant or
+deny one permission to one account for a period, with a reason. A deny
+MUST win over every grant. Nobody MAY change their own permissions.
+
+**FR-ADM-008 (P1) (v2.1):** A node MUST support integration clients:
+a secret shown once and stored hashed, scopes limited to permissions
+assignable to integrations, and an allowlist of IP addresses or
+networks. Calls from other addresses MUST be refused and audited.
+Creation, widening and reinstatement MUST need a second administrator.
+
+**FR-ADM-009 (P1) (v2.1):** A country MUST be able to keep versioned
+settings (branding, case-handling defaults, evidence thresholds) with
+one active version activated by a second person. Retention, programme
+switches, legal bases and connections MUST stay in deployment
+configuration. Secrets MUST NOT be part of settings.
+
 ## 6.17 Trusted-traveller programme features (v1.4)
 
 **FR-PRG-001 (P1) (v1.4):** A participating country MAY offer
@@ -1887,6 +1909,32 @@ per-destination subject identifiers (FR-ID-018), carrier boarding check
 (FR-CRE-012), passport binding and authorisation lifecycle (FR-ID-017,
 FR-CRE-006), disclosure log (FR-AUD-011), credential profile
 (FR-CRE-008), provider registry and processing locations (FR-KYC-007).
+
+## 8.5 Workflow authoring (v2.1)
+
+**FR-WFA-001 (P1):** The government portal MUST offer a canvas
+designer for a product version's workflow, built from the node's step
+catalogue, with validation while the author edits (ADR-038).
+
+**FR-WFA-002 (P1):** Conditions MUST be a typed tree of rules on known
+facts (no code). Branch steps MUST support several cases and an else
+route.
+
+**FR-WFA-003 (P1):** A human task MUST be able to restrict the officer's
+outcomes, optionally by condition, and set a due time. The node MUST
+refuse an outcome the step does not allow.
+
+**FR-WFA-004 (P1):** HTTP steps MUST call only named connections from
+deployment configuration on allowlisted hosts; notification steps MUST
+use the notification templates. No secret MAY appear in a definition.
+
+**FR-WFA-005 (P1):** Reusable blocks MUST be versioned, approved by two
+people and copied into a product version when it is submitted.
+
+**FR-WFA-006 (P1):** An author MUST be able to dry-run a version against
+a synthetic case without writing anything except an audit entry, and
+staff MUST be able to list and view workflow runs. Submitting a version
+MUST carry a change note.
 
 ------------------------------------------------------------------------
 
@@ -2887,6 +2935,28 @@ reprint makes version 2 of the same number.
 
 **AT-040 --- No card without a grant (v2.0):** After a refusal the card
 step records "skipped" and the traveller has no card.
+
+**AT-041 --- Integration client allowlist (v2.1):** A client created by
+one administrator cannot get a token until another approves it; a token
+request from an address outside its networks is refused and audited; a
+call outside its scopes is refused; after suspension its existing token
+is refused.
+
+**AT-042 --- Country settings dual control (v2.1):** A settings version
+activated by its own author is refused; activated by a second person it
+becomes the only active version and its branding is served publicly.
+
+**AT-043 --- Permission exceptions (v2.1):** A granted permission
+appears in the account's effective permissions; an administrator cannot
+change their own exceptions.
+
+**AT-044 --- Allowed outcomes (v2.1):** With a human task that allows
+only refuse and request information, the case detail lists those
+outcomes and a grant is refused with a conflict.
+
+**AT-045 --- Dry run and change note (v2.1):** A dry run returns the
+route and stores no run; submitting a version without a change note is
+refused.
 
 ## 16.3 Definition of done
 

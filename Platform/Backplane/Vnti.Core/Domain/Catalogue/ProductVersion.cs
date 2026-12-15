@@ -30,6 +30,15 @@ public class ProductVersion
     public virtual string? PublishedBy { get; set; }
     public virtual DateTimeOffset? PublishedAt { get; set; }
 
+    /// <summary>ADR-038 C3: what changed in this version, required on submission and shown on the versions page.</summary>
+    public virtual string? ChangeNote { get; set; }
+
+    /// <summary>
+    /// ADR-038 C7: the definition as the author designed it, with block steps, kept when submission copies the blocks
+    /// into <see cref="DefinitionJson"/>. A new version starts from this. Null when the version has no block steps.
+    /// </summary>
+    public virtual string? DesignJson { get; set; }
+
     protected ProductVersion()
     {
     }

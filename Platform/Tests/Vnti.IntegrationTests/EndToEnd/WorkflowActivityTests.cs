@@ -50,7 +50,7 @@ public sealed class WorkflowActivityTests(PostgresFixture postgres)
         var created = await supervisor.PostAsJsonAsync("/api/countries/JM/products", new { productCode = current.GetProperty("productCode").GetString(), name = "JM visit (workflow fee)", definition }, ct);
         Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync(ct));
         var draftId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
-        (await supervisor.PostAsync($"/api/countries/JM/products/{draftId}/publish", null, ct)).EnsureSuccessStatusCode();
+        (await supervisor.PostAsJsonAsync($"/api/countries/JM/products/{draftId}/publish", new { changeNote = "Integration test change" }, ct)).EnsureSuccessStatusCode();
         var second = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor2@jm.vnti.test");
         (await second.PostAsync($"/api/countries/JM/products/{draftId}/approve", null, ct)).EnsureSuccessStatusCode();
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.EnumerateArray().Any(p => p.GetProperty("name").GetString() == "JM visit (workflow fee)"), "new version in catalogue");

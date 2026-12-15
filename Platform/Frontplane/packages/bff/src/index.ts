@@ -15,7 +15,7 @@ export interface TokenResponse {
 	accessToken: string;
 	refreshToken: string;
 	expiresIn: number;
-	account?: { id: string; email: string; displayName: string; role: string; countryCode?: string | null };
+	account?: { id: string; email: string; displayName: string; role: string; countryCode?: string | null; permissions?: string[] };
 }
 
 export class ApiError extends Error {

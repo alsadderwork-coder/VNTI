@@ -92,7 +92,7 @@ export const actions: Actions = {
 		return post(
 			cookies,
 			`/applications/${params.id}/information-requests`,
-			{ question: String(form.get('question') ?? '').trim(), respondWithinDays: Number(form.get('days') ?? 7) },
+			{ question: String(form.get('question') ?? '').trim(), respondWithinDays: Number(form.get('days')) || null },
 			i18n(locals.locale).t('case.done.rfi')
 		);
 	}

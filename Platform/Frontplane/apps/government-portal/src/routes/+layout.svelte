@@ -2,10 +2,16 @@
 	import './layout.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import Button, { buttonClass } from '@vnti/ui/button.svelte';
-	import AppShell, { type NavItem } from '@vnti/ui/app-shell.svelte';
+	import AppShell, { crumbsFor, viewTransition, type NavItem } from '@vnti/ui/app-shell.svelte';
+	import Toaster from '@vnti/ui/toaster.svelte';
+	import ThemeToggle from '@vnti/ui/theme-toggle.svelte';
+	import { brandingStyle } from '@vnti/ui/branding';
 	import { localeNames, locales } from '@vnti/ui/i18n';
+	import { untrack } from 'svelte';
+	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
+	import { P, permissionsOf } from '#lib/permissions.js';
 	import {
 		FileText,
 		Footprints,
@@ -19,48 +25,73 @@
 		Package,
 		ScanLine,
 		Bell,
-		ScrollText
+		ScrollText,
+		Workflow,
+		Boxes,
+		History,
+		ShieldCheck,
+		Network,
+		Settings2
 	} from '@lucide/svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
-	const role = $derived(data.account?.role);
-	const supervisor = $derived(role === 'supervisor');
-	const admin = $derived(role === 'country-admin');
-	const { t } = $derived(i18n(data.locale));
+	const { t, dir } = $derived(i18n(data.locale));
 	const next = $derived(page.url.pathname + page.url.search);
+	// Starts from the cookie the server read; the toggles own it afterwards.
+	let theme = $state<'light' | 'dark'>(untrack(() => (data.theme === 'dark' ? 'dark' : 'light')));
+	let collapsed = $state(untrack(() => data.rail));
 
-	// Same pages and role rules as before; grouped like the AMAN sidebar.
+	// Navigation from the account's effective permissions (ADR-039), grouped like AMAN's sidebar.
 	const items = $derived.by(() => {
+		const can = permissionsOf(data.account);
 		const list: NavItem[] = [];
 		const cases = t('nav.group.cases');
+		const workflow = t('nav.group.workflow');
 		const config = t('nav.group.configuration');
-		if (!admin) {
-			list.push({ href: '/applications', label: t('nav.applications'), icon: FileText, group: cases });
-			list.push({ href: '/movements', label: t('nav.movements'), icon: Footprints, group: cases });
-		}
-		if (supervisor) {
-			list.push({ href: '/cross-border', label: t('nav.crossBorder'), icon: Globe, group: cases });
-			list.push({ href: '/authorisations', label: t('nav.authorisations'), icon: BadgeCheck, group: cases });
-			list.push({ href: '/home-attestations', label: t('nav.homeAttestations'), icon: Stamp, group: cases });
-		}
-		if (admin) list.push({ href: '/users', label: t('nav.staff'), icon: Users, group: config });
-		if (supervisor || admin) {
-			list.push({ href: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, group: config });
-			list.push({ href: '/settlement', label: t('nav.settlement'), icon: Landmark, group: config });
-			list.push({ href: '/integrations', label: t('nav.integrations'), icon: Plug, group: config });
-			list.push({ href: '/products', label: t('nav.products'), icon: Package, group: config });
-			list.push({ href: '/verifiers', label: t('nav.verifiers'), icon: ScanLine, group: config });
-			list.push({ href: '/notifications', label: t('nav.notifications'), icon: Bell, group: config });
-			list.push({ href: '/audit', label: t('nav.audit'), icon: ScrollText, group: config });
-		}
+		const access = t('nav.group.access');
+		const add = (permission: string | string[], item: NavItem) => {
+			if ((Array.isArray(permission) ? permission : [permission]).some((p) => can.has(p))) list.push(item);
+		};
+		add(P.applicationsRead, { href: '/applications', label: t('nav.applications'), icon: FileText, group: cases });
+		add(P.applicationsRead, { href: '/movements', label: t('nav.movements'), icon: Footprints, group: cases });
+		add(P.crossBorderDecide, { href: '/cross-border', label: t('nav.crossBorder'), icon: Globe, group: cases });
+		add(P.authorisationsManage, { href: '/authorisations', label: t('nav.authorisations'), icon: BadgeCheck, group: cases });
+		add(P.homeAttestationDecide, { href: '/home-attestations', label: t('nav.homeAttestations'), icon: Stamp, group: cases });
+		add(P.productsManage, { href: '/workflows', label: t('nav.workflows'), icon: Workflow, group: workflow });
+		add(P.productsManage, { href: '/workflows/blocks', label: t('nav.blocks'), icon: Boxes, group: workflow });
+		add(P.applicationsRead, { href: '/workflows/runs', label: t('nav.runs'), icon: History, group: workflow });
+		add(P.productsManage, { href: '/products', label: t('nav.products'), icon: Package, group: workflow });
+		add([P.reportsRead, P.auditRead], { href: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, group: config });
+		add(P.reportsRead, { href: '/settlement', label: t('nav.settlement'), icon: Landmark, group: config });
+		add(P.integrationsManage, { href: '/integrations', label: t('nav.integrations'), icon: Plug, group: config });
+		add(P.verifiersManage, { href: '/verifiers', label: t('nav.verifiers'), icon: ScanLine, group: config });
+		add(P.notificationsManage, { href: '/notifications', label: t('nav.notifications'), icon: Bell, group: config });
+		add(P.settingsManage, { href: '/settings', label: t('nav.settings'), icon: Settings2, group: config });
+		add(P.usersManage, { href: '/users', label: t('nav.staff'), icon: Users, group: access });
+		add(P.rolesManage, { href: '/roles', label: t('nav.roles'), icon: ShieldCheck, group: access });
+		add(P.integrationClientsManage, { href: '/integration-clients', label: t('nav.integrationClients'), icon: Network, group: access });
+		add(P.auditRead, { href: '/audit', label: t('nav.audit'), icon: ScrollText, group: access });
 		return list;
 	});
+	const crumbs = $derived(crumbsFor(items, page.url.pathname, t('shell.details')));
+	const roleLabel = $derived.by(() => {
+		const role = data.account?.role ?? '';
+		const key = `role.${role}`;
+		return t(key) === key ? role : t(key);
+	});
+	// The workflow designer and run viewer use the whole width.
+	const wide = $derived.by(() => {
+		const p = page.url.pathname;
+		return (/^\/workflows\/[^/]+$/.test(p) && p !== '/workflows/runs' && p !== '/workflows/blocks') || /^\/workflows\/blocks\/[^/]+$/.test(p);
+	});
+
+	onNavigate((navigation) => viewTransition(navigation.complete));
 </script>
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
-	<title>{t('app.title', { country: data.country })}</title>
+	<title>{(data.locale === 'ar' ? data.branding?.titleAr : data.branding?.title) || t('app.title', { country: data.country })}</title>
 </svelte:head>
 
 {#snippet languages()}
@@ -70,25 +101,35 @@
 	{/each}
 {/snippet}
 
-{#if data.account}
-	<AppShell
-		brand="VNTI"
-		subtitle={t('app.destination', { country: data.country })}
-		{items}
-		current={page.url.pathname}
-		user={{ name: data.account.displayName, detail: t(`role.${data.account.role}`) }}>
-		{#snippet header()}{@render languages()}{/snippet}
-		{#snippet footer()}
-			<form method="POST" action="/logout"><Button type="submit" variant="outline" size="sm" class="w-full">{t('nav.signOut')}</Button></form>
-		{/snippet}
+<Toaster {dir} {theme} />
+<div style={brandingStyle(data.branding)} class="contents">
+	{#if data.account}
+		<AppShell
+			brand={(data.locale === 'ar' ? data.branding?.titleAr : data.branding?.title) || 'VNTI'}
+			subtitle={t('app.destination', { country: data.country })}
+			{items}
+			current={page.url.pathname}
+			breadcrumbs={crumbs}
+			bind:collapsed
+			{wide}
+			labels={{ search: t('shell.search'), searchEmpty: t('shell.searchEmpty'), collapse: t('shell.collapse'), expand: t('shell.expand'), openMenu: t('shell.openMenu'), closeMenu: t('shell.closeMenu') }}
+			user={{ name: data.account.displayName, detail: roleLabel }}>
+			{#snippet header()}
+				<ThemeToggle bind:theme label={t('shell.theme')} />
+				{@render languages()}
+			{/snippet}
+			{#snippet footer()}
+				<form method="POST" action="/logout"><Button type="submit" variant="outline" size="sm" class="w-full">{t('nav.signOut')}</Button></form>
+			{/snippet}
+			{@render children()}
+			{#if !wide}<footer class="mt-10 text-xs text-muted-foreground">{t('app.footer')}</footer>{/if}
+		</AppShell>
+	{:else if page.url.pathname.startsWith('/login') || page.url.pathname.startsWith('/potential-countries')}
 		{@render children()}
-		<footer class="mt-10 text-xs text-muted-foreground">{t('app.footer')}</footer>
-	</AppShell>
-{:else if page.url.pathname.startsWith('/login') || page.url.pathname.startsWith('/potential-countries')}
-	{@render children()}
-{:else}
-	<div class="min-h-screen bg-login-sky">
-		<div class="flex justify-end px-4 py-3 text-sm">{@render languages()}</div>
-		<main class="mx-auto max-w-xl px-4 pb-16">{@render children()}</main>
-	</div>
-{/if}
+	{:else}
+		<div class="min-h-screen bg-login-sky">
+			<div class="flex justify-end px-4 py-3 text-sm">{@render languages()}</div>
+			<main class="mx-auto max-w-xl px-4 pb-16">{@render children()}</main>
+		</div>
+	{/if}
+</div>

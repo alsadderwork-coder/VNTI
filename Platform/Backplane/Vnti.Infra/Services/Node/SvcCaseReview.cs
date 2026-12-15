@@ -46,7 +46,9 @@ public sealed record CaseDetail(
     AuthorisationView? Authorisation,
     IReadOnlyList<ScreeningHitView> ScreeningHits,
     CaseRetentionView? Retention = null,
-    IReadOnlyList<WaitView>? Waits = null);
+    IReadOnlyList<WaitView>? Waits = null,
+    IReadOnlyList<string>? AllowedOutcomes = null,
+    DateTimeOffset? TaskDueAt = null);
 
 /// <summary>What the run is waiting for (ADR-007): a timer, or an event that the country or the platform signals.</summary>
 public sealed record WaitView(string StepId, WorkflowWaitKind Kind, string? EventName, DateTimeOffset? DueAt, DateTimeOffset CreatedAt);
@@ -122,7 +124,9 @@ public sealed class SvcCaseReview(
             authorisation is null ? null : new AuthorisationView(authorisation.Id, authorisation.AuthorisationNumber, authorisation.ApplicationId, application.ApplicationNumber, authorisation.ProductCode, authorisation.Status, authorisation.ValidFrom, authorisation.ValidUntil, authorisation.IssuedAt, BorderSyncView.Of(authorisation), authorisation.FastTrack),
             hits.Select(h => new ScreeningHitView(h.Id, h.Source, h.SourceKind, h.ListVersion, h.MatchType, h.Confidence, h.MatchAttributes, h.ObservedAt, h.Status, h.ResolvedBy, h.Resolution, h.ResolvedAt)).ToList(),
             new CaseRetentionView(application.LegalHold, application.LegalHoldReason, application.ContentRedactedAt),
-            waits.Select(w => new WaitView(w.StepId, w.Kind, w.EventName, w.DueAt, w.CreatedAt)).ToList());
+            waits.Select(w => new WaitView(w.StepId, w.Kind, w.EventName, w.DueAt, w.CreatedAt)).ToList(),
+            application.ContentRedactedAt is null ? await workflow.AllowedOutcomesAsync(application, cancellationToken) : null,
+            task?.DueAt);
     }
 
     public async Task ClaimAsync(Guid applicationId, string actor, string role, CancellationToken cancellationToken)
@@ -161,6 +165,11 @@ public sealed class SvcCaseReview(
         if (application.Status != ApplicationStatus.UnderReview && !reconsideration && !(application.Status == ApplicationStatus.InformationRequested && input.Outcome == DecisionOutcome.Refuse))
         {
             throw ServiceProblemException.Conflict("not-reviewable", $"an application in {application.Status} cannot be decided");
+        }
+
+        if (!reconsideration)
+        {
+            await workflow.RequireOutcomeAsync(application, input.Outcome == DecisionOutcome.Grant ? HumanOutcomes.Grant : HumanOutcomes.Refuse, cancellationToken);
         }
 
         var task = await session.Query<ReviewTask>().Where(t => t.ApplicationId == applicationId && t.Status != ReviewTaskStatus.Completed).FirstOrDefaultAsync(cancellationToken);
@@ -265,6 +274,7 @@ public sealed class SvcCaseReview(
 
         var session = unitOfWork.Session;
         var application = await session.GetAsync<DestinationApplication>(applicationId, LockMode.Upgrade, cancellationToken) ?? throw ServiceProblemException.NotFound("application");
+        await workflow.RequireOutcomeAsync(application, HumanOutcomes.RequestInformation, cancellationToken);
         var task = await OpenTaskAsync(applicationId, cancellationToken);
         var now = timeProvider.GetUtcNow();
         task.Status = ReviewTaskStatus.Completed;

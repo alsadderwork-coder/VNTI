@@ -335,5 +335,13 @@ export const en = {
 	'login.lead': "Sign in to your traveller account.",
 	'login.noAccount': "No account yet? Create one",
 	'login.testUsers': "Test users",
-	'login.testUsersHint': "Local development only. Click to fill the form."
+	'login.testUsersHint': "Local development only. Click to fill the form.",
+	'shell.search': "Go to a page",
+	'shell.searchEmpty': "No page matches.",
+	'shell.collapse': "Collapse the sidebar",
+	'shell.expand': "Expand the sidebar",
+	'shell.openMenu': "Open the menu",
+	'shell.closeMenu': "Close the menu",
+	'shell.details': "Details",
+	'shell.theme': "Light or dark"
 };

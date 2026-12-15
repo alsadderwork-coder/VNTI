@@ -14,8 +14,8 @@
 </script>
 
 <LoginShell
-	brand={t('login.brand')}
-	tagline={t('login.tagline')}
+	brand={(data.locale === 'ar' ? data.branding?.titleAr : data.branding?.title) || t('login.brand')}
+	tagline={(data.locale === 'ar' ? data.branding?.sloganAr : data.branding?.slogan) || t('login.tagline')}
 	badge={t('app.destination', { country: data.country })}
 	testUsers={data.testUsers}
 	testUsersTitle={t('login.testUsers')}

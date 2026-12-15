@@ -61,6 +61,9 @@ public static class HomeEndpoints
 {
     public static void MapHomeEndpoints(this WebApplication app)
     {
+        // Sign-in page branding (ADR-039), anonymous.
+        app.MapPublicBranding();
+
         // Traveller accounts (vault).
         var auth = app.MapGroup("/auth/v1").AllowAnonymous().WithUnitOfWork().RequireRateLimiting(DependencyRegister.SignInRateLimit);
         auth.MapPost("/register", async (RegisterRequest request, SvcTravellerAccounts svc, CancellationToken ct) =>
@@ -310,6 +313,7 @@ public static class HomeEndpoints
 
         // Platform staff administration (FR-ADM-002): platform accounts only, no case content exists here.
         platform.MapStaffAdministration();
+        platform.MapAccessAdministration();
 
         // CSCA trust store (FR-ID-016): import by one administrator, approval by a second.
         platform.MapGet("/trust-anchors", async (SvcTrustStore svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(ct)))

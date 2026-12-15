@@ -1,28 +1,25 @@
 import { error } from '@sveltejs/kit';
 import { requireAccount } from './guard.js';
+import { P, can } from '#lib/permissions.js';
 
-/** Supervisor-only pages. The API enforces the same permissions; this only avoids showing a dead page. */
-export function requireSupervisor(locals: App.Locals) {
-	return requireRole(locals, 'supervisor');
-}
-
-/** Configuration pages a supervisor or the country administrator may open (products, verifiers, audit, dashboard). */
-export function requireConfiguration(locals: App.Locals) {
-	return requireRole(locals, 'supervisor', 'country-admin');
-}
-
-/** Staff administration: country administrator only (FR-ADM-001). */
-export function requireCountryAdmin(locals: App.Locals) {
-	return requireRole(locals, 'country-admin');
-}
-
-/** Case pages: officers and supervisors. A country administrator has no access to case content. */
-export function requireCaseworker(locals: App.Locals) {
-	return requireRole(locals, 'officer', 'supervisor');
-}
-
-function requireRole(locals: App.Locals, ...roles: string[]) {
+/**
+ * Page guards by permission (ADR-039: roles are editable, so pages never test a role name). The API enforces the
+ * same permissions; these only avoid showing a page whose calls would all be refused.
+ */
+export function requirePermission(locals: App.Locals, ...permissions: string[]) {
 	const account = requireAccount(locals);
-	if (!roles.includes(account.role)) error(403, `This page needs the ${roles.join(' or ')} role.`);
+	if (!permissions.some((p) => can(account, p))) error(403, `This page needs the ${permissions.join(' or ')} permission.`);
 	return account;
 }
+
+/** Supervisor pages: authorisations, country requests, home attestations. */
+export const requireSupervisor = (locals: App.Locals) => requirePermission(locals, P.authorisationsManage, P.crossBorderDecide, P.homeAttestationDecide);
+
+/** Configuration pages (products, verifiers, audit, dashboard). */
+export const requireConfiguration = (locals: App.Locals) => requirePermission(locals, P.auditRead, P.productsManage);
+
+/** Staff administration (FR-ADM-001). */
+export const requireCountryAdmin = (locals: App.Locals) => requirePermission(locals, P.usersManage);
+
+/** Case pages. A country administrator holds no case permission. */
+export const requireCaseworker = (locals: App.Locals) => requirePermission(locals, P.applicationsRead);

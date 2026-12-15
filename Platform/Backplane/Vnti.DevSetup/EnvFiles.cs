@@ -176,6 +176,10 @@ public static class EnvFiles
                 .AppendLine($"Payments__WebhookSecret={node.WebhookSecret}")
                 .AppendLine($"Payments__PlatformFeeSchedulePath={(set.PlatformFees.TryGetValue(node.Country, out var fee) ? InContainer(fee) : string.Empty)}")
                 .AppendLine("Providers__SimulatorBaseUrl=http://simulators:8080/")
+                // ADR-038 D3: one named connection for HTTP steps, pointing at the simulated national register; no secret.
+                .AppendLine($"Workflow__Connections__national-register__BaseUrl=http://simulators:8080/national/v1/{node.Country}/")
+                .AppendLine("Workflow__Connections__national-register__Description=Simulated national register (demo)")
+                .AppendLine("Workflow__AllowedHosts__0=simulators")
                 .AppendLine("Seed__SampleProducts=true")
                 .AppendLine("Wallet__MinimumKeyStorage=software")
                 .AppendLine($"Seed__Accounts__0__Email=supervisor@{lower}.vnti.test")
