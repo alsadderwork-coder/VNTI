@@ -45,6 +45,22 @@ If you started an earlier version of the stack, run the reset below (`down -v` a
 | `--profile caribbean-all` | GY, BS, HT, SR, BZ: home APIs 5104 to 5108, nodes 5204 to 5208, traveller portals 3005 to 3009, government portals 3012 to 3016, operations consoles 5403 to 5407 (same order) |
 | localhost:5433 | PostgreSQL (user `vnti`, password in `secrets/postgres-password`) |
 
+## Smoke test
+
+With the stack running, check every service and one traveller end to end (Node 22, no install needed):
+
+```
+node Platform/Cloud/ops/smoke.mjs
+VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ node Platform/Cloud/ops/smoke.mjs   # the caribbean-all profile
+```
+
+It checks the health of each home service, node and the simulators, each node's member list, the sign-in pages of
+the portals and operations consoles, the potential countries page and an officer sign-in per country. Then a new
+synthetic traveller registers at the first country's home service, verifies the e-mail, completes the profile, applies
+to the second country and pays; the case is granted there (by the workflow's auto-grant or by the officer) and the
+traveller sees the grant at home. Exit code 0 means every check passed. Synthetic data only; never run it against a
+real deployment.
+
 ## Walkthrough
 
 1. Traveller portal: create an account. The 6-digit code arrives in the simulator mailbox (http://localhost:5300/mailbox).

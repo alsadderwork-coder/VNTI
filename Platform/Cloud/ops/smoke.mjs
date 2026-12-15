@@ -1,0 +1,156 @@
+#!/usr/bin/env node
+// Smoke test for the running local stack (docker compose, development/local-stack.md). Node 22, no dependencies.
+// Checks every service of every country in VNTI_COUNTRIES, then runs one synthetic traveller end to end:
+// register at the first country's home service, verify the e-mail, complete the profile, apply to the second
+// country, pay at the payment simulator, and have that country's officer grant the case.
+//   node Platform/Cloud/ops/smoke.mjs                 (JM,TT,BB, the default stack)
+//   VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ node Platform/Cloud/ops/smoke.mjs
+// Exit code 0 when everything passed. Synthetic data only; never point this at a real deployment.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const secrets = process.env.VNTI_SECRETS ?? join(dirname(fileURLToPath(import.meta.url)), '..', 'secrets');
+const host = process.env.VNTI_SMOKE_HOST ?? 'localhost';
+const countries = (process.env.VNTI_COUNTRIES ?? 'JM,TT,BB').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean);
+
+// Port plan of docker-compose.yml, in the order of Vnti.DevSetup/DemoCountries.cs.
+const order = ['JM', 'TT', 'BB', 'GY', 'BS', 'HT', 'SR', 'BZ'];
+const travellerPorts = [3000, 3003, 3004, 3005, 3006, 3007, 3008, 3009];
+const governmentPorts = [3001, 3002, 3011, 3012, 3013, 3014, 3015, 3016];
+const ports = (cc) => {
+	const i = order.indexOf(cc);
+	if (i < 0) throw new Error(`Unknown demo country ${cc}`);
+	return { home: 5101 + i, node: 5201 + i, ops: 5400 + i, traveller: travellerPorts[i], government: governmentPorts[i] };
+};
+const products = { JM: 'JM-VISIT-MULTI', TT: 'TT-VISIT-30' };
+const nationalities = { JM: 'JAM', TT: 'TTO', BB: 'BRB', GY: 'GUY', BS: 'BHS', HT: 'HTI', SR: 'SUR', BZ: 'BLZ' };
+const simulators = `http://${host}:5300`;
+
+let failures = 0;
+let chain = true; // end-to-end steps run only while the previous step passed
+async function check(name, fn, { step = false } = {}) {
+	if (step && !chain) return console.log(`skip ${name}`);
+	const started = Date.now();
+	try {
+		const detail = await fn();
+		const note = typeof detail === 'string' && detail.length < 80 ? ` (${detail})` : '';
+		console.log(`ok   ${name}${note} ${Date.now() - started} ms`);
+	} catch (error) {
+		failures++;
+		if (step) chain = false;
+		console.log(`FAIL ${name}: ${error.message}`);
+	}
+}
+
+async function call(url, { method = 'GET', body, token, expect = [200] } = {}) {
+	const response = await fetch(url, {
+		method,
+		headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+		body: body ? JSON.stringify(body) : undefined,
+		redirect: 'manual'
+	});
+	const text = await response.text();
+	if (!expect.includes(response.status)) throw new Error(`${method} ${url} returned ${response.status}: ${text.slice(0, 200)}`);
+	try {
+		return text ? JSON.parse(text) : null;
+	} catch {
+		return text;
+	}
+}
+
+async function waitFor(what, probe, done, seconds = 60) {
+	const until = Date.now() + seconds * 1000;
+	let last;
+	while (Date.now() < until) {
+		last = await probe();
+		if (done(last)) return last;
+		await new Promise((r) => setTimeout(r, 1000));
+	}
+	throw new Error(`timed out waiting for ${what}; last value: ${JSON.stringify(last)?.slice(0, 300)}`);
+}
+
+const testUsers = (file) => JSON.parse(readFileSync(join(secrets, file), 'utf8'));
+const signIn = async (base, email, password) => (await call(`${base}/auth/v1/login`, { method: 'POST', body: { email, password } })).accessToken;
+
+// 1. Every service answers.
+await check('simulators /health', () => call(`${simulators}/health`));
+for (const cc of countries) {
+	const p = ports(cc);
+	await check(`home ${cc} /health`, () => call(`http://${host}:${p.home}/health`));
+	await check(`node ${cc} /health`, () => call(`http://${host}:${p.node}/health`));
+	await check(`node ${cc} member list covers ${countries.length} countries`, async () => {
+		const members = await call(`http://${host}:${p.node}/federation/v1/members/status`);
+		const count = Array.isArray(members) ? members.length : (members.members ?? members.entries ?? []).length;
+		if (count < countries.length) throw new Error(`${count} members: ${JSON.stringify(members).slice(0, 200)}`);
+		return `${count}`;
+	});
+	await check(`ops console ${cc} sign-in page`, () => call(`http://${host}:${p.ops}/login`));
+	await check(`traveller portal ${cc} sign-in page`, () => call(`http://${host}:${p.traveller}/login`));
+	await check(`government portal ${cc} sign-in page`, () => call(`http://${host}:${p.government}/login`));
+	await check(`government portal ${cc} potential countries`, () => call(`http://${host}:${p.government}/potential-countries`));
+	await check(`officer sign-in at node ${cc}`, async () => {
+		const officer = testUsers(`test-users-${cc.toLowerCase()}.json`).find((u) => u.role === 'officer');
+		if (!officer) throw new Error('no officer test user');
+		await signIn(`http://${host}:${p.node}`, officer.email, officer.password);
+	});
+}
+
+// 2. One traveller end to end: home = first country, destination = second (both need a visit product).
+const [homeCc, destinationCc] = countries.filter((c) => products[c]);
+if (homeCc && destinationCc) {
+	const home = `http://${host}:${ports(homeCc).home}`;
+	const node = `http://${host}:${ports(destinationCc).node}`;
+	const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+	const email = `smoke-${run}@travellers.vnti.test`;
+	const password = `Smoke-${run}-Pass!`;
+	const surname = `SMOKE${run}`.toUpperCase().slice(0, 20);
+	let token;
+
+	await check(`traveller registers at home ${homeCc}`, async () => {
+		await call(`${home}/auth/v1/register`, { method: 'POST', body: { email, password, displayName: 'Smoke traveller' }, expect: [200, 201, 202, 204] });
+		const mail = await waitFor('verification e-mail', () => call(`${simulators}/notifications/v1/messages?to=${encodeURIComponent(email)}`), (m) => m.length > 0);
+		const code = mail[0].body.split(' ').find((w) => w.length === 7 && w.endsWith('.')).slice(0, -1);
+		await call(`${home}/auth/v1/verify-email`, { method: 'POST', body: { email, code }, expect: [200, 204] });
+		token = await signIn(home, email, password);
+	}, { step: true });
+	await check('traveller completes the profile (home KYC simulator)', async () => {
+		const nationality = nationalities[homeCc];
+		await call(`${home}/api/traveller/profile/personal`, { method: 'PUT', token, body: { givenNames: 'Synthetic', surname, dateOfBirth: '1991-03-03', nationality }, expect: [200, 204] });
+		await call(`${home}/api/traveller/profile/documents`, { method: 'POST', token, body: { documentType: 'P', issuingCountry: nationality, number: `S${run}`.slice(0, 9).toUpperCase(), expiresOn: '2034-01-01' }, expect: [200, 201, 204] });
+		await call(`${home}/api/traveller/profile/verify-identity`, { method: 'POST', token, body: { faceToken: `face-smoke-${run}` }, expect: [200, 201, 202, 204] });
+		const profile = await call(`${home}/api/traveller/profile`, { token });
+		if (profile.status !== 'Active') throw new Error(`profile status ${profile.status}`);
+	}, { step: true });
+	await check(`traveller applies to ${destinationCc} and pays`, async () => {
+		await call(`${home}/api/traveller/submissions`, {
+			method: 'POST',
+			token,
+			body: { consentGiven: true, items: [{ destination: destinationCc, productCode: products[destinationCc], expedited: false, answers: { purpose: 'Tourism', arrivalDate: '2027-05-01', stayDays: '10', funds: '5000' } }] },
+			expect: [200, 201, 202]
+		});
+		const drafts = await waitFor('payment required', () => call(`${home}/api/traveller/applications`, { token }), (d) => d.some((x) => x.status === 'PaymentRequired'));
+		const checkout = drafts.find((x) => x.status === 'PaymentRequired').checkoutUrl.split('/').pop();
+		await call(`${simulators}/payments/v1/checkouts/${checkout}/complete?outcome=paid`, { method: 'POST', expect: [200, 204] });
+		await waitFor('in assessment', () => call(`${home}/api/traveller/applications`, { token }), (d) => d.some((x) => x.destination === destinationCc && x.status === 'InAssessment'));
+	}, { step: true });
+	await check(`${destinationCc} grants the case and the traveller sees it at home`, async () => {
+		const officer = testUsers(`test-users-${destinationCc.toLowerCase()}.json`).find((u) => u.role === 'officer');
+		const officerToken = await signIn(node, officer.email, officer.password);
+		// The destination's workflow may auto-grant a clean case (never auto-refuse); otherwise the officer decides.
+		const mine = (q) => q.find((c) => JSON.stringify(c).toUpperCase().includes(surname) && ['UnderReview', 'Granted'].includes(c.status));
+		const cases = await waitFor('case at the destination', () => call(`${node}/api/countries/${destinationCc}/applications`, { token: officerToken }), (q) => !!mine(q));
+		const found = mine(cases);
+		if (found.status === 'UnderReview') {
+			await call(`${node}/api/countries/${destinationCc}/applications/${found.id}/claim`, { method: 'POST', token: officerToken, expect: [200, 204] });
+			await call(`${node}/api/countries/${destinationCc}/applications/${found.id}/decision`, { method: 'POST', token: officerToken, body: { outcome: 'Grant', reasonCode: 'criteria-met' }, expect: [200, 204] });
+		}
+		await waitFor('granted at home', () => call(`${home}/api/traveller/applications`, { token }), (d) => d.some((x) => x.destination === destinationCc && x.status === 'Granted'));
+		return found.status === 'Granted' ? 'auto-granted by the workflow' : 'granted by the officer';
+	}, { step: true });
+} else {
+	console.log('skip end-to-end: needs two countries with a visit product (JM and TT)');
+}
+
+console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
+process.exit(failures ? 1 : 0);
