@@ -636,5 +636,13 @@ export const ar = {
 	'ha.done.issued': "صدرت الشهادة وأرسلت إلى المسافر.",
 	'ha.done.refused': "رفض الطلب وأبلغ المسافر.",
 	'ha.done.revoked': "ألغيت الشهادة؛ الوجهات التي تتحقق منها بعد الآن تراها ملغاة.",
-	'status.Issued': "صادر"
+	'status.Issued': "صادر",
+	'nav.group.cases': "الحالات",
+	'nav.group.configuration': "الإعدادات",
+	'role.officer': "ضابط",
+	'login.brand': "بوابة ضباط الوجهة",
+	'login.tagline': "قيّم الطلبات وفق قواعد بلدك. النتائج تساعد الضابط، والقرار يبقى للوجهة.",
+	'login.lead': "سجّل الدخول بحساب الموظف.",
+	'login.testUsers': "مستخدمو الاختبار",
+	'login.testUsersHint': "للتطوير المحلي فقط. انقر لتعبئة النموذج."
 } satisfies Record<keyof typeof en, string>;

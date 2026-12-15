@@ -2,14 +2,23 @@
 	import './layout.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import Button, { buttonClass } from '@vnti/ui/button.svelte';
-	import { page } from '$app/state';
+	import AppShell, { type NavItem } from '@vnti/ui/app-shell.svelte';
 	import { localeNames, locales } from '@vnti/ui/i18n';
+	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
+	import { UserRound, SquarePen, FileText, IdCard, Database } from '@lucide/svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
 	const { t } = $derived(i18n(data.locale));
 	const next = $derived(page.url.pathname + page.url.search);
+	const items: NavItem[] = $derived([
+		{ href: '/profile', label: t('nav.profile'), icon: UserRound },
+		{ href: '/apply', label: t('nav.apply'), icon: SquarePen },
+		{ href: '/applications', label: t('nav.applications'), icon: FileText },
+		{ href: '/card', label: t('nav.card'), icon: IdCard },
+		{ href: '/data', label: t('nav.data'), icon: Database }
+	]);
 </script>
 
 <svelte:head>
@@ -17,29 +26,39 @@
 	<title>{t('app.title')}</title>
 </svelte:head>
 
-<div class="min-h-screen bg-muted/40">
-	<header class="border-b bg-background print:hidden">
-		<div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3">
-			<a href="/" class="font-semibold tracking-tight">VNTI <span class="font-normal text-muted-foreground">{t('app.brand')}</span></a>
+{#snippet languages()}
+	<span class="sr-only">{t('nav.language')}</span>
+	{#each locales.filter((l) => l !== data.locale) as l (l)}
+		<a class={buttonClass('ghost', 'sm')} href={`/locale?lang=${l}&next=${encodeURIComponent(next)}`} hreflang={l} lang={l} data-sveltekit-reload>{localeNames[l]}</a>
+	{/each}
+{/snippet}
+
+{#if data.account}
+	<AppShell brand="VNTI" subtitle={t('app.brand')} {items} current={page.url.pathname} user={{ name: data.account.displayName, detail: data.account.email }}>
+		{#snippet header()}{@render languages()}{/snippet}
+		{#snippet footer()}
+			<form method="POST" action="/logout"><Button type="submit" variant="outline" size="sm" class="w-full">{t('nav.signOut')}</Button></form>
+		{/snippet}
+		<div class="mx-auto max-w-5xl">{@render children()}</div>
+		<footer class="mx-auto mt-10 max-w-5xl text-xs text-muted-foreground print:hidden">{t('app.footer')}</footer>
+	</AppShell>
+{:else if page.url.pathname.startsWith('/login')}
+	{@render children()}
+{:else}
+	<div class="relative min-h-screen bg-login-sky">
+		<div aria-hidden="true" class="pointer-events-none absolute inset-0 bg-[radial-gradient(60rem_40rem_at_20%_10%,rgb(255_255_255/0.85),transparent_60%),radial-gradient(50rem_35rem_at_90%_90%,rgb(37_99_235/0.18),transparent_60%)]"></div>
+		<header class="relative z-10 mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-4">
+			<a href="/" class="flex items-center gap-3">
+				<span class="flex size-9 items-center justify-center rounded-lg bg-brand-navy text-sm font-bold text-white">V</span>
+				<span class="font-semibold tracking-tight text-brand-navy">VNTI <span class="font-normal text-muted-foreground">{t('app.brand')}</span></span>
+			</a>
 			<nav class="flex flex-wrap items-center gap-1 text-sm" aria-label="Main">
-				{#if data.account}
-					<Button variant="ghost" size="sm" href="/profile">{t('nav.profile')}</Button>
-					<Button variant="ghost" size="sm" href="/apply">{t('nav.apply')}</Button>
-					<Button variant="ghost" size="sm" href="/applications">{t('nav.applications')}</Button>
-					<Button variant="ghost" size="sm" href="/card">{t('nav.card')}</Button>
-					<Button variant="ghost" size="sm" href="/data">{t('nav.data')}</Button>
-					<form method="POST" action="/logout"><Button type="submit" variant="outline" size="sm">{t('nav.signOut')}</Button></form>
-				{:else}
-					<Button variant="ghost" size="sm" href="/login">{t('nav.signIn')}</Button>
-					<Button size="sm" href="/register">{t('nav.register')}</Button>
-				{/if}
-				<span class="sr-only">{t('nav.language')}</span>
-				{#each locales.filter((l) => l !== data.locale) as l (l)}
-					<a class={buttonClass('ghost', 'sm')} href={`/locale?lang=${l}&next=${encodeURIComponent(next)}`} hreflang={l} lang={l} data-sveltekit-reload>{localeNames[l]}</a>
-				{/each}
+				<Button variant="ghost" size="sm" href="/login">{t('nav.signIn')}</Button>
+				<Button size="sm" href="/register">{t('nav.register')}</Button>
+				{@render languages()}
 			</nav>
-		</div>
-	</header>
-	<main class="mx-auto max-w-5xl px-4 py-8">{@render children()}</main>
-	<footer class="mx-auto max-w-5xl px-4 pb-8 text-xs text-muted-foreground print:hidden">{t('app.footer')}</footer>
-</div>
+		</header>
+		<main class="relative z-10 mx-auto max-w-5xl px-4 py-8">{@render children()}</main>
+		<footer class="relative z-10 mx-auto max-w-5xl px-4 pb-8 text-xs text-muted-foreground">{t('app.footer')}</footer>
+	</div>
+{/if}

@@ -29,7 +29,8 @@
 	},
 	"dependencies": {
 		"@vnti/ui": "*",
-		"@vnti/bff": "*"
+		"@vnti/bff": "*",
+		"@lucide/svelte": "^1.92.0"
 	},
 	"engines": {
 		"node": ">=22.17"

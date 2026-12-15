@@ -1,3 +1,4 @@
 @import 'tailwindcss';
+@import '@vnti/ui/fonts.css';
 @import '@vnti/ui/theme.css';
 @source '../../../../packages/ui/src';

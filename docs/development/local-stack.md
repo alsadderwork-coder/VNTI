@@ -17,7 +17,9 @@ docker compose -f Platform/Cloud/docker-compose.yml up --build -d
 
 Start order is handled by the compose file: `devsetup` writes keys, the trust bundle and per-service settings into `Platform/Cloud/secrets/` (git-ignored, kept between runs), PostgreSQL creates one database per store, `migrator` applies the SQL migrations, then the hub, nodes, simulators and web apps start. Each node seeds its sample product, officer accounts and two verifiers, and publishes the product to the hub catalogue.
 
-Sign-in details: `Platform/Cloud/secrets/credentials.txt`. Each destination has an officer and two supervisors, and the platform has two reviewers, so dual-control steps can be tried.
+Sign-in details: `Platform/Cloud/secrets/credentials.txt`, and on each sign-in page under "Test users" (development only, ADR-029): choose one to fill the form. Each destination has an officer and two supervisors, and the platform has two reviewers, so dual-control steps can be tried.
+
+Demo data: about four minutes after start the simulators have created 12 demo travellers (demo01@travellers.vnti.test to demo12@travellers.vnti.test) with applications to SA, AE or both; most are paid, the SA officer has granted three and refused one, and the rest wait in the queues (one with a possible watchlist match). Progress and a re-run button: http://localhost:5300/seed. Turn it off with `Simulator__Seed__Enabled=false` in `secrets/simulators.env`.
 
 If you started an earlier version of the stack, run the reset below (`down -v` and delete `Platform/Cloud/secrets/`) once: the second supervisor and reviewer accounts are only written when the secrets are generated.
 

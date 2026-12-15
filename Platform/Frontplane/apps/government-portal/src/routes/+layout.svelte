@@ -2,10 +2,25 @@
 	import './layout.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import Button, { buttonClass } from '@vnti/ui/button.svelte';
-	import Badge from '@vnti/ui/badge.svelte';
+	import AppShell, { type NavItem } from '@vnti/ui/app-shell.svelte';
 	import { localeNames, locales } from '@vnti/ui/i18n';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
+	import {
+		FileText,
+		Footprints,
+		Globe,
+		BadgeCheck,
+		Stamp,
+		Users,
+		LayoutDashboard,
+		Landmark,
+		Plug,
+		Package,
+		ScanLine,
+		Bell,
+		ScrollText
+	} from '@lucide/svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -14,6 +29,33 @@
 	const admin = $derived(role === 'country-admin');
 	const { t } = $derived(i18n(data.locale));
 	const next = $derived(page.url.pathname + page.url.search);
+
+	// Same pages and role rules as before; grouped like the AMAN sidebar.
+	const items = $derived.by(() => {
+		const list: NavItem[] = [];
+		const cases = t('nav.group.cases');
+		const config = t('nav.group.configuration');
+		if (!admin) {
+			list.push({ href: '/applications', label: t('nav.applications'), icon: FileText, group: cases });
+			list.push({ href: '/movements', label: t('nav.movements'), icon: Footprints, group: cases });
+		}
+		if (supervisor) {
+			list.push({ href: '/cross-border', label: t('nav.crossBorder'), icon: Globe, group: cases });
+			list.push({ href: '/authorisations', label: t('nav.authorisations'), icon: BadgeCheck, group: cases });
+			list.push({ href: '/home-attestations', label: t('nav.homeAttestations'), icon: Stamp, group: cases });
+		}
+		if (admin) list.push({ href: '/users', label: t('nav.staff'), icon: Users, group: config });
+		if (supervisor || admin) {
+			list.push({ href: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, group: config });
+			list.push({ href: '/settlement', label: t('nav.settlement'), icon: Landmark, group: config });
+			list.push({ href: '/integrations', label: t('nav.integrations'), icon: Plug, group: config });
+			list.push({ href: '/products', label: t('nav.products'), icon: Package, group: config });
+			list.push({ href: '/verifiers', label: t('nav.verifiers'), icon: ScanLine, group: config });
+			list.push({ href: '/notifications', label: t('nav.notifications'), icon: Bell, group: config });
+			list.push({ href: '/audit', label: t('nav.audit'), icon: ScrollText, group: config });
+		}
+		return list;
+	});
 </script>
 
 <svelte:head>
@@ -21,47 +63,32 @@
 	<title>{t('app.title', { country: data.country })}</title>
 </svelte:head>
 
-<div class="min-h-screen bg-muted/40">
-	<header class="border-b bg-background">
-		<div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-			<a href="/" class="flex items-center gap-2 font-semibold tracking-tight">
-				VNTI <Badge variant="outline">{t('app.destination', { country: data.country })}</Badge>
-			</a>
-			<nav class="flex items-center gap-1 text-sm">
-				{#if data.account}
-					{#if !admin}
-						<Button variant="ghost" size="sm" href="/applications">{t('nav.applications')}</Button>
-						<Button variant="ghost" size="sm" href="/movements">{t('nav.movements')}</Button>
-					{/if}
-					{#if supervisor}
-						<Button variant="ghost" size="sm" href="/cross-border">{t('nav.crossBorder')}</Button>
-						<Button variant="ghost" size="sm" href="/authorisations">{t('nav.authorisations')}</Button>
-						<Button variant="ghost" size="sm" href="/home-attestations">{t('nav.homeAttestations')}</Button>
-					{/if}
-					{#if admin}
-						<Button variant="ghost" size="sm" href="/users">{t('nav.staff')}</Button>
-					{/if}
-					{#if supervisor || admin}
-						<Button variant="ghost" size="sm" href="/dashboard">{t('nav.dashboard')}</Button>
-						<Button variant="ghost" size="sm" href="/settlement">{t('nav.settlement')}</Button>
-						<Button variant="ghost" size="sm" href="/integrations">{t('nav.integrations')}</Button>
-						<Button variant="ghost" size="sm" href="/products">{t('nav.products')}</Button>
-						<Button variant="ghost" size="sm" href="/verifiers">{t('nav.verifiers')}</Button>
-						<Button variant="ghost" size="sm" href="/notifications">{t('nav.notifications')}</Button>
-						<Button variant="ghost" size="sm" href="/audit">{t('nav.audit')}</Button>
-					{/if}
-					<span class="px-2 text-xs text-muted-foreground">{data.account.displayName} ({t(`role.${data.account.role}`)})</span>
-					<form method="POST" action="/logout"><Button type="submit" variant="outline" size="sm">{t('nav.signOut')}</Button></form>
-				{/if}
-				<span class="sr-only">{t('nav.language')}</span>
-				{#each locales.filter((l) => l !== data.locale) as l (l)}
-					<a class={buttonClass('ghost', 'sm')} href={`/locale?lang=${l}&next=${encodeURIComponent(next)}`} hreflang={l} lang={l} data-sveltekit-reload>{localeNames[l]}</a>
-				{/each}
-			</nav>
-		</div>
-	</header>
-	<main class="mx-auto max-w-6xl px-4 py-8">
+{#snippet languages()}
+	<span class="sr-only">{t('nav.language')}</span>
+	{#each locales.filter((l) => l !== data.locale) as l (l)}
+		<a class={buttonClass('ghost', 'sm')} href={`/locale?lang=${l}&next=${encodeURIComponent(next)}`} hreflang={l} lang={l} data-sveltekit-reload>{localeNames[l]}</a>
+	{/each}
+{/snippet}
+
+{#if data.account}
+	<AppShell
+		brand="VNTI"
+		subtitle={t('app.destination', { country: data.country })}
+		{items}
+		current={page.url.pathname}
+		user={{ name: data.account.displayName, detail: t(`role.${data.account.role}`) }}>
+		{#snippet header()}{@render languages()}{/snippet}
+		{#snippet footer()}
+			<form method="POST" action="/logout"><Button type="submit" variant="outline" size="sm" class="w-full">{t('nav.signOut')}</Button></form>
+		{/snippet}
 		{@render children()}
-	</main>
-	<footer class="mx-auto max-w-6xl px-4 pb-8 text-xs text-muted-foreground">{t('app.footer')}</footer>
-</div>
+		<footer class="mt-10 text-xs text-muted-foreground">{t('app.footer')}</footer>
+	</AppShell>
+{:else if page.url.pathname.startsWith('/login')}
+	{@render children()}
+{:else}
+	<div class="min-h-screen bg-login-sky">
+		<div class="flex justify-end px-4 py-3 text-sm">{@render languages()}</div>
+		<main class="mx-auto max-w-xl px-4 pb-16">{@render children()}</main>
+	</div>
+{/if}

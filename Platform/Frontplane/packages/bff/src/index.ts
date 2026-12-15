@@ -133,3 +133,29 @@ export function createApi(options: ApiOptions) {
 export function message(error: unknown): string {
 	return error instanceof ApiError ? error.message : 'Something went wrong. Try again.';
 }
+
+export interface TestUser {
+	name: string;
+	email: string;
+	password: string;
+	role: string;
+}
+
+/**
+ * Test users for the sign-in page (local development only, as AMAN's sign-in page offers them). The list is
+ * read from the JSON file named by VNTI_TEST_USERS_FILE, which only the local Docker stack sets (the dev
+ * secrets tool writes it with the generated synthetic passwords). Without the variable, or when NODE_ENV is
+ * production and VNTI_ALLOW_TEST_USERS is not "true", the list is empty, so a deployment never shows it.
+ */
+export async function loadTestUsers(env: Record<string, string | undefined>): Promise<TestUser[]> {
+	const file = env.VNTI_TEST_USERS_FILE;
+	if (!file) return [];
+	if (env.NODE_ENV === 'production' && env.VNTI_ALLOW_TEST_USERS !== 'true') return [];
+	try {
+		const { readFile } = await import('node:fs/promises');
+		const users = JSON.parse(await readFile(file, 'utf8')) as TestUser[];
+		return Array.isArray(users) ? users.filter((u) => u && typeof u.email === 'string' && typeof u.password === 'string') : [];
+	} catch {
+		return [];
+	}
+}

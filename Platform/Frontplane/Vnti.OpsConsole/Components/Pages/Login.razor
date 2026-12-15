@@ -1,6 +1,9 @@
 @page "/login"
+@using System.Text.Json
+@inject IWebHostEnvironment Environment
+@inject IConfiguration Configuration
 
-<div class="card" style="max-width:420px;margin:40px auto">
+<div class="card" style="max-width:@(TestUsers.Count > 0 ? "680px" : "420px");margin:40px auto">
     <h2>Platform staff sign-in</h2>
     @if (Accepted == 1)
     {
@@ -17,6 +20,18 @@
         <button type="submit">Sign in</button>
     </form>
     <p><a href="/accept-invitation">I have an invitation code</a></p>
+    @if (TestUsers.Count > 0)
+    {
+        <h3>Test users</h3>
+        <p>Development only: synthetic accounts of the local stack (ADR-029).</p>
+        <table style="font-size:13px">
+            <tr><th>Name</th><th>Email</th><th>Password</th></tr>
+            @foreach (var user in TestUsers)
+            {
+                <tr><td>@user.Name</td><td>@user.Email</td><td><code>@user.Password</code></td></tr>
+            }
+        </table>
+    }
 </div>
 
 @code {
@@ -25,4 +40,18 @@
 
     [SupplyParameterFromQuery]
     private int Accepted { get; set; }
+
+    private List<TestUser> TestUsers { get; set; } = [];
+
+    // Listed only in the Development environment and only when the local stack names the file (TestUsers__File).
+    protected override void OnInitialized()
+    {
+        var file = Configuration["TestUsers:File"];
+        if (Environment.IsDevelopment() && !string.IsNullOrEmpty(file) && File.Exists(file))
+        {
+            TestUsers = JsonSerializer.Deserialize<List<TestUser>>(File.ReadAllText(file), new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? [];
+        }
+    }
+
+    private sealed record TestUser(string Name, string Email, string Password, string Role);
 }

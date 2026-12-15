@@ -1,11 +1,17 @@
 import { fail, redirect } from '@sveltejs/kit';
-import type { TokenResponse } from '@vnti/bff';
+import { loadTestUsers, type TokenResponse } from '@vnti/bff';
 import { api } from '#lib/server/api.js';
 import { i18n } from '#lib/i18n.js';
 import { safeNext } from '#lib/server/guard.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ url }) => ({ verified: url.searchParams.has('verified'), email: url.searchParams.get('email') ?? '', next: safeNext(url.searchParams.get('next')) });
+// Test users: local development only (see loadTestUsers); the seeded synthetic travellers.
+export const load: PageServerLoad = async ({ url }) => ({
+	verified: url.searchParams.has('verified'),
+	email: url.searchParams.get('email') ?? '',
+	next: safeNext(url.searchParams.get('next')),
+	testUsers: await loadTestUsers(process.env)
+});
 
 export const actions: Actions = {
 	default: async ({ request, cookies, locals, getClientAddress, url }) => {

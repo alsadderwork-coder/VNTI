@@ -299,5 +299,9 @@ export const en = {
 	'profile.attestation.consent': "I agree that my name, date of birth, nationality, passport details and identity check summary are sent to {country} for this request.",
 	'profile.attestation.request': "Ask for an attestation",
 	'status.Requested': "Requested",
-	'status.Issued': "Issued"
+	'status.Issued': "Issued",
+	'login.lead': "Sign in to your traveller account.",
+	'login.noAccount': "No account yet? Create one",
+	'login.testUsers': "Test users",
+	'login.testUsersHint': "Local development only. Click to fill the form."
 };
