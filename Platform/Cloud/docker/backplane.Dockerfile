@@ -6,6 +6,7 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 COPY global.json Directory.Build.props Directory.Packages.props Vnti.slnx .editorconfig ./
 COPY Platform/Backplane Platform/Backplane
 COPY Platform/Frontplane/Vnti.OpsConsole Platform/Frontplane/Vnti.OpsConsole
+COPY Platform/Cloud/trust Platform/Cloud/trust
 RUN set -e; \
     for p in Vnti.Api.Hub Vnti.Api.Node Vnti.Simulators Vnti.Migrator Vnti.DevSetup; do \
       dotnet publish "Platform/Backplane/$p/$p.csproj" -c Release -o "/out/$p"; \

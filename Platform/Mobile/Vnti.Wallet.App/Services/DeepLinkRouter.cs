@@ -20,7 +20,7 @@ public sealed class DeepLinkRouter(WalletClient wallet, IServiceProvider service
         {
             if (link.StartsWith(CredentialProtocol.CredentialOfferScheme, StringComparison.Ordinal))
             {
-                var credential = await wallet.ReceiveOfferAsync(link, CancellationToken.None);
+                var credential = await wallet.ReceiveOfferAsync(link, null, CancellationToken.None);
                 CredentialsChanged?.Invoke(this, EventArgs.Empty);
                 await Alert(page, "Authorisation added", $"Issued by {new Uri(credential.Issuer).Host}.");
             }

@@ -21,10 +21,18 @@ namespace Vnti.IntegrationTests.EndToEnd;
 public sealed class PilotStack : IAsyncDisposable
 {
     public const string Password = "synthetic-pilot-password-1";
+
+    /// <summary>The traveller portal page the nodes send the browser to for wallet sign-in (not served in tests; the test plays the portal).</summary>
+    public const string PortalSignInUrl = "http://portal.test/wallet/authorize";
     public required WebApplicationFactory<HubApiEntryPoint> Hub { get; init; }
     public required IReadOnlyDictionary<string, WebApplicationFactory<NodeApiEntryPoint>> Nodes { get; init; }
     public required WebApplicationFactory<SimulatorsEntryPoint> Simulators { get; init; }
     public required DevSecretSet Secrets { get; init; }
+
+    private Dictionary<string, Func<HttpMessageHandler>> Router { get; init; } = [];
+
+    /// <summary>A client that reaches every test server by its host name, as a phone reaches the Hub and the nodes; redirects are not followed.</summary>
+    public HttpClient RoutedClient() => new(new HostRouter(Router));
 
     /// <summary>The country's development credential CA (ADR-027), as a wallet or verifier pins it.</summary>
     public IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2> CredentialRoots(string country) =>
@@ -47,7 +55,7 @@ public sealed class PilotStack : IAsyncDisposable
         }
 
         var directory = Path.Combine(Path.GetTempPath(), $"vnti-e2e-{suffix}");
-        var secrets = DevSecrets.Generate(directory, ["SA", "AE"], nodeBaseUrl: c => $"http://node-{c.ToLowerInvariant()}");
+        var secrets = DevSecrets.Generate(directory, ["SA", "AE"], nodeBaseUrl: c => $"http://node-{c.ToLowerInvariant()}", hubBaseUrl: "http://hub");
         var router = new Dictionary<string, Func<HttpMessageHandler>>(StringComparer.OrdinalIgnoreCase);
 
         void Common(IWebHostBuilder builder)
@@ -95,6 +103,11 @@ public sealed class PilotStack : IAsyncDisposable
             builder.UseSetting("Seed:Accounts:3:Role", "platform-admin");
             builder.UseSetting("Seed:Accounts:3:DisplayName", "Second platform administrator");
             builder.UseSetting("Seed:TrustMaterialFromSimulator", "true");
+            builder.UseSetting("WalletProvider:Issuer", "http://hub");
+            builder.UseSetting("WalletProvider:SigningKeyPemPath", secrets.Hub.WalletProviderKeyPath);
+            builder.UseSetting("WalletProvider:CertificateChainPemPath", secrets.Hub.WalletProviderChainPath);
+            builder.UseSetting("WalletProvider:AndroidRootsPemPath", secrets.Hub.AndroidRootsPath);
+            builder.UseSetting("WalletProvider:AllowSoftwareKeys", "true");
         });
 
         var nodes = new Dictionary<string, WebApplicationFactory<NodeApiEntryPoint>>();
@@ -120,6 +133,8 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting("Crypto:Node:LookupKey", node.LookupKey);
                 builder.UseSetting("Payments:WebhookSecret", node.WebhookSecret);
                 builder.UseSetting("Seed:SampleProducts", "true");
+                builder.UseSetting("Wallet:MinimumKeyStorage", "software");
+                builder.UseSetting("Wallet:HubSignInUrl", PortalSignInUrl);
                 if (node.Country == "AE")
                 {
                     // FR-AUD-011: AE's (synthetic) law withholds border-authority checks from the traveller's log.
@@ -194,7 +209,7 @@ public sealed class PilotStack : IAsyncDisposable
             _ = factory.Server;
         }
 
-        return new PilotStack { Hub = hub, Nodes = nodes, Simulators = simulators, Secrets = secrets, NodeDatabases = nodeDbs, VaultDatabase = vaultDb };
+        return new PilotStack { Router = router, Hub = hub, Nodes = nodes, Simulators = simulators, Secrets = secrets, NodeDatabases = nodeDbs, VaultDatabase = vaultDb };
     }
 
     public HttpClient Client(string host) => host switch

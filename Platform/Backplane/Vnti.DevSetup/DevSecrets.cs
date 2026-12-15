@@ -11,7 +11,7 @@ public sealed record DevVerifier(string Country, string ClientId, string Name, s
 
 public sealed record DevNode(string Country, string TokenKeyPath, string FederationKeyPath, string CredentialKeyPath, string CredentialEcKeyPath, string CredentialChainPath, string FieldKeyId, string FieldKey, string LookupKey, string WebhookSecret, string SupervisorPassword, string OfficerPassword);
 
-public sealed record DevHub(string TokenKeyPath, string FederationKeyPath, string FieldKeyId, string FieldKey, string LookupKey, string ReviewerPassword);
+public sealed record DevHub(string TokenKeyPath, string FederationKeyPath, string FieldKeyId, string FieldKey, string LookupKey, string ReviewerPassword, string WalletProviderKeyPath, string WalletProviderChainPath, string AndroidRootsPath, string AndroidTestRootKeyPath, string AndroidTestRootPath);
 
 public sealed record DevSecretSet(string Directory, string TrustBundlePath, DevHub Hub, IReadOnlyList<DevNode> Nodes, IReadOnlyList<DevVerifier> Verifiers);
 
@@ -28,7 +28,10 @@ public static class DevSecrets
     /// <summary>The node base URL the local compose stack uses; it is the credential issuer named in the node certificate.</summary>
     public static string ComposeNodeBaseUrl(string country) => $"http://node-{country.ToLowerInvariant()}:8080";
 
-    public static DevSecretSet Generate(string directory, IReadOnlyList<string> countries, TimeSpan? trustLifetime = null, Func<string, string>? nodeBaseUrl = null)
+    /// <summary>The Hub's public URL in the local stack: the wallet provider's issuer and its certificate's subject URI.</summary>
+    public const string ComposeHubBaseUrl = "http://hub:8080";
+
+    public static DevSecretSet Generate(string directory, IReadOnlyList<string> countries, TimeSpan? trustLifetime = null, Func<string, string>? nodeBaseUrl = null, string? hubBaseUrl = null)
     {
         nodeBaseUrl ??= ComposeNodeBaseUrl;
         Directory.CreateDirectory(directory);
@@ -65,7 +68,30 @@ public static class DevSecrets
         var hubToken = WriteKey("hub-token.pem", out _);
         var hubFederation = WriteKey("hub-federation.pem", out var hubFederationKey);
         entries.Add(TrustEntryIssuer.Sign(FederationProtocol.OperatorAuthority, FederationProtocol.HubDeploymentId, null, [PublicJwk(hubFederationKey)], now.AddMinutes(-5), notAfter, Credentials(operatorRoot, operatorJwk)));
-        var hub = new DevHub(hubToken, hubFederation, "dev1", Secret(32), Secret(32), Password());
+
+        // ADR-027 decision 7: the operator's wallet provider CA (EC P-256) issues the Hub's attestation certificate.
+        using var providerCaKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        File.WriteAllText(Path.Combine(directory, "operator-wallet-provider-ca.pem"), providerCaKey.ExportPkcs8PrivateKeyPem());
+        var providerCa = CertificateFactory.CreateRoot(providerCaKey, "VNTI operator wallet provider CA (development)", now.AddMinutes(-5), now.AddYears(5));
+        File.WriteAllText(Path.Combine(directory, "operator-wallet-provider-ca.crt"), providerCa.ExportCertificatePem());
+        certificateRoots.Add(new TrustBundle.CertificateRoot(FederationProtocol.OperatorAuthority, CertificatePurposes.WalletProvider, [Convert.ToBase64String(providerCa.RawData)]));
+        using var providerKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var providerKeyPath = Path.Combine(directory, "hub-wallet-provider-ec.pem");
+        File.WriteAllText(providerKeyPath, providerKey.ExportPkcs8PrivateKeyPem());
+        var providerLeaf = CertificateFactory.CreateLeaf(providerCa, providerCaKey, providerKey, "VNTI wallet provider (development)", hubBaseUrl ?? ComposeHubBaseUrl, now.AddMinutes(-5), notAfter);
+        var providerChainPath = Path.Combine(directory, "hub-wallet-provider-chain.pem");
+        File.WriteAllText(providerChainPath, providerLeaf.ExportCertificatePem());
+
+        // Android attestation roots the Hub accepts: Google's (real phones) and a development root for simulated devices in tests.
+        using var androidTestKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var androidTestKeyPath = Path.Combine(directory, "android-test-attestation-root.pem");
+        File.WriteAllText(androidTestKeyPath, androidTestKey.ExportPkcs8PrivateKeyPem());
+        var androidTestRoot = CertificateFactory.CreateRoot(androidTestKey, "VNTI development Android attestation root", now.AddMinutes(-5), now.AddYears(5));
+        var androidTestRootPath = Path.Combine(directory, "android-test-attestation-root.crt");
+        File.WriteAllText(androidTestRootPath, androidTestRoot.ExportCertificatePem());
+        var androidRootsPath = Path.Combine(directory, "android-attestation-roots.pem");
+        File.WriteAllText(androidRootsPath, GoogleAndroidRoots() + androidTestRoot.ExportCertificatePem() + "\n");
+        var hub = new DevHub(hubToken, hubFederation, "dev1", Secret(32), Secret(32), Password(), providerKeyPath, providerChainPath, androidRootsPath, androidTestKeyPath, androidTestRootPath);
 
         var nodes = new List<DevNode>();
         var verifiers = new List<DevVerifier>();
@@ -107,6 +133,14 @@ public static class DevSecrets
         var bundlePath = Path.Combine(directory, "trust-bundle.json");
         File.WriteAllText(bundlePath, new TrustBundle(roots, entries, null, certificateRoots).ToJson());
         return new DevSecretSet(directory, bundlePath, hub, nodes, verifiers);
+    }
+
+    private static string GoogleAndroidRoots()
+    {
+        using var stream = typeof(DevSecrets).Assembly.GetManifestResourceStream("google-android-attestation-roots.pem")
+            ?? throw new InvalidOperationException("The Google Android attestation roots resource is missing.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
     }
 
     public static string Secret(int bytes) => Convert.ToBase64String(RandomNumberGenerator.GetBytes(bytes));

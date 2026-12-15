@@ -24,15 +24,18 @@ public sealed class PresentationTests(PostgresFixture postgres)
         var sim = stack.Client("simulators");
         var ae = stack.Client("AE");
         await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
-        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"vp-{Guid.NewGuid():N}@example.test", ct));
+        var email = $"vp-{Guid.NewGuid():N}@example.test";
+        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, email, ct));
         var passport = $"VP{Random.Shared.Next(1000000, 9999999)}";
         await TravellerFlow.ActivateProfileAsync(hub, "Rana", $"Present{Guid.NewGuid():N}"[..12], passport, ct);
         await TravellerFlow.ApplyAndPayAsync(hub, sim, ["AE"], ct);
         var draft = (await PilotStack.WaitForAsync(() => TravellerFlow.WaitForStatusAsync(hub, "AE", "Granted", ct), d => d.Single().TryGetProperty("walletOffer", out var o) && o.ValueKind == JsonValueKind.String, "wallet offer")).Single();
-        var (issuer, code) = WalletIssuanceTests.ReadOffer(draft.GetProperty("walletOffer").GetString()!);
-        var accessToken = (await WalletIssuanceTests.Token(ae, code, ct)).GetProperty("access_token").GetString()!;
+        var (issuer, code) = WalletProtocol.ReadOffer(draft.GetProperty("walletOffer").GetString()!);
+        using var dpop = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var txCode = await WalletProtocol.TxCodeAsync(hub, sim, email, draft.GetProperty("id").GetGuid(), ct);
+        var accessToken = (await WalletProtocol.TokenAsync(ae, issuer, code, txCode, dpop, ct)).Body.GetProperty("access_token").GetString()!;
         using var holder = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var sdJwt = (await WalletIssuanceTests.IssueAsync(ae, accessToken, holder, issuer, ct)).Body.GetProperty("credentials")[0].GetProperty("credential").GetString()!;
+        var sdJwt = (await WalletProtocol.IssueAsync(ae, issuer, accessToken, dpop, holder, issuer, ct)).Body.GetProperty("credentials")[0].GetProperty("credential").GetString()!;
 
         var border = stack.Secrets.Verifiers.Single(v => v.Country == "AE" && v.ClaimSet == "border");
         var carrier = stack.Secrets.Verifiers.Single(v => v.Country == "AE" && v.ClaimSet == "carrier");

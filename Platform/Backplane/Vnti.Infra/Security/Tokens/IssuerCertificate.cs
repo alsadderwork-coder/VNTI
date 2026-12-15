@@ -74,6 +74,9 @@ public sealed class IssuerCertificate
 public interface ICertificateRoots
 {
     IReadOnlyList<X509Certificate2> For(string authority, string purpose);
+
+    /// <summary>Every pinned root for a purpose, whichever authority published it (wallet providers).</summary>
+    IReadOnlyList<X509Certificate2> For(string purpose);
 }
 
 /// <summary>Purpose names of certificate roots; the same values as the trust bundle's (Vnti.Federation.CertificatePurposes).</summary>

@@ -22,7 +22,8 @@ public sealed record StatusExtras(
     string? CredentialJws = null,
     DateTimeOffset? ValidUntil = null,
     DraftStatus? TravellerStatus = null,
-    string? WalletOffer = null);
+    string? WalletOffer = null,
+    string? WalletTxCode = null);
 
 /// <summary>
 /// Moves applications through their lifecycle (only allowed transitions), keeps the status history
@@ -81,7 +82,8 @@ public sealed class SvcCaseStatus(UnitOfWork unitOfWork, SvcAudit audit, FieldPr
                 ["destination"] = node.CountryValue,
                 ["status"] = status.ToString(),
                 ["nextAction"] = extras.NextAction,
-            }, cancellationToken));
+            }, cancellationToken),
+            extras.WalletTxCode);
         await unitOfWork.Session.EnqueueAsync(Deployments.Hub, MessageTypes.StatusChanged, MessagePurposes.StatusNotification, application.HubDraftId.ToString(), payload, timeProvider.GetUtcNow(), cancellationToken);
     }
 

@@ -101,6 +101,18 @@ public static class HubEndpoints
                     .ToList(),
             })).AllowAnonymous();
 
+        // ADR-027 decision 7: the Hub as wallet provider. Anonymous: the device proves itself with key attestation.
+        app.MapPost("/wallet/provider/challenge", (SvcWalletProvider svc, HttpContext http) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(new { challenge = svc.Challenge() });
+        }).AllowAnonymous().RequireRateLimiting(DependencyRegister.SignInRateLimit);
+        app.MapPost("/wallet/provider/attestations", async (WalletAttestationRequest request, SvcWalletProvider svc, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(await svc.AttestAsync(request, ct));
+        }).AllowAnonymous().RequireRateLimiting(DependencyRegister.SignInRateLimit);
+
         // Public catalogue mirror.
         app.MapGet("/catalogue", async (SvcCatalogue svc, CancellationToken ct) => Results.Ok(await svc.ListCurrentAsync(ct)))
             .AllowAnonymous().WithUnitOfWork();
@@ -181,6 +193,17 @@ public static class HubEndpoints
             await svc.RelinkAsync(user.AccountId(), id, ct);
             return Results.NoContent();
         }).RequirePermission(Permissions.ProfileSelf);
+
+        traveller.MapPost("/applications/{id:guid}/wallet-code", async (Guid id, ClaimsPrincipal user, SvcWalletSignIn svc, CancellationToken ct) =>
+        {
+            await svc.SendTxCodeAsync(user.AccountId(), id, ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.ProfileSelf).RequireRateLimiting(DependencyRegister.SignInRateLimit);
+
+        // ADR-027: the traveller approves a wallet's authorisation request at a destination node.
+        traveller.MapPost("/wallet/approve", async (WalletApproval input, ClaimsPrincipal user, SvcWalletSignIn svc, CancellationToken ct) =>
+            Results.Ok(await svc.ApproveAsync(user.AccountId(), input, ct)))
+            .RequirePermission(Permissions.ProfileSelf);
 
         traveller.MapGet("/data-export", async (ClaimsPrincipal user, SvcDataRights svc, CancellationToken ct) => Results.Ok(await svc.ExportAsync(user.AccountId(), ct)))
             .RequirePermission(Permissions.ProfileSelf);

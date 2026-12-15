@@ -6,7 +6,8 @@ using Microsoft.IdentityModel.Tokens;
 namespace Vnti.Credentials;
 
 /// <summary>A verified OpenID4VCI key proof: the holder's public key and the nonce it answered.</summary>
-public sealed record VerifiedProof(JsonObject HolderJwk, string Thumbprint, string Nonce);
+/// <summary>A verified jwt key proof; <c>KeyAttestation</c> is the unverified key_attestation header (OpenID4VCI 1.0 Appendix D) for the issuer to check.</summary>
+public sealed record VerifiedProof(JsonObject HolderJwk, string Thumbprint, string Nonce, string? KeyAttestation = null);
 
 /// <summary>The status reference of a credential (draft-ietf-oauth-status-list section 6.2).</summary>
 public sealed record StatusReference(string Uri, int Index);
@@ -69,7 +70,8 @@ public static class CredentialVerifier
             throw new CredentialException("invalid_proof", "the proof does not contain a c_nonce value");
         }
 
-        return new VerifiedProof(EcJwk.PublicJwk(key.ECDsa), EcJwk.Thumbprint(jwk), nonce);
+        var keyAttestation = unverified.TryGetHeaderValue<string>(KeyAttestation.ProofHeader, out var attestation) ? attestation : null;
+        return new VerifiedProof(EcJwk.PublicJwk(key.ECDsa), EcJwk.Thumbprint(jwk), nonce, keyAttestation);
     }
 
     /// <summary>

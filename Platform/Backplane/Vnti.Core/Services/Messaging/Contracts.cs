@@ -172,13 +172,20 @@ public sealed record StatusChangedV1(
     DateTimeOffset? ValidUntil,
     DateTimeOffset OccurredAt,
     string? WalletOffer = null,
-    IReadOnlyList<RenderedNotice>? Notices = null);
+    IReadOnlyList<RenderedNotice>? Notices = null,
+    string? WalletTxCode = null);
 
 /// <summary>
 /// The destination's own notification text for a status change, one per language and channel it has
 /// templates for (FR-NOT-002). The hub picks the traveller's language and never edits the text.
 /// </summary>
 public sealed record RenderedNotice(string Language, string Channel, string Subject, string Body, int TemplateVersion);
+
+/// <summary>
+/// Hub to node, through the traveller's browser and signed with the Hub federation key: the signed-in traveller
+/// approved a wallet's authorisation request (ADR-027 decision 3). The node checks the state it sent.
+/// </summary>
+public sealed record WalletSignInV1(string SubjectId, string State, Guid? DraftId, DateTimeOffset IssuedAt);
 
 public sealed record ApplicantResponseV1(Guid DraftId, Guid InformationRequestId, string Response);
 

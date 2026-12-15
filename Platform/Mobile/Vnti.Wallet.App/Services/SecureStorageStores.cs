@@ -13,7 +13,9 @@ public sealed class SecureStorageHolderKeyStore : IHolderKeyStore
 {
     private const string Prefix = "vnti.holder-key.";
 
-    public async Task<ECDsa> CreateAsync(string keyId, CancellationToken ct)
+    public Task<IReadOnlyList<byte[]>?> AttestationChainAsync(string keyId, CancellationToken ct) => Task.FromResult<IReadOnlyList<byte[]>?>(null);
+
+    public async Task<ECDsa> CreateAsync(string keyId, string? attestationChallenge, CancellationToken ct)
     {
         if (await SecureStorage.Default.GetAsync(Prefix + keyId) is not null)
         {

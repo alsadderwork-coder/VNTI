@@ -43,7 +43,12 @@ public static class EnvFiles
             .AppendLine($"Seed__Accounts__3__Password={set.Hub.ReviewerPassword}")
             .AppendLine("Seed__Accounts__3__Role=platform-admin")
             .AppendLine("Seed__Accounts__3__DisplayName=Second platform administrator")
-            .AppendLine("Seed__TrustMaterialFromSimulator=true");
+            .AppendLine("Seed__TrustMaterialFromSimulator=true")
+            .AppendLine($"WalletProvider__Issuer={DevSecrets.ComposeHubBaseUrl}")
+            .AppendLine($"WalletProvider__SigningKeyPemPath={InContainer(set.Hub.WalletProviderKeyPath)}")
+            .AppendLine($"WalletProvider__CertificateChainPemPath={InContainer(set.Hub.WalletProviderChainPath)}")
+            .AppendLine($"WalletProvider__AndroidRootsPemPath={InContainer(set.Hub.AndroidRootsPath)}")
+            .AppendLine("WalletProvider__AllowSoftwareKeys=true");
         foreach (var node in nodes)
         {
             hub.AppendLine($"Federation__Peers__node-{node.Country}=http://node-{node.Country.ToLowerInvariant()}:8080");
@@ -76,6 +81,8 @@ public static class EnvFiles
                 .AppendLine($"Payments__WebhookSecret={node.WebhookSecret}")
                 .AppendLine("Providers__SimulatorBaseUrl=http://simulators:8080/")
                 .AppendLine("Seed__SampleProducts=true")
+                .AppendLine("Wallet__MinimumKeyStorage=software")
+                .AppendLine("Wallet__HubSignInUrl=http://localhost:3000/wallet/authorize")
                 .AppendLine($"Seed__Accounts__0__Email=supervisor@{lower}.vnti.test")
                 .AppendLine($"Seed__Accounts__0__Password={node.SupervisorPassword}")
                 .AppendLine("Seed__Accounts__0__Role=supervisor")

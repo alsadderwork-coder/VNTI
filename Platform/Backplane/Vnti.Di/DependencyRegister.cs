@@ -154,6 +154,7 @@ public static class DependencyRegister
         services.AddScoped<SvcWorkflowRuntime>();
         services.AddScoped<SvcAuthorisations>();
         services.AddScoped<SvcBorderWriteBack>();
+        services.AddSingleton(configuration.GetSection(WalletIssuanceOptions.Section).Get<WalletIssuanceOptions>() ?? new WalletIssuanceOptions());
         services.AddScoped<SvcWalletIssuance>();
         services.AddScoped<SvcCaseReview>();
         services.AddScoped<SvcNodeReports>();
@@ -213,6 +214,23 @@ public static class DependencyRegister
         services.AddScoped(sp => StaffAccounts(sp, null));
         services.AddScoped(sp => Vault<SvcSubmissions>(sp));
         services.AddScoped(sp => Vault<SvcDataRights>(sp));
+        var hubWallet = configuration.GetSection("Wallet").Get<HubWalletOptions>() ?? new HubWalletOptions();
+        services.AddSingleton(new HubWalletOptions { CredentialIssuers = new Dictionary<string, string>(hubWallet.CredentialIssuers, StringComparer.OrdinalIgnoreCase) });
+        services.AddScoped(sp => Vault<SvcWalletSignIn>(sp));
+
+        // ADR-027 decision 7: the Hub as wallet provider for the VNTI Android app.
+        var walletProvider = configuration.GetSection(WalletProviderOptions.Section).Get<WalletProviderOptions>() ?? new WalletProviderOptions();
+        services.AddSingleton(walletProvider);
+        services.AddSingleton(sp => new WalletProviderCertificate(
+            !string.IsNullOrWhiteSpace(walletProvider.SigningKeyPemPath) && !string.IsNullOrWhiteSpace(walletProvider.CertificateChainPemPath)
+                ? IssuerCertificate.Load(walletProvider.SigningKeyPemPath, walletProvider.CertificateChainPemPath)
+                : builder.Environment.IsEnvironment("Testing")
+                    ? IssuerCertificate.CreateEphemeral(walletProvider.Issuer, sp.GetRequiredService<TimeProvider>())
+                    : throw new InvalidOperationException("WalletProvider:SigningKeyPemPath and WalletProvider:CertificateChainPemPath are required; run the dev secrets tool or issue the certificate from the operator wallet provider CA.")));
+        services.AddHttpClient(nameof(HttpAndroidRevocationList), client => client.Timeout = TimeSpan.FromSeconds(15));
+        services.AddSingleton<IAndroidRevocationList>(sp => sp.GetRequiredService<HttpAndroidRevocationList>());
+        services.AddSingleton(sp => new HttpAndroidRevocationList(sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(HttpAndroidRevocationList)), walletProvider, sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<SvcWalletProvider>();
         services.AddScoped(sp => Vault<SvcDisclosureLog>(sp));
         services.AddScoped(sp => Vault<SvcDataAccessRouting>(sp));
         services.AddScoped(sp => Vault<SvcFinancialEvidence>(sp));
@@ -390,6 +408,8 @@ public static class DependencyRegister
 public sealed class TrustRegistryCertificateRoots(TrustRegistry registry) : ICertificateRoots
 {
     public IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2> For(string authority, string purpose) => registry.CertificateRootsFor(authority, purpose);
+
+    public IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2> For(string purpose) => registry.CertificateRootsFor(purpose).Select(r => r.Root).ToList();
 }
 
 /// <summary>This deployment's federation signing credentials, shared by envelopes and attestations.</summary>

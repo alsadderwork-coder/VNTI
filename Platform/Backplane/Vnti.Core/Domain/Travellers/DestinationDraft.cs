@@ -46,6 +46,9 @@ public class DestinationDraft
 
     /// <summary>The destination's current OpenID4VCI credential offer (ADR-026); cleared when the authorisation stops being valid.</summary>
     public virtual string? WalletOffer { get; set; }
+
+    /// <summary>The offer's transaction code, protected; e-mailed to the traveller on request, never shown in the portal (ADR-027).</summary>
+    public virtual string? WalletTxCodeProtected { get; set; }
     public virtual DateTimeOffset? ValidUntil { get; set; }
     public virtual DateTimeOffset CreatedAt { get; protected set; }
     public virtual DateTimeOffset UpdatedAt { get; set; }

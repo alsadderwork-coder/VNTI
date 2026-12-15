@@ -19,6 +19,12 @@ public static class TravellerNotices
         _ => ("Your VNTI verification code", $"Your verification code is {code}. It expires in {minutes} minutes."),
     };
 
+    public static (string Subject, string Body) WalletCode(string language, string code, string reference) => Normalise(language) switch
+    {
+        "ar" => ("رمز إضافة التصريح إلى المحفظة", $"رمز إضافة التصريح {reference} إلى محفظتك هو {code}. لا تشارك هذا الرمز مع أحد."),
+        _ => ("Your code to add an authorisation to your wallet", $"The code to add authorisation {reference} to your wallet is {code}. Do not share this code."),
+    };
+
     /// <summary>
     /// The destination's e-mail text in the traveller's language, else its English text, else the hub's
     /// built-in text. Returns the template version used, or null for the built-in text.

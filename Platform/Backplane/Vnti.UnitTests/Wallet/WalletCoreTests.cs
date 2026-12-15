@@ -32,9 +32,20 @@ public sealed class WalletCoreTests
     }
 
     [Fact]
-    public void Offers_needing_a_transaction_code_or_another_grant_are_refused()
+    public void Offers_carry_the_transaction_code_and_the_issuer_state()
     {
-        Assert.Equal("unsupported_grant_type", Assert.Throws<WalletException>(() => CredentialOffer.ParseLink(Offer(new JsonObject { ["pre-authorized_code"] = "c", ["tx_code"] = new JsonObject() }))).Code);
+        var withCode = CredentialOffer.ParseLink(Offer(new JsonObject { ["pre-authorized_code"] = "c", ["tx_code"] = new JsonObject { ["input_mode"] = "numeric", ["length"] = 6, ["description"] = "e-mailed code" } })).Offer!;
+        Assert.Equal(new TxCodeRequirement("numeric", 6, "e-mailed code"), withCode.TxCode);
+        Assert.False(withCode.AuthorizationCodeGrant);
+
+        var json = new JsonObject
+        {
+            ["credential_issuer"] = "https://node-ae.example",
+            ["credential_configuration_ids"] = new JsonArray("vnti_destination_authorisation"),
+            ["grants"] = new JsonObject { ["authorization_code"] = new JsonObject { ["issuer_state"] = "s-1" } },
+        };
+        var signIn = CredentialOffer.Parse(json.ToJsonString());
+        Assert.Equal(("s-1", true, (string?)null), (signIn.IssuerState, signIn.AuthorizationCodeGrant, signIn.PreAuthorizedCode));
         Assert.Equal("invalid_offer", Assert.Throws<WalletException>(() => CredentialOffer.ParseLink("https://node-ae.example/?credential_offer={}")).Code);
     }
 
@@ -51,7 +62,7 @@ public sealed class WalletCoreTests
         using var http = new HttpClient(new NoNetwork());
         var wallet = new WalletClient(http, new InMemoryHolderKeyStore(), new InMemoryCredentialStore(), new StaticTrustAnchors(new Dictionary<string, IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>>()), TimeProvider.System, new WalletOptions());
         var offer = Offer(new JsonObject { ["pre-authorized_code"] = "c" }, "http://node-ae.example");
-        var error = await Assert.ThrowsAsync<WalletException>(() => wallet.ReceiveOfferAsync(offer, TestContext.Current.CancellationToken));
+        var error = await Assert.ThrowsAsync<WalletException>(() => wallet.ReceiveOfferAsync(offer, null, TestContext.Current.CancellationToken));
         Assert.Equal("insecure_endpoint", error.Code);
     }
 
@@ -60,10 +71,10 @@ public sealed class WalletCoreTests
     {
         var ct = TestContext.Current.CancellationToken;
         var store = new InMemoryHolderKeyStore();
-        using var created = await store.CreateAsync("k1", ct);
+        using var created = await store.CreateAsync("k1", null, ct);
         using var read = await store.GetAsync("k1", ct);
         Assert.Equal(EcJwk.Thumbprint(EcJwk.PublicJwk(created)), EcJwk.Thumbprint(EcJwk.PublicJwk(read)));
-        Assert.Equal("key_exists", (await Assert.ThrowsAsync<WalletException>(() => store.CreateAsync("k1", ct))).Code);
+        Assert.Equal("key_exists", (await Assert.ThrowsAsync<WalletException>(() => store.CreateAsync("k1", null, ct))).Code);
         await store.DeleteAsync("k1", ct);
         Assert.Equal("key_missing", (await Assert.ThrowsAsync<WalletException>(() => store.GetAsync("k1", ct))).Code);
     }
