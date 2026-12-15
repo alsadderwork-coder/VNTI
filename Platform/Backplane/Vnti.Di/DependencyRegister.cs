@@ -296,7 +296,11 @@ public static class DependencyRegister
     /// The member countries' own integration projects (ADR-032 A1, Platform/Business). The deployment's country picks
     /// its project; registrations there replace the default simulator adapters. A country without a project keeps them.
     /// </summary>
-    public static readonly IReadOnlyList<ICountryIntegrations> CountryProjects = [new Vnti.Business.JM.JmIntegrations(), new Vnti.Business.TT.TtIntegrations()];
+    public static readonly IReadOnlyList<ICountryIntegrations> CountryProjects =
+    [
+        new Vnti.Business.JM.JmIntegrations(), new Vnti.Business.TT.TtIntegrations(), new Vnti.Business.BB.BbIntegrations(), new Vnti.Business.GY.GyIntegrations(),
+        new Vnti.Business.BS.BsIntegrations(), new Vnti.Business.HT.HtIntegrations(), new Vnti.Business.SR.SrIntegrations(), new Vnti.Business.BZ.BzIntegrations(),
+    ];
 
     private static void ApplyCountryIntegrations(WebApplicationBuilder builder, string country, CountryDeployment deployment) =>
         CountryIntegrations.Apply(CountryProjects, builder.Services, builder.Configuration, country, deployment, Monitor);

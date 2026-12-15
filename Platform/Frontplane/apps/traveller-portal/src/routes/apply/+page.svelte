@@ -25,6 +25,8 @@
 			.reduce((sum, f) => sum + f.amount, 0);
 	const allKeys = $derived(data.catalogue.map(key));
 	const attestationLabel = (mode: string | null | undefined) => (mode === 'required' ? t('apply.attestationRequired') : mode === 'accepted' ? t('apply.attestationAccepted') : null);
+	const accepted = (item: CatalogueItem) => (item.publication.travelDocuments?.length ? item.publication.travelDocuments : ['P']);
+	const documentChoices = (item: CatalogueItem) => accepted(item).filter((d) => data.heldDocuments.includes(d));
 	const inputType = (kind: string) => (kind === 'number' ? 'number' : kind === 'date' ? 'date' : 'text');
 </script>
 
@@ -67,6 +69,9 @@
 								<Badge variant="outline">{t('apply.stayDays', { days: item.publication.maxStayDays })}</Badge>
 								<Badge variant="outline">{t('apply.version', { version: item.version })}</Badge>
 								{#if item.publication.benefits?.fastTrackLanes}<Badge variant="success">{t('apply.fastTrack')}</Badge>{/if}
+								{#if item.publication.kind === 'laneEnrolment'}<Badge variant="outline">{t('apply.laneEnrolment')}</Badge>{/if}
+								{#if item.publication.nationalAuthorisation === 'linked'}<Badge variant="outline">{t('apply.nationallyLinked')}</Badge>{/if}
+								{#if accepted(item).includes('ID')}<Badge variant="outline">{t('apply.idCardAccepted')}</Badge>{/if}
 								{#if attestationLabel(item.publication.homeAttestation)}<Badge variant="outline">{attestationLabel(item.publication.homeAttestation)}</Badge>{/if}
 								{#if item.publication.identity?.employer}<Badge variant="outline">{item.publication.identity.employerRequired ? t('apply.employerRequired') : t('apply.employerShared')}</Badge>{/if}
 							</div>
@@ -75,6 +80,15 @@
 				</CardHeader>
 				{#if chosen.includes(key(item))}
 					<CardContent class="grid gap-4">
+						{#if documentChoices(item).length > 1}
+							<Label>{t('apply.travelDocument')}
+								<select name={`${key(item)}:travelDocument`} class="h-9 rounded-md border bg-background px-3 text-sm">
+									{#each documentChoices(item) as d (d)}<option value={d}>{d === 'ID' ? t('apply.travelDocument.id') : t('apply.travelDocument.passport')}</option>{/each}
+								</select>
+							</Label>
+						{:else if documentChoices(item).length === 1}
+							<input type="hidden" name={`${key(item)}:travelDocument`} value={documentChoices(item)[0]} />
+						{/if}
 						<div class="grid gap-4 sm:grid-cols-2">
 							{#each item.publication.questions as q (q.id)}
 								<Label>{q.label}{q.required ? '' : ` ${t('apply.optional')}`}

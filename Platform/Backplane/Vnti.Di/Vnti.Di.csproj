@@ -10,6 +10,12 @@
     <ProjectReference Include="..\..\Business\Vnti.Business.Common\Vnti.Business.Common.csproj" />
     <ProjectReference Include="..\..\Business\Vnti.Business.JM\Vnti.Business.JM.csproj" />
     <ProjectReference Include="..\..\Business\Vnti.Business.TT\Vnti.Business.TT.csproj" />
+    <ProjectReference Include="..\..\Business\Vnti.Business.BB\Vnti.Business.BB.csproj" />
+    <ProjectReference Include="..\..\Business\Vnti.Business.GY\Vnti.Business.GY.csproj" />
+    <ProjectReference Include="..\..\Business\Vnti.Business.BS\Vnti.Business.BS.csproj" />
+    <ProjectReference Include="..\..\Business\Vnti.Business.HT\Vnti.Business.HT.csproj" />
+    <ProjectReference Include="..\..\Business\Vnti.Business.SR\Vnti.Business.SR.csproj" />
+    <ProjectReference Include="..\..\Business\Vnti.Business.BZ\Vnti.Business.BZ.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />

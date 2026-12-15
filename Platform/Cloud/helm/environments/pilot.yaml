@@ -1,4 +1,7 @@
-# Pilot on one bare-metal cluster: two synthetic member countries, each with its home service and node (ADR-031).
+# Pilot on one bare-metal cluster: three synthetic Caribbean member countries, each with its home service and node (ADR-031, ADR-033).
+# participation: full or lanesOnly (ADR-028); laneRecognition: members whose lane enrolments this node's border accepts (ADR-033 R5).
+# Legal basis (ADR-033 R3): Node__LegalBasis__* entries come from counsel and go in the vnti-node-env secret;
+# without them the node refuses to publish products.
 # Host names are placeholders.
 # Provider adapters stay on simulators until contracts exist (FR-INT-003); production replaces this file.
 ingressClass: nginx
@@ -21,6 +24,8 @@ walletApp:
 countries:
   - code: JM
     nationalityCode: JAM
+    participation: full
+    laneRecognition: [TT, BB]
     replicas: 2
     homeReplicas: 2
     nodeHost: node-jm.vnti.example.invalid
@@ -30,6 +35,8 @@ countries:
     opsConsoleHost: ops-jm.vnti.example.invalid
   - code: TT
     nationalityCode: TTO
+    participation: full
+    laneRecognition: [JM, BB]
     replicas: 2
     homeReplicas: 2
     nodeHost: node-tt.vnti.example.invalid
@@ -37,3 +44,14 @@ countries:
     homeHost: home-tt.vnti.example.invalid
     travellerPortalHost: travel-tt.vnti.example.invalid
     opsConsoleHost: ops-tt.vnti.example.invalid
+  - code: BB
+    nationalityCode: BRB
+    participation: lanesOnly
+    laneRecognition: [JM, TT]
+    replicas: 2
+    homeReplicas: 2
+    nodeHost: node-bb.vnti.example.invalid
+    portalHost: gov-bb.vnti.example.invalid
+    homeHost: home-bb.vnti.example.invalid
+    travellerPortalHost: travel-bb.vnti.example.invalid
+    opsConsoleHost: ops-bb.vnti.example.invalid

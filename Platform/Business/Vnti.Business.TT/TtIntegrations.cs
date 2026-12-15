@@ -5,7 +5,7 @@ using Vnti.Infra.Providers;
 namespace Vnti.Business.TT;
 
 /// <summary>
-/// The Trinidad and Tobago's integration services (ADR-032 A1). Pilot: every adapter is still the simulator, at the address
+/// Trinidad and Tobago's integration services (ADR-032 A1). Pilot: every adapter is still the simulator, at the address
 /// configured for TT (Business:&lt;Integration&gt;:BaseUrl), with TT's own merchant for payments. Replace an adapter
 /// here when TT contracts the real system (its payment gateway, the civil ID or KYC provider, its border system).
 /// </summary>
@@ -29,6 +29,8 @@ public sealed class TtIntegrations : ICountryIntegrations
         var merchant = builder.Settings["Payment:MerchantId"] ?? "TT";
         builder.AddHttpAdapter<IPaymentProvider>(AdapterRegistry.Payment, builder.BaseUrlOf("Payment"), (http, _) => new SimulatorPaymentProvider(http, merchant));
         builder.AddHttpAdapter<IBorderSystemProvider>(AdapterRegistry.BorderSystem, builder.BaseUrlOf("BorderSystem"), (http, _) => new SimulatorBorderSystemProvider(http));
+        // TT's national ETA or eVisa system, for products linked to it (ADR-033 R2).
+        builder.AddHttpAdapter<INationalAuthorisationProvider>(AdapterRegistry.NationalAuthorisation, builder.BaseUrlOf("NationalAuthorisation"), (http, _) => new SimulatorNationalAuthorisationProvider(http, Country));
         builder.AddHttpAdapter<IScreeningProvider>(AdapterRegistry.Screening, builder.BaseUrlOf("Screening"), (http, _) => new SimulatorScreeningProvider(http));
         builder.AddHttpAdapter<ISltdProvider>(AdapterRegistry.Sltd, builder.BaseUrlOf("Sltd"), (http, _) => new SimulatorSltdProvider(http));
         builder.AddHttpAdapter<IFinancialEvidenceProvider>(AdapterRegistry.Financial, builder.BaseUrlOf("Financial"), (http, _) => new SimulatorFinancialEvidenceProvider(http));

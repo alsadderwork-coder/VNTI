@@ -103,6 +103,12 @@ export interface CatalogueItem {
 		homeAttestation?: string | null;
 		benefits?: { fastTrackLanes: boolean } | null;
 		identity?: { employer?: boolean; employerRequired?: boolean } | null;
+		/** ADR-033 R1: accepted travel document types (P passport, ID national identity card); absent means passport only. */
+		travelDocuments?: string[] | null;
+		/** ADR-033 R2: none, or linked to the destination's national ETA or eVisa system. */
+		nationalAuthorisation?: string | null;
+		/** ADR-033 R4: authorisation, or laneEnrolment (fast-track lanes, no visa effect). */
+		kind?: string | null;
 	};
 	publishedAt: string;
 }

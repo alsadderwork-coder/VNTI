@@ -40,6 +40,31 @@
 	</div>
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
+	{#if data.legalBasis}
+		<Card>
+			<CardHeader>
+				<CardTitle>{t('prod.legal.title')}</CardTitle>
+				<CardDescription>{t('prod.legal.lead')}</CardDescription>
+			</CardHeader>
+			<CardContent class="grid gap-3 text-sm">
+				{#if data.legalBasis.goLiveProblems.length}
+					<Alert variant="destructive" title={t('prod.legal.blocked')}>
+						<ul class="list-disc ps-5">{#each data.legalBasis.goLiveProblems as p (p)}<li>{p}</li>{/each}</ul>
+					</Alert>
+				{:else}
+					<Badge variant="success">{t('prod.legal.complete')}</Badge>
+				{/if}
+				<dl class="grid gap-1 sm:grid-cols-[12rem_1fr]">
+					<dt class="text-muted-foreground">{t('prod.legal.enrolment')}</dt><dd>{data.legalBasis.enrolment ?? '-'}</dd>
+					<dt class="text-muted-foreground">{t('prod.legal.retention')}</dt><dd>{data.legalBasis.retention ?? '-'}</dd>
+					<dt class="text-muted-foreground">{t('prod.legal.transfer')}</dt><dd>{data.legalBasis.crossBorderTransfer ?? '-'}</dd>
+					{#each data.legalBasis.members as m (m)}
+						<dt class="text-muted-foreground">{t('prod.legal.exchange', { country: m })}</dt><dd>{data.legalBasis.exchange[m] ?? '-'}</dd>
+					{/each}
+				</dl>
+			</CardContent>
+		</Card>
+	{/if}
 
 	<Card>
 		<CardContent class="pt-5">

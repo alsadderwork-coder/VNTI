@@ -383,3 +383,13 @@ export interface AdapterSettings {
 	pending: AdapterSettingChange | null;
 	history: AdapterSettingChange[];
 }
+
+/** ADR-033 R3: the node's legal-basis register (instrument citations, never legal advice). */
+export interface LegalBasisView {
+	enrolment: string | null;
+	retention: string | null;
+	crossBorderTransfer: string | null;
+	exchange: Record<string, string>;
+	members: string[];
+	goLiveProblems: string[];
+}

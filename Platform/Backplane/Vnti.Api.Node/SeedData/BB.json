@@ -1,0 +1,191 @@
+{
+  "productCode": "BB-LANES",
+  "name": "Fast-track lane enrolment (synthetic demo product)",
+  "carrierPolicy": {
+    "availabilityTargetPercent": 99.5,
+    "fallback": "standard-document-checks",
+    "instructions": "Synthetic pilot: when the TT check does not answer, board on your usual document checks; the TT border decides on arrival.",
+    "contact": ""
+  },
+  "definition": {
+    "description": "Synthetic demo product for Destination BB: lane enrolment only, no visa effect (ADR-033 R4). Barbados takes part as a lanes-only country in the demo.",
+    "currency": "BBD",
+    "fees": [
+      {
+        "code": "base",
+        "label": "Lane enrolment fee",
+        "amount": 50,
+        "appliesWhen": "always",
+        "recipient": "government",
+        "accountCode": "BB-GOV-LANES-01"
+      }
+    ],
+    "questions": [
+      {
+        "id": "purpose",
+        "label": "Purpose of travel",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "id": "arrivalDate",
+        "label": "Intended arrival date",
+        "kind": "date",
+        "required": true
+      },
+      {
+        "id": "stayDays",
+        "label": "Length of stay (days)",
+        "kind": "number",
+        "required": true
+      },
+      {
+        "id": "funds",
+        "label": "Funds available for the stay (USD)",
+        "kind": "number",
+        "required": true
+      }
+    ],
+    "validityDays": 60,
+    "identity": {
+      "supportingDocuments": [
+        "RP"
+      ],
+      "supportingDocumentsRequired": false
+    },
+    "maxStayDays": 30,
+    "stay": {
+      "countingRule": "calendarDays",
+      "graceDays": 0,
+      "maxDaysInWindow": 90,
+      "windowDays": 180
+    },
+    "reconsiderationDays": 14,
+    "expediteAvailable": false,
+    "targets": {
+      "standardHours": 72
+    },
+    "rules": [
+      {
+        "id": "doc-authentic",
+        "dimension": "Identity",
+        "kind": "evidencePassed",
+        "evidence": "DocumentAuthenticity"
+      },
+      {
+        "id": "chip-pa",
+        "dimension": "Identity",
+        "kind": "chipVerified"
+      },
+      {
+        "id": "kyc-provider",
+        "dimension": "Identity",
+        "kind": "providerAccepted",
+        "values": [
+          "EU",
+          "BB"
+        ],
+        "minAssurance": 1
+      },
+      {
+        "id": "liveness",
+        "dimension": "Biometric",
+        "kind": "evidencePassed",
+        "evidence": "Liveness"
+      },
+      {
+        "id": "face-match",
+        "dimension": "Biometric",
+        "kind": "evidencePassed",
+        "evidence": "FaceMatch",
+        "minConfidence": 0.9,
+        "minQuality": 0.5,
+        "maxAgeDays": 365
+      },
+      {
+        "id": "screening",
+        "dimension": "SecurityCompliance",
+        "kind": "checkClear",
+        "check": "screening"
+      },
+      {
+        "id": "sltd",
+        "dimension": "SecurityCompliance",
+        "kind": "checkClear",
+        "check": "sltd"
+      },
+      {
+        "id": "funds",
+        "dimension": "Financial",
+        "kind": "fundsPerDay",
+        "answer": "funds",
+        "stayAnswer": "stayDays",
+        "minPerDay": 150
+      },
+      {
+        "id": "doc-validity",
+        "dimension": "ImmigrationTravel",
+        "kind": "documentValidity",
+        "answer": "arrivalDate",
+        "minMonths": 6
+      },
+      {
+        "id": "stay-length",
+        "dimension": "ImmigrationTravel",
+        "kind": "maxStay",
+        "answer": "stayDays"
+      }
+    ],
+    "workflow": {
+      "steps": [
+        {
+          "id": "screen",
+          "type": "externalCheck",
+          "check": "screening",
+          "next": "sltd"
+        },
+        {
+          "id": "sltd",
+          "type": "externalCheck",
+          "check": "sltd",
+          "next": "assess"
+        },
+        {
+          "id": "assess",
+          "type": "policy",
+          "next": "route"
+        },
+        {
+          "id": "route",
+          "type": "branch",
+          "when": "allSatisfied",
+          "then": "grant",
+          "else": "review"
+        },
+        {
+          "id": "grant",
+          "type": "autoGrant",
+          "next": "end"
+        },
+        {
+          "id": "review",
+          "type": "humanTask",
+          "role": "officer",
+          "next": "end"
+        },
+        {
+          "id": "end",
+          "type": "end"
+        }
+      ]
+    },
+    "kind": "laneEnrolment",
+    "benefits": {
+      "fastTrackLanes": true
+    },
+    "travelDocuments": [
+      "P",
+      "ID"
+    ]
+  }
+}

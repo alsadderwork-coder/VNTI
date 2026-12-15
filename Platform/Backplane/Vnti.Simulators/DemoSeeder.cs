@@ -52,14 +52,14 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
     // their own country's home service is; everyone else is a non-member national who visited that member last (ADR-030).
     private static readonly (string Given, string Surname, string Nationality, string Dob)[] People =
     [
-        ("Faisal", "Alqahtany", "JAM", "1986-02-03"),
+        ("Andre", "Campbellton", "JAM", "1986-02-03"),
         ("Omar", "Fathalla", "EGY", "1979-11-02"),
         ("Priya", "Ramanath", "IND", "1992-06-21"),
         ("Bilal", "Qureshan", "PAK", "1985-01-30"),
         ("Maria", "Delacruzo", "PHL", "1990-09-09"),
         ("Rana", "Haddadin", "JOR", "1988-04-12"),
         ("Chinedu", "Okafore", "NGA", "1983-07-25"),
-        ("Mariam", "Alnuaimy", "TTO", "1994-12-01"),
+        ("Kavita", "Ramdeenath", "TTO", "1994-12-01"),
         ("Achieng", "Odhiambi", "KEN", "1991-02-14"),
         ("Lucas", "Ferreirao", "BRA", "1987-05-05"),
         ("Dewi", "Santosaputri", "IDN", "1996-10-19"),
@@ -69,7 +69,7 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
     private static readonly Dictionary<string, string> Products = new(StringComparer.OrdinalIgnoreCase) { ["JM"] = "JM-VISIT-MULTI", ["TT"] = "TT-VISIT-30" };
 
     /// <summary>Pilot member nationalities: their nationals do not apply to their own country.</summary>
-    private static readonly Dictionary<string, string> MemberOf = new(StringComparer.Ordinal) { ["JAM"] = "JM", ["TTO"] = "TT" };
+    private static readonly Dictionary<string, string> MemberOf = new(StringComparer.Ordinal) { ["JAM"] = "JM", ["TTO"] = "TT", ["BRB"] = "BB" };
 
     public static string Email(int index) => $"demo{index:D2}@travellers.vnti.test";
 

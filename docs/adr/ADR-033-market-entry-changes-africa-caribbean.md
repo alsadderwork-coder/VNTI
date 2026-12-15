@@ -1,6 +1,6 @@
-# ADR-033: Market entry changes for Africa and the Caribbean
+# ADR-033: Market entry changes and Caribbean demo countries
 
-Status: Accepted for implementation (15 December 2026). Ahmad approved R1 to R5 and D1 ("Approve R1-R5 and D1", 09:48 UTC, decision card in the market research thread). The design choices below are overturnable assumptions (hand-over A72 to A80).
+Status: Accepted for implementation (15 December 2026). Ahmad approved R1 to R5 and D1 ("Approve R1-R5 and D1", 09:48 UTC, decision card in the market research thread). At 09:56 and 09:58 UTC he replaced the demo countries: start with the eight Caribbean target countries, not Saudi Arabia and the UAE, and not Ghana or Nigeria. The design choices below are overturnable assumptions (hand-over A72 to A80).
 Date: 15 December 2026
 Source list: `docs/research/product-impact-of-market-research.md` (master docs)
 SRS: v1.8
@@ -25,7 +25,8 @@ The market assessment (Africa and the Caribbean) found five product gaps. The EC
 3. Revocation both ways:
    - A VNTI revocation (or suspension) is pushed to the national system.
    - The national system notifies the node through a signed callback (HMAC, as for payments), and the node revokes its authorisation with reason `national-system`.
-4. A failed registration does not lose the grant. The authorisation waits as `PendingNational` and the scheduled job retries, as for border write-back. Verification answers `pending-national` until the national reference exists (A73).
+4. A failed registration does not lose the grant. The authorisation keeps its status (Active) and carries a national sync state: `NationalLinked`, `NationalReference`, a revision, the synced revision, the next due time, attempts and the last error. The scheduled job (`national registration` pass of the node jobs worker) retries with the border write-back backoff (up to 6 hours). Verification answers `pending-national` until the national reference exists (A73). A separate status was not added: every other rule (expiry, revocation, reconsideration) keeps working on the one status.
+5. The national callback is `POST /national/v1/revocations`, signed with the node's webhook secret under the prefix `national.` (same header as the payment and movement feeds). It maps `revoked` or `suspended` onto the authorisation with actor `national-system`.
 
 ### R3. Legal-basis register as a go-live gate (P0)
 
@@ -54,22 +55,33 @@ The market assessment (Africa and the Caribbean) found five product gaps. The EC
    - it verifies against Y's credential CA in X's trust material;
    - its status, read from Y's published status list, is valid.
 3. The answer is `lane-recognised` with the issuing country. It never means authorised to enter X (A76).
+4. Other answers: `not-recognised` (Y not in the list, no trust material for Y, or no issuer), `not-lane-eligible` (verified but no `fast_track`, or the status is not valid), `status-unavailable` (Y's status list could not be read; the officer decides). Each check is audited with target type `foreign-credential`.
+5. The node's own credentials also answer `lane-enrolment` (valid lane enrolment, no visa effect) and `pending-national` (linked product not yet registered). Where a traveller holds both an authorisation with visa effect and a lane enrolment, the authorisation is the answer.
 
-### D1. Demo countries
+### D1. Demo countries: the Caribbean
 
-Synthetic Ghana (GH, GHA, GHS), Nigeria (NG, NGA, NGN) and Barbados (BB, BRB, BBD) join SA and AE in the local stack and the Helm pilot values. Each has its own `Platform/Business/Vnti.Business.<CC>` project.
+The demo and starting countries are the eight Caribbean targets. Only names, ISO codes and currencies are real; every product, fee, legal citation and person is synthetic. No government names beyond the country name, no logos or seals.
 
-| Country | Participation | Demo products | Lanes | Lane recognition |
-|---|---|---|---|---|
-| Ghana | Full | A linked visit authorisation (simulated national ETA), and an ECOWAS lane enrolment accepting passport or ID card | Yes | Nigeria |
-| Nigeria | Full | Visit authorisation for eVisa nationalities | Yes | Ghana |
-| Barbados | Lanes only | CARICOM lane enrolment | Yes | none |
+1. Saudi Arabia and the UAE are replaced everywhere, tests included: SA becomes Jamaica (JM, JAM, JMD) and AE becomes Trinidad and Tobago (TT, TTO, TTD). The integration test stack runs JM and TT.
+2. Barbados (BB, BRB, BBD) is the third country of the default local stack and of the Helm pilot values, as a lanes-only member.
+3. Guyana, Bahamas, Haiti, Suriname and Belize have their Business project, seed product, fee schedule and compose services, under the compose profile `caribbean-all` (A77).
+4. Each country has its own `Platform/Business/Vnti.Business.<CC>` project (ADR-032). The country list lives in `Vnti.DevSetup/DemoCountries.cs`, which the dev secrets tool, the env files, the test stack and the architecture test read.
 
-No government names beyond the country name, no logos or seals. The integration test stack stays SA and AE; the new countries run in compose under the profile `members` (A77).
+| Country | Participation | Demo product | Travel documents | National link | Lane recognition | Stack |
+|---|---|---|---|---|---|---|
+| Jamaica | Full | JM-VISIT-MULTI, fast-track lanes | Passport | No | TT, BB | Default |
+| Trinidad and Tobago | Full | TT-VISIT-30 | Passport | No | JM, BB | Default |
+| Barbados | Lanes only | BB-LANES lane enrolment | Passport, ID card | No | JM, TT | Default |
+| Guyana | Full | GY-VISIT-30 | Passport, ID card | Linked (simulated national eVisa) | none | caribbean-all |
+| Suriname | Full | SR-VISIT-30 | Passport, ID card | No | none | caribbean-all |
+| Bahamas, Haiti, Belize | Full | <CC>-VISIT-30 | Passport | No | none | caribbean-all |
+
+The market assessment rated Haiti and Suriname not viable in the near term; they are in the demo because Ahmad asked for all eight. The demo legal registers are marked SYNTHETIC and list an exchange instrument for every other member present, so demo publication works.
 
 ## Consequences
 
 - Document choice per application adds a field to the submission and the package. Older clients default to the passport.
-- Linked products depend on the national system for the final state; the pending state and retries keep VNTI consistent.
+- Linked products depend on the national system for the final state; the national sync state and retries keep VNTI consistent.
+- The default local stack grows to three countries (19 compose services); `--profile caribbean-all` runs all eight (44 services).
 - A country cannot go live without its legal register, which also blocks demo publication until the synthetic register is filled.
 - Lane recognition makes countries verify each other's credentials. It relies on the member lists (ADR-032) and on each country's credential CA being in the trust material.

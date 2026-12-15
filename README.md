@@ -22,7 +22,7 @@ scripts/test.sh integration      # PostgreSQL: migrations, mappings, audit chain
 scripts/check-dependencies.sh    # known-vulnerability audit
 ```
 
-Apply a store's migrations: `VNTI_MIGRATOR_CONNECTION="<connection string>" dotnet run --project Platform/Backplane/Vnti.Migrator -- node SA` (or `hub`, `vault`).
+Apply a store's migrations: `VNTI_MIGRATOR_CONNECTION="<connection string>" dotnet run --project Platform/Backplane/Vnti.Migrator -- node JM` (or `hub`, `vault`).
 
 ## Layout
 

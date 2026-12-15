@@ -21,6 +21,12 @@
     <Project Path="Platform/Business/Vnti.Business.Common/Vnti.Business.Common.csproj" />
     <Project Path="Platform/Business/Vnti.Business.JM/Vnti.Business.JM.csproj" />
     <Project Path="Platform/Business/Vnti.Business.TT/Vnti.Business.TT.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.BB/Vnti.Business.BB.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.GY/Vnti.Business.GY.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.BS/Vnti.Business.BS.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.HT/Vnti.Business.HT.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.SR/Vnti.Business.SR.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.BZ/Vnti.Business.BZ.csproj" />
   </Folder>
   <Folder Name="/Platform/Frontplane/">
     <Project Path="Platform/Frontplane/Vnti.OpsConsole/Vnti.OpsConsole.csproj" />

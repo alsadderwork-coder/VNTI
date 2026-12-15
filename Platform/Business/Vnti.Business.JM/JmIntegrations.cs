@@ -29,6 +29,8 @@ public sealed class JmIntegrations : ICountryIntegrations
         var merchant = builder.Settings["Payment:MerchantId"] ?? "JM";
         builder.AddHttpAdapter<IPaymentProvider>(AdapterRegistry.Payment, builder.BaseUrlOf("Payment"), (http, _) => new SimulatorPaymentProvider(http, merchant));
         builder.AddHttpAdapter<IBorderSystemProvider>(AdapterRegistry.BorderSystem, builder.BaseUrlOf("BorderSystem"), (http, _) => new SimulatorBorderSystemProvider(http));
+        // JM's national ETA or eVisa system, for products linked to it (ADR-033 R2).
+        builder.AddHttpAdapter<INationalAuthorisationProvider>(AdapterRegistry.NationalAuthorisation, builder.BaseUrlOf("NationalAuthorisation"), (http, _) => new SimulatorNationalAuthorisationProvider(http, Country));
         builder.AddHttpAdapter<IScreeningProvider>(AdapterRegistry.Screening, builder.BaseUrlOf("Screening"), (http, _) => new SimulatorScreeningProvider(http));
         builder.AddHttpAdapter<ISltdProvider>(AdapterRegistry.Sltd, builder.BaseUrlOf("Sltd"), (http, _) => new SimulatorSltdProvider(http));
         builder.AddHttpAdapter<IFinancialEvidenceProvider>(AdapterRegistry.Financial, builder.BaseUrlOf("Financial"), (http, _) => new SimulatorFinancialEvidenceProvider(http));

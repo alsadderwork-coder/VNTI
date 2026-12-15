@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 1.7, operator platform fee, per-country integrations and member lists (supersedes 1.6; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 1.8, market entry changes and Caribbean demo countries (supersedes 1.7; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 15 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -24,6 +24,7 @@ security team, government stakeholders, and Claude Code\
 | 1.5 | 15 December 2026 | Ahmad (08:23 UTC "face deduplication just like APEC, KYC by the country"; 08:26 UTC home country, destination may also vet through the workflow; 08:28 and 08:30 UTC non-member nationals; 08:30 UTC decision card "home country's node calls it") | Home-country KYC and no Hub face gallery (ADR-030, supersedes ADR-022): FR-ID-012, FR-ID-011 continuity check, FR-BIO-005, FR-KYC-002, new FR-KYC-008 to FR-KYC-010, 7.1 activation, AT-017 rewritten, AT-028 to AT-030, sections 12, 19 and governance table |
 | 1.6 | 15 December 2026 | Ahmad (08:34 UTC "ignore the hub and go just like APEC, each country will call the other country node for information and validation"; 08:36 UTC "APEC card related to traveller home country, and can be used outside, we can do the same") | No central Hub (ADR-031, supersedes the Hub parts of ADR-002 and ADR-030 decisions 3 and 4): each member country runs a traveller home service for its own nationals (for a non-member national, the member country visited last) next to its National Node; nodes answer the home service that sent the application; publications go to every member listed in a thin signed member directory that holds no traveller data. New section 2.6; FR-ID-012, FR-ID-018, FR-KYC-002, FR-KYC-008, FR-KYC-009, FR-SEC-011, FR-PRG-001, FR-PRG-003, FR-PRG-004, FR-PRG-006, FR-PRG-009, 3.2, 9.3, 10.2, AT-017, AT-023, AT-028, AT-029, AT-031 and section 19 reworded. Assumptions A58 to A63 |
 | 1.7 | 15 December 2026 | Ahmad (09:28 UTC "we will take the fee ... all the fees will be from our side ... and we will add our fees also"; "each country will have the ability to assemble, sign and distribute the list of members and their keys ... verify the other countries' keys by integration"; 09:33 UTC "each country has its own merchant ... a business folder ... for each country a project that will handle its own integration services"; agreed key verification by country root) | ADR-032: section 2.6 member directory replaced by member lists each deployment publishes and verifies; new section 2.7 and FR-INT-008 (country integration projects); FR-PAY-001, FR-PAY-008 and FR-PAY-009 amended (country merchant, operator-signed platform fee, signed platform statement). Assumptions A64 to A71 |
+| 1.8 | 15 December 2026 | Ahmad (09:48 UTC decision card "Approve R1-R5 and D1"; 09:56 UTC "lets start with actual potential countries like Caribbean 8 countries"; 09:58 UTC "start with all Caribbean countries") | ADR-033: new section 2.8, FR-MKT-001 to FR-MKT-006 (national ID card as travel document, link to the national ETA or eVisa, legal-basis go-live gate, lane enrolment without visa effect, per-country lane recognition) and AT-032 to AT-036; demo countries are the eight Caribbean targets (Jamaica and Trinidad and Tobago replace the earlier synthetic SA and AE). Assumptions A72 to A80 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -384,9 +385,6 @@ traveller's home country and used outside it.
     service and its store; "Hub reviewer" means a reviewer of that home
     service.
 
-# 3. Scope
-
-
 ## 2.7 Country integration projects (v1.7)
 
 Each member country has its own integration services: its payment
@@ -402,6 +400,62 @@ project; an integration the country has not provided falls back to the
 simulator in development and MUST be declared before production
 (FR-INT-003). A country project MUST NOT depend on another country's
 project, on the hosts or on the federation layer.
+
+## 2.8 Market entry changes (v1.8)
+
+The market assessment for the first target regions found that many
+corridors travel on national identity cards, that several target
+countries already run a national ETA or eVisa, that no API/PNR law
+covers a voluntary facilitation scheme, that some corridors need a
+vetted-traveller lane rather than a visa, and that bloc membership does
+not by itself give lane access (ADR-033).
+
+**FR-MKT-001 (P1) (v1.8):** A product MUST list the travel documents it
+accepts (default passport only). The national identity card (`ID`) is a
+travel document type. The traveller MUST choose, per destination, which
+active travel document carries the application; the application, the
+authorisation, the credential and the border record MUST bind to that
+document. The passport remains the document of identity verification.
+The MRZ reader MUST accept TD1 (Doc 9303 Part 5) as well as TD3.
+
+**FR-MKT-002 (P1) (v1.8):** A product MAY be linked to the destination's
+national ETA or eVisa system. On grant, the node MUST register the
+authorisation in that system through the country's integration project
+and store the national reference; VNTI MUST NOT issue a second visa for
+a linked product. A failed registration MUST be retried without losing
+the grant, and verification MUST answer pending until the reference
+exists. Revocation MUST flow both ways; the national system's callback
+MUST be authenticated.
+
+**FR-MKT-003 (P0) (v1.8):** Each node MUST record its legal basis
+(traveller enrolment, retention, cross-border transfer, and a data
+exchange instrument for each other member). A node MUST refuse to
+publish products while the register is incomplete, and MUST refuse
+applications from a home country without an exchange instrument. The
+register MUST be visible to the country's administrators.
+
+**FR-MKT-004 (P1) (v1.8):** A product MAY be a lane enrolment: it grants
+fast-track lane entitlement only and MUST state that it has no visa
+effect in its credential, its verification answer and the traveller's
+card. A lanes-only country MAY offer lane enrolment products and takes
+applications only for them.
+
+**FR-MKT-005 (P1) (v1.8):** Each country MUST list the member countries
+whose lane credentials its own lanes accept. The list is one-directional
+and MUST NOT be implied by bloc membership. A credential issued by
+another member MUST be accepted for lanes only when its issuer is
+listed, it carries fast-track entitlement, it verifies against the
+issuer's trust material and its published status is valid. Acceptance
+MUST NOT mean authorisation to enter.
+
+**FR-MKT-006 (P1) (v1.8):** The demo and starting countries are the eight
+Caribbean targets (Trinidad and Tobago, Jamaica, Barbados, Guyana,
+Bahamas, Haiti, Suriname, Belize). Only their names, codes and
+currencies are real; every product, fee, legal citation and person in
+development MUST be synthetic.
+
+# 3. Scope
+
 ## 3.1 In scope
 
 - AMAN codebase discovery, capability mapping, and reuse/adaptation decisions.
@@ -2738,6 +2792,29 @@ home service to another member's node gets its status, decision and
 credential back at that home service only; a message about the
 application from any other home service is rejected; the destination's
 node never contacts a central service.
+
+**AT-032 --- National ID card (v1.8):** A traveller holding a passport
+and a national ID card applies with the ID card to a product that
+accepts it; the authorisation and credential carry document type ID; a
+product that accepts only passports refuses the ID card.
+
+**AT-033 --- National ETA link (v1.8):** A grant under a linked product
+answers pending at the border while the national system is down, then
+authorised with the national reference once registration succeeds; a
+forged national callback is rejected and a signed revocation revokes
+the authorisation.
+
+**AT-034 --- Legal basis gate (v1.8):** With the exchange instrument for
+one member removed, publication is refused and that member's travellers'
+applications are not accepted.
+
+**AT-035 --- Lane enrolment (v1.8):** A lanes-only country grants a lane
+enrolment whose credential carries no visa effect, and verification
+answers lane enrolment, not authorised.
+
+**AT-036 --- Lane recognition (v1.8):** A lane credential issued by a
+recognised member is accepted at another member's border for lanes
+only; after the issuer suspends it, it is not lane eligible.
 
 ## 16.3 Definition of done
 
