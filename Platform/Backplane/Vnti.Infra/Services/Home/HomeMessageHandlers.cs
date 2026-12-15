@@ -116,6 +116,36 @@ public sealed class FirstEntryRecordedHandler(SvcProfile profiles) : IMessageHan
         profiles.RecordFirstEntryAsync(message.Sender, message.Read<FirstEntryRecordedV1>(), cancellationToken);
 }
 
+/// <summary>ADR-041: a destination answered the pre-travel check of a declared trip.</summary>
+public sealed class TripCheckResultHandler(SvcTrips trips) : IMessageHandler
+{
+    public string MessageType => MessageTypes.TripCheckResult;
+
+    public string Purpose => MessagePurposes.PreTravelCheck;
+
+    public StoreKind Store => StoreKind.Vault;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        trips.ApplyResultAsync(message.Sender, message.Read<TripCheckResultV1>(), cancellationToken);
+}
+
+/// <summary>ADR-041: a destination asks this service, as issuer of the record, whether it still stands before a trip.</summary>
+public sealed class IssuerConsultationRequestHandler(SvcTrips trips) : IMessageHandler
+{
+    public string MessageType => MessageTypes.IssuerConsultationRequest;
+
+    public string Purpose => MessagePurposes.PreTravelCheck;
+
+    public StoreKind Store => StoreKind.Vault;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        trips.AnswerConsultationAsync(message.Sender, message.Read<IssuerConsultationRequestV1>(), cancellationToken);
+}
+
 public sealed class DisclosureNoticeHandler(SvcDisclosureLog log) : IMessageHandler
 {
     public string MessageType => MessageTypes.DisclosureNotice;

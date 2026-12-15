@@ -186,10 +186,32 @@
           "next": "end"
         },
         {
+          "id": "trip-issuer",
+          "type": "activity",
+          "activity": "consultIssuer",
+          "next": "trip-screen",
+          "name": "Consult issuer",
+          "description": "Before a declared trip, the traveller's home country re-confirms profile, passport, identity evidence and card (ADR-041)."
+        },
+        {
+          "id": "trip-screen",
+          "type": "activity",
+          "activity": "screening",
+          "next": "trip-assess",
+          "name": "Re-screen before travel"
+        },
+        {
+          "id": "trip-assess",
+          "type": "policy",
+          "next": "end",
+          "name": "Re-assess risk"
+        },
+        {
           "id": "end",
           "type": "end"
         }
-      ]
+      ],
+      "tripEntry": "trip-issuer"
     },
     "travelDocuments": [
       "P",

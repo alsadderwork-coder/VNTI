@@ -498,10 +498,19 @@ public static class WorkflowActivities
     /// </summary>
     public const string CardIssuance = "cardIssuance";
 
-    public static readonly IReadOnlyList<string> All = [Screening, Sltd, ChipVerification, IdentityEvidence, FinancialEvidence, Payment, HomeAttestation, DestinationIdentity, CardIssuance];
+    /// <summary>
+    /// ADR-041: before a declared trip, the destination asks the issuer of the traveller's record (their home service)
+    /// whether profile, travel document, identity evidence and card still stand. The run waits for the answer.
+    /// </summary>
+    public const string ConsultIssuer = "consultIssuer";
+
+    public static readonly IReadOnlyList<string> All = [Screening, Sltd, ChipVerification, IdentityEvidence, FinancialEvidence, Payment, HomeAttestation, DestinationIdentity, CardIssuance, ConsultIssuer];
 
     /// <summary>Activities that wait for something outside the run; they cannot sit in a parallel branch.</summary>
-    public static bool Waits(string? activity) => activity is Payment or DestinationIdentity;
+    public static bool Waits(string? activity) => activity is Payment or DestinationIdentity or ConsultIssuer;
+
+    /// <summary>ADR-041 decision 3: what a trip path may not do. A pre-travel check never decides, charges or issues.</summary>
+    public static bool ForbiddenOnTrip(string? activity) => activity is Payment or DestinationIdentity or CardIssuance;
 }
 
 public static class ActivityResults
@@ -521,7 +530,10 @@ public static class SystemEvents
     /// <summary>ADR-034: the destination's identity provider returned its result.</summary>
     public const string IdentityVerified = "identityVerified";
 
-    public static bool IsReserved(string name) => name is PaymentConfirmed or IdentityVerified;
+    /// <summary>ADR-041: the traveller's home service answered a consultIssuer request.</summary>
+    public const string IssuerAnswered = "issuerAnswered";
+
+    public static bool IsReserved(string name) => name is PaymentConfirmed or IdentityVerified or IssuerAnswered;
 }
 
 public static class BranchConditions
@@ -672,14 +684,17 @@ public static class WorkflowIssueCodes
     public const string Cycle = "cycle";
     public const string NoHumanTask = "noHumanTask";
     public const string Unreachable = "unreachable";
+    public const string TripPath = "tripPath";
 }
 
 /// <summary>
 /// A workflow: steps run from the first in order of their links. The graph must be acyclic and every
 /// path must end, so an instance always terminates. A parallel step starts its branches together; each
 /// branch is a chain of activities and waits that ends at the parallel step's join.
+/// <see cref="TripEntry"/> (ADR-041) names the first step of the trip path: a granted case's run is reopened there
+/// when the traveller declares a trip. The trip path may not decide, charge, issue or start an identity session.
 /// </summary>
-public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps)
+public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps, string? TripEntry = null)
 {
     public const int MaxWaitMinutes = 525_600;
     private static readonly System.Text.RegularExpressions.Regex EventName = new("^[a-zA-Z][a-zA-Z0-9]{0,63}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
@@ -845,6 +860,25 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps)
             }
         }
 
+        if (TripEntry is not null)
+        {
+            if (!known.Contains(TripEntry) || TripEntry == First.Id)
+            {
+                Add(WorkflowIssueCodes.TripPath, TripEntry, $"tripEntry '{TripEntry}' must name a step other than the first");
+            }
+            else if (issues.Count == 0)
+            {
+                foreach (var id in TripPath())
+                {
+                    var step = Get(id);
+                    if (step.Type is StepTypes.HumanTask or StepTypes.AutoGrant || WorkflowActivities.ForbiddenOnTrip(step.ActivityName))
+                    {
+                        Add(WorkflowIssueCodes.TripPath, id, $"step '{id}' is on the trip path: a pre-travel check may not grant, refuse, open an officer task, take payment, issue a card or start an identity session");
+                    }
+                }
+            }
+        }
+
         if (issues.Count == 0 && HasCycle())
         {
             Add(WorkflowIssueCodes.Cycle, null, "workflow must not contain cycles");
@@ -859,7 +893,7 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps)
         {
             foreach (var orphan in Unreachable())
             {
-                Add(WorkflowIssueCodes.Unreachable, orphan, $"step '{orphan}' cannot be reached from the first step");
+                Add(WorkflowIssueCodes.Unreachable, orphan, $"step '{orphan}' cannot be reached from the first step or the trip entry");
             }
         }
 
@@ -930,10 +964,13 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps)
         }
     }
 
+    /// <summary>ADR-041: every step reachable from <see cref="TripEntry"/>; empty without one.</summary>
+    public IReadOnlySet<string> TripPath() => TripEntry is null ? new HashSet<string>() : Walk(TripEntry, join: string.Empty);
+
     private IEnumerable<string> Unreachable()
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var pending = new Stack<string>([First.Id]);
+        var pending = new Stack<string>(TripEntry is null ? [First.Id] : [First.Id, TripEntry]);
         while (pending.Count > 0)
         {
             var id = pending.Pop();
@@ -1044,6 +1081,6 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps)
             return false;
         }
 
-        return Visit(First.Id);
+        return Visit(First.Id) || (TripEntry is not null && Visit(TripEntry));
     }
 }

@@ -51,6 +51,18 @@ public static class MessageTypes
 
     /// <summary>Home to node: the traveller lost a device; cancel every wallet copy and offer a fresh one (ADR-028).</summary>
     public const string WalletReset = "Authorisation.WalletReset.v1";
+
+    /// <summary>Home to destination node: the traveller declared a trip under this application (ADR-041).</summary>
+    public const string TripDeclared = "Trip.Declared.v1";
+
+    /// <summary>Destination node to home: the pre-travel check's answer.</summary>
+    public const string TripCheckResult = "Trip.CheckResult.v1";
+
+    /// <summary>Destination node to the traveller's home: does the record behind this application still stand (consultIssuer)?</summary>
+    public const string IssuerConsultationRequest = "Trip.IssuerConsultationRequest.v1";
+
+    /// <summary>Home to destination node: the issuer's answer, a result and reason codes only.</summary>
+    public const string IssuerConsultationResult = "Trip.IssuerConsultationResult.v1";
 }
 
 /// <summary>Purposes carried in every envelope and checked by the receiver (FR-FED purpose binding).</summary>
@@ -64,6 +76,9 @@ public static class MessagePurposes
     public const string CrossBorderDataRequest = "cross-border-data-request";
     public const string DisclosureLog = "disclosure-log";
     public const string HomeAttestation = "home-attestation";
+
+    /// <summary>ADR-041: a declared trip, its pre-travel check and the issuer consultation it may make.</summary>
+    public const string PreTravelCheck = "pre-travel-check";
 }
 
 /// <param name="VettingBasis">ADR-030 and ADR-034: home, visited or firstVisit; what stands behind the traveller's identity verification.</param>
@@ -219,6 +234,42 @@ public sealed record StatusChangedV1(
 /// first-time visitor under this application. The service upgrades the traveller's basis when it is that country's.
 /// </summary>
 public sealed record FirstEntryRecordedV1(Guid DraftId, string Country, DateTimeOffset EnteredAt);
+
+/// <summary>Home to destination node (ADR-041 decision 2): a trip the traveller declared; no booking data beyond this.</summary>
+public sealed record TripDeclaredV1(Guid DraftId, Guid TripId, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate);
+
+/// <summary>Destination node to home (ADR-041 decision 6): clear or actionNeeded, with reason codes. Never a guarantee of entry.</summary>
+public sealed record TripCheckResultV1(Guid DraftId, Guid TripId, string Result, IReadOnlyList<string> Reasons, DateTimeOffset CheckedAt);
+
+/// <summary>Destination node to the traveller's home (ADR-041 decision 4): re-confirm the record behind this application for a trip on this date.</summary>
+public sealed record IssuerConsultationRequestV1(Guid DraftId, Guid ConsultationId, DateOnly ArrivalDate);
+
+/// <summary>Home to destination node: passed, review or failed, with reason codes only; no personal data.</summary>
+public sealed record IssuerConsultationResultV1(Guid DraftId, Guid ConsultationId, string Result, IReadOnlyList<string> Reasons, DateTimeOffset AnsweredAt);
+
+/// <summary>Answers and reason codes of a pre-travel check (ADR-041). The portal and app translate the codes.</summary>
+public static class TripChecks
+{
+    public const string Clear = "clear";
+    public const string ActionNeeded = "actionNeeded";
+
+    public const string NotAuthorised = "not-authorised";
+    public const string RequiresRelink = "requires-relink";
+    public const string NotYetValid = "not-yet-valid";
+    public const string ExpiresBeforeArrival = "expires-before-arrival";
+    public const string EntriesUsed = "entries-used";
+    public const string ProfileNotActive = "profile-not-active";
+    public const string DocumentReplaced = "document-replaced";
+    public const string DocumentExpired = "document-expired";
+    public const string IdentityEvidenceExpired = "identity-evidence-expired";
+    public const string CardCancelled = "card-cancelled";
+    public const string IssuerUnavailable = "issuer-unavailable";
+    public const string IssuerFailed = "issuer-failed";
+    public const string IssuerReview = "issuer-review";
+    public const string AssessmentNotSatisfied = "assessment-not-satisfied";
+    public const string CheckNotPassed = "check-not-passed";
+    public const string CheckUnavailable = "check-unavailable";
+}
 
 /// <summary>
 /// The destination's own notification text for a status change, one per language and channel it has

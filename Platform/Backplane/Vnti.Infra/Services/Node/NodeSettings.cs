@@ -121,6 +121,14 @@ public sealed class LegalBasisRegister
     /// <summary>Per other member country (two-letter deployment code): the data exchange instrument, such as a bilateral agreement.</summary>
     public Dictionary<string, string> Exchange { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// ADR-041 decision 5: per member country, the instrument that allows asking its home service to re-confirm a
+    /// traveller's record before a trip. Without one the consultIssuer activity answers unavailable. Not a go-live gate.
+    /// </summary>
+    public Dictionary<string, string> TripReconfirmation { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool HasTripReconfirmationWith(string? country) => country is not null && TripReconfirmation.Any(e => string.Equals(e.Key, country, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(e.Value));
+
     public bool HasExchangeWith(string country) => Exchange.Any(e => string.Equals(e.Key, country, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(e.Value));
 
     /// <summary>What blocks go-live, given the other member countries in the member list.</summary>

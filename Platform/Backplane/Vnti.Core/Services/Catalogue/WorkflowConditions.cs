@@ -240,6 +240,12 @@ public static class WorkflowFacts
     public const string AnswerPrefix = "answer.";
     public const string HttpPrefix = "http.";
 
+    /// <summary>ADR-041: set when a run is reopened for a declared trip; absent otherwise.</summary>
+    public const string TripMode = "trip.mode";
+    public const string TripDaysToArrival = "trip.daysToArrival";
+
+    public static readonly IReadOnlyList<string> TripModes = ["air", "sea", "land"];
+
     public static readonly IReadOnlyList<string> ActivityValues = [ActivityResults.Passed, ActivityResults.Review, ActivityResults.Failed, ActivityResults.Skipped, ActivityResults.Requested, "unavailable", "clear", "possibleMatch", "match"];
 
     public static readonly IReadOnlyList<string> FindingValues = Enum.GetNames<Domain.Assessments.FindingOutcome>();
@@ -283,6 +289,10 @@ public static class WorkflowFacts
                 return FactTypes.Choice;
             case Nationality:
                 return FactTypes.Text;
+            case TripMode:
+                return FactTypes.Choice;
+            case TripDaysToArrival:
+                return FactTypes.Number;
         }
 
         if (field.StartsWith(ActivityPrefix, StringComparison.Ordinal))

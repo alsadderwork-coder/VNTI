@@ -1,0 +1,304 @@
+using System.Text.Json;
+using NHibernate;
+using NHibernate.Linq;
+using Vnti.Core.Domain.Applications;
+using Vnti.Core.Domain.Assessments;
+using Vnti.Core.Domain.Audit;
+using Vnti.Core.Domain.Authorisations;
+using Vnti.Core.Domain.Catalogue;
+using Vnti.Core.Domain.Movement;
+using Vnti.Core.Domain.Trips;
+using Vnti.Core.Domain.Workflow;
+using Vnti.Core.Services;
+using Vnti.Core.Services.Assessments;
+using Vnti.Core.Services.Catalogue;
+using Vnti.Core.Services.Messaging;
+using Vnti.Infra.Audit;
+using Vnti.Infra.Messaging;
+using Vnti.Infra.Persistence;
+
+namespace Vnti.Infra.Services.Node;
+
+public sealed record TripCheckView(Guid Id, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate, string Status, IReadOnlyList<string> Reasons, DateTimeOffset RequestedAt, DateTimeOffset? CompletedAt);
+
+/// <summary>
+/// The destination's pre-travel check of a declared trip (ADR-041). First the node's own record: the authorisation is
+/// active and valid on the arrival date and entries are left. Then, when the product's workflow has a trip entry, the
+/// application's run is reopened there and follows the trip path; the answer is given when the run reaches its end.
+/// One check runs at a time per application; later ones queue. A check is never charged.
+/// </summary>
+public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, TimeProvider timeProvider)
+{
+    public const string Actor = "trip-check";
+
+    /// <summary>How long consultIssuer waits for the traveller's home service before answering unavailable.</summary>
+    public static readonly TimeSpan IssuerTimeout = TimeSpan.FromMinutes(30);
+
+    private static readonly string[] Passing = [ActivityResults.Passed, ActivityResults.Skipped, ActivityResults.Requested, CheckResultCodes.Clear];
+
+    public async Task ReceiveAsync(string sender, TripDeclaredV1 trip, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HomeDraftId == trip.DraftId, cancellationToken)
+            ?? throw new InvalidOperationException($"No application for draft {trip.DraftId}.");
+        if (application.HomeDeployment != sender)
+        {
+            throw new InvalidOperationException($"{sender} is not the home service of this application.");
+        }
+
+        if (await session.Query<TripCheck>().AnyAsync(c => c.ApplicationId == application.Id && c.HomeTripId == trip.TripId, cancellationToken))
+        {
+            return;
+        }
+
+        var mode = WorkflowFacts.TripModes.Contains(trip.Mode) ? trip.Mode : "air";
+        var check = TripCheck.Create(Guid.CreateVersion7(), application.Id, trip.TripId, mode, Trim(trip.Carrier, 40), Trim(trip.ServiceNumber, 12), trip.ArrivalDate, timeProvider.GetUtcNow());
+        await session.SaveAsync(check, cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry(Actor, "trip.received", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(TripCheck), TargetId: check.Id.ToString(), Purpose: MessagePurposes.PreTravelCheck, CorrelationId: trip.DraftId.ToString()), cancellationToken);
+
+        var reasons = await RecordProblemsAsync(application, check.ArrivalDate, cancellationToken);
+        if (reasons.Count > 0)
+        {
+            await FinishAsync(application, check, reasons, cancellationToken);
+            return;
+        }
+
+        if (!await session.Query<TripCheck>().AnyAsync(c => c.ApplicationId == application.Id && c.Status == TripCheckStatus.Running, cancellationToken))
+        {
+            await StartAsync(application, check, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// ADR-041 decision 2: the destination's own record. Anything short of an active authorisation that is valid on
+    /// the arrival date, with entries left, answers "action needed" at once.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> RecordProblemsAsync(DestinationApplication application, DateOnly arrival, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var authorisations = await session.Query<Authorisation>().Where(a => a.ApplicationId == application.Id).OrderByDescending(a => a.IssuedAt).ToListAsync(cancellationToken);
+        var current = authorisations.FirstOrDefault(a => a.Status == AuthorisationStatus.Active);
+        if (current is null)
+        {
+            return [authorisations.Any(a => a.Status == AuthorisationStatus.RequiresRelink) ? TripChecks.RequiresRelink : TripChecks.NotAuthorised];
+        }
+
+        var reasons = new List<string>();
+        var arrivalStart = new DateTimeOffset(arrival.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        if (current.ValidFrom > arrivalStart.AddDays(1))
+        {
+            reasons.Add(TripChecks.NotYetValid);
+        }
+
+        if (current.ValidUntil < arrivalStart)
+        {
+            reasons.Add(TripChecks.ExpiresBeforeArrival);
+        }
+
+        if (current.MaxEntries is { } max && current.VisaEffect)
+        {
+            var used = await session.Query<MovementEvent>().CountAsync(e => e.AuthorisationId == current.Id && e.Direction == MovementDirection.Entry && e.State == MovementState.Active, cancellationToken);
+            if (used >= max)
+            {
+                reasons.Add(TripChecks.EntriesUsed);
+            }
+        }
+
+        return reasons;
+    }
+
+    /// <summary>Reopens the application's finished run at the trip entry, or answers from the record check alone.</summary>
+    private async Task StartAsync(DestinationApplication application, TripCheck check, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var now = timeProvider.GetUtcNow();
+        var instance = await session.Query<WorkflowInstance>().SingleOrDefaultAsync(i => i.ApplicationId == application.Id, cancellationToken);
+        if (instance is not null)
+        {
+            await session.LockAsync(instance, LockMode.Upgrade, cancellationToken);
+        }
+
+        var product = instance is null ? null : await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
+        var entry = product is null ? null : ProductDefinition.Parse(product.DefinitionJson).Workflow.TripEntry;
+        if (instance is null || entry is null)
+        {
+            await FinishAsync(application, check, [], cancellationToken);
+            return;
+        }
+
+        if (instance.Status == WorkflowStatus.Failed)
+        {
+            await FinishAsync(application, check, [TripChecks.CheckUnavailable], cancellationToken);
+            return;
+        }
+
+        if (instance.Status != WorkflowStatus.Completed)
+        {
+            // The application's own run (card issuance, for instance) has not ended; the check waits for it.
+            return;
+        }
+
+        check.Status = TripCheckStatus.Running;
+        check.StartedAt = now;
+        instance.TripCheckId = check.Id;
+        instance.CurrentStepId = entry;
+        instance.Status = WorkflowStatus.Running;
+        instance.UpdatedAt = now;
+        var days = check.ArrivalDate.DayNumber - DateOnly.FromDateTime(now.UtcDateTime).DayNumber;
+        Workflow.SvcWorkflowFacts.Save(instance, new Dictionary<string, string>
+        {
+            [WorkflowFacts.TripMode] = check.Mode,
+            [WorkflowFacts.TripDaysToArrival] = days.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        });
+        await session.SaveAsync(WorkflowStepLog.Create(Guid.CreateVersion7(), instance.Id, entry, "tripEntry", "reopened", $"trip by {check.Mode} arriving {check.ArrivalDate:yyyy-MM-dd}", now), cancellationToken);
+        await session.EnqueueAsync(Core.Domain.Messaging.OutboxMessage.LocalRecipient, MessageTypes.WorkflowAdvance, MessagePurposes.ApplicationProcessing, application.HomeDraftId.ToString(), new WorkflowAdvanceV1(application.Id), now, cancellationToken);
+    }
+
+    /// <summary>
+    /// The trip path reached its end (or failed): clear when every activity that ran on the path passed and the
+    /// assessment round it made is all Satisfied. The run is closed again and the next queued trip starts.
+    /// </summary>
+    public async Task CompleteRunAsync(DestinationApplication application, WorkflowInstance instance, bool failed, CancellationToken cancellationToken)
+    {
+        if (instance.TripCheckId is not { } checkId)
+        {
+            return;
+        }
+
+        var session = unitOfWork.Session;
+        var check = await session.GetAsync<TripCheck>(checkId, LockMode.Upgrade, cancellationToken);
+        instance.TripCheckId = null;
+        Workflow.SvcWorkflowFacts.Remove(instance, "trip.");
+        instance.Status = WorkflowStatus.Completed;
+        var since = check.StartedAt ?? check.RequestedAt;
+        var reasons = new List<string>();
+        if (failed)
+        {
+            reasons.Add(TripChecks.CheckUnavailable);
+        }
+
+        // ADR-041: the trip path re-validates; it flags what got worse since the grant. A result the officer already
+        // weighed when granting (a possible match they cleared, a finding they reviewed) does not block the trip again.
+        var checks = await session.Query<ExternalCheck>().Where(c => c.ApplicationId == application.Id).ToListAsync(cancellationToken);
+        foreach (var latest in checks.Where(c => c.CompletedAt >= since).GroupBy(c => c.CheckKind).Select(g => g.OrderByDescending(c => c.CompletedAt).First()))
+        {
+            if (latest.CheckKind == WorkflowActivities.ConsultIssuer)
+            {
+                reasons.Add(latest.ResultCode switch
+                {
+                    ActivityResults.Passed => string.Empty,
+                    ActivityResults.Failed => TripChecks.IssuerFailed,
+                    ActivityResults.Review => TripChecks.IssuerReview,
+                    _ => TripChecks.IssuerUnavailable,
+                });
+                continue;
+            }
+
+            var before = checks.Where(c => c.CheckKind == latest.CheckKind && c.CompletedAt < since).MaxBy(c => c.CompletedAt);
+            var passes = latest.Status == CheckStatus.Completed && Passing.Contains(latest.ResultCode);
+            var unchanged = before is not null && before.Status == latest.Status && before.ResultCode == latest.ResultCode;
+            if (!passes && !unchanged)
+            {
+                reasons.Add(latest.Status == CheckStatus.Completed ? TripChecks.CheckNotPassed : TripChecks.CheckUnavailable);
+            }
+        }
+
+        var findings = await session.Query<AssessmentFinding>().Where(f => f.ApplicationId == application.Id).Select(f => new { f.Round, f.Dimension, f.Outcome, f.CreatedAt }).ToListAsync(cancellationToken);
+        var tripRound = findings.Where(f => f.CreatedAt >= since).Select(f => (int?)f.Round).Max();
+        if (tripRound is not null)
+        {
+            var baseRound = findings.Where(f => f.CreatedAt < since).Select(f => (int?)f.Round).Max();
+            int Rank(FindingOutcome o) => o switch { FindingOutcome.NotSatisfied => 3, FindingOutcome.ReviewRequired => 2, FindingOutcome.Unknown => 1, _ => 0 };
+            int Worst(int? round, string dimension) => findings.Where(f => f.Round == round && f.Dimension.ToString() == dimension).Select(f => Rank(f.Outcome)).DefaultIfEmpty(0).Max();
+            if (findings.Where(f => f.Round == tripRound).Select(f => f.Dimension.ToString()).Distinct().Any(d => Worst(tripRound, d) > (baseRound is null ? 0 : Worst(baseRound, d))))
+            {
+                reasons.Add(TripChecks.AssessmentNotSatisfied);
+            }
+        }
+
+        // The record may have changed while the path ran (revocation, an entry recorded).
+        reasons.AddRange(await RecordProblemsAsync(application, check.ArrivalDate, cancellationToken));
+        await FinishAsync(application, check, reasons.Where(r => r.Length > 0).Distinct(StringComparer.Ordinal).ToList(), cancellationToken);
+
+        var next = await session.Query<TripCheck>().Where(c => c.ApplicationId == application.Id && c.Status == TripCheckStatus.Queued).OrderBy(c => c.RequestedAt).FirstOrDefaultAsync(cancellationToken);
+        if (next is not null)
+        {
+            await StartAsync(application, next, cancellationToken);
+        }
+    }
+
+    /// <summary>The application's own run ended: a trip that queued behind it starts now.</summary>
+    public async Task StartQueuedAsync(DestinationApplication application, CancellationToken cancellationToken)
+    {
+        var next = await unitOfWork.Session.Query<TripCheck>().Where(c => c.ApplicationId == application.Id && c.Status == TripCheckStatus.Queued).OrderBy(c => c.RequestedAt).FirstOrDefaultAsync(cancellationToken);
+        if (next is not null)
+        {
+            await StartAsync(application, next, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// ADR-041 decision 4: asks the issuer of the traveller's record. Returns false, with the result recorded as
+    /// unavailable, when no instrument allows the call; the run then continues without waiting.
+    /// </summary>
+    public async Task<bool> ConsultIssuerAsync(DestinationApplication application, WorkflowInstance instance, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var now = timeProvider.GetUtcNow();
+        var home = Deployments.CountryOf(application.HomeDeployment);
+        if (!string.Equals(home, node.CountryValue, StringComparison.OrdinalIgnoreCase) && !node.LegalBasis.HasTripReconfirmationWith(home))
+        {
+            await session.SaveAsync(ExternalCheck.Create(Guid.CreateVersion7(), application.Id, WorkflowActivities.ConsultIssuer, CheckStatus.Unavailable, "node", null, "unavailable", $"no trip reconfirmation instrument with {home}", now), cancellationToken);
+            return false;
+        }
+
+        var check = instance.TripCheckId is { } id ? await session.GetAsync<TripCheck>(id, cancellationToken) : null;
+        var arrival = check?.ArrivalDate ?? DateOnly.FromDateTime(now.UtcDateTime);
+        var consultation = check?.Id ?? Guid.CreateVersion7();
+        await session.EnqueueAsync(application.HomeDeployment, MessageTypes.IssuerConsultationRequest, MessagePurposes.PreTravelCheck, application.HomeDraftId.ToString(),
+            new IssuerConsultationRequestV1(application.HomeDraftId, consultation, arrival), now, cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry(Actor, "trip.issuer-consulted", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), Purpose: MessagePurposes.PreTravelCheck, CorrelationId: consultation.ToString()), cancellationToken);
+        return true;
+    }
+
+    /// <summary>Records the issuer's answer as the consultIssuer result; the caller then signals the run.</summary>
+    public async Task<Guid> RecordIssuerAnswerAsync(string sender, IssuerConsultationResultV1 answer, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HomeDraftId == answer.DraftId, cancellationToken)
+            ?? throw new InvalidOperationException($"No application for draft {answer.DraftId}.");
+        if (application.HomeDeployment != sender)
+        {
+            throw new InvalidOperationException($"{sender} is not the home service of this application.");
+        }
+
+        var result = answer.Result is ActivityResults.Passed or ActivityResults.Review or ActivityResults.Failed ? answer.Result : "unavailable";
+        var detail = answer.Reasons.Count == 0 ? $"{sender} re-confirmed the record" : $"{sender}: {string.Join(", ", answer.Reasons.Take(10))}";
+        await session.SaveAsync(ExternalCheck.Create(Guid.CreateVersion7(), application.Id, WorkflowActivities.ConsultIssuer, CheckStatus.Completed, sender, answer.ConsultationId.ToString(), result, detail, timeProvider.GetUtcNow()), cancellationToken);
+        return application.Id;
+    }
+
+    /// <summary>The home service did not answer in time.</summary>
+    public Task RecordIssuerTimeoutAsync(DestinationApplication application, CancellationToken cancellationToken) =>
+        unitOfWork.Session.SaveAsync(ExternalCheck.Create(Guid.CreateVersion7(), application.Id, WorkflowActivities.ConsultIssuer, CheckStatus.Unavailable, "node", null, "unavailable", $"{application.HomeDeployment} did not answer within {IssuerTimeout.TotalMinutes} minutes", timeProvider.GetUtcNow()), cancellationToken);
+
+    public async Task<IReadOnlyList<TripCheckView>> ListAsync(Guid applicationId, CancellationToken cancellationToken) =>
+        (await unitOfWork.Session.Query<TripCheck>().Where(c => c.ApplicationId == applicationId).OrderByDescending(c => c.RequestedAt).Take(50).ToListAsync(cancellationToken))
+            .Select(View).ToList();
+
+    private async Task FinishAsync(DestinationApplication application, TripCheck check, IReadOnlyList<string> reasons, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var now = timeProvider.GetUtcNow();
+        check.Status = reasons.Count == 0 ? TripCheckStatus.Clear : TripCheckStatus.ActionNeeded;
+        check.Reasons = reasons.Count == 0 ? null : string.Join(',', reasons);
+        check.CompletedAt = now;
+        var result = new TripCheckResultV1(application.HomeDraftId, check.HomeTripId, reasons.Count == 0 ? TripChecks.Clear : TripChecks.ActionNeeded, reasons, now);
+        await session.EnqueueAsync(application.HomeDeployment, MessageTypes.TripCheckResult, MessagePurposes.PreTravelCheck, application.HomeDraftId.ToString(), result, now, cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry(Actor, "trip.answered", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(TripCheck), TargetId: check.Id.ToString(), Reason: result.Result + (reasons.Count == 0 ? string.Empty : $": {check.Reasons}"), Purpose: MessagePurposes.PreTravelCheck, CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
+    }
+
+    private static TripCheckView View(TripCheck c) => new(c.Id, c.Mode, c.Carrier, c.ServiceNumber, c.ArrivalDate, c.Status.ToString(), string.IsNullOrEmpty(c.Reasons) ? [] : c.Reasons.Split(','), c.RequestedAt, c.CompletedAt);
+
+    private static string? Trim(string? value, int max) => string.IsNullOrWhiteSpace(value) ? null : value.Trim().Length > max ? value.Trim()[..max] : value.Trim();
+}

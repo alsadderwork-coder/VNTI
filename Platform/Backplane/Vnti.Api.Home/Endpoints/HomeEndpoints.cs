@@ -161,6 +161,17 @@ public static class HomeEndpoints
         traveller.MapPost("/financial/documents", async (FinancialUpload upload, ClaimsPrincipal user, SvcFinancialEvidence svc, CancellationToken ct) =>
             Results.Ok(await svc.UploadAsync(user.AccountId(), upload, ct)))
             .RequirePermission(Permissions.ProfileSelf);
+        // ADR-041: trips the traveller declares (no mailbox access) and the destination's pre-travel answer.
+        traveller.MapGet("/trips", async (ClaimsPrincipal user, SvcTrips svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(user.AccountId(), ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/trips", async (TripInput input, ClaimsPrincipal user, SvcTrips svc, CancellationToken ct) => Results.Ok(await svc.DeclareAsync(user.AccountId(), input, ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapDelete("/trips/{id:guid}", async (Guid id, ClaimsPrincipal user, SvcTrips svc, CancellationToken ct) =>
+        {
+            await svc.CancelAsync(user.AccountId(), id, ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.ProfileSelf);
+
         // ADR-040: documents for one destination's service, sent only with that application.
         traveller.MapGet("/attachments", async (Guid? draftId, bool? sent, ClaimsPrincipal user, SvcAttachments svc, CancellationToken ct) =>
             Results.Ok(await svc.ListAsync(user.AccountId(), draftId, ct, sent == true)))

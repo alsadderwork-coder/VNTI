@@ -37,7 +37,7 @@ public static class StoreEntities
     [
         .. Common, typeof(Traveller), typeof(TravelDocument), typeof(TravellerName), typeof(EvidenceRecord), typeof(DuplicateReview),
         typeof(SubjectMapping), typeof(ConsentRecord), typeof(DestinationDraft), typeof(DataSubjectRequest), typeof(IdentityContinuityCase), typeof(DataAccessRoute), typeof(FinancialDocument), typeof(DisclosureRecord), typeof(HomeAttestationRecord), typeof(TravellerCard), typeof(CardPrintOrder),
-        typeof(Core.Domain.Attachments.TravellerAttachment),
+        typeof(Core.Domain.Attachments.TravellerAttachment), typeof(Core.Domain.Trips.TravellerTrip),
     ];
 
     /// <summary>Node store: one country's products, cases, payments, workflow, findings and authorisations.</summary>
@@ -50,6 +50,7 @@ public static class StoreEntities
         typeof(PassengerBooking), typeof(AirlineEvent), typeof(MovementEvent), typeof(MovementDiscrepancy),
         typeof(RetiredStatusIndex), typeof(HomeAttestationCase), typeof(Core.Domain.Attachments.CaseAttachment),
         typeof(WorkflowBlock), typeof(StaffRole), typeof(PermissionOverride), typeof(IntegrationClient), typeof(Core.Domain.Settings.CountrySettingsVersion),
+        typeof(Core.Domain.Trips.TripCheck),
     ];
 
     public static IReadOnlyList<Type> For(StoreKind store) => store switch

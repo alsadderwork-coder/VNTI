@@ -68,6 +68,13 @@ public sealed class SvcWorkflowFacts(UnitOfWork unitOfWork)
         instance.FactsJson = JsonSerializer.Serialize(saved);
     }
 
+    /// <summary>Drops the saved facts whose names start with <paramref name="prefix"/> (ADR-041: trip facts after the check).</summary>
+    public static void Remove(WorkflowInstance instance, string prefix)
+    {
+        var kept = Saved(instance).Where(f => !f.Key.StartsWith(prefix, StringComparison.Ordinal)).ToDictionary(f => f.Key, f => f.Value, StringComparer.Ordinal);
+        instance.FactsJson = kept.Count == 0 ? null : JsonSerializer.Serialize(kept);
+    }
+
     private static string Bool(bool value) => value ? "true" : "false";
 
     /// <summary>One outcome per dimension: the least favourable finding decides.</summary>

@@ -239,6 +239,39 @@ public sealed class WalletResetHandler(SvcAuthorisations authorisations, UnitOfW
 }
 
 /// <summary>ADR-031: only the home service that sent an application may send messages about it.</summary>
+/// <summary>ADR-041: a traveller declared a trip under an application of this destination.</summary>
+public sealed class TripDeclaredHandler(SvcTripChecks trips) : IMessageHandler
+{
+    public string MessageType => MessageTypes.TripDeclared;
+
+    public string Purpose => MessagePurposes.PreTravelCheck;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        trips.ReceiveAsync(message.Sender, message.Read<TripDeclaredV1>(), cancellationToken);
+}
+
+/// <summary>ADR-041: the traveller's home service answered consultIssuer; the waiting run continues.</summary>
+public sealed class IssuerConsultationResultHandler(SvcTripChecks trips, SvcWorkflowRuntime runtime) : IMessageHandler
+{
+    public string MessageType => MessageTypes.IssuerConsultationResult;
+
+    public string Purpose => MessagePurposes.PreTravelCheck;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+
+    public async Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken)
+    {
+        var applicationId = await trips.RecordIssuerAnswerAsync(message.Sender, message.Read<IssuerConsultationResultV1>(), cancellationToken);
+        await runtime.SignalAsync(applicationId, Core.Services.Catalogue.SystemEvents.IssuerAnswered, message.Sender, system: true, cancellationToken);
+    }
+}
+
 internal static class HomeOwnership
 {
     public static async Task EnsureAsync(UnitOfWork unitOfWork, Expression<Func<DestinationApplication, bool>> application, string sender, CancellationToken cancellationToken)
