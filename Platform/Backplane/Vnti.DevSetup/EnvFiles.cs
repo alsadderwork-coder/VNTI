@@ -47,6 +47,7 @@ public static class EnvFiles
         foreach (var node in nodes)
         {
             hub.AppendLine($"Federation__Peers__node-{node.Country}=http://node-{node.Country.ToLowerInvariant()}:8080");
+            hub.AppendLine($"Wallet__CredentialIssuers__{node.Country}={DevSecrets.ComposeNodeBaseUrl(node.Country)}");
         }
 
         File.WriteAllText(Path.Combine(set.Directory, "hub.env"), hub.ToString());
@@ -60,10 +61,12 @@ public static class EnvFiles
                 .AppendLine($"Deployment__Issuer=https://node-{lower}.vnti.local")
                 .AppendLine($"Deployment__Audience=vnti-node-{lower}")
                 .AppendLine($"Deployment__CountryCode={node.Country}")
-                .AppendLine($"Node__PublicBaseUrl=http://node-{lower}:8080")
+                .AppendLine($"Node__PublicBaseUrl={DevSecrets.ComposeNodeBaseUrl(node.Country)}")
                 .AppendLine("Node__PaymentReturnUrl=http://localhost:3000/applications")
                 .AppendLine($"Tokens__SigningKeyPemPath={InContainer(node.TokenKeyPath)}")
                 .AppendLine($"Credentials__SigningKeyPemPath={InContainer(node.CredentialKeyPath)}")
+                .AppendLine($"Credentials__EcSigningKeyPemPath={InContainer(node.CredentialEcKeyPath)}")
+                .AppendLine($"Credentials__CertificateChainPemPath={InContainer(node.CredentialChainPath)}")
                 .AppendLine($"Federation__SigningKeyPemPath={InContainer(node.FederationKeyPath)}")
                 .AppendLine($"Federation__TrustBundlePath={InContainer(set.TrustBundlePath)}")
                 .AppendLine("Federation__Peers__hub=http://hub:8080")

@@ -28,7 +28,7 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
 
         var keys = new InMemoryHolderKeyStore();
         var store = new InMemoryCredentialStore();
-        var wallet = new WalletClient(stack.Client("AE"), keys, store, TimeProvider.System, new WalletOptions { AllowHttp = true });
+        var wallet = new WalletClient(stack.Client("AE"), keys, store, new StaticTrustAnchors(new Dictionary<string, IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> { ["http://node-ae"] = stack.CredentialRoots("AE") }), TimeProvider.System, new WalletOptions { AllowHttp = true });
 
         // Issuance: metadata, token, nonce, proof, credential; verified and bound to the wallet's new key.
         var credential = await wallet.ReceiveOfferAsync(draft.GetProperty("walletOffer").GetString()!, ct);

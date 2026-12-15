@@ -224,7 +224,7 @@ public sealed class SvcWalletIssuance(UnitOfWork unitOfWork, SvcAudit audit, Svc
                 ["format"] = CredentialProtocol.SdJwtVcFormat,
                 ["vct"] = CredentialProtocol.AuthorisationVct,
                 ["cryptographic_binding_methods_supported"] = new JsonArray("jwk"),
-                ["credential_signing_alg_values_supported"] = new JsonArray("RS256"),
+                ["credential_signing_alg_values_supported"] = new JsonArray("ES256"),
                 ["proof_types_supported"] = new JsonObject { ["jwt"] = new JsonObject { ["proof_signing_alg_values_supported"] = new JsonArray("ES256") } },
             },
         },

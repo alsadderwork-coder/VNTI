@@ -26,6 +26,10 @@ public sealed class PilotStack : IAsyncDisposable
     public required WebApplicationFactory<SimulatorsEntryPoint> Simulators { get; init; }
     public required DevSecretSet Secrets { get; init; }
 
+    /// <summary>The country's development credential CA (ADR-027), as a wallet or verifier pins it.</summary>
+    public IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2> CredentialRoots(string country) =>
+        Vnti.Credentials.X509Trust.ReadPem(File.ReadAllText(Path.Combine(Secrets.Directory, $"{country}-credential-ca.crt")));
+
     /// <summary>Connection strings of the node databases, for tests that age data to make timed work due.</summary>
     public required IReadOnlyDictionary<string, string> NodeDatabases { get; init; }
 
@@ -43,7 +47,7 @@ public sealed class PilotStack : IAsyncDisposable
         }
 
         var directory = Path.Combine(Path.GetTempPath(), $"vnti-e2e-{suffix}");
-        var secrets = DevSecrets.Generate(directory, ["SA", "AE"]);
+        var secrets = DevSecrets.Generate(directory, ["SA", "AE"], nodeBaseUrl: c => $"http://node-{c.ToLowerInvariant()}");
         var router = new Dictionary<string, Func<HttpMessageHandler>>(StringComparer.OrdinalIgnoreCase);
 
         void Common(IWebHostBuilder builder)
@@ -69,6 +73,8 @@ public sealed class PilotStack : IAsyncDisposable
             builder.UseSetting("Federation:SigningKeyPemPath", secrets.Hub.FederationKeyPath);
             builder.UseSetting("Federation:Peers:node-SA", "http://node-sa");
             builder.UseSetting("Federation:Peers:node-AE", "http://node-ae");
+            builder.UseSetting("Wallet:CredentialIssuers:SA", "http://node-sa");
+            builder.UseSetting("Wallet:CredentialIssuers:AE", "http://node-ae");
             builder.UseSetting("Crypto:Vault:KeyId", secrets.Hub.FieldKeyId);
             builder.UseSetting("Crypto:Vault:FieldKey", secrets.Hub.FieldKey);
             builder.UseSetting("Crypto:Vault:LookupKey", secrets.Hub.LookupKey);
@@ -105,6 +111,8 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting("Node:PublicBaseUrl", $"http://node-{lower}");
                 builder.UseSetting("Tokens:SigningKeyPemPath", node.TokenKeyPath);
                 builder.UseSetting("Credentials:SigningKeyPemPath", node.CredentialKeyPath);
+                builder.UseSetting("Credentials:EcSigningKeyPemPath", node.CredentialEcKeyPath);
+                builder.UseSetting("Credentials:CertificateChainPemPath", node.CredentialChainPath);
                 builder.UseSetting("Federation:SigningKeyPemPath", node.FederationKeyPath);
                 builder.UseSetting("Federation:Peers:hub", "http://hub");
                 builder.UseSetting("Crypto:Node:KeyId", node.FieldKeyId);

@@ -85,6 +85,22 @@ public static class HubEndpoints
         app.MapGet("/carrier-policies", async (SvcCatalogue svc, CancellationToken ct) => Results.Ok(await svc.CarrierPoliciesAsync(ct)))
             .AllowAnonymous().WithUnitOfWork();
 
+        // ADR-027: the credential issuers of the participating countries and their pinned credential CAs, for wallets
+        // that do not pin them in their build (the pilot app). Public data; the issuer URLs come from configuration.
+        app.MapGet("/wallet/trust-anchors", (IConfiguration configuration, Vnti.Infra.Security.Tokens.ICertificateRoots roots) =>
+            Results.Ok(new
+            {
+                issuers = configuration.GetSection("Wallet:CredentialIssuers").GetChildren()
+                    .Select(c => new
+                    {
+                        country = c.Key.ToUpperInvariant(),
+                        credentialIssuer = c.Value!.TrimEnd('/'),
+                        certificates = roots.For(c.Key.ToUpperInvariant(), Vnti.Infra.Security.Tokens.CertificatePurposeNames.Credential).Select(r => Convert.ToBase64String(r.RawData)).ToList(),
+                    })
+                    .Where(i => i.certificates.Count > 0)
+                    .ToList(),
+            })).AllowAnonymous();
+
         // Public catalogue mirror.
         app.MapGet("/catalogue", async (SvcCatalogue svc, CancellationToken ct) => Results.Ok(await svc.ListCurrentAsync(ct)))
             .AllowAnonymous().WithUnitOfWork();

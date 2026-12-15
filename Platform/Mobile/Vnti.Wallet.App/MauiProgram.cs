@@ -44,6 +44,7 @@ public static class MauiProgram
 #else
         builder.Services.AddSingleton(new WalletOptions());
 #endif
+        builder.Services.AddSingleton<ITrustAnchors>(sp => new HubTrustAnchors(sp.GetRequiredService<HttpClient>(), AppSettings.HubBaseUrl));
         builder.Services.AddSingleton<WalletClient>();
         builder.Services.AddSingleton<DeepLinkRouter>();
         builder.Services.AddTransient<CredentialsPage>();

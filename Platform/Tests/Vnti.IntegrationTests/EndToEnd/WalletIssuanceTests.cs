@@ -61,7 +61,8 @@ public sealed class WalletIssuanceTests(PostgresFixture postgres)
 
         // A border verifier receives the authorisation number only, bound to its nonce.
         var presentation = Holder.Present(sdJwt, ["authorisation_number"], holder, "ae-border-verifier", "v-nonce-1", DateTimeOffset.UtcNow);
-        var keys = new JsonWebKeySet(await ae.GetStringAsync("/.well-known/credential-jwks.json", ct)).GetSigningKeys();
+        // ADR-027: the credential and the status list are ES256 under the AE credential CA, carried in x5c.
+        var keys = IssuerTrust.FromRoots(stack.CredentialRoots("AE"));
         var verified = await CredentialVerifier.VerifyPresentationAsync(presentation, keys, issuer, CredentialProtocol.AuthorisationVct, "ae-border-verifier", "v-nonce-1", DateTimeOffset.UtcNow);
         Assert.Equal(["authorisation_number"], verified.Disclosed.Keys);
         Assert.Equal("AE", verified.Visible["destination"]!.GetValue<string>());
@@ -122,12 +123,12 @@ public sealed class WalletIssuanceTests(PostgresFixture postgres)
         return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>(ct));
     }
 
-    private static async Task<StatusListSnapshot> StatusAsync(HttpClient node, IEnumerable<SecurityKey> keys, StatusReference status, CancellationToken ct)
+    private static async Task<StatusListSnapshot> StatusAsync(HttpClient node, IssuerTrust keys, StatusReference status, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(status.Uri).PathAndQuery);
         request.Headers.Accept.ParseAdd(CredentialProtocol.StatusListMediaType);
         var response = await node.SendAsync(request, ct);
         Assert.Equal(CredentialProtocol.StatusListMediaType, response.Content.Headers.ContentType?.MediaType);
-        return await StatusListToken.ReadAsync(await response.Content.ReadAsStringAsync(ct), keys, status.Uri);
+        return await StatusListToken.ReadAsync(await response.Content.ReadAsStringAsync(ct), keys, status.Uri, DateTimeOffset.UtcNow, "http://node-ae");
     }
 }

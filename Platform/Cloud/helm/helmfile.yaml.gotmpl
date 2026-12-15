@@ -118,6 +118,8 @@ releases:
           Node__PaymentReturnUrl: https://{{ $.Values.travellerPortal.host }}/applications
           Tokens__SigningKeyPemPath: /secrets/node-token.pem
           Credentials__SigningKeyPemPath: /secrets/node-credential.pem
+          Credentials__EcSigningKeyPemPath: /secrets/node-credential-ec.pem
+          Credentials__CertificateChainPemPath: /secrets/node-credential-chain.pem
           Federation__SigningKeyPemPath: /secrets/node-federation.pem
           Federation__TrustBundlePath: /trust/trust-bundle.json
           Federation__PinnedRootsPath: /pinned/pinned-roots.json

@@ -13,6 +13,8 @@ using Vnti.Infra.Audit;
 using Vnti.Infra.Persistence;
 using Vnti.Infra.Security;
 
+using Vnti.Infra.Security.Tokens;
+
 namespace Vnti.Infra.Services.Node;
 
 /// <summary>What a verifier gets back for a presentation request: the outcome and only its claim set's claims.</summary>
@@ -45,6 +47,7 @@ public sealed class SvcPresentations(
     CredentialSigner signer,
     FieldProtector protector,
     NodeSettings node,
+    ICertificateRoots certificateRoots,
     TimeProvider timeProvider)
 {
     public const string ResponsePath = "/oid4vp/response";
@@ -115,7 +118,7 @@ public sealed class SvcPresentations(
         {
             var presentation = Openid4Vp.ReadVpToken(vpToken, CredentialQueryId);
             verified = await CredentialVerifier.VerifyPresentationAsync(
-                presentation, signer.Keys.VerificationKeys, signer.CredentialIssuer, CredentialProtocol.AuthorisationVct, Openid4Vp.ClientIdFor(ResponseUri), request.Nonce, now);
+                presentation, signer.OwnTrust(certificateRoots.For(node.CountryValue, CertificatePurposeNames.Credential)), signer.CredentialIssuer, CredentialProtocol.AuthorisationVct, Openid4Vp.ClientIdFor(ResponseUri), request.Nonce, now);
         }
         catch (CredentialException e)
         {

@@ -49,7 +49,7 @@ public sealed class WalletCoreTests
     public async Task Http_issuers_are_refused_unless_allowed()
     {
         using var http = new HttpClient(new NoNetwork());
-        var wallet = new WalletClient(http, new InMemoryHolderKeyStore(), new InMemoryCredentialStore(), TimeProvider.System, new WalletOptions());
+        var wallet = new WalletClient(http, new InMemoryHolderKeyStore(), new InMemoryCredentialStore(), new StaticTrustAnchors(new Dictionary<string, IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>>()), TimeProvider.System, new WalletOptions());
         var offer = Offer(new JsonObject { ["pre-authorized_code"] = "c" }, "http://node-ae.example");
         var error = await Assert.ThrowsAsync<WalletException>(() => wallet.ReceiveOfferAsync(offer, TestContext.Current.CancellationToken));
         Assert.Equal("insecure_endpoint", error.Code);

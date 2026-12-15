@@ -13,6 +13,22 @@ public sealed record WalletOptions
     public bool AllowHttp { get; init; }
 }
 
+/// <summary>
+/// Where the wallet finds the X.509 trust anchors of a credential issuer (ADR-027): pinned in the app build
+/// for production, fetched from the Hub's published trust list in the pilot.
+/// </summary>
+public interface ITrustAnchors
+{
+    Task<IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> CredentialRootsAsync(string credentialIssuer, CancellationToken ct);
+}
+
+/// <summary>Fixed anchors per credential issuer.</summary>
+public sealed class StaticTrustAnchors(IReadOnlyDictionary<string, IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> roots) : ITrustAnchors
+{
+    public Task<IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> CredentialRootsAsync(string credentialIssuer, CancellationToken ct) =>
+        Task.FromResult(roots.TryGetValue(credentialIssuer, out var r) ? r : (IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>)[]);
+}
+
 /// <summary>A verifier's request, matched against the wallet's credentials, for the traveller to approve or decline.</summary>
 /// <param name="Request">The parsed OpenID4VP request.</param>
 /// <param name="Verifier">The response URI's origin: under the redirect_uri prefix this is the only verifier identity there is, so the app shows it.</param>
@@ -25,7 +41,7 @@ public sealed record PresentationPlan(PresentationRequest Request, string Verifi
 /// issuer's keys and its key binding before it is stored. Presentation: OpenID4VP 1.0 with the redirect_uri
 /// prefix and direct_post; the wallet discloses only claims the request asks for and the traveller approved.
 /// </summary>
-public sealed class WalletClient(HttpClient http, IHolderKeyStore keys, ICredentialStore credentials, TimeProvider time, WalletOptions options)
+public sealed class WalletClient(HttpClient http, IHolderKeyStore keys, ICredentialStore credentials, ITrustAnchors anchors, TimeProvider time, WalletOptions options)
 {
     /// <summary>Receives the credential a destination offers (a scanned QR code or an opened link).</summary>
     public async Task<StoredCredential> ReceiveOfferAsync(string offerLink, CancellationToken ct)
@@ -186,7 +202,11 @@ public sealed class WalletClient(HttpClient http, IHolderKeyStore keys, ICredent
         return $"{uri.GetLeftPart(UriPartial.Authority)}/.well-known/{suffix}{uri.AbsolutePath.TrimEnd('/')}";
     }
 
-    private async Task<IEnumerable<SecurityKey>> IssuerKeysAsync(string issuer, CancellationToken ct)
+    /// <summary>The issuer's pinned X.509 anchors, plus its published keys for credentials signed before ADR-027.</summary>
+    private async Task<IssuerTrust> IssuerKeysAsync(string issuer, CancellationToken ct) =>
+        IssuerTrust.FromRoots(await anchors.CredentialRootsAsync(issuer, ct), await PublishedKeysAsync(issuer, ct));
+
+    private async Task<IEnumerable<SecurityKey>> PublishedKeysAsync(string issuer, CancellationToken ct)
     {
         var metadata = await GetJsonAsync(WellKnown(issuer, "jwt-vc-issuer"), ct);
         if (metadata["issuer"]?.GetValue<string>() != issuer)
@@ -195,7 +215,8 @@ public sealed class WalletClient(HttpClient http, IHolderKeyStore keys, ICredent
         }
 
         var jwks = metadata["jwks"] is JsonObject inline ? inline.ToJsonString() : await GetStringAsync(Endpoint(metadata, "jwks_uri"), ct);
-        return new JsonWebKeySet(jwks).GetSigningKeys();
+        // Only keys without an X.509 chain: keys that carry x5c are trusted through the anchors, never through this document.
+        return new JsonWebKeySet(jwks).Keys.Where(k => k.X5c.Count == 0).SelectMany(k => new JsonWebKeySet { Keys = { k } }.GetSigningKeys());
     }
 
     private string Endpoint(JsonObject metadata, string name)
@@ -262,5 +283,32 @@ public sealed class WalletClient(HttpClient http, IHolderKeyStore keys, ICredent
         {
             return null;
         }
+    }
+}
+
+/// <summary>
+/// Pilot anchors: the Hub's published list of credential issuers and their country CAs (GET /wallet/trust-anchors),
+/// read once and cached. A production build pins the anchors instead (<see cref="StaticTrustAnchors"/>).
+/// </summary>
+public sealed class HubTrustAnchors(HttpClient http, Uri hubBaseUrl) : ITrustAnchors
+{
+    private Dictionary<string, IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>>? _cache;
+
+    public async Task<IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> CredentialRootsAsync(string credentialIssuer, CancellationToken ct)
+    {
+        if (_cache is null || !_cache.ContainsKey(credentialIssuer))
+        {
+            var document = JsonNode.Parse(await http.GetStringAsync(new Uri(hubBaseUrl, "/wallet/trust-anchors"), ct));
+            _cache = (document?["issuers"] as JsonArray ?? [])
+                .OfType<JsonObject>()
+                .ToDictionary(
+                    i => i["credentialIssuer"]!.GetValue<string>(),
+                    i => (IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>)(i["certificates"] as JsonArray ?? [])
+                        .Select(c => System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(Convert.FromBase64String(c!.GetValue<string>())))
+                        .ToList(),
+                    StringComparer.Ordinal);
+        }
+
+        return _cache.TryGetValue(credentialIssuer, out var roots) ? roots : [];
     }
 }

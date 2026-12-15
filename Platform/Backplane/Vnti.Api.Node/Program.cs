@@ -26,7 +26,7 @@ app.UseRateLimiter();
 
 app.MapVntiWellKnown();
 app.MapGet("/.well-known/credential-jwks.json", (Vnti.Infra.Services.Node.CredentialSigner signer) =>
-    Results.Json(Vnti.Infra.Security.Tokens.JwksDocument.From(signer.Keys.VerificationKeys))).AllowAnonymous();
+    Results.Json(signer.CredentialJwks())).AllowAnonymous();
 app.MapFederationReceiver();
 app.MapNodeEndpoints();
 app.MapWalletIssuance();
