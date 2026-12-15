@@ -403,6 +403,8 @@ export const en = {
 	'status.FaceMatch': 'Face match',
 	'status.Deduplication': 'Deduplication',
 	'status.InjectionDetection': 'Injection detection',
+	'status.FingerprintMatch': 'Fingerprint match',
+	'status.IrisMatch': 'Iris match',
 	'status.Outgoing': 'Outgoing',
 	'status.Incoming': 'Incoming',
 	'nav.notifications': 'Notifications',

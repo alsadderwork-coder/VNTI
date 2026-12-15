@@ -22,7 +22,15 @@ public sealed record SignInRequest(string Email, string Password);
 
 public sealed record RefreshRequest(string RefreshToken);
 
-public sealed record VerifyIdentityRequest(string FaceToken);
+/// <summary>Face is required; fingerprint and iris are optional captures where the provider offers them (FR-BIO-002).</summary>
+public sealed record VerifyIdentityRequest(string FaceToken, string? FingerprintToken = null, string? IrisToken = null)
+{
+    public IReadOnlyList<Vnti.Core.Services.Providers.BiometricCapture> AdditionalCaptures() =>
+    [
+        .. FingerprintToken is { Length: > 0 } f ? [new Vnti.Core.Services.Providers.BiometricCapture(Vnti.Core.Services.Providers.BiometricModalities.Fingerprint, f)] : Array.Empty<Vnti.Core.Services.Providers.BiometricCapture>(),
+        .. IrisToken is { Length: > 0 } i ? [new Vnti.Core.Services.Providers.BiometricCapture(Vnti.Core.Services.Providers.BiometricModalities.Iris, i)] : Array.Empty<Vnti.Core.Services.Providers.BiometricCapture>(),
+    ];
+}
 
 public sealed record RespondRequest(Guid InformationRequestId, string Response);
 
@@ -130,7 +138,7 @@ public static class HubEndpoints
             return Results.NoContent();
         }).RequirePermission(Permissions.ProfileSelf);
         traveller.MapPost("/profile/verify-identity", async (VerifyIdentityRequest input, ClaimsPrincipal user, SvcProfile svc, CancellationToken ct) =>
-            Results.Ok(await svc.VerifyIdentityAsync(user.AccountId(), input.FaceToken, ct)))
+            Results.Ok(await svc.VerifyIdentityAsync(user.AccountId(), input.FaceToken, ct, input.AdditionalCaptures())))
             .RequirePermission(Permissions.ProfileSelf);
         traveller.MapGet("/applications", async (ClaimsPrincipal user, SvcSubmissions svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(user.AccountId(), ct)))
             .RequirePermission(Permissions.ProfileSelf);

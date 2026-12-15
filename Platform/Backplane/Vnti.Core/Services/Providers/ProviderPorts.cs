@@ -63,7 +63,23 @@ public sealed record IdentityVerificationRequest(
     string GivenNames,
     string Surname,
     DateOnly DateOfBirth,
-    string FaceToken);
+    string FaceToken,
+    IReadOnlyList<BiometricCapture>? AdditionalCaptures = null);
+
+/// <summary>
+/// A further biometric capture for the provider (FR-BIO-002): modality "fingerprint" or "iris" and the provider's
+/// reference for the capture. Raw samples stay with the provider and the native app; VNTI keeps outcomes only.
+/// </summary>
+public sealed record BiometricCapture(string Modality, string Token);
+
+public static class BiometricModalities
+{
+    public const string Face = "face";
+    public const string Fingerprint = "fingerprint";
+    public const string Iris = "iris";
+
+    public static readonly IReadOnlyList<string> Additional = [Fingerprint, Iris];
+}
 
 public sealed record ProviderEvidence(string Kind, string Outcome, decimal? Confidence, string Reference, string? Modality = null, string? Method = null, decimal? Quality = null);
 
@@ -107,6 +123,9 @@ public sealed class ProviderRegistration
     public List<string> ProcessingLocations { get; set; } = [];
     public List<string> StorageLocations { get; set; } = [];
     public int RetentionDays { get; set; }
+
+    /// <summary>Biometric modalities the provider verifies (FR-BIO-002). Face is always required.</summary>
+    public List<string> Modalities { get; set; } = [BiometricModalities.Face];
 
     /// <summary>Highest assurance level shown in an independent report, per check (for example liveness: 2).</summary>
     public List<AssuranceEvidence> Assurance { get; set; } = [];

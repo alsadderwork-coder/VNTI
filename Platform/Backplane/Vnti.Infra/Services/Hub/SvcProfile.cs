@@ -21,7 +21,7 @@ public sealed record DocumentInput(string DocumentType, string IssuingCountry, s
 
 public sealed record DocumentView(Guid Id, string DocumentType, string IssuingCountry, string NumberMasked, DateOnly ExpiresOn, DocumentStatus Status, ChipStatus ChipStatus, DateTimeOffset AddedAt);
 
-public sealed record EvidenceView(Guid Id, Guid? DocumentId, EvidenceKind Kind, EvidenceOutcome Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt);
+public sealed record EvidenceView(Guid Id, Guid? DocumentId, EvidenceKind Kind, EvidenceOutcome Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt, string? Modality = null);
 
 public sealed record NameInput(string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme);
 
@@ -63,7 +63,7 @@ public sealed class SvcProfile(
             traveller.Status,
             ReadPersonal(traveller),
             documents.Select(ToView).ToList(),
-            evidence.Select(e => new EvidenceView(e.Id, e.DocumentId, e.Kind, e.Outcome, e.Confidence, e.Provider, e.ObservedAt)).ToList(),
+            evidence.Select(e => new EvidenceView(e.Id, e.DocumentId, e.Kind, e.Outcome, e.Confidence, e.Provider, e.ObservedAt, e.Modality)).ToList(),
             await ReadNamesAsync(traveller.Id, cancellationToken));
     }
 
@@ -301,11 +301,18 @@ public sealed class SvcProfile(
     /// Runs identity verification on the active document: document authenticity, chip PA, liveness
     /// and face match from the KYC provider, then (first time) 1:N deduplication in the Hub gallery.
     /// </summary>
-    public async Task<ProfileView> VerifyIdentityAsync(Guid accountId, string faceToken, CancellationToken cancellationToken)
+    public async Task<ProfileView> VerifyIdentityAsync(Guid accountId, string faceToken, CancellationToken cancellationToken, IReadOnlyList<BiometricCapture>? additionalCaptures = null)
     {
         if (string.IsNullOrWhiteSpace(faceToken) || faceToken.Length > 200)
         {
             throw ServiceProblemException.Invalid("face", "a face capture reference is required");
+        }
+
+        additionalCaptures ??= [];
+        if (additionalCaptures.Any(c => !BiometricModalities.Additional.Contains(c.Modality) || string.IsNullOrWhiteSpace(c.Token) || c.Token.Length > 200)
+            || additionalCaptures.Select(c => c.Modality).Distinct(StringComparer.Ordinal).Count() != additionalCaptures.Count)
+        {
+            throw ServiceProblemException.Invalid("captures", "additional captures are one fingerprint and one iris reference at most");
         }
 
         var traveller = await GetTravellerAsync(accountId, cancellationToken);
@@ -324,12 +331,15 @@ public sealed class SvcProfile(
         var continuityCheck = traveller.Status == ProfileStatus.Active && !await DocumentVerifiedAsync(document.Id, cancellationToken);
         var expected = (continuityCheck ? await continuity.ProposedForAsync(traveller.Id, document.Id, cancellationToken) : null) ?? personal;
         var provider = kycProviders.For(expected.Nationality);
+
+        // FR-BIO-002: only modalities the routed provider declares are sent; the others are recorded as not checked.
+        var supported = additionalCaptures.Where(c => provider.Modalities.Contains(c.Modality)).ToList();
         IdentityVerificationResult result;
         try
         {
             result = await kyc.VerifyAsync(
                 provider.Id,
-                new IdentityVerificationRequest(traveller.Id.ToString("N"), document.DocumentType, document.IssuingCountry, DecryptNumber(document), expected.GivenNames, expected.Surname, expected.DateOfBirth, faceToken),
+                new IdentityVerificationRequest(traveller.Id.ToString("N"), document.DocumentType, document.IssuingCountry, DecryptNumber(document), expected.GivenNames, expected.Surname, expected.DateOfBirth, faceToken, supported),
                 cancellationToken);
         }
         catch (ProviderUnavailableException)
@@ -357,6 +367,12 @@ public sealed class SvcProfile(
 
             allPassed &= outcome == EvidenceOutcome.Passed || kind == EvidenceKind.InjectionDetection;
             await session.SaveAsync(Evidence(kind, outcome, item.Confidence, item.Reference, item.Modality, item.Method, item.Quality), cancellationToken);
+        }
+
+        foreach (var capture in additionalCaptures.Where(c => !supported.Contains(c) || !result.Evidence.Any(e => e.Modality == c.Modality)))
+        {
+            var kind = capture.Modality == BiometricModalities.Fingerprint ? EvidenceKind.FingerprintMatch : EvidenceKind.IrisMatch;
+            await session.SaveAsync(Evidence(kind, EvidenceOutcome.NotChecked, null, supported.Contains(capture) ? "none" : "modality-not-offered", capture.Modality, null, null), cancellationToken);
         }
 
         // FR-BIO-008: a missing injection detection outcome is recorded as not checked, never as clear.

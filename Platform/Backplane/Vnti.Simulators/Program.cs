@@ -75,6 +75,26 @@ app.MapPost("/kyc/v1/verifications", (KycRequest request, string? provider, Simu
         evidence.Add(new { kind = "InjectionDetection", outcome = face.Contains("inject", StringComparison.Ordinal) ? "Failed" : "Passed", confidence = face.Contains("inject", StringComparison.Ordinal) ? 0.9m : 0.02m, reference, method = "virtual-camera-and-deepfake-detection" });
     }
 
+    // Fingerprint and iris (FR-BIO-002): a capture reference containing "nomatch" fails, "lowquality" is a poor sample.
+    foreach (var capture in request.AdditionalCaptures ?? [])
+    {
+        var token = capture.Token.ToLowerInvariant();
+        var kind = capture.Modality switch { "fingerprint" => "FingerprintMatch", "iris" => "IrisMatch", _ => null };
+        if (kind is not null)
+        {
+            evidence.Add(new
+            {
+                kind,
+                outcome = token.Contains("nomatch", StringComparison.Ordinal) ? "Failed" : "Passed",
+                confidence = token.Contains("nomatch", StringComparison.Ordinal) ? 0.18m : 0.96m,
+                reference,
+                modality = capture.Modality,
+                method = "1:1 against the provider's reference capture",
+                quality = token.Contains("lowquality", StringComparison.Ordinal) ? 0.31m : 0.9m,
+            });
+        }
+    }
+
     // The chip read stands in for the native app's NFC read (FR-ID-015); VNTI verifies it, not the provider.
     var chipData = chip == "NotPresent" ? null : chips.Issue(request.IssuingCountry, number, request.Surname, request.GivenNames, request.DateOfBirth, face);
     return Results.Ok(new { provider = provider ?? "simulator-kyc", chipStatus = chip == "NotPresent" ? chip : "Read", evidence, chip = chipData });

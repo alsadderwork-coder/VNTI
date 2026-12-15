@@ -16,7 +16,9 @@ internal static class Services
     public static readonly string[] Switchable = ["kyc", "dedup", "screening", "sltd", "notifications", "financial", "payments", "carrier-link"];
 }
 
-public sealed record KycRequest(string TravellerRef, string DocumentType, string IssuingCountry, string DocumentNumber, string GivenNames, string Surname, DateOnly DateOfBirth, string FaceToken);
+public sealed record KycRequest(string TravellerRef, string DocumentType, string IssuingCountry, string DocumentNumber, string GivenNames, string Surname, DateOnly DateOfBirth, string FaceToken, IReadOnlyList<KycCapture>? AdditionalCaptures = null);
+
+public sealed record KycCapture(string Modality, string Token);
 
 public sealed record DedupRequest(Guid TravellerId, string FaceToken);
 

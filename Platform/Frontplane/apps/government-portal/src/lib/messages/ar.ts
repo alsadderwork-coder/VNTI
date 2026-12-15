@@ -405,6 +405,8 @@ export const ar = {
 	'status.FaceMatch': 'مطابقة الوجه',
 	'status.Deduplication': 'كشف التكرار',
 	'status.InjectionDetection': 'كشف الحقن',
+	'status.FingerprintMatch': 'مطابقة البصمة',
+	'status.IrisMatch': 'مطابقة القزحية',
 	'status.Outgoing': 'صادر',
 	'status.Incoming': 'وارد',
 	'nav.notifications': 'الإشعارات',
