@@ -5,9 +5,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 helm() { docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/work -w /work alpine/helm:3.19.0 "$@"; }
 charts=Platform/Cloud/helm/charts
-helm lint "$charts/vnti-backplane" --set secretEnvName=env --set migration.country=SA
+helm lint "$charts/vnti-backplane" --set secretEnvName=env --set migration.country=JM
 helm lint "$charts/vnti-portal"
-helm template node "$charts/vnti-backplane" --set secretEnvName=env --set migration.country=SA \
+helm template node "$charts/vnti-backplane" --set secretEnvName=env --set migration.country=JM \
   --set secretFilesName=keys --set trustBundleConfigMap=trust --set pinnedRootsConfigMap=pinned \
   --set backup.enabled=true --set backup.claimName=backups --set ingress.enabled=true \
   --set 'ingress.hosts[0].host=node.example.invalid' > /dev/null

@@ -16,7 +16,7 @@ public sealed class HttpFederationTransport(HttpClient httpClient, FederationOpt
 
     public async Task SendAsync(string recipient, string envelope, CancellationToken cancellationToken)
     {
-        // Environment variables cannot carry ':' portably, so "node-SA" and "node_SA" are accepted for "node:SA"
+        // Environment variables cannot carry ':' portably, so "node-JM" and "node_JM" are accepted for "node:JM"
         // (Kubernetes envFrom needs the underscore form on clusters without relaxed variable names).
         if (!options.Peers.TryGetValue(recipient, out var baseUrl)
             && !options.Peers.TryGetValue(recipient.Replace(':', '-'), out baseUrl)

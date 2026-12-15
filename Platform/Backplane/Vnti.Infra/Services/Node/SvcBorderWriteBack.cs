@@ -26,7 +26,7 @@ public enum BorderSyncState
 /// through a local message; a failed attempt is kept with its error and retried by the job pass with
 /// exponential backoff. The case view shows the state (FR-INT-007), so a failure is never silent.
 /// </summary>
-public sealed class SvcBorderWriteBack(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, IBorderSystemProvider border, TimeProvider timeProvider)
+public sealed class SvcBorderWriteBack(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, IBorderSystemProvider border, SvcNationalAuthorisation national, TimeProvider timeProvider)
 {
     public const string Actor = "border-writeback";
     public static readonly TimeSpan MaxBackoff = TimeSpan.FromHours(6);
@@ -37,9 +37,13 @@ public sealed class SvcBorderWriteBack(UnitOfWork unitOfWork, SvcAudit audit, Sv
         : authorisation.BorderSyncAttempts > 0 ? BorderSyncState.Failing
         : BorderSyncState.Pending;
 
-    /// <summary>Called inside the transaction that changed the authorisation.</summary>
+    /// <summary>
+    /// Called inside the transaction that changed the authorisation. A linked authorisation's national
+    /// ETA or eVisa record receives the same changes (ADR-033 R2).
+    /// </summary>
     public async Task MarkChangedAsync(Authorisation authorisation, string correlationId, CancellationToken cancellationToken)
     {
+        await national.MarkChangedAsync(authorisation, correlationId, cancellationToken);
         var now = timeProvider.GetUtcNow();
         authorisation.BorderRevision++;
         authorisation.BorderSyncDueAt = now;

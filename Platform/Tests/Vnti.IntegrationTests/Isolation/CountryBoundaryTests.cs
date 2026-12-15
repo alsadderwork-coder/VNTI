@@ -15,21 +15,21 @@ namespace Vnti.IntegrationTests.Isolation;
 /// </summary>
 public sealed class CountryBoundaryTests(PostgresFixture db) : IAsyncLifetime
 {
-    private NodeHost _sa = null!;
-    private NodeHost _ae = null!;
-    private string _saConnection = string.Empty;
+    private NodeHost _jm = null!;
+    private NodeHost _tt = null!;
+    private string _jmConnection = string.Empty;
 
     public async ValueTask InitializeAsync()
     {
-        _saConnection = await db.CreateNodeDatabaseAsync("SA");
-        _sa = new NodeHost("SA", _saConnection);
-        _ae = new NodeHost("AE", await db.CreateNodeDatabaseAsync("AE"));
+        _jmConnection = await db.CreateNodeDatabaseAsync("JM");
+        _jm = new NodeHost("JM", _jmConnection);
+        _tt = new NodeHost("TT", await db.CreateNodeDatabaseAsync("TT"));
     }
 
     public async ValueTask DisposeAsync()
     {
-        await _sa.DisposeAsync();
-        await _ae.DisposeAsync();
+        await _jm.DisposeAsync();
+        await _tt.DisposeAsync();
     }
 
     private static HttpRequestMessage Get(string path, string? token)
@@ -46,34 +46,34 @@ public sealed class CountryBoundaryTests(PostgresFixture db) : IAsyncLifetime
     [Fact]
     public async Task Own_officer_with_permission_reads_own_country()
     {
-        var response = await _sa.CreateClient().SendAsync(Get("/api/countries/SA/audit/head", _sa.IssueToken("sa-officer", "SA", Permissions.AuditRead)), TestContext.Current.CancellationToken);
+        var response = await _jm.CreateClient().SendAsync(Get("/api/countries/JM/audit/head", _jm.IssueToken("jm-officer", "JM", Permissions.AuditRead)), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
-    public async Task Ae_officer_token_on_sa_node_is_denied_and_audited()
+    public async Task Ae_officer_token_on_jm_node_is_denied_and_audited()
     {
-        var aeToken = _ae.IssueToken("ae-officer", "AE", Permissions.AuditRead);
-        var response = await _sa.CreateClient().SendAsync(Get("/api/countries/SA/audit/head", aeToken), TestContext.Current.CancellationToken);
+        var ttToken = _tt.IssueToken("tt-officer", "TT", Permissions.AuditRead);
+        var response = await _jm.CreateClient().SendAsync(Get("/api/countries/JM/audit/head", ttToken), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Contains(await AuditActionsAsync(), a => a == "authentication.rejected|denied");
     }
 
     [Fact]
-    public async Task Ae_token_claiming_sa_country_is_still_denied()
+    public async Task Ae_token_claiming_jm_country_is_still_denied()
     {
-        // The AE node signs a token that claims SA: the SA node does not trust AE keys at all.
-        var forged = _ae.IssueToken("ae-officer", "SA", Permissions.AuditRead);
-        var response = await _sa.CreateClient().SendAsync(Get("/api/countries/SA/audit/head", forged), TestContext.Current.CancellationToken);
+        // The TT node signs a token that claims JM: the JM node does not trust TT keys at all.
+        var forged = _tt.IssueToken("tt-officer", "JM", Permissions.AuditRead);
+        var response = await _jm.CreateClient().SendAsync(Get("/api/countries/JM/audit/head", forged), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
     public async Task Own_issuer_token_with_another_country_claim_is_denied_and_audited()
     {
-        var misissued = _sa.IssueToken("sa-officer", "AE", Permissions.AuditRead);
-        var response = await _sa.CreateClient().SendAsync(Get("/api/countries/SA/audit/head", misissued), TestContext.Current.CancellationToken);
+        var misissued = _jm.IssueToken("jm-officer", "TT", Permissions.AuditRead);
+        var response = await _jm.CreateClient().SendAsync(Get("/api/countries/JM/audit/head", misissued), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Contains(await AuditActionsAsync(), a => a == "country.mismatch|denied");
@@ -82,7 +82,7 @@ public sealed class CountryBoundaryTests(PostgresFixture db) : IAsyncLifetime
     [Fact]
     public async Task Route_naming_another_country_is_denied_and_audited()
     {
-        var response = await _sa.CreateClient().SendAsync(Get("/api/countries/AE/audit/head", _sa.IssueToken("sa-officer", "SA", Permissions.AuditRead)), TestContext.Current.CancellationToken);
+        var response = await _jm.CreateClient().SendAsync(Get("/api/countries/TT/audit/head", _jm.IssueToken("jm-officer", "JM", Permissions.AuditRead)), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Contains(await AuditActionsAsync(), a => a == "country.route-mismatch|denied");
@@ -91,23 +91,23 @@ public sealed class CountryBoundaryTests(PostgresFixture db) : IAsyncLifetime
     [Fact]
     public async Task Query_parameters_and_headers_cannot_change_the_country()
     {
-        var request = Get("/api/countries/SA/audit/head?countryCode=AE&country=AE", _sa.IssueToken("sa-officer", "SA", Permissions.AuditRead));
-        request.Headers.Add("X-Country-Code", "AE");
-        request.Headers.Add("X-Port-Id", "AE");
-        var response = await _sa.CreateClient().SendAsync(request, TestContext.Current.CancellationToken);
+        var request = Get("/api/countries/JM/audit/head?countryCode=TT&country=TT", _jm.IssueToken("jm-officer", "JM", Permissions.AuditRead));
+        request.Headers.Add("X-Country-Code", "TT");
+        request.Headers.Add("X-Port-Id", "TT");
+        var response = await _jm.CreateClient().SendAsync(request, TestContext.Current.CancellationToken);
 
-        // The request stays bound to SA: it reads the SA node's own chain head, never AE data.
+        // The request stays bound to JM: it reads the JM node's own chain head, never TT data.
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var head = await response.Content.ReadFromJsonAsync<AuditChainHeadView>(TestContext.Current.CancellationToken);
         Assert.NotNull(head);
-        var saOwnHead = await ReadHeadAsync(_saConnection);
-        Assert.Equal(saOwnHead, head.LastHash);
+        var jmOwnHead = await ReadHeadAsync(_jmConnection);
+        Assert.Equal(jmOwnHead, head.LastHash);
     }
 
     [Fact]
     public async Task Missing_permission_is_denied_and_audited()
     {
-        var response = await _sa.CreateClient().SendAsync(Get("/api/countries/SA/audit/head", _sa.IssueToken("sa-clerk", "SA")), TestContext.Current.CancellationToken);
+        var response = await _jm.CreateClient().SendAsync(Get("/api/countries/JM/audit/head", _jm.IssueToken("jm-clerk", "JM")), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Contains(await AuditActionsAsync(), a => a == "permission.denied|denied");
@@ -116,35 +116,35 @@ public sealed class CountryBoundaryTests(PostgresFixture db) : IAsyncLifetime
     [Fact]
     public async Task Anonymous_request_is_unauthorised()
     {
-        var response = await _sa.CreateClient().SendAsync(Get("/api/countries/SA/audit/head", null), TestContext.Current.CancellationToken);
+        var response = await _jm.CreateClient().SendAsync(Get("/api/countries/JM/audit/head", null), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
     public async Task Each_node_publishes_only_its_own_keys()
     {
-        var saKeys = await _sa.CreateClient().GetStringAsync("/.well-known/jwks.json", TestContext.Current.CancellationToken);
-        var aeKeys = await _ae.CreateClient().GetStringAsync("/.well-known/jwks.json", TestContext.Current.CancellationToken);
-        Assert.NotEqual(saKeys, aeKeys);
-        Assert.DoesNotContain("\"d\"", saKeys, StringComparison.Ordinal);
+        var jmKeys = await _jm.CreateClient().GetStringAsync("/.well-known/jwks.json", TestContext.Current.CancellationToken);
+        var ttKeys = await _tt.CreateClient().GetStringAsync("/.well-known/jwks.json", TestContext.Current.CancellationToken);
+        Assert.NotEqual(jmKeys, ttKeys);
+        Assert.DoesNotContain("\"d\"", jmKeys, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task Denials_keep_the_audit_chain_intact()
     {
-        await _sa.CreateClient().SendAsync(Get("/api/countries/AE/audit/head", _sa.IssueToken("sa-officer", "SA", Permissions.AuditRead)), TestContext.Current.CancellationToken);
-        await _sa.CreateClient().SendAsync(Get("/api/countries/SA/audit/head", _ae.IssueToken("ae-officer", "AE")), TestContext.Current.CancellationToken);
+        await _jm.CreateClient().SendAsync(Get("/api/countries/TT/audit/head", _jm.IssueToken("jm-officer", "JM", Permissions.AuditRead)), TestContext.Current.CancellationToken);
+        await _jm.CreateClient().SendAsync(Get("/api/countries/JM/audit/head", _tt.IssueToken("tt-officer", "TT")), TestContext.Current.CancellationToken);
 
-        var result = await _sa.AuditVerifier.VerifyAsync(TestContext.Current.CancellationToken);
+        var result = await _jm.AuditVerifier.VerifyAsync(TestContext.Current.CancellationToken);
         Assert.True(result.IsIntact, result.Problem);
         Assert.True(result.EventsChecked >= 2);
     }
 
     private async Task<List<string>> AuditActionsAsync()
     {
-        await using var connection = new NpgsqlConnection(_saConnection);
+        await using var connection = new NpgsqlConnection(_jmConnection);
         await connection.OpenAsync();
-        await using var command = new NpgsqlCommand("SELECT action || '|' || outcome FROM audit_event WHERE country_code = 'SA' ORDER BY sequence", connection);
+        await using var command = new NpgsqlCommand("SELECT action || '|' || outcome FROM audit_event WHERE country_code = 'JM' ORDER BY sequence", connection);
         await using var reader = await command.ExecuteReaderAsync();
         var actions = new List<string>();
         while (await reader.ReadAsync())

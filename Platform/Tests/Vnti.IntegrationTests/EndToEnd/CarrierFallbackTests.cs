@@ -19,20 +19,20 @@ public sealed class CarrierFallbackTests(PostgresFixture postgres)
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/carrier-policies", ct), p => p.GetArrayLength() == 2, "carrier policies on the hub");
 
-        var ae = await TravellerFlow.SignedInAsync(stack, "AE", "supervisor@ae.vnti.test");
-        var tooLow = await ae.PostAsJsonAsync("/api/countries/AE/carrier-policy", new { availabilityTargetPercent = 99.0m, fallback = "do-not-board", instructions = "x", contact = "" }, ct);
+        var tt = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");
+        var tooLow = await tt.PostAsJsonAsync("/api/countries/TT/carrier-policy", new { availabilityTargetPercent = 99.0m, fallback = "do-not-board", instructions = "x", contact = "" }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, tooLow.StatusCode);
-        var noContact = await ae.PostAsJsonAsync("/api/countries/AE/carrier-policy", new { availabilityTargetPercent = 99.9m, fallback = "contact-destination", instructions = "Call us", contact = "" }, ct);
+        var noContact = await tt.PostAsJsonAsync("/api/countries/TT/carrier-policy", new { availabilityTargetPercent = 99.9m, fallback = "contact-destination", instructions = "Call us", contact = "" }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, noContact.StatusCode);
-        (await ae.PostAsJsonAsync("/api/countries/AE/carrier-policy", new { availabilityTargetPercent = 99.95m, fallback = "do-not-board", instructions = "Synthetic: hold boarding until the AE check answers.", contact = "" }, ct)).EnsureSuccessStatusCode();
-        var aePolicy = await PilotStack.WaitForAsync(
-            async () => (await hub.GetFromJsonAsync<JsonElement>("/carrier-policies", ct)).EnumerateArray().Single(p => p.GetProperty("destination").GetString() == "AE"),
+        (await tt.PostAsJsonAsync("/api/countries/TT/carrier-policy", new { availabilityTargetPercent = 99.95m, fallback = "do-not-board", instructions = "Synthetic: hold boarding until the TT check answers.", contact = "" }, ct)).EnsureSuccessStatusCode();
+        var ttPolicy = await PilotStack.WaitForAsync(
+            async () => (await hub.GetFromJsonAsync<JsonElement>("/carrier-policies", ct)).EnumerateArray().Single(p => p.GetProperty("destination").GetString() == "TT"),
             p => p.GetProperty("version").GetInt32() == 2,
-            "AE policy version 2");
-        Assert.Equal("do-not-board", aePolicy.GetProperty("fallback").GetString());
+            "TT policy version 2");
+        Assert.Equal("do-not-board", ttPolicy.GetProperty("fallback").GetString());
 
         (await sim.PostAsync("/outages/carrier-link", null, ct)).EnsureSuccessStatusCode();
-        var check = await (await sim.PostAsJsonAsync("/verifier/v1/check", new { clientId = "carrier-ae", documentNumber = "ANY1234", issuingCountry = "JOR" }, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
+        var check = await (await sim.PostAsJsonAsync("/verifier/v1/check", new { clientId = "carrier-tt", documentNumber = "ANY1234", issuingCountry = "JOR" }, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Equal("unavailable", check.GetProperty("result").GetString());
         Assert.Equal("do-not-board", check.GetProperty("fallback").GetProperty("fallback").GetString());
         Assert.Equal(99.95m, check.GetProperty("fallback").GetProperty("availabilityTargetPercent").GetDecimal());

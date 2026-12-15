@@ -17,6 +17,9 @@ public sealed record NodeSettings(
     /// <summary>The country's place in the programme (ADR-028): it takes applications, or honours fast-track lanes only.</summary>
     public CountryProgramme Programme { get; init; } = new();
 
+    /// <summary>The legal instruments the country relies on: a go-live gate (ADR-033 R3).</summary>
+    public LegalBasisRegister LegalBasis { get; init; } = new();
+
     /// <summary>Per home country (ADR-031): the traveller portal page the payment provider returns the browser to.</summary>
     public IReadOnlyDictionary<string, Uri> PaymentReturnUrls { get; init; } = new Dictionary<string, Uri>();
 
@@ -36,7 +39,7 @@ public sealed class CountryProgramme
     /// <summary>The country attests its own citizens on request (needs <see cref="NationalityCode"/>).</summary>
     public bool HomeAttestation { get; set; }
 
-    /// <summary>ICAO alpha-3 code on the country's passports, for example SAU.</summary>
+    /// <summary>ICAO alpha-3 code on the country's passports, for example JAM.</summary>
     public string? NationalityCode { get; set; }
 
     /// <summary>Public description of the fast-track lanes the country provides (airports, entry and exit).</summary>
@@ -45,7 +48,15 @@ public sealed class CountryProgramme
     /// <summary>Longest validity of a home attestation, in days (five years at most, never past the passport).</summary>
     public int HomeAttestationMaxDays { get; set; } = 1826;
 
+    /// <summary>
+    /// Member countries (deployment country codes) whose lane credentials this country admits to its own
+    /// fast-track lanes (ADR-033 R5). One-directional, agreed bilaterally, never implied by bloc membership.
+    /// </summary>
+    public List<string> LaneRecognition { get; set; } = [];
+
     public bool TakesApplications => Participation == ParticipationTiers.Full;
+
+    public bool RecognisesLanesOf(string country) => LaneRecognition.Contains(country, StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyList<string> Validate()
     {
@@ -60,6 +71,11 @@ public sealed class CountryProgramme
             problems.Add("Node:Programme:NationalityCode must be an ICAO alpha-3 code when HomeAttestation is on");
         }
 
+        if (LaneRecognition.Any(c => c is not { Length: 2 } || !c.All(char.IsAsciiLetter)))
+        {
+            problems.Add("Node:Programme:LaneRecognition lists member country codes of two letters");
+        }
+
         if (HomeAttestationMaxDays is < 1 or > 1826)
         {
             problems.Add("Node:Programme:HomeAttestationMaxDays must be between 1 and 1826");
@@ -68,3 +84,58 @@ public sealed class CountryProgramme
         return problems;
     }
 }
+
+/// <summary>
+/// The legal instruments a country relies on (ADR-033 R3), from configuration section <c>Node:LegalBasis</c>.
+/// A go-live gate: no product is published while the core instruments are missing or while a member in
+/// the member list has no data exchange instrument, and intake refuses homes without one. Each value is a
+/// citation the country's counsel recorded (instrument, article); development values say they are synthetic.
+/// </summary>
+public sealed class LegalBasisRegister
+{
+    public const string Section = "Node:LegalBasis";
+
+    /// <summary>Instrument that allows enrolling travellers and processing their applications.</summary>
+    public string? Enrolment { get; set; }
+
+    /// <summary>Instrument that sets how long case and movement data is kept.</summary>
+    public string? Retention { get; set; }
+
+    /// <summary>Instrument that allows personal data to cross the border to other members.</summary>
+    public string? CrossBorderTransfer { get; set; }
+
+    /// <summary>Per other member country (two-letter deployment code): the data exchange instrument, such as a bilateral agreement.</summary>
+    public Dictionary<string, string> Exchange { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool HasExchangeWith(string country) => Exchange.Any(e => string.Equals(e.Key, country, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(e.Value));
+
+    /// <summary>What blocks go-live, given the other member countries in the member list.</summary>
+    public IReadOnlyList<string> GoLiveProblems(IEnumerable<string> otherMembers)
+    {
+        var problems = new List<string>();
+        if (string.IsNullOrWhiteSpace(Enrolment))
+        {
+            problems.Add("no enrolment instrument");
+        }
+
+        if (string.IsNullOrWhiteSpace(Retention))
+        {
+            problems.Add("no retention instrument");
+        }
+
+        if (string.IsNullOrWhiteSpace(CrossBorderTransfer))
+        {
+            problems.Add("no cross-border transfer instrument");
+        }
+
+        foreach (var member in otherMembers.Order(StringComparer.Ordinal).Where(m => !HasExchangeWith(m)))
+        {
+            problems.Add($"no data exchange instrument with {member}");
+        }
+
+        return problems;
+    }
+}
+
+/// <summary>What administrators see of the register (ADR-033 R3).</summary>
+public sealed record LegalBasisView(string? Enrolment, string? Retention, string? CrossBorderTransfer, IReadOnlyDictionary<string, string> Exchange, IReadOnlyList<string> Members, IReadOnlyList<string> GoLiveProblems);

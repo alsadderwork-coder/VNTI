@@ -26,10 +26,14 @@ public sealed class SvcScheduledJobs(
     SvcMovement movement,
     SvcCaseRetention retention,
     SvcBorderWriteBack border,
+    SvcNationalAuthorisation national,
     TimeProvider timeProvider)
 {
     /// <summary>Border write-back retries (FR-INT-002) run in the same scheduled pass.</summary>
     public SvcBorderWriteBack Border => border;
+
+    /// <summary>National ETA or eVisa registration retries (ADR-033 R2) run in the same scheduled pass.</summary>
+    public SvcNationalAuthorisation National => national;
 
     /// <summary>Retention (FR-AUD-004) runs in the same scheduled pass.</summary>
     public SvcCaseRetention Retention => retention;

@@ -30,7 +30,10 @@ public sealed record ProductDefinition(
     ProcessingTargets? Targets = null,
     string? FeeDue = null,
     string? HomeAttestation = null,
-    ProductBenefits? Benefits = null)
+    ProductBenefits? Benefits = null,
+    IReadOnlyList<string>? TravelDocuments = null,
+    string? NationalAuthorisation = null,
+    string? Kind = null)
 {
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -39,7 +42,7 @@ public sealed record ProductDefinition(
     };
 
     public ProductPublication ToPublication() =>
-        new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions, Identity, Targets, HomeAttestation, Benefits);
+        new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions, Identity, Targets, HomeAttestation, Benefits, TravelDocuments, NationalAuthorisation, Kind);
 
     public static ProductDefinition Parse(string json) =>
         JsonSerializer.Deserialize<ProductDefinition>(json, JsonOptions) ?? throw new JsonException("Empty product definition.");
@@ -235,6 +238,45 @@ public sealed record ProductDefinition(
         if (Identity is { EmployerRequired: true, Employer: false })
         {
             problems.Add("identity.employerRequired needs identity.employer");
+        }
+
+        // ADR-033 R1: a product lists the travel documents it accepts; only travel-document types qualify.
+        if (TravelDocuments is not null)
+        {
+            if (TravelDocuments.Count == 0 || TravelDocuments.Distinct(StringComparer.Ordinal).Count() != TravelDocuments.Count)
+            {
+                problems.Add("travelDocuments must list at least one document type, each once");
+            }
+
+            foreach (var type in TravelDocuments.Where(t => !IdentityRules.DocumentTypes.IsTravelDocument(t)))
+            {
+                problems.Add($"travelDocuments: '{type}' is not a travel document type");
+            }
+        }
+
+        // ADR-033 R2: a linked product is registered in the destination's national ETA or eVisa system.
+        if (NationalAuthorisation is not (null or NationalAuthorisationModes.None or NationalAuthorisationModes.Linked))
+        {
+            problems.Add("nationalAuthorisation must be none or linked");
+        }
+
+        // ADR-033 R4: a lane enrolment grants lanes only, with no visa effect.
+        if (Kind is not (null or ProductKinds.Authorisation or ProductKinds.LaneEnrolment))
+        {
+            problems.Add("kind must be authorisation or laneEnrolment");
+        }
+
+        if (Kind == ProductKinds.LaneEnrolment)
+        {
+            if (Benefits?.FastTrackLanes != true)
+            {
+                problems.Add("a laneEnrolment product needs benefits.fastTrackLanes");
+            }
+
+            if (NationalAuthorisation == NationalAuthorisationModes.Linked)
+            {
+                problems.Add("a laneEnrolment product has no visa effect and cannot be linked to a national authorisation");
+            }
         }
 
         problems.AddRange(Workflow.Validate());

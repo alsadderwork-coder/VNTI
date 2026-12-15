@@ -60,6 +60,29 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         return ToView(version);
     }
 
+    /// <summary>The legal-basis register and what still blocks go-live (ADR-033 R3), for administrators.</summary>
+    public LegalBasisView LegalBasis()
+    {
+        var register = node.LegalBasis;
+        var members = OtherMembers();
+        return new LegalBasisView(register.Enrolment, register.Retention, register.CrossBorderTransfer,
+            register.Exchange.OrderBy(e => e.Key, StringComparer.Ordinal).ToDictionary(e => e.Key.ToUpperInvariant(), e => e.Value), members, register.GoLiveProblems(members));
+    }
+
+    /// <summary>ADR-033 R3: nothing is published while the legal basis is incomplete for the current member list.</summary>
+    private void RequireLegalBasis()
+    {
+        if (node.LegalBasis.GoLiveProblems(OtherMembers()) is { Count: > 0 } missing)
+        {
+            throw ServiceProblemException.Conflict("legal-basis-incomplete", $"the legal-basis register blocks publication: {string.Join("; ", missing)}");
+        }
+    }
+
+    private List<string> OtherMembers() => directory.Nodes()
+        .Select(Deployments.CountryOf).OfType<string>()
+        .Where(c => !string.Equals(c, node.CountryValue, StringComparison.OrdinalIgnoreCase))
+        .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+
     /// <summary>
     /// First half of dual control (FR-AUD-010): a supervisor submits a valid draft for publication.
     /// The version is frozen from here; a second supervisor approves or returns it.
@@ -72,6 +95,8 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         {
             throw ServiceProblemException.Invalid("definition-invalid", string.Join("; ", problems));
         }
+
+        RequireLegalBasis();
 
         var now = timeProvider.GetUtcNow();
         version.Status = ProductVersionStatus.AwaitingApproval;
@@ -92,6 +117,7 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
             throw ServiceProblemException.Forbidden("dual-control", "a second supervisor must approve the publication");
         }
 
+        RequireLegalBasis();
         var definition = ProductDefinition.Parse(version.DefinitionJson);
         var now = timeProvider.GetUtcNow();
         var previous = await session.Query<ProductVersion>()

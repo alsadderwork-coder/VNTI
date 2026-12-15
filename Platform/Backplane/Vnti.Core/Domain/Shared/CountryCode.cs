@@ -1,6 +1,6 @@
 namespace Vnti.Core.Domain.Shared;
 
-/// <summary>ISO 3166-1 alpha-2 country code in upper case, for example "SA".</summary>
+/// <summary>ISO 3166-1 alpha-2 country code in upper case, for example "JM".</summary>
 public readonly record struct CountryCode
 {
     public string Value { get; }

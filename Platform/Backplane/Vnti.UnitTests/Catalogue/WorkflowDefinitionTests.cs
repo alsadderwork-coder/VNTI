@@ -10,7 +10,7 @@ public sealed class WorkflowDefinitionTests
 {
     private static ProductDefinition Seed()
     {
-        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SeedData", "SA.json")));
+        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SeedData", "JM.json")));
         return ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
     }
 
@@ -107,15 +107,15 @@ public sealed class WorkflowDefinitionTests
     [Fact]
     public void Fee_due_in_the_workflow_needs_exactly_one_payment_activity()
     {
-        var sa = Seed();
-        Assert.Contains((sa with { FeeDue = FeeDueStages.Workflow }).Validate(), p => p.Contains("exactly one payment", StringComparison.Ordinal));
+        var jm = Seed();
+        Assert.Contains((jm with { FeeDue = FeeDueStages.Workflow }).Validate(), p => p.Contains("exactly one payment", StringComparison.Ordinal));
 
-        var withPayment = sa.Workflow.Steps.ToList();
+        var withPayment = jm.Workflow.Steps.ToList();
         withPayment.Insert(0, new("pay", StepTypes.Activity, withPayment[0].Id, Activity: WorkflowActivities.Payment));
-        var paid = sa with { Workflow = new WorkflowDefinition(withPayment) };
+        var paid = jm with { Workflow = new WorkflowDefinition(withPayment) };
         Assert.Contains(paid.Validate(), p => p.Contains("needs feeDue workflow", StringComparison.Ordinal));
         Assert.Empty((paid with { FeeDue = FeeDueStages.Workflow }).Validate());
-        Assert.Contains((sa with { FeeDue = "later" }).Validate(), p => p.Contains("feeDue must be", StringComparison.Ordinal));
+        Assert.Contains((jm with { FeeDue = "later" }).Validate(), p => p.Contains("feeDue must be", StringComparison.Ordinal));
     }
 
     [Theory]

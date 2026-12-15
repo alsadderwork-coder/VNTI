@@ -27,14 +27,14 @@ public sealed class MigrationAndMappingTests(PostgresFixture db)
     [Fact]
     public async Task Running_migrations_again_applies_nothing()
     {
-        var applied = await new SqlMigrator(StoreKind.Node, db.NodeSa, CountryCode.Parse("SA")).MigrateAsync(TestContext.Current.CancellationToken);
+        var applied = await new SqlMigrator(StoreKind.Node, db.NodeSa, CountryCode.Parse("JM")).MigrateAsync(TestContext.Current.CancellationToken);
         Assert.Empty(applied);
     }
 
     [Fact]
     public async Task A_changed_script_that_was_already_applied_stops_the_run()
     {
-        var connection = await db.CreateNodeDatabaseAsync("SA");
+        var connection = await db.CreateNodeDatabaseAsync("JM");
         await using (var conn = new NpgsqlConnection(connection))
         {
             await conn.OpenAsync(TestContext.Current.CancellationToken);
@@ -43,7 +43,7 @@ public sealed class MigrationAndMappingTests(PostgresFixture db)
         }
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            new SqlMigrator(StoreKind.Node, connection, CountryCode.Parse("SA")).MigrateAsync(TestContext.Current.CancellationToken));
+            new SqlMigrator(StoreKind.Node, connection, CountryCode.Parse("JM")).MigrateAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

@@ -75,7 +75,7 @@ public sealed class PassportReader(IChipTransport transport, TimeProvider? timeP
         var sod = await ReadFileAsync(LdsFiles.Sod, "EF.SOD", progress, cancellationToken);
         var dg2 = options.ReadFace ? await ReadFileAsync(LdsFiles.Dg2, "DG2", progress, cancellationToken) : null;
         var today = DateOnly.FromDateTime((timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime);
-        return new ChipReadResult(protocol, sm.Cipher, com, sod, dg1, dg2, Mrz.ParseTd3(Lds.Dg1Mrz(dg1), today));
+        return new ChipReadResult(protocol, sm.Cipher, com, sod, dg1, dg2, Mrz.Parse(Lds.Dg1Mrz(dg1), today));
     }
 
     private async Task<PaceInfo?> SupportedPaceAsync(CancellationToken cancellationToken)

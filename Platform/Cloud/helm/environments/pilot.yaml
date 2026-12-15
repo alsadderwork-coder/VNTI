@@ -19,21 +19,21 @@ walletApp:
   signingCertificateDigests: []
 
 countries:
-  - code: SA
-    nationalityCode: SAU
+  - code: JM
+    nationalityCode: JAM
     replicas: 2
     homeReplicas: 2
-    nodeHost: node-sa.vnti.example.invalid
-    portalHost: gov-sa.vnti.example.invalid
-    homeHost: home-sa.vnti.example.invalid
-    travellerPortalHost: travel-sa.vnti.example.invalid
-    opsConsoleHost: ops-sa.vnti.example.invalid
-  - code: AE
-    nationalityCode: ARE
+    nodeHost: node-jm.vnti.example.invalid
+    portalHost: gov-jm.vnti.example.invalid
+    homeHost: home-jm.vnti.example.invalid
+    travellerPortalHost: travel-jm.vnti.example.invalid
+    opsConsoleHost: ops-jm.vnti.example.invalid
+  - code: TT
+    nationalityCode: TTO
     replicas: 2
     homeReplicas: 2
-    nodeHost: node-ae.vnti.example.invalid
-    portalHost: gov-ae.vnti.example.invalid
-    homeHost: home-ae.vnti.example.invalid
-    travellerPortalHost: travel-ae.vnti.example.invalid
-    opsConsoleHost: ops-ae.vnti.example.invalid
+    nodeHost: node-tt.vnti.example.invalid
+    portalHost: gov-tt.vnti.example.invalid
+    homeHost: home-tt.vnti.example.invalid
+    travellerPortalHost: travel-tt.vnti.example.invalid
+    opsConsoleHost: ops-tt.vnti.example.invalid

@@ -39,10 +39,10 @@ public sealed class FinancialEvidenceTests(PostgresFixture postgres)
         Assert.Empty(clean.GetProperty("issues").EnumerateArray());
         Assert.True(clean.GetProperty("assertions").GetProperty("recurringIncome").GetBoolean());
 
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["SA", "AE"], ct);
-        var sa = await TravellerFlow.SignedInAsync(stack, "SA", "officer@sa.vnti.test");
-        var saCase = await PilotStack.WaitForAsync(() => sa.GetFromJsonAsync<JsonElement>("/api/countries/SA/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "SA review queue");
-        var detail = await sa.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{saCase[0].GetProperty("id").GetGuid()}", ct);
+        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["JM", "TT"], ct);
+        var jm = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
+        var jmCase = await PilotStack.WaitForAsync(() => jm.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM review queue");
+        var detail = await jm.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{jmCase[0].GetProperty("id").GetGuid()}", ct);
         var financial = detail.GetProperty("package").GetProperty("financial");
         Assert.True(financial.GetProperty("averageBalance").GetDecimal() > 0);
         Assert.Contains("financial.balances", detail.GetProperty("package").GetProperty("disclosedFields").EnumerateArray().Select(f => f.GetString()));
@@ -50,12 +50,12 @@ public sealed class FinancialEvidenceTests(PostgresFixture postgres)
         Assert.Equal("Satisfied", finding.GetProperty("outcome").GetString());
         Assert.Contains("authenticity not established", finding.GetProperty("explanation").GetString(), StringComparison.Ordinal);
 
-        // AE's product does not ask for financial evidence, so nothing financial travels there.
-        var drafts = await TravellerFlow.WaitForStatusAsync(hub, "AE", "Granted", ct);
-        var ae = await TravellerFlow.SignedInAsync(stack, "AE", "supervisor@ae.vnti.test");
-        var aeApplications = await ae.GetFromJsonAsync<JsonElement>("/api/countries/AE/applications", ct);
-        var aeDetail = await ae.GetFromJsonAsync<JsonElement>($"/api/countries/AE/applications/{aeApplications[0].GetProperty("id").GetGuid()}", ct);
-        Assert.Equal(JsonValueKind.Null, aeDetail.GetProperty("package").GetProperty("financial").ValueKind);
+        // TT's product does not ask for financial evidence, so nothing financial travels there.
+        var drafts = await TravellerFlow.WaitForStatusAsync(hub, "TT", "Granted", ct);
+        var tt = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");
+        var ttApplications = await tt.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications", ct);
+        var ttDetail = await tt.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{ttApplications[0].GetProperty("id").GetGuid()}", ct);
+        Assert.Equal(JsonValueKind.Null, ttDetail.GetProperty("package").GetProperty("financial").ValueKind);
         Assert.NotEmpty(drafts);
     }
 }

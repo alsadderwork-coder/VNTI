@@ -41,26 +41,26 @@ public sealed class WorkflowActivityTests(PostgresFixture postgres)
         await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
 
         // The supervisor publishes a version whose fee is due inside the workflow; a second supervisor approves it.
-        var supervisor = await TravellerFlow.SignedInAsync(stack, "SA", "supervisor@sa.vnti.test");
-        var current = (await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/SA/products", ct)).EnumerateArray().First(p => p.GetProperty("status").GetString() == "Published");
+        var supervisor = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor@jm.vnti.test");
+        var current = (await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/products", ct)).EnumerateArray().First(p => p.GetProperty("status").GetString() == "Published");
         var definition = JsonNode.Parse(current.GetProperty("definitionJson").GetString()!)!.AsObject();
         definition["feeDue"] = "workflow";
         definition["workflow"] = new JsonObject { ["steps"] = Steps.DeepClone() };
         definition["rules"]!.AsArray().Add(JsonNode.Parse("""{ "id": "chip-activity", "dimension": "Identity", "kind": "activityPassed", "check": "chipVerification" }"""));
-        var created = await supervisor.PostAsJsonAsync("/api/countries/SA/products", new { productCode = current.GetProperty("productCode").GetString(), name = "SA visit (workflow fee)", definition }, ct);
+        var created = await supervisor.PostAsJsonAsync("/api/countries/JM/products", new { productCode = current.GetProperty("productCode").GetString(), name = "JM visit (workflow fee)", definition }, ct);
         Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync(ct));
         var draftId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
-        (await supervisor.PostAsync($"/api/countries/SA/products/{draftId}/publish", null, ct)).EnsureSuccessStatusCode();
-        var second = await TravellerFlow.SignedInAsync(stack, "SA", "supervisor2@sa.vnti.test");
-        (await second.PostAsync($"/api/countries/SA/products/{draftId}/approve", null, ct)).EnsureSuccessStatusCode();
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.EnumerateArray().Any(p => p.GetProperty("name").GetString() == "SA visit (workflow fee)"), "new version in catalogue");
+        (await supervisor.PostAsync($"/api/countries/JM/products/{draftId}/publish", null, ct)).EnsureSuccessStatusCode();
+        var second = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor2@jm.vnti.test");
+        (await second.PostAsync($"/api/countries/JM/products/{draftId}/approve", null, ct)).EnsureSuccessStatusCode();
+        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.EnumerateArray().Any(p => p.GetProperty("name").GetString() == "JM visit (workflow fee)"), "new version in catalogue");
 
-        var officer = await TravellerFlow.SignedInAsync(stack, "SA", "officer@sa.vnti.test");
+        var officer = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
 
         // First traveller: an officer signals the country event.
         var first = await SubmitAsync(stack, $"wf-a-{Guid.NewGuid():N}@example.test", "WFACT00001", ct);
         var caseId = await WaitingCaseAsync(officer, 1, ct);
-        var detail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{caseId}", ct);
+        var detail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct);
         Assert.Equal("InAssessment", detail.GetProperty("summary").GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, detail.GetProperty("payment").ValueKind);
         var checks = detail.GetProperty("checks").EnumerateArray().ToDictionary(c => c.GetProperty("checkKind").GetString()!, c => c.GetProperty("resultCode").GetString());
@@ -68,15 +68,15 @@ public sealed class WorkflowActivityTests(PostgresFixture postgres)
         Assert.Equal("passed", checks["identityEvidence"]);
         Assert.Equal("clear", checks["screening"]);
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await officer.PostAsJsonAsync($"/api/countries/SA/applications/{caseId}/workflow/events", new { @event = "paymentConfirmed" }, ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await officer.PostAsJsonAsync($"/api/countries/SA/applications/{caseId}/workflow/events", new { @event = "somethingElse" }, ct)).StatusCode);
-        (await officer.PostAsJsonAsync($"/api/countries/SA/applications/{caseId}/workflow/events", new { @event = "liaisonCleared" }, ct)).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Conflict, (await officer.PostAsJsonAsync($"/api/countries/SA/applications/{caseId}/workflow/events", new { @event = "liaisonCleared" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/events", new { @event = "paymentConfirmed" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/events", new { @event = "somethingElse" }, ct)).StatusCode);
+        (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/events", new { @event = "liaisonCleared" }, ct)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/events", new { @event = "liaisonCleared" }, ct)).StatusCode);
 
         // The branches have joined: the fee is now due, and paying it resumes the run to human review.
         await PayAsync(first, sim, ct);
-        await TravellerFlow.WaitForStatusAsync(first, "SA", "InAssessment", ct);
-        detail = await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{caseId}", ct), d => d.GetProperty("summary").GetProperty("status").GetString() == "UnderReview", "under review");
+        await TravellerFlow.WaitForStatusAsync(first, "JM", "InAssessment", ct);
+        detail = await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct), d => d.GetProperty("summary").GetProperty("status").GetString() == "UnderReview", "under review");
         Assert.Equal("Paid", detail.GetProperty("payment").GetProperty("status").GetString());
         Assert.Contains(detail.GetProperty("checks").EnumerateArray(), c => c.GetProperty("checkKind").GetString() == "payment" && c.GetProperty("resultCode").GetString() == "passed");
         Assert.Contains(detail.GetProperty("findings").EnumerateArray(), f => f.GetProperty("ruleId").GetString() == "chip-activity" && f.GetProperty("outcome").GetString() == "Satisfied");
@@ -91,10 +91,10 @@ public sealed class WorkflowActivityTests(PostgresFixture postgres)
         // Second traveller: nobody signals, and the wait times out after its deadline.
         var later = await SubmitAsync(stack, $"wf-b-{Guid.NewGuid():N}@example.test", "WFACT00002", ct);
         var secondCase = await WaitingCaseAsync(officer, 2, ct);
-        await ExecuteAsync(stack, "SA", "UPDATE workflow_wait SET due_at = now() - interval '1 minute' WHERE status = 'Open' AND event_name = 'liaisonCleared'", ct);
-        await stack.Nodes["SA"].Services.GetRequiredService<NodeJobsWorker>().RunOnceAsync(ct);
+        await ExecuteAsync(stack, "JM", "UPDATE workflow_wait SET due_at = now() - interval '1 minute' WHERE status = 'Open' AND event_name = 'liaisonCleared'", ct);
+        await stack.Nodes["JM"].Services.GetRequiredService<NodeJobsWorker>().RunOnceAsync(ct);
         await PayAsync(later, sim, ct);
-        detail = await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{secondCase}", ct), d => d.GetProperty("summary").GetProperty("status").GetString() == "UnderReview", "second case under review");
+        detail = await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{secondCase}", ct), d => d.GetProperty("summary").GetProperty("status").GetString() == "UnderReview", "second case under review");
         Assert.Contains(detail.GetProperty("workflowLog").EnumerateArray(), l => l.GetProperty("stepId").GetString() == "liaison" && l.GetProperty("outcome").GetString() == "timed out");
     }
 
@@ -106,7 +106,7 @@ public sealed class WorkflowActivityTests(PostgresFixture postgres)
         (await hub.PostAsJsonAsync("/api/traveller/submissions", new
         {
             consentGiven = true,
-            items = new[] { new { destination = "SA", productCode = "SA-VISIT-MULTI", expedited = false, answers = TravellerFlow.Answers } },
+            items = new[] { new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = false, answers = TravellerFlow.Answers } },
         }, ct)).EnsureSuccessStatusCode();
         return hub;
     }
@@ -114,10 +114,10 @@ public sealed class WorkflowActivityTests(PostgresFixture postgres)
     /// <summary>The newest case once its run waits for the country event.</summary>
     private static async Task<Guid> WaitingCaseAsync(HttpClient officer, int count, CancellationToken ct)
     {
-        var queue = await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>("/api/countries/SA/applications?status=InAssessment", ct), q => q.GetArrayLength() >= 1, "case in assessment");
+        var queue = await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=InAssessment", ct), q => q.GetArrayLength() >= 1, "case in assessment");
         var id = queue.EnumerateArray().OrderByDescending(c => c.GetProperty("receivedAt").GetDateTimeOffset()).First().GetProperty("id").GetGuid();
         await PilotStack.WaitForAsync(
-            () => officer.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{id}", ct),
+            () => officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{id}", ct),
             d => d.GetProperty("waits").EnumerateArray().Any(w => w.GetProperty("eventName").GetString() == "liaisonCleared"),
             $"case {count} waiting for liaisonCleared");
         return id;
@@ -125,7 +125,7 @@ public sealed class WorkflowActivityTests(PostgresFixture postgres)
 
     private static async Task PayAsync(HttpClient traveller, HttpClient sim, CancellationToken ct)
     {
-        var drafts = await TravellerFlow.WaitForStatusAsync(traveller, "SA", "PaymentRequired", ct);
+        var drafts = await TravellerFlow.WaitForStatusAsync(traveller, "JM", "PaymentRequired", ct);
         var checkoutId = drafts.Single(d => d.GetProperty("status").GetString() == "PaymentRequired").GetProperty("checkoutUrl").GetString()!.Split('/').Last();
         (await sim.PostAsync($"/payments/v1/checkouts/{checkoutId}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
     }

@@ -7,7 +7,7 @@ namespace Vnti.UnitTests.Wallet;
 
 public sealed class WalletCoreTests
 {
-    private static string Offer(JsonObject grant, string issuer = "https://node-ae.example") => CredentialProtocol.CredentialOfferScheme + "?credential_offer=" + Uri.EscapeDataString(new JsonObject
+    private static string Offer(JsonObject grant, string issuer = "https://node-tt.example") => CredentialProtocol.CredentialOfferScheme + "?credential_offer=" + Uri.EscapeDataString(new JsonObject
     {
         ["credential_issuer"] = issuer,
         ["credential_configuration_ids"] = new JsonArray("vnti_destination_authorisation"),
@@ -19,16 +19,16 @@ public sealed class WalletCoreTests
     {
         var (offer, reference) = CredentialOffer.ParseLink(Offer(new JsonObject { ["pre-authorized_code"] = "code-1" }));
         Assert.Null(reference);
-        Assert.Equal(("https://node-ae.example", "code-1"), (offer!.CredentialIssuer, offer.PreAuthorizedCode));
+        Assert.Equal(("https://node-tt.example", "code-1"), (offer!.CredentialIssuer, offer.PreAuthorizedCode));
         Assert.Equal(["vnti_destination_authorisation"], offer.CredentialConfigurationIds);
     }
 
     [Fact]
     public void An_offer_by_reference_returns_its_uri()
     {
-        var (offer, reference) = CredentialOffer.ParseLink(CredentialProtocol.CredentialOfferScheme + "?credential_offer_uri=" + Uri.EscapeDataString("https://node-ae.example/offers/1"));
+        var (offer, reference) = CredentialOffer.ParseLink(CredentialProtocol.CredentialOfferScheme + "?credential_offer_uri=" + Uri.EscapeDataString("https://node-tt.example/offers/1"));
         Assert.Null(offer);
-        Assert.Equal("https://node-ae.example/offers/1", reference);
+        Assert.Equal("https://node-tt.example/offers/1", reference);
     }
 
     [Fact]
@@ -40,19 +40,19 @@ public sealed class WalletCoreTests
 
         var json = new JsonObject
         {
-            ["credential_issuer"] = "https://node-ae.example",
+            ["credential_issuer"] = "https://node-tt.example",
             ["credential_configuration_ids"] = new JsonArray("vnti_destination_authorisation"),
             ["grants"] = new JsonObject { ["authorization_code"] = new JsonObject { ["issuer_state"] = "s-1" } },
         };
         var signIn = CredentialOffer.Parse(json.ToJsonString());
         Assert.Equal(("s-1", true, (string?)null), (signIn.IssuerState, signIn.AuthorizationCodeGrant, signIn.PreAuthorizedCode));
-        Assert.Equal("invalid_offer", Assert.Throws<WalletException>(() => CredentialOffer.ParseLink("https://node-ae.example/?credential_offer={}")).Code);
+        Assert.Equal("invalid_offer", Assert.Throws<WalletException>(() => CredentialOffer.ParseLink("https://node-tt.example/?credential_offer={}")).Code);
     }
 
     [Theory]
-    [InlineData("https://node-ae.example", "https://node-ae.example/.well-known/openid-credential-issuer")]
-    [InlineData("https://node-ae.example/", "https://node-ae.example/.well-known/openid-credential-issuer")]
-    [InlineData("https://gov.example/ae/issuer", "https://gov.example/.well-known/openid-credential-issuer/ae/issuer")]
+    [InlineData("https://node-tt.example", "https://node-tt.example/.well-known/openid-credential-issuer")]
+    [InlineData("https://node-tt.example/", "https://node-tt.example/.well-known/openid-credential-issuer")]
+    [InlineData("https://gov.example/tt/issuer", "https://gov.example/.well-known/openid-credential-issuer/tt/issuer")]
     public void Well_known_uris_put_the_segment_between_authority_and_path(string identifier, string expected) =>
         Assert.Equal(expected, WalletClient.WellKnown(identifier, "openid-credential-issuer"));
 
@@ -61,7 +61,7 @@ public sealed class WalletCoreTests
     {
         using var http = new HttpClient(new NoNetwork());
         var wallet = new WalletClient(http, new InMemoryHolderKeyStore(), new InMemoryCredentialStore(), new StaticTrustAnchors(new Dictionary<string, IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>>()), TimeProvider.System, new WalletOptions());
-        var offer = Offer(new JsonObject { ["pre-authorized_code"] = "c" }, "http://node-ae.example");
+        var offer = Offer(new JsonObject { ["pre-authorized_code"] = "c" }, "http://node-tt.example");
         var error = await Assert.ThrowsAsync<WalletException>(() => wallet.ReceiveOfferAsync(offer, null, TestContext.Current.CancellationToken));
         Assert.Equal("insecure_endpoint", error.Code);
     }

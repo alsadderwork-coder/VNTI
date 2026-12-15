@@ -67,7 +67,7 @@ public sealed partial class DependencyRuleTests
     {
         // ADR-032 A1: Platform/Business/Vnti.Business.<CC> implements Vnti.Core ports for one country. It may use the
         // shared adapter plumbing (Business.Common, Infra) but no host, federation or composition code, and no other country.
-        Assembly[] countries = [typeof(Vnti.Business.SA.SaIntegrations).Assembly, typeof(Vnti.Business.AE.AeIntegrations).Assembly];
+        Assembly[] countries = [typeof(Vnti.Business.JM.JmIntegrations).Assembly, typeof(Vnti.Business.TT.TtIntegrations).Assembly];
         foreach (var country in countries)
         {
             var references = References(country).Where(r => r.StartsWith("Vnti.", StringComparison.Ordinal)).ToList();

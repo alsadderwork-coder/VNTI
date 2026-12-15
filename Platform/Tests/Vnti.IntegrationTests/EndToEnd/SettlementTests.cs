@@ -21,48 +21,48 @@ public sealed class SettlementTests(PostgresFixture postgres)
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
 
-        // A version with a levy Jordanians are exempt from. The platform fee (20 SAR, 15% tax included) is the operator's
+        // A version with a levy Jordanians are exempt from. The platform fee (20 JMD, 15% tax included) is the operator's
         // signed schedule, not the product's (ADR-032 A4).
-        var supervisor = await TravellerFlow.SignedInAsync(stack, "SA", "supervisor@sa.vnti.test");
-        var current = (await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/SA/products", ct)).EnumerateArray().First(p => p.GetProperty("status").GetString() == "Published");
+        var supervisor = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor@jm.vnti.test");
+        var current = (await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/products", ct)).EnumerateArray().First(p => p.GetProperty("status").GetString() == "Published");
         var definition = JsonNode.Parse(current.GetProperty("definitionJson").GetString()!)!.AsObject();
         var fees = definition["fees"]!.AsArray();
-        fees.Add(JsonNode.Parse("""{ "code": "levy", "label": "Tourism levy", "amount": 50, "appliesWhen": "always", "accountCode": "SA-GOV-LEVY-01", "exemptNationalities": ["JOR"] }"""));
-        var created = await supervisor.PostAsJsonAsync("/api/countries/SA/products", new { productCode = current.GetProperty("productCode").GetString(), name = "SA visit (settlement)", definition }, ct);
+        fees.Add(JsonNode.Parse("""{ "code": "levy", "label": "Tourism levy", "amount": 50, "appliesWhen": "always", "accountCode": "JM-GOV-LEVY-01", "exemptNationalities": ["JOR"] }"""));
+        var created = await supervisor.PostAsJsonAsync("/api/countries/JM/products", new { productCode = current.GetProperty("productCode").GetString(), name = "JM visit (settlement)", definition }, ct);
         Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync(ct));
         var draftId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
-        (await supervisor.PostAsync($"/api/countries/SA/products/{draftId}/publish", null, ct)).EnsureSuccessStatusCode();
-        (await (await TravellerFlow.SignedInAsync(stack, "SA", "supervisor2@sa.vnti.test")).PostAsync($"/api/countries/SA/products/{draftId}/approve", null, ct)).EnsureSuccessStatusCode();
-        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.EnumerateArray().Any(p => p.GetProperty("name").GetString() == "SA visit (settlement)"), "new version in catalogue");
+        (await supervisor.PostAsync($"/api/countries/JM/products/{draftId}/publish", null, ct)).EnsureSuccessStatusCode();
+        (await (await TravellerFlow.SignedInAsync(stack, "JM", "supervisor2@jm.vnti.test")).PostAsync($"/api/countries/JM/products/{draftId}/approve", null, ct)).EnsureSuccessStatusCode();
+        await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.EnumerateArray().Any(p => p.GetProperty("name").GetString() == "JM visit (settlement)"), "new version in catalogue");
 
         // A Jordanian traveller pays 320 (levy exempted); part of it is refunded.
         PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"settle-a-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(hub, "Omar", $"Settle{Guid.NewGuid():N}"[..14], "SETTLE0001", ct);
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["SA"], ct);
-        var queue = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>("/api/countries/SA/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "SA queue");
+        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["JM"], ct);
+        var queue = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM queue");
         var caseId = queue[0].GetProperty("id").GetGuid();
-        (await supervisor.PostAsJsonAsync($"/api/countries/SA/applications/{caseId}/payment/refund", new { amount = 32m, reason = "Part refund (synthetic)" }, ct)).EnsureSuccessStatusCode();
-        await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{caseId}", ct), d => d.GetProperty("payment").GetProperty("refundedAmount").GetDecimal() == 32m, "refund confirmed");
+        (await supervisor.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/payment/refund", new { amount = 32m, reason = "Part refund (synthetic)" }, ct)).EnsureSuccessStatusCode();
+        await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct), d => d.GetProperty("payment").GetProperty("refundedAmount").GetDecimal() == 32m, "refund confirmed");
 
         // A second traveller's payment is captured by the provider but its webhook never arrives.
         var second = stack.Client("hub");
         PilotStack.UseToken(second, await TravellerFlow.RegisterAndSignInAsync(second, sim, $"settle-b-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(second, "Hala", $"Settle{Guid.NewGuid():N}"[..14], "SETTLE0002", ct);
-        (await second.PostAsJsonAsync("/api/traveller/submissions", new { consentGiven = true, items = new[] { new { destination = "SA", productCode = "SA-VISIT-MULTI", expedited = false, answers = TravellerFlow.Answers } } }, ct)).EnsureSuccessStatusCode();
-        var drafts = await TravellerFlow.WaitForStatusAsync(second, "SA", "PaymentRequired", ct);
+        (await second.PostAsJsonAsync("/api/traveller/submissions", new { consentGiven = true, items = new[] { new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = false, answers = TravellerFlow.Answers } } }, ct)).EnsureSuccessStatusCode();
+        var drafts = await TravellerFlow.WaitForStatusAsync(second, "JM", "PaymentRequired", ct);
         var checkoutId = drafts.Single().GetProperty("checkoutUrl").GetString()!.Split('/').Last();
         (await sim.PostAsync($"/payments/v1/checkouts/{checkoutId}/complete?outcome=paid&webhook=false", null, ct)).EnsureSuccessStatusCode();
 
-        var report = await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/SA/reports/settlement", ct);
+        var report = await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/reports/settlement", ct);
         var lines = report.GetProperty("lines").EnumerateArray().ToDictionary(l => l.GetProperty("lineCode").GetString()!);
         Assert.Equal("government", lines["base"].GetProperty("recipient").GetString());
-        Assert.Equal("SA-GOV-VISA-01", lines["base"].GetProperty("accountCode").GetString());
+        Assert.Equal("JM-GOV-VISA-01", lines["base"].GetProperty("accountCode").GetString());
         Assert.Equal(300m, lines["base"].GetProperty("collected").GetDecimal());
         Assert.Equal(-30m, lines["base"].GetProperty("refunded").GetDecimal());
         Assert.Equal(270m, lines["base"].GetProperty("net").GetDecimal());
         var platform = lines["vnti-service-fee"];
         Assert.Equal("platform", platform.GetProperty("recipient").GetString());
-        Assert.Equal("VNTI-PLT-SA", platform.GetProperty("accountCode").GetString());
+        Assert.Equal("VNTI-PLT-JM", platform.GetProperty("accountCode").GetString());
         Assert.Equal(18m, platform.GetProperty("net").GetDecimal());
         Assert.Equal(2.35m, platform.GetProperty("tax").GetDecimal());
         Assert.Equal(2, lines["levy"].GetProperty("exemptions").GetInt32());
@@ -81,17 +81,17 @@ public sealed class SettlementTests(PostgresFixture postgres)
         Assert.Equal("captured-at-provider-only", issue.GetProperty("issue").GetString());
         Assert.Equal(checkoutId, issue.GetProperty("checkoutId").GetString());
 
-        // ADR-032 A5: the operator's share, signed by node:SA, verifiable by anyone who trusts SA's root.
-        var statement = await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/SA/reports/settlement/platform-statement", ct);
+        // ADR-032 A5: the operator's share, signed by node:JM, verifiable by anyone who trusts JM's root.
+        var statement = await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/reports/settlement/platform-statement", ct);
         var registry = new Vnti.Federation.TrustRegistry(TimeProvider.System);
         await Vnti.Federation.TrustBundle.Parse(await File.ReadAllTextAsync(stack.Secrets.TrustBundlePath, ct)).LoadIntoAsync(registry);
         var (payload, problem) = await Vnti.Federation.SignedDocument.VerifyAsync(
-            statement.GetProperty("signed").GetString()!, Vnti.Federation.SignedDocument.PlatformStatementType, "node:SA", registry.KeysFor("node:SA"), TimeProvider.System);
+            statement.GetProperty("signed").GetString()!, Vnti.Federation.SignedDocument.PlatformStatementType, "node:JM", registry.KeysFor("node:JM"), TimeProvider.System);
         Assert.Null(problem);
-        Assert.Equal("SA", payload!.Value.GetProperty("country").GetString());
+        Assert.Equal("JM", payload!.Value.GetProperty("country").GetString());
         var owed = Assert.Single(payload.Value.GetProperty("totals").EnumerateArray());
         Assert.Equal(("platform", 18m), (owed.GetProperty("recipient").GetString(), owed.GetProperty("net").GetDecimal()));
         Assert.All(payload.Value.GetProperty("lines").EnumerateArray(), l => Assert.Equal("platform", l.GetProperty("recipient").GetString()));
-        Assert.Null((await Vnti.Federation.SignedDocument.VerifyAsync(statement.GetProperty("signed").GetString()!, Vnti.Federation.SignedDocument.PlatformStatementType, "node:AE", registry.KeysFor("node:AE"), TimeProvider.System)).Payload);
+        Assert.Null((await Vnti.Federation.SignedDocument.VerifyAsync(statement.GetProperty("signed").GetString()!, Vnti.Federation.SignedDocument.PlatformStatementType, "node:TT", registry.KeysFor("node:TT"), TimeProvider.System)).Payload);
     }
 }

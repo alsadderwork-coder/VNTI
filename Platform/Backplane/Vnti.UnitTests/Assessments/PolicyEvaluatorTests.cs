@@ -44,9 +44,9 @@ public sealed class PolicyEvaluatorTests
     [Fact]
     public void Provider_outside_accepted_locations_or_assurance_needs_review()
     {
-        var rule = new RuleDefinition("prov", AssessmentDimension.Identity, RuleKinds.ProviderAccepted, Values: ["AE"], MinAssurance: 2);
-        Assert.Equal(FindingOutcome.Satisfied, Evaluate(rule, Package(new EvidenceSummary("Liveness", "Passed", 0.9m, "p", Now, ProcessingLocation: "AE", AssuranceLevel: 2))));
+        var rule = new RuleDefinition("prov", AssessmentDimension.Identity, RuleKinds.ProviderAccepted, Values: ["TT"], MinAssurance: 2);
+        Assert.Equal(FindingOutcome.Satisfied, Evaluate(rule, Package(new EvidenceSummary("Liveness", "Passed", 0.9m, "p", Now, ProcessingLocation: "TT", AssuranceLevel: 2))));
         Assert.Equal(FindingOutcome.ReviewRequired, Evaluate(rule, Package(new EvidenceSummary("Liveness", "Passed", 0.9m, "p", Now, ProcessingLocation: "EU", AssuranceLevel: 2))));
-        Assert.Equal(FindingOutcome.ReviewRequired, Evaluate(rule, Package(new EvidenceSummary("Liveness", "Passed", 0.9m, "p", Now, ProcessingLocation: "AE", AssuranceLevel: 1))));
+        Assert.Equal(FindingOutcome.ReviewRequired, Evaluate(rule, Package(new EvidenceSummary("Liveness", "Passed", 0.9m, "p", Now, ProcessingLocation: "TT", AssuranceLevel: 1))));
     }
 }

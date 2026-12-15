@@ -19,8 +19,8 @@
   </Folder>
   <Folder Name="/Platform/Business/">
     <Project Path="Platform/Business/Vnti.Business.Common/Vnti.Business.Common.csproj" />
-    <Project Path="Platform/Business/Vnti.Business.SA/Vnti.Business.SA.csproj" />
-    <Project Path="Platform/Business/Vnti.Business.AE/Vnti.Business.AE.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.JM/Vnti.Business.JM.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.TT/Vnti.Business.TT.csproj" />
   </Folder>
   <Folder Name="/Platform/Frontplane/">
     <Project Path="Platform/Frontplane/Vnti.OpsConsole/Vnti.OpsConsole.csproj" />

@@ -16,8 +16,8 @@ public sealed class PolicySimulationTests
     }
 
     [Theory]
-    [InlineData("AE")]
-    [InlineData("SA")]
+    [InlineData("TT")]
+    [InlineData("JM")]
     public void Baseline_meets_every_rule_and_each_variation_goes_to_an_officer(string country)
     {
         var definition = Seed(country);
@@ -37,7 +37,7 @@ public sealed class PolicySimulationTests
     [Fact]
     public void Shorter_maximum_stay_shows_which_cases_change_against_the_published_version()
     {
-        var published = Seed("AE");
+        var published = Seed("TT");
         var draft = published with { MaxStayDays = 5 };
         var results = PolicySimulation.Run(draft, published, Now);
 
@@ -51,7 +51,7 @@ public sealed class PolicySimulationTests
     [Fact]
     public void Identical_versions_change_nothing()
     {
-        var published = Seed("AE");
+        var published = Seed("TT");
         Assert.DoesNotContain(PolicySimulation.Run(published, published, Now), r => r.Changed);
     }
 }

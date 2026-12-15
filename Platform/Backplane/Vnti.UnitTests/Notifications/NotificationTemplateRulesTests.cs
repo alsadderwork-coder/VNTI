@@ -41,11 +41,11 @@ public sealed class NotificationTemplateRulesTests
     public void Hub_picks_traveller_language_then_English_then_built_in_text()
     {
         RenderedNotice[] notices = [new("en", "email", "EN subject", "EN body", 3), new("ar", "email", "AR subject", "AR body", 1)];
-        Assert.Equal(("AR subject", "AR body", (int?)1), TravellerNotices.ForStatus("ar", notices, "AE-1", "AE", "Granted", null));
-        Assert.Equal(("EN subject", "EN body", (int?)3), TravellerNotices.ForStatus("ar", [notices[0]], "AE-1", "AE", "Granted", null));
-        var builtIn = TravellerNotices.ForStatus("ar", [], "AE-1", "AE", "Granted", null);
+        Assert.Equal(("AR subject", "AR body", (int?)1), TravellerNotices.ForStatus("ar", notices, "TT-1", "TT", "Granted", null));
+        Assert.Equal(("EN subject", "EN body", (int?)3), TravellerNotices.ForStatus("ar", [notices[0]], "TT-1", "TT", "Granted", null));
+        var builtIn = TravellerNotices.ForStatus("ar", [], "TT-1", "TT", "Granted", null);
         Assert.Null(builtIn.TemplateVersion);
-        Assert.StartsWith("الطلب AE-1", builtIn.Subject, StringComparison.Ordinal);
+        Assert.StartsWith("الطلب TT-1", builtIn.Subject, StringComparison.Ordinal);
         Assert.Equal("en", TravellerNotices.Normalise("xx"));
     }
 }

@@ -138,6 +138,12 @@ public sealed class SvcProfile(
     public async Task<TravelDocument?> ActiveTravelDocumentAsync(Guid travellerId, CancellationToken cancellationToken) =>
         await vault.Session.Query<TravelDocument>().SingleOrDefaultAsync(d => d.TravellerId == travellerId && d.Status == DocumentStatus.Active && d.DocumentType == Core.Services.Identity.DocumentTypes.Passport, cancellationToken);
 
+    /// <summary>The active document of a travel-document type (ADR-033 R1), such as a national identity card.</summary>
+    public async Task<TravelDocument?> ActiveDocumentOfTypeAsync(Guid travellerId, string documentType, CancellationToken cancellationToken) =>
+        documentType == Core.Services.Identity.DocumentTypes.Passport
+            ? await ActiveTravelDocumentAsync(travellerId, cancellationToken)
+            : await vault.Session.Query<TravelDocument>().Where(d => d.TravellerId == travellerId && d.Status == DocumentStatus.Active && d.DocumentType == documentType).OrderByDescending(d => d.ExpiresOn).FirstOrDefaultAsync(cancellationToken);
+
     /// <summary>Active supporting documents of the given types, for a product that asks for them.</summary>
     public async Task<IReadOnlyList<TravelDocument>> ActiveSupportingDocumentsAsync(Guid travellerId, IReadOnlyCollection<string> types, CancellationToken cancellationToken) =>
         types.Count == 0 ? [] : await vault.Session.Query<TravelDocument>().Where(d => d.TravellerId == travellerId && d.Status == DocumentStatus.Active && types.Contains(d.DocumentType)).ToListAsync(cancellationToken);
@@ -292,8 +298,10 @@ public sealed class SvcProfile(
 
         if (previous.Count > 0 && type.TravelDocument)
         {
-            // Every destination holding an authorisation for this traveller learns that re-link is needed.
-            var granted = await session.Query<DestinationDraft>().Where(d => d.TravellerId == traveller.Id && d.Status == DraftStatus.Granted).Select(d => d.Destination).Distinct().ToListAsync(cancellationToken);
+            // Every destination holding an authorisation bound to the replaced document learns that re-link is
+            // needed (ADR-033 R1: an identity card replaced leaves passport-bound authorisations alone).
+            var replacedIds = previous.Select(p => p.Id).ToList();
+            var granted = await session.Query<DestinationDraft>().Where(d => d.TravellerId == traveller.Id && d.Status == DraftStatus.Granted && replacedIds.Contains(d.DocumentId)).Select(d => d.Destination).Distinct().ToListAsync(cancellationToken);
             var mappings = await session.Query<SubjectMapping>().Where(m => m.TravellerId == traveller.Id && granted.Contains(m.Destination)).ToListAsync(cancellationToken);
             foreach (var mapping in mappings)
             {

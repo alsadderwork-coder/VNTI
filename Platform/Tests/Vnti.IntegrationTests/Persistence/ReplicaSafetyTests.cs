@@ -11,7 +11,7 @@ public sealed class ReplicaSafetyTests(PostgresFixture db)
     public async Task Only_one_replica_holds_a_job_lease_and_it_is_released_on_dispose()
     {
         var ct = TestContext.Current.CancellationToken;
-        var connection = await db.CreateNodeDatabaseAsync("SA");
+        var connection = await db.CreateNodeDatabaseAsync("JM");
         var replicaA = SessionFactoryBuilder.Build(StoreKind.Node, connection);
         var replicaB = SessionFactoryBuilder.Build(StoreKind.Node, connection);
 
@@ -32,7 +32,7 @@ public sealed class ReplicaSafetyTests(PostgresFixture db)
     public async Task A_client_assertion_is_accepted_once_across_replicas()
     {
         var ct = TestContext.Current.CancellationToken;
-        var connection = await db.CreateNodeDatabaseAsync("SA");
+        var connection = await db.CreateNodeDatabaseAsync("JM");
         var expires = DateTimeOffset.UtcNow.AddMinutes(2);
 
         async Task<bool> UseOn(NHibernate.ISessionFactory replica, string key)
@@ -45,8 +45,8 @@ public sealed class ReplicaSafetyTests(PostgresFixture db)
 
         var replicaA = SessionFactoryBuilder.Build(StoreKind.Node, connection);
         var replicaB = SessionFactoryBuilder.Build(StoreKind.Node, connection);
-        Assert.True(await UseOn(replicaA, "carrier-sa|jti-1"));
-        Assert.False(await UseOn(replicaB, "carrier-sa|jti-1"));
-        Assert.True(await UseOn(replicaB, "carrier-sa|jti-2"));
+        Assert.True(await UseOn(replicaA, "carrier-jm|jti-1"));
+        Assert.False(await UseOn(replicaB, "carrier-jm|jti-1"));
+        Assert.True(await UseOn(replicaB, "carrier-jm|jti-2"));
     }
 }

@@ -198,3 +198,23 @@ public sealed class SimulatorBorderSystemProvider(HttpClient http) : IBorderSyst
 
     private sealed record BorderAck(string Reference, int Revision);
 }
+
+public sealed class SimulatorNationalAuthorisationProvider(HttpClient http, string country) : INationalAuthorisationProvider
+{
+    public async Task<string> RegisterAsync(NationalAuthorisationRecord record, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await http.PutAsJsonAsync($"national/v1/{Uri.EscapeDataString(country)}/authorisations/{Uri.EscapeDataString(record.AuthorisationNumber)}", record, SimulatorJson.Options, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            var body = await response.Content.ReadFromJsonAsync<NationalAck>(SimulatorJson.Options, cancellationToken);
+            return body?.Reference ?? throw new JsonException("empty national system acknowledgement");
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            throw new ProviderUnavailableException(AdapterRegistry.NationalAuthorisation, e);
+        }
+    }
+
+    private sealed record NationalAck(string Reference, int Revision);
+}

@@ -570,6 +570,22 @@
     <property name="BorderSyncError">
       <column name="border_sync_error" unique="false" sql-type="text" />
     </property>
+    <property name="DocumentType">
+      <column name="document_type" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="VisaEffect" column="visa_effect" not-null="true" />
+    <property name="NationalLinked" column="national_linked" not-null="true" />
+    <property name="NationalReference">
+      <column name="national_reference" unique="false" sql-type="text" />
+    </property>
+    <property name="NationalRevision" column="national_revision" not-null="true" />
+    <property name="NationalSyncedRevision" column="national_synced_revision" />
+    <property name="NationalSyncedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="national_synced_at" />
+    <property name="NationalSyncDueAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="national_sync_due_at" />
+    <property name="NationalSyncAttempts" column="national_sync_attempts" not-null="true" />
+    <property name="NationalSyncError">
+      <column name="national_sync_error" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="Vnti.Core.Domain.Authorisations.AuthorisationStatusEvent" table="authorisation_status_event" mutable="false">
     <id name="Id" column="id" type="Guid">

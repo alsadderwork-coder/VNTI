@@ -287,7 +287,7 @@ export const en = {
 	'profile.employer.lead': "Optional. Sent only to destinations whose product asks for it, with your consent. Destinations that already hold it are told when it changes.",
 	'profile.employer.organisation': "Organisation",
 	'profile.employer.role': "Role",
-	'profile.employer.country': "Country (ICAO alpha-3, for example SAU)",
+	'profile.employer.country': "Country (ICAO alpha-3, for example JAM)",
 	'profile.employer.registration': "Registration number (optional)",
 	'profile.employer.save': "Save employer",
 	'profile.employer.remove': "Remove employer",

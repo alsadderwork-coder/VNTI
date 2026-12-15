@@ -145,6 +145,20 @@ public sealed class BorderWriteBackHandler(SvcBorderWriteBack border) : IMessage
         border.SyncAsync(message.Read<BorderWriteBackV1>().AuthorisationId, cancellationToken);
 }
 
+public sealed class NationalAuthorisationSyncHandler(SvcNationalAuthorisation national) : IMessageHandler
+{
+    public string MessageType => MessageTypes.NationalAuthorisationSync;
+
+    public string Purpose => MessagePurposes.ApplicationProcessing;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => sender == OutboxMessage.LocalRecipient;
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        national.SyncAsync(message.Read<NationalAuthorisationSyncV1>().AuthorisationId, cancellationToken);
+}
+
 public sealed class DataAccessForwardHandler(SvcCrossBorder crossBorder) : IMessageHandler
 {
     public string MessageType => MessageTypes.DataAccessForward;

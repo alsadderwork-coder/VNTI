@@ -96,8 +96,9 @@ public sealed class StayCalculatorTests
     [Fact]
     public void Local_date_uses_source_time_zone()
     {
-        var late = new MovementPoint("e1", MovementDirection.Entry, new DateTimeOffset(2026, 11, 30, 22, 0, 0, TimeSpan.Zero), "Asia/Dubai");
-        Assert.Equal(new DateOnly(2026, 12, 1), StayCalculator.LocalDate(late));
+        // 02:00 UTC on 1 December is still 30 November in Trinidad and Tobago (UTC-4, no daylight saving).
+        var late = new MovementPoint("e1", MovementDirection.Entry, new DateTimeOffset(2026, 12, 1, 2, 0, 0, TimeSpan.Zero), "America/Port_of_Spain");
+        Assert.Equal(new DateOnly(2026, 11, 30), StayCalculator.LocalDate(late));
     }
 
     [Fact]

@@ -157,7 +157,7 @@ public static class PassiveAuthenticator
             var chipNumber = Dg1.DocumentNumber(dataGroups[1]);
             if (chipNumber is null)
             {
-                return new(PassiveAuthenticationOutcome.Inconclusive, "DG1 does not hold a TD3 MRZ, so the document number cannot be compared", cscaThumbprint, dsSerial, verified);
+                return new(PassiveAuthenticationOutcome.Inconclusive, "DG1 does not hold a TD3 or TD1 MRZ, so the document number cannot be compared", cscaThumbprint, dsSerial, verified);
             }
 
             if (!string.Equals(chipNumber, expectedDocumentNumber.Trim().ToUpperInvariant(), StringComparison.Ordinal))

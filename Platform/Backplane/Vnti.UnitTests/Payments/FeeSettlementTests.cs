@@ -9,7 +9,7 @@ namespace Vnti.UnitTests.Payments;
 public sealed class FeeSettlementTests
 {
     private static readonly ProductDefinition Product = new(
-        "Synthetic", "SAR",
+        "Synthetic", "JMD",
         [
             new FeeLineDefinition("base", "Fee", 300, FeeConditions.Always, FeeRecipients.Government, "GOV-1"),
             new FeeLineDefinition("levy", "Levy", 50, FeeConditions.Always, ExemptNationalities: ["JOR"]),
@@ -17,7 +17,7 @@ public sealed class FeeSettlementTests
         [], 365, 90, false, [], new WorkflowDefinition([new("review", StepTypes.HumanTask, "end", Role: "officer"), new("end", StepTypes.End)]));
 
     /// <summary>ADR-032 A4: the operator's fee, from its signed schedule; not part of the product.</summary>
-    private static readonly PlatformFee Fee = new("SA", "SAR", 20, 30, "Service", "PLT-1", 15, "v1");
+    private static readonly PlatformFee Fee = new("JM", "JMD", 20, 30, "Service", "PLT-1", 15, "v1");
 
     private static FeeQuote Priced(string nationality, bool expedited = false) =>
         Fee.AddTo(FeeCalculator.Quote(Product, expedited, nationality), expedited).Quote;
@@ -41,12 +41,12 @@ public sealed class FeeSettlementTests
         Assert.Equal(30, Fee.AddTo(FeeCalculator.Quote(Product with { ExpediteAvailable = true }, true, "OMN"), true).Quote.Lines.Single(l => l.Code == PlatformFee.LineCode).Amount);
 
         // Nothing charged by the government, nothing charged by the operator.
-        var waived = new FeeQuote("SAR", [new FeeLineQuote("base", "Fee", 0, FeeRecipients.Government, Exempted: true)], 0);
+        var waived = new FeeQuote("JMD", [new FeeLineQuote("base", "Fee", 0, FeeRecipients.Government, Exempted: true)], 0);
         Assert.Same(waived, Fee.AddTo(waived, false).Quote);
 
-        var (unchanged, reason) = (Fee with { Currency = "AED" }).AddTo(FeeCalculator.Quote(Product, false, "OMN"), false);
+        var (unchanged, reason) = (Fee with { Currency = "TTD" }).AddTo(FeeCalculator.Quote(Product, false, "OMN"), false);
         Assert.Equal(350, unchanged.Total);
-        Assert.Contains("AED", reason, StringComparison.Ordinal);
+        Assert.Contains("TTD", reason, StringComparison.Ordinal);
     }
 
     [Fact]

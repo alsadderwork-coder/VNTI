@@ -354,7 +354,7 @@
 			{/each}
 			<form method="POST" action="?/ask" class="grid gap-3 border-t pt-4">
 				<div class="grid gap-3 sm:grid-cols-[8rem_1fr]">
-					<div class="grid gap-1"><Label for="sourceCountry">{t('case.ask.country')}</Label><Input id="sourceCountry" name="sourceCountry" required maxlength={2} placeholder="SA" /></div>
+					<div class="grid gap-1"><Label for="sourceCountry">{t('case.ask.country')}</Label><Input id="sourceCountry" name="sourceCountry" required maxlength={2} placeholder="JM" /></div>
 					<div class="grid gap-1"><Label for="purpose">{t('case.ask.purpose')}</Label><Input id="purpose" name="purpose" required maxlength={500} placeholder={t('case.ask.purposeHint')} /></div>
 				</div>
 				<div class="grid gap-1"><Label for="legalBasis">{t('case.ask.legalBasis')}</Label><Input id="legalBasis" name="legalBasis" required maxlength={500} placeholder={t('case.ask.legalBasisHint')} /></div>

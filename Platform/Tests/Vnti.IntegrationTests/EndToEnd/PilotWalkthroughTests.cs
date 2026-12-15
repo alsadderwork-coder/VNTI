@@ -8,8 +8,8 @@ namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
 /// The pilot walkthrough end to end (SRS 7, ADR-021): register, verify identity, apply to two
-/// destinations in one submission, pay through the simulator, automated grant in AE, officer
-/// review with a request for information in SA, credentials, carrier verification, passport
+/// destinations in one submission, pay through the simulator, automated grant in TT, officer
+/// review with a request for information in JM, credentials, carrier verification, passport
 /// replacement and re-link, deduplication review, and intact audit chains. Synthetic data only.
 /// </summary>
 public sealed class PilotWalkthroughTests(PostgresFixture postgres)
@@ -26,7 +26,7 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
 
         // Catalogue: both nodes published their sample product to the hub.
         var catalogue = await PilotStack.WaitForAsync(() => hub.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
-        Assert.Contains(catalogue.EnumerateArray(), p => p.GetProperty("destination").GetString() == "SA");
+        Assert.Contains(catalogue.EnumerateArray(), p => p.GetProperty("destination").GetString() == "JM");
 
         // Register, verify e-mail from the simulator mailbox, sign in.
         var email = $"traveller-{Guid.NewGuid():N}@example.test";
@@ -39,30 +39,30 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         var verified = await (await hub.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Equal("Active", verified.GetProperty("status").GetString());
 
-        // Financial evidence by an authorised bank connection (FR-FIN-016); only SA's product receives it.
+        // Financial evidence by an authorised bank connection (FR-FIN-016); only JM's product receives it.
         var bank = await (await hub.PostAsJsonAsync("/api/traveller/financial/open-banking", new { bankId = "synthetic-bank-a" }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Empty(bank.GetProperty("issues").EnumerateArray());
 
-        // One submission, two destinations; SA expedited.
+        // One submission, two destinations; JM expedited.
         var answers = new Dictionary<string, string> { ["purpose"] = "Tourism", ["arrivalDate"] = "2027-03-01", ["stayDays"] = "10", ["funds"] = "5000" };
         var submit = await hub.PostAsJsonAsync("/api/traveller/submissions", new
         {
             consentGiven = true,
             items = new[]
             {
-                new { destination = "SA", productCode = "SA-VISIT-MULTI", expedited = true, answers },
-                new { destination = "AE", productCode = "AE-VISIT-30", expedited = false, answers },
+                new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = true, answers },
+                new { destination = "TT", productCode = "TT-VISIT-30", expedited = false, answers },
             },
         }, ct);
         submit.EnsureSuccessStatusCode();
 
-        // Both nodes price independently; SA includes the expedite fee line.
+        // Both nodes price independently; JM includes the expedite fee line.
         var drafts = await WaitForDraftsAsync(hub, d => d.All(x => x.GetProperty("status").GetString() == "PaymentRequired"), "payment required", ct);
-        var sa = drafts.Single(d => d.GetProperty("destination").GetString() == "SA");
-        var ae = drafts.Single(d => d.GetProperty("destination").GetString() == "AE");
-        // Destination lines plus the operator's platform fee (ADR-032 A4): SA 300 + 150 expedite + 30 (expedited), AE 200 + 15.
-        Assert.Equal(480m, sa.GetProperty("quote").GetProperty("total").GetDecimal());
-        Assert.Equal(215m, ae.GetProperty("quote").GetProperty("total").GetDecimal());
+        var jm = drafts.Single(d => d.GetProperty("destination").GetString() == "JM");
+        var tt = drafts.Single(d => d.GetProperty("destination").GetString() == "TT");
+        // Destination lines plus the operator's platform fee (ADR-032 A4): JM 300 + 150 expedite + 30 (expedited), TT 200 + 15.
+        Assert.Equal(480m, jm.GetProperty("quote").GetProperty("total").GetDecimal());
+        Assert.Equal(215m, tt.GetProperty("quote").GetProperty("total").GetDecimal());
 
         foreach (var draft in drafts)
         {
@@ -71,17 +71,17 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
             paid.EnsureSuccessStatusCode();
         }
 
-        // AE grants automatically (every finding Satisfied); SA waits for an officer.
-        drafts = await WaitForDraftsAsync(hub, d => Status(d, "AE") == "Granted" && Status(d, "SA") == "InAssessment", "AE granted, SA in assessment", ct);
-        var aeCredential = drafts.Single(d => d.GetProperty("destination").GetString() == "AE").GetProperty("credentialJws").GetString()!;
-        await AssertCredentialAsync(stack.Client("AE"), aeCredential, "https://node-ae.vnti.test");
+        // TT grants automatically (every finding Satisfied); JM waits for an officer.
+        drafts = await WaitForDraftsAsync(hub, d => Status(d, "TT") == "Granted" && Status(d, "JM") == "InAssessment", "TT granted, JM in assessment", ct);
+        var ttCredential = drafts.Single(d => d.GetProperty("destination").GetString() == "TT").GetProperty("credentialJws").GetString()!;
+        await AssertCredentialAsync(stack.Client("TT"), ttCredential, "https://node-tt.vnti.test");
 
-        // SA officer: queue, case with per-dimension findings, claim, request information.
-        var saNode = stack.Client("SA");
-        PilotStack.UseToken(saNode, await PilotStack.SignInAsync(saNode, "/auth/v1/login", "officer@sa.vnti.test", PilotStack.Password));
-        var queue = await PilotStack.WaitForAsync(() => saNode.GetFromJsonAsync<JsonElement>("/api/countries/SA/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "SA review queue");
+        // JM officer: queue, case with per-dimension findings, claim, request information.
+        var jmNode = stack.Client("JM");
+        PilotStack.UseToken(jmNode, await PilotStack.SignInAsync(jmNode, "/auth/v1/login", "officer@jm.vnti.test", PilotStack.Password));
+        var queue = await PilotStack.WaitForAsync(() => jmNode.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM review queue");
         var caseId = queue[0].GetProperty("id").GetGuid();
-        var detail = await saNode.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{caseId}", ct);
+        var detail = await jmNode.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct);
         var findings = detail.GetProperty("findings").EnumerateArray().ToList();
         Assert.Equal(12, findings.Count);
         Assert.Equal(5, findings.Select(f => f.GetProperty("dimension").GetString()).Distinct().Count());
@@ -89,50 +89,50 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         Assert.False(detail.GetProperty("summary").TryGetProperty("score", out _));
         Assert.True(detail.GetProperty("package").GetProperty("financial").GetProperty("sourceVerified").GetBoolean());
 
-        (await saNode.PostAsync($"/api/countries/SA/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
-        (await saNode.PostAsJsonAsync($"/api/countries/SA/applications/{caseId}/information-requests", new { question = "Please state your accommodation.", respondWithinDays = 7 }, ct)).EnsureSuccessStatusCode();
+        (await jmNode.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
+        (await jmNode.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/information-requests", new { question = "Please state your accommodation.", respondWithinDays = 7 }, ct)).EnsureSuccessStatusCode();
 
         // Traveller answers through the hub.
-        drafts = await WaitForDraftsAsync(hub, d => Status(d, "SA") == "InformationRequested", "SA information request", ct);
-        sa = drafts.Single(d => d.GetProperty("destination").GetString() == "SA");
-        var requestId = sa.GetProperty("informationRequest").GetProperty("id").GetGuid();
-        (await hub.PostAsJsonAsync($"/api/traveller/applications/{sa.GetProperty("id").GetGuid()}/response", new { informationRequestId = requestId, response = "Hotel booked for the whole stay." }, ct)).EnsureSuccessStatusCode();
+        drafts = await WaitForDraftsAsync(hub, d => Status(d, "JM") == "InformationRequested", "JM information request", ct);
+        jm = drafts.Single(d => d.GetProperty("destination").GetString() == "JM");
+        var requestId = jm.GetProperty("informationRequest").GetProperty("id").GetGuid();
+        (await hub.PostAsJsonAsync($"/api/traveller/applications/{jm.GetProperty("id").GetGuid()}/response", new { informationRequestId = requestId, response = "Hotel booked for the whole stay." }, ct)).EnsureSuccessStatusCode();
 
         // Officer grants.
-        await PilotStack.WaitForAsync(() => saNode.GetFromJsonAsync<JsonElement>("/api/countries/SA/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "SA back under review");
-        (await saNode.PostAsync($"/api/countries/SA/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
-        (await saNode.PostAsJsonAsync($"/api/countries/SA/applications/{caseId}/decision", new { outcome = "Grant", reasonCode = "criteria-met", reasonText = (string?)null }, ct)).EnsureSuccessStatusCode();
-        drafts = await WaitForDraftsAsync(hub, d => Status(d, "SA") == "Granted", "SA granted", ct);
-        sa = drafts.Single(d => d.GetProperty("destination").GetString() == "SA");
-        await AssertCredentialAsync(saNode, sa.GetProperty("credentialJws").GetString()!, "https://node-sa.vnti.test");
+        await PilotStack.WaitForAsync(() => jmNode.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM back under review");
+        (await jmNode.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
+        (await jmNode.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/decision", new { outcome = "Grant", reasonCode = "criteria-met", reasonText = (string?)null }, ct)).EnsureSuccessStatusCode();
+        drafts = await WaitForDraftsAsync(hub, d => Status(d, "JM") == "Granted", "JM granted", ct);
+        jm = drafts.Single(d => d.GetProperty("destination").GetString() == "JM");
+        await AssertCredentialAsync(jmNode, jm.GetProperty("credentialJws").GetString()!, "https://node-jm.vnti.test");
 
         // A carrier checks the passport: authorised, minimum disclosure.
-        var carrier = await CheckAsync(sim, "carrier-sa", "E2E1234567", "JOR", ct);
+        var carrier = await CheckAsync(sim, "carrier-jm", "E2E1234567", "JOR", ct);
         Assert.Equal("authorised", carrier.GetProperty("result").GetString());
         Assert.Equal(JsonValueKind.Null, carrier.GetProperty("holderName").ValueKind);
-        var border = await CheckAsync(sim, "border-sa", "E2E1234567", "JOR", ct);
+        var border = await CheckAsync(sim, "border-jm", "E2E1234567", "JOR", ct);
         Assert.Equal("AMAL SYNTHETIC", border.GetProperty("holderName").GetString());
 
         // Passport replaced: both authorisations need re-link, the old passport no longer verifies.
         (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "JOR", number = "E2E7654321", expiresOn = "2035-06-30" }, ct)).EnsureSuccessStatusCode();
-        await WaitForDraftsAsync(hub, d => Status(d, "SA") == "RequiresRelink" && Status(d, "AE") == "RequiresRelink", "re-link required", ct);
-        Assert.Equal("not-authorised", (await CheckAsync(sim, "carrier-sa", "E2E1234567", "JOR", ct)).GetProperty("result").GetString());
-        Assert.Equal("requires-relink", (await CheckAsync(sim, "border-sa", "E2E1234567", "JOR", ct)).GetProperty("result").GetString());
+        await WaitForDraftsAsync(hub, d => Status(d, "JM") == "RequiresRelink" && Status(d, "TT") == "RequiresRelink", "re-link required", ct);
+        Assert.Equal("not-authorised", (await CheckAsync(sim, "carrier-jm", "E2E1234567", "JOR", ct)).GetProperty("result").GetString());
+        Assert.Equal("requires-relink", (await CheckAsync(sim, "border-jm", "E2E1234567", "JOR", ct)).GetProperty("result").GetString());
 
         (await hub.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = "same-person-new-passport" }, ct)).EnsureSuccessStatusCode();
-        (await hub.PostAsync($"/api/traveller/applications/{sa.GetProperty("id").GetGuid()}/relink", null, ct)).EnsureSuccessStatusCode();
-        await WaitForDraftsAsync(hub, d => Status(d, "SA") == "Granted", "SA re-linked", ct);
-        Assert.Equal("authorised", (await CheckAsync(sim, "carrier-sa", "E2E7654321", "JOR", ct)).GetProperty("result").GetString());
-        Assert.Equal("not-authorised", (await CheckAsync(sim, "carrier-ae", "E2E7654321", "JOR", ct)).GetProperty("result").GetString());
+        (await hub.PostAsync($"/api/traveller/applications/{jm.GetProperty("id").GetGuid()}/relink", null, ct)).EnsureSuccessStatusCode();
+        await WaitForDraftsAsync(hub, d => Status(d, "JM") == "Granted", "JM re-linked", ct);
+        Assert.Equal("authorised", (await CheckAsync(sim, "carrier-jm", "E2E7654321", "JOR", ct)).GetProperty("result").GetString());
+        Assert.Equal("not-authorised", (await CheckAsync(sim, "carrier-tt", "E2E7654321", "JOR", ct)).GetProperty("result").GetString());
 
         // The traveller received notifications.
         var mail = await sim.GetFromJsonAsync<JsonElement>($"/notifications/v1/messages?to={Uri.EscapeDataString(email)}", ct);
         Assert.True(mail.GetArrayLength() >= 5);
 
         // Every audit chain is intact.
-        var supervisor = stack.Client("SA");
-        PilotStack.UseToken(supervisor, await PilotStack.SignInAsync(supervisor, "/auth/v1/login", "supervisor@sa.vnti.test", PilotStack.Password));
-        var chain = await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/SA/audit/verify", ct);
+        var supervisor = stack.Client("JM");
+        PilotStack.UseToken(supervisor, await PilotStack.SignInAsync(supervisor, "/auth/v1/login", "supervisor@jm.vnti.test", PilotStack.Password));
+        var chain = await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/audit/verify", ct);
         Assert.True(chain.GetProperty("isIntact").GetBoolean());
         var platform = stack.Client("hub");
         PilotStack.UseToken(platform, await PilotStack.SignInAsync(platform, "/auth/v1/platform/login", "reviewer@platform.vnti.test", PilotStack.Password));
@@ -157,25 +157,25 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "EGY", number = "WATCH0001", expiresOn = "2033-01-01" }, ct)).EnsureSuccessStatusCode();
         (await hub.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = face }, ct)).EnsureSuccessStatusCode();
         var answers = new Dictionary<string, string> { ["purpose"] = "Business", ["arrivalDate"] = "2027-02-01", ["stayDays"] = "5", ["funds"] = "3000" };
-        (await hub.PostAsJsonAsync("/api/traveller/submissions", new { consentGiven = true, items = new[] { new { destination = "AE", productCode = "AE-VISIT-30", expedited = false, answers } } }, ct)).EnsureSuccessStatusCode();
-        var drafts = await WaitForDraftsAsync(hub, d => Status(d, "AE") == "PaymentRequired", "payment", ct);
+        (await hub.PostAsJsonAsync("/api/traveller/submissions", new { consentGiven = true, items = new[] { new { destination = "TT", productCode = "TT-VISIT-30", expedited = false, answers } } }, ct)).EnsureSuccessStatusCode();
+        var drafts = await WaitForDraftsAsync(hub, d => Status(d, "TT") == "PaymentRequired", "payment", ct);
         var checkoutId = drafts[0].GetProperty("checkoutUrl").GetString()!.Split('/').Last();
         (await sim.PostAsync($"/payments/v1/checkouts/{checkoutId}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
 
-        var aeNode = stack.Client("AE");
-        PilotStack.UseToken(aeNode, await PilotStack.SignInAsync(aeNode, "/auth/v1/login", "officer@ae.vnti.test", PilotStack.Password));
-        var queue = await PilotStack.WaitForAsync(() => aeNode.GetFromJsonAsync<JsonElement>("/api/countries/AE/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "AE review queue");
-        var detail = await aeNode.GetFromJsonAsync<JsonElement>($"/api/countries/AE/applications/{queue[0].GetProperty("id").GetGuid()}", ct);
+        var ttNode = stack.Client("TT");
+        PilotStack.UseToken(ttNode, await PilotStack.SignInAsync(ttNode, "/auth/v1/login", "officer@tt.vnti.test", PilotStack.Password));
+        var queue = await PilotStack.WaitForAsync(() => ttNode.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "TT review queue");
+        var detail = await ttNode.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{queue[0].GetProperty("id").GetGuid()}", ct);
         var screening = detail.GetProperty("findings").EnumerateArray().Single(f => f.GetProperty("ruleId").GetString() == "screening");
         Assert.Equal("ReviewRequired", screening.GetProperty("outcome").GetString());
         Assert.Equal(JsonValueKind.Null, detail.GetProperty("decision").ValueKind);
 
         // Refusal needs a human with an explanation.
         var caseId = queue[0].GetProperty("id").GetGuid();
-        var noReason = await aeNode.PostAsJsonAsync($"/api/countries/AE/applications/{caseId}/decision", new { outcome = "Refuse", reasonCode = "screening-confirmed", reasonText = "" }, ct);
+        var noReason = await ttNode.PostAsJsonAsync($"/api/countries/TT/applications/{caseId}/decision", new { outcome = "Refuse", reasonCode = "screening-confirmed", reasonText = "" }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, noReason.StatusCode);
-        (await aeNode.PostAsJsonAsync($"/api/countries/AE/applications/{caseId}/decision", new { outcome = "Refuse", reasonCode = "screening-confirmed", reasonText = "Possible match confirmed by the officer." }, ct)).EnsureSuccessStatusCode();
-        await WaitForDraftsAsync(hub, d => Status(d, "AE") == "Refused", "AE refused", ct);
+        (await ttNode.PostAsJsonAsync($"/api/countries/TT/applications/{caseId}/decision", new { outcome = "Refuse", reasonCode = "screening-confirmed", reasonText = "Possible match confirmed by the officer." }, ct)).EnsureSuccessStatusCode();
+        await WaitForDraftsAsync(hub, d => Status(d, "TT") == "Refused", "TT refused", ct);
 
         // Second account with the same name, date of birth and nationality: exact identity lookup, reviewer decides (ADR-030, no face gallery).
         var second = stack.Client("hub");
@@ -197,10 +197,10 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         var released = await second.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct);
         Assert.Equal("Active", released.GetProperty("status").GetString());
 
-        // A traveller token is useless at a node, and an officer token of SA is refused by AE.
-        Assert.Equal(HttpStatusCode.Unauthorized, (await WithToken(stack.Client("AE"), second.DefaultRequestHeaders.Authorization!.Parameter!).GetAsync("/api/countries/AE/applications", ct)).StatusCode);
-        var saToken = await PilotStack.SignInAsync(stack.Client("SA"), "/auth/v1/login", "officer@sa.vnti.test", PilotStack.Password);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await WithToken(stack.Client("AE"), saToken).GetAsync("/api/countries/AE/applications", ct)).StatusCode);
+        // A traveller token is useless at a node, and an officer token of JM is refused by TT.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await WithToken(stack.Client("TT"), second.DefaultRequestHeaders.Authorization!.Parameter!).GetAsync("/api/countries/TT/applications", ct)).StatusCode);
+        var jmToken = await PilotStack.SignInAsync(stack.Client("JM"), "/auth/v1/login", "officer@jm.vnti.test", PilotStack.Password);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await WithToken(stack.Client("TT"), jmToken).GetAsync("/api/countries/TT/applications", ct)).StatusCode);
     }
 
     private static HttpClient WithToken(HttpClient client, string token)

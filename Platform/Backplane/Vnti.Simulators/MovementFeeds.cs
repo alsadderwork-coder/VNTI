@@ -25,7 +25,7 @@ public static class MovementFeeds
             sourceEventId = request.EventId ?? $"bx-{Guid.NewGuid():N}"[..20],
             direction = request.Direction,
             eventTime = request.At ?? DateTimeOffset.UtcNow,
-            sourceTimeZone = request.TimeZone ?? "Asia/Riyadh",
+            sourceTimeZone = request.TimeZone ?? "America/Jamaica",
             checkpoint = request.Checkpoint ?? "SYNTHETIC-AIRPORT-1",
             documentNumber = request.DocumentNumber,
             issuingCountry = request.IssuingCountry,

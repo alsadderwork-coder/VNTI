@@ -16,47 +16,47 @@ public sealed class NodeToNodeTests(PostgresFixture postgres)
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
         var sim = stack.Client("simulators");
-        var saHome = stack.Client("home-sa");
-        var aeHome = stack.Client("home-ae");
-        await PilotStack.WaitForAsync(() => aeHome.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "AE home catalogue");
-        await PilotStack.WaitForAsync(() => saHome.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "SA home catalogue");
+        var jmHome = stack.Client("home-jm");
+        var ttHome = stack.Client("home-tt");
+        await PilotStack.WaitForAsync(() => ttHome.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "TT home catalogue");
+        await PilotStack.WaitForAsync(() => jmHome.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "JM home catalogue");
         await PilotStack.WaitForAsync(
-            () => saHome.GetFromJsonAsync<JsonElement>("/country-profiles", ct),
-            p => p.EnumerateArray().Any(c => c.GetProperty("country").GetString() == "AE" && c.GetProperty("nationalityCode").GetString() == "ARE"),
-            "AE profile with its nationality code at the SA home");
+            () => jmHome.GetFromJsonAsync<JsonElement>("/country-profiles", ct),
+            p => p.EnumerateArray().Any(c => c.GetProperty("country").GetString() == "TT" && c.GetProperty("nationalityCode").GetString() == "TTO"),
+            "TT profile with its nationality code at the JM home");
 
         // A member's national registers with their own country's service, not another member's.
-        PilotStack.UseToken(saHome, await TravellerFlow.RegisterAndSignInAsync(saHome, sim, $"n2n-wrong-{Guid.NewGuid():N}@example.test", ct));
-        var wrongHome = await saHome.PutAsJsonAsync("/api/traveller/profile/personal", new { givenNames = "Hessa", surname = "Synthetic", dateOfBirth = "1990-01-01", nationality = "ARE" }, ct);
+        PilotStack.UseToken(jmHome, await TravellerFlow.RegisterAndSignInAsync(jmHome, sim, $"n2n-wrong-{Guid.NewGuid():N}@example.test", ct));
+        var wrongHome = await jmHome.PutAsJsonAsync("/api/traveller/profile/personal", new { givenNames = "Hessa", surname = "Synthetic", dateOfBirth = "1990-01-01", nationality = "TTO" }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, wrongHome.StatusCode);
         Assert.Contains("own country", await wrongHome.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
 
         // A non-member national must declare that this member is the one they visited last; no proof is asked.
-        var undeclared = await saHome.PutAsJsonAsync("/api/traveller/profile/personal", new { givenNames = "Rana", surname = "Synthetic", dateOfBirth = "1990-01-01", nationality = "JOR" }, ct);
+        var undeclared = await jmHome.PutAsJsonAsync("/api/traveller/profile/personal", new { givenNames = "Rana", surname = "Synthetic", dateOfBirth = "1990-01-01", nationality = "JOR" }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, undeclared.StatusCode);
         Assert.Contains("visited last", await undeclared.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
 
-        // An AE national at the AE home service applies to SA; SA's status reaches the AE home, not SA's.
-        PilotStack.UseToken(aeHome, await TravellerFlow.RegisterAndSignInAsync(aeHome, sim, $"n2n-ae-{Guid.NewGuid():N}@example.test", ct));
-        await TravellerFlow.ActivateProfileAsync(aeHome, "Hessa", $"Home{Guid.NewGuid():N}"[..12], $"AE{Random.Shared.Next(1000000, 9999999)}", ct, nationality: "ARE");
-        Assert.Equal("Active", (await aeHome.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct)).GetProperty("status").GetString());
-        await TravellerFlow.ApplyAndPayAsync(aeHome, sim, ["SA"], ct);
-        await TravellerFlow.WaitForStatusAsync(aeHome, "SA", "InAssessment", ct);
+        // An TT national at the TT home service applies to JM; JM's status reaches the TT home, not JM's.
+        PilotStack.UseToken(ttHome, await TravellerFlow.RegisterAndSignInAsync(ttHome, sim, $"n2n-tt-{Guid.NewGuid():N}@example.test", ct));
+        await TravellerFlow.ActivateProfileAsync(ttHome, "Hessa", $"Home{Guid.NewGuid():N}"[..12], $"TT{Random.Shared.Next(1000000, 9999999)}", ct, nationality: "TTO");
+        Assert.Equal("Active", (await ttHome.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct)).GetProperty("status").GetString());
+        await TravellerFlow.ApplyAndPayAsync(ttHome, sim, ["JM"], ct);
+        await TravellerFlow.WaitForStatusAsync(ttHome, "JM", "InAssessment", ct);
 
-        var saNode = await TravellerFlow.SignedInAsync(stack, "SA", "officer@sa.vnti.test");
-        var queue = await PilotStack.WaitForAsync(() => saNode.GetFromJsonAsync<JsonElement>("/api/countries/SA/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "SA review queue");
-        var detail = await saNode.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{queue[0].GetProperty("id").GetGuid()}", ct);
+        var jmNode = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
+        var queue = await PilotStack.WaitForAsync(() => jmNode.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM review queue");
+        var detail = await jmNode.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{queue[0].GetProperty("id").GetGuid()}", ct);
         var faceMatch = detail.GetProperty("package").GetProperty("evidence").EnumerateArray().Single(e => e.GetProperty("kind").GetString() == "FaceMatch");
-        Assert.Equal(("AE", "home"), (faceMatch.GetProperty("vettingCountry").GetString(), faceMatch.GetProperty("vettingBasis").GetString()));
+        Assert.Equal(("TT", "home"), (faceMatch.GetProperty("vettingCountry").GetString(), faceMatch.GetProperty("vettingBasis").GetString()));
 
         var caseId = queue[0].GetProperty("id").GetGuid();
-        (await saNode.PostAsync($"/api/countries/SA/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
-        (await saNode.PostAsJsonAsync($"/api/countries/SA/applications/{caseId}/decision", new { outcome = "Grant", reasonCode = "criteria-met" }, ct)).EnsureSuccessStatusCode();
-        await TravellerFlow.WaitForStatusAsync(aeHome, "SA", "Granted", ct);
+        (await jmNode.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
+        (await jmNode.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/decision", new { outcome = "Grant", reasonCode = "criteria-met" }, ct)).EnsureSuccessStatusCode();
+        await TravellerFlow.WaitForStatusAsync(ttHome, "JM", "Granted", ct);
 
-        // The SA home service never saw this traveller.
-        var saReviewer = stack.Client("home-sa");
-        PilotStack.UseToken(saReviewer, await PilotStack.SignInAsync(saReviewer, "/auth/v1/platform/login", "reviewer@platform.vnti.test", PilotStack.Password));
-        Assert.Equal(0, (await saReviewer.GetFromJsonAsync<JsonElement>("/api/platform/duplicates", ct)).GetArrayLength());
+        // The JM home service never saw this traveller.
+        var jmReviewer = stack.Client("home-jm");
+        PilotStack.UseToken(jmReviewer, await PilotStack.SignInAsync(jmReviewer, "/auth/v1/platform/login", "reviewer@platform.vnti.test", PilotStack.Password));
+        Assert.Equal(0, (await jmReviewer.GetFromJsonAsync<JsonElement>("/api/platform/duplicates", ct)).GetArrayLength());
     }
 }

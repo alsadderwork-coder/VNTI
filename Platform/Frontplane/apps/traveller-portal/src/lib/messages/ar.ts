@@ -292,7 +292,7 @@ export const ar = {
 	'profile.employer.lead': "اختياري. ترسل فقط إلى الوجهات التي يطلبها منتجها وبموافقتك. تبلغ الوجهات التي لديها البيانات عند تغييرها.",
 	'profile.employer.organisation': "الجهة",
 	'profile.employer.role': "المسمى الوظيفي",
-	'profile.employer.country': "الدولة (رمز ICAO ثلاثي، مثل SAU)",
+	'profile.employer.country': "الدولة (رمز ICAO ثلاثي، مثل JAM)",
 	'profile.employer.registration': "رقم التسجيل (اختياري)",
 	'profile.employer.save': "حفظ جهة العمل",
 	'profile.employer.remove': "حذف جهة العمل",

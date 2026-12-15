@@ -1,17 +1,17 @@
 {
-  "productCode": "AE-VISIT-30",
+  "productCode": "TT-VISIT-30",
   "name": "30-day visit authorisation (synthetic pilot product)",
   "carrierPolicy": {
     "availabilityTargetPercent": 99.5,
     "fallback": "standard-document-checks",
-    "instructions": "Synthetic pilot: when the AE check does not answer, board on your usual document checks; the AE border decides on arrival.",
+    "instructions": "Synthetic pilot: when the TT check does not answer, board on your usual document checks; the TT border decides on arrival.",
     "contact": ""
   },
   "definition": {
-    "description": "Synthetic pilot product for Destination AE. Granted automatically when every finding is Satisfied; anything else goes to an officer.",
-    "currency": "AED",
+    "description": "Synthetic pilot product for Destination TT. Granted automatically when every finding is Satisfied; anything else goes to an officer.",
+    "currency": "TTD",
     "fees": [
-      { "code": "base", "label": "Authorisation fee", "amount": 200, "appliesWhen": "always", "recipient": "government", "accountCode": "AE-GOV-VISA-01" }
+      { "code": "base", "label": "Authorisation fee", "amount": 200, "appliesWhen": "always", "recipient": "government", "accountCode": "TT-GOV-VISA-01" }
     ],
     "questions": [
       { "id": "purpose", "label": "Purpose of travel", "kind": "text", "required": true },
@@ -29,7 +29,7 @@
     "rules": [
       { "id": "doc-authentic", "dimension": "Identity", "kind": "evidencePassed", "evidence": "DocumentAuthenticity" },
       { "id": "chip-pa", "dimension": "Identity", "kind": "chipVerified" },
-      { "id": "kyc-provider", "dimension": "Identity", "kind": "providerAccepted", "values": ["EU", "AE"], "minAssurance": 1 },
+      { "id": "kyc-provider", "dimension": "Identity", "kind": "providerAccepted", "values": ["EU", "TT"], "minAssurance": 1 },
       { "id": "liveness", "dimension": "Biometric", "kind": "evidencePassed", "evidence": "Liveness" },
       { "id": "face-match", "dimension": "Biometric", "kind": "evidencePassed", "evidence": "FaceMatch", "minConfidence": 0.90, "minQuality": 0.5, "maxAgeDays": 365 },
       { "id": "screening", "dimension": "SecurityCompliance", "kind": "checkClear", "check": "screening" },

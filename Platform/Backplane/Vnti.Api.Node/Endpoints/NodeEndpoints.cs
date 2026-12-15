@@ -99,6 +99,26 @@ public static class NodeEndpoints
             return Results.Ok();
         }).AllowAnonymous().WithUnitOfWork();
 
+        // National ETA or eVisa system callback (ADR-033 R2): a national revocation, authenticated by HMAC signature.
+        app.MapPost("/national/v1/revocations", async (HttpContext http, SvcNationalAuthorisation national, SvcAuthorisations authorisations, CancellationToken ct) =>
+        {
+            using var reader = new StreamReader(http.Request.Body);
+            var body = await reader.ReadToEndAsync(ct);
+            if (!national.VerifySignature(http.Request.Headers[SvcNationalAuthorisation.SignatureHeader], body))
+            {
+                await AccessDenial.AuditAsync(http, "national.callback-rejected", "signature missing, wrong or outside tolerance");
+                return Results.Unauthorized();
+            }
+
+            var input = JsonSerializer.Deserialize<NationalRevocationInput>(body, FeedJson);
+            if (input is null || string.IsNullOrWhiteSpace(input.Reference))
+            {
+                return Results.BadRequest();
+            }
+
+            return await authorisations.NationalRevocationAsync(national, input, ct) ? Results.Ok() : Results.NotFound();
+        }).AllowAnonymous().WithUnitOfWork();
+
         // Movement feeds (FR-MOV): border system, carrier API and PNR, authenticated by HMAC signature.
         app.MapPost("/movement/v1/border-events", (HttpContext http, SvcMovement svc, CancellationToken ct) =>
             MovementFeedAsync<BorderEventInput>(http, svc, "movement.border-feed-rejected", svc.IngestBorderEventsAsync, ct)).AllowAnonymous().WithUnitOfWork();
@@ -111,6 +131,10 @@ public static class NodeEndpoints
 
         // Country staff administration (FR-ADM-001): officers of this node only.
         country.MapStaffAdministration();
+
+        // ADR-033 R3: the legal-basis register and what still blocks go-live.
+        country.MapGet("/legal-basis", (SvcProducts products) => Results.Ok(products.LegalBasis()))
+            .RequirePermission(Permissions.ProductsManage);
 
         country.MapGet("/movement/discrepancies", async (DiscrepancyStatus? status, SvcMovement svc, CancellationToken ct) => Results.Ok(await svc.DiscrepanciesAsync(status, ct)))
             .RequirePermission(Permissions.ApplicationsRead);

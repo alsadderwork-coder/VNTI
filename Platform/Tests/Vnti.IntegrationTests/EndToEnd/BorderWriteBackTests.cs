@@ -24,16 +24,16 @@ public sealed class BorderWriteBackTests(PostgresFixture postgres)
 
         PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"border-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(hub, "Lina", $"Border{Guid.NewGuid():N}"[..14], "BORDER0001", ct);
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["SA"], ct);
+        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["JM"], ct);
 
-        var supervisor = await TravellerFlow.SignedInAsync(stack, "SA", "supervisor@sa.vnti.test");
-        var queue = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>("/api/countries/SA/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "SA queue");
+        var supervisor = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor@jm.vnti.test");
+        var queue = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM queue");
         var caseId = queue[0].GetProperty("id").GetGuid();
-        (await supervisor.PostAsync($"/api/countries/SA/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
-        (await supervisor.PostAsJsonAsync($"/api/countries/SA/applications/{caseId}/decision", new { outcome = "Grant", reasonCode = "criteria-met", reasonText = (string?)null }, ct)).EnsureSuccessStatusCode();
+        (await supervisor.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
+        (await supervisor.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/decision", new { outcome = "Grant", reasonCode = "criteria-met", reasonText = (string?)null }, ct)).EnsureSuccessStatusCode();
 
         // The grant reaches the border system: document, validity and permitted stay, no name.
-        var detail = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{caseId}", ct), d => Border(d).GetProperty("state").GetString() == "Synced", "grant written back");
+        var detail = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct), d => Border(d).GetProperty("state").GetString() == "Synced", "grant written back");
         var authorisation = detail.GetProperty("authorisation");
         var number = authorisation.GetProperty("authorisationNumber").GetString()!;
         var record = await sim.GetFromJsonAsync<JsonElement>($"/border/v1/authorisations/{number}", ct);
@@ -46,28 +46,28 @@ public sealed class BorderWriteBackTests(PostgresFixture postgres)
         // The border system goes down; a suspension cannot be delivered and the case shows it failing.
         (await sim.PostAsync("/outages/border", null, ct)).EnsureSuccessStatusCode();
         var authorisationId = authorisation.GetProperty("id").GetGuid();
-        (await supervisor.PostAsJsonAsync($"/api/countries/SA/authorisations/{authorisationId}/status", new { status = "Suspended", reason = "Pending a liaison check." }, ct)).EnsureSuccessStatusCode();
-        detail = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{caseId}", ct), d => Border(d).GetProperty("state").GetString() == "Failing", "write-back failing");
+        (await supervisor.PostAsJsonAsync($"/api/countries/JM/authorisations/{authorisationId}/status", new { status = "Suspended", reason = "Pending a liaison check." }, ct)).EnsureSuccessStatusCode();
+        detail = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct), d => Border(d).GetProperty("state").GetString() == "Failing", "write-back failing");
         Assert.Equal(2, Border(detail).GetProperty("revision").GetInt32());
         Assert.Equal(1, Border(detail).GetProperty("syncedRevision").GetInt32());
         Assert.Equal("Active", (await sim.GetFromJsonAsync<JsonElement>($"/border/v1/authorisations/{number}", ct)).GetProperty("status").GetString());
 
-        var health = (await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/SA/integrations/health", ct)).EnumerateArray().ToDictionary(h => h.GetProperty("adapterId").GetString()!);
+        var health = (await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/integrations/health", ct)).EnumerateArray().ToDictionary(h => h.GetProperty("adapterId").GetString()!);
         Assert.NotEqual("Up", health["border-system"].GetProperty("state").GetString());
         Assert.True(health["border-system"].GetProperty("failed24h").GetInt32() >= 1);
         Assert.True(health["screening"].GetProperty("state").GetString() == "Up", health["screening"].ToString());
 
         // Back up: the next due attempt in the job pass delivers the latest revision.
         (await sim.PostAsync("/outages/border", null, ct)).EnsureSuccessStatusCode();
-        await using (var connection = new NpgsqlConnection(stack.NodeDatabases["SA"]))
+        await using (var connection = new NpgsqlConnection(stack.NodeDatabases["JM"]))
         {
             await connection.OpenAsync(ct);
             await using var command = new NpgsqlCommand("UPDATE authorisation SET border_sync_due_at = now() - interval '1 minute' WHERE border_sync_due_at IS NOT NULL", connection);
             await command.ExecuteNonQueryAsync(ct);
         }
 
-        await stack.Nodes["SA"].Services.GetRequiredService<NodeJobsWorker>().RunOnceAsync(ct);
-        detail = await supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/SA/applications/{caseId}", ct);
+        await stack.Nodes["JM"].Services.GetRequiredService<NodeJobsWorker>().RunOnceAsync(ct);
+        detail = await supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct);
         Assert.Equal("Synced", Border(detail).GetProperty("state").GetString());
         record = await sim.GetFromJsonAsync<JsonElement>($"/border/v1/authorisations/{number}", ct);
         Assert.Equal(2, record.GetProperty("revision").GetInt32());

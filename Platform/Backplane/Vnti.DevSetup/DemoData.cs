@@ -43,12 +43,12 @@ public static class DemoData
                 .AppendLine($"Simulator__Seed__Travellers={Travellers}")
                 .AppendLine($"Simulator__Seed__TravellerPassword={travellerPassword}");
 
-            // The SA officer decides some seeded cases, so the queue, decisions and the traveller's card have content.
-            var saEnv = Path.Combine(directory, "node-sa.env");
-            if (File.Exists(saEnv) && StaffAccounts(ReadEnv(saEnv)).FirstOrDefault(a => a.Role == "officer") is { } officer)
+            // The JM officer decides some seeded cases, so the queue, decisions and the traveller's card have content.
+            var jmEnv = Path.Combine(directory, "node-jm.env");
+            if (File.Exists(jmEnv) && StaffAccounts(ReadEnv(jmEnv)).FirstOrDefault(a => a.Role == "officer") is { } officer)
             {
-                lines.AppendLine($"Simulator__Seed__Officers__SA__Email={officer.Email}")
-                    .AppendLine($"Simulator__Seed__Officers__SA__Password={officer.Password}");
+                lines.AppendLine($"Simulator__Seed__Officers__JM__Email={officer.Email}")
+                    .AppendLine($"Simulator__Seed__Officers__JM__Password={officer.Password}");
             }
 
             var existing = File.ReadAllText(simulatorsEnv);
@@ -56,7 +56,7 @@ public static class DemoData
         }
 
         // ADR-031: each demo traveller belongs to one home service; the simulators use the same rule (DemoSeedOptions.HomeOf).
-        var countries = (simulators.GetValueOrDefault("Simulator__Seed__Countries") ?? "SA,AE").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var countries = (simulators.GetValueOrDefault("Simulator__Seed__Countries") ?? string.Join(',', DemoCountries.DefaultCodes)).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         for (var c = 0; c < countries.Length; c++)
         {
             var travellers = Enumerable.Range(1, Travellers)

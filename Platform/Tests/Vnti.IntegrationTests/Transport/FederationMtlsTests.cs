@@ -32,15 +32,15 @@ public sealed class FederationMtlsTests : IDisposable
     public void A_certificate_from_the_federation_ca_for_the_sender_is_accepted_and_anything_else_is_refused()
     {
         var mtls = new FederationMtls(new FederationMtlsOptions { Required = true, CaBundlePath = Path.Combine(_directory, "ca.pem") }, TimeProvider.System);
-        Assert.Null(mtls.Check(Issue(_ca, "node:SA"), "node:SA"));
-        Assert.Contains("node:AE", mtls.Check(Issue(_ca, "node:SA"), "node:AE"), StringComparison.Ordinal);
-        Assert.Equal("no client certificate", mtls.Check(null, "node:SA"));
+        Assert.Null(mtls.Check(Issue(_ca, "node:JM"), "node:JM"));
+        Assert.Contains("node:TT", mtls.Check(Issue(_ca, "node:JM"), "node:TT"), StringComparison.Ordinal);
+        Assert.Equal("no client certificate", mtls.Check(null, "node:JM"));
 
         using var otherKey = RSA.Create(3072);
         var otherRequest = new CertificateRequest("CN=Other CA", otherKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         otherRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
         using var otherCa = otherRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
-        Assert.Contains("chain", mtls.Check(Issue(otherCa, "node:SA"), "node:SA"), StringComparison.Ordinal);
+        Assert.Contains("chain", mtls.Check(Issue(otherCa, "node:JM"), "node:JM"), StringComparison.Ordinal);
     }
 
     [Fact]

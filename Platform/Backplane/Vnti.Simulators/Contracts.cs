@@ -13,10 +13,15 @@ public sealed class SimulatorsEntryPoint;
 
 internal static class Services
 {
-    public static readonly string[] Switchable = ["kyc", "screening", "sltd", "notifications", "financial", "payments", "carrier-link", "border"];
+    public static readonly string[] Switchable = ["kyc", "screening", "sltd", "notifications", "financial", "payments", "carrier-link", "border", "national"];
 }
 
 /// <summary>An authorisation as the simulated national border system keeps it: the latest revision only.</summary>
+/// <summary>A linked authorisation as the simulated national ETA or eVisa system holds it (ADR-033 R2).</summary>
+public sealed record NationalRecord(string AuthorisationNumber, int Revision, string Status, string ProductCode, DateTimeOffset ValidFrom, DateTimeOffset ValidUntil, string DocumentType, string DocumentIssuingCountry, string DocumentNumber, string Nationality);
+
+public sealed record NationalRevokeRequest(string? Reason, string? Status);
+
 public sealed record BorderRecord(string AuthorisationNumber, int Revision, string Status, string ProductCode, DateTimeOffset ValidFrom, DateTimeOffset ValidUntil, int MaxStayDays, string DocumentType, string DocumentIssuingCountry, string DocumentNumber, string Nationality, bool FastTrack = false);
 
 public sealed record KycRequest(string TravellerRef, string DocumentType, string IssuingCountry, string DocumentNumber, string GivenNames, string Surname, DateOnly DateOfBirth, string FaceToken, IReadOnlyList<KycCapture>? AdditionalCaptures = null, KycPreviousDocument? PreviousDocument = null);

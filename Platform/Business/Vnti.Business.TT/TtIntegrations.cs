@@ -2,22 +2,22 @@ using Vnti.Business.Common;
 using Vnti.Core.Services.Providers;
 using Vnti.Infra.Providers;
 
-namespace Vnti.Business.SA;
+namespace Vnti.Business.TT;
 
 /// <summary>
-/// Saudi Arabia's integration services (ADR-032 A1). Pilot: every adapter is still the simulator, at the address
-/// configured for SA (Business:&lt;Integration&gt;:BaseUrl), with SA's own merchant for payments. Replace an adapter
-/// here when SA contracts the real system (its payment gateway, the civil ID or KYC provider, its border system).
+/// The Trinidad and Tobago's integration services (ADR-032 A1). Pilot: every adapter is still the simulator, at the address
+/// configured for TT (Business:&lt;Integration&gt;:BaseUrl), with TT's own merchant for payments. Replace an adapter
+/// here when TT contracts the real system (its payment gateway, the civil ID or KYC provider, its border system).
 /// </summary>
-public sealed class SaIntegrations : ICountryIntegrations
+public sealed class TtIntegrations : ICountryIntegrations
 {
-    public string Country => "SA";
+    public string Country => "TT";
 
     public void Register(CountryIntegrationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        // Identity verification at SA's home service: the national civil ID or KYC provider (ADR-030, ADR-031).
+        // Identity verification at TT's home service: the national civil ID or KYC provider (ADR-030, ADR-031).
         builder.AddHttpAdapter<IIdentityVerificationProvider>(AdapterRegistry.Kyc, builder.BaseUrlOf("Kyc"), (http, _) => new SimulatorIdentityVerificationProvider(http));
         builder.AddHttpAdapter<INotificationProvider>(AdapterRegistry.Notification, builder.BaseUrlOf("Notifications"), (http, _) => new SimulatorNotificationProvider(http));
         if (builder.Deployment != CountryDeployment.Node)
@@ -25,8 +25,8 @@ public sealed class SaIntegrations : ICountryIntegrations
             return;
         }
 
-        // SA's own merchant and gateway (ADR-032 A2).
-        var merchant = builder.Settings["Payment:MerchantId"] ?? "SA";
+        // TT's own merchant and gateway (ADR-032 A2).
+        var merchant = builder.Settings["Payment:MerchantId"] ?? "TT";
         builder.AddHttpAdapter<IPaymentProvider>(AdapterRegistry.Payment, builder.BaseUrlOf("Payment"), (http, _) => new SimulatorPaymentProvider(http, merchant));
         builder.AddHttpAdapter<IBorderSystemProvider>(AdapterRegistry.BorderSystem, builder.BaseUrlOf("BorderSystem"), (http, _) => new SimulatorBorderSystemProvider(http));
         builder.AddHttpAdapter<IScreeningProvider>(AdapterRegistry.Screening, builder.BaseUrlOf("Screening"), (http, _) => new SimulatorScreeningProvider(http));

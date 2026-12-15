@@ -1,4 +1,4 @@
-# VNTI pilot local stack (ADR-031, no Hub): for each of two synthetic member countries (SA, AE) a traveller home
+# VNTI pilot local stack (ADR-031, no Hub): for each of two synthetic member countries (JM, TT) a traveller home
 # service with its traveller portal and operations console, and a National Node with its government portal; plus
 # the provider simulators.
 # Synthetic data and development keys only. Start: docker compose -f Platform/Cloud/docker-compose.yml up --build
@@ -21,7 +21,7 @@ services:
     environment:
       # Optional: the LAN address of this machine, so a phone on the same network can use the stack (development/local-stack.md).
       VNTI_PUBLIC_HOST: ${VNTI_PUBLIC_HOST:-}
-    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.DevSetup && dotnet Vnti.DevSetup.dll /secrets SA,AE $${VNTI_PUBLIC_HOST:+--public-host=$$VNTI_PUBLIC_HOST} && chmod -R a+rX /secrets"]
+    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.DevSetup && dotnet Vnti.DevSetup.dll /secrets JM,TT $${VNTI_PUBLIC_HOST:+--public-host=$$VNTI_PUBLIC_HOST} && chmod -R a+rX /secrets"]
     volumes:
       - ./secrets:/secrets
 
@@ -29,7 +29,7 @@ services:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: vnti
-      POSTGRES_DB: vnti_home_sa
+      POSTGRES_DB: vnti_home_jm
       POSTGRES_PASSWORD_FILE: /secrets/postgres-password
     volumes:
       - ./secrets:/secrets:ro
@@ -38,7 +38,7 @@ services:
     ports:
       - "5433:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U vnti -d vnti_home_sa && psql -U vnti -d vnti_home_sa -tAc \"select 1 from pg_database where datname='vnti_node_ae'\" | grep -q 1"]
+      test: ["CMD-SHELL", "pg_isready -U vnti -d vnti_home_jm && psql -U vnti -d vnti_home_jm -tAc \"select 1 from pg_database where datname='vnti_node_tt'\" | grep -q 1"]
       interval: 3s
       timeout: 3s
       retries: 40
@@ -66,9 +66,9 @@ services:
       devsetup:
         condition: service_completed_successfully
 
-  home-sa:
+  home-jm:
     <<: *backplane
-    command: ["home-sa.env", "Vnti.Api.Hub"]
+    command: ["home-jm.env", "Vnti.Api.Hub"]
     ports:
       - "5101:8080"
     depends_on:
@@ -77,9 +77,9 @@ services:
       simulators:
         condition: service_started
 
-  home-ae:
+  home-tt:
     <<: *backplane
-    command: ["home-ae.env", "Vnti.Api.Hub"]
+    command: ["home-tt.env", "Vnti.Api.Hub"]
     ports:
       - "5102:8080"
     depends_on:
@@ -88,9 +88,9 @@ services:
       simulators:
         condition: service_started
 
-  node-sa:
+  node-jm:
     <<: *backplane
-    command: ["node-sa.env", "Vnti.Api.Node"]
+    command: ["node-jm.env", "Vnti.Api.Node"]
     ports:
       - "5201:8080"
     depends_on:
@@ -99,9 +99,9 @@ services:
       simulators:
         condition: service_started
 
-  node-ae:
+  node-tt:
     <<: *backplane
-    command: ["node-ae.env", "Vnti.Api.Node"]
+    command: ["node-tt.env", "Vnti.Api.Node"]
     ports:
       - "5202:8080"
     depends_on:
@@ -110,32 +110,32 @@ services:
       simulators:
         condition: service_started
 
-  ops-console-sa:
+  ops-console-jm:
     <<: *backplane
     command: ["-", "Vnti.OpsConsole"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      Hub__BaseUrl: http://home-sa:8080
+      Hub__BaseUrl: http://home-jm:8080
       # Development only: the sign-in page lists the home service's staff test users (ADR-029).
-      TestUsers__File: /secrets/test-users-home-sa.json
+      TestUsers__File: /secrets/test-users-home-jm.json
     ports:
       - "5400:8080"
     depends_on:
-      - home-sa
+      - home-jm
 
-  ops-console-ae:
+  ops-console-tt:
     <<: *backplane
     command: ["-", "Vnti.OpsConsole"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      Hub__BaseUrl: http://home-ae:8080
-      TestUsers__File: /secrets/test-users-home-ae.json
+      Hub__BaseUrl: http://home-tt:8080
+      TestUsers__File: /secrets/test-users-home-tt.json
     ports:
       - "5401:8080"
     depends_on:
-      - home-ae
+      - home-tt
 
-  traveller-portal-sa:
+  traveller-portal-jm:
     build:
       context: ../Frontplane
       dockerfile: ../Cloud/docker/portal.Dockerfile
@@ -143,13 +143,13 @@ services:
         APP: traveller-portal
     image: vnti-traveller-portal:local
     environment:
-      HUB_API_URL: http://home-sa:8080
-      HOME_COUNTRY: SA
+      HUB_API_URL: http://home-jm:8080
+      HOME_COUNTRY: JM
       ORIGIN: http://localhost:3000
       # Financial evidence uploads are up to 5 MB (FR-FIN-004); adapter-node's default body limit is 512 KB.
       BODY_SIZE_LIMIT: 8M
       # Development only: the sign-in page lists the demo travellers of this home (ADR-029). Never set in Helm.
-      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-sa.json
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-jm.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
       - ./secrets:/secrets:ro
@@ -158,19 +158,19 @@ services:
     depends_on:
       devsetup:
         condition: service_completed_successfully
-      home-sa:
+      home-jm:
         condition: service_started
     restart: unless-stopped
 
-  traveller-portal-ae:
+  traveller-portal-tt:
     image: vnti-traveller-portal:local
     pull_policy: never
     environment:
-      HUB_API_URL: http://home-ae:8080
-      HOME_COUNTRY: AE
+      HUB_API_URL: http://home-tt:8080
+      HOME_COUNTRY: TT
       ORIGIN: http://localhost:3003
       BODY_SIZE_LIMIT: 8M
-      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ae.json
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-tt.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
       - ./secrets:/secrets:ro
@@ -179,13 +179,13 @@ services:
     depends_on:
       devsetup:
         condition: service_completed_successfully
-      home-ae:
+      home-tt:
         condition: service_started
-      traveller-portal-sa:
+      traveller-portal-jm:
         condition: service_started
     restart: unless-stopped
 
-  government-portal-sa:
+  government-portal-jm:
     build:
       context: ../Frontplane
       dockerfile: ../Cloud/docker/portal.Dockerfile
@@ -193,10 +193,10 @@ services:
         APP: government-portal
     image: vnti-government-portal:local
     environment:
-      NODE_API_URL: http://node-sa:8080
-      COUNTRY: SA
+      NODE_API_URL: http://node-jm:8080
+      COUNTRY: JM
       ORIGIN: http://localhost:3001
-      VNTI_TEST_USERS_FILE: /secrets/test-users-sa.json
+      VNTI_TEST_USERS_FILE: /secrets/test-users-jm.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
       - ./secrets:/secrets:ro
@@ -205,18 +205,18 @@ services:
     depends_on:
       devsetup:
         condition: service_completed_successfully
-      node-sa:
+      node-jm:
         condition: service_started
     restart: unless-stopped
 
-  government-portal-ae:
+  government-portal-tt:
     image: vnti-government-portal:local
     pull_policy: never
     environment:
-      NODE_API_URL: http://node-ae:8080
-      COUNTRY: AE
+      NODE_API_URL: http://node-tt:8080
+      COUNTRY: TT
       ORIGIN: http://localhost:3002
-      VNTI_TEST_USERS_FILE: /secrets/test-users-ae.json
+      VNTI_TEST_USERS_FILE: /secrets/test-users-tt.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
       - ./secrets:/secrets:ro
@@ -225,9 +225,9 @@ services:
     depends_on:
       devsetup:
         condition: service_completed_successfully
-      node-ae:
+      node-tt:
         condition: service_started
-      government-portal-sa:
+      government-portal-jm:
         condition: service_started
     restart: unless-stopped
 

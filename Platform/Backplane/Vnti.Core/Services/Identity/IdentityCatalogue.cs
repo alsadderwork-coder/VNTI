@@ -4,8 +4,8 @@ using System.Text;
 namespace Vnti.Core.Services.Identity;
 
 /// <summary>
-/// A document type a traveller can hold (FR-ID-006). Only a travel document binds an authorisation and
-/// drives identity verification; the others are supporting documents a product may ask for.
+/// A document type a traveller can hold (FR-ID-006). Only a travel document binds an authorisation; the
+/// passport alone drives identity verification; the others are supporting documents a product may ask for.
 /// Codes are VNTI codes, not MRZ document codes.
 /// </summary>
 public sealed record DocumentTypeDefinition(string Code, string Label, bool TravelDocument);
@@ -19,9 +19,12 @@ public static class DocumentTypes
     public static readonly IReadOnlyList<DocumentTypeDefinition> Defaults =
     [
         new(Passport, "Passport", TravelDocument: true),
-        new(NationalIdentity, "National identity card", TravelDocument: false),
+        new(NationalIdentity, "National identity card", TravelDocument: true),
         new(ResidencePermit, "Residence permit", TravelDocument: false),
     ];
+
+    /// <summary>True for a built-in travel document type: the passport, and the national identity card (ADR-033 R1).</summary>
+    public static bool IsTravelDocument(string? code) => Defaults.Any(t => t.TravelDocument && t.Code == code);
 }
 
 /// <summary>The deployment's document types: the defaults plus configured ones (configuration may add, not remove, types).</summary>
@@ -40,7 +43,7 @@ public sealed class DocumentTypeCatalogue
                 throw new InvalidOperationException($"Document type '{type.Code}' is invalid or duplicates a built-in type.");
             }
 
-            // Configured types are supporting documents: the pilot keeps the passport as the only travel document.
+            // Configured types are supporting documents: only the built-in passport and identity card are travel documents.
             types[code] = type with { Code = code, TravelDocument = false };
         }
     }

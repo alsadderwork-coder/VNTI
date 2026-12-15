@@ -25,16 +25,16 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
         PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, email, ct));
         var passport = $"AP{Random.Shared.Next(1000000, 9999999)}";
         await TravellerFlow.ActivateProfileAsync(hub, "Huda", $"Mobile{Guid.NewGuid():N}"[..12], passport, ct);
-        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["AE"], ct);
-        var draft = (await PilotStack.WaitForAsync(() => TravellerFlow.WaitForStatusAsync(hub, "AE", "Granted", ct), d => d.Single().TryGetProperty("walletOffer", out var o) && o.ValueKind == JsonValueKind.String, "wallet offer")).Single();
+        await TravellerFlow.ApplyAndPayAsync(hub, sim, ["TT"], ct);
+        var draft = (await PilotStack.WaitForAsync(() => TravellerFlow.WaitForStatusAsync(hub, "TT", "Granted", ct), d => d.Single().TryGetProperty("walletOffer", out var o) && o.ValueKind == JsonValueKind.String, "wallet offer")).Single();
 
         // The phone reaches the Hub (wallet provider) and the node; keys are StrongBox keys with attestation chains.
         var phone = stack.RoutedClient();
         var keys = new SimulatedAndroidKeyStore(stack.Secrets.Android.TestRootKeyPath, stack.Secrets.Android.TestRootPath);
         var store = new InMemoryCredentialStore();
-        var anchors = new StaticTrustAnchors(new Dictionary<string, IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> { ["http://node-ae"] = stack.CredentialRoots("AE") });
-        var provider = new HubWalletProvider(phone, new Uri("http://home-sa"));
-        var wallet = new WalletClient(phone, keys, store, anchors, TimeProvider.System, new WalletOptions { AllowHttp = true, HomeCountry = () => "SA" }, provider);
+        var anchors = new StaticTrustAnchors(new Dictionary<string, IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> { ["http://node-tt"] = stack.CredentialRoots("TT") });
+        var provider = new HubWalletProvider(phone, new Uri("http://home-jm"));
+        var wallet = new WalletClient(phone, keys, store, anchors, TimeProvider.System, new WalletOptions { AllowHttp = true, HomeCountry = () => "JM" }, provider);
 
         // ADR-027: the offer carries both grants; the app uses the authorisation code flow with sign-in at the Hub.
         var offerLink = draft.GetProperty("walletOffer").GetString()!;
@@ -44,7 +44,7 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
         using var session = await wallet.BeginAuthorizationAsync(offer.CredentialIssuer, offer.IssuerState, offer.CredentialConfigurationIds, ct);
         var credential = await wallet.CompleteAuthorizationAsync(session, await SignInAtHubAsync(phone, hub, session, null, ct), ct);
         Assert.Equal(CredentialProtocol.AuthorisationVct, credential.Vct);
-        Assert.Equal("http://node-ae", credential.Issuer);
+        Assert.Equal("http://node-tt", credential.Issuer);
         Assert.Contains("document_number", credential.DisclosableClaims);
         Assert.NotNull(credential.ValidUntil);
         Assert.Single(await store.ListAsync(ct));
@@ -65,7 +65,7 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
         Assert.Single(await store.ListAsync(ct));
 
         // Wallet-initiated sign-in for a second device: the traveller picks the granted application at the Hub.
-        using var second = await wallet.BeginAuthorizationAsync("http://node-ae", null, null, ct);
+        using var second = await wallet.BeginAuthorizationAsync("http://node-tt", null, null, ct);
         var secondCredential = await wallet.CompleteAuthorizationAsync(second, await SignInAtHubAsync(phone, hub, second, draft.GetProperty("id").GetGuid(), ct), ct);
         Assert.NotEqual(credential.KeyId, secondCredential.KeyId);
         await wallet.RemoveAsync(secondCredential, ct);
@@ -79,11 +79,11 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
         Assert.Equal("wallet_provider_refused", (await Assert.ThrowsAsync<WalletException>(() => provider.AttestAsync(new AttestationRequest(otherChallenge + "x", evidence, []), ct))).Code);
 
         // Border: the traveller approves the names and the authorisation number but not the document number.
-        var border = stack.Secrets.Verifiers.Single(v => v.Country == "AE" && v.ClaimSet == "border");
+        var border = stack.Secrets.Verifiers.Single(v => v.Country == "TT" && v.ClaimSet == "border");
         var borderClient = await PresentationTests.VerifierAsync(stack, border.ClientId, border.PrivateKeyPath, credential.Issuer, ct);
-        var start = await (await borderClient.PostAsync("/api/countries/AE/presentations", null, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
+        var start = await (await borderClient.PostAsync("/api/countries/TT/presentations", null, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
         var plan = await wallet.PreparePresentationAsync(start.GetProperty("authorizationRequest").GetString()!, ct);
-        Assert.Equal("http://node-ae", plan.Verifier);
+        Assert.Equal("http://node-tt", plan.Verifier);
         Assert.Equal(credential, Assert.Single(plan.Candidates));
         Assert.Contains("document_number", plan.Request.RequestedClaims);
 
@@ -92,7 +92,7 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
         Assert.Equal("invalid_request", overShare.Code);
 
         await wallet.PresentAsync(plan, credential, ["authorisation_number", "given_name", "family_name"], ct);
-        var outcome = await borderClient.GetFromJsonAsync<JsonElement>($"/api/countries/AE/presentations/{start.GetProperty("id").GetGuid()}", ct);
+        var outcome = await borderClient.GetFromJsonAsync<JsonElement>($"/api/countries/TT/presentations/{start.GetProperty("id").GetGuid()}", ct);
         Assert.Equal(("completed", "authorised"), (outcome.GetProperty("status").GetString(), outcome.GetProperty("result").GetString()));
         Assert.Equal("Huda", outcome.GetProperty("claims").GetProperty("given_name").GetString(), ignoreCase: true);
         Assert.False(outcome.GetProperty("claims").TryGetProperty("document_number", out _));
@@ -101,11 +101,11 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
         Assert.Equal("invalid_request", (await Assert.ThrowsAsync<WalletException>(() => wallet.PresentAsync(plan, credential, ["authorisation_number"], ct))).Code);
 
         // Carrier: the traveller declines; the verifier sees a failed session instead of waiting for it to expire.
-        var carrier = stack.Secrets.Verifiers.Single(v => v.Country == "AE" && v.ClaimSet == "carrier");
+        var carrier = stack.Secrets.Verifiers.Single(v => v.Country == "TT" && v.ClaimSet == "carrier");
         var carrierClient = await PresentationTests.VerifierAsync(stack, carrier.ClientId, carrier.PrivateKeyPath, credential.Issuer, ct);
-        var carrierStart = await (await carrierClient.PostAsync("/api/countries/AE/presentations", null, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
+        var carrierStart = await (await carrierClient.PostAsync("/api/countries/TT/presentations", null, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
         await wallet.DeclineAsync(await wallet.PreparePresentationAsync(carrierStart.GetProperty("authorizationRequest").GetString()!, ct), ct);
-        var declined = await carrierClient.GetFromJsonAsync<JsonElement>($"/api/countries/AE/presentations/{carrierStart.GetProperty("id").GetGuid()}", ct);
+        var declined = await carrierClient.GetFromJsonAsync<JsonElement>($"/api/countries/TT/presentations/{carrierStart.GetProperty("id").GetGuid()}", ct);
         Assert.Equal("failed", declined.GetProperty("status").GetString());
 
         // Removing the credential removes its holder key.

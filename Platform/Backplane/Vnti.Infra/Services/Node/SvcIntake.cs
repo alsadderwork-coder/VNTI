@@ -32,10 +32,10 @@ public sealed class SvcIntake(
             return;
         }
 
-        // ADR-028: a lanes-only country honours fast-track lanes but takes no applications.
-        if (!node.Programme.TakesApplications)
+        // ADR-033 R3: no application from a home country without a data exchange instrument.
+        if (Deployments.CountryOf(home) is { } homeCountry && !string.Equals(homeCountry, node.CountryValue, StringComparison.OrdinalIgnoreCase) && !node.LegalBasis.HasExchangeWith(homeCountry))
         {
-            await caseStatus.NotifyNotAcceptedAsync(package, home, "not-taking-applications", "This country provides fast-track lanes only and does not take applications.", cancellationToken);
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "no-exchange-basis", "This country has no data exchange agreement in force with your home country yet.", cancellationToken);
             return;
         }
 
@@ -48,6 +48,22 @@ public sealed class SvcIntake(
         }
 
         var definition = ProductDefinition.Parse(product.DefinitionJson);
+        var publication = definition.ToPublication();
+
+        // ADR-028, ADR-033 R4: a lanes-only country takes applications for lane enrolment products only.
+        if (!node.Programme.TakesApplications && !publication.IsLaneEnrolment)
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "not-taking-applications", "This country provides fast-track lanes only and does not take applications.", cancellationToken);
+            return;
+        }
+
+        // ADR-033 R1: the application rides on a travel document the product accepts.
+        if (!publication.AcceptedTravelDocuments.Contains(package.Document.DocumentType))
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "travel-document-not-accepted", $"This product accepts {string.Join(", ", publication.AcceptedTravelDocuments)} as the travel document.", cancellationToken);
+            return;
+        }
+
         var missing = definition.Questions.Where(q => q.Required && (!package.Answers.TryGetValue(q.Id, out var a) || string.IsNullOrWhiteSpace(a))).Select(q => q.Label).ToList();
         if (missing.Count > 0)
         {

@@ -15,24 +15,24 @@ namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
 /// The whole pilot in one process (ADR-031, no Hub): a traveller home service and a National Node for each of
-/// SA and AE, and the simulators, each with its own databases and keys from the dev secrets tool. Cross-host HTTP
+/// JM and TT, and the simulators, each with its own databases and keys from the dev secrets tool. Cross-host HTTP
 /// goes through the test servers by host name, so federation, payments webhooks and verification run over real HTTP.
 /// </summary>
 public sealed class PilotStack : IAsyncDisposable
 {
     public const string Password = "synthetic-pilot-password-1";
 
-    /// <summary>The SA traveller portal page the nodes send the browser to for wallet sign-in (not served in tests; the test plays the portal).</summary>
+    /// <summary>The JM traveller portal page the nodes send the browser to for wallet sign-in (not served in tests; the test plays the portal).</summary>
     public const string PortalSignInUrl = "http://portal.test/wallet/authorize";
 
     /// <summary>Nationality codes of the two synthetic members (ADR-031 nationality rule).</summary>
-    public static readonly IReadOnlyDictionary<string, string> Nationalities = new Dictionary<string, string> { ["SA"] = "SAU", ["AE"] = "ARE" };
+    public static readonly IReadOnlyDictionary<string, string> Nationalities = new Dictionary<string, string> { ["JM"] = "JAM", ["TT"] = "TTO" };
 
     /// <summary>Each member's traveller home service, by country.</summary>
     public required IReadOnlyDictionary<string, WebApplicationFactory<HubApiEntryPoint>> Homes { get; init; }
 
-    /// <summary>The SA home service, where most tests register their (non-member national) travellers.</summary>
-    public WebApplicationFactory<HubApiEntryPoint> Hub => Homes["SA"];
+    /// <summary>The JM home service, where most tests register their (non-member national) travellers.</summary>
+    public WebApplicationFactory<HubApiEntryPoint> Hub => Homes["JM"];
     public required IReadOnlyDictionary<string, WebApplicationFactory<NodeApiEntryPoint>> Nodes { get; init; }
     public required WebApplicationFactory<SimulatorsEntryPoint> Simulators { get; init; }
     public required DevSecretSet Secrets { get; init; }
@@ -49,8 +49,8 @@ public sealed class PilotStack : IAsyncDisposable
     /// <summary>Connection strings of the node databases, for tests that age data to make timed work due.</summary>
     public required IReadOnlyDictionary<string, string> NodeDatabases { get; init; }
 
-    /// <summary>The SA home service's vault database.</summary>
-    public string VaultDatabase => VaultDatabases["SA"];
+    /// <summary>The JM home service's vault database.</summary>
+    public string VaultDatabase => VaultDatabases["JM"];
 
     public required IReadOnlyDictionary<string, string> VaultDatabases { get; init; }
 
@@ -61,7 +61,7 @@ public sealed class PilotStack : IAsyncDisposable
         var homeDbs = new Dictionary<string, string>();
         var vaultDbs = new Dictionary<string, string>();
         var nodeDbs = new Dictionary<string, string>();
-        foreach (var country in new[] { "SA", "AE" })
+        foreach (var country in new[] { "JM", "TT" })
         {
             var lower = country.ToLowerInvariant();
             homeDbs[country] = await postgres.CreateAndMigrateAsync($"e2e_home_{lower}_{suffix}", StoreKind.Hub, null);
@@ -70,7 +70,7 @@ public sealed class PilotStack : IAsyncDisposable
         }
 
         var directory = Path.Combine(Path.GetTempPath(), $"vnti-e2e-{suffix}");
-        var secrets = DevSecrets.Generate(directory, ["SA", "AE"], nodeBaseUrl: c => $"http://node-{c.ToLowerInvariant()}", homeBaseUrl: c => $"http://home-{c.ToLowerInvariant()}");
+        var secrets = DevSecrets.Generate(directory, ["JM", "TT"], nodeBaseUrl: c => $"http://node-{c.ToLowerInvariant()}", homeBaseUrl: c => $"http://home-{c.ToLowerInvariant()}");
         var router = new Dictionary<string, Func<HttpMessageHandler>>(StringComparer.OrdinalIgnoreCase);
 
         void Common(IWebHostBuilder builder)
@@ -100,10 +100,10 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting("ConnectionStrings:Vault", vaultDbs[home.Country]);
                 builder.UseSetting("Tokens:SigningKeyPemPath", home.TokenKeyPath);
                 builder.UseSetting("Federation:SigningKeyPemPath", home.FederationKeyPath);
-                builder.UseSetting("Federation:Peers:node-SA", "http://node-sa");
-                builder.UseSetting("Federation:Peers:node-AE", "http://node-ae");
-                builder.UseSetting("Wallet:CredentialIssuers:SA", "http://node-sa");
-                builder.UseSetting("Wallet:CredentialIssuers:AE", "http://node-ae");
+                builder.UseSetting("Federation:Peers:node-JM", "http://node-jm");
+                builder.UseSetting("Federation:Peers:node-TT", "http://node-tt");
+                builder.UseSetting("Wallet:CredentialIssuers:JM", "http://node-jm");
+                builder.UseSetting("Wallet:CredentialIssuers:TT", "http://node-tt");
                 builder.UseSetting("Crypto:Vault:KeyId", home.FieldKeyId);
                 builder.UseSetting("Crypto:Vault:FieldKey", home.FieldKey);
                 builder.UseSetting("Crypto:Vault:LookupKey", home.LookupKey);
@@ -149,9 +149,14 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting("Credentials:EcSigningKeyPemPath", node.CredentialEcKeyPath);
                 builder.UseSetting("Credentials:CertificateChainPemPath", node.CredentialChainPath);
                 builder.UseSetting("Federation:SigningKeyPemPath", node.FederationKeyPath);
-                builder.UseSetting("Federation:Peers:home-SA", "http://home-sa");
-                builder.UseSetting("Federation:Peers:home-AE", "http://home-ae");
-                builder.UseSetting("Node:Programme:NationalityCode", Nationalities[node.Country]);
+                builder.UseSetting("Federation:Peers:home-JM", "http://home-jm");
+                builder.UseSetting("Federation:Peers:home-TT", "http://home-tt");
+                // ADR-028, ADR-033 R3 and R5: the demo programme and the synthetic legal-basis register.
+                foreach (var (key, value) in DemoCountries.ProgrammeSettings(node.Country, Nationalities.Keys).Concat(DemoCountries.LegalBasisSettings(node.Country, Nationalities.Keys)))
+                {
+                    builder.UseSetting(key, value);
+                }
+
                 builder.UseSetting("Crypto:Node:KeyId", node.FieldKeyId);
                 builder.UseSetting("Crypto:Node:FieldKey", node.FieldKey);
                 builder.UseSetting("Crypto:Node:LookupKey", node.LookupKey);
@@ -159,12 +164,12 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting("Payments:PlatformFeeSchedulePath", secrets.PlatformFees.GetValueOrDefault(node.Country, string.Empty));
                 builder.UseSetting("Seed:SampleProducts", "true");
                 builder.UseSetting("Wallet:MinimumKeyStorage", "software");
-                builder.UseSetting("Wallet:HomeSignInUrls:SA", PortalSignInUrl);
-                builder.UseSetting("Wallet:HomeSignInUrls:AE", "http://portal-ae.test/wallet/authorize");
-                if (node.Country == "AE")
+                builder.UseSetting("Wallet:HomeSignInUrls:JM", PortalSignInUrl);
+                builder.UseSetting("Wallet:HomeSignInUrls:TT", "http://portal-tt.test/wallet/authorize");
+                if (node.Country == "TT")
                 {
-                    // FR-AUD-011: AE's (synthetic) law withholds border-authority checks from the traveller's log.
-                    builder.UseSetting("Disclosure:Withhold:border", "AE synthetic border security exemption (test only)");
+                    // FR-AUD-011: TT's (synthetic) law withholds border-authority checks from the traveller's log.
+                    builder.UseSetting("Disclosure:Withhold:border", "TT synthetic border security exemption (test only)");
                 }
 
                 builder.UseSetting("Seed:Accounts:0:Email", $"supervisor@{lower}.vnti.test");
@@ -248,11 +253,11 @@ public sealed class PilotStack : IAsyncDisposable
         return new PilotStack { Router = router, Homes = homes, Nodes = nodes, Simulators = simulators, Secrets = secrets, NodeDatabases = nodeDbs, VaultDatabases = vaultDbs };
     }
 
-    /// <summary>"home-sa" / "home-ae" for a home service ("hub" is the SA one), "simulators", or a node by country code.</summary>
+    /// <summary>"home-jm" / "home-tt" for a home service ("hub" is the JM one), "simulators", or a node by country code.</summary>
     public HttpClient Client(string host) => host switch
     {
-        "hub" or "home-sa" => Homes["SA"].CreateClient(),
-        "home-ae" => Homes["AE"].CreateClient(),
+        "hub" or "home-jm" => Homes["JM"].CreateClient(),
+        "home-tt" => Homes["TT"].CreateClient(),
         "simulators" => Simulators.CreateClient(),
         _ => Nodes[host].CreateClient(),
     };
@@ -314,7 +319,7 @@ public sealed class PilotStack : IAsyncDisposable
         protected override void ConfigureWebHost(IWebHostBuilder builder) => configure(builder);
     }
 
-    /// <summary>Routes a request to the test server named by its host ("home-sa", "node-sa", "simulators").</summary>
+    /// <summary>Routes a request to the test server named by its host ("home-jm", "node-jm", "simulators").</summary>
     private sealed class HostRouter(Dictionary<string, Func<HttpMessageHandler>> routes) : DelegatingHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

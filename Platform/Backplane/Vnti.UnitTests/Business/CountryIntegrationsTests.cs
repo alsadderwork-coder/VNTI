@@ -11,7 +11,7 @@ public sealed class CountryIntegrationsTests
     private static readonly IConfiguration Configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
     {
         ["Providers:SimulatorBaseUrl"] = "http://simulators.test/",
-        ["Business:Payment:BaseUrl"] = "http://gateway.sa.test",
+        ["Business:Payment:BaseUrl"] = "http://gateway.jm.test",
     }).Build();
 
     private static Func<IServiceProvider, DelegatingHandler> Monitor(string adapterId) => _ => new PassThrough();
@@ -22,13 +22,13 @@ public sealed class CountryIntegrationsTests
         var services = new ServiceCollection();
         services.AddTransient<IPaymentProvider>(_ => new FakePayment("default"));
 
-        var applied = CountryIntegrations.Apply([new Fake("AE", "ae-gateway"), new Fake("SA", "sa-gateway")], services, Configuration, "sa", CountryDeployment.Node, Monitor);
+        var applied = CountryIntegrations.Apply([new Fake("TT", "tt-gateway"), new Fake("JM", "jm-gateway")], services, Configuration, "jm", CountryDeployment.Node, Monitor);
 
         Assert.True(applied);
         using var provider = services.BuildServiceProvider();
         var payment = Assert.IsType<FakePayment>(provider.GetRequiredService<IPaymentProvider>());
-        Assert.Equal("sa-gateway", payment.Name);
-        Assert.Equal(new Uri("http://gateway.sa.test/"), payment.BaseAddress);
+        Assert.Equal("jm-gateway", payment.Name);
+        Assert.Equal(new Uri("http://gateway.jm.test/"), payment.BaseAddress);
     }
 
     [Fact]
@@ -37,7 +37,7 @@ public sealed class CountryIntegrationsTests
         var services = new ServiceCollection();
         services.AddTransient<IPaymentProvider>(_ => new FakePayment("default"));
 
-        Assert.False(CountryIntegrations.Apply([new Fake("SA", "sa-gateway")], services, Configuration, "QA", CountryDeployment.Node, Monitor));
+        Assert.False(CountryIntegrations.Apply([new Fake("JM", "jm-gateway")], services, Configuration, "QA", CountryDeployment.Node, Monitor));
         using var provider = services.BuildServiceProvider();
         Assert.Equal("default", ((FakePayment)provider.GetRequiredService<IPaymentProvider>()).Name);
     }
@@ -45,7 +45,7 @@ public sealed class CountryIntegrationsTests
     [Fact]
     public void Two_projects_for_one_country_are_refused()
     {
-        Assert.Throws<InvalidOperationException>(() => CountryIntegrations.Apply([new Fake("SA", "a"), new Fake("SA", "b")], new ServiceCollection(), Configuration, "SA", CountryDeployment.Node, Monitor));
+        Assert.Throws<InvalidOperationException>(() => CountryIntegrations.Apply([new Fake("JM", "a"), new Fake("JM", "b")], new ServiceCollection(), Configuration, "JM", CountryDeployment.Node, Monitor));
     }
 
     private sealed class Fake(string country, string name) : ICountryIntegrations

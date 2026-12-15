@@ -31,7 +31,7 @@ public sealed class AdapterDeclarationTests
     [Fact]
     public void A_deployment_sees_only_the_adapters_available_to_it()
     {
-        var node = new AdapterRegistry([], "SAU");
+        var node = new AdapterRegistry([], "JAM");
         Assert.DoesNotContain(node.Declarations, d => d.Id == AdapterRegistry.Kyc);
         Assert.Contains(node.Declarations, d => d.Id == AdapterRegistry.Payment);
         Assert.Contains(new AdapterRegistry([], "hub").Declarations, d => d.Id == AdapterRegistry.Kyc);
