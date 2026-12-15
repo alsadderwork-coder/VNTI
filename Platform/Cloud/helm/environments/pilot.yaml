@@ -1,0 +1,33 @@
+# Pilot on one bare-metal cluster: hub plus two synthetic destinations. Host names are placeholders.
+# Provider adapters stay on simulators until contracts exist (FR-INT-003); production replaces this file.
+ingressClass: nginx
+# Pod network of the cluster: the APIs trust X-Forwarded-For only from here (portal pods, ingress).
+podNetwork: 10.42.0.0/16
+ingressNamespaceSelector:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ingress-nginx
+
+images:
+  backplane: { repository: registry.example.invalid/vnti/backplane, tag: "0.1.0" }
+  travellerPortal: { repository: registry.example.invalid/vnti/traveller-portal, tag: "0.1.0" }
+  governmentPortal: { repository: registry.example.invalid/vnti/government-portal, tag: "0.1.0" }
+
+hub:
+  enabled: true
+  replicas: 2
+  host: hub.vnti.example.invalid
+travellerPortal:
+  host: travel.vnti.example.invalid
+opsConsole:
+  host: ops.vnti.example.invalid
+
+countries:
+  - code: SA
+    replicas: 2
+    nodeHost: node-sa.vnti.example.invalid
+    portalHost: gov-sa.vnti.example.invalid
+  - code: AE
+    replicas: 2
+    nodeHost: node-ae.vnti.example.invalid
+    portalHost: gov-ae.vnti.example.invalid

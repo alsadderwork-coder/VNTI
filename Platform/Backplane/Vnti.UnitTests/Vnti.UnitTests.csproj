@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Vnti.Infra\Vnti.Infra.csproj" />
+    <ProjectReference Include="..\Vnti.Federation\Vnti.Federation.csproj" />
+    <ProjectReference Include="..\Vnti.Credentials\Vnti.Credentials.csproj" />
+    <ProjectReference Include="..\Vnti.Wallet.Core\Vnti.Wallet.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\Vnti.Api.Node\SeedData\*.json" Link="SeedData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Persistence\Snapshots\*.hbm.xml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

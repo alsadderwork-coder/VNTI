@@ -1,0 +1,57 @@
+{
+  "productCode": "SA-VISIT-MULTI",
+  "name": "Multiple-entry visit authorisation (synthetic pilot product)",
+  "carrierPolicy": {
+    "availabilityTargetPercent": 99.9,
+    "fallback": "contact-destination",
+    "instructions": "Synthetic pilot: when the SA check does not answer, call the SA operations desk before boarding passengers who need this authorisation.",
+    "contact": "SA operations desk (synthetic), +000 0000 0000"
+  },
+  "definition": {
+    "description": "Synthetic pilot product for Destination SA. Every application is reviewed by an officer.",
+    "currency": "SAR",
+    "fees": [
+      { "code": "base", "label": "Authorisation fee", "amount": 300, "appliesWhen": "always" },
+      { "code": "service", "label": "Service fee", "amount": 20, "appliesWhen": "always" },
+      { "code": "expedite", "label": "Expedited processing", "amount": 150, "appliesWhen": "expedited" }
+    ],
+    "questions": [
+      { "id": "purpose", "label": "Purpose of travel", "kind": "text", "required": true },
+      { "id": "arrivalDate", "label": "Intended arrival date", "kind": "date", "required": true },
+      { "id": "stayDays", "label": "Length of stay (days)", "kind": "number", "required": true },
+      { "id": "funds", "label": "Funds available for the stay (USD)", "kind": "number", "required": true }
+    ],
+    "validityDays": 365,
+    "identity": { "nameScripts": ["Arab"], "nameScriptsRequired": false },
+    "maxStayDays": 90,
+    "reconsiderationDays": 30,
+    "financialEvidence": "optional",
+    "financialAssertions": ["documentClass", "method", "period", "balances", "income", "quality"],
+    "rescreeningDays": 30,
+    "expediteAvailable": true,
+    "targets": { "standardHours": 120, "expeditedHours": 24 },
+    "rules": [
+      { "id": "doc-authentic", "dimension": "Identity", "kind": "evidencePassed", "evidence": "DocumentAuthenticity" },
+      { "id": "chip-pa", "dimension": "Identity", "kind": "chipVerified" },
+      { "id": "injection", "dimension": "Biometric", "kind": "evidencePassed", "evidence": "InjectionDetection" },
+      { "id": "kyc-provider", "dimension": "Identity", "kind": "providerAccepted", "values": ["EU", "AE", "SA"], "minAssurance": 1 },
+      { "id": "liveness", "dimension": "Biometric", "kind": "evidencePassed", "evidence": "Liveness" },
+      { "id": "face-match", "dimension": "Biometric", "kind": "evidencePassed", "evidence": "FaceMatch", "minConfidence": 0.90, "minQuality": 0.5, "maxAgeDays": 365 },
+      { "id": "screening", "dimension": "SecurityCompliance", "kind": "checkClear", "check": "screening" },
+      { "id": "sltd", "dimension": "SecurityCompliance", "kind": "checkClear", "check": "sltd" },
+      { "id": "funds", "dimension": "Financial", "kind": "fundsPerDay", "answer": "funds", "stayAnswer": "stayDays", "minPerDay": 100 },
+      { "id": "funds-evidence", "dimension": "Financial", "kind": "financialEvidence", "stayAnswer": "stayDays", "minPerDay": 100, "values": ["USD"], "minConfidence": 0.8 },
+      { "id": "doc-validity", "dimension": "ImmigrationTravel", "kind": "documentValidity", "answer": "arrivalDate", "minMonths": 6 },
+      { "id": "stay-length", "dimension": "ImmigrationTravel", "kind": "maxStay", "answer": "stayDays" }
+    ],
+    "workflow": {
+      "steps": [
+        { "id": "screen", "type": "externalCheck", "check": "screening", "next": "sltd" },
+        { "id": "sltd", "type": "externalCheck", "check": "sltd", "next": "assess" },
+        { "id": "assess", "type": "policy", "next": "review" },
+        { "id": "review", "type": "humanTask", "role": "officer", "next": "end" },
+        { "id": "end", "type": "end" }
+      ]
+    }
+  }
+}

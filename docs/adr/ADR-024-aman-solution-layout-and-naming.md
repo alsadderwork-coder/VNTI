@@ -1,0 +1,33 @@
+# ADR-024: AMAN solution layout and naming
+
+Status: Accepted by Ahmad (14 December 2026, decision card)
+Date: 14 December 2026
+Deciders: Ahmad (product owner and architect)
+
+## Context
+
+The M0b-1 skeleton followed the structure suggested in SRS 9.4 (`src/Vnti.Domain`, `Vnti.Application`, `Vnti.Infrastructure`, `src/hosts`). The engineering team works daily in AMAN's layout, and restructuring gets more expensive with every module.
+
+## Decision
+
+Use AMAN's layout and naming:
+
+```text
+Platform/
+  Backplane/  Vnti.Core (Domain/ entities, Services/ contracts and pure rules), Vnti.Infra (Svc* implementations, NHibernate, migrations),
+              Vnti.Di (composition root), Vnti.Api.Common (shared API plumbing), Vnti.Api.Hub, Vnti.Api.Node (hosts),
+              Vnti.Federation (protocol library), Vnti.Migrator, Vnti.UnitTests
+  Frontplane/ web portals
+  Cloud/      local stack and deployment
+  Tests/      Vnti.ArchitectureTests, Vnti.IntegrationTests
+```
+
+Services are named `Svc*` with interfaces `ISvc*`. Hosts stay split by deployment (hub, country node), not by function, because each country runs its own node (ADR-002). This is a recorded deviation from SRS 9.4.
+
+## Consequences
+
+Clean Architecture rules still hold and are tested: `Vnti.Core` references nothing; `Vnti.Infra` references only `Vnti.Core` and no web framework; shared API plumbing never references a host. Domain entities and service contracts share one assembly, as in AMAN, so the rule "module A uses module B only through `ISvc*` contracts" is enforced by review and namespaces rather than by assembly boundaries.
+
+## Alternatives considered
+
+Keep the SRS 9.4 layout: no rework, unfamiliar to the team. AMAN naming with `src/` folders: halfway option, rejected.

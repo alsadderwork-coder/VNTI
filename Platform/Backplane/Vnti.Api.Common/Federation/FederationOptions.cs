@@ -1,0 +1,43 @@
+namespace Vnti.Api.Common.Federation;
+
+/// <summary>Bound from the "Federation" section: this deployment's signing key, the trust bundle and peer addresses.</summary>
+public sealed class FederationOptions
+{
+    public const string Section = "Federation";
+
+    public string SigningKeyPemPath { get; set; } = string.Empty;
+    public string TrustBundlePath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Optional file in trust bundle format whose roots this deployment pins (entries in it are ignored).
+    /// When set, the roots in the distributed bundle are ignored. Production sets it: each deployment's owner
+    /// pins the roots it accepted out of band, so the bundle publisher cannot substitute a root.
+    /// </summary>
+    public string PinnedRootsPath { get; set; } = string.Empty;
+
+    /// <summary>How often the trust bundle file is checked for changes (rotation, revocation). 0 turns reloading off.</summary>
+    public int TrustBundleReloadSeconds { get; set; } = 60;
+
+    /// <summary>Deployment id ("hub", "node:SA") to base URL.</summary>
+    public Dictionary<string, string> Peers { get; set; } = new(StringComparer.Ordinal);
+
+    public int RelayPollMilliseconds { get; set; } = 1000;
+
+    /// <summary>Optional mutual TLS between deployments, on top of the signed envelopes (defence in depth).</summary>
+    public FederationMtlsOptions Mtls { get; set; } = new();
+}
+
+/// <summary>
+/// Federation mTLS. Outbound: a client certificate (PEM) is presented to peers. Inbound: when Required, the
+/// receive endpoint accepts a message only over a connection whose client certificate chains to the
+/// federation CA bundle and whose subject common name is the sending deployment id ("hub", "node:SA").
+/// Inbound needs TLS terminated by this process (Kestrel); behind an ingress or mesh that terminates TLS,
+/// enforce mTLS there instead and leave Required off.
+/// </summary>
+public sealed class FederationMtlsOptions
+{
+    public string ClientCertificatePath { get; set; } = string.Empty;
+    public string ClientKeyPath { get; set; } = string.Empty;
+    public string CaBundlePath { get; set; } = string.Empty;
+    public bool Required { get; set; }
+}

@@ -1,0 +1,64 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+
+namespace Vnti.IntegrationTests.EndToEnd;
+
+/// <summary>Shared traveller and officer steps for end-to-end tests. Synthetic data only.</summary>
+internal static class TravellerFlow
+{
+    public static readonly Dictionary<string, string> Answers = new() { ["purpose"] = "Tourism", ["arrivalDate"] = "2027-05-01", ["stayDays"] = "10", ["funds"] = "5000" };
+
+    private static readonly Dictionary<string, string> Products = new() { ["SA"] = "SA-VISIT-MULTI", ["AE"] = "AE-VISIT-30" };
+
+    public static async Task<string> RegisterAndSignInAsync(HttpClient hub, HttpClient sim, string email, CancellationToken ct)
+    {
+        (await hub.PostAsJsonAsync("/auth/v1/register", new { email, password = PilotStack.Password, displayName = "Synthetic traveller" }, ct)).EnsureSuccessStatusCode();
+        var mail = await PilotStack.WaitForAsync(() => sim.GetFromJsonAsync<JsonElement>($"/notifications/v1/messages?to={Uri.EscapeDataString(email)}", ct), m => m.GetArrayLength() > 0, "verification e-mail");
+        var code = mail[0].GetProperty("body").GetString()!.Split(' ').First(w => w.Length == 7 && w.EndsWith('.')).TrimEnd('.');
+        (await hub.PostAsJsonAsync("/auth/v1/verify-email", new { email, code }, ct)).EnsureSuccessStatusCode();
+        return await PilotStack.SignInAsync(hub, "/auth/v1/login", email, PilotStack.Password);
+    }
+
+    public static async Task ActivateProfileAsync(HttpClient hub, string givenNames, string surname, string passport, CancellationToken ct)
+    {
+        (await hub.PutAsJsonAsync("/api/traveller/profile/personal", new { givenNames, surname, dateOfBirth = "1991-03-03", nationality = "JOR" }, ct)).EnsureSuccessStatusCode();
+        (await hub.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "JOR", number = passport, expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
+        (await hub.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).EnsureSuccessStatusCode();
+    }
+
+    /// <returns>The checkout id per destination.</returns>
+    public static async Task<Dictionary<string, string>> ApplyAndPayAsync(HttpClient hub, HttpClient sim, string[] destinations, CancellationToken ct, IReadOnlyDictionary<string, string>? answers = null)
+    {
+        (await hub.PostAsJsonAsync("/api/traveller/submissions", new
+        {
+            consentGiven = true,
+            items = destinations.Select(d => new { destination = d, productCode = Products[d], expedited = false, answers = answers ?? Answers }).ToArray(),
+        }, ct)).EnsureSuccessStatusCode();
+        var drafts = await PilotStack.WaitForAsync(
+            async () => (await hub.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().ToList(),
+            d => d.Count(x => x.GetProperty("status").GetString() == "PaymentRequired") == destinations.Length,
+            "payment required");
+        var checkouts = new Dictionary<string, string>();
+        foreach (var draft in drafts.Where(x => x.GetProperty("status").GetString() == "PaymentRequired"))
+        {
+            var checkoutId = draft.GetProperty("checkoutUrl").GetString()!.Split('/').Last();
+            (await sim.PostAsync($"/payments/v1/checkouts/{checkoutId}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
+            checkouts[draft.GetProperty("destination").GetString()!] = checkoutId;
+        }
+
+        return checkouts;
+    }
+
+    public static Task<List<JsonElement>> WaitForStatusAsync(HttpClient hub, string destination, string status, CancellationToken ct) =>
+        PilotStack.WaitForAsync(
+            async () => (await hub.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().ToList(),
+            d => d.Any(x => x.GetProperty("destination").GetString() == destination && x.GetProperty("status").GetString() == status),
+            $"{destination} {status}");
+
+    public static async Task<HttpClient> SignedInAsync(PilotStack stack, string node, string email)
+    {
+        var client = stack.Client(node);
+        PilotStack.UseToken(client, await PilotStack.SignInAsync(client, "/auth/v1/login", email, PilotStack.Password));
+        return client;
+    }
+}

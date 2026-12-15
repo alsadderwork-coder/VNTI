@@ -13,7 +13,7 @@ Date: 14 December 2026. All records are drafts for approval unless marked otherw
 | [ADR-006](ADR-006-destination-on-demand-applications-and-independent-payments.md) | Destination-on-demand applications and independent payments | Proposed |
 | [ADR-007](ADR-007-workflow-definition-and-execution-model.md) | Workflow definition and execution model | Proposed |
 | [ADR-008](ADR-008-policy-versioning-and-explainable-assessment.md) | Policy versioning and explainable assessment | Proposed |
-| [ADR-009](ADR-009-digital-credential-format-and-trust-model.md) | Digital credential format and trust model | Direction set; decision due by end of Milestone 2 |
+| [ADR-009](ADR-009-digital-credential-format-and-trust-model.md) | Digital credential format and trust model | Decided by ADR-026 |
 | [ADR-010](ADR-010-nhibernate-mapping-conventions.md) | NHibernate mapping and schema migration conventions | Accepted by Ahmad (convention automapping on an explicit entity list) |
 | [ADR-011](ADR-011-kafka-event-envelope-and-idempotency.md) | Kafka event envelope and idempotency | Proposed |
 | [ADR-012](ADR-012-api-pnr-versus-actual-border-movement-model.md) | API/PNR versus actual border movement model | Proposed |
@@ -28,3 +28,6 @@ Date: 14 December 2026. All records are drafts for approval unless marked otherw
 | [ADR-021](ADR-021-multi-destination-submission.md) | Multi-destination submission | Accepted by Ahmad (SRS v1.2) |
 | [ADR-022](ADR-022-hub-face-deduplication-gallery.md) | Hub face deduplication gallery | Accepted as direction; legal basis open |
 | [ADR-023](ADR-023-federation-envelope-v1-and-trust-entries.md) | Federation envelope v1 and trust entries | Proposed (M0b-1 spike) |
+| [ADR-024](ADR-024-aman-solution-layout-and-naming.md) | AMAN solution layout and naming | Accepted by Ahmad |
+| [ADR-025](ADR-025-pilot-messaging-without-kafka-and-redis.md) | Pilot messaging without Kafka and Redis | Accepted for the P0 pilot |
+| [ADR-026](ADR-026-wallet-issuance-and-mobile-app.md) | Wallet issuance profile and mobile app framework | Accepted as assumption (A13) |

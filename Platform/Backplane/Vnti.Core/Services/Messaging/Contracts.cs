@@ -1,0 +1,322 @@
+namespace Vnti.Core.Services.Messaging;
+
+/// <summary>Federation and local message types, versioned by name (ADR-023). Payload records below.</summary>
+public static class MessageTypes
+{
+    public const string SubmissionPackage = "Application.SubmissionPackage.v1";
+    public const string StatusChanged = "Application.StatusChanged.v1";
+    public const string ApplicantResponse = "Application.ApplicantResponse.v1";
+    public const string Withdraw = "Application.Withdraw.v1";
+    public const string ReconsiderationRequest = "Application.ReconsiderationRequest.v1";
+    public const string ProductPublished = "Catalogue.ProductPublished.v1";
+    public const string CarrierPolicyPublished = "Catalogue.CarrierPolicyPublished.v1";
+    public const string DocumentChanged = "Traveller.DocumentChanged.v1";
+    public const string RelinkRequest = "Authorisation.RelinkRequest.v1";
+
+    /// <summary>Requesting node to hub: ask another country for data about an applicant (FR-FED-003).</summary>
+    public const string DataAccessRequest = "DataAccess.Request.v1";
+
+    /// <summary>Hub to source node: the request under the source country's own subject id.</summary>
+    public const string DataAccessForward = "DataAccess.Forward.v1";
+
+    /// <summary>Source node to hub, and hub to requesting node: the source country's answer.</summary>
+    public const string DataAccessResponse = "DataAccess.Response.v1";
+
+    /// <summary>Node to hub: a verifier or carrier received data about a traveller (FR-AUD-011 disclosure log).</summary>
+    public const string DisclosureNotice = "Traveller.DisclosureNotice.v1";
+
+    /// <summary>Local only: continue an application's workflow after the triggering transaction commits.</summary>
+    public const string WorkflowAdvance = "Workflow.Advance.v1";
+
+    /// <summary>Local only: send a traveller notification after the triggering transaction commits.</summary>
+    public const string NotifyTraveller = "Notification.Traveller.v1";
+}
+
+/// <summary>Purposes carried in every envelope and checked by the receiver (FR-FED purpose binding).</summary>
+public static class MessagePurposes
+{
+    public const string ApplicationProcessing = "application-processing";
+    public const string StatusNotification = "status-notification";
+    public const string CataloguePublication = "catalogue-publication";
+    public const string AuthorisationMaintenance = "authorisation-maintenance";
+    public const string TravellerNotification = "traveller-notification";
+    public const string CrossBorderDataRequest = "cross-border-data-request";
+    public const string DisclosureLog = "disclosure-log";
+}
+
+public sealed record ApplicantData(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, IReadOnlyList<NameVariantV1>? Names = null);
+
+/// <summary>A self-declared name variant (FR-ID-005), sent only in the scripts the product asks for.</summary>
+public sealed record NameVariantV1(string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme);
+
+public sealed record DocumentData(string DocumentType, string IssuingCountry, string Number, DateOnly ExpiresOn, string ChipStatus, ChipEvidenceV1? Chip = null);
+
+/// <summary>Public CSCA trust material from the Hub trust store (FR-ID-016): certificate and latest CRL, base64 DER.</summary>
+public sealed record ChipTrustAnchorV1(string IssuingCountry, string Thumbprint, string Certificate, string? Crl);
+
+/// <summary>
+/// Chip evidence a destination can re-verify against the same trust material (FR-ID-016): the SOD
+/// (hashes and Document Signer certificate) and DG1 (MRZ). DG2, the face image, is never disclosed.
+/// </summary>
+public sealed record ChipEvidenceV1(string Sod, string? Dg1, IReadOnlyList<ChipTrustAnchorV1> TrustAnchors);
+
+/// <summary>Evidence summary disclosed to a destination: outcome, confidence and provenance, never the raw biometric.</summary>
+public sealed record EvidenceSummary(
+    string Kind,
+    string Outcome,
+    decimal? Confidence,
+    string Provider,
+    DateTimeOffset ObservedAt,
+    string? Modality = null,
+    string? Method = null,
+    decimal? Quality = null,
+    string? ProcessingLocation = null,
+    int? AssuranceLevel = null);
+
+/// <summary>
+/// Hub to node: one destination application from a multi-destination submission (ADR-021). Carries
+/// only the fields the traveller consented to disclose, under the destination's subject id.
+/// </summary>
+public sealed record SubmissionPackageV1(
+    Guid DraftId,
+    Guid SubmissionId,
+    string SubjectId,
+    string ProductCode,
+    int ProductVersion,
+    bool Expedited,
+    ApplicantData Applicant,
+    DocumentData Document,
+    IReadOnlyList<EvidenceSummary> Evidence,
+    IReadOnlyDictionary<string, string> Answers,
+    Guid ConsentId,
+    IReadOnlyList<string> DisclosedFields,
+    FinancialAssertionsV1? Financial = null,
+    IReadOnlyList<DocumentData>? SupportingDocuments = null);
+
+/// <summary>
+/// Financial assertions derived by VNTI from a financial document or an open-banking connection
+/// (FR-FIN-012, 015). A destination receives only the fields its product is authorised to receive;
+/// the others are null. The document itself never leaves the vault.
+/// </summary>
+public sealed record FinancialAssertionsV1(
+    string? DocumentClass,
+    string? Method,
+    bool? SourceVerified,
+    string? Currency,
+    DateOnly? PeriodStart,
+    DateOnly? PeriodEnd,
+    decimal? OpeningBalance,
+    decimal? ClosingBalance,
+    decimal? AverageBalance,
+    decimal? MinimumBalance,
+    bool? RecurringIncome,
+    decimal? MonthlyIncome,
+    decimal? MinFieldConfidence,
+    IReadOnlyList<string>? Issues,
+    DateTimeOffset AnalysedAt)
+{
+    public FinancialAssertionsV1 Restrict(IReadOnlyCollection<string> allowed)
+    {
+        bool Has(string field) => allowed.Contains(field, StringComparer.Ordinal);
+        return new(
+            Has(FinancialAssertionFields.DocumentClass) ? DocumentClass : null,
+            Has(FinancialAssertionFields.Method) ? Method : null,
+            Has(FinancialAssertionFields.Method) ? SourceVerified : null,
+            Has(FinancialAssertionFields.Balances) ? Currency : null,
+            Has(FinancialAssertionFields.Period) ? PeriodStart : null,
+            Has(FinancialAssertionFields.Period) ? PeriodEnd : null,
+            Has(FinancialAssertionFields.Balances) ? OpeningBalance : null,
+            Has(FinancialAssertionFields.Balances) ? ClosingBalance : null,
+            Has(FinancialAssertionFields.Balances) ? AverageBalance : null,
+            Has(FinancialAssertionFields.Balances) ? MinimumBalance : null,
+            Has(FinancialAssertionFields.Income) ? RecurringIncome : null,
+            Has(FinancialAssertionFields.Income) ? MonthlyIncome : null,
+            Has(FinancialAssertionFields.Quality) ? MinFieldConfidence : null,
+            Has(FinancialAssertionFields.Quality) ? Issues : null,
+            AnalysedAt);
+    }
+}
+
+/// <summary>Groups of financial assertions a product may be authorised to receive (FR-FIN-015).</summary>
+public static class FinancialAssertionFields
+{
+    public const string DocumentClass = "documentClass";
+    public const string Method = "method";
+    public const string Period = "period";
+    public const string Balances = "balances";
+    public const string Income = "income";
+    public const string Quality = "quality";
+
+    public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal) { DocumentClass, Method, Period, Balances, Income, Quality };
+}
+
+public sealed record FeeLineQuote(string Code, string Label, decimal Amount);
+
+public sealed record FeeQuote(string Currency, IReadOnlyList<FeeLineQuote> Lines, decimal Total);
+
+public sealed record InformationRequestView(Guid Id, string Question, DateTimeOffset RespondBy);
+
+/// <summary>Node to hub: the traveller-visible state of one application. Internal findings never travel.</summary>
+public sealed record StatusChangedV1(
+    Guid DraftId,
+    string ApplicationNumber,
+    string Status,
+    string? NextAction,
+    FeeQuote? Quote,
+    string? CheckoutUrl,
+    InformationRequestView? InformationRequest,
+    string? ReasonCode,
+    string? CredentialJws,
+    DateTimeOffset? ValidUntil,
+    DateTimeOffset OccurredAt,
+    string? WalletOffer = null,
+    IReadOnlyList<RenderedNotice>? Notices = null);
+
+/// <summary>
+/// The destination's own notification text for a status change, one per language and channel it has
+/// templates for (FR-NOT-002). The hub picks the traveller's language and never edits the text.
+/// </summary>
+public sealed record RenderedNotice(string Language, string Channel, string Subject, string Body, int TemplateVersion);
+
+public sealed record ApplicantResponseV1(Guid DraftId, Guid InformationRequestId, string Response);
+
+public sealed record WithdrawV1(Guid DraftId, string Reason);
+
+/// <summary>Hub to node: the traveller asks the destination to reconsider a refusal (FR-APP-014).</summary>
+public sealed record ReconsiderationRequestV1(Guid DraftId, string Grounds);
+
+public sealed record FeeLineDefinition(string Code, string Label, decimal Amount, string AppliesWhen);
+
+/// <summary>The public part of a product version, mirrored in the hub catalogue.</summary>
+public sealed record ProductPublication(
+    string Description,
+    string Currency,
+    IReadOnlyList<FeeLineDefinition> Fees,
+    IReadOnlyList<QuestionDefinition> Questions,
+    int ValidityDays,
+    int MaxStayDays,
+    bool ExpediteAvailable,
+    int? ReconsiderationDays = null,
+    string? FinancialEvidence = null,
+    IReadOnlyList<string>? FinancialAssertions = null,
+    IdentityRequirements? Identity = null,
+    ProcessingTargets? Targets = null);
+
+/// <summary>
+/// What a product asks of the traveller's identity beyond the travel document (FR-ID-005, FR-ID-006):
+/// name variants in given scripts and supporting documents by type. Sent only when listed here.
+/// </summary>
+public sealed record IdentityRequirements(
+    IReadOnlyList<string>? NameScripts = null,
+    bool NameScriptsRequired = false,
+    IReadOnlyList<string>? SupportingDocuments = null,
+    bool SupportingDocumentsRequired = false);
+
+public sealed record QuestionDefinition(string Id, string Label, string Kind, bool Required);
+
+public sealed record ProductPublishedV1(string Destination, string ProductCode, int Version, string Name, ProductPublication Publication, DateTimeOffset PublishedAt);
+
+/// <summary>Hub to node: the traveller's document was replaced; authorisations bound to the old one need re-link.</summary>
+public sealed record DocumentChangedV1(string SubjectId, DateTimeOffset OccurredAt);
+
+/// <summary>Hub to node: the traveller consents to bind an authorisation to a new document.</summary>
+public sealed record RelinkRequestV1(Guid DraftId, string SubjectId, DocumentData Document, IReadOnlyList<EvidenceSummary> Evidence, Guid ConsentId);
+
+public sealed record WorkflowAdvanceV1(Guid ApplicationId);
+
+/// <summary>
+/// Data a country may ask another country for (FR-FED-003). Only case-level history held by the source
+/// node: never biometric templates, financial documents or full national records (FR-FED-007).
+/// </summary>
+public static class DataAccessScopes
+{
+    public const string ApplicationHistory = "application-history";
+    public const string DecisionHistory = "decision-history";
+    public const string AuthorisationStatus = "authorisation-status";
+
+    /// <summary>A signed movement compliance summary of the source country only (FR-MOV-013..015).</summary>
+    public const string MovementCompliance = "movement-compliance";
+
+    public static readonly IReadOnlyList<string> All = [ApplicationHistory, DecisionHistory, AuthorisationStatus, MovementCompliance];
+}
+
+public static class DataAccessOutcomes
+{
+    public const string Released = "Released";
+    public const string Refused = "Refused";
+
+    /// <summary>Set by the hub when it cannot route the request; the source country never saw it.</summary>
+    public const string Undeliverable = "Undeliverable";
+}
+
+/// <summary>Requesting node to hub. The subject id is the requester's own; the hub maps it.</summary>
+public sealed record DataAccessRequestV1(
+    Guid RequestId,
+    string SubjectId,
+    string SourceCountry,
+    string ApplicationNumber,
+    string Purpose,
+    string LegalBasis,
+    IReadOnlyList<string> Scope,
+    string RequestedBy,
+    DateTimeOffset RequestedAt);
+
+/// <summary>Hub to source node, under the source country's subject id. The requester's subject id never travels.</summary>
+public sealed record DataAccessForwardV1(
+    Guid RequestId,
+    string RequesterCountry,
+    string SubjectId,
+    string ApplicationNumber,
+    string Purpose,
+    string LegalBasis,
+    IReadOnlyList<string> Scope,
+    string RequestedBy,
+    DateTimeOffset RequestedAt);
+
+/// <summary>
+/// The source country's answer. Attestation is a JWS signed by the source node's federation key and
+/// addressed to the requesting node, so the hub relays it but cannot alter it (FR-FED-005).
+/// </summary>
+/// <summary>
+/// Node to hub: one disclosure to a verifier or carrier (FR-AUD-011). Carries the destination's subject id,
+/// never document data. WithheldLegalBasis is set when the destination's law requires the entry to be
+/// withheld from the traveller; the Hub then records it with that basis and does not show it.
+/// </summary>
+public sealed record DisclosureNoticeV1(string SubjectId, string RecipientKind, string Recipient, string Purpose, IReadOnlyList<string> Fields, DateTimeOffset OccurredAt, string? WithheldLegalBasis);
+
+public static class DisclosureRecipients
+{
+    public const string Destination = "Destination";
+    public const string Country = "Country";
+    public const string Verifier = "Verifier";
+    public const string Carrier = "Carrier";
+}
+
+public sealed record DataAccessResponseV1(Guid RequestId, string Outcome, string? Attestation, string? Note, DateTimeOffset RespondedAt);
+
+/// <summary>Notification content carries no personal data beyond what the recipient already holds.</summary>
+public sealed record NotifyTravellerV1(Guid AccountId, string Subject, string Body);
+
+/// <summary>Deployment ids used as outbox recipients; identical to the federation protocol's ids (ADR-023).</summary>
+public static class Deployments
+{
+    public const string Hub = "hub";
+
+    public static string Node(string countryCode) => $"node:{countryCode.ToUpperInvariant()}";
+
+    public static bool IsNode(string deploymentId) => deploymentId.StartsWith("node:", StringComparison.Ordinal);
+
+    public static string? CountryOf(string deploymentId) => IsNode(deploymentId) ? deploymentId[5..] : null;
+}
+
+/// <summary>
+/// Decision targets in hours from payment to decision, per processing tier (FR-PAY-014). A target is a
+/// service level for the destination's staff; it never changes the rules or the outcome.
+/// </summary>
+public sealed record ProcessingTargets(int? StandardHours, int? ExpeditedHours)
+{
+    public int? For(bool expedited) => expedited ? ExpeditedHours : StandardHours;
+}
+
+/// <summary>A destination's carrier check service level and fallback (FR-CRE-012), public by design.</summary>
+public sealed record CarrierPolicyV1(string Destination, int Version, decimal AvailabilityTargetPercent, string Fallback, string Instructions, string Contact, DateTimeOffset PublishedAt);

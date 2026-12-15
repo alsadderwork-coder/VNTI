@@ -1,0 +1,187 @@
+using System.Security.Cryptography;
+using System.Text;
+using NHibernate.Linq;
+using Vnti.Core.Domain.Audit;
+using Vnti.Core.Domain.Identity;
+using Vnti.Core.Services;
+using Vnti.Core.Services.Security;
+using Vnti.Infra.Audit;
+using Vnti.Infra.Persistence;
+using Vnti.Infra.Security;
+using Vnti.Infra.Security.Tokens;
+
+namespace Vnti.Infra.Services.Identity;
+
+public sealed record SignInResult(bool Succeeded, string? Failure, string? AccessToken, string? RefreshToken, int ExpiresInSeconds, AccountView? Account);
+
+public sealed record AccountView(Guid Id, string Email, string DisplayName, string Role, string? CountryCode, AccountKind Kind);
+
+/// <summary>
+/// Sign-in for one store's accounts (ADR-020): PBKDF2 passwords, lockout after repeated failures,
+/// RS256 access tokens and rotating refresh tokens (reuse of a rotated token revokes the family).
+/// MFA is deferred (FR-ID-002 deviation); <see cref="UserAccount.SecondFactor"/> is the extension point.
+/// </summary>
+public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAccessToken tokens, PasswordHasher hasher, TimeProvider timeProvider)
+{
+    public const int MaxFailedSignIns = 5;
+    public static readonly TimeSpan LockoutPeriod = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan RefreshLifetime = TimeSpan.FromHours(12);
+    private const string GenericFailure = "invalid email or password";
+
+    public async Task<UserAccount> CreateAsync(AccountKind kind, string email, string password, string role, string displayName, string? countryCode, bool emailVerified, CancellationToken cancellationToken)
+    {
+        if (PasswordHasher.CheckPolicy(password) is { } policyProblem)
+        {
+            throw ServiceProblemException.Invalid("weak-password", policyProblem);
+        }
+
+        if (!Roles.Exists(role))
+        {
+            throw ServiceProblemException.Invalid("unknown-role", $"unknown role '{role}'");
+        }
+
+        var normalised = NormaliseEmail(email);
+        var session = unitOfWork.Session;
+        if (await session.Query<UserAccount>().AnyAsync(a => a.Email == normalised, cancellationToken))
+        {
+            throw ServiceProblemException.Conflict("email-taken", "an account with this email already exists");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var account = UserAccount.Create(Guid.CreateVersion7(), kind, normalised, hasher.Hash(password), role, displayName, countryCode, now);
+        if (emailVerified)
+        {
+            account.EmailVerifiedAt = now;
+        }
+
+        await session.SaveAsync(account, cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry("system", "account.created", AuditOutcomes.Succeeded, countryCode, TargetType: nameof(UserAccount), TargetId: account.Id.ToString()), cancellationToken);
+        return account;
+    }
+
+    public async Task<SignInResult> SignInAsync(string email, string password, AccountKind expectedKind, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var now = timeProvider.GetUtcNow();
+        var normalised = NormaliseEmail(email);
+        var account = await session.Query<UserAccount>().SingleOrDefaultAsync(a => a.Email == normalised, cancellationToken);
+
+        if (account is null || account.Kind != expectedKind || !account.Active)
+        {
+            // Spend comparable time so response timing does not reveal whether the account exists.
+            PasswordHasher.Verify(password ?? string.Empty, hasher.Hash("timing-equaliser-value"));
+            await AuditSignInAsync(null, normalised, "unknown account", cancellationToken);
+            return Failed(GenericFailure);
+        }
+
+        if (account.LockedUntil is { } lockedUntil && lockedUntil > now)
+        {
+            await AuditSignInAsync(account, normalised, "account locked", cancellationToken);
+            return Failed("account temporarily locked after repeated failures");
+        }
+
+        if (!PasswordHasher.Verify(password ?? string.Empty, account.PasswordHash))
+        {
+            account.FailedSignIns++;
+            if (account.FailedSignIns >= MaxFailedSignIns)
+            {
+                account.LockedUntil = now + LockoutPeriod;
+                account.FailedSignIns = 0;
+            }
+
+            await AuditSignInAsync(account, normalised, "wrong password", cancellationToken);
+            return Failed(GenericFailure);
+        }
+
+        if (account.EmailVerifiedAt is null)
+        {
+            await AuditSignInAsync(account, normalised, "email not verified", cancellationToken);
+            return Failed("email address not verified yet");
+        }
+
+        account.FailedSignIns = 0;
+        account.LockedUntil = null;
+        await audit.AppendAsync(session, new AuditEntry(account.Id.ToString(), "auth.sign-in", AuditOutcomes.Succeeded, account.CountryCode, account.Role), cancellationToken);
+        return await IssueAsync(account, Guid.CreateVersion7(), cancellationToken);
+    }
+
+    public async Task<SignInResult> RefreshAsync(string refreshToken, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var now = timeProvider.GetUtcNow();
+        var hash = Hash(refreshToken);
+        var stored = await session.Query<RefreshToken>().SingleOrDefaultAsync(t => t.TokenHash == hash, cancellationToken);
+        if (stored is null || stored.RevokedAt is not null || stored.ExpiresAt <= now)
+        {
+            return Failed("refresh token not valid");
+        }
+
+        if (stored.UsedAt is not null)
+        {
+            // Reuse of a rotated token: assume theft and revoke the whole family.
+            await RevokeFamilyAsync(stored.FamilyId, now, cancellationToken);
+            await audit.AppendAsync(session, new AuditEntry(stored.AccountId.ToString(), "auth.refresh-reuse", AuditOutcomes.Denied, Reason: "rotated refresh token presented again; family revoked"), cancellationToken);
+            return Failed("refresh token not valid");
+        }
+
+        var account = await session.GetAsync<UserAccount>(stored.AccountId, cancellationToken);
+        if (account is null || !account.Active)
+        {
+            return Failed("refresh token not valid");
+        }
+
+        stored.UsedAt = now;
+        return await IssueAsync(account, stored.FamilyId, cancellationToken);
+    }
+
+    public async Task SignOutAsync(string refreshToken, CancellationToken cancellationToken)
+    {
+        var hash = Hash(refreshToken);
+        var stored = await unitOfWork.Session.Query<RefreshToken>().SingleOrDefaultAsync(t => t.TokenHash == hash, cancellationToken);
+        if (stored is not null)
+        {
+            await RevokeFamilyAsync(stored.FamilyId, timeProvider.GetUtcNow(), cancellationToken);
+        }
+    }
+
+    public async Task<AccountView?> GetAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        var account = await unitOfWork.Session.GetAsync<UserAccount>(accountId, cancellationToken);
+        return account is null ? null : ToView(account);
+    }
+
+    public static string NormaliseEmail(string? email) => (email ?? string.Empty).Trim().ToLowerInvariant();
+
+    public static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+
+    public static AccountView ToView(UserAccount account) => new(account.Id, account.Email, account.DisplayName, account.Role, account.CountryCode, account.Kind);
+
+    private async Task<SignInResult> IssueAsync(UserAccount account, Guid familyId, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var refresh = Base64UrlToken(32);
+        await unitOfWork.Session.SaveAsync(RefreshToken.Create(Guid.CreateVersion7(), account.Id, familyId, Hash(refresh), now, now + RefreshLifetime), cancellationToken);
+        var access = tokens.Issue(account.Id.ToString(), account.CountryCode, account.Role, Roles.PermissionsOf(account.Role));
+        return new SignInResult(true, null, access, refresh, (int)tokens.Lifetime.TotalSeconds, ToView(account));
+    }
+
+    private async Task RevokeFamilyAsync(Guid familyId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var family = await unitOfWork.Session.Query<RefreshToken>().Where(t => t.FamilyId == familyId && t.RevokedAt == null).ToListAsync(cancellationToken);
+        foreach (var token in family)
+        {
+            token.RevokedAt = now;
+        }
+    }
+
+    private Task AuditSignInAsync(UserAccount? account, string email, string reason, CancellationToken cancellationToken) =>
+        audit.AppendAsync(
+            unitOfWork.Session,
+            new AuditEntry(account?.Id.ToString() ?? "anonymous", "auth.sign-in", AuditOutcomes.Denied, account?.CountryCode, account?.Role, TargetType: "email-hash", TargetId: Hash(email)[..16], Reason: reason),
+            cancellationToken);
+
+    private static SignInResult Failed(string reason) => new(false, reason, null, null, 0, null);
+
+    public static string Base64UrlToken(int bytes) =>
+        Convert.ToBase64String(RandomNumberGenerator.GetBytes(bytes)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+}

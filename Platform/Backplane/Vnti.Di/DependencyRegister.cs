@@ -1,0 +1,475 @@
+using System.Security.Cryptography;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.IdentityModel.Tokens;
+using NHibernate;
+using Vnti.Api.Common;
+using Vnti.Api.Common.Federation;
+using Vnti.Core.Domain.Shared;
+using Vnti.Core.Services.Audit;
+using Vnti.Core.Services.Messaging;
+using Vnti.Core.Services.Identity;
+using Vnti.Core.Services.Providers;
+using Vnti.Core.Services.Security;
+using Vnti.Federation;
+using Vnti.Infra.Audit;
+using Vnti.Infra.Messaging;
+using Vnti.Infra.Persistence;
+using Vnti.Infra.Providers;
+using Vnti.Infra.Security;
+using Vnti.Infra.Security.Tokens;
+using Vnti.Infra.Services.Hub;
+using Vnti.Infra.Services.Identity;
+using Vnti.Infra.Services.Node;
+
+namespace Vnti.Di;
+
+/// <summary>Composition root shared by the hub and node API hosts (AMAN Aman.Di convention).</summary>
+public static class DependencyRegister
+{
+    public const string VaultStoreKey = MessageDispatcher.VaultStoreKey;
+    public const string SignInRateLimit = "sign-in";
+
+    public static WebApplicationBuilder AddVntiDeployment(this WebApplicationBuilder builder, StoreKind primaryStore)
+    {
+        var configuration = builder.Configuration;
+        var environment = builder.Environment;
+        var options = configuration.GetSection(DeploymentOptions.Section).Get<DeploymentOptions>()
+            ?? throw new InvalidOperationException("Missing Deployment configuration.");
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.Issuer, "Deployment:Issuer");
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.Audience, "Deployment:Audience");
+        var country = options.ParseCountry(primaryStore);
+        var deploymentId = country is null ? Deployments.Hub : Deployments.Node(country.Value.Value);
+        var services = builder.Services;
+
+        services.AddSingleton(options);
+        services.AddSingleton(TimeProvider.System);
+        services.AddHttpContextAccessor();
+        services.AddProblemDetails();
+        services.ConfigureHttpJsonOptions(json => json.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
+        services.AddSingleton<ICountryContextAccessor, HttpCountryContextAccessor>();
+
+        // Tokens (ADR-020): one RS256 key ring per deployment.
+        var retention = TimeSpan.FromMinutes(options.AccessTokenMinutes) + TokenIssuerOptions.ClockSkew;
+        services.AddSingleton(sp => CreateKeyRing(configuration["Tokens:SigningKeyPemPath"], environment, retention, sp.GetRequiredService<TimeProvider>(), allowEphemeralInDevelopment: true));
+        services.AddSingleton(new TokenIssuerOptions(options.Issuer, options.Audience, TimeSpan.FromMinutes(options.AccessTokenMinutes)));
+        services.AddSingleton<SvcAccessToken>();
+        services.AddSingleton(new PasswordHasher(configuration.GetValue("Security:PasswordIterations", PasswordHasher.DefaultIterations)));
+        services.AddSingleton(_ => CreateFieldProtector(configuration, environment, primaryStore == StoreKind.Hub ? "Vault" : "Node"));
+
+        // Persistence: one session factory per store this host owns; one unit of work per request or message.
+        var primaryConnection = configuration.GetConnectionString(primaryStore.ToString())
+            ?? throw new InvalidOperationException($"Missing ConnectionStrings:{primaryStore}.");
+        services.AddSingleton(_ => SessionFactoryBuilder.Build(primaryStore, primaryConnection));
+        services.AddScoped(sp => new UnitOfWork(sp.GetRequiredService<ISessionFactory>()));
+        services.AddSingleton(sp => new SvcAudit(sp.GetRequiredService<ISessionFactory>(), primaryStore, country, sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ISvcAudit>(sp => sp.GetRequiredService<SvcAudit>());
+        if (primaryStore == StoreKind.Hub)
+        {
+            var vaultConnection = configuration.GetConnectionString(nameof(StoreKind.Vault))
+                ?? throw new InvalidOperationException("Missing ConnectionStrings:Vault.");
+            services.AddKeyedSingleton<ISessionFactory>(VaultStoreKey, (_, _) => SessionFactoryBuilder.Build(StoreKind.Vault, vaultConnection));
+            services.AddKeyedScoped(VaultStoreKey, (sp, _) => new UnitOfWork(sp.GetRequiredKeyedService<ISessionFactory>(VaultStoreKey)));
+            services.AddKeyedSingleton(VaultStoreKey, (sp, _) => new SvcAudit(sp.GetRequiredKeyedService<ISessionFactory>(VaultStoreKey), StoreKind.Vault, null, sp.GetRequiredService<TimeProvider>()));
+        }
+
+        services.AddScoped<SvcAccountAuth>();
+
+        AddFederation(builder, deploymentId, primaryStore);
+        var adapters = new AdapterRegistry(configuration.GetSection("Integrations:Adapters").Get<List<AdapterDeclaration>>() ?? [], country?.Value ?? "hub");
+        services.AddSingleton(adapters);
+        AddProviders(builder, adapters);
+
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<SvcAccessToken>((jwt, tokens) =>
+            {
+                jwt.MapInboundClaims = false;
+                jwt.TokenValidationParameters = tokens.CreateValidationParameters();
+                jwt.Events = new JwtBearerEvents
+                {
+                    OnAuthenticationFailed = context => AccessDenial.AuditAsync(context.HttpContext, "authentication.rejected", "token failed validation"),
+                };
+            });
+
+        // Sign-in throttling per client address, on top of account lockout (ADR-020).
+        services.AddRateLimiter(limiter =>
+        {
+            limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            limiter.AddPolicy(SignInRateLimit, context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = configuration.GetValue("Security:SignInPerMinute", 20), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+        });
+
+        return builder;
+    }
+
+    /// <summary>National Node services (destination case management).</summary>
+    public static WebApplicationBuilder AddVntiNode(this WebApplicationBuilder builder)
+    {
+        var configuration = builder.Configuration;
+        var services = builder.Services;
+        var options = configuration.GetSection(DeploymentOptions.Section).Get<DeploymentOptions>()!;
+        var country = options.ParseCountry(StoreKind.Node)!.Value;
+        var publicBaseUrl = new Uri(configuration["Node:PublicBaseUrl"] ?? options.Issuer);
+        var returnUrl = new Uri(configuration["Node:PaymentReturnUrl"] ?? "http://localhost:3000/applications");
+        var webhookSecret = configuration["Payments:WebhookSecret"];
+        if (string.IsNullOrWhiteSpace(webhookSecret))
+        {
+            webhookSecret = RequireEphemeral(builder.Environment, "Payments:WebhookSecret");
+        }
+
+        services.AddSingleton(new NodeSettings(country, publicBaseUrl, returnUrl, webhookSecret));
+        services.AddScoped(sp => StaffAccounts(sp, sp.GetRequiredService<NodeSettings>().CountryValue));
+        var credentialRetention = TimeSpan.FromDays(400);
+        services.AddSingleton(sp => new CredentialSigner(
+            CreateKeyRing(configuration["Credentials:SigningKeyPemPath"], builder.Environment, credentialRetention, sp.GetRequiredService<TimeProvider>(), allowEphemeralInDevelopment: false),
+            options.Issuer,
+            publicBaseUrl.ToString().TrimEnd('/')));
+        services.AddScoped<AssertionReplayGuard>();
+        services.AddHttpClient("payments", (sp, client) => ConfigureSimulator(configuration, sp.GetRequiredService<AdapterRegistry>().TimeoutFor(AdapterRegistry.Payment))(client));
+        services.AddTransient<IPaymentProvider>(sp => new SimulatorPaymentProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("payments"), country.Value));
+
+        services.AddScoped<SvcProducts>();
+        services.AddScoped<SvcNotificationTemplates>();
+        services.AddScoped<SvcCarrierPolicy>();
+        services.AddScoped<SvcCaseStatus>();
+        services.AddScoped<SvcIntake>();
+        services.AddScoped<SvcPayments>();
+        services.AddScoped<SvcWorkflowRuntime>();
+        services.AddScoped<SvcAuthorisations>();
+        services.AddScoped<SvcWalletIssuance>();
+        services.AddScoped<SvcCaseReview>();
+        services.AddScoped<SvcNodeReports>();
+        services.AddScoped<SvcCrossBorder>();
+        services.AddScoped<SvcScreening>();
+        services.AddScoped<SvcScheduledJobs>();
+        services.AddScoped<SvcMovement>();
+        services.AddSingleton(configuration.GetSection("Retention").Get<CaseRetentionOptions>() ?? new CaseRetentionOptions());
+        services.AddScoped<SvcCaseRetention>();
+        services.AddSingleton(sp => new NodeJobsWorker(
+            sp.GetRequiredService<ISessionFactory>(),
+            sp.GetRequiredService<IServiceScopeFactory>(),
+            TimeSpan.FromSeconds(configuration.GetValue("Jobs:IntervalSeconds", 60)),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<NodeJobsWorker>>()));
+        if (configuration.GetValue("Jobs:Enabled", true) && configuration.GetValue("Federation:RelayEnabled", true))
+        {
+            services.AddHostedService(sp => sp.GetRequiredService<NodeJobsWorker>());
+        }
+        services.AddScoped<SvcVerification>();
+        services.AddScoped<SvcPresentations>();
+        services.AddSingleton(new DisclosurePolicy(configuration.GetSection("Disclosure:Withhold").Get<Dictionary<string, string>>() ?? []));
+
+        services.AddScoped<IMessageHandler, SubmissionPackageHandler>();
+        services.AddScoped<IMessageHandler, ApplicantResponseHandler>();
+        services.AddScoped<IMessageHandler, WithdrawHandler>();
+        services.AddScoped<IMessageHandler, ReconsiderationRequestHandler>();
+        services.AddScoped<IMessageHandler, DocumentChangedHandler>();
+        services.AddScoped<IMessageHandler, RelinkRequestHandler>();
+        services.AddScoped<IMessageHandler, WorkflowAdvanceHandler>();
+        services.AddScoped<IMessageHandler, DataAccessForwardHandler>();
+        services.AddScoped<IMessageHandler, DataAccessAnswerHandler>();
+        return builder;
+    }
+
+    /// <summary>Platform Hub services. Vault-bound services receive the vault unit of work and audit chain explicitly.</summary>
+    public static WebApplicationBuilder AddVntiHub(this WebApplicationBuilder builder)
+    {
+        var services = builder.Services;
+        var configuration = builder.Configuration;
+        services.AddSingleton(new HubSettings(new Uri(configuration["Hub:TravellerPortalUrl"] ?? "http://localhost:3000")));
+
+        static T Vault<T>(IServiceProvider sp, params object[] extra) => ActivatorUtilities.CreateInstance<T>(
+            sp,
+            [sp.GetRequiredKeyedService<UnitOfWork>(VaultStoreKey), sp.GetRequiredKeyedService<SvcAudit>(VaultStoreKey), .. extra]);
+
+        services.AddKeyedScoped(VaultStoreKey, (sp, _) => Vault<SvcAccountAuth>(sp));
+        services.AddScoped(sp => Vault<SvcTravellerAccounts>(sp, sp.GetRequiredKeyedService<SvcAccountAuth>(VaultStoreKey)));
+        services.AddSingleton(new DocumentTypeCatalogue(configuration.GetSection("Profile:DocumentTypes").Get<List<DocumentTypeDefinition>>()));
+        services.AddSingleton(new KycProviderRegistry(configuration.GetSection("Providers:Kyc").Get<List<Vnti.Core.Services.Providers.ProviderRegistration>>() ?? []));
+        services.AddScoped(sp => Vault<SvcProfile>(sp));
+        services.AddScoped(sp => Vault<SvcDuplicateReview>(sp));
+        services.AddScoped<SvcCatalogue>();
+        services.AddScoped<SvcTrustStore>();
+        services.AddScoped(sp => StaffAccounts(sp, null));
+        services.AddScoped(sp => Vault<SvcSubmissions>(sp));
+        services.AddScoped(sp => Vault<SvcDataRights>(sp));
+        services.AddScoped(sp => Vault<SvcDisclosureLog>(sp));
+        services.AddScoped(sp => Vault<SvcDataAccessRouting>(sp));
+        services.AddScoped(sp => Vault<SvcFinancialEvidence>(sp));
+
+        services.AddScoped<IMessageHandler, StatusChangedHandler>();
+        services.AddScoped<IMessageHandler, DisclosureNoticeHandler>();
+        services.AddScoped<IMessageHandler, ProductPublishedHandler>();
+        services.AddScoped<IMessageHandler, CarrierPolicyPublishedHandler>();
+        services.AddScoped<IMessageHandler, DataAccessRequestHandler>();
+        services.AddScoped<IMessageHandler, DataAccessResponseRouteHandler>();
+        services.AddScoped<IMessageHandler>(sp => ActivatorUtilities.CreateInstance<NotifyTravellerHandler>(sp, sp.GetRequiredKeyedService<UnitOfWork>(VaultStoreKey)));
+        return builder;
+    }
+
+    private static void AddFederation(WebApplicationBuilder builder, string deploymentId, StoreKind primaryStore)
+    {
+        var configuration = builder.Configuration;
+        var services = builder.Services;
+        var federation = configuration.GetSection(FederationOptions.Section).Get<FederationOptions>() ?? new FederationOptions();
+        services.AddSingleton(federation);
+        services.AddSingleton(sp => new TrustRegistry(sp.GetRequiredService<TimeProvider>()));
+        services.AddHostedService(sp => new TrustBundleLoader(sp.GetRequiredService<TrustRegistry>(), federation.TrustBundlePath, federation.PinnedRootsPath, TimeSpan.FromSeconds(federation.TrustBundleReloadSeconds), builder.Environment, sp.GetRequiredService<ILogger<TrustBundleLoader>>()));
+        services.AddSingleton(sp =>
+        {
+            var ring = CreateKeyRing(federation.SigningKeyPemPath, builder.Environment, TimeSpan.FromDays(1), sp.GetRequiredService<TimeProvider>(), allowEphemeralInDevelopment: false);
+            return new FederationSigningKey(new SigningCredentials(ring.ActiveKey, SecurityAlgorithms.RsaSha256));
+        });
+        services.AddSingleton(sp => new EnvelopeSigner(deploymentId, sp.GetRequiredService<FederationSigningKey>().Credentials, sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(sp => new AttestationService(deploymentId, sp.GetRequiredService<FederationSigningKey>().Credentials, sp.GetRequiredService<TrustRegistry>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ISourceAttestations, SourceAttestations>();
+        services.AddSingleton(sp => new EnvelopeVerifier(deploymentId, sp.GetRequiredService<TrustRegistry>(), new DurableInboxReplayPolicy(), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(sp => new FederationMtls(federation.Mtls, sp.GetRequiredService<TimeProvider>()));
+        var clientCertificate = FederationMtls.LoadClientCertificate(federation.Mtls);
+        var transport = services.AddHttpClient<IFederationTransport, HttpFederationTransport>(client => client.Timeout = TimeSpan.FromSeconds(30));
+        if (clientCertificate is not null)
+        {
+            transport.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                SslOptions = new System.Net.Security.SslClientAuthenticationOptions { ClientCertificates = [clientCertificate] },
+            });
+        }
+
+        if (federation.Mtls.Required)
+        {
+            // Ask every HTTPS client for a certificate; trust is decided by FederationMtls on the federation
+            // endpoint (custom CA bundle), so Kestrel's system-store validation is bypassed here only.
+            builder.WebHost.ConfigureKestrel(kestrel => kestrel.ConfigureHttpsDefaults(https =>
+            {
+                https.ClientCertificateMode = Microsoft.AspNetCore.Server.Kestrel.Https.ClientCertificateMode.AllowCertificate;
+                https.ClientCertificateValidation = (_, _, _) => true;
+            }));
+        }
+        services.AddSingleton<MessageDispatcher>();
+        services.AddSingleton(sp =>
+        {
+            IReadOnlyList<ISessionFactory> stores = primaryStore == StoreKind.Hub
+                ? [sp.GetRequiredService<ISessionFactory>(), sp.GetRequiredKeyedService<ISessionFactory>(VaultStoreKey)]
+                : [sp.GetRequiredService<ISessionFactory>()];
+            return new OutboxRelay(stores, sp.GetRequiredService<MessageDispatcher>(), sp.GetRequiredService<IFederationTransport>(), sp.GetRequiredService<EnvelopeSigner>(), federation, deploymentId, sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<OutboxRelay>>());
+        });
+        if (configuration.GetValue("Federation:RelayEnabled", true))
+        {
+            services.AddHostedService(sp => sp.GetRequiredService<OutboxRelay>());
+        }
+
+        var retention = configuration.GetSection("Retention").Get<RetentionOptions>() ?? new RetentionOptions();
+        services.AddSingleton(retention);
+        if (configuration.GetValue("Retention:Enabled", true) && configuration.GetValue("Federation:RelayEnabled", true))
+        {
+            services.AddHostedService(sp => new RetentionWorker(
+                primaryStore == StoreKind.Hub
+                    ? [sp.GetRequiredService<ISessionFactory>(), sp.GetRequiredKeyedService<ISessionFactory>(VaultStoreKey)]
+                    : [sp.GetRequiredService<ISessionFactory>()],
+                sp.GetRequiredService<IServiceScopeFactory>(),
+                retention,
+                TimeSpan.FromMinutes(configuration.GetValue("Retention:IntervalMinutes", 60)),
+                sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<ILogger<RetentionWorker>>()));
+        }
+    }
+
+    // Staff administration works on the deployment's primary store (node, or hub for platform staff).
+    private static SvcStaffAccounts StaffAccounts(IServiceProvider sp, string? countryCode) => new(
+        sp.GetRequiredService<UnitOfWork>(),
+        sp.GetRequiredService<SvcAudit>(),
+        sp.GetRequiredService<PasswordHasher>(),
+        sp.GetRequiredService<INotificationProvider>(),
+        sp.GetRequiredService<TimeProvider>(),
+        countryCode);
+
+    private static void AddProviders(WebApplicationBuilder builder, AdapterRegistry adapters)
+    {
+        var configuration = builder.Configuration;
+        var services = builder.Services;
+        services.AddHttpClient<IScreeningProvider, SimulatorScreeningProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Screening)));
+        services.AddHttpClient<ISltdProvider, SimulatorSltdProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Sltd)));
+        services.AddHttpClient<IIdentityVerificationProvider, SimulatorIdentityVerificationProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Kyc)));
+        services.AddHttpClient<IFinancialEvidenceProvider, SimulatorFinancialEvidenceProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Financial)));
+        services.AddHttpClient<IDeduplicationProvider, SimulatorDeduplicationProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Deduplication)));
+        services.AddHttpClient<INotificationProvider, SimulatorNotificationProvider>(ConfigureSimulator(configuration, adapters.TimeoutFor(AdapterRegistry.Notification)));
+    }
+
+    private static Action<HttpClient> ConfigureSimulator(IConfiguration configuration, TimeSpan timeout) => client =>
+    {
+        client.BaseAddress = new Uri(configuration["Providers:SimulatorBaseUrl"] ?? "http://localhost:5300/");
+        client.Timeout = timeout;
+    };
+
+    private static FieldProtector CreateFieldProtector(IConfiguration configuration, IWebHostEnvironment environment, string section)
+    {
+        var keys = configuration.GetSection($"Crypto:{section}");
+        var keyId = keys["KeyId"];
+        var fieldKey = keys["FieldKey"];
+        var lookupKey = keys["LookupKey"];
+        if (!string.IsNullOrWhiteSpace(keyId) && !string.IsNullOrWhiteSpace(fieldKey) && !string.IsNullOrWhiteSpace(lookupKey))
+        {
+            return FieldProtector.FromBase64(keyId, fieldKey, lookupKey);
+        }
+
+        RequireEphemeral(environment, $"Crypto:{section}");
+        return new FieldProtector("ephemeral", RandomNumberGenerator.GetBytes(32), RandomNumberGenerator.GetBytes(32));
+    }
+
+    private static string RequireEphemeral(IWebHostEnvironment environment, string setting) =>
+        environment.IsEnvironment("Testing")
+            ? Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            : throw new InvalidOperationException($"{setting} is required; run the dev secrets tool (Platform/Backplane/Vnti.DevSetup) or provide it from the secret store.");
+
+    private static SigningKeyRing CreateKeyRing(string? pemPath, IWebHostEnvironment environment, TimeSpan retention, TimeProvider timeProvider, bool allowEphemeralInDevelopment)
+    {
+        if (!string.IsNullOrWhiteSpace(pemPath))
+        {
+            var rsa = RSA.Create();
+            rsa.ImportFromPem(File.ReadAllText(pemPath));
+            return new SigningKeyRing(rsa, retention, timeProvider);
+        }
+
+        // Keys that exist in memory only are allowed for tests, and for access tokens in development.
+        if (environment.IsEnvironment("Testing") || (allowEphemeralInDevelopment && environment.IsDevelopment()))
+        {
+            return SigningKeyRing.CreateEphemeral(retention, timeProvider);
+        }
+
+        throw new InvalidOperationException("A signing key PEM path is required here; run the dev secrets tool or provide the key from the secret store.");
+    }
+}
+
+/// <summary>Loads the trust bundle before the host starts serving (ADR-002). Missing bundle: allowed only in Testing.</summary>
+/// <summary>This deployment's federation signing credentials, shared by envelopes and attestations.</summary>
+public sealed record FederationSigningKey(SigningCredentials Credentials);
+
+/// <summary>Adapts the federation library's attestations to the application port.</summary>
+public sealed class SourceAttestations(AttestationService service) : ISourceAttestations
+{
+    public string Sign(string audience, Guid requestId, System.Text.Json.JsonElement body) => service.Sign(audience, requestId.ToString("N"), body);
+
+    public async Task<AttestationCheck> VerifyAsync(string attestation, string issuer, Guid requestId)
+    {
+        var (body, problem) = await service.VerifyAsync(attestation, issuer, requestId.ToString("N"));
+        return new AttestationCheck(body is not null, body, problem);
+    }
+}
+
+/// <summary>
+/// Loads the trust bundle at start (the host does not serve before it is loaded) and reloads it when the
+/// file changes, so key rotation and revocation take effect without a restart. A bundle that fails to
+/// parse is logged and the previous state stays in force.
+/// </summary>
+public sealed partial class TrustBundleLoader(TrustRegistry registry, string path, string pinnedRootsPath, TimeSpan reloadInterval, IWebHostEnvironment environment, ILogger<TrustBundleLoader> logger) : IHostedService, IDisposable
+{
+    private readonly CancellationTokenSource _stopping = new();
+    private bool _disposed;
+    private string? _loadedHash;
+    private Task? _loop;
+
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            if (environment.IsEnvironment("Testing"))
+            {
+                return;
+            }
+
+            throw new InvalidOperationException("Federation:TrustBundlePath is required.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(pinnedRootsPath))
+        {
+            TrustBundle.Parse(await File.ReadAllTextAsync(pinnedRootsPath, cancellationToken)).PinRootsInto(registry);
+        }
+
+        await LoadAsync(cancellationToken);
+        if (reloadInterval > TimeSpan.Zero)
+        {
+            _loop = ReloadLoopAsync(_stopping.Token);
+        }
+    }
+
+    /// <summary>Reads the bundle and applies it when its content changed. Public for tests.</summary>
+    public async Task<bool> LoadAsync(CancellationToken cancellationToken)
+    {
+        var json = await File.ReadAllTextAsync(path, cancellationToken);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(json)));
+        if (hash == _loadedHash)
+        {
+            return false;
+        }
+
+        var bundle = TrustBundle.Parse(json);
+        var problems = await bundle.LoadIntoAsync(registry, pinRoots: string.IsNullOrWhiteSpace(pinnedRootsPath));
+        foreach (var problem in problems)
+        {
+            LogRejected(logger, problem);
+        }
+
+        _loadedHash = hash;
+        LogLoaded(logger, bundle.Entries.Count, bundle.Revocations?.Count ?? 0);
+        return true;
+    }
+
+    private async Task ReloadLoopAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(reloadInterval, stoppingToken);
+                await LoadAsync(stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
+            {
+                LogReloadFailed(logger, e);
+            }
+        }
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        await _stopping.CancelAsync();
+        if (_loop is not null)
+        {
+            await _loop.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _stopping.Dispose();
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Trust bundle loaded: {Entries} entries, {Revocations} revocations")]
+    private static partial void LogLoaded(ILogger logger, int entries, int revocations);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Trust bundle reload failed; the previous trust state stays in force")]
+    private static partial void LogReloadFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Trust entry rejected: {Problem}")]
+    private static partial void LogRejected(ILogger logger, string problem);
+}

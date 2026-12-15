@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "vnti.name" . }}-env
+  labels: {{- include "vnti.labels" . | nindent 4 }}
+data:
+  ASPNETCORE_HTTP_PORTS: "8080"
+  # The root filesystem is read-only; .NET and ASP.NET Core write their per-user files under HOME.
+  HOME: /tmp
+  {{- range $key, $value := .Values.env }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}

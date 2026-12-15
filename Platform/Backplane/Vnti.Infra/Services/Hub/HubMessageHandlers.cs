@@ -1,0 +1,116 @@
+using NHibernate;
+using Vnti.Core.Domain.Identity;
+using Vnti.Core.Domain.Messaging;
+using Vnti.Core.Domain.Shared;
+using Vnti.Core.Services.Messaging;
+using Vnti.Core.Services.Providers;
+using Vnti.Infra.Messaging;
+using Vnti.Infra.Persistence;
+
+namespace Vnti.Infra.Services.Hub;
+
+public sealed class StatusChangedHandler(SvcSubmissions submissions) : IMessageHandler
+{
+    public string MessageType => MessageTypes.StatusChanged;
+
+    public string Purpose => MessagePurposes.StatusNotification;
+
+    public StoreKind Store => StoreKind.Vault;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        submissions.ApplyStatusAsync(message.Sender, message.Read<StatusChangedV1>(), cancellationToken);
+}
+
+public sealed class ProductPublishedHandler(SvcCatalogue catalogue) : IMessageHandler
+{
+    public string MessageType => MessageTypes.ProductPublished;
+
+    public string Purpose => MessagePurposes.CataloguePublication;
+
+    public StoreKind Store => StoreKind.Hub;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        catalogue.MirrorAsync(message.Sender, message.Read<ProductPublishedV1>(), cancellationToken);
+}
+
+public sealed class CarrierPolicyPublishedHandler(SvcCatalogue catalogue) : IMessageHandler
+{
+    public string MessageType => MessageTypes.CarrierPolicyPublished;
+
+    public string Purpose => MessagePurposes.CataloguePublication;
+
+    public StoreKind Store => StoreKind.Hub;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        catalogue.MirrorCarrierPolicyAsync(message.Sender, message.Read<CarrierPolicyV1>(), cancellationToken);
+}
+
+public sealed class DataAccessRequestHandler(SvcDataAccessRouting routing) : IMessageHandler
+{
+    public string MessageType => MessageTypes.DataAccessRequest;
+
+    public string Purpose => MessagePurposes.CrossBorderDataRequest;
+
+    public StoreKind Store => StoreKind.Vault;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        routing.RouteRequestAsync(message.Sender, message.Read<DataAccessRequestV1>(), cancellationToken);
+}
+
+public sealed class DataAccessResponseRouteHandler(SvcDataAccessRouting routing) : IMessageHandler
+{
+    public string MessageType => MessageTypes.DataAccessResponse;
+
+    public string Purpose => MessagePurposes.CrossBorderDataRequest;
+
+    public StoreKind Store => StoreKind.Vault;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        routing.RouteResponseAsync(message.Sender, message.Read<DataAccessResponseV1>(), cancellationToken);
+}
+
+/// <summary>Sends traveller notifications after commit. A provider failure makes the relay retry later.</summary>
+public sealed class NotifyTravellerHandler(UnitOfWork vault, INotificationProvider notifications) : IMessageHandler
+{
+    public string MessageType => MessageTypes.NotifyTraveller;
+
+    public string Purpose => MessagePurposes.TravellerNotification;
+
+    public StoreKind Store => StoreKind.Vault;
+
+    public bool AcceptsFrom(string sender) => sender == OutboxMessage.LocalRecipient;
+
+    public async Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken)
+    {
+        var notice = message.Read<NotifyTravellerV1>();
+        var account = await vault.Session.GetAsync<UserAccount>(notice.AccountId, cancellationToken);
+        if (account is not null)
+        {
+            await notifications.SendAsync(account.Email, notice.Subject, notice.Body, cancellationToken);
+        }
+    }
+}
+
+public sealed class DisclosureNoticeHandler(SvcDisclosureLog log) : IMessageHandler
+{
+    public string MessageType => MessageTypes.DisclosureNotice;
+
+    public string Purpose => MessagePurposes.DisclosureLog;
+
+    public StoreKind Store => StoreKind.Vault;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        log.RecordAsync(message.Sender, message.Read<DisclosureNoticeV1>(), cancellationToken);
+}

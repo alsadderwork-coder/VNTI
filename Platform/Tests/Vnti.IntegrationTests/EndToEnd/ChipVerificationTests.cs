@@ -1,0 +1,61 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
+
+namespace Vnti.IntegrationTests.EndToEnd;
+
+/// <summary>
+/// VNTI's own Passive Authentication (FR-ID-015) against the Hub CSCA trust store (FR-ID-016): the
+/// trust store needs two administrators to accept a CSCA, and genuine, altered, revoked-signer and
+/// unknown-issuer chips end in distinct states (unverifiable is not a failure).
+/// </summary>
+public sealed class ChipVerificationTests(PostgresFixture postgres)
+{
+    [Fact]
+    public async Task Trust_store_uses_dual_control_and_chip_states_are_distinct()
+    {
+        await using var stack = await PilotStack.StartAsync(postgres);
+        var ct = TestContext.Current.CancellationToken;
+
+        var admin = stack.Client("hub");
+        PilotStack.UseToken(admin, await PilotStack.SignInAsync(admin, "/auth/v1/platform/login", "admin@platform.vnti.test", PilotStack.Password));
+        var admin2 = stack.Client("hub");
+        PilotStack.UseToken(admin2, await PilotStack.SignInAsync(admin2, "/auth/v1/platform/login", "admin2@platform.vnti.test", PilotStack.Password));
+
+        var seeded = await admin.GetFromJsonAsync<JsonElement>("/api/platform/trust-anchors", ct);
+        Assert.Contains(seeded.EnumerateArray(), a => a.GetProperty("issuingCountry").GetString() == "JOR" && a.GetProperty("status").GetString() == "Active" && a.GetProperty("crlNextUpdate").ValueKind != JsonValueKind.Null);
+
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=Synthetic test CSCA KEN, C=ZZ", key, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 0, true));
+        using var csca = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10));
+        var imported = await (await admin.PostAsJsonAsync("/api/platform/trust-anchors", new { issuingCountry = "KEN", certificate = Convert.ToBase64String(csca.RawData), source = "test: supplied by a participating government" }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal("PendingApproval", imported.GetProperty("status").GetString());
+        var id = imported.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.PostAsync($"/api/platform/trust-anchors/{id}/approve", null, ct)).StatusCode);
+        var approved = await (await admin2.PostAsync($"/api/platform/trust-anchors/{id}/approve", null, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal("Active", approved.GetProperty("status").GetString());
+
+        var reviewer = stack.Client("hub");
+        PilotStack.UseToken(reviewer, await PilotStack.SignInAsync(reviewer, "/auth/v1/platform/login", "reviewer@platform.vnti.test", PilotStack.Password));
+        Assert.Equal(HttpStatusCode.Forbidden, (await reviewer.GetAsync("/api/platform/trust-anchors", ct)).StatusCode);
+
+        Assert.Equal("Verified", await ChipStatusAsync(stack, "CHIPOK0001", ct));
+        Assert.Equal("Failed", await ChipStatusAsync(stack, "BADCHIP001", ct));
+        Assert.Equal("Failed", await ChipStatusAsync(stack, "REVOKED001", ct));
+        Assert.Equal("Unverifiable", await ChipStatusAsync(stack, "FOREIGN001", ct));
+        Assert.Equal("NotPresent", await ChipStatusAsync(stack, "NOCHIP0001", ct));
+    }
+
+    private static async Task<string> ChipStatusAsync(PilotStack stack, string passport, CancellationToken ct)
+    {
+        var hub = stack.Client("hub");
+        var sim = stack.Client("simulators");
+        PilotStack.UseToken(hub, await TravellerFlow.RegisterAndSignInAsync(hub, sim, $"chip-{Guid.NewGuid():N}@example.test", ct));
+        await TravellerFlow.ActivateProfileAsync(hub, "Chip", $"Holder{Guid.NewGuid():N}"[..12], passport, ct);
+        var profile = await hub.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct);
+        return profile.GetProperty("documents")[0].GetProperty("chipStatus").GetString()!;
+    }
+}

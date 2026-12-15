@@ -1,0 +1,153 @@
+# VNTI deployment on bare-metal Kubernetes (ADR-002, ADR-025).
+#   helmfile -e pilot diff | apply
+# One release per process. Each country's node and government portal get a namespace of their own; in
+# production each country runs its releases in its own cluster with this file and its own environment
+# values (only its own country listed), so no cluster holds two countries' data or keys.
+# Secrets and the trust bundle ConfigMap are created out of band (docs/deployment/kubernetes.md).
+environments:
+  pilot:
+    values:
+      - environments/pilot.yaml
+---
+helmDefaults:
+  wait: true
+  timeout: 600
+  atomic: true
+
+releases:
+{{- if .Values.hub.enabled }}
+  - name: vnti-hub
+    namespace: vnti-hub
+    chart: ./charts/vnti-backplane
+    values:
+      - image: {{ toYaml .Values.images.backplane | nindent 10 }}
+        project: Vnti.Api.Hub
+        replicaCount: {{ .Values.hub.replicas }}
+        secretEnvName: vnti-hub-env
+        secretFilesName: vnti-hub-keys
+        trustBundleConfigMap: vnti-trust-bundle
+        pinnedRootsConfigMap: vnti-pinned-roots
+        migration:
+          stores: [hub, vault]
+        env:
+          ASPNETCORE_ENVIRONMENT: Production
+          Deployment__Issuer: https://{{ .Values.hub.host }}
+          Deployment__Audience: vnti
+          Tokens__SigningKeyPemPath: /secrets/hub-token.pem
+          Federation__SigningKeyPemPath: /secrets/hub-federation.pem
+          Federation__TrustBundlePath: /trust/trust-bundle.json
+          Federation__PinnedRootsPath: /pinned/pinned-roots.json
+          Hub__TravellerPortalUrl: https://{{ .Values.travellerPortal.host }}
+          ForwardedHeaders__TrustedNetworks__0: {{ .Values.podNetwork }}
+          {{- range .Values.countries }}
+          Federation__Peers__node_{{ .code }}: https://{{ .nodeHost }}
+          {{- end }}
+        ingress:
+          enabled: true
+          className: {{ .Values.ingressClass }}
+          hosts: [{ host: {{ .Values.hub.host }} }]
+          tls: [{ secretName: vnti-hub-tls, hosts: [{{ .Values.hub.host }}] }]
+        networkPolicy:
+          ingressFrom: {{ toYaml .Values.ingressNamespaceSelector | nindent 12 }}
+
+  - name: vnti-traveller-portal
+    namespace: vnti-hub
+    chart: ./charts/vnti-portal
+    needs: [vnti-hub/vnti-hub]
+    values:
+      - image: {{ toYaml .Values.images.travellerPortal | nindent 10 }}
+        env:
+          HUB_API_URL: http://vnti-hub
+          ORIGIN: https://{{ .Values.travellerPortal.host }}
+          BODY_SIZE_LIMIT: 8M
+          ADDRESS_HEADER: X-Forwarded-For
+          XFF_DEPTH: "1"
+        ingress:
+          enabled: true
+          className: {{ .Values.ingressClass }}
+          hosts: [{ host: {{ .Values.travellerPortal.host }} }]
+          tls: [{ secretName: vnti-traveller-portal-tls, hosts: [{{ .Values.travellerPortal.host }}] }]
+        networkPolicy:
+          ingressFrom: {{ toYaml .Values.ingressNamespaceSelector | nindent 12 }}
+
+  # Operations console: one replica, its antiforgery keys are not shared between pods.
+  - name: vnti-ops-console
+    namespace: vnti-hub
+    chart: ./charts/vnti-backplane
+    needs: [vnti-hub/vnti-hub]
+    values:
+      - image: {{ toYaml .Values.images.backplane | nindent 10 }}
+        project: Vnti.OpsConsole
+        replicaCount: 1
+        migration: { enabled: false }
+        env:
+          ASPNETCORE_ENVIRONMENT: Production
+          Hub__BaseUrl: http://vnti-hub
+        ingress:
+          enabled: true
+          className: {{ .Values.ingressClass }}
+          hosts: [{ host: {{ .Values.opsConsole.host }} }]
+          tls: [{ secretName: vnti-ops-console-tls, hosts: [{{ .Values.opsConsole.host }}] }]
+        networkPolicy:
+          ingressFrom: {{ toYaml .Values.ingressNamespaceSelector | nindent 12 }}
+{{- end }}
+
+{{- range .Values.countries }}
+{{- $lower := lower .code }}
+
+  - name: vnti-node-{{ $lower }}
+    namespace: vnti-node-{{ $lower }}
+    chart: ./charts/vnti-backplane
+    values:
+      - image: {{ toYaml $.Values.images.backplane | nindent 10 }}
+        project: Vnti.Api.Node
+        replicaCount: {{ .replicas }}
+        secretEnvName: vnti-node-env
+        secretFilesName: vnti-node-keys
+        trustBundleConfigMap: vnti-trust-bundle
+        pinnedRootsConfigMap: vnti-pinned-roots
+        migration:
+          stores: [node]
+          country: {{ .code }}
+        env:
+          ASPNETCORE_ENVIRONMENT: Production
+          Deployment__CountryCode: {{ .code }}
+          Deployment__Issuer: https://{{ .nodeHost }}
+          Deployment__Audience: vnti
+          Node__PublicBaseUrl: https://{{ .nodeHost }}
+          Node__PaymentReturnUrl: https://{{ $.Values.travellerPortal.host }}/applications
+          Tokens__SigningKeyPemPath: /secrets/node-token.pem
+          Credentials__SigningKeyPemPath: /secrets/node-credential.pem
+          Federation__SigningKeyPemPath: /secrets/node-federation.pem
+          Federation__TrustBundlePath: /trust/trust-bundle.json
+          Federation__PinnedRootsPath: /pinned/pinned-roots.json
+          Federation__Peers__hub: https://{{ $.Values.hub.host }}
+          ForwardedHeaders__TrustedNetworks__0: {{ $.Values.podNetwork }}
+        ingress:
+          enabled: true
+          className: {{ $.Values.ingressClass }}
+          hosts: [{ host: {{ .nodeHost }} }]
+          tls: [{ secretName: vnti-node-tls, hosts: [{{ .nodeHost }}] }]
+        networkPolicy:
+          ingressFrom: {{ toYaml $.Values.ingressNamespaceSelector | nindent 12 }}
+
+  - name: vnti-government-portal-{{ $lower }}
+    namespace: vnti-node-{{ $lower }}
+    chart: ./charts/vnti-portal
+    needs: [vnti-node-{{ $lower }}/vnti-node-{{ $lower }}]
+    values:
+      - image: {{ toYaml $.Values.images.governmentPortal | nindent 10 }}
+        env:
+          NODE_API_URL: http://vnti-node-{{ $lower }}
+          COUNTRY: {{ .code }}
+          ORIGIN: https://{{ .portalHost }}
+          ADDRESS_HEADER: X-Forwarded-For
+          XFF_DEPTH: "1"
+        ingress:
+          enabled: true
+          className: {{ $.Values.ingressClass }}
+          hosts: [{ host: {{ .portalHost }} }]
+          tls: [{ secretName: vnti-government-portal-tls, hosts: [{{ .portalHost }}] }]
+        networkPolicy:
+          ingressFrom: {{ toYaml $.Values.ingressNamespaceSelector | nindent 12 }}
+{{- end }}

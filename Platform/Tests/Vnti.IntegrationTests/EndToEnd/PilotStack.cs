@@ -1,0 +1,267 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Vnti.Api.Hub;
+using Vnti.Api.Node;
+using Vnti.Core.Domain.Shared;
+using Vnti.DevSetup;
+using Vnti.Simulators;
+
+namespace Vnti.IntegrationTests.EndToEnd;
+
+/// <summary>
+/// The whole pilot in one process: hub, nodes SA and AE, and the simulators, each with its own
+/// database and keys from the dev secrets tool. Cross-host HTTP goes through the test servers by
+/// host name, so federation, payments webhooks and verification run over real HTTP pipelines.
+/// </summary>
+public sealed class PilotStack : IAsyncDisposable
+{
+    public const string Password = "synthetic-pilot-password-1";
+    public required WebApplicationFactory<HubApiEntryPoint> Hub { get; init; }
+    public required IReadOnlyDictionary<string, WebApplicationFactory<NodeApiEntryPoint>> Nodes { get; init; }
+    public required WebApplicationFactory<SimulatorsEntryPoint> Simulators { get; init; }
+    public required DevSecretSet Secrets { get; init; }
+
+    /// <summary>Connection strings of the node databases, for tests that age data to make timed work due.</summary>
+    public required IReadOnlyDictionary<string, string> NodeDatabases { get; init; }
+
+    public required string VaultDatabase { get; init; }
+
+    public static async Task<PilotStack> StartAsync(PostgresFixture postgres)
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var hubDb = await postgres.CreateAndMigrateAsync($"e2e_hub_{suffix}", StoreKind.Hub, null);
+        var vaultDb = await postgres.CreateAndMigrateAsync($"e2e_vault_{suffix}", StoreKind.Vault, null);
+        var nodeDbs = new Dictionary<string, string>();
+        foreach (var country in new[] { "SA", "AE" })
+        {
+            nodeDbs[country] = await postgres.CreateAndMigrateAsync($"e2e_node_{country.ToLowerInvariant()}_{suffix}", StoreKind.Node, CountryCode.Parse(country));
+        }
+
+        var directory = Path.Combine(Path.GetTempPath(), $"vnti-e2e-{suffix}");
+        var secrets = DevSecrets.Generate(directory, ["SA", "AE"]);
+        var router = new Dictionary<string, Func<HttpMessageHandler>>(StringComparer.OrdinalIgnoreCase);
+
+        void Common(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment("Testing");
+            builder.UseSetting("Security:PasswordIterations", "1000");
+            builder.UseSetting("Security:SignInPerMinute", "1000");
+            builder.UseSetting("Federation:RelayPollMilliseconds", "100");
+            builder.UseSetting("Jobs:Enabled", "false");
+            builder.UseSetting("Federation:TrustBundlePath", secrets.TrustBundlePath);
+            builder.UseSetting("Providers:SimulatorBaseUrl", "http://simulators/");
+            builder.ConfigureTestServices(services => services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router))));
+        }
+
+        var hub = new Configured<HubApiEntryPoint>(builder =>
+        {
+            Common(builder);
+            builder.UseSetting("Deployment:Issuer", "https://hub.vnti.test");
+            builder.UseSetting("Deployment:Audience", "vnti-hub");
+            builder.UseSetting("ConnectionStrings:Hub", hubDb);
+            builder.UseSetting("ConnectionStrings:Vault", vaultDb);
+            builder.UseSetting("Tokens:SigningKeyPemPath", secrets.Hub.TokenKeyPath);
+            builder.UseSetting("Federation:SigningKeyPemPath", secrets.Hub.FederationKeyPath);
+            builder.UseSetting("Federation:Peers:node-SA", "http://node-sa");
+            builder.UseSetting("Federation:Peers:node-AE", "http://node-ae");
+            builder.UseSetting("Crypto:Vault:KeyId", secrets.Hub.FieldKeyId);
+            builder.UseSetting("Crypto:Vault:FieldKey", secrets.Hub.FieldKey);
+            builder.UseSetting("Crypto:Vault:LookupKey", secrets.Hub.LookupKey);
+            builder.UseSetting("Seed:Accounts:0:Email", "reviewer@platform.vnti.test");
+            builder.UseSetting("Seed:Accounts:0:Password", Password);
+            builder.UseSetting("Seed:Accounts:0:Role", "platform-reviewer");
+            builder.UseSetting("Seed:Accounts:0:DisplayName", "Reviewer");
+            builder.UseSetting("Seed:Accounts:1:Email", "reviewer2@platform.vnti.test");
+            builder.UseSetting("Seed:Accounts:1:Password", Password);
+            builder.UseSetting("Seed:Accounts:1:Role", "platform-reviewer");
+            builder.UseSetting("Seed:Accounts:1:DisplayName", "Second reviewer");
+            builder.UseSetting("Seed:Accounts:2:Email", "admin@platform.vnti.test");
+            builder.UseSetting("Seed:Accounts:2:Password", Password);
+            builder.UseSetting("Seed:Accounts:2:Role", "platform-admin");
+            builder.UseSetting("Seed:Accounts:2:DisplayName", "Platform administrator");
+            builder.UseSetting("Seed:Accounts:3:Email", "admin2@platform.vnti.test");
+            builder.UseSetting("Seed:Accounts:3:Password", Password);
+            builder.UseSetting("Seed:Accounts:3:Role", "platform-admin");
+            builder.UseSetting("Seed:Accounts:3:DisplayName", "Second platform administrator");
+            builder.UseSetting("Seed:TrustMaterialFromSimulator", "true");
+        });
+
+        var nodes = new Dictionary<string, WebApplicationFactory<NodeApiEntryPoint>>();
+        foreach (var node in secrets.Nodes)
+        {
+            var lower = node.Country.ToLowerInvariant();
+            nodes[node.Country] = new Configured<NodeApiEntryPoint>(builder =>
+            {
+                Common(builder);
+                builder.UseSetting("Deployment:Issuer", $"https://node-{lower}.vnti.test");
+                builder.UseSetting("Deployment:Audience", $"vnti-node-{lower}");
+                builder.UseSetting("Deployment:CountryCode", node.Country);
+                builder.UseSetting("ConnectionStrings:Node", nodeDbs[node.Country]);
+                builder.UseSetting("Node:PublicBaseUrl", $"http://node-{lower}");
+                builder.UseSetting("Tokens:SigningKeyPemPath", node.TokenKeyPath);
+                builder.UseSetting("Credentials:SigningKeyPemPath", node.CredentialKeyPath);
+                builder.UseSetting("Federation:SigningKeyPemPath", node.FederationKeyPath);
+                builder.UseSetting("Federation:Peers:hub", "http://hub");
+                builder.UseSetting("Crypto:Node:KeyId", node.FieldKeyId);
+                builder.UseSetting("Crypto:Node:FieldKey", node.FieldKey);
+                builder.UseSetting("Crypto:Node:LookupKey", node.LookupKey);
+                builder.UseSetting("Payments:WebhookSecret", node.WebhookSecret);
+                builder.UseSetting("Seed:SampleProducts", "true");
+                if (node.Country == "AE")
+                {
+                    // FR-AUD-011: AE's (synthetic) law withholds border-authority checks from the traveller's log.
+                    builder.UseSetting("Disclosure:Withhold:border", "AE synthetic border security exemption (test only)");
+                }
+
+                builder.UseSetting("Seed:Accounts:0:Email", $"supervisor@{lower}.vnti.test");
+                builder.UseSetting("Seed:Accounts:0:Password", Password);
+                builder.UseSetting("Seed:Accounts:0:Role", "supervisor");
+                builder.UseSetting("Seed:Accounts:0:DisplayName", "Supervisor");
+                builder.UseSetting("Seed:Accounts:1:Email", $"officer@{lower}.vnti.test");
+                builder.UseSetting("Seed:Accounts:1:Password", Password);
+                builder.UseSetting("Seed:Accounts:1:Role", "officer");
+                builder.UseSetting("Seed:Accounts:1:DisplayName", "Officer");
+                builder.UseSetting("Seed:Accounts:2:Email", $"supervisor2@{lower}.vnti.test");
+                builder.UseSetting("Seed:Accounts:2:Password", Password);
+                builder.UseSetting("Seed:Accounts:2:Role", "supervisor");
+                builder.UseSetting("Seed:Accounts:2:DisplayName", "Second supervisor");
+                builder.UseSetting("Seed:Accounts:3:Email", $"admin@{lower}.vnti.test");
+                builder.UseSetting("Seed:Accounts:3:Password", Password);
+                builder.UseSetting("Seed:Accounts:3:Role", "country-admin");
+                builder.UseSetting("Seed:Accounts:3:DisplayName", "Country administrator");
+                var index = 0;
+                foreach (var verifier in secrets.Verifiers.Where(v => v.Country == node.Country))
+                {
+                    builder.UseSetting($"Seed:Verifiers:{index}:ClientId", verifier.ClientId);
+                    builder.UseSetting($"Seed:Verifiers:{index}:Name", verifier.Name);
+                    builder.UseSetting($"Seed:Verifiers:{index}:ClaimSet", verifier.ClaimSet);
+                    builder.UseSetting($"Seed:Verifiers:{index}:PublicJwkPath", verifier.PublicJwkPath);
+                    index++;
+                }
+            });
+        }
+
+        var simulators = new Configured<SimulatorsEntryPoint>(builder =>
+        {
+            builder.UseEnvironment("Testing");
+            builder.UseSetting("Simulator:PublicBaseUrl", "http://simulators");
+            builder.UseSetting("Simulator:HubUrl", "http://hub");
+            foreach (var node in secrets.Nodes)
+            {
+                builder.UseSetting($"Simulator:WebhookSecrets:{node.Country}", node.WebhookSecret);
+                builder.UseSetting($"Simulator:Nodes:{node.Country}", $"http://node-{node.Country.ToLowerInvariant()}");
+            }
+
+            var index = 0;
+            foreach (var verifier in secrets.Verifiers)
+            {
+                builder.UseSetting($"Simulator:Verifiers:{index}:ClientId", verifier.ClientId);
+                builder.UseSetting($"Simulator:Verifiers:{index}:Country", verifier.Country);
+                builder.UseSetting($"Simulator:Verifiers:{index}:ClaimSet", verifier.ClaimSet);
+                builder.UseSetting($"Simulator:Verifiers:{index}:Name", verifier.Name);
+                builder.UseSetting($"Simulator:Verifiers:{index}:KeyPath", verifier.PrivateKeyPath);
+                index++;
+            }
+
+            builder.ConfigureTestServices(services => services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router))));
+        });
+
+        router["hub"] = () => hub.Server.CreateHandler();
+        router["simulators"] = () => simulators.Server.CreateHandler();
+        foreach (var (country, factory) in nodes)
+        {
+            router[$"node-{country.ToLowerInvariant()}"] = () => factory.Server.CreateHandler();
+        }
+
+        // Start in dependency order: simulators, nodes (they publish to the hub), hub.
+        _ = simulators.Server;
+        _ = hub.Server;
+        foreach (var factory in nodes.Values)
+        {
+            _ = factory.Server;
+        }
+
+        return new PilotStack { Hub = hub, Nodes = nodes, Simulators = simulators, Secrets = secrets, NodeDatabases = nodeDbs, VaultDatabase = vaultDb };
+    }
+
+    public HttpClient Client(string host) => host switch
+    {
+        "hub" => Hub.CreateClient(),
+        "simulators" => Simulators.CreateClient(),
+        _ => Nodes[host].CreateClient(),
+    };
+
+    public static void UseToken(HttpClient client, string token) => client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+    public static async Task<string> SignInAsync(HttpClient client, string path, string email, string password)
+    {
+        using var response = await client.PostAsJsonAsync(path, new { email, password });
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        return body.GetProperty("accessToken").GetString()!;
+    }
+
+    public static async Task<T> WaitForAsync<T>(Func<Task<T>> probe, Func<T, bool> done, string what, int seconds = 30)
+    {
+        var until = DateTime.UtcNow.AddSeconds(seconds);
+        T last;
+        do
+        {
+            last = await probe();
+            if (done(last))
+            {
+                return last;
+            }
+
+            await Task.Delay(150);
+        }
+        while (DateTime.UtcNow < until);
+
+        throw new TimeoutException($"Timed out waiting for {what}. Last value: {JsonSerializer.Serialize(last)}");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await Hub.DisposeAsync();
+        foreach (var node in Nodes.Values)
+        {
+            await node.DisposeAsync();
+        }
+
+        await Simulators.DisposeAsync();
+        try
+        {
+            Directory.Delete(Secrets.Directory, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    private sealed class Configured<T>(Action<IWebHostBuilder> configure) : WebApplicationFactory<T>
+        where T : class
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder) => configure(builder);
+    }
+
+    /// <summary>Routes a request to the test server named by its host ("hub", "node-sa", "simulators").</summary>
+    private sealed class HostRouter(Dictionary<string, Func<HttpMessageHandler>> routes) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var host = request.RequestUri!.Host;
+            if (!routes.TryGetValue(host, out var handler))
+            {
+                throw new HttpRequestException($"No test server for host '{host}'.");
+            }
+
+            using var invoker = new HttpMessageInvoker(handler(), disposeHandler: true);
+            return await invoker.SendAsync(request, cancellationToken);
+        }
+    }
+}

@@ -1,0 +1,28 @@
+@inherits LayoutComponentBase
+@inject HubSession Session
+
+<header>
+    <div class="wrap">
+        <strong>VNTI <span class="muted">Platform operations</span></strong>
+        @if (Session.Account is { } account)
+        {
+            <nav>
+                @if (account.Role == Roles.Admin)
+                {
+                    <a href="/trust-store">Trust store</a>
+                    <a href="/staff">Staff</a>
+                }
+                else
+                {
+                    <a href="/">Duplicate review</a>
+                    <a href="/data-requests">Data requests</a>
+                }
+                <a href="/audit">Audit</a>
+                <span class="muted">@account.DisplayName</span>
+                <form method="post" action="/logout" style="display:inline"><AntiforgeryToken /><button class="secondary" type="submit">Sign out</button></form>
+            </nav>
+        }
+    </div>
+</header>
+<main class="wrap">@Body</main>
+<footer class="wrap muted">Pilot environment with synthetic data. Reviewers see only what duplicate review needs; administrators manage platform configuration and staff and never see national case content. Every view and change is audited.</footer>

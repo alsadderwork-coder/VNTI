@@ -1,0 +1,65 @@
+# Deploying VNTI on Kubernetes
+
+Status: buildable and rendered with `helm template` and `helmfile template` (Helm 3.19, Helmfile 1.1.7). Not yet installed on a cluster; the first install on the target bare-metal cluster is an open item.
+
+## What is in the repository
+
+| Path | Purpose |
+| --- | --- |
+| `Platform/Cloud/helm/charts/vnti-backplane` | One .NET process: Platform Hub (`Vnti.Api.Hub`), National Node (`Vnti.Api.Node`), operations console or simulators. Includes the migration job, probes, PodDisruptionBudget, NetworkPolicy, optional Ingress and optional backup CronJob. |
+| `Platform/Cloud/helm/charts/vnti-portal` | One SvelteKit portal (traveller portal or one destination's government portal). |
+| `Platform/Cloud/helm/helmfile.yaml.gotmpl` | Releases for the hub, the traveller portal, the operations console and, per country, the node and its government portal. |
+| `Platform/Cloud/helm/environments/pilot.yaml` | Pilot values: host names (placeholders), image tags, countries, pod network. |
+| `Platform/Cloud/ops/backup.sh`, `restore.sh` | Database backup and restore (see backup-restore.md). |
+| `Platform/Backplane/Vnti.TrustTool` | Offline signing of trust entries and revocations (see country-onboarding-runbook.md). |
+
+## Sovereignty layout
+
+Each country's node and government portal are released into a namespace of their own (`vnti-node-sa`, `vnti-node-ae`). In production each country runs its own cluster with the same Helmfile and an environment file that lists only that country, plus `hub.enabled: false`. No release gets another country's database connection, keys or trust root. The pilot puts everything in one cluster for convenience only.
+
+## Images
+
+`Platform/Cloud/docker/backplane.Dockerfile` builds one image with every .NET process under `/app/<project>`; the chart chooses the process with `project`. `portal.Dockerfile` builds one image per portal (`--build-arg APP=traveller-portal` or `government-portal`). Push them to the site registry and set `images.*` in the environment file.
+
+## Created out of band (never in values files)
+
+Per release namespace:
+
+| Object | Hub (`vnti-hub`) | Node (`vnti-node-<cc>`) |
+| --- | --- | --- |
+| Secret `vnti-hub-env` / `vnti-node-env` (environment variables) | `ConnectionStrings__Hub`, `ConnectionStrings__Vault`, `Crypto__Vault__KeyId`, `Crypto__Vault__FieldKey`, `Crypto__Vault__LookupKey`, provider credentials | `ConnectionStrings__Node`, `Crypto__Node__KeyId`, `Crypto__Node__FieldKey`, `Crypto__Node__LookupKey`, `Payments__WebhookSecret`, provider credentials |
+| Secret `vnti-hub-keys` / `vnti-node-keys` (files, mounted at `/secrets`) | `hub-token.pem`, `hub-federation.pem` | `node-token.pem`, `node-credential.pem`, `node-federation.pem` |
+| ConfigMap `vnti-trust-bundle` (public, mounted at `/trust`, published by the operator) | `trust-bundle.json` | `trust-bundle.json` |
+| ConfigMap `vnti-pinned-roots` (public, mounted at `/pinned`, owned by this deployment) | `pinned-roots.json`: the roots this deployment accepted out of band | same |
+| TLS secrets for the ingress hosts | `vnti-hub-tls`, `vnti-traveller-portal-tls`, `vnti-ops-console-tls` | `vnti-node-tls`, `vnti-government-portal-tls` |
+
+Keys are RSA 3072 or larger in PKCS#8 PEM. The migration job uses the same connection string keys; give it a role that may run DDL and give the application role DML only where the site's DBA separates them (set `migration.connectionSecretKeys` to other keys).
+
+PostgreSQL is not part of the charts. Use the site's managed PostgreSQL 17 (or an operator) with one database per store: `vnti_hub`, `vnti_vault`, and `vnti_node_<cc>` in the country's own cluster.
+
+## Install
+
+```sh
+cd Platform/Cloud/helm
+helmfile -e pilot diff
+helmfile -e pilot apply
+```
+
+`helmDefaults` sets `atomic: true` and `wait: true`: a release whose migration job or rollout fails is rolled back. Migrations are forward-only SQL files embedded in the image, applied by the pre-install and pre-upgrade hook under a PostgreSQL advisory lock, so two upgrades cannot migrate at once.
+
+## Runtime behaviour that matters for operations
+
+- Replicas: hub and nodes run two replicas by default. Scheduled jobs (expiry, re-screening, reconciliation, retention) take a PostgreSQL advisory lock per pass, so only one replica runs each pass. The federation outbox claims rows with `FOR UPDATE SKIP LOCKED`. Verifier assertion ids are recorded in the node database.
+- The operations console runs one replica: its antiforgery keys are per pod.
+- Trust bundle: the ConfigMap is mounted as a directory (not `subPath`) so an update reaches the pods; the hosts re-read the file every `Federation__TrustBundleReloadSeconds` (default 60). Rotation and revocation need no restart.
+- Client addresses: the APIs read `X-Forwarded-For` only from `ForwardedHeaders__TrustedNetworks__N` (set to the pod network). Portals read the browser's address from the ingress (`ADDRESS_HEADER`, `XFF_DEPTH`) and pass it on sign-in, so the sign-in rate limit applies per client.
+- Federation peers: `Federation__Peers__node_<CC>` (underscore form, valid as an environment variable everywhere) and `Federation__Peers__hub`.
+- Optional federation mTLS: set `Federation__Mtls__ClientCertificatePath`, `ClientKeyPath` for outbound and `Federation__Mtls__Required=true` with `CaBundlePath` for inbound. Inbound needs TLS terminated in the pod; when the ingress or a service mesh terminates TLS, enforce mTLS there and leave `Required` off. Envelope signatures remain the primary control either way.
+- Pods run as non-root with a read-only root filesystem; `/tmp` is an `emptyDir` and `HOME=/tmp`.
+- NetworkPolicy admits traffic to the pods only from the same namespace and the namespaces in `ingressNamespaceSelector`. Egress is open (peers, providers, database); restrict it at the site's firewall.
+
+## Not covered yet
+
+- No HorizontalPodAutoscaler: size from the load test (docs/deployment/load-test.md) first.
+- No Prometheus ServiceMonitor or OpenTelemetry exporter configuration; logs go to standard output.
+- The simulators are not part of the Helmfile. A real deployment configures provider adapters (FR-INT-003) instead.

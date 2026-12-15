@@ -1,0 +1,19 @@
+using Android.App;
+using Android.Content;
+using Android.Content.PM;
+
+namespace Vnti.Wallet.App;
+
+// Custom schemes from OpenID4VCI 1.0 (credential offer) and OpenID4VP 1.0 (authorization request). Any app can
+// declare the same schemes, so Android may ask the traveller which wallet to use (ADR-026 assumption A27).
+[Activity(
+    Theme = "@style/Maui.SplashTheme",
+    MainLauncher = true,
+    Exported = true,
+    LaunchMode = LaunchMode.SingleTask,
+    ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density)]
+[IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault, Intent.CategoryBrowsable], DataScheme = "openid-credential-offer")]
+[IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault, Intent.CategoryBrowsable], DataScheme = "openid4vp")]
+public class MainActivity : MauiAppCompatActivity
+{
+}

@@ -18,5 +18,7 @@ csharp_style_namespace_declarations = file_scoped:warning
 csharp_style_var_for_built_in_types = true:suggestion
 dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CA1848.severity = none
+# CA1859 asks private Task methods to return Task<T> when the callee does; no benefit for awaited calls.
+dotnet_diagnostic.CA1859.severity = none
 dotnet_diagnostic.CA2007.severity = none
 dotnet_diagnostic.CA1716.severity = none

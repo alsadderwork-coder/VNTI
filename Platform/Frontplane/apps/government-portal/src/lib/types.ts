@@ -1,0 +1,301 @@
+export interface CaseSummary {
+	id: string;
+	applicationNumber: string;
+	applicantName: string;
+	nationality: string;
+	productCode: string;
+	productVersion: number;
+	expedited: boolean;
+	status: string;
+	receivedAt: string;
+	openTaskId: string | null;
+	claimedBy: string | null;
+	decisionDueAt?: string | null;
+}
+
+export interface CaseDetail {
+	summary: CaseSummary;
+	retention?: { legalHold: boolean; legalHoldReason: string | null; contentRedactedAt: string | null } | null;
+	package: {
+		subjectId: string;
+		productCode: string;
+		productVersion: number;
+		expedited: boolean;
+		applicant: {
+			givenNames: string;
+			surname: string;
+			dateOfBirth: string;
+			nationality: string;
+			names?: { script: string; purpose: string; givenNames: string; surname: string; transliterationScheme: string | null }[] | null;
+		};
+		document: { documentType: string; issuingCountry: string; number: string; expiresOn: string; chipStatus: string };
+		supportingDocuments?: { documentType: string; issuingCountry: string; number: string; expiresOn: string }[] | null;
+		evidence: { kind: string; outcome: string; confidence: number | null; provider: string; observedAt: string; modality?: string | null; method?: string | null; quality?: number | null; processingLocation?: string | null; assuranceLevel?: number | null }[];
+		answers: Record<string, string>;
+		disclosedFields: string[];
+		financial?: FinancialAssertions | null;
+	} | null;
+	findings: { round: number; dimension: string; ruleId: string; outcome: string; explanation: string; evidenceRef: string | null }[];
+	checks: { checkKind: string; status: string; resultCode: string; provider: string; reference: string | null; completedAt: string; detail: string | null }[];
+	screeningHits: ScreeningHit[];
+	events: { from: string | null; to: string; actor: string; reason: string | null; occurredAt: string }[];
+	workflowLog: { stepId: string; stepType: string; outcome: string; detail: string | null; occurredAt: string }[];
+	informationRequests: { id: string; question: string; status: string; requestedAt: string; respondBy: string; response: string | null; respondedAt: string | null }[];
+	decision: { stage: string; outcome: string; automated: boolean; decidedBy: string; reasonCode: string; reasonText: string | null; productVersionNumber: number; decidedAt: string } | null;
+	payment: { amount: number; currency: string; status: string; completedAt: string | null; refundedAmount: number; refundRequestedAmount: number } | null;
+	authorisation: AuthorisationView | null;
+}
+
+export interface AuthorisationView {
+	id: string;
+	authorisationNumber: string;
+	applicationId: string;
+	applicationNumber: string;
+	productCode: string;
+	status: string;
+	validFrom: string;
+	validUntil: string;
+	issuedAt: string;
+}
+
+export interface ProductVersionView {
+	id: string;
+	productCode: string;
+	versionNumber: number;
+	name: string;
+	status: string;
+	definitionJson: string;
+	createdAt: string;
+	submittedBy: string | null;
+	submittedAt: string | null;
+	publishedAt: string | null;
+	publishedBy: string | null;
+}
+
+export interface VerifierView {
+	id: string;
+	clientId: string;
+	name: string;
+	claimSet: string;
+	active: boolean;
+	createdAt: string;
+}
+
+export interface CountRow {
+	key: string;
+	count: number;
+}
+
+export interface TargetRow {
+	tier: string;
+	decided: number;
+	withinTarget: number;
+	openOverdue: number;
+}
+
+/** An integration adapter declaration (FR-INT-003). */
+export interface AdapterDeclaration {
+	id: string;
+	name: string;
+	categories: string[];
+	direction: string;
+	operations: string[];
+	dataCategories: string[];
+	availability: string[];
+	authentication: string;
+	timeoutSeconds: number;
+	retryPolicy: string;
+	retention: string;
+	processingLocations: string[];
+	storageLocations: string[];
+}
+
+export interface NodeReport {
+	targets?: TargetRow[] | null;
+	from: string;
+	to: string;
+	generatedAt: string;
+	applicationsReceived: number;
+	applicationsByStatus: CountRow[];
+	applicationsByProduct: CountRow[];
+	decisions: CountRow[];
+	processingTime: { decided: number; averageHours: number | null; medianHours: number | null; p90Hours: number | null };
+	queue: { openTasks: number; unclaimed: number; oldestOpenSince: string | null; oldestAgeHours: number | null };
+	pendingExternalChecks: number;
+	payments: CountRow[];
+	credentials: CountRow[];
+	integrations: { checkKind: string; completed: number; unavailable: number; lastUnavailableAt: string | null }[];
+	messaging: { pending: number; retrying: number; parked: number; oldestPendingSince: string | null };
+}
+
+export const crossBorderScopes = [
+	{ value: 'application-history', label: 'Application history' },
+	{ value: 'decision-history', label: 'Decision history' },
+	{ value: 'authorisation-status', label: 'Authorisation status' }
+] as const;
+
+export interface ReleasedData {
+	applications: { applicationNumber: string; productCode: string; status: string; receivedAt: string; decidedAt: string | null }[] | null;
+	decisions: { applicationNumber: string; outcome: string; reasonCode: string; stage: string; decidedAt: string }[] | null;
+	authorisations: { authorisationNumber: string; productCode: string; status: string; validFrom: string; validUntil: string }[] | null;
+}
+
+export interface CrossBorderView {
+	id: string;
+	requestId: string;
+	direction: 'Outgoing' | 'Incoming';
+	counterpartCountry: string;
+	applicationNumber: string;
+	purpose: string;
+	legalBasis: string;
+	scope: string[];
+	requestedBy: string;
+	requestedAt: string;
+	status: 'Pending' | 'Released' | 'Refused' | 'Undeliverable' | 'InvalidResponse';
+	releasedScope: string[];
+	decidedBy: string | null;
+	decisionNote: string | null;
+	decidedAt: string | null;
+	data: ReleasedData | null;
+	availableRecords: Record<string, number> | null;
+}
+
+export const scopeLabel = (value: string) => crossBorderScopes.find((s) => s.value === value)?.label ?? value;
+
+export interface ScreeningHit {
+	id: string;
+	source: string;
+	sourceKind: 'Official' | 'Commercial';
+	listVersion: string;
+	matchType: string;
+	confidence: number;
+	matchAttributes: string;
+	observedAt: string;
+	status: 'Unresolved' | 'Confirmed' | 'FalsePositive' | 'Stale';
+	resolvedBy: string | null;
+	resolution: string | null;
+	resolvedAt: string | null;
+}
+
+/** Financial assertions derived by VNTI; groups the product is not authorised to receive are null (FR-FIN-015). */
+export interface FinancialAssertions {
+	documentClass: string | null;
+	method: string | null;
+	sourceVerified: boolean | null;
+	currency: string | null;
+	periodStart: string | null;
+	periodEnd: string | null;
+	openingBalance: number | null;
+	closingBalance: number | null;
+	averageBalance: number | null;
+	minimumBalance: number | null;
+	recurringIncome: boolean | null;
+	monthlyIncome: number | null;
+	minFieldConfidence: number | null;
+	issues: string[] | null;
+	analysedAt: string;
+}
+
+export type MovementDiscrepancy = {
+	id: string;
+	authorisationId: string;
+	authorisationNumber: string;
+	kind: 'ExpectedEntryNotObserved' | 'ExitNotRecorded' | 'OverstayCandidate';
+	detail: string;
+	status: 'Open' | 'Dismissed' | 'Established';
+	detectedAt: string;
+	reviewedBy: string | null;
+	reviewNote: string | null;
+	reviewedAt: string | null;
+};
+
+export type MovementEvent = {
+	source: string;
+	sourceEventId: string;
+	direction: 'Entry' | 'Exit';
+	eventTime: string;
+	sourceTimeZone: string;
+	checkpoint: string;
+	documentReference: string;
+	state: 'Active' | 'Corrected' | 'Reversed';
+	correctsSourceEventId: string | null;
+	ingestedAt: string;
+};
+
+export type MovementStay = { entryEventId: string; exitEventId: string | null; entryDate: string; exitDate: string | null; days: number; open: boolean };
+
+export type MovementHistory = {
+	authorisationId: string;
+	authorisationNumber: string;
+	permittedDaysPerStay: number;
+	extensionDays: number;
+	rules: { countingRule: string; graceDays: number; maxDaysInWindow: number | null; windowDays: number | null };
+	borderEvents: MovementEvent[];
+	stays: MovementStay[];
+	bookings: { sourceRecordId: string; bookingReference: string; expectedArrival: string; expectedDeparture: string | null; inboundFlight: string | null }[];
+	airlineEvents: { flight: string; eventType: string; eventTime: string }[];
+	discrepancies: MovementDiscrepancy[];
+};
+
+export type StaffAccount = {
+	id: string;
+	email: string;
+	displayName: string;
+	role: string;
+	active: boolean;
+	invitationPending: boolean;
+	locked: boolean;
+	createdAt: string;
+};
+
+export interface SimulationFinding {
+	dimension: string;
+	ruleId: string;
+	outcome: string;
+	explanation: string;
+}
+
+export interface SimulationResult {
+	caseId: string;
+	description: string;
+	route: 'AutoGrantEligible' | 'OfficerReview';
+	findings: SimulationFinding[];
+	currentRoute: string | null;
+	currentFindings: SimulationFinding[] | null;
+	changed: boolean;
+}
+
+/** FR-POL-010: synthetic cases evaluated against a version and the published one. */
+export interface PolicySimulation {
+	versionId: string;
+	productCode: string;
+	versionNumber: number;
+	comparedWithVersion: number | null;
+	results: SimulationResult[];
+}
+
+export interface NotificationTemplateView {
+	id: string;
+	eventKey: string;
+	language: string;
+	channel: string;
+	templateVersion: number;
+	subject: string;
+	body: string;
+	createdBy: string;
+	createdAt: string;
+}
+
+export interface NotificationTemplateCatalogue {
+	events: string[];
+	languages: string[];
+	channels: string[];
+	placeholders: string[];
+	current: NotificationTemplateView[];
+}
+
+export interface CarrierPolicySettings {
+	fallbacks: string[];
+	minimumAvailabilityPercent: number;
+	current: { version: number; availabilityTargetPercent: number; fallback: string; instructions: string; contact: string; createdBy: string; createdAt: string } | null;
+}

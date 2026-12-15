@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Entities (Domain) and service contracts (Services). References no VNTI project and no infrastructure package. -->
+</Project>

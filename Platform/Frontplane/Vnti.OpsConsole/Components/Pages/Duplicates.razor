@@ -1,0 +1,107 @@
+@page "/"
+@inject HubSession Session
+@inject NavigationManager Navigation
+
+<h1>Duplicate review</h1>
+<p class="muted">A face match between two profiles blocks the new one until reviewers decide. Confirming a duplicate takes two reviewers. The similarity score is the provider's; it is evidence for the reviewer, not a decision.</p>
+
+@if (Resolved == 1)
+{
+    <div class="alert">Resolution recorded.</div>
+}
+@if (!string.IsNullOrEmpty(Error))
+{
+    <div class="alert danger">@Error</div>
+}
+
+<p>
+    <a href="/?all=@(All ? 0 : 1)">@(All ? "Show open cases only" : "Show resolved cases too")</a>
+</p>
+
+@if (cases is { Count: 0 })
+{
+    <div class="card">No cases.</div>
+}
+else if (cases is not null)
+{
+    @foreach (var c in cases)
+    {
+        <div class="card">
+            <div style="display:flex;justify-content:space-between">
+                <strong>Case raised @c.CreatedAt.ToString("u")</strong>
+                <span class="badge @(c.Status is "Open" or "PendingConfirmation" ? "warn" : "")">@(c.Status == "PendingConfirmation" ? "Awaiting second reviewer" : c.Status)</span>
+            </div>
+            <p class="muted">Face similarity @c.Score.ToString("0.000")</p>
+            <table>
+                <thead><tr><th></th><th>Name</th><th>Date of birth</th><th>Nationality</th><th>Profile status</th></tr></thead>
+                <tbody>
+                    <tr><td>New profile</td><td>@c.Traveller.Name</td><td>@c.Traveller.DateOfBirth</td><td>@c.Traveller.Nationality</td><td>@c.Traveller.Status</td></tr>
+                    <tr><td>Existing profile</td><td>@c.Candidate.Name</td><td>@c.Candidate.DateOfBirth</td><td>@c.Candidate.Nationality</td><td>@c.Candidate.Status</td></tr>
+                </tbody>
+            </table>
+            @if (c.Status == "PendingConfirmation")
+            {
+                <p>Proposed as the same person by @(c.ProposedBy == me ? "you" : c.ProposedBy): @c.ProposedReason</p>
+            }
+            @if (c.Status == "Open" || (c.Status == "PendingConfirmation" && c.ProposedBy != me))
+            {
+                <form method="post" action="/duplicates/@c.Id/resolve" class="inline" style="margin-top:12px">
+                    <AntiforgeryToken />
+                    <select name="decision">
+                        <option value="distinct">Different people: release the new profile</option>
+                        <option value="duplicate">@(c.Status == "Open" ? "Same person: propose (a second reviewer confirms)" : "Same person: confirm and suspend the new profile")</option>
+                    </select>
+                    <input name="reason" required placeholder="Reason (audited)" style="flex:1" />
+                    <button type="submit">Record</button>
+                </form>
+            }
+            else if (c.Status == "PendingConfirmation")
+            {
+                <p class="muted">Waiting for a second reviewer to confirm.</p>
+            }
+            @if (c.Status is "ClearedDistinct" or "ConfirmedDuplicate")
+            {
+                <p class="muted">Resolved by @c.ResolvedBy: @c.Reason</p>
+            }
+        </div>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery] private int Resolved { get; set; }
+    [SupplyParameterFromQuery] private string? Error { get; set; }
+    [SupplyParameterFromQuery(Name = "all")] private int AllFlag { get; set; }
+
+    private bool All => AllFlag == 1;
+    private List<DuplicateCase>? cases;
+    private string? me;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Session.Account is null)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        if (Session.Account.Role == Roles.Admin)
+        {
+            Navigation.NavigateTo("/trust-store");
+            return;
+        }
+
+        me = Session.Account.Id.ToString();
+        try
+        {
+            cases = await Session.GetAsync<List<DuplicateCase>>($"/api/platform/duplicates?openOnly={(!All).ToString().ToLowerInvariant()}", CancellationToken.None);
+        }
+        catch (HubApiException ex) when (ex.Status == HttpStatusCode.Unauthorized)
+        {
+            Navigation.NavigateTo("/login");
+        }
+        catch (HubApiException ex)
+        {
+            Error = ex.Message;
+        }
+    }
+}

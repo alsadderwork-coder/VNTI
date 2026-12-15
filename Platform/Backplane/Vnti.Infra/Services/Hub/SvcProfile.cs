@@ -1,0 +1,402 @@
+using System.Globalization;
+using NHibernate;
+using NHibernate.Linq;
+using Vnti.Core.Domain.Audit;
+using Vnti.Core.Domain.Travellers;
+using Vnti.Core.Services;
+using Vnti.Core.Services.Identity;
+using Vnti.Core.Services.Messaging;
+using Vnti.Core.Services.Providers;
+using Vnti.Infra.Audit;
+using Vnti.Infra.Messaging;
+using Vnti.Infra.Persistence;
+using Vnti.Infra.Security;
+using Vnti.Infra.Security.Chip;
+
+namespace Vnti.Infra.Services.Hub;
+
+public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality);
+
+public sealed record DocumentInput(string DocumentType, string IssuingCountry, string Number, DateOnly ExpiresOn);
+
+public sealed record DocumentView(Guid Id, string DocumentType, string IssuingCountry, string NumberMasked, DateOnly ExpiresOn, DocumentStatus Status, ChipStatus ChipStatus, DateTimeOffset AddedAt);
+
+public sealed record EvidenceView(Guid Id, Guid? DocumentId, EvidenceKind Kind, EvidenceOutcome Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt);
+
+public sealed record NameInput(string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme);
+
+public sealed record NameView(Guid Id, string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme, DateTimeOffset AddedAt);
+
+public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names);
+
+/// <summary>
+/// The traveller's reusable profile (SRS 7.1, FR-ID): personal details and documents encrypted in
+/// the vault, identity verification through the KYC port, and face deduplication (ADR-022): a
+/// candidate duplicate is never merged automatically; it goes to a platform reviewer.
+/// </summary>
+public sealed class SvcProfile(
+    UnitOfWork vault,
+    SvcAudit vaultAudit,
+    FieldProtector protector,
+    IIdentityVerificationProvider kyc,
+    IDeduplicationProvider dedup,
+    KycProviderRegistry kycProviders,
+    SvcTrustStore trustStore,
+    DocumentTypeCatalogue documentTypes,
+    TimeProvider timeProvider)
+{
+    public const int MaxNameVariants = 10;
+
+    public async Task<Traveller> GetTravellerAsync(Guid accountId, CancellationToken cancellationToken) =>
+        await vault.Session.Query<Traveller>().SingleOrDefaultAsync(t => t.AccountId == accountId, cancellationToken)
+        ?? throw ServiceProblemException.NotFound("profile");
+
+    public async Task<ProfileView> GetAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        var traveller = await GetTravellerAsync(accountId, cancellationToken);
+        var session = vault.Session;
+        var documents = await session.Query<TravelDocument>().Where(d => d.TravellerId == traveller.Id).OrderByDescending(d => d.AddedAt).ToListAsync(cancellationToken);
+        var evidence = await session.Query<EvidenceRecord>().Where(e => e.TravellerId == traveller.Id).OrderByDescending(e => e.ObservedAt).Take(50).ToListAsync(cancellationToken);
+        return new ProfileView(
+            traveller.Id,
+            traveller.Status,
+            ReadPersonal(traveller),
+            documents.Select(ToView).ToList(),
+            evidence.Select(e => new EvidenceView(e.Id, e.DocumentId, e.Kind, e.Outcome, e.Confidence, e.Provider, e.ObservedAt)).ToList(),
+            await ReadNamesAsync(traveller.Id, cancellationToken));
+    }
+
+    public async Task<IReadOnlyList<NameView>> ReadNamesAsync(Guid travellerId, CancellationToken cancellationToken) =>
+        (await vault.Session.Query<TravellerName>().Where(n => n.TravellerId == travellerId).OrderBy(n => n.AddedAt).ToListAsync(cancellationToken))
+        .Select(n => new NameView(n.Id, n.Script, n.Purpose, protector.Unprotect(n.GivenNamesProtected), protector.Unprotect(n.SurnameProtected), n.TransliterationScheme, n.AddedAt))
+        .ToList();
+
+    /// <summary>
+    /// Replaces the traveller's name variants (FR-ID-005). They are self-declared and do not change the
+    /// verified primary name; each must be written in the script it claims.
+    /// </summary>
+    public async Task<IReadOnlyList<NameView>> SetNamesAsync(Guid accountId, IReadOnlyList<NameInput> names, CancellationToken cancellationToken)
+    {
+        if (names.Count > MaxNameVariants)
+        {
+            throw ServiceProblemException.Invalid("names", $"at most {MaxNameVariants} name variants");
+        }
+
+        foreach (var name in names)
+        {
+            if (!NameScripts.IsKnown(name.Script))
+            {
+                throw ServiceProblemException.Invalid("script", $"script must be one of {string.Join(", ", NameScripts.All)}");
+            }
+
+            if (!NamePurposes.All.Contains(name.Purpose))
+            {
+                throw ServiceProblemException.Invalid("purpose", "purpose must be native, alias or previous");
+            }
+
+            if (name.GivenNames is not { Length: > 0 and <= 100 } || name.Surname is not { Length: > 0 and <= 100 }
+                || !NameScripts.Fits(name.Script, name.GivenNames) || !NameScripts.Fits(name.Script, name.Surname))
+            {
+                throw ServiceProblemException.Invalid("name", $"given names and surname must be written in the {name.Script} script, up to 100 characters each");
+            }
+
+            if (name.TransliterationScheme is { Length: > 60 })
+            {
+                throw ServiceProblemException.Invalid("transliterationScheme", "at most 60 characters");
+            }
+        }
+
+        var traveller = await GetTravellerAsync(accountId, cancellationToken);
+        var session = vault.Session;
+        var now = timeProvider.GetUtcNow();
+        foreach (var existing in await session.Query<TravellerName>().Where(n => n.TravellerId == traveller.Id).ToListAsync(cancellationToken))
+        {
+            await session.DeleteAsync(existing, cancellationToken);
+        }
+
+        foreach (var name in names)
+        {
+            await session.SaveAsync(
+                TravellerName.Create(Guid.CreateVersion7(), traveller.Id, name.Script, name.Purpose, protector.Protect(name.GivenNames.Trim()), protector.Protect(name.Surname.Trim()), string.IsNullOrWhiteSpace(name.TransliterationScheme) ? null : name.TransliterationScheme.Trim(), now),
+                cancellationToken);
+        }
+
+        await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "profile.names-updated", AuditOutcomes.Succeeded, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: $"{names.Count} variants"), cancellationToken);
+        return await ReadNamesAsync(traveller.Id, cancellationToken);
+    }
+
+    public IReadOnlyList<DocumentTypeDefinition> DocumentTypes => documentTypes.All;
+
+    /// <summary>The active travel document (the passport), which binds authorisations and identity verification.</summary>
+    public async Task<TravelDocument?> ActiveTravelDocumentAsync(Guid travellerId, CancellationToken cancellationToken) =>
+        await vault.Session.Query<TravelDocument>().SingleOrDefaultAsync(d => d.TravellerId == travellerId && d.Status == DocumentStatus.Active && d.DocumentType == Core.Services.Identity.DocumentTypes.Passport, cancellationToken);
+
+    /// <summary>Active supporting documents of the given types, for a product that asks for them.</summary>
+    public async Task<IReadOnlyList<TravelDocument>> ActiveSupportingDocumentsAsync(Guid travellerId, IReadOnlyCollection<string> types, CancellationToken cancellationToken) =>
+        types.Count == 0 ? [] : await vault.Session.Query<TravelDocument>().Where(d => d.TravellerId == travellerId && d.Status == DocumentStatus.Active && types.Contains(d.DocumentType)).ToListAsync(cancellationToken);
+
+    public PersonalDetails? ReadPersonal(Traveller traveller) =>
+        traveller.SurnameProtected is null
+            ? null
+            : new PersonalDetails(
+                protector.Unprotect(traveller.GivenNamesProtected!),
+                protector.Unprotect(traveller.SurnameProtected),
+                DateOnly.ParseExact(protector.Unprotect(traveller.DateOfBirthProtected!), "yyyy-MM-dd", CultureInfo.InvariantCulture),
+                traveller.Nationality!);
+
+    /// <summary>
+    /// Passive Authentication by VNTI (FR-ID-015, 016) against the approved CSCA trust store. Chip not
+    /// present, not readable, not supported and unverifiable are distinct states, never a failure.
+    /// </summary>
+    private async Task<EvidenceRecord> PassiveAuthenticationAsync(TravelDocument document, ChipReadData? chip, Guid travellerId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (chip is null)
+        {
+            if (document.ChipStatus == ChipStatus.Verified)
+            {
+                document.ChipStatus = ChipStatus.NotReadable;
+            }
+
+            document.ChipDetail = $"chip {document.ChipStatus}";
+            document.ChipCheckedAt = now;
+            return Record(EvidenceOutcome.NotChecked, $"chip:{document.ChipStatus}");
+        }
+
+        byte[] sod;
+        Dictionary<int, byte[]> groups;
+        try
+        {
+            sod = Convert.FromBase64String(chip.Sod);
+            groups = chip.DataGroups.ToDictionary(g => g.Key, g => Convert.FromBase64String(g.Value));
+        }
+        catch (FormatException)
+        {
+            document.ChipStatus = ChipStatus.NotReadable;
+            document.ChipDetail = "chip data could not be decoded";
+            document.ChipCheckedAt = now;
+            return Record(EvidenceOutcome.Inconclusive, "chip:undecodable");
+        }
+
+        var anchors = ChipTrustMaterial.From(await trustStore.ActiveForAsync(document.IssuingCountry, cancellationToken));
+        var pa = PassiveAuthenticator.Verify(sod, groups, anchors, now, DecryptNumber(document));
+        foreach (var anchor in anchors)
+        {
+            anchor.Certificate.Dispose();
+        }
+
+        document.ChipStatus = pa.Outcome switch
+        {
+            PassiveAuthenticationOutcome.Passed => ChipStatus.Verified,
+            PassiveAuthenticationOutcome.Failed => ChipStatus.Failed,
+            _ => ChipStatus.Unverifiable,
+        };
+        document.ChipSod = chip.Sod;
+        document.ChipDg1Protected = groups.TryGetValue(1, out var dg1) ? protector.Protect(Convert.ToBase64String(dg1)) : null;
+        document.ChipCscaThumbprint = pa.CscaThumbprint;
+        document.ChipDetail = pa.Reason;
+        document.ChipCheckedAt = now;
+        return Record(
+            pa.Outcome switch
+            {
+                PassiveAuthenticationOutcome.Passed => EvidenceOutcome.Passed,
+                PassiveAuthenticationOutcome.Failed => EvidenceOutcome.Failed,
+                _ => EvidenceOutcome.Inconclusive,
+            },
+            $"csca:{pa.CscaThumbprint ?? "none"};ds:{pa.DocumentSignerSerial ?? "none"}");
+
+        EvidenceRecord Record(EvidenceOutcome outcome, string reference)
+        {
+            var record = EvidenceRecord.Create(Guid.CreateVersion7(), travellerId, document.Id, EvidenceKind.ChipPassiveAuthentication, outcome, null, VntiEvidence.HubProvider, reference, now, now.AddDays(365));
+            record.Method = "passive-authentication (ICAO Doc 9303 Part 11)";
+            record.ProcessingLocation = VntiEvidence.HubProvider;
+            return record;
+        }
+    }
+
+    public string DecryptNumber(TravelDocument document) => protector.Unprotect(document.NumberProtected);
+
+    public string? DecryptChipDg1(TravelDocument document) => protector.UnprotectOptional(document.ChipDg1Protected);
+
+    public async Task UpdatePersonalAsync(Guid accountId, PersonalDetails details, CancellationToken cancellationToken)
+    {
+        var traveller = await GetTravellerAsync(accountId, cancellationToken);
+        if (traveller.Status is not (ProfileStatus.Incomplete or ProfileStatus.CorrectionRequired or ProfileStatus.IdentityPending))
+        {
+            throw ServiceProblemException.Conflict("verified", "verified identity details change only through a new verification");
+        }
+
+        if (string.IsNullOrWhiteSpace(details.GivenNames) || string.IsNullOrWhiteSpace(details.Surname) || details.Nationality is not { Length: 3 })
+        {
+            throw ServiceProblemException.Invalid("details", "given names, surname and a 3-letter nationality code (ICAO Doc 9303) are required");
+        }
+
+        traveller.GivenNamesProtected = protector.Protect(details.GivenNames.Trim().ToUpperInvariant());
+        traveller.SurnameProtected = protector.Protect(details.Surname.Trim().ToUpperInvariant());
+        traveller.DateOfBirthProtected = protector.Protect(details.DateOfBirth.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        traveller.Nationality = details.Nationality.ToUpperInvariant();
+        traveller.Status = ProfileStatus.IdentityPending;
+        traveller.UpdatedAt = timeProvider.GetUtcNow();
+        await vaultAudit.AppendAsync(vault.Session, new AuditEntry(accountId.ToString(), "profile.details-updated", AuditOutcomes.Succeeded, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString()), cancellationToken);
+    }
+
+    /// <summary>Adds the first document, or replaces the active one (FR-ID-010: replacement supersedes, never edits).</summary>
+    public async Task<DocumentView> AddDocumentAsync(Guid accountId, DocumentInput input, CancellationToken cancellationToken)
+    {
+        var traveller = await GetTravellerAsync(accountId, cancellationToken);
+        if (string.IsNullOrWhiteSpace(input.Number) || input.IssuingCountry is not { Length: 3 } || string.IsNullOrWhiteSpace(input.DocumentType))
+        {
+            throw ServiceProblemException.Invalid("document", "document type, 3-letter issuing state and number are required");
+        }
+
+        var type = documentTypes.Find(input.DocumentType)
+            ?? throw ServiceProblemException.Invalid("documentType", $"document type must be one of {string.Join(", ", documentTypes.All.Select(t => t.Code))}");
+
+        var now = timeProvider.GetUtcNow();
+        if (input.ExpiresOn <= DateOnly.FromDateTime(now.UtcDateTime))
+        {
+            throw ServiceProblemException.Invalid("expired", "the document has expired");
+        }
+
+        var session = vault.Session;
+        var lookup = protector.Lookup(input.Number);
+        var issuing = input.IssuingCountry.ToUpperInvariant();
+        var holder = await session.Query<TravelDocument>().Where(d => d.IssuingCountry == issuing && d.DocumentType == type.Code && d.NumberLookup == lookup && d.Status == DocumentStatus.Active).Select(d => d.TravellerId).FirstOrDefaultAsync(cancellationToken);
+        if (holder != Guid.Empty)
+        {
+            throw ServiceProblemException.Conflict("document-linked", holder == traveller.Id
+                ? "this document is already on your profile"
+                : "this document is linked to another profile; one passport belongs to one profile");
+        }
+
+        var document = TravelDocument.Create(Guid.CreateVersion7(), traveller.Id, type.Code, issuing, protector.Protect(input.Number.Trim().ToUpperInvariant()), lookup, input.ExpiresOn, now);
+        // A new document replaces the active one of the same type only (FR-ID-006).
+        var previous = await session.Query<TravelDocument>().Where(d => d.TravellerId == traveller.Id && d.DocumentType == type.Code && d.Status == DocumentStatus.Active).ToListAsync(cancellationToken);
+        foreach (var old in previous)
+        {
+            old.Status = DocumentStatus.Superseded;
+            old.SupersededBy = document.Id;
+        }
+
+        // The partial unique index checks active documents at statement time; flush the supersede first.
+        await session.FlushAsync(cancellationToken);
+        await session.SaveAsync(document, cancellationToken);
+        await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), previous.Count > 0 ? "profile.document-replaced" : "profile.document-added", AuditOutcomes.Succeeded, TargetType: nameof(TravelDocument), TargetId: document.Id.ToString()), cancellationToken);
+
+        if (previous.Count > 0 && type.TravelDocument)
+        {
+            // Every destination holding an authorisation for this traveller learns that re-link is needed.
+            var granted = await session.Query<DestinationDraft>().Where(d => d.TravellerId == traveller.Id && d.Status == DraftStatus.Granted).Select(d => d.Destination).Distinct().ToListAsync(cancellationToken);
+            var mappings = await session.Query<SubjectMapping>().Where(m => m.TravellerId == traveller.Id && granted.Contains(m.Destination)).ToListAsync(cancellationToken);
+            foreach (var mapping in mappings)
+            {
+                await session.EnqueueAsync(Deployments.Node(mapping.Destination), MessageTypes.DocumentChanged, MessagePurposes.AuthorisationMaintenance, document.Id.ToString(), new DocumentChangedV1(mapping.SubjectId, now), now, cancellationToken);
+            }
+        }
+
+        return ToView(document);
+    }
+
+    /// <summary>
+    /// Runs identity verification on the active document: document authenticity, chip PA, liveness
+    /// and face match from the KYC provider, then (first time) 1:N deduplication in the Hub gallery.
+    /// </summary>
+    public async Task<ProfileView> VerifyIdentityAsync(Guid accountId, string faceToken, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(faceToken) || faceToken.Length > 200)
+        {
+            throw ServiceProblemException.Invalid("face", "a face capture reference is required");
+        }
+
+        var traveller = await GetTravellerAsync(accountId, cancellationToken);
+        var session = vault.Session;
+        await session.LockAsync(traveller, LockMode.Upgrade, cancellationToken);
+        var personal = ReadPersonal(traveller) ?? throw ServiceProblemException.Invalid("details", "add your personal details first");
+        var document = await ActiveTravelDocumentAsync(traveller.Id, cancellationToken)
+            ?? throw ServiceProblemException.Invalid("document", "add your passport first");
+        if (traveller.Status is ProfileStatus.DuplicateReview or ProfileStatus.Suspended)
+        {
+            throw ServiceProblemException.Conflict("on-hold", "your profile is under review");
+        }
+
+        var provider = kycProviders.For(personal.Nationality);
+        IdentityVerificationResult result;
+        try
+        {
+            result = await kyc.VerifyAsync(
+                provider.Id,
+                new IdentityVerificationRequest(traveller.Id.ToString("N"), document.DocumentType, document.IssuingCountry, DecryptNumber(document), personal.GivenNames, personal.Surname, personal.DateOfBirth, faceToken),
+                cancellationToken);
+        }
+        catch (ProviderUnavailableException)
+        {
+            // Outage, timeout or incomplete answer (FR-KYC-006): nothing is recorded as a result; the traveller retries.
+            await vaultAudit.AppendAsync(new AuditEntry(accountId.ToString(), "profile.identity-provider-unavailable", AuditOutcomes.Failed, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: provider.Id), cancellationToken);
+            throw new ServiceProblemException(ProblemKind.Unavailable, "kyc-unavailable", "identity verification is unavailable right now; please try again later");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        document.ChipStatus = Enum.TryParse<ChipStatus>(result.ChipStatus, out var chip) ? chip : ChipStatus.NotReadable;
+        var allPassed = true;
+        foreach (var item in result.Evidence)
+        {
+            if (!Enum.TryParse<EvidenceKind>(item.Kind, out var kind) || !Enum.TryParse<EvidenceOutcome>(item.Outcome, out var outcome))
+            {
+                continue;
+            }
+
+            // FR-ID-015: VNTI performs Passive Authentication itself; a provider's own chip verdict is not evidence.
+            if (kind == EvidenceKind.ChipPassiveAuthentication)
+            {
+                continue;
+            }
+
+            allPassed &= outcome == EvidenceOutcome.Passed || kind == EvidenceKind.InjectionDetection;
+            await session.SaveAsync(Evidence(kind, outcome, item.Confidence, item.Reference, item.Modality, item.Method, item.Quality), cancellationToken);
+        }
+
+        // FR-BIO-008: a missing injection detection outcome is recorded as not checked, never as clear.
+        if (!result.Evidence.Any(e => e.Kind == nameof(EvidenceKind.InjectionDetection)))
+        {
+            await session.SaveAsync(Evidence(EvidenceKind.InjectionDetection, EvidenceOutcome.NotChecked, null, "none", null, null, null), cancellationToken);
+        }
+
+        EvidenceRecord Evidence(EvidenceKind kind, EvidenceOutcome outcome, decimal? confidence, string reference, string? modality, string? method, decimal? quality)
+        {
+            var record = EvidenceRecord.Create(Guid.CreateVersion7(), traveller.Id, document.Id, kind, outcome, confidence, provider.Id, reference, now, now.AddDays(365));
+            record.Modality = modality;
+            record.Method = method;
+            record.Quality = quality;
+            record.ProcessingLocation = provider.ProcessingLocations.FirstOrDefault();
+            record.AssuranceLevel = provider.AssuranceFor(kind.ToString());
+            return record;
+        }
+
+        await session.SaveAsync(await PassiveAuthenticationAsync(document, result.Chip, traveller.Id, now, cancellationToken), cancellationToken);
+        allPassed &= document.ChipStatus != ChipStatus.Failed;
+        if (traveller.Status != ProfileStatus.Active)
+        {
+            var candidates = (await dedup.SearchAndEnrolAsync(traveller.Id, faceToken, cancellationToken)).Where(c => c.TravellerId != traveller.Id).ToList();
+            await session.SaveAsync(EvidenceRecord.Create(Guid.CreateVersion7(), traveller.Id, null, EvidenceKind.Deduplication, candidates.Count == 0 ? EvidenceOutcome.Passed : EvidenceOutcome.Inconclusive, candidates.Count == 0 ? null : candidates.Max(c => c.Score), "hub-dedup", $"candidates:{candidates.Count}", now, null), cancellationToken);
+            foreach (var candidate in candidates)
+            {
+                if (await session.GetAsync<Traveller>(candidate.TravellerId, cancellationToken) is not null)
+                {
+                    await session.SaveAsync(DuplicateReview.Create(Guid.CreateVersion7(), traveller.Id, candidate.TravellerId, candidate.Score, now), cancellationToken);
+                }
+            }
+
+            traveller.Status = candidates.Count > 0 ? ProfileStatus.DuplicateReview : allPassed ? ProfileStatus.Active : ProfileStatus.CorrectionRequired;
+        }
+
+        traveller.UpdatedAt = now;
+        await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "profile.identity-verified", allPassed ? AuditOutcomes.Succeeded : AuditOutcomes.Failed, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: $"status {traveller.Status}"), cancellationToken);
+        return await GetAsync(accountId, cancellationToken);
+    }
+
+    public DocumentView ToView(TravelDocument d)
+    {
+        var number = DecryptNumber(d);
+        var masked = number.Length <= 3 ? number : new string('*', number.Length - 3) + number[^3..];
+        return new(d.Id, d.DocumentType, d.IssuingCountry, masked, d.ExpiresOn, d.Status, d.ChipStatus, d.AddedAt);
+    }
+}

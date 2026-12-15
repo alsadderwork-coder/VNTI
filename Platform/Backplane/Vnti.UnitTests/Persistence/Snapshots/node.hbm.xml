@@ -1,0 +1,852 @@
+<?xml version="1.0" encoding="utf-8"?>
+<hibernate-mapping xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" assembly="Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" xmlns="urn:nhibernate-mapping-2.2">
+  <class name="Vnti.Core.Domain.Audit.AuditEvent" table="audit_event" mutable="false">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="Sequence" column="sequence" not-null="true" />
+    <property name="OccurredAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
+    <property name="CountryCode">
+      <column name="country_code" unique="false" sql-type="text" />
+    </property>
+    <property name="ActorId">
+      <column name="actor_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ActorRole">
+      <column name="actor_role" unique="false" sql-type="text" />
+    </property>
+    <property name="Action">
+      <column name="action" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="TargetType">
+      <column name="target_type" unique="false" sql-type="text" />
+    </property>
+    <property name="TargetId">
+      <column name="target_id" unique="false" sql-type="text" />
+    </property>
+    <property name="Outcome">
+      <column name="outcome" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Reason">
+      <column name="reason" unique="false" sql-type="text" />
+    </property>
+    <property name="Purpose">
+      <column name="purpose" unique="false" sql-type="text" />
+    </property>
+    <property name="CorrelationId">
+      <column name="correlation_id" unique="false" sql-type="text" />
+    </property>
+    <property name="PreviousHash">
+      <column name="previous_hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Hash">
+      <column name="hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+  </class>
+  <class name="Vnti.Core.Domain.Audit.AuditChainHead" table="audit_chain_head">
+    <id name="Id" column="id" type="Int32">
+      <generator class="assigned" />
+    </id>
+    <property name="LastSequence" column="last_sequence" not-null="true" />
+    <property name="LastHash">
+      <column name="last_hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+  </class>
+  <class name="Vnti.Core.Domain.Messaging.OutboxMessage" table="outbox_message">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="Recipient">
+      <column name="recipient" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="MessageType">
+      <column name="message_type" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Purpose">
+      <column name="purpose" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CorrelationId">
+      <column name="correlation_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="PayloadJson">
+      <column name="payload_json" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="NextAttemptAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="next_attempt_at" not-null="true" />
+    <property name="DispatchedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="dispatched_at" />
+    <property name="Attempts" column="attempts" not-null="true" />
+    <property name="LastError">
+      <column name="last_error" unique="false" sql-type="text" />
+    </property>
+  </class>
+  <class name="Vnti.Core.Domain.Messaging.InboxMessage" table="inbox_message">
+    <id name="Id" type="String">
+      <column name="id" sql-type="text" />
+      <generator class="assigned" />
+    </id>
+    <property name="MessageType">
+      <column name="message_type" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ReceivedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Identity.UserAccount" table="user_account">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="Kind" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Identity.AccountKind, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="kind" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Email">
+      <column name="email" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="PasswordHash">
+      <column name="password_hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CountryCode">
+      <column name="country_code" unique="false" sql-type="text" />
+    </property>
+    <property name="Role">
+      <column name="role" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DisplayName">
+      <column name="display_name" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="EmailVerifiedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="email_verified_at" />
+    <property name="EmailVerificationCodeHash">
+      <column name="email_verification_code_hash" unique="false" sql-type="text" />
+    </property>
+    <property name="FailedSignIns" column="failed_sign_ins" not-null="true" />
+    <property name="LockedUntil" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="locked_until" />
+    <property name="SecondFactor">
+      <column name="second_factor" unique="false" sql-type="text" />
+    </property>
+    <property name="Active" column="active" not-null="true" />
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Identity.RefreshToken" table="refresh_token">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="AccountId" column="account_id" not-null="true" />
+    <property name="FamilyId" column="family_id" not-null="true" />
+    <property name="TokenHash">
+      <column name="token_hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="IssuedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="issued_at" not-null="true" />
+    <property name="ExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
+    <property name="UsedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="used_at" />
+    <property name="RevokedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="revoked_at" />
+  </class>
+  <class name="Vnti.Core.Domain.Catalogue.ProductVersion" table="product_version">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="CountryCode">
+      <column name="country_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ProductCode">
+      <column name="product_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="VersionNumber" column="version_number" not-null="true" />
+    <property name="Name">
+      <column name="name" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Catalogue.ProductVersionStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DefinitionJson">
+      <column name="definition_json" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedBy">
+      <column name="created_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="SubmittedBy">
+      <column name="submitted_by" unique="false" sql-type="text" />
+    </property>
+    <property name="SubmittedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="submitted_at" />
+    <property name="PublishedBy">
+      <column name="published_by" unique="false" sql-type="text" />
+    </property>
+    <property name="PublishedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="published_at" />
+  </class>
+  <class name="Vnti.Core.Domain.Applications.DestinationApplication" table="destination_application">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="CountryCode">
+      <column name="country_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ApplicationNumber">
+      <column name="application_number" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SubjectId">
+      <column name="subject_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="HubDraftId" column="hub_draft_id" not-null="true" />
+    <property name="SubmissionId" column="submission_id" not-null="true" />
+    <property name="ProductVersionId" column="product_version_id" not-null="true" />
+    <property name="ProductCode">
+      <column name="product_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ProductVersionNumber" column="product_version_number" not-null="true" />
+    <property name="Expedited" column="expedited" not-null="true" />
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Applications.ApplicationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="PackageProtected">
+      <column name="package_protected" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DocumentNumberLookup">
+      <column name="document_number_lookup" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ApplicantNameProtected">
+      <column name="applicant_name_protected" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Nationality">
+      <column name="nationality" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ReceivedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
+    <property name="UpdatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
+    <property name="DecidedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" />
+    <property name="DecisionDueAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decision_due_at" />
+    <property name="ContentRedactedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="content_redacted_at" />
+    <property name="LegalHold" column="legal_hold" not-null="true" />
+    <property name="LegalHoldReason">
+      <column name="legal_hold_reason" unique="false" sql-type="text" />
+    </property>
+  </class>
+  <class name="Vnti.Core.Domain.Applications.ApplicationEvent" table="application_event" mutable="false">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="ApplicationId" column="application_id" not-null="true" />
+    <property name="FromStatus" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Applications.ApplicationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="from_status" unique="false" sql-type="text" />
+    </property>
+    <property name="ToStatus" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Applications.ApplicationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="to_status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Actor">
+      <column name="actor" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Reason">
+      <column name="reason" unique="false" sql-type="text" />
+    </property>
+    <property name="OccurredAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Applications.Decision" table="decision" mutable="false">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="ApplicationId" column="application_id" not-null="true" />
+    <property name="Outcome" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Applications.DecisionOutcome, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="outcome" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Automated" column="automated" not-null="true" />
+    <property name="DecidedBy">
+      <column name="decided_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ReasonCode">
+      <column name="reason_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ReasonText">
+      <column name="reason_text" unique="false" sql-type="text" />
+    </property>
+    <property name="ProductVersionNumber" column="product_version_number" not-null="true" />
+    <property name="Stage" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Applications.DecisionStage, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="stage" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DecidedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Applications.InformationRequest" table="information_request">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="ApplicationId" column="application_id" not-null="true" />
+    <property name="Question">
+      <column name="question" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="RequestedBy">
+      <column name="requested_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="RequestedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="requested_at" not-null="true" />
+    <property name="RespondBy" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="respond_by" not-null="true" />
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Applications.InformationRequestStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Response">
+      <column name="response" unique="false" sql-type="text" />
+    </property>
+    <property name="RespondedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="responded_at" />
+  </class>
+  <class name="Vnti.Core.Domain.Payments.PaymentOrder" table="payment_order">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="ApplicationId" column="application_id" not-null="true" />
+    <property name="Amount">
+      <column name="amount" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="Currency">
+      <column name="currency" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="QuoteJson">
+      <column name="quote_json" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Payments.PaymentStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ProviderCheckoutId">
+      <column name="provider_checkout_id" unique="false" sql-type="text" />
+    </property>
+    <property name="CheckoutUrl">
+      <column name="checkout_url" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="CompletedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" />
+    <property name="RefundedAmount">
+      <column name="refunded_amount" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="RefundRequestedAmount">
+      <column name="refund_requested_amount" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
+  </class>
+  <class name="Vnti.Core.Domain.Payments.PaymentEvent" table="payment_event">
+    <id name="Id" type="String">
+      <column name="id" sql-type="text" />
+      <generator class="assigned" />
+    </id>
+    <property name="PaymentOrderId" column="payment_order_id" not-null="true" />
+    <property name="EventType">
+      <column name="event_type" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="PayloadJson">
+      <column name="payload_json" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ReceivedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Workflow.WorkflowInstance" table="workflow_instance">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="ApplicationId" column="application_id" not-null="true" />
+    <property name="ProductVersionId" column="product_version_id" not-null="true" />
+    <property name="CurrentStepId">
+      <column name="current_step_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Workflow.WorkflowStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="StartedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="started_at" not-null="true" />
+    <property name="UpdatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Workflow.WorkflowStepLog" table="workflow_step_log" mutable="false">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="InstanceId" column="instance_id" not-null="true" />
+    <property name="StepId">
+      <column name="step_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="StepType">
+      <column name="step_type" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Outcome">
+      <column name="outcome" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Detail">
+      <column name="detail" unique="false" sql-type="text" />
+    </property>
+    <property name="OccurredAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Workflow.ReviewTask" table="review_task">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="ApplicationId" column="application_id" not-null="true" />
+    <property name="InstanceId" column="instance_id" not-null="true" />
+    <property name="StepId">
+      <column name="step_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="RequiredRole">
+      <column name="required_role" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Workflow.ReviewTaskStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ClaimedBy">
+      <column name="claimed_by" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="CompletedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" />
+  </class>
+  <class name="Vnti.Core.Domain.Assessments.ExternalCheck" table="external_check" mutable="false">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="ApplicationId" column="application_id" not-null="true" />
+    <property name="CheckKind">
+      <column name="check_kind" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Assessments.CheckStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Provider">
+      <column name="provider" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ProviderReference">
+      <column name="provider_reference" unique="false" sql-type="text" />
+    </property>
+    <property name="ResultCode">
+      <column name="result_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Detail">
+      <column name="detail" unique="false" sql-type="text" />
+    </property>
+    <property name="CompletedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Assessments.AssessmentFinding" table="assessment_finding" mutable="false">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="ApplicationId" column="application_id" not-null="true" />
+    <property name="Round" column="round" not-null="true" />
+    <property name="Dimension" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Assessments.AssessmentDimension, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="dimension" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="RuleId">
+      <column name="rule_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Outcome" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Assessments.FindingOutcome, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="outcome" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Explanation">
+      <column name="explanation" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="EvidenceRef">
+      <column name="evidence_ref" unique="false" sql-type="text" />
+    </property>
+    <property name="ProductVersionNumber" column="product_version_number" not-null="true" />
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Authorisations.Authorisation" table="authorisation">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="CountryCode">
+      <column name="country_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ApplicationId" column="application_id" not-null="true" />
+    <property name="AuthorisationNumber">
+      <column name="authorisation_number" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SubjectId">
+      <column name="subject_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ProductCode">
+      <column name="product_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DocumentNumberLookup">
+      <column name="document_number_lookup" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DocumentIssuingCountry">
+      <column name="document_issuing_country" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ValidFrom" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="valid_from" not-null="true" />
+    <property name="ValidUntil" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="valid_until" not-null="true" />
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Authorisations.AuthorisationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CredentialJws">
+      <column name="credential_jws" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="IssuedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="issued_at" not-null="true" />
+    <property name="StayExtensionDays" column="stay_extension_days" not-null="true" />
+    <property name="StatusListIndex" column="status_list_index" />
+    <property name="DocumentNumberProtected">
+      <column name="document_number_protected" unique="false" sql-type="text" />
+    </property>
+  </class>
+  <class name="Vnti.Core.Domain.Authorisations.AuthorisationStatusEvent" table="authorisation_status_event" mutable="false">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="AuthorisationId" column="authorisation_id" not-null="true" />
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Authorisations.AuthorisationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Actor">
+      <column name="actor" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Reason">
+      <column name="reason" unique="false" sql-type="text" />
+    </property>
+    <property name="OccurredAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Authorisations.WalletOffer" table="wallet_offer">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="AuthorisationId" column="authorisation_id" not-null="true" />
+    <property name="CodeHash">
+      <column name="code_hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="ExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
+    <property name="RedeemedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="redeemed_at" />
+    <property name="AccessTokenHash">
+      <column name="access_token_hash" unique="false" sql-type="text" />
+    </property>
+    <property name="AccessTokenExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="access_token_expires_at" />
+    <property name="CredentialIssuedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="credential_issued_at" />
+    <property name="HolderKeyThumbprint">
+      <column name="holder_key_thumbprint" unique="false" sql-type="text" />
+    </property>
+    <property name="WithdrawnAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="withdrawn_at" />
+  </class>
+  <class name="Vnti.Core.Domain.Authorisations.WalletNonce" table="wallet_nonce">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="NonceHash">
+      <column name="nonce_hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
+    <property name="UsedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="used_at" />
+  </class>
+  <class name="Vnti.Core.Domain.Authorisations.PresentationSession" table="presentation_session">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="VerifierClientId">
+      <column name="verifier_client_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ClaimSet">
+      <column name="claim_set" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="StateHash">
+      <column name="state_hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Nonce">
+      <column name="nonce" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="ExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
+    <property name="RespondedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="responded_at" />
+    <property name="Status">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Error">
+      <column name="error" unique="false" sql-type="text" />
+    </property>
+    <property name="OutcomeProtected">
+      <column name="outcome_protected" unique="false" sql-type="text" />
+    </property>
+  </class>
+  <class name="Vnti.Core.Domain.Authorisations.Verifier" table="verifier">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="ClientId">
+      <column name="client_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Name">
+      <column name="name" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ClaimSet">
+      <column name="claim_set" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="PublicJwk">
+      <column name="public_jwk" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Active" column="active" not-null="true" />
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Exchange.CrossBorderRequest" table="cross_border_request">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="CountryCode">
+      <column name="country_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="RequestId" column="request_id" not-null="true" />
+    <property name="Direction" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Exchange.CrossBorderDirection, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="direction" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CounterpartCountry">
+      <column name="counterpart_country" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ApplicationId" column="application_id" />
+    <property name="ApplicationNumber">
+      <column name="application_number" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SubjectId">
+      <column name="subject_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Purpose">
+      <column name="purpose" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="LegalBasis">
+      <column name="legal_basis" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Scope">
+      <column name="scope" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="RequestedBy">
+      <column name="requested_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="RequestedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="requested_at" not-null="true" />
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Exchange.CrossBorderStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ReleasedScope">
+      <column name="released_scope" unique="false" sql-type="text" />
+    </property>
+    <property name="DecidedBy">
+      <column name="decided_by" unique="false" sql-type="text" />
+    </property>
+    <property name="DecisionNote">
+      <column name="decision_note" unique="false" sql-type="text" />
+    </property>
+    <property name="DecidedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" />
+    <property name="Attestation">
+      <column name="attestation" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Assessments.ScreeningHit" table="screening_hit">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="ApplicationId" column="application_id" not-null="true" />
+    <property name="CheckId" column="check_id" not-null="true" />
+    <property name="Source">
+      <column name="source" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SourceKind">
+      <column name="source_kind" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ListVersion">
+      <column name="list_version" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="MatchType">
+      <column name="match_type" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Confidence">
+      <column name="confidence" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="MatchAttributes">
+      <column name="match_attributes" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Signature">
+      <column name="signature" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ObservedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="observed_at" not-null="true" />
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Assessments.ScreeningHitStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ResolvedBy">
+      <column name="resolved_by" unique="false" sql-type="text" />
+    </property>
+    <property name="Resolution">
+      <column name="resolution" unique="false" sql-type="text" />
+    </property>
+    <property name="ResolvedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="resolved_at" />
+  </class>
+  <class name="Vnti.Core.Domain.Notifications.NotificationTemplate" table="notification_template">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="CountryCode">
+      <column name="country_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="EventKey">
+      <column name="event_key" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Language">
+      <column name="language" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Channel">
+      <column name="channel" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="TemplateVersion" column="template_version" not-null="true" />
+    <property name="Subject">
+      <column name="subject" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Body">
+      <column name="body" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedBy">
+      <column name="created_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Authorisations.CarrierPolicy" table="carrier_policy">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="CountryCode">
+      <column name="country_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="PolicyVersion" column="policy_version" not-null="true" />
+    <property name="AvailabilityTargetPercent">
+      <column name="availability_target_percent" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="Fallback">
+      <column name="fallback" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Instructions">
+      <column name="instructions" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Contact">
+      <column name="contact" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedBy">
+      <column name="created_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Movement.PassengerBooking" table="passenger_booking">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="Source">
+      <column name="source" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SourceRecordId">
+      <column name="source_record_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="BookingReference">
+      <column name="booking_reference" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DocumentNumberLookup">
+      <column name="document_number_lookup" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DocumentIssuingCountry">
+      <column name="document_issuing_country" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ExpectedArrival" type="NHibernate.Type.DateOnlyAsDateType, NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4" column="expected_arrival" not-null="true" />
+    <property name="ExpectedDeparture" type="NHibernate.Type.DateOnlyAsDateType, NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4" column="expected_departure" />
+    <property name="InboundFlight">
+      <column name="inbound_flight" unique="false" sql-type="text" />
+    </property>
+    <property name="AuthorisationId" column="authorisation_id" />
+    <property name="ReceivedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Movement.AirlineEvent" table="airline_event">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="Source">
+      <column name="source" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SourceEventId">
+      <column name="source_event_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Flight">
+      <column name="flight" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="EventType" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Movement.AirlineEventType, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="event_type" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="EventTime" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="event_time" not-null="true" />
+    <property name="DocumentNumberLookup">
+      <column name="document_number_lookup" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DocumentIssuingCountry">
+      <column name="document_issuing_country" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="AuthorisationId" column="authorisation_id" />
+    <property name="ReceivedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
+  </class>
+  <class name="Vnti.Core.Domain.Movement.MovementEvent" table="movement_event">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="Source">
+      <column name="source" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SourceEventId">
+      <column name="source_event_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Direction" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Movement.MovementDirection, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="direction" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="EventTime" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="event_time" not-null="true" />
+    <property name="SourceTimeZone">
+      <column name="source_time_zone" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="IngestedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="ingested_at" not-null="true" />
+    <property name="Checkpoint">
+      <column name="checkpoint" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CountryCode">
+      <column name="country_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DocumentReference">
+      <column name="document_reference" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DocumentNumberLookup">
+      <column name="document_number_lookup" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DocumentIssuingCountry">
+      <column name="document_issuing_country" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="IdentityVerificationRef">
+      <column name="identity_verification_ref" unique="false" sql-type="text" />
+    </property>
+    <property name="State" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Movement.MovementState, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="state" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CorrectsSourceEventId">
+      <column name="corrects_source_event_id" unique="false" sql-type="text" />
+    </property>
+    <property name="AuthorisationId" column="authorisation_id" />
+  </class>
+  <class name="Vnti.Core.Domain.Movement.MovementDiscrepancy" table="movement_discrepancy">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="AuthorisationId" column="authorisation_id" not-null="true" />
+    <property name="SubjectId">
+      <column name="subject_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Kind" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Movement.DiscrepancyKind, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="kind" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="OccurrenceKey">
+      <column name="occurrence_key" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Detail">
+      <column name="detail" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Movement.DiscrepancyStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DetectedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="detected_at" not-null="true" />
+    <property name="ReviewedBy">
+      <column name="reviewed_by" unique="false" sql-type="text" />
+    </property>
+    <property name="ReviewNote">
+      <column name="review_note" unique="false" sql-type="text" />
+    </property>
+    <property name="ReviewedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="reviewed_at" />
+  </class>
+</hibernate-mapping>

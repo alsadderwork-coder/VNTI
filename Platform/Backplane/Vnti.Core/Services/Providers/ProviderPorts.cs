@@ -1,0 +1,151 @@
+using Vnti.Core.Services.Assessments;
+
+namespace Vnti.Core.Services.Providers;
+
+// Ports to external providers (SRS 13). The pilot binds every port to the simulators; production
+// binds certified providers. Results keep provenance (provider, reference) for evidence records.
+
+public sealed record ScreeningRequest(string SubjectRef, string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality);
+
+public enum ScreeningSourceKind
+{
+    /// <summary>Official sanctions lists, national watchlists, law-enforcement sources.</summary>
+    Official,
+
+    /// <summary>Approved commercial PEP and adverse-media data: supplemental only (FR-SEC-005).</summary>
+    Commercial,
+}
+
+/// <summary>One source consulted by a screening run, with the list version it used (FR-SEC-004).</summary>
+public sealed record ScreeningSourceStatus(string Source, ScreeningSourceKind Kind, string? ListVersion, bool Available);
+
+/// <summary>One candidate record returned by a source. MatchType is "match" or "possibleMatch".</summary>
+public sealed record ScreeningHitData(string Source, ScreeningSourceKind SourceKind, string ListVersion, string MatchType, decimal Confidence, string MatchAttributes);
+
+public sealed record ScreeningOutcome(CheckResult Result, IReadOnlyList<ScreeningSourceStatus> Sources, IReadOnlyList<ScreeningHitData> Hits);
+
+/// <summary>Sanctions and watchlist screening inside the destination node (SRS v1.2 business activity, FR-SEC-009).</summary>
+public interface IScreeningProvider
+{
+    Task<ScreeningOutcome> ScreenAsync(ScreeningRequest request, CancellationToken cancellationToken);
+}
+
+public sealed record DocumentCheckRequest(string IssuingCountry, string DocumentType, string DocumentNumber);
+
+/// <summary>Stolen and lost travel document check, routed through the destination's NCB (SRS v1.2).</summary>
+public interface ISltdProvider
+{
+    Task<CheckResult> CheckAsync(DocumentCheckRequest request, CancellationToken cancellationToken);
+}
+
+public sealed record CheckoutRequest(Guid OrderId, decimal Amount, string Currency, string Description, Uri ReturnUrl, Uri WebhookUrl);
+
+public sealed record Checkout(string CheckoutId, Uri CheckoutUrl);
+
+/// <summary>Payment service provider: hosted checkout plus signed webhooks (FR-PAY).</summary>
+public interface IPaymentProvider
+{
+    Task<Checkout> CreateCheckoutAsync(CheckoutRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Asks for a refund; the outcome arrives later as a signed refund.succeeded or refund.failed webhook.</summary>
+    /// <returns>The provider's refund reference.</returns>
+    Task<string> RefundAsync(RefundRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>The idempotency key makes a retried request refund once.</summary>
+public sealed record RefundRequest(string CheckoutId, decimal Amount, string Currency, string IdempotencyKey);
+
+public sealed record IdentityVerificationRequest(
+    string TravellerRef,
+    string DocumentType,
+    string IssuingCountry,
+    string DocumentNumber,
+    string GivenNames,
+    string Surname,
+    DateOnly DateOfBirth,
+    string FaceToken);
+
+public sealed record ProviderEvidence(string Kind, string Outcome, decimal? Confidence, string Reference, string? Modality = null, string? Method = null, decimal? Quality = null);
+
+/// <summary>
+/// Raw chip data groups read over NFC (FR-ID-015), base64: the Document Security Object and the data
+/// groups by number (1 = MRZ, 2 = face). In production the native app reads the chip; in the pilot the
+/// simulator synthesises it. VNTI verifies it itself (Passive Authentication), never the provider.
+/// </summary>
+public sealed record ChipReadData(string Sod, IReadOnlyDictionary<int, string> DataGroups);
+
+public sealed record IdentityVerificationResult(string Provider, string ChipStatus, IReadOnlyList<ProviderEvidence> Evidence, ChipReadData? Chip = null);
+
+/// <summary>
+/// KYC provider: document authenticity, chip Passive Authentication, liveness with injection and
+/// deepfake detection (the provider's duty, SRS v1.2), and face match. Raw images stay with the provider.
+/// </summary>
+public interface IIdentityVerificationProvider
+{
+    /// <summary>Verifies with the registered provider <paramref name="providerId"/>. Throws <see cref="ProviderUnavailableException"/> on outage or timeout.</summary>
+    Task<IdentityVerificationResult> VerifyAsync(string providerId, IdentityVerificationRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>A provider could not be reached or answered incompletely; callers must not treat it as a result.</summary>
+public sealed class ProviderUnavailableException(string provider, Exception? inner = null) : Exception($"Provider '{provider}' is unavailable.", inner)
+{
+    public string Provider { get; } = provider;
+}
+
+public sealed record AssuranceEvidence(string Check, int Level, string Report);
+
+/// <summary>
+/// A provider registration (FR-KYC-002, 007): where it processes and stores data, how long it keeps
+/// it, what independent assurance it showed, and which travellers it serves. Destinations accept or
+/// reject evidence by these declarations, never by provider name.
+/// </summary>
+public sealed class ProviderRegistration
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Kind { get; set; } = "kyc";
+    public List<string> ProcessingLocations { get; set; } = [];
+    public List<string> StorageLocations { get; set; } = [];
+    public int RetentionDays { get; set; }
+
+    /// <summary>Highest assurance level shown in an independent report, per check (for example liveness: 2).</summary>
+    public List<AssuranceEvidence> Assurance { get; set; } = [];
+
+    /// <summary>Nationalities (alpha-3) this provider is routed for. Empty: the default provider.</summary>
+    public List<string> Nationalities { get; set; } = [];
+
+    public int AssuranceFor(string check) => Assurance.Where(a => string.Equals(a.Check, check, StringComparison.OrdinalIgnoreCase)).Select(a => a.Level).DefaultIfEmpty(0).Max();
+}
+
+public sealed record DuplicateCandidate(Guid TravellerId, decimal Score);
+
+/// <summary>Hub face deduplication gallery (ADR-022): 1:N search, then enrolment.</summary>
+public interface IDeduplicationProvider
+{
+    Task<IReadOnlyList<DuplicateCandidate>> SearchAndEnrolAsync(Guid travellerId, string faceToken, CancellationToken cancellationToken);
+}
+
+/// <summary>Transactional e-mail and SMS.</summary>
+public interface INotificationProvider
+{
+    Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Financial Document Intelligence (FR-FIN-004..007) and open-banking (FR-FIN-016) port. The provider
+/// classifies and extracts with confidence and provenance; VNTI validates and derives assertions.
+/// </summary>
+public interface IFinancialEvidenceProvider
+{
+    /// <exception cref="ProviderUnavailableException">The provider did not answer or answered incompletely.</exception>
+    Task<Services.Financial.FinancialExtraction> AnalyseDocumentAsync(string travellerRef, string fileName, string mediaType, byte[] content, CancellationToken cancellationToken);
+
+    /// <exception cref="ProviderUnavailableException">The bank connection failed.</exception>
+    Task<Services.Financial.FinancialExtraction> ReadOpenBankingAsync(string travellerRef, string bankId, string consentReference, CancellationToken cancellationToken);
+}
+
+/// <summary>Provider name of evidence VNTI produces itself (Passive Authentication at the Hub), as opposed to an external provider.</summary>
+public static class VntiEvidence
+{
+    public const string HubProvider = "vnti-hub";
+}

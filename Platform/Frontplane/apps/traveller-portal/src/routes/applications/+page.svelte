@@ -1,0 +1,131 @@
+<script lang="ts">
+	import { invalidateAll } from '$app/navigation';
+	import Card from '@vnti/ui/card.svelte';
+	import CardHeader from '@vnti/ui/card-header.svelte';
+	import CardTitle from '@vnti/ui/card-title.svelte';
+	import CardDescription from '@vnti/ui/card-description.svelte';
+	import CardContent from '@vnti/ui/card-content.svelte';
+	import Textarea from '@vnti/ui/textarea.svelte';
+	import Label from '@vnti/ui/label.svelte';
+	import Button, { buttonClass } from '@vnti/ui/button.svelte';
+	import Badge from '@vnti/ui/badge.svelte';
+	import Alert from '@vnti/ui/alert.svelte';
+	import { credentialClaims, statusVariant } from '#lib/index.js';
+	import { i18n } from '#lib/i18n.js';
+	import type { PageProps } from './$types';
+
+	let { data, form }: PageProps = $props();
+	const { t, f, status } = $derived(i18n(data.locale));
+	const terminal = new Set(['Granted', 'Refused', 'Withdrawn', 'Revoked', 'NotAccepted']);
+	const pending = $derived(data.drafts.some((d) => ['Submitting', 'Submitted', 'InAssessment', 'UnderReconsideration'].includes(d.status)));
+
+	// Applications move on the destination's side; refresh while any is in progress.
+	$effect(() => {
+		if (!pending) return;
+		const timer = setInterval(() => invalidateAll(), 5000);
+		return () => clearInterval(timer);
+	});
+</script>
+
+<div class="grid gap-6">
+	<div class="flex items-center justify-between">
+		<div>
+			<h1 class="text-2xl font-semibold">{t('applications.title')}</h1>
+			<p class="text-sm text-muted-foreground">{t('applications.lead')}</p>
+		</div>
+		<Button href="/apply">{t('applications.new')}</Button>
+	</div>
+
+	{#if data.submitted}<Alert>{t('applications.submitted')}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+
+	{#each data.drafts as d (d.id)}
+		{@const claims = credentialClaims(d.credentialJws)}
+		{@const authz = (claims?.vnti_authz ?? null) as Record<string, unknown> | null}
+		<Card>
+			<CardHeader>
+				<div class="flex items-start justify-between gap-4">
+					<div>
+						<CardTitle>{d.destination}: {d.productCode} <span class="text-sm font-normal text-muted-foreground">v{d.productVersion}</span></CardTitle>
+						<CardDescription>
+							<span dir="ltr">{d.applicationNumber ?? t('applications.numberPending')}</span>{d.expedited ? ` · ${t('applications.expedited')}` : ''} · {t('applications.updated', { when: f.dateTime(d.updatedAt) })}
+						</CardDescription>
+					</div>
+					<Badge variant={statusVariant(d.status) as never}>{status(d.status)}</Badge>
+				</div>
+			</CardHeader>
+			<CardContent class="grid gap-4">
+				{#if d.nextAction}<p class="text-sm">{d.nextAction}</p>{/if}
+
+				{#if d.quote}
+					<div class="rounded-md border p-3 text-sm">
+						{#each d.quote.lines as line (line.code)}
+							<div class="flex justify-between"><span>{line.label}</span><span>{f.money(line.amount, d.quote.currency)}</span></div>
+						{/each}
+						<div class="mt-1 flex justify-between border-t pt-1 font-medium"><span>{t('applications.total')}</span><span>{f.money(d.quote.total, d.quote.currency)}</span></div>
+					</div>
+				{/if}
+
+				{#if d.status === 'PaymentRequired' && d.checkoutUrl}
+					<div><Button href={d.checkoutUrl}>{t('applications.pay', { amount: d.quote ? f.money(d.quote.total, d.quote.currency) : '' })}</Button></div>
+				{/if}
+
+				{#if d.status === 'InformationRequested' && d.informationRequest}
+					<form method="POST" action="?/respond" class="grid gap-3 rounded-md border p-3">
+						<input type="hidden" name="id" value={d.id} />
+						<input type="hidden" name="requestId" value={d.informationRequest.id} />
+						<div class="text-sm"><span class="font-medium">{t('applications.asks')}</span> {d.informationRequest.question}</div>
+						<div class="text-xs text-muted-foreground">{t('applications.respondBy', { when: f.dateTime(d.informationRequest.respondBy) })}</div>
+						<Label>{t('applications.answer')}<Textarea name="response" required /></Label>
+						<div><Button type="submit">{t('applications.sendAnswer')}</Button></div>
+					</form>
+				{/if}
+
+				{#if d.status === 'Refused' && data.reconsideration[`${d.destination}:${d.productCode}`]}
+					<details class="rounded-md border p-3">
+						<summary class="cursor-pointer text-sm font-medium">{t('applications.reconsider', { destination: d.destination, days: data.reconsideration[`${d.destination}:${d.productCode}`] ?? 0 })}</summary>
+						<form method="POST" action="?/reconsider" class="mt-3 grid gap-3">
+							<input type="hidden" name="id" value={d.id} />
+							<Label>{t('applications.grounds')}<Textarea name="grounds" required maxlength={4000} /></Label>
+							<div><Button type="submit" variant="outline">{t('applications.requestReconsideration')}</Button></div>
+						</form>
+					</details>
+				{/if}
+
+				{#if d.status === 'RequiresRelink'}
+					<Alert title={t('applications.relink.title')}>{t('applications.relink.body')}</Alert>
+					<form method="POST" action="?/relink"><input type="hidden" name="id" value={d.id} /><Button type="submit">{t('applications.relink.button')}</Button></form>
+				{/if}
+
+				{#if claims}
+					<div class="rounded-md border border-success/40 bg-success/5 p-3 text-sm">
+						<div class="mb-1 font-medium">{t('applications.authorisation', { number: String(authz?.number ?? '') })}</div>
+						<div>{t('applications.validUntil', { when: d.validUntil ? f.date(d.validUntil) : 'n/a' })}</div>
+						<details class="mt-2">
+							<summary class="cursor-pointer text-xs text-muted-foreground">{t('applications.credential')}</summary>
+							<pre class="mt-2 overflow-x-auto text-xs" dir="ltr">{JSON.stringify(claims, null, 2)}</pre>
+							<textarea readonly dir="ltr" aria-label={t('applications.credential')} class="mt-2 h-20 w-full rounded border bg-background p-2 font-mono text-xs">{d.credentialJws}</textarea>
+						</details>
+						{#if d.walletOffer}
+							<div class="mt-3 grid gap-2 border-t pt-3">
+								<div class="font-medium">{t('applications.wallet.title')}</div>
+								<p class="text-xs text-muted-foreground">{t('applications.wallet.body')}</p>
+								<div><a class={buttonClass('outline', 'sm')} href={d.walletOffer}>{t('applications.wallet.open')}</a></div>
+								<details>
+									<summary class="cursor-pointer text-xs text-muted-foreground">{t('applications.wallet.copy')}</summary>
+									<textarea readonly dir="ltr" aria-label={t('applications.wallet.copy')} class="mt-2 h-16 w-full rounded border bg-background p-2 font-mono text-xs">{d.walletOffer}</textarea>
+								</details>
+							</div>
+						{/if}
+					</div>
+				{/if}
+
+				{#if !terminal.has(d.status) && d.status !== 'Submitting'}
+					<form method="POST" action="?/withdraw"><input type="hidden" name="id" value={d.id} /><Button type="submit" variant="ghost" size="sm">{t('applications.withdraw')}</Button></form>
+				{/if}
+			</CardContent>
+		</Card>
+	{:else}
+		<Alert>{t('applications.none')} <a class="underline" href="/apply">{t('applications.noneLink')}</a></Alert>
+	{/each}
+</div>

@@ -1,0 +1,159 @@
+# VNTI pilot local stack: Platform Hub, two synthetic National Nodes (SA, AE), provider simulators,
+# traveller portal, one government portal per destination and the operations console.
+# Synthetic data and development keys only. Start: docker compose -f Platform/Cloud/docker-compose.yml up --build
+name: vnti
+
+x-backplane: &backplane
+  image: vnti-backplane:local
+  pull_policy: never
+  volumes:
+    - ./secrets:/secrets:ro
+  restart: unless-stopped
+
+services:
+  devsetup:
+    build:
+      context: ../..
+      dockerfile: Platform/Cloud/docker/backplane.Dockerfile
+    image: vnti-backplane:local
+    user: root
+    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.DevSetup && dotnet Vnti.DevSetup.dll /secrets SA,AE && chmod -R a+rX /secrets"]
+    volumes:
+      - ./secrets:/secrets
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: vnti
+      POSTGRES_DB: vnti_hub
+      POSTGRES_PASSWORD_FILE: /secrets/postgres-password
+    volumes:
+      - ./secrets:/secrets:ro
+      - ./postgres/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vnti -d vnti_hub && psql -U vnti -d vnti_hub -tAc \"select 1 from pg_database where datname='vnti_node_ae'\" | grep -q 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  migrator:
+    image: vnti-backplane:local
+    pull_policy: never
+    entrypoint: ["/bin/sh", "/app/migrate.sh"]
+    volumes:
+      - ./secrets:/secrets:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  simulators:
+    <<: *backplane
+    command: ["simulators.env", "Vnti.Simulators"]
+    ports:
+      - "5300:8080"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  hub:
+    <<: *backplane
+    command: ["hub.env", "Vnti.Api.Hub"]
+    ports:
+      - "5100:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+
+  node-sa:
+    <<: *backplane
+    command: ["node-sa.env", "Vnti.Api.Node"]
+    ports:
+      - "5201:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+
+  node-ae:
+    <<: *backplane
+    command: ["node-ae.env", "Vnti.Api.Node"]
+    ports:
+      - "5202:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+
+  ops-console:
+    <<: *backplane
+    command: ["-", "Vnti.OpsConsole"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Hub__BaseUrl: http://hub:8080
+    ports:
+      - "5400:8080"
+    depends_on:
+      - hub
+
+  traveller-portal:
+    build:
+      context: ../Frontplane
+      dockerfile: ../Cloud/docker/portal.Dockerfile
+      args:
+        APP: traveller-portal
+    image: vnti-traveller-portal:local
+    environment:
+      HUB_API_URL: http://hub:8080
+      ORIGIN: http://localhost:3000
+      # Financial evidence uploads are up to 5 MB (FR-FIN-004); adapter-node's default body limit is 512 KB.
+      BODY_SIZE_LIMIT: 8M
+    ports:
+      - "3000:3000"
+    depends_on:
+      - hub
+    restart: unless-stopped
+
+  government-portal-sa:
+    build:
+      context: ../Frontplane
+      dockerfile: ../Cloud/docker/portal.Dockerfile
+      args:
+        APP: government-portal
+    image: vnti-government-portal:local
+    environment:
+      NODE_API_URL: http://node-sa:8080
+      COUNTRY: SA
+      ORIGIN: http://localhost:3001
+    ports:
+      - "3001:3000"
+    depends_on:
+      - node-sa
+    restart: unless-stopped
+
+  government-portal-ae:
+    image: vnti-government-portal:local
+    pull_policy: never
+    environment:
+      NODE_API_URL: http://node-ae:8080
+      COUNTRY: AE
+      ORIGIN: http://localhost:3002
+    ports:
+      - "3002:3000"
+    depends_on:
+      - node-ae
+      - government-portal-sa
+    restart: unless-stopped
+
+volumes:
+  pgdata:
