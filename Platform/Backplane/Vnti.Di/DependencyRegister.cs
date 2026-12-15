@@ -298,6 +298,14 @@ public static class DependencyRegister
         services.AddSingleton(sp => new AttestationService(deploymentId, sp.GetRequiredService<FederationSigningKey>().Credentials, sp.GetRequiredService<TrustRegistry>(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<ISourceAttestations, SourceAttestations>();
         services.AddSingleton<IMemberDirectory, TrustRegistryMemberDirectory>();
+        services.AddSingleton(sp => new MemberListPublisher(deploymentId, sp.GetRequiredService<FederationSigningKey>().Credentials, sp.GetRequiredService<TrustRegistry>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddHttpClient(MemberListSync.ClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+        if (federation.MemberListSyncSeconds > 0)
+        {
+            services.AddHostedService(sp => new MemberListSync(
+                sp.GetRequiredService<TrustRegistry>(), sp.GetRequiredService<IHttpClientFactory>(), federation, deploymentId,
+                sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<MemberListSync>>()));
+        }
         services.AddSingleton(sp => new EnvelopeVerifier(deploymentId, sp.GetRequiredService<TrustRegistry>(), new DurableInboxReplayPolicy(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(sp => new FederationMtls(federation.Mtls, sp.GetRequiredService<TimeProvider>()));
         var clientCertificate = FederationMtls.LoadClientCertificate(federation.Mtls);
