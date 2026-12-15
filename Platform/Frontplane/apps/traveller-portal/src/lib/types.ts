@@ -75,6 +75,48 @@ export interface FeeLineDefinition {
 	label: string;
 	amount: number;
 	appliesWhen: string;
+	/** ADR-040: Arabic label and an explanation for the traveller. */
+	labelAr?: string | null;
+	description?: string | null;
+	taxRatePercent?: number | null;
+	exemptNationalities?: string[] | null;
+}
+
+/** ADR-040: service content in English and Arabic. */
+export interface LocalText {
+	en: string;
+	ar?: string | null;
+}
+
+export interface ServiceContent {
+	summary?: LocalText | null;
+	eligibility?: LocalText | null;
+	howToApply?: LocalText | null;
+	processing?: LocalText | null;
+	faq?: { question: LocalText; answer: LocalText }[] | null;
+}
+
+export interface AttachmentRequirement {
+	code: string;
+	label: LocalText;
+	hint?: LocalText | null;
+	required: boolean;
+	mediaTypes?: string[] | null;
+	maxSizeKb: number;
+}
+
+/** A document the traveller uploaded; sent with one application only (ADR-040). */
+export interface TravellerAttachment {
+	id: string;
+	destination: string;
+	productCode: string;
+	requirementCode: string;
+	fileName: string;
+	mediaType: string;
+	sizeBytes: number;
+	draftId: string | null;
+	uploadedAt: string;
+	sentAt: string | null;
 }
 
 export interface QuestionDefinition {
@@ -109,6 +151,11 @@ export interface CatalogueItem {
 		nationalAuthorisation?: string | null;
 		/** ADR-033 R4: authorisation, or laneEnrolment (fast-track lanes, no visa effect). */
 		kind?: string | null;
+		/** ADR-040: what the traveller reads, uploads and may use. */
+		content?: ServiceContent | null;
+		attachments?: AttachmentRequirement[] | null;
+		maxEntries?: number | null;
+		platformFee?: { label: string; amount: number; expeditedAmount: number | null; scheduleVersion: string } | null;
 	};
 	publishedAt: string;
 }

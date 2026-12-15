@@ -11,7 +11,7 @@
 	import { localeNames, locales } from '@vnti/ui/i18n';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
-	import { UserRound, SquarePen, FileText, IdCard, Database } from '@lucide/svelte';
+	import { UserRound, SquarePen, FileText, IdCard, Database, LayoutList } from '@lucide/svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -22,6 +22,7 @@
 	const next = $derived(page.url.pathname + page.url.search);
 	const items: NavItem[] = $derived([
 		{ href: '/profile', label: t('nav.profile'), icon: UserRound },
+		{ href: '/services', label: t('nav.services'), icon: LayoutList },
 		{ href: '/apply', label: t('nav.apply'), icon: SquarePen },
 		{ href: '/applications', label: t('nav.applications'), icon: FileText },
 		{ href: '/card', label: t('nav.card'), icon: IdCard },
@@ -77,6 +78,7 @@
 				<span class="font-semibold tracking-tight text-brand-navy">{brand} <span class="font-normal text-muted-foreground">{t('app.brand')}</span></span>
 			</a>
 			<nav class="flex flex-wrap items-center gap-1 text-sm" aria-label="Main">
+				<Button variant="ghost" size="sm" href="/services">{t('nav.services')}</Button>
 				<Button variant="ghost" size="sm" href="/login">{t('nav.signIn')}</Button>
 				<Button size="sm" href="/register">{t('nav.register')}</Button>
 				{@render languages()}

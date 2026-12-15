@@ -161,6 +161,18 @@ public static class HomeEndpoints
         traveller.MapPost("/financial/documents", async (FinancialUpload upload, ClaimsPrincipal user, SvcFinancialEvidence svc, CancellationToken ct) =>
             Results.Ok(await svc.UploadAsync(user.AccountId(), upload, ct)))
             .RequirePermission(Permissions.ProfileSelf);
+        // ADR-040: documents for one destination's service, sent only with that application.
+        traveller.MapGet("/attachments", async (Guid? draftId, bool? sent, ClaimsPrincipal user, SvcAttachments svc, CancellationToken ct) =>
+            Results.Ok(await svc.ListAsync(user.AccountId(), draftId, ct, sent == true)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapPost("/attachments", async (AttachmentUpload upload, ClaimsPrincipal user, SvcAttachments svc, CancellationToken ct) =>
+            Results.Ok(await svc.UploadAsync(user.AccountId(), upload, ct)))
+            .RequirePermission(Permissions.ProfileSelf);
+        traveller.MapDelete("/attachments/{id:guid}", async (Guid id, ClaimsPrincipal user, SvcAttachments svc, CancellationToken ct) =>
+        {
+            await svc.DeleteAsync(user.AccountId(), id, ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.ProfileSelf);
         traveller.MapPost("/financial/open-banking", async (OpenBankingInput input, ClaimsPrincipal user, SvcFinancialEvidence svc, CancellationToken ct) =>
             Results.Ok(await svc.ConnectOpenBankingAsync(user.AccountId(), input, ct)))
             .RequirePermission(Permissions.ProfileSelf);

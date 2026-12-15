@@ -120,6 +120,25 @@
 						{/each}
 					</tbody>
 				</table>
+				{#if d.attachments?.length}
+					<div class="mt-4 text-sm font-medium">{t('case.attachments')}</div>
+					<p class="text-xs text-muted-foreground">{t('case.attachments.description')}</p>
+					<ul class="mt-2 grid gap-1.5">
+						{#each d.attachments as a (a.id)}
+							<li class="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm">
+								<span class="font-medium">{a.label ?? a.requirementCode}</span>
+								<span class="truncate text-xs text-muted-foreground" dir="auto">{a.fileName}</span>
+								<span class="text-xs text-muted-foreground">{Math.max(1, Math.round(a.sizeBytes / 1024))} KB</span>
+								{#if a.available}
+									<a class="ms-auto text-sm font-medium text-primary underline-offset-4 hover:underline" href={`/applications/${s.id}/attachments/${a.id}`} download>{t('case.attachments.open')}</a>
+								{:else}
+									<span class="ms-auto text-xs text-muted-foreground">{t('case.attachments.removed')}</span>
+								{/if}
+								<code class="w-full truncate text-[11px] text-muted-foreground" title={a.sha256}>SHA-256 {a.sha256}</code>
+							</li>
+						{/each}
+					</ul>
+				{/if}
 				{#if d.package?.financial}
 					{@const fin = d.package?.financial}
 					<div class="mt-4 text-sm font-medium">{t('case.financial')}</div>

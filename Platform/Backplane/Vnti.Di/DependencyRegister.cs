@@ -288,6 +288,7 @@ public static class DependencyRegister
         services.AddScoped(sp => Vault<SvcDisclosureLog>(sp));
         services.AddScoped(sp => Vault<SvcDataAccessRouting>(sp));
         services.AddScoped(sp => Vault<SvcFinancialEvidence>(sp));
+        services.AddScoped(sp => Vault<SvcAttachments>(sp));
         services.AddSingleton(configuration.GetSection(CardOptions.Section).Get<CardOptions>() ?? new CardOptions());
         services.AddHttpClient("card-print", ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.CardPrint));
         services.AddTransient<ICardPrintProvider>(sp => new SimulatorCardPrintProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("card-print"), homeCountry));

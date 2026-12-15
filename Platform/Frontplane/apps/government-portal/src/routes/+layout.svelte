@@ -31,8 +31,7 @@
 		History,
 		ShieldCheck,
 		Network,
-		Settings2
-	} from '@lucide/svelte';
+		Settings2, LayoutList, Receipt } from '@lucide/svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -62,6 +61,8 @@
 		add(P.productsManage, { href: '/workflows/blocks', label: t('nav.blocks'), icon: Boxes, group: workflow });
 		add(P.applicationsRead, { href: '/workflows/runs', label: t('nav.runs'), icon: History, group: workflow });
 		add(P.productsManage, { href: '/products', label: t('nav.products'), icon: Package, group: workflow });
+		add(P.productsManage, { href: '/services', label: t('nav.services'), icon: LayoutList, group: workflow });
+		add(P.productsManage, { href: '/fees', label: t('nav.fees'), icon: Receipt, group: workflow });
 		add([P.reportsRead, P.auditRead], { href: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, group: config });
 		add(P.reportsRead, { href: '/settlement', label: t('nav.settlement'), icon: Landmark, group: config });
 		add(P.integrationsManage, { href: '/integrations', label: t('nav.integrations'), icon: Plug, group: config });

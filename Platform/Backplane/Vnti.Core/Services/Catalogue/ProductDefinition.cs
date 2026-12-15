@@ -33,7 +33,10 @@ public sealed record ProductDefinition(
     ProductBenefits? Benefits = null,
     IReadOnlyList<string>? TravelDocuments = null,
     string? NationalAuthorisation = null,
-    string? Kind = null)
+    string? Kind = null,
+    ServiceContent? Content = null,
+    IReadOnlyList<AttachmentRequirement>? Attachments = null,
+    int? MaxEntries = null)
 {
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -41,8 +44,9 @@ public sealed record ProductDefinition(
         WriteIndented = false,
     };
 
-    public ProductPublication ToPublication() =>
-        new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions, Identity, Targets, HomeAttestation, Benefits, TravelDocuments, NationalAuthorisation, Kind);
+    public ProductPublication ToPublication(PlatformFeeSnapshot? platformFee = null) =>
+        new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions, Identity, Targets, HomeAttestation, Benefits, TravelDocuments, NationalAuthorisation, Kind,
+            Content, Attachments, MaxEntries, platformFee);
 
     public static ProductDefinition Parse(string json) =>
         JsonSerializer.Deserialize<ProductDefinition>(json, JsonOptions) ?? throw new JsonException("Empty product definition.");
@@ -102,6 +106,37 @@ public sealed record ProductDefinition(
             {
                 problems.Add($"fee '{fee.Code}' exempt nationality '{nationality}' is not an ICAO alpha-3 code");
             }
+        }
+
+        // ADR-040: what the traveller reads, the documents to attach and the entry limit.
+        if (Content is not null)
+        {
+            problems.AddRange(Content.Validate());
+        }
+
+        if (Attachments is { Count: > AttachmentRequirement.MaxCount })
+        {
+            problems.Add($"at most {AttachmentRequirement.MaxCount} attachments");
+        }
+
+        foreach (var attachment in Attachments ?? [])
+        {
+            problems.AddRange(attachment.Validate());
+        }
+
+        if (Attachments is not null && Attachments.Select(a => a.Code).Distinct(StringComparer.Ordinal).Count() != Attachments.Count)
+        {
+            problems.Add("attachment codes must be unique");
+        }
+
+        if (MaxEntries is < 1 or > 999)
+        {
+            problems.Add("maxEntries must be between 1 and 999 when set; leave it empty for multiple entries");
+        }
+
+        foreach (var fee in Fees.Where(f => f.LabelAr?.Length > 120 || f.Description?.Length > 500))
+        {
+            problems.Add($"fee '{fee.Code}': Arabic label at most 120 characters, description at most 500");
         }
 
         if (Fees.Select(f => f.Code).Distinct(StringComparer.Ordinal).Count() != Fees.Count)

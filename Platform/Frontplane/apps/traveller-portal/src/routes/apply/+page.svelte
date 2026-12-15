@@ -9,20 +9,69 @@
 	import Button from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
-	import type { CatalogueItem } from '#lib/types.js';
+	import { untrack } from 'svelte';
+	import { toast } from 'svelte-sonner';
+	import { Paperclip, Upload, Trash2, Info } from '@lucide/svelte';
+	import type { AttachmentRequirement, CatalogueItem, TravellerAttachment } from '#lib/types.js';
+	import { accepts, feeLabel, indicativeTotal, text, typeNames } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	let chosen = $state<string[]>([]);
 	let expedite = $state<Record<string, boolean>>({});
-	const { t, f } = $derived(i18n(data.locale));
+	const { t, f, locale } = $derived(i18n(data.locale));
 
 	const key = (item: CatalogueItem) => `${item.destination}:${item.productCode}`;
-	const total = (item: CatalogueItem) =>
-		item.publication.fees
-			.filter((f) => f.appliesWhen === 'always' || (expedite[key(item)] && f.appliesWhen === 'expedited'))
-			.reduce((sum, f) => sum + f.amount, 0);
+	const total = (item: CatalogueItem) => indicativeTotal(item, !!expedite[key(item)], data.nationality);
+	const exempt = (fee: CatalogueItem['publication']['fees'][number]) => !!data.nationality && !!fee.exemptNationalities?.includes(data.nationality);
+
+	// ADR-040: documents go up one at a time and wait, encrypted at home, until the application is submitted.
+	let uploads = $state<TravellerAttachment[]>(untrack(() => data.uploads));
+	let busy = $state<Record<string, boolean>>({});
+	const uploadFor = (item: CatalogueItem, r: AttachmentRequirement) => uploads.find((u) => u.destination === item.destination && u.productCode === item.productCode && u.requirementCode === r.code);
+	const missing = (item: CatalogueItem) => (item.publication.attachments ?? []).filter((r) => r.required && !uploadFor(item, r));
+	const blocked = $derived(data.catalogue.filter((i) => chosen.includes(key(i)) && missing(i).length > 0));
+
+	function base64(file: File) {
+		return new Promise<string>((resolve, reject) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+			reader.onerror = () => reject(reader.error);
+			reader.readAsDataURL(file);
+		});
+	}
+
+	async function upload(item: CatalogueItem, r: AttachmentRequirement, input: HTMLInputElement) {
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		if (!accepts(r).includes(file.type)) return toast.error(t('apply.docs.wrongType', { types: typeNames(r) }));
+		if (file.size > r.maxSizeKb * 1024) return toast.error(t('apply.docs.tooBig', { size: r.maxSizeKb }));
+		const id = `${key(item)}:${r.code}`;
+		busy[id] = true;
+		try {
+			const response = await fetch('/apply/attachments', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ destination: item.destination, productCode: item.productCode, requirementCode: r.code, fileName: file.name, mediaType: file.type, contentBase64: await base64(file) })
+			});
+			const result = await response.json();
+			if (!response.ok) throw new Error(result.error ?? response.statusText);
+			uploads = [...uploads.filter((u) => !(u.destination === item.destination && u.productCode === item.productCode && u.requirementCode === r.code)), result as TravellerAttachment];
+			toast.success(t('apply.docs.uploaded', { name: file.name }));
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : String(e));
+		} finally {
+			busy[id] = false;
+		}
+	}
+
+	async function remove(u: TravellerAttachment) {
+		const response = await fetch(`/apply/attachments?id=${u.id}`, { method: 'DELETE' });
+		if (response.ok) uploads = uploads.filter((x) => x.id !== u.id);
+		else toast.error((await response.json().catch(() => ({}))).error ?? response.statusText);
+	}
 	const allKeys = $derived(data.catalogue.map(key));
 	const attestationLabel = (mode: string | null | undefined) => (mode === 'required' ? t('apply.attestationRequired') : mode === 'accepted' ? t('apply.attestationAccepted') : null);
 	const accepted = (item: CatalogueItem) => (item.publication.travelDocuments?.length ? item.publication.travelDocuments : ['P']);
@@ -63,10 +112,12 @@
 						<input type="checkbox" name="product" value={key(item)} bind:group={chosen} class="mt-1 size-4" aria-label={`${item.destination}: ${item.name}`} />
 						<div class="grid gap-1">
 							<CardTitle>{item.destination}: {item.name}</CardTitle>
-							<CardDescription>{item.publication.description}</CardDescription>
+							<CardDescription>{text(item.publication.content?.summary, locale) || item.publication.description} <a class="font-medium text-primary underline-offset-4 hover:underline" href={`/services/${item.destination}/${item.productCode}`}>{t('apply.details')}</a></CardDescription>
 							<div class="flex flex-wrap gap-2 pt-1">
 								<Badge variant="outline">{t('apply.validDays', { days: item.publication.validityDays })}</Badge>
 								<Badge variant="outline">{t('apply.stayDays', { days: item.publication.maxStayDays })}</Badge>
+								<Badge variant="outline">{item.publication.maxEntries ? t('svc.entries.count', { count: item.publication.maxEntries }) : t('svc.entries.multiple')}</Badge>
+								{#if item.publication.attachments?.length}<Badge variant="secondary"><Paperclip class="size-3" />{t('svc.documentsCount', { count: item.publication.attachments.length })}</Badge>{/if}
 								<Badge variant="outline">{t('apply.version', { version: item.version })}</Badge>
 								{#if item.publication.benefits?.fastTrackLanes}<Badge variant="success">{t('apply.fastTrack')}</Badge>{/if}
 								{#if item.publication.kind === 'laneEnrolment'}<Badge variant="outline">{t('apply.laneEnrolment')}</Badge>{/if}
@@ -96,13 +147,42 @@
 								</Label>
 							{/each}
 						</div>
+						{#if item.publication.attachments?.length}
+							<div class="grid gap-2 rounded-md border p-3 text-sm">
+								<div class="font-medium">{t('svc.documents')}</div>
+								{#each item.publication.attachments as r (r.code)}
+									{@const u = uploadFor(item, r)}
+									{@const id = `${key(item)}:${r.code}`}
+									<div class="flex flex-wrap items-center gap-2 rounded-md bg-muted/30 p-2">
+										<Paperclip class="size-4 shrink-0 text-muted-foreground" />
+										<div class="min-w-0 flex-1">
+											<div>{text(r.label, locale) || r.code} <Badge variant={r.required ? 'warning' : 'secondary'}>{r.required ? t('svc.required') : t('svc.optional')}</Badge></div>
+											<div class="text-xs text-muted-foreground">{text(r.hint, locale) ? `${text(r.hint, locale)} · ` : ''}{t('svc.fileRule', { types: typeNames(r), size: Math.round((r.maxSizeKb / 1024) * 10) / 10 })}</div>
+										</div>
+										{#if u}
+											<span class="max-w-48 truncate text-xs" dir="auto" title={u.fileName}>{u.fileName}</span>
+											<Button type="button" size="sm" variant="ghost" onclick={() => remove(u)} aria-label={t('apply.docs.remove')}><Trash2 class="size-4" /></Button>
+										{/if}
+										<label class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border bg-background px-3 text-xs font-medium hover:bg-muted" class:opacity-50={busy[id]}>
+											<Upload class="size-3.5" />{busy[id] ? t('apply.docs.uploading') : u ? t('apply.docs.replace') : t('apply.docs.choose')}
+											<input type="file" class="sr-only" accept={accepts(r).join(',')} disabled={busy[id]} onchange={(e) => upload(item, r, e.currentTarget)} />
+										</label>
+									</div>
+								{/each}
+								<p class="flex items-start gap-1.5 text-xs text-muted-foreground"><Info class="mt-0.5 size-3.5 shrink-0" />{t('svc.documentsPrivacy', { country: item.destination })}</p>
+							</div>
+						{/if}
 						<div class="rounded-md border bg-muted/30 p-3 text-sm">
 							<div class="mb-2 font-medium">{t('apply.fees', { currency: item.publication.currency })}</div>
 							{#each item.publication.fees as fee (fee.code)}
-								<div class="flex justify-between" class:text-muted-foreground={fee.appliesWhen === 'expedited' && !expedite[key(item)]}>
-									<span>{fee.label}{fee.appliesWhen === 'expedited' ? ` ${t('apply.ifExpedited')}` : ''}</span><span>{f.number(fee.amount)}</span>
+								<div class="flex justify-between" class:text-muted-foreground={(fee.appliesWhen === 'expedited' && !expedite[key(item)]) || exempt(fee)}>
+									<span>{feeLabel(fee, locale)}{fee.appliesWhen === 'expedited' ? ` ${t('apply.ifExpedited')}` : ''}{exempt(fee) ? ` ${t('apply.exempt')}` : ''}</span><span class:line-through={exempt(fee)}>{f.number(fee.amount)}</span>
 								</div>
 							{/each}
+							{#if item.publication.platformFee}
+								{@const pf = item.publication.platformFee}
+								<div class="flex justify-between text-muted-foreground"><span>{pf.label}</span><span>{f.number(expedite[key(item)] && pf.expeditedAmount !== null ? pf.expeditedAmount : pf.amount)}</span></div>
+							{/if}
 							<div class="mt-2 flex justify-between border-t pt-2 font-medium"><span>{t('apply.total')}</span><span>{f.money(total(item), item.publication.currency)}</span></div>
 							<p class="mt-2 text-xs text-muted-foreground">{t('apply.quoteNote')}</p>
 						</div>
@@ -132,7 +212,12 @@
 						<input type="checkbox" name="consent" required class="mt-0.5 size-4" />
 						<span>{t('apply.consent')}</span>
 					</label>
-					<div><Button type="submit" disabled={chosen.length === 0 || data.profileStatus !== 'Active'}>{chosen.length === 0 ? t('apply.submitNone') : chosen.length === 1 ? t('apply.submitOne') : t('apply.submitMany', { count: chosen.length })}</Button></div>
+					{#if blocked.length}
+						<Alert variant="destructive" title={t('apply.docs.missing')}>
+							{#each blocked as i (key(i))}<div>{i.destination}: {missing(i).map((r) => text(r.label, locale) || r.code).join(', ')}</div>{/each}
+						</Alert>
+					{/if}
+					<div><Button type="submit" disabled={chosen.length === 0 || data.profileStatus !== 'Active' || blocked.length > 0}>{chosen.length === 0 ? t('apply.submitNone') : chosen.length === 1 ? t('apply.submitOne') : t('apply.submitMany', { count: chosen.length })}</Button></div>
 				</CardContent>
 			</Card>
 		{/if}

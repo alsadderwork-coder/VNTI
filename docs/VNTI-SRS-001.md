@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 2.1, workflow authoring aligned with AMAN, editable roles, integration clients with IP allowlists, versioned country settings (supersedes 2.0; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 2.2, service content, fee breakdown, documents uploaded with the application and entry limits (supersedes 2.1; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 15 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -28,6 +28,7 @@ security team, government stakeholders, and Claude Code\
 | 1.9 | 15 December 2026 | Ahmad (11:10 UTC "okay apply it, but again this should be a step in the dynamic workflow, just like AMAN scanned passport step") | ADR-034: FR-KYC-009 amended (a non-member national who never visited a member may register as a first-time visitor), FR-KYC-010 rewritten (activity `destinationIdentity` with the destination's own provider session, branch condition `firstVisit`), new FR-KYC-011 (lower assurance and upgrade at first entry), AT-037 and AT-038. Assumptions A81 to A87 |
 | 2.0 | 15 December 2026 | Ahmad (12:39 UTC "also what i would like to add is printing card simulation service, mock the card from APEC card, wallet card and physical card, you can mock the service for now, but it will be from the flow") | ADR-035: the "no physical card" choice of v1.4 is reversed. Workflow activity `cardIssuance`; the home service issues one card per traveller and travel document (wallet card always, printed card where the home country turns it on), print bureau port with a simulator, reprint on request. Section 2.5 note amended, new FR-PRG-012 to FR-PRG-015, AT-039 and AT-040. Assumptions A88 to A95 |
 | 2.1 | 15 December 2026 | Ahmad (15:04 UTC "make it a more latest modern ui/ux ... with animations"; 15:05 UTC "All, following aman workflow design"; 15:07 UTC "integration client with ip white listing"; 15:09 UTC "read aman configuration and user roles and permissions i want to make the same here"; 15:12 UTC "check what you can take from system preferences") | ADR-038 and ADR-039: new FR-ADM-006 to FR-ADM-009 and FR-WFA-001 to FR-WFA-006 (section 8.5), AT-041 to AT-045. Assumptions A105 to A120 |
+| 2.2 | 15 December 2026 | Ahmad (16:22 UTC "service setup fees page for each country with fees breakdown and a cms page that will be reflected on the client ... attachments required, fees, number of usage"; 16:23 UTC decision card "Upload with the application") | ADR-040: new FR-DST-007 to FR-DST-010 (service content, fee breakdown, documents uploaded with the application, entry limit) and AT-046 to AT-049. Assumptions A121 to A128, open item O14 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -1095,6 +1096,32 @@ accepting applications, temporarily unavailable, or in pilot mode.
 **FR-DST-006 (P1):** The catalogue SHOULD support multiple application
 products per destination, such as business visitor, frequent traveller,
 professional visitor, or other government-defined category.
+
+**FR-DST-007 (P1) (v2.2):** Each product version MAY carry traveller
+content in English and Arabic (summary, who can apply, how to apply,
+processing time, questions and answers). The content MUST be approved
+with the version under the same two-person rule and MUST be shown to
+travellers from the published catalogue, also before sign-in.
+
+**FR-DST-008 (P1) (v2.2):** A destination MUST be able to see the fee
+breakdown of each product version: each government line with its
+condition, tax included, exempt nationalities and account code, the
+platform fee line from the signed schedule, and the standard and
+expedited totals. Travellers MUST see the same lines, in their language
+where a translation exists, marked as indicative.
+
+**FR-DST-009 (P1) (v2.2):** A product version MAY list up to eight
+documents the traveller uploads when applying, each required or
+optional, with accepted types and a maximum size. A submission MUST be
+refused while a required document is missing. Documents MUST be sent
+only to the destination of that application, kept encrypted at both
+ends, and opened only by staff allowed to read applications, with each
+opening audited.
+
+**FR-DST-010 (P1) (v2.2):** A product version MAY limit the number of
+entries an authorisation allows. Verification MUST report when the
+entries are used up, and an entry beyond the limit MUST open a
+movement discrepancy.
 
 ## 6.7 Destination applications and workflow
 
@@ -2957,6 +2984,25 @@ outcomes and a grant is refused with a conflict.
 **AT-045 --- Dry run and change note (v2.1):** A dry run returns the
 route and stores no run; submitting a version without a change note is
 refused.
+
+**AT-046 --- Service content in the catalogue (v2.2):** A version with
+an Arabic summary and a document requirement, once approved, appears in
+every home catalogue with that content, the requirement and the entry
+limit.
+
+**AT-047 --- Fee breakdown (v2.2):** The breakdown of a version shows
+each line, the tax included, the platform line in the product's
+currency and totals that match the quote the destination issues.
+
+**AT-048 --- Required document (v2.2):** A submission without a
+required document is refused naming the document; a file of a type the
+requirement does not accept is refused; after upload the officer sees
+the document with its hash and downloads identical bytes, and the
+stored package holds no file content.
+
+**AT-049 --- Entry limit (v2.2):** With a limit of one entry, the
+second verification after a recorded entry answers `entries-used` and
+a second entry opens an `EntryLimitExceeded` discrepancy.
 
 ## 16.3 Definition of done
 

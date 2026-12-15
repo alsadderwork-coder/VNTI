@@ -1,0 +1,113 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Vnti.Api.Common.Federation;
+using Vnti.Core.Domain.Catalogue;
+using Vnti.Core.Domain.Movement;
+using Vnti.Core.Services.Catalogue;
+using Vnti.Core.Services.Messaging;
+using Vnti.Core.Services.Movement;
+using Vnti.Core.Services.Payments;
+using Vnti.Infra.Services.Node;
+
+namespace Vnti.UnitTests.Catalogue;
+
+/// <summary>ADR-040: service content, attachment requirements, entry limits and the fee breakdown.</summary>
+public sealed class ServiceContentTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 15, 12, 0, 0, TimeSpan.Zero);
+    private static readonly byte[] Pdf = [.. "%PDF-1.7 synthetic"u8];
+
+    private static ProductDefinition Seed(string country = "JM")
+    {
+        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SeedData", $"{country}.json")));
+        return ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
+    }
+
+    private static AttachmentRequirement Ticket(bool required = true) =>
+        new("return-ticket", new LocalText("Return ticket", "تذكرة العودة"), Required: required, MediaTypes: ["application/pdf"], MaxSizeKb: 100);
+
+    [Theory]
+    [InlineData("JM")]
+    [InlineData("TT")]
+    [InlineData("BB")]
+    [InlineData("GY")]
+    public void Seed_content_attachments_and_entries_are_valid_and_published(string country)
+    {
+        var seed = Seed(country);
+        Assert.Empty(seed.Validate());
+        Assert.NotNull(seed.Content?.Summary?.Ar);
+        var publication = seed.ToPublication(new PlatformFeeSnapshot("VNTI service fee", 20, 30, "pilot-1"));
+        Assert.Equal(seed.Content, publication.Content);
+        Assert.Equal(seed.MaxEntries, publication.MaxEntries);
+        Assert.Equal(20, publication.PlatformFee!.Amount);
+    }
+
+    [Fact]
+    public void Content_and_attachment_rules_are_enforced()
+    {
+        var seed = Seed();
+        Assert.Contains((seed with { Content = new ServiceContent(Summary: new LocalText(" ")) }).Validate(), p => p.Contains("content.summary", StringComparison.Ordinal));
+        Assert.Contains((seed with { Content = new ServiceContent(Summary: new LocalText(new string('x', 4001))) }).Validate(), p => p.Contains("at most 4000", StringComparison.Ordinal));
+        Assert.Contains((seed with { Attachments = [Ticket() with { Code = "Bad Code" }] }).Validate(), p => p.Contains("lowercase", StringComparison.Ordinal));
+        Assert.Contains((seed with { Attachments = [Ticket() with { MediaTypes = ["text/html"] }] }).Validate(), p => p.Contains("not supported", StringComparison.Ordinal));
+        Assert.Contains((seed with { Attachments = [Ticket() with { MaxSizeKb = 6000 }] }).Validate(), p => p.Contains("maxSizeKb", StringComparison.Ordinal));
+        Assert.Contains((seed with { Attachments = [Ticket(), Ticket()] }).Validate(), p => p.Contains("unique", StringComparison.Ordinal));
+        Assert.Contains((seed with { MaxEntries = 0 }).Validate(), p => p.Contains("maxEntries", StringComparison.Ordinal));
+        Assert.Empty((seed with { MaxEntries = 1, Attachments = [Ticket()] }).Validate());
+    }
+
+    [Fact]
+    public void Intake_accepts_only_the_documents_asked_for_intact()
+    {
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Pdf));
+        var good = new AttachmentV1("return-ticket", "ticket.pdf", "application/pdf", Pdf.Length, hash, Convert.ToBase64String(Pdf));
+        Assert.Null(SvcIntake.AttachmentProblem([Ticket()], [good]));
+        Assert.Null(SvcIntake.AttachmentProblem([Ticket(required: false)], null));
+        Assert.Contains("Missing documents: Return ticket", SvcIntake.AttachmentProblem([Ticket()], null), StringComparison.Ordinal);
+        Assert.NotNull(SvcIntake.AttachmentProblem([Ticket()], [good with { Sha256 = new string('0', 64) }]));
+        Assert.NotNull(SvcIntake.AttachmentProblem([Ticket()], [good with { MediaType = "image/png" }]));
+        Assert.NotNull(SvcIntake.AttachmentProblem([Ticket()], [good, good]));
+        Assert.NotNull(SvcIntake.AttachmentProblem([], [good]));
+    }
+
+    [Fact]
+    public void A_delivered_package_keeps_the_list_of_documents_but_not_the_files()
+    {
+        var package = JsonSerializer.Serialize(new { draftId = Guid.Empty, attachments = new[] { new AttachmentV1("return-ticket", "t.pdf", "application/pdf", 3, "ab", "AAAA") } }, Vnti.Infra.Messaging.Outbox.JsonOptions);
+        var stripped = OutboxRelay.WithoutAttachmentContent(package);
+        Assert.NotNull(stripped);
+        Assert.DoesNotContain("AAAA", stripped, StringComparison.Ordinal);
+        Assert.Contains("return-ticket", stripped, StringComparison.Ordinal);
+        Assert.Null(OutboxRelay.WithoutAttachmentContent("""{"draftId":"x"}"""));
+    }
+
+    [Fact]
+    public void Entries_beyond_the_limit_are_discrepancies_each()
+    {
+        static MovementPoint At(string id, MovementDirection direction, int day) => new(id, direction, new DateTimeOffset(2026, 11, day, 10, 0, 0, TimeSpan.Zero), "UTC");
+        MovementPoint[] events = [At("e1", MovementDirection.Entry, 1), At("x1", MovementDirection.Exit, 3), At("e2", MovementDirection.Entry, 10), At("x2", MovementDirection.Exit, 12), At("e3", MovementDirection.Entry, 20)];
+        var single = StayCalculator.Evaluate(events, [], [], 30, 0, new StayRules(), Now, maxEntries: 1);
+        Assert.Equal(["e2", "e3"], single.Discrepancies.Where(d => d.Kind == DiscrepancyKind.EntryLimitExceeded).Select(d => d.OccurrenceKey));
+        Assert.DoesNotContain(StayCalculator.Evaluate(events, [], [], 30, 0, new StayRules(), Now).Discrepancies, d => d.Kind == DiscrepancyKind.EntryLimitExceeded);
+    }
+
+    [Fact]
+    public void Fee_breakdown_matches_the_quote_and_shows_tax_and_the_platform_fee()
+    {
+        var seed = Seed();
+        var definition = seed with { Fees = [.. seed.Fees.Select(f => f.Code == "base" ? f with { TaxRatePercent = 15 } : f)] };
+        var version = ProductVersion.Create(Guid.CreateVersion7(), "JM", "JM-VISIT-MULTI", 1, "Visit", definition.ToJson(), "author", Now);
+        var platform = new PlatformFee("JM", "JMD", 20, 30, "VNTI service fee", "VNTI-01", 15, "pilot-1");
+        var breakdown = SvcProducts.Breakdown(version, definition, platform);
+
+        Assert.Equal(39.13m, breakdown.Lines.Single(l => l.Code == "base").TaxIncluded);
+        Assert.Equal(PlatformFee.LineCode, breakdown.PlatformLine!.Code);
+        Assert.Equal(300 + 20, breakdown.Standard.Total);
+        Assert.Equal(300 + 150 + 30, breakdown.Expedited!.Total);
+        Assert.Equal(FeeCalculator.Quote(definition, false).Total + 20, breakdown.Standard.Total);
+
+        var otherCurrency = SvcProducts.Breakdown(version, definition, platform with { Currency = "USD" });
+        Assert.Null(otherCurrency.PlatformLine);
+        Assert.NotNull(otherCurrency.PlatformNotApplied);
+    }
+}

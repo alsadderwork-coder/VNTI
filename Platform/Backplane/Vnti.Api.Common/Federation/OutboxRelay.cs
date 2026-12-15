@@ -77,6 +77,10 @@ public sealed partial class OutboxRelay(
                 await DeliverAsync(message, cancellationToken);
                 message.DispatchedAt = now;
                 message.LastError = null;
+                if (WithoutAttachmentContent(message.PayloadJson) is { } stripped)
+                {
+                    message.ReplacePayload(stripped);
+                }
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -90,6 +94,31 @@ public sealed partial class OutboxRelay(
 
         await transaction.CommitAsync(cancellationToken);
         return batch.Count;
+    }
+
+    /// <summary>
+    /// ADR-040: a delivered package keeps the list of its attachments but not their files; the home's encrypted copy
+    /// stays with the traveller. Null when the payload has no attachment content.
+    /// </summary>
+    public static string? WithoutAttachmentContent(string payloadJson)
+    {
+        if (!payloadJson.Contains("\"contentBase64\":\"", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var node = System.Text.Json.Nodes.JsonNode.Parse(payloadJson);
+        if (node?["attachments"] is not System.Text.Json.Nodes.JsonArray files)
+        {
+            return null;
+        }
+
+        foreach (var file in files.OfType<System.Text.Json.Nodes.JsonObject>())
+        {
+            file["contentBase64"] = null;
+        }
+
+        return node.ToJsonString();
     }
 
     private async Task DeliverAsync(OutboxMessage message, CancellationToken cancellationToken)

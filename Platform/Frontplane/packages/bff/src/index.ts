@@ -102,6 +102,27 @@ export function createApi(options: ApiOptions) {
 		return (text ? JSON.parse(text) : undefined) as T;
 	}
 
+	/** Fetches a file as the signed-in user (ADR-040 attachments). Throws ApiError on failure. */
+	async function file(cookies: Cookies, path: string): Promise<{ bytes: ArrayBuffer; contentType: string; disposition: string | null }> {
+		let token = cookies.get(ACCESS) ?? (await refresh(cookies)) ?? undefined;
+		let response = await raw(path, {}, token);
+		if (response.status === 401 && token) {
+			token = (await refresh(cookies)) ?? undefined;
+			if (token) response = await raw(path, {}, token);
+		}
+		if (!response.ok) {
+			let detail = response.statusText;
+			try {
+				const problem = await response.json();
+				detail = problem.detail ?? problem.title ?? detail;
+			} catch {
+				/* not JSON */
+			}
+			throw new ApiError(response.status, detail);
+		}
+		return { bytes: await response.arrayBuffer(), contentType: response.headers.get('content-type') ?? 'application/octet-stream', disposition: response.headers.get('content-disposition') };
+	}
+
 	/**
 	 * Anonymous call, for sign-in, registration and public data. Pass the browser's address (SvelteKit
 	 * getClientAddress) so the API rate-limits per client instead of per portal pod; the API trusts the
@@ -127,7 +148,7 @@ export function createApi(options: ApiOptions) {
 		clear(cookies);
 	}
 
-	return { call, anonymous, store, clear, account, signOut };
+	return { call, file, anonymous, store, clear, account, signOut };
 }
 
 export function message(error: unknown): string {

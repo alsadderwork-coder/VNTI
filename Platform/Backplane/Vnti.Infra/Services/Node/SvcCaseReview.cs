@@ -48,7 +48,11 @@ public sealed record CaseDetail(
     CaseRetentionView? Retention = null,
     IReadOnlyList<WaitView>? Waits = null,
     IReadOnlyList<string>? AllowedOutcomes = null,
-    DateTimeOffset? TaskDueAt = null);
+    DateTimeOffset? TaskDueAt = null,
+    IReadOnlyList<CaseAttachmentView>? Attachments = null);
+
+/// <summary>A document received with the application (ADR-040); the file itself is fetched one at a time, audited.</summary>
+public sealed record CaseAttachmentView(Guid Id, string RequirementCode, string? Label, string FileName, string MediaType, int SizeBytes, string Sha256, DateTimeOffset ReceivedAt, bool Available);
 
 /// <summary>What the run is waiting for (ADR-007): a timer, or an event that the country or the platform signals.</summary>
 public sealed record WaitView(string StepId, WorkflowWaitKind Kind, string? EventName, DateTimeOffset? DueAt, DateTimeOffset CreatedAt);
@@ -126,7 +130,40 @@ public sealed class SvcCaseReview(
             new CaseRetentionView(application.LegalHold, application.LegalHoldReason, application.ContentRedactedAt),
             waits.Select(w => new WaitView(w.StepId, w.Kind, w.EventName, w.DueAt, w.CreatedAt)).ToList(),
             application.ContentRedactedAt is null ? await workflow.AllowedOutcomesAsync(application, cancellationToken) : null,
-            task?.DueAt);
+            task?.DueAt,
+            await AttachmentsAsync(application, cancellationToken));
+    }
+
+    private async Task<IReadOnlyList<CaseAttachmentView>> AttachmentsAsync(DestinationApplication application, CancellationToken cancellationToken)
+    {
+        var rows = await unitOfWork.Session.Query<Core.Domain.Attachments.CaseAttachment>().Where(a => a.ApplicationId == application.Id).OrderBy(a => a.RequirementCode).ToListAsync(cancellationToken);
+        if (rows.Count == 0)
+        {
+            return [];
+        }
+
+        var product = await unitOfWork.Session.GetAsync<Core.Domain.Catalogue.ProductVersion>(application.ProductVersionId, cancellationToken);
+        var requirements = product is null ? [] : ProductDefinition.Parse(product.DefinitionJson).Attachments ?? [];
+        return rows.Select(a => new CaseAttachmentView(a.Id, a.RequirementCode, requirements.FirstOrDefault(r => r.Code == a.RequirementCode)?.Label.En, a.FileName, a.MediaType, a.SizeBytes, a.Sha256, a.ReceivedAt, a.ContentProtected is not null)).ToList();
+    }
+
+    /// <summary>ADR-040: one received document, for an officer of this destination. Every opening is audited.</summary>
+    public async Task<(string FileName, string MediaType, byte[] Content)> OpenAttachmentAsync(Guid applicationId, Guid attachmentId, string actor, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var attachment = await session.GetAsync<Core.Domain.Attachments.CaseAttachment>(attachmentId, cancellationToken);
+        if (attachment is null || attachment.ApplicationId != applicationId)
+        {
+            throw ServiceProblemException.NotFound("attachment");
+        }
+
+        if (attachment.ContentProtected is null)
+        {
+            throw ServiceProblemException.Conflict("attachment-removed", "the document was removed under the retention policy");
+        }
+
+        await audit.AppendAsync(session, new AuditEntry(actor, "application.attachment-opened", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: applicationId.ToString(), Reason: $"{attachment.RequirementCode}: {attachment.FileName}", Purpose: MessagePurposes.ApplicationProcessing), cancellationToken);
+        return (attachment.FileName, attachment.MediaType, Convert.FromBase64String(caseStatus.Protector.Unprotect(attachment.ContentProtected)));
     }
 
     public async Task ClaimAsync(Guid applicationId, string actor, string role, CancellationToken cancellationToken)

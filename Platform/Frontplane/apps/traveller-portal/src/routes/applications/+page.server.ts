@@ -2,18 +2,20 @@ import { fail } from '@sveltejs/kit';
 import { api } from '#lib/server/api.js';
 import { message } from '@vnti/bff';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
-import type { CatalogueItem, DraftView } from '#lib/types.js';
+import type { CatalogueItem, DraftView, TravellerAttachment } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	requireAccount(locals);
-	const [drafts, catalogue] = await Promise.all([
+	const [drafts, catalogue, sent] = await Promise.all([
 		api.call<DraftView[]>(cookies, '/api/traveller/applications').catch(onSessionEnd),
-		api.anonymous<CatalogueItem[]>('/catalogue').then((r) => (r.ok ? r.body : []))
+		api.anonymous<CatalogueItem[]>('/catalogue').then((r) => (r.ok ? r.body : [])),
+		// ADR-040: the documents sent with each application.
+		api.call<TravellerAttachment[]>(cookies, '/api/traveller/attachments?sent=true').catch(() => [] as TravellerAttachment[])
 	]);
 	// Reconsideration windows per destination product, as published (FR-APP-014).
 	const reconsideration = Object.fromEntries(catalogue.map((c) => [`${c.destination}:${c.productCode}`, c.publication.reconsiderationDays ?? null]));
-	return { drafts, reconsideration, submitted: url.searchParams.has('submitted') };
+	return { drafts, reconsideration, sent, submitted: url.searchParams.has('submitted') };
 };
 
 async function post(cookies: Parameters<typeof api.call>[0], path: string, body?: unknown) {
