@@ -148,6 +148,11 @@ if (homeCc && destinationCc) {
 		await waitFor('granted at home', () => call(`${home}/api/traveller/applications`, { token }), (d) => d.some((x) => x.destination === destinationCc && x.status === 'Granted'));
 		return found.status === 'Granted' ? 'auto-granted by the workflow' : 'granted by the officer';
 	}, { step: true });
+	await check('home issues the card and orders the printed card (workflow card step)', async () => {
+		const view = await waitFor('card issued', () => call(`${home}/api/traveller/card`, { token }), (c) => !!c.card && c.card.printOrders.length > 0);
+		if (!view.card.cardNumber.startsWith(`VNTI-${homeCc}-`)) throw new Error(`card number ${view.card.cardNumber}`);
+		return `${view.card.cardNumber}, printed card ${view.card.printOrders[0].status}`;
+	}, { step: true });
 } else {
 	console.log('skip end-to-end: needs two countries with a visit product (JM and TT)');
 }
