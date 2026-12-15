@@ -250,7 +250,7 @@ public sealed class SvcSubmissions(
             draft.NextAction = "Waiting for the destination to acknowledge";
             await session.SaveAsync(draft, cancellationToken);
 
-            var consent = ConsentRecord.Create(Guid.CreateVersion7(), traveller.Id, destination, draft.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), now);
+            var consent = ConsentRecord.Create(Guid.CreateVersion7(), traveller.Id, destination, draft.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), now, ConsentNotices.SubmissionHomeVisibility);
             await session.SaveAsync(consent, cancellationToken);
 
             var package = new SubmissionPackageV1(draft.Id, submissionId, mapping.SubjectId, product.ProductCode, product.Version, item.Expedited, applicant, carryingData, evidence, answers, consent.Id, disclosed, disclosedFinancial, supportingData,

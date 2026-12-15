@@ -7,8 +7,27 @@ namespace Vnti.DevSetup;
 /// for the home services and nodes, the compose service names. With a public host (the computer's LAN address),
 /// every address a phone follows (issuer URLs, sign-in, checkout, portal) uses that host and the published ports.
 /// </summary>
-public sealed record PublicUrls(Func<string, string> Portal, string Simulator, Func<string, string> Home, Func<string, string> Node)
+public sealed record PublicUrls(Func<string, string> Portal, string Simulator, Func<string, string> Home, Func<string, string> Node, string EnvironmentName = "Development", string? TrustedProxyNetwork = null)
 {
+    /// <summary>
+    /// The docker network of the hosted stack (Platform/Cloud/docker-compose.hosted.yml). The APIs trust
+    /// X-Forwarded-For and X-Forwarded-Proto only from it, that is from the reverse proxy and the portals.
+    /// </summary>
+    public const string HostedNetwork = "172.31.240.0/24";
+
+    /// <summary>The host names a hosted stack serves under its domain, per country and for the simulators.</summary>
+    public static string TravellerHost(string country, string domain) => $"travel-{country.ToLowerInvariant()}.{domain}";
+
+    public static string GovernmentHost(string country, string domain) => $"gov-{country.ToLowerInvariant()}.{domain}";
+
+    public static string OpsHost(string country, string domain) => $"ops-{country.ToLowerInvariant()}.{domain}";
+
+    public static string HomeHost(string country, string domain) => $"home-{country.ToLowerInvariant()}.{domain}";
+
+    public static string NodeHost(string country, string domain) => $"node-{country.ToLowerInvariant()}.{domain}";
+
+    public static string SimulatorHost(string domain) => $"sim.{domain}";
+
     /// <summary>Published ports of docker-compose.yml, by the order the countries are given (ADR-031: one home service per country).</summary>
     public static int PortalPort(int index) => index == 0 ? 3000 : 3002 + index;
 
@@ -29,6 +48,18 @@ public sealed record PublicUrls(Func<string, string> Portal, string Simulator, F
         $"http://{host}:5300",
         country => $"http://{host}:{HomePort(IndexOf(countries, country))}",
         country => $"http://{host}:{NodePort(IndexOf(countries, country))}");
+
+    /// <summary>
+    /// A hosted demo (deployment/hostinger.md): every address is https on a subdomain of one domain, served by the
+    /// reverse proxy. The services run as Staging: no developer exception pages, demo seeding still on.
+    /// </summary>
+    public static PublicUrls ForDomain(string domain) => new(
+        country => $"https://{TravellerHost(country, domain)}",
+        $"https://{SimulatorHost(domain)}",
+        country => $"https://{HomeHost(country, domain)}",
+        country => $"https://{NodeHost(country, domain)}",
+        "Staging",
+        HostedNetwork);
 
     private static int IndexOf(IReadOnlyList<string> countries, string country)
     {
@@ -65,7 +96,7 @@ public static class EnvFiles
         {
             var lower = home.Country.ToLowerInvariant();
             var env = new StringBuilder()
-                .AppendLine("ASPNETCORE_ENVIRONMENT=Development")
+                .AppendLine($"ASPNETCORE_ENVIRONMENT={urls.EnvironmentName}")
                 .AppendLine($"ConnectionStrings__Home={connection($"vnti_home_{lower}")}")
                 .AppendLine($"ConnectionStrings__Vault={connection($"vnti_vault_{lower}")}")
                 .AppendLine($"Deployment__Issuer=https://home-{lower}.vnti.local")
@@ -111,6 +142,11 @@ public static class EnvFiles
                 env.AppendLine($"Wallet__CredentialIssuers__{node.Country}={urls.Node(node.Country)}");
             }
 
+            if (urls.TrustedProxyNetwork is { } homeProxies)
+            {
+                env.AppendLine($"ForwardedHeaders__TrustedNetworks__0={homeProxies}");
+            }
+
             File.WriteAllText(Path.Combine(set.Directory, $"home-{lower}.env"), env.ToString());
         }
 
@@ -118,7 +154,7 @@ public static class EnvFiles
         {
             var lower = node.Country.ToLowerInvariant();
             var env = new StringBuilder()
-                .AppendLine("ASPNETCORE_ENVIRONMENT=Development")
+                .AppendLine($"ASPNETCORE_ENVIRONMENT={urls.EnvironmentName}")
                 .AppendLine($"ConnectionStrings__Node={connection($"vnti_node_{lower}")}")
                 .AppendLine($"Deployment__Issuer=https://node-{lower}.vnti.local")
                 .AppendLine($"Deployment__Audience=vnti-node-{lower}")
@@ -180,11 +216,16 @@ public static class EnvFiles
                 index++;
             }
 
+            if (urls.TrustedProxyNetwork is { } nodeProxies)
+            {
+                env.AppendLine($"ForwardedHeaders__TrustedNetworks__0={nodeProxies}");
+            }
+
             File.WriteAllText(Path.Combine(set.Directory, $"node-{lower}.env"), env.ToString());
         }
 
         var simulators = new StringBuilder()
-            .AppendLine("ASPNETCORE_ENVIRONMENT=Development")
+            .AppendLine($"ASPNETCORE_ENVIRONMENT={urls.EnvironmentName}")
             .AppendLine($"Simulator__PublicBaseUrl={urls.Simulator}")
             .AppendLine($"Simulator__Seed__Countries={string.Join(',', countries)}");
         var v = 0;
@@ -220,13 +261,13 @@ public static class EnvFiles
             var home = set.Home(node.Country);
             notes.AppendLine($"Home {node.Country} reviewers (ops console, http://localhost:{PublicUrls.OpsConsolePort(index)}): reviewer@home-{lower}.vnti.test and reviewer2@home-{lower}.vnti.test / {home.ReviewerPassword}")
                 .AppendLine($"Home {node.Country} administrators (ops console: trust store, users): admin@home-{lower}.vnti.test and admin2@home-{lower}.vnti.test / {home.ReviewerPassword}")
-                .AppendLine($"Home {node.Country} traveller portal: http://localhost:{PublicUrls.PortalPort(index)}");
+                .AppendLine($"Home {node.Country} traveller portal: {urls.Portal(node.Country)}");
             notes.AppendLine($"Node {node.Country} supervisors (government portal): supervisor@{lower}.vnti.test and supervisor2@{lower}.vnti.test / {node.SupervisorPassword}")
                 .AppendLine($"Node {node.Country} officer (government portal):    officer@{lower}.vnti.test / {node.OfficerPassword}")
                 .AppendLine($"Node {node.Country} country administrator (government portal: users, products): admin@{lower}.vnti.test / {node.SupervisorPassword}");
         }
 
-        notes.AppendLine().AppendLine("Travellers register themselves in their own country's traveller portal (a non-member national: the member country they visited last); verification codes appear in the simulator mailbox (http://localhost:5300/mailbox).");
+        notes.AppendLine().AppendLine("Travellers register themselves in their own country's traveller portal (a non-member national: the member country they visited last); verification codes appear in the simulator mailbox ({urls.Simulator}/mailbox).");
         File.WriteAllText(Path.Combine(set.Directory, "credentials.txt"), notes.ToString());
     }
 }

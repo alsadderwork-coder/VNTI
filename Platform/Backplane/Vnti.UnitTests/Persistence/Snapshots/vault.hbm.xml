@@ -338,6 +338,9 @@
     </property>
     <property name="GrantedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="granted_at" not-null="true" />
     <property name="WithdrawnAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="withdrawn_at" />
+    <property name="NoticeVersion">
+      <column name="notice_version" not-null="true" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="Vnti.Core.Domain.Travellers.DestinationDraft" table="destination_draft">
     <id name="Id" column="id" type="Guid">

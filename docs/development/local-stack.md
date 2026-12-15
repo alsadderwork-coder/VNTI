@@ -2,6 +2,8 @@
 
 The local stack runs the P0 pilot on one machine with Docker: three Caribbean member countries, Jamaica (JM), Trinidad and Tobago (TT) and Barbados (BB, lanes only), each with a traveller home service (its own databases, traveller portal and operations console) and a National Node (ADR-031, no central Hub), simulators for every external provider, the traveller portal, one government portal per destination and the platform operations console. Everything uses synthetic data and development keys generated on first start.
 
+To host the same stack as an internet-facing demo on one Hostinger VPS, see [deployment/hostinger.md](../deployment/hostinger.md) (ADR-036).
+
 ## Requirements
 
 - Docker Desktop (or Docker Engine) with Compose v2.

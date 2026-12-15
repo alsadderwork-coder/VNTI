@@ -47,3 +47,12 @@ Ahmad, 09:33 UTC, correcting the first reading (one operator merchant of record)
 
 - Real gateways and payout rails (simulated).
 - A user interface for the operator's fee schedule (signed with `Vnti.TrustTool`).
+
+## Amendment (15 December 2026): revenue base case
+
+Ahmad, 13:36 UTC, answering the re-run investment review: "its Revenue base case and standalone business".
+
+- **Contract revenue is the base case.** The operator earns from contracts with each member government: licence, integration and managed operation. The per-application platform fee line (`vnti-service-fee`) and its signed periodic statement stay in the product, but the business case treats them as upside: the statement proves the amount owed, it does not collect it. Where a country's law and merchant allow it, the fee may be split at source in that country's own payment integration (its Business project), which is a contract matter for that country.
+- **VNTI is a standalone business**, not an AMAN product line. The products stay technically independent of AMAN (CLAUDE.md section 2); this records the commercial decision.
+- No code change follows from either decision. A66 is amended; the fee schedule and statement keep working as before.
+

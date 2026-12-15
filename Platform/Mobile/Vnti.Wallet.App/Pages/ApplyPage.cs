@@ -55,7 +55,7 @@ public sealed class ApplyPage : ContentPage
             Ui.Note("Each destination decides independently under its own law. A grant from one is not a grant from another."),
             selectAll,
             _products,
-            new HorizontalStackLayout { Spacing = 8, Children = { consent, new Label { Text = "I consent to sending my verified profile and answers to the destinations I selected.", VerticalOptions = LayoutOptions.Center, WidthRequest = 280 } } },
+            new HorizontalStackLayout { Spacing = 8, Children = { consent, new Label { Text = "I consent to sending my verified profile and answers to the destinations I selected. The service of the country where I registered sends them for me and can see which destinations I apply to and what I send.", VerticalOptions = LayoutOptions.Center, WidthRequest = 280 } } },
             submit);
     }
 
