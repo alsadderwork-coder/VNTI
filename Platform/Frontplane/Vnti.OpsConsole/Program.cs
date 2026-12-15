@@ -7,7 +7,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient<HubSession>(client =>
-    client.BaseAddress = new Uri(builder.Configuration["Hub:BaseUrl"] ?? "http://localhost:5100"));
+    client.BaseAddress = new Uri(builder.Configuration["Hub:BaseUrl"] ?? "http://localhost:5101"));
 
 var app = builder.Build();
 

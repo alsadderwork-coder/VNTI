@@ -16,6 +16,13 @@ public sealed record NodeSettings(
 
     /// <summary>The country's place in the programme (ADR-028): it takes applications, or honours fast-track lanes only.</summary>
     public CountryProgramme Programme { get; init; } = new();
+
+    /// <summary>Per home country (ADR-031): the traveller portal page the payment provider returns the browser to.</summary>
+    public IReadOnlyDictionary<string, Uri> PaymentReturnUrls { get; init; } = new Dictionary<string, Uri>();
+
+    /// <summary>The return page of the traveller's own home portal, else <see cref="PaymentReturnUrl"/>.</summary>
+    public Uri PaymentReturnUrlFor(string homeDeployment) =>
+        Deployments.CountryOf(homeDeployment) is { } home && PaymentReturnUrls.TryGetValue(home, out var url) ? url : PaymentReturnUrl;
 }
 
 /// <summary>

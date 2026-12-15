@@ -160,7 +160,8 @@ public static class EnvFiles
             foreach (var home in set.Homes)
             {
                 env.AppendLine($"Federation__Peers__home-{home.Country}=http://home-{home.Country.ToLowerInvariant()}:8080")
-                    .AppendLine($"Wallet__HomeSignInUrls__{home.Country}={urls.Portal(home.Country)}/wallet/authorize");
+                    .AppendLine($"Wallet__HomeSignInUrls__{home.Country}={urls.Portal(home.Country)}/wallet/authorize")
+                    .AppendLine($"Node__PaymentReturnUrls__{home.Country}={urls.Portal(home.Country)}/applications");
             }
 
             // ADR-028: the local pilot countries attest their own (synthetic) citizens and describe synthetic fast-track lanes.

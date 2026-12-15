@@ -133,7 +133,9 @@ public static class DependencyRegister
             throw new InvalidOperationException(string.Join("; ", programmeProblems));
         }
 
-        services.AddSingleton(new NodeSettings(country, publicBaseUrl, returnUrl, webhookSecret) { Programme = programme });
+        var returnUrls = (configuration.GetSection("Node:PaymentReturnUrls").Get<Dictionary<string, string>>() ?? [])
+            .ToDictionary(p => p.Key.ToUpperInvariant(), p => new Uri(p.Value), StringComparer.Ordinal);
+        services.AddSingleton(new NodeSettings(country, publicBaseUrl, returnUrl, webhookSecret) { Programme = programme, PaymentReturnUrls = returnUrls });
         services.AddScoped(sp => StaffAccounts(sp, sp.GetRequiredService<NodeSettings>().CountryValue));
         var credentialRetention = TimeSpan.FromDays(400);
         services.AddSingleton(sp => new CredentialSigner(

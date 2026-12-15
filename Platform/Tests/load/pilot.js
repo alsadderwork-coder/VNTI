@@ -1,11 +1,11 @@
 // Load test for the pilot stack (k6). Synthetic data only; never point it at a live deployment.
 //   docker run --rm --network host -v "$PWD":/load grafana/k6 run /load/pilot.js
-// Environment: HUB (default http://localhost:5100), NODE (http://localhost:5202), SIM (http://localhost:5300),
+// Environment: HUB (the SA home service, default http://localhost:5101), NODE (http://localhost:5202), SIM (http://localhost:5300),
 // COUNTRY (AE), OFFICER_TOKEN (optional bearer token of an officer for the case queue scenario).
 import http from 'k6/http';
 import { check } from 'k6';
 
-const HUB = __ENV.HUB || 'http://localhost:5100';
+const HUB = __ENV.HUB || 'http://localhost:5101';
 const NODE = __ENV.NODE || 'http://localhost:5202';
 const SIM = __ENV.SIM || 'http://localhost:5300';
 const COUNTRY = __ENV.COUNTRY || 'AE';
