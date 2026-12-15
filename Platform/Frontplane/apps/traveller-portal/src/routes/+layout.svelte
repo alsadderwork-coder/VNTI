@@ -42,7 +42,7 @@
 		<div class="mx-auto max-w-5xl">{@render children()}</div>
 		<footer class="mx-auto mt-10 max-w-5xl text-xs text-muted-foreground print:hidden">{t('app.footer')}</footer>
 	</AppShell>
-{:else if page.url.pathname.startsWith('/login')}
+{:else if page.url.pathname.startsWith('/login') || page.url.pathname.startsWith('/potential-countries')}
 	{@render children()}
 {:else}
 	<div class="relative min-h-screen bg-login-sky">

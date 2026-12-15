@@ -19,7 +19,12 @@
 			"types": "./src/i18n.ts",
 			"default": "./src/i18n.ts"
 		},
-		"./fonts.css": "./src/fonts.css"
+		"./fonts.css": "./src/fonts.css",
+		"./potential-countries.json": "./src/potential-countries/potential-countries.json",
+		"./potential-countries/messages": {
+			"types": "./src/potential-countries/messages.ts",
+			"default": "./src/potential-countries/messages.ts"
+		}
 	},
 	"peerDependencies": {
 		"svelte": "^5.57.1"
