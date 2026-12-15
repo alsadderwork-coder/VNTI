@@ -1,11 +1,13 @@
+@custom-variant dark (&:where(.dark, .dark *));
+
 /*
  * Theme tokens in the shadcn-svelte convention. Colours, radius and font follow the AMAN design system's
  * light brand theme (reference only, ADR-024): navy text on a soft grey canvas, white cards and sidebar,
  * blue primary actions, red for destructive. Import after tailwindcss, together with fonts.css.
  */
 :root {
-	--radius: 0.625rem;
-	--background: #f0f0f2;
+	--radius: 0.75rem;
+	--background: #f3f4f8;
 	--foreground: #030519;
 	--card: #ffffff;
 	--card-foreground: #030519;
@@ -40,6 +42,54 @@
 	--brand-navy: #0d2b5e;
 	/* Sign-in page sky. */
 	--login-sky: #dbe7ff;
+	/* ADR-038: accent gradient, elevation and motion. */
+	--brand-gradient: linear-gradient(135deg, #1d4ed8 0%, #2563eb 45%, #0ea5e9 100%);
+	--shadow-soft: 0 1px 2px rgb(16 24 40 / 0.04), 0 8px 24px -12px rgb(16 24 40 / 0.12);
+	--shadow-lift: 0 2px 4px rgb(16 24 40 / 0.06), 0 18px 40px -18px rgb(37 99 235 / 0.35);
+	--ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+	--canvas-dot: #cfd5e2;
+}
+
+/* ADR-038: dark mode, chosen in the header and stored in a cookie so the server renders it. */
+.dark {
+	--background: #0b1020;
+	--foreground: #e6e9f2;
+	--card: #121a2e;
+	--card-foreground: #e6e9f2;
+	--popover: #141d33;
+	--popover-foreground: #e6e9f2;
+	--primary: #4f8bff;
+	--primary-foreground: #ffffff;
+	--secondary: #1e2942;
+	--secondary-foreground: #b6bfd6;
+	--muted: #172036;
+	--muted-foreground: #8d97b0;
+	--accent: #1b2640;
+	--accent-foreground: #e6e9f2;
+	--destructive: #ef4d63;
+	--success: #34c77b;
+	--success-subtle: #12352a;
+	--warning: #f5a443;
+	--warning-subtle: #3a2a12;
+	--info: #6aa2ff;
+	--info-subtle: #172a4d;
+	--border: #243050;
+	--input: #2a3657;
+	--ring: #4f8bff;
+	--sidebar: #0e152a;
+	--sidebar-foreground: #e6e9f2;
+	--sidebar-primary: #8bb4ff;
+	--sidebar-primary-foreground: #0b1020;
+	--sidebar-accent: #1a2747;
+	--sidebar-accent-foreground: #cfe0ff;
+	--sidebar-border: #1e2942;
+	--sidebar-muted: #8d97b0;
+	--brand-navy: #cfe0ff;
+	--login-sky: #0b1430;
+	--shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
+	--shadow-lift: 0 2px 4px rgb(0 0 0 / 0.3), 0 18px 40px -18px rgb(79 139 255 / 0.45);
+	--canvas-dot: #2a3657;
+	color-scheme: dark;
 }
 
 @theme inline {
@@ -82,6 +132,71 @@
 	--color-sidebar-muted: var(--sidebar-muted);
 	--color-brand-navy: var(--brand-navy);
 	--color-login-sky: var(--login-sky);
+	--shadow-soft: var(--shadow-soft);
+	--shadow-lift: var(--shadow-lift);
+	--ease-out-expo: var(--ease-out);
+	--animate-enter: vnti-enter 0.32s var(--ease-out) both;
+	--animate-fade: vnti-fade 0.2s ease-out both;
+	--animate-pop: vnti-pop 0.18s var(--ease-out) both;
+	--animate-slide-in: vnti-slide-in 0.28s var(--ease-out) both;
+	--animate-shimmer: vnti-shimmer 1.6s linear infinite;
+	--animate-pulse-ring: vnti-pulse-ring 1.8s ease-out infinite;
+}
+
+@keyframes vnti-enter {
+	from { opacity: 0; transform: translateY(8px); }
+	to { opacity: 1; transform: none; }
+}
+@keyframes vnti-fade {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}
+@keyframes vnti-pop {
+	from { opacity: 0; transform: scale(0.96); }
+	to { opacity: 1; transform: none; }
+}
+@keyframes vnti-slide-in {
+	from { opacity: 0; transform: translateX(var(--slide-from, 16px)); }
+	to { opacity: 1; transform: none; }
+}
+@keyframes vnti-shimmer {
+	from { background-position: -200% 0; }
+	to { background-position: 200% 0; }
+}
+@keyframes vnti-pulse-ring {
+	0% { box-shadow: 0 0 0 0 rgb(37 99 235 / 0.45); }
+	100% { box-shadow: 0 0 0 10px rgb(37 99 235 / 0); }
+}
+@keyframes vnti-vt-out {
+	to { opacity: 0; transform: translateY(-4px); }
+}
+@keyframes vnti-vt-in {
+	from { opacity: 0; transform: translateY(6px); }
+}
+
+/* Page changes (SvelteKit onNavigate + View Transitions API); only the main area animates. */
+::view-transition-old(main) { animation: vnti-vt-out 0.14s ease-in both; }
+::view-transition-new(main) { animation: vnti-vt-in 0.26s var(--ease-out) both; }
+
+@utility stagger {
+	& > * { animation: var(--animate-enter); }
+	& > *:nth-child(2) { animation-delay: 40ms; }
+	& > *:nth-child(3) { animation-delay: 80ms; }
+	& > *:nth-child(4) { animation-delay: 120ms; }
+	& > *:nth-child(5) { animation-delay: 160ms; }
+	& > *:nth-child(n + 6) { animation-delay: 200ms; }
+}
+
+@utility brand-gradient {
+	background-image: var(--brand-gradient);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*, *::before, *::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+		animation-duration: 0.01ms !important;
+		animation-delay: 0ms !important;
+		transition-duration: 0.01ms !important;
+	}
 }
 
 @layer base {
@@ -90,5 +205,8 @@
 	}
 	body {
 		@apply bg-background font-sans text-foreground antialiased;
+	}
+	html {
+		scrollbar-gutter: stable;
 	}
 }

@@ -37,6 +37,15 @@ public static class Permissions
 
     // Relying parties (node)
     public const string VerifyAuthorisation = "authorisations.verify";
+
+    /// <summary>ADR-039: edit staff roles and give a person a time-bound exception to their role.</summary>
+    public const string RolesManage = "roles.manage";
+
+    /// <summary>ADR-039: draft and activate portal settings versions (branding, case handling); activation needs a second holder.</summary>
+    public const string SettingsManage = "settings.manage";
+
+    /// <summary>ADR-039: create, approve, suspend and rotate integration clients; approval needs a second holder.</summary>
+    public const string IntegrationClientsManage = "integration-clients.manage";
 }
 
 /// <summary>Roles and the permissions they carry. A role belongs to one kind of account.</summary>
@@ -54,7 +63,7 @@ public static class Roles
     {
         [Traveller] = [Permissions.ProfileSelf],
         [PlatformReviewer] = [Permissions.PlatformStaff, Permissions.DuplicateReview, Permissions.DataRequestsDecide, Permissions.AuditRead],
-        [PlatformAdmin] = [Permissions.PlatformStaff, Permissions.TrustStoreManage, Permissions.UsersManage, Permissions.AuditRead],
+        [PlatformAdmin] = [Permissions.PlatformStaff, Permissions.TrustStoreManage, Permissions.UsersManage, Permissions.AuditRead, Permissions.RolesManage, Permissions.SettingsManage],
         [Officer] = [Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.CrossBorderRequest],
         [Supervisor] =
         [
@@ -63,7 +72,7 @@ public static class Roles
             Permissions.CrossBorderRequest, Permissions.CrossBorderDecide, Permissions.IntegrationsManage, Permissions.HomeAttestationDecide,
         ],
         // Administers the country deployment without reading case content (FR-ADM-001).
-        [CountryAdmin] = [Permissions.UsersManage, Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead, Permissions.IntegrationsManage],
+        [CountryAdmin] = [Permissions.UsersManage, Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead, Permissions.IntegrationsManage, Permissions.RolesManage, Permissions.SettingsManage, Permissions.IntegrationClientsManage],
         [Verifier] = [Permissions.VerifyAuthorisation],
     };
 
@@ -78,6 +87,82 @@ public static class Roles
         Grants.TryGetValue(role, out var permissions) ? permissions : [];
 
     public static bool Exists(string role) => Grants.ContainsKey(role);
+
+    /// <summary>ADR-039: the role of accounts that sign in as an integration client.</summary>
+    public const string Integration = "integration";
+
+    /// <summary>Built-in staff roles and their English and Arabic names (ADR-039 seeds).</summary>
+    public static readonly IReadOnlyDictionary<string, (string En, string Ar, string Description)> BuiltIn = new Dictionary<string, (string, string, string)>(StringComparer.Ordinal)
+    {
+        [PlatformReviewer] = ("Platform reviewer", "مراجع المنصة", "Reviews data requests and continuity cases."),
+        [PlatformAdmin] = ("Platform administrator", "مدير المنصة", "Administers platform staff, roles and the trust store."),
+        [Officer] = ("Officer", "ضابط", "Reviews and decides applications."),
+        [Supervisor] = ("Supervisor", "مشرف", "Decides applications, designs workflows and products, handles country requests."),
+        [CountryAdmin] = ("Country administrator", "مدير الدولة", "Administers staff, roles, settings and integrations without reading case content."),
+    };
+}
+
+/// <summary>A permission as the role editor shows it (ADR-039, after AMAN's permission modules).</summary>
+public sealed record PermissionDescriptor(string Code, string Module, string En, string Ar, bool Node, bool Home, bool IntegrationAssignable);
+
+public sealed record PermissionModuleDescriptor(string Code, string En, string Ar, IReadOnlyList<PermissionDescriptor> Permissions);
+
+/// <summary>
+/// The permission catalogue grouped into modules, with the deployments each permission applies to. The source of
+/// truth for which permissions exist stays the constants in <see cref="Permissions"/>; a unit test fails when one has
+/// no descriptor here.
+/// </summary>
+public static class PermissionCatalogue
+{
+    public static readonly IReadOnlyList<PermissionDescriptor> All =
+    [
+        new(Permissions.ApplicationsRead, "cases", "Read applications", "قراءة الطلبات", true, false, true),
+        new(Permissions.ApplicationsDecide, "cases", "Decide applications", "البت في الطلبات", true, false, false),
+        new(Permissions.AuthorisationsManage, "cases", "Manage authorisations", "إدارة التصاريح", true, false, false),
+        new(Permissions.CrossBorderRequest, "cases", "Send country requests", "إرسال طلبات للدول", true, false, false),
+        new(Permissions.CrossBorderDecide, "cases", "Decide country requests", "البت في طلبات الدول", true, false, false),
+        new(Permissions.HomeAttestationDecide, "cases", "Decide home attestations", "البت في شهادات البلد الأم", true, false, false),
+        new(Permissions.PaymentsRefund, "cases", "Refund payments", "رد المدفوعات", true, false, false),
+        new(Permissions.ProductsManage, "workflow", "Design products and workflows", "تصميم المنتجات وسير العمل", true, false, false),
+        new(Permissions.VerifiersManage, "configuration", "Manage verifiers", "إدارة جهات التحقق", true, false, false),
+        new(Permissions.NotificationsManage, "configuration", "Manage notification wording", "إدارة نصوص الإشعارات", true, false, false),
+        new(Permissions.IntegrationsManage, "configuration", "Manage adapters", "إدارة المحولات", true, false, false),
+        new(Permissions.SettingsManage, "configuration", "Manage portal settings", "إدارة إعدادات البوابة", true, true, false),
+        new(Permissions.UsersManage, "access", "Manage staff accounts", "إدارة حسابات الموظفين", true, true, false),
+        new(Permissions.RolesManage, "access", "Manage roles and exceptions", "إدارة الأدوار والاستثناءات", true, true, false),
+        new(Permissions.IntegrationClientsManage, "access", "Manage integration clients", "إدارة عملاء التكامل", true, false, false),
+        new(Permissions.AuditRead, "oversight", "Read the audit trail", "قراءة سجل التدقيق", true, true, false),
+        new(Permissions.ReportsRead, "oversight", "Read reports and dashboards", "قراءة التقارير ولوحات المعلومات", true, false, true),
+        new(Permissions.VerifyAuthorisation, "oversight", "Verify authorisations (relying party)", "التحقق من التصاريح (جهة معتمدة)", true, false, true),
+        new(Permissions.PlatformStaff, "platform", "Platform staff area", "منطقة موظفي المنصة", false, true, false),
+        new(Permissions.DuplicateReview, "platform", "Review continuity cases", "مراجعة حالات الاستمرارية", false, true, false),
+        new(Permissions.TrustStoreManage, "platform", "Manage the trust store", "إدارة مخزن الثقة", false, true, false),
+        new(Permissions.DataRequestsDecide, "platform", "Decide data requests", "البت في طلبات البيانات", false, true, false),
+    ];
+
+    private static readonly (string Code, string En, string Ar)[] ModuleNames =
+    [
+        ("cases", "Cases", "الحالات"),
+        ("workflow", "Workflow", "سير العمل"),
+        ("configuration", "Configuration", "الإعدادات"),
+        ("access", "Access control", "التحكم بالوصول"),
+        ("oversight", "Oversight", "الرقابة"),
+        ("platform", "Platform", "المنصة"),
+    ];
+
+    /// <summary>Not editable through roles: traveller self-service.</summary>
+    public static readonly IReadOnlySet<string> NotAssignable = new HashSet<string>(StringComparer.Ordinal) { Permissions.ProfileSelf };
+
+    public static IReadOnlyList<PermissionModuleDescriptor> Modules(bool platform) =>
+        ModuleNames.Select(m => new PermissionModuleDescriptor(m.Code, m.En, m.Ar, All.Where(p => p.Module == m.Code && (platform ? p.Home : p.Node)).ToList()))
+            .Where(m => m.Permissions.Count > 0).ToList();
+
+    public static bool AppliesTo(string permission, bool platform) => All.Any(p => p.Code == permission && (platform ? p.Home : p.Node));
+
+    public static bool IntegrationAssignable(string permission) => All.Any(p => p.Code == permission && p.IntegrationAssignable);
+
+    /// <summary>Permissions an administrator role always keeps, so nobody can lock the deployment out of its own administration.</summary>
+    public static readonly IReadOnlyList<string> AdminFloor = [Permissions.UsersManage, Permissions.RolesManage];
 }
 
 /// <summary>Claim names in VNTI access tokens (ADR-020).</summary>

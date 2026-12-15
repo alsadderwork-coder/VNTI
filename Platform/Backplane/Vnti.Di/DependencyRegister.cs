@@ -142,6 +142,19 @@ public static class DependencyRegister
             .ToDictionary(p => p.Key.ToUpperInvariant(), p => new Uri(p.Value), StringComparer.Ordinal);
         services.AddSingleton(new NodeSettings(country, publicBaseUrl, returnUrl, webhookSecret) { Programme = programme, PaymentReturnUrls = returnUrls, LegalBasis = configuration.GetSection(LegalBasisRegister.Section).Get<LegalBasisRegister>() ?? new LegalBasisRegister() });
         services.AddScoped(sp => StaffAccounts(sp, sp.GetRequiredService<NodeSettings>().CountryValue));
+
+        // ADR-039: roles, exceptions, integration clients and settings of this node.
+        services.AddScoped(sp => new SvcRoles(sp.GetRequiredService<UnitOfWork>(), sp.GetRequiredService<SvcAudit>(), sp.GetRequiredService<TimeProvider>(), country.Value));
+        services.AddScoped(sp => new SvcIntegrationClients(sp.GetRequiredService<UnitOfWork>(), sp.GetRequiredService<SvcAudit>(), sp.GetRequiredService<SvcAccessToken>(), sp.GetRequiredService<TimeProvider>(), country.Value));
+        AddCountrySettings(services, country.Value);
+
+        // ADR-038: workflow design and runs. HTTP steps call only connections named in configuration, without redirects.
+        services.AddSingleton(configuration.GetSection(WorkflowConnectionOptions.Section).Get<WorkflowConnectionOptions>() ?? new WorkflowConnectionOptions());
+        services.AddHttpClient(SvcWorkflowHttp.ClientName).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.AddScoped(sp => new SvcWorkflowHttp(sp.GetRequiredService<IHttpClientFactory>().CreateClient(SvcWorkflowHttp.ClientName), sp.GetRequiredService<WorkflowConnectionOptions>()));
+        services.AddScoped<SvcWorkflowFacts>();
+        services.AddScoped<SvcWorkflowBlocks>();
+        services.AddScoped<SvcWorkflowRuns>();
         var credentialRetention = TimeSpan.FromDays(400);
         services.AddSingleton(sp => new CredentialSigner(
             CreateKeyRing(configuration["Credentials:SigningKeyPemPath"], builder.Environment, credentialRetention, sp.GetRequiredService<TimeProvider>(), allowEphemeralInDevelopment: false),
@@ -249,6 +262,8 @@ public static class DependencyRegister
         services.AddScoped<SvcCatalogue>();
         services.AddScoped<SvcTrustStore>();
         services.AddScoped(sp => StaffAccounts(sp, null));
+        services.AddScoped(sp => new SvcRoles(sp.GetRequiredService<UnitOfWork>(), sp.GetRequiredService<SvcAudit>(), sp.GetRequiredService<TimeProvider>(), null));
+        AddCountrySettings(services, homeCountry);
         services.AddSingleton(configuration.GetSection(HomeProgrammeOptions.Section).Get<HomeProgrammeOptions>() ?? new HomeProgrammeOptions());
         services.AddScoped(sp => Vault<SvcSubmissions>(sp));
         services.AddScoped(sp => Vault<SvcHomeAttestationRequests>(sp));
@@ -392,6 +407,13 @@ public static class DependencyRegister
                 sp.GetRequiredService<TimeProvider>(),
                 sp.GetRequiredService<ILogger<RetentionWorker>>()));
         }
+    }
+
+    private static void AddCountrySettings(IServiceCollection services, string? countryCode)
+    {
+        services.AddSingleton<Vnti.Infra.Services.Settings.CountrySettingsCache>();
+        services.AddScoped(sp => new Vnti.Infra.Services.Settings.SvcCountrySettings(
+            sp.GetRequiredService<UnitOfWork>(), sp.GetRequiredService<SvcAudit>(), sp.GetRequiredService<Vnti.Infra.Services.Settings.CountrySettingsCache>(), sp.GetRequiredService<TimeProvider>(), countryCode));
     }
 
     // Staff administration works on the deployment's primary store (node, or home for platform staff).

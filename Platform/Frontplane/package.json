@@ -1,9 +1,17 @@
 {
 	"name": "vnti-frontplane",
 	"private": true,
-	"workspaces": ["packages/*", "apps/*"],
+	"workspaces": [
+		"packages/*",
+		"apps/*"
+	],
 	"scripts": {
 		"build": "npm run build --workspaces --if-present",
 		"check": "npm run check --workspaces --if-present"
+	},
+	"overrides": {
+		"runed": {
+			"@sveltejs/kit": "^3.2.0"
+		}
 	}
 }

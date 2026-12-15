@@ -1,0 +1,82 @@
+using System.Globalization;
+using System.Text.Json;
+using NHibernate.Linq;
+using Vnti.Core.Domain.Applications;
+using Vnti.Core.Domain.Assessments;
+using Vnti.Core.Domain.Workflow;
+using Vnti.Core.Services.Catalogue;
+using Vnti.Core.Services.Messaging;
+using Vnti.Infra.Persistence;
+using Vnti.Infra.Services.Node;
+
+namespace Vnti.Infra.Services.Workflow;
+
+/// <summary>
+/// Gathers the facts a condition reads (ADR-038 C5) from this node's own case: the package, the latest result of
+/// each activity, the latest assessment round and what HTTP steps saved on the run. Read once per decision point.
+/// </summary>
+public sealed class SvcWorkflowFacts(UnitOfWork unitOfWork)
+{
+    public async Task<Dictionary<string, string?>> ForAsync(DestinationApplication application, SubmissionPackageV1 package, WorkflowInstance? instance, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var checks = await session.Query<ExternalCheck>().Where(c => c.ApplicationId == application.Id)
+            .Select(c => new { c.CheckKind, c.Status, c.ResultCode, c.CompletedAt }).ToListAsync(cancellationToken);
+        var round = await session.Query<AssessmentFinding>().Where(f => f.ApplicationId == application.Id).Select(f => (int?)f.Round).MaxAsync(cancellationToken);
+        var findings = round is null
+            ? []
+            : await session.Query<AssessmentFinding>().Where(f => f.ApplicationId == application.Id && f.Round == round).Select(f => new { f.Dimension, f.Outcome }).ToListAsync(cancellationToken);
+
+        var facts = Static(application, package);
+        foreach (var latest in checks.GroupBy(c => c.CheckKind).Select(g => g.OrderByDescending(c => c.CompletedAt).First()))
+        {
+            facts[WorkflowFacts.ActivityPrefix + latest.CheckKind] = latest.Status == CheckStatus.Completed ? latest.ResultCode : "unavailable";
+        }
+
+        foreach (var dimension in findings.GroupBy(f => f.Dimension))
+        {
+            facts[WorkflowFacts.FindingPrefix + dimension.Key] = Worst(dimension.Select(f => f.Outcome)).ToString();
+        }
+
+        facts[WorkflowFacts.AllSatisfied] = round is null ? null : Bool(findings.All(f => f.Outcome == FindingOutcome.Satisfied));
+        foreach (var (key, value) in Saved(instance))
+        {
+            facts[key] = value;
+        }
+
+        return facts;
+    }
+
+    /// <summary>Facts that come from the package alone; used by dry runs too.</summary>
+    /// <summary>Facts that come from the package alone.</summary>
+    public static Dictionary<string, string?> Static(DestinationApplication application, SubmissionPackageV1 package) =>
+        WorkflowFacts.FromPackage(package, application.ApplicationNumber, application.ProductCode, application.ProductVersionNumber, application.Expedited, application.Priority);
+
+    public static IReadOnlyDictionary<string, string> Saved(WorkflowInstance? instance) =>
+        string.IsNullOrEmpty(instance?.FactsJson)
+            ? new Dictionary<string, string>()
+            : JsonSerializer.Deserialize<Dictionary<string, string>>(instance.FactsJson) ?? [];
+
+    public static void Save(WorkflowInstance instance, IReadOnlyDictionary<string, string> values)
+    {
+        var saved = new Dictionary<string, string>(Saved(instance), StringComparer.Ordinal);
+        foreach (var (key, value) in values)
+        {
+            saved[key] = value;
+        }
+
+        instance.FactsJson = JsonSerializer.Serialize(saved);
+    }
+
+    private static string Bool(bool value) => value ? "true" : "false";
+
+    /// <summary>One outcome per dimension: the least favourable finding decides.</summary>
+    private static FindingOutcome Worst(IEnumerable<FindingOutcome> outcomes) =>
+        outcomes.OrderByDescending(o => o switch
+        {
+            FindingOutcome.NotSatisfied => 3,
+            FindingOutcome.ReviewRequired => 2,
+            FindingOutcome.Unknown => 1,
+            _ => 0,
+        }).First();
+}

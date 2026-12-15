@@ -38,6 +38,10 @@ public sealed class SvcWorkflowRuntime(
     ISltdProvider sltd,
     ISourceAttestations attestations,
     SvcDestinationIdentity destinationIdentity,
+    SvcWorkflowFacts facts,
+    SvcWorkflowHttp http,
+    Settings.SvcCountrySettings settings,
+    NodeSettings node,
     TimeProvider timeProvider)
 {
     public const string Actor = "workflow";
@@ -114,15 +118,22 @@ public sealed class SvcWorkflowRuntime(
                     break;
 
                 case StepTypes.Branch:
-                    var satisfied = step.When switch
-                    {
-                        BranchConditions.ActivityPassed => await ActivityPassedAsync(application.Id, step.Activity!, cancellationToken),
-                        BranchConditions.FirstVisit => SvcDestinationIdentity.IsFirstVisit(run.Package),
-                        _ => PolicyEvaluator.AllSatisfied(await LatestOutcomesAsync(application.Id, cancellationToken)),
-                    };
-                    await LogAsync(instance, step, satisfied ? "then" : "else", step.When == BranchConditions.ActivityPassed ? $"{step.When} {step.Activity}" : step.When, cancellationToken);
-                    instance.CurrentStepId = satisfied ? step.Then! : step.Else!;
+                    // ADR-038 C5: cases with typed conditions, or the legacy when; the same rules as the dry run.
+                    var (target, why) = WorkflowBranching.Choose(step, await facts.ForAsync(application, run.Package, instance, cancellationToken));
+                    await LogAsync(instance, step, step.Cases is { Count: > 0 } ? (target == step.Else ? "else" : "case") : (target == step.Then ? "then" : "else"), why, cancellationToken);
+                    instance.CurrentStepId = target!;
                     break;
+
+                case StepTypes.Http or StepTypes.Notification:
+                    await RunIntegrationStepAsync(run, step, cancellationToken);
+                    instance.CurrentStepId = step.Next!;
+                    break;
+
+                case StepTypes.Block:
+                    // Blocks are copied in when a version is submitted; a pinned version never holds one.
+                    instance.Status = WorkflowStatus.Failed;
+                    await LogAsync(instance, step, "failed", "block steps must be expanded before publication", cancellationToken);
+                    return;
 
                 case StepTypes.HumanTask:
                     await OpenReviewTaskAsync(application, instance, step, cancellationToken);
@@ -312,6 +323,11 @@ public sealed class SvcWorkflowRuntime(
                     await OpenWaitAsync(run, step, branch, cancellationToken);
                     branch.Status = WorkflowBranchStatus.Waiting;
                 }
+                else if (step.Type is StepTypes.Http or StepTypes.Notification)
+                {
+                    await RunIntegrationStepAsync(run, step, cancellationToken);
+                    branch.CurrentStepId = step.Next!;
+                }
                 else
                 {
                     // The validator allows only activities other than payment here, so nothing else waits.
@@ -346,6 +362,46 @@ public sealed class SvcWorkflowRuntime(
     /// Runs one business activity and records its result as an external check, so policy rules and
     /// branch conditions can read it. Returns true when the run must wait (payment, destination identity).
     /// </summary>
+    /// <summary>
+    /// ADR-038: an HTTP call through a named connection, or a message to the traveller. Neither waits. An HTTP result is
+    /// saved as facts of the run (status, result, outputs) that later conditions read.
+    /// </summary>
+    private async Task RunIntegrationStepAsync(Run run, WorkflowStep step, CancellationToken cancellationToken)
+    {
+        if (step.Type == StepTypes.Http)
+        {
+            var current = await facts.ForAsync(run.Application, run.Package, run.Instance, cancellationToken);
+            var result = await http.CallAsync(step.Http!, current, cancellationToken);
+            var saved = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [$"{WorkflowFacts.HttpPrefix}{step.Id}.result"] = result.Result,
+            };
+            if (result.Status is { } status)
+            {
+                saved[$"{WorkflowFacts.HttpPrefix}{step.Id}.status"] = status.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            foreach (var (name, value) in result.Outputs)
+            {
+                saved[$"{WorkflowFacts.HttpPrefix}{step.Id}.{name}"] = value;
+            }
+
+            SvcWorkflowFacts.Save(run.Instance, saved);
+            await LogAsync(run.Instance, step, result.Result, result.Detail, cancellationToken);
+            return;
+        }
+
+        var message = Core.Services.Notifications.NotificationTemplateRules.Render(step.Notification!.Message, new Dictionary<string, string?>
+        {
+            ["applicationNumber"] = run.Application.ApplicationNumber,
+            ["destination"] = node.CountryValue,
+            ["status"] = ApplicationLifecycle.ToTravellerStatus(run.Application.Status).ToString(),
+            ["nextAction"] = null,
+        });
+        await caseStatus.NotifyHomeAsync(run.Application, new StatusExtras(NextAction: message), cancellationToken);
+        await LogAsync(run.Instance, step, "sent", null, cancellationToken);
+    }
+
     private async Task<bool> RunActivityAsync(Run run, WorkflowStep step, WorkflowBranch? branch, CancellationToken cancellationToken)
     {
         var (application, package) = (run.Application, run.Package);
@@ -524,15 +580,40 @@ public sealed class SvcWorkflowRuntime(
     private Task RecordAsync(DestinationApplication application, string activity, CheckStatus status, string result, string? detail, CancellationToken cancellationToken) =>
         unitOfWork.Session.SaveAsync(ExternalCheck.Create(Guid.CreateVersion7(), application.Id, activity, status, "node", null, result, detail, timeProvider.GetUtcNow()), cancellationToken);
 
-    private async Task<bool> ActivityPassedAsync(Guid applicationId, string activity, CancellationToken cancellationToken)
-    {
-        var latest = await unitOfWork.Session.Query<ExternalCheck>().Where(c => c.ApplicationId == applicationId && c.CheckKind == activity)
-            .OrderByDescending(c => c.CompletedAt).Select(c => new { c.Status, c.ResultCode }).FirstOrDefaultAsync(cancellationToken);
-        return latest is not null && latest.Status == CheckStatus.Completed && latest.ResultCode is ActivityResults.Passed or CheckResultCodes.Clear;
-    }
-
     private Task EnqueueAdvanceAsync(DestinationApplication application, CancellationToken cancellationToken) =>
         unitOfWork.Session.EnqueueAsync(OutboxMessageLocal, MessageTypes.WorkflowAdvance, MessagePurposes.ApplicationProcessing, application.HomeDraftId.ToString(), new WorkflowAdvanceV1(application.Id), timeProvider.GetUtcNow(), cancellationToken);
+
+    /// <summary>
+    /// ADR-038 C6: the decisions the officer may take now, from the outcomes of the human task the run waits at.
+    /// Null when the run is not at a human task (reconsideration, legacy cases): then every decision stays possible.
+    /// </summary>
+    public async Task<IReadOnlyList<string>?> AllowedOutcomesAsync(DestinationApplication application, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var instance = await session.Query<WorkflowInstance>().SingleOrDefaultAsync(i => i.ApplicationId == application.Id, cancellationToken);
+        if (instance is not { Status: WorkflowStatus.WaitingHuman })
+        {
+            return null;
+        }
+
+        var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
+        var step = ProductDefinition.Parse(product.DefinitionJson).Workflow.Steps.FirstOrDefault(s => s.Id == instance.CurrentStepId);
+        if (step is not { Type: StepTypes.HumanTask } || step.Outcomes is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        return WorkflowBranching.AllowedOutcomes(step, await facts.ForAsync(application, caseStatus.ReadPackage(application), instance, cancellationToken));
+    }
+
+    /// <summary>Refuses a decision the human task does not allow (ADR-038 C6); audited by the caller's error path.</summary>
+    public async Task RequireOutcomeAsync(DestinationApplication application, string outcome, CancellationToken cancellationToken)
+    {
+        if (await AllowedOutcomesAsync(application, cancellationToken) is { } allowed && !allowed.Contains(outcome))
+        {
+            throw ServiceProblemException.Conflict("outcome-not-allowed", $"this step allows {string.Join(", ", allowed)}; '{outcome}' is not one of them");
+        }
+    }
 
     /// <summary>Called when the human task's decision is recorded: the run moves past the task and finishes.</summary>
     public async Task CompleteHumanTaskAsync(Guid applicationId, string outcome, CancellationToken cancellationToken)
@@ -576,7 +657,10 @@ public sealed class SvcWorkflowRuntime(
 
     private async Task OpenReviewTaskAsync(DestinationApplication application, WorkflowInstance instance, WorkflowStep step, CancellationToken cancellationToken)
     {
-        await unitOfWork.Session.SaveAsync(ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, step.Id, step.Role!, timeProvider.GetUtcNow()), cancellationToken);
+        var task = ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, step.Id, step.Role!, timeProvider.GetUtcNow());
+        var hours = step.DueHours ?? (await settings.ActiveAsync(cancellationToken)).Body.CaseHandling?.DefaultDueHours;
+        task.DueAt = hours is { } h ? timeProvider.GetUtcNow().AddHours(h) : null;
+        await unitOfWork.Session.SaveAsync(task, cancellationToken);
         instance.Status = WorkflowStatus.WaitingHuman;
         instance.UpdatedAt = timeProvider.GetUtcNow();
         await LogAsync(instance, step, "waiting", $"task for role {step.Role}", cancellationToken);

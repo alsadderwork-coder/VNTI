@@ -145,7 +145,7 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
         var definition = JsonDocument.Parse(current.GetProperty("definitionJson").GetString()!).RootElement;
         var draft = await (await first.PostAsJsonAsync("/api/countries/TT/products", new { productCode = current.GetProperty("productCode").GetString(), name = "TT visit (revised)", definition }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
         var draftId = draft.GetProperty("id").GetGuid();
-        (await first.PostAsync($"/api/countries/TT/products/{draftId}/publish", null, ct)).EnsureSuccessStatusCode();
+        (await first.PostAsJsonAsync($"/api/countries/TT/products/{draftId}/publish", new { changeNote = "Integration test change" }, ct)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Forbidden, (await first.PostAsync($"/api/countries/TT/products/{draftId}/approve", null, ct)).StatusCode);
         var secondSupervisor = await SignedInAsync(stack, "TT", "supervisor2@tt.vnti.test");
         var approved = await (await secondSupervisor.PostAsync($"/api/countries/TT/products/{draftId}/approve", null, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);

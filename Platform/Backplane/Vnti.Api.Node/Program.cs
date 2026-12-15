@@ -24,6 +24,7 @@ app.UseVntiForwardedHeaders(app.Configuration);
 app.UseVntiProblems();
 app.UseAuthentication();
 app.UseNodeCountryContext();
+app.UseIntegrationClientGuard();
 app.UseRateLimiter();
 
 app.MapVntiWellKnown();

@@ -24,15 +24,22 @@
 		"./potential-countries/messages": {
 			"types": "./src/potential-countries/messages.ts",
 			"default": "./src/potential-countries/messages.ts"
+		},
+		"./theme": {
+			"types": "./src/theme.ts",
+			"default": "./src/theme.ts"
 		}
 	},
 	"peerDependencies": {
 		"svelte": "^5.57.1"
 	},
 	"dependencies": {
-		"clsx": "^2.1.1",
-		"tailwind-merge": "^3.7.3",
+		"@fontsource-variable/dm-sans": "^5.3.1",
+		"@internationalized/date": "^3.12.4",
 		"@lucide/svelte": "^1.92.0",
-		"@fontsource-variable/dm-sans": "^5.3.1"
+		"bits-ui": "^2.24.1",
+		"clsx": "^2.1.1",
+		"svelte-sonner": "^1.2.3",
+		"tailwind-merge": "^3.7.3"
 	}
 }

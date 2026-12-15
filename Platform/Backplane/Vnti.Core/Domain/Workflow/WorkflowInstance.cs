@@ -24,6 +24,9 @@ public class WorkflowInstance
     public virtual DateTimeOffset StartedAt { get; protected set; }
     public virtual DateTimeOffset UpdatedAt { get; set; }
 
+    /// <summary>ADR-038: facts set during the run (HTTP step results), as a JSON object of strings. Case facts are read from the case itself.</summary>
+    public virtual string? FactsJson { get; set; }
+
     protected WorkflowInstance()
     {
     }
@@ -87,6 +90,9 @@ public class ReviewTask
     public virtual string? ClaimedBy { get; set; }
     public virtual DateTimeOffset CreatedAt { get; protected set; }
     public virtual DateTimeOffset? CompletedAt { get; set; }
+
+    /// <summary>ADR-038 C6: when the task should be decided, from the step's dueHours; null when the step sets none.</summary>
+    public virtual DateTimeOffset? DueAt { get; set; }
 
     protected ReviewTask()
     {

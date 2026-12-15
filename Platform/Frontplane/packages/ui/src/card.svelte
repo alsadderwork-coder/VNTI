@@ -6,4 +6,4 @@
 	let { class: className, children, ...rest }: HTMLAttributes<HTMLDivElement> & { children?: Snippet } = $props();
 </script>
 
-<div data-slot="card" class={cn('rounded-xl border bg-card text-card-foreground shadow-sm flex flex-col gap-4 py-5', className)} {...rest}>{@render children?.()}</div>
+<div data-slot="card" class={cn('rounded-2xl border bg-card text-card-foreground shadow-soft flex flex-col gap-4 py-5 animate-enter transition-shadow duration-300', className)} {...rest}>{@render children?.()}</div>

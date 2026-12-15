@@ -220,7 +220,7 @@ public sealed class AbtcAlignmentTests(PostgresFixture postgres)
         var created = await supervisor.PostAsJsonAsync($"/api/countries/{country}/products", new { productCode = current.GetProperty("productCode").GetString(), name, definition }, ct);
         Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync(ct));
         var draftId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
-        (await supervisor.PostAsync($"/api/countries/{country}/products/{draftId}/publish", null, ct)).EnsureSuccessStatusCode();
+        (await supervisor.PostAsJsonAsync($"/api/countries/{country}/products/{draftId}/publish", new { changeNote = "Integration test change" }, ct)).EnsureSuccessStatusCode();
         var second = await TravellerFlow.SignedInAsync(stack, country, $"supervisor2@{lower}.vnti.test");
         (await second.PostAsync($"/api/countries/{country}/products/{draftId}/approve", null, ct)).EnsureSuccessStatusCode();
         var home = stack.Client("home");

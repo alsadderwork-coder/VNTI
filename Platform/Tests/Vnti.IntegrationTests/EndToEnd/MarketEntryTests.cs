@@ -123,7 +123,7 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
         var created = await supervisor.PostAsJsonAsync("/api/countries/JM/products", new { productCode = current.GetProperty("productCode").GetString(), name = "JM blocked", definition = JsonNode.Parse(current.GetProperty("definitionJson").GetString()!) }, ct);
         created.EnsureSuccessStatusCode();
         var draftId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
-        var blocked = await supervisor.PostAsync($"/api/countries/JM/products/{draftId}/publish", null, ct);
+        var blocked = await supervisor.PostAsJsonAsync($"/api/countries/JM/products/{draftId}/publish", new { changeNote = "Integration test change" }, ct);
         Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
         Assert.Contains("legal-basis-incomplete", await blocked.Content.ReadAsStringAsync(ct));
 
@@ -260,7 +260,7 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
         var created = await supervisor.PostAsJsonAsync($"/api/countries/{country}/products", new { productCode = current.GetProperty("productCode").GetString(), name, definition }, ct);
         Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync(ct));
         var draftId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
-        var requested = await supervisor.PostAsync($"/api/countries/{country}/products/{draftId}/publish", null, ct);
+        var requested = await supervisor.PostAsJsonAsync($"/api/countries/{country}/products/{draftId}/publish", new { changeNote = "Integration test change" }, ct);
         Assert.True(requested.IsSuccessStatusCode, await requested.Content.ReadAsStringAsync(ct));
         var second = await TravellerFlow.SignedInAsync(stack, country, $"supervisor2@{lower}.vnti.test");
         (await second.PostAsync($"/api/countries/{country}/products/{draftId}/approve", null, ct)).EnsureSuccessStatusCode();

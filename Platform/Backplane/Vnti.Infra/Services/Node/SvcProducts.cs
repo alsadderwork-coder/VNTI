@@ -12,7 +12,12 @@ using Vnti.Infra.Persistence;
 
 namespace Vnti.Infra.Services.Node;
 
-public sealed record ProductVersionView(Guid Id, string ProductCode, int VersionNumber, string Name, ProductVersionStatus Status, string DefinitionJson, DateTimeOffset CreatedAt, string? SubmittedBy, DateTimeOffset? SubmittedAt, DateTimeOffset? PublishedAt, string? PublishedBy);
+public sealed record ProductVersionView(Guid Id, string ProductCode, int VersionNumber, string Name, ProductVersionStatus Status, string DefinitionJson, DateTimeOffset CreatedAt, string? SubmittedBy, DateTimeOffset? SubmittedAt, DateTimeOffset? PublishedAt, string? PublishedBy, string? ChangeNote = null, string? DesignJson = null, string? CreatedBy = null);
+
+/// <summary>ADR-038 C4: structured validation of a draft definition, with connection and block problems.</summary>
+public sealed record WorkflowValidationView(IReadOnlyList<WorkflowIssue> Issues, IReadOnlyList<string> ProductProblems);
+
+public sealed record SimulationCaseView(string Id, string Description);
 
 /// <summary>
 /// Product versions of this destination (FR-CAT). A draft may change; publishing validates the
@@ -21,7 +26,7 @@ public sealed record ProductVersionView(Guid Id, string ProductCode, int Version
 /// </summary>
 public sealed record PolicySimulationView(Guid VersionId, string ProductCode, int VersionNumber, int? ComparedWithVersion, IReadOnlyList<SimulationResult> Results);
 
-public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, IMemberDirectory directory, TimeProvider timeProvider)
+public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, IMemberDirectory directory, Workflow.SvcWorkflowBlocks blocks, Workflow.SvcWorkflowHttp http, TimeProvider timeProvider)
 {
     public async Task<IReadOnlyList<ProductVersionView>> ListAsync(CancellationToken cancellationToken) =>
         (await unitOfWork.Session.Query<ProductVersion>()
@@ -87,10 +92,21 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
     /// First half of dual control (FR-AUD-010): a supervisor submits a valid draft for publication.
     /// The version is frozen from here; a second supervisor approves or returns it.
     /// </summary>
-    public async Task<ProductVersionView> RequestPublicationAsync(Guid id, string actor, CancellationToken cancellationToken)
+    public async Task<ProductVersionView> RequestPublicationAsync(Guid id, string actor, string? changeNote, CancellationToken cancellationToken)
     {
+        // ADR-038 C3: every submitted version says what changed, like AMAN's version backlog.
+        if (string.IsNullOrWhiteSpace(changeNote) || changeNote.Trim().Length is < 3 or > 1000)
+        {
+            throw ServiceProblemException.Invalid("change-note", "say what changed in this version, 3 to 1000 characters");
+        }
+
         var version = await GetDraftAsync(id, cancellationToken);
-        var problems = ProductDefinition.Parse(version.DefinitionJson).Validate();
+        var design = ProductDefinition.Parse(version.DefinitionJson);
+
+        // ADR-038 C7: blocks are copied in now, so this version never changes when a block does.
+        var (expanded, blockProblems) = WorkflowBlocks.Expand(design.Workflow, await blocks.ResolverAsync(design.Workflow, cancellationToken));
+        var definition = design with { Workflow = expanded };
+        var problems = blockProblems.Concat(definition.Validate()).Concat(ConnectionProblems(definition.Workflow)).ToList();
         if (problems.Count > 0)
         {
             throw ServiceProblemException.Invalid("definition-invalid", string.Join("; ", problems));
@@ -99,12 +115,64 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         RequireLegalBasis();
 
         var now = timeProvider.GetUtcNow();
+        if (!ReferenceEquals(expanded, design.Workflow))
+        {
+            version.DesignJson = version.DefinitionJson;
+            version.DefinitionJson = definition.ToJson();
+        }
+
+        version.ChangeNote = changeNote.Trim();
         version.Status = ProductVersionStatus.AwaitingApproval;
         version.SubmittedBy = actor;
         version.SubmittedAt = now;
-        await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "product.publication-requested", AuditOutcomes.Succeeded, TargetType: nameof(ProductVersion), TargetId: id.ToString(), Reason: $"{version.ProductCode} v{version.VersionNumber}"), cancellationToken);
+        await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "product.publication-requested", AuditOutcomes.Succeeded, TargetType: nameof(ProductVersion), TargetId: id.ToString(), Reason: $"{version.ProductCode} v{version.VersionNumber}: {version.ChangeNote}"), cancellationToken);
         return ToView(version);
     }
+
+    /// <summary>ADR-038 C4: issues of a definition as the designer has it now (drafts may be saved with issues).</summary>
+    public async Task<WorkflowValidationView> ValidateAsync(string definitionJson, CancellationToken cancellationToken)
+    {
+        var design = ParseDefinition(definitionJson);
+        var (expanded, blockProblems) = WorkflowBlocks.Expand(design.Workflow, await blocks.ResolverAsync(design.Workflow, cancellationToken));
+        var issues = design.Workflow.Issues(design.Questions).ToList();
+        issues.AddRange(blockProblems.Select(p => new WorkflowIssue(WorkflowIssueCodes.Block, null, p)));
+        issues.AddRange(ConnectionProblems(design.Workflow).Select(p => new WorkflowIssue(WorkflowIssueCodes.Http, null, p)));
+        var workflowMessages = expanded.Validate(design.Questions).Concat(design.Workflow.Validate(design.Questions)).ToHashSet(StringComparer.Ordinal);
+        var productProblems = (design with { Workflow = expanded }).Validate().Where(p => !workflowMessages.Contains(p)).ToList();
+        return new WorkflowValidationView(issues, productProblems);
+    }
+
+    /// <summary>ADR-038 C8: runs the version's workflow against a synthetic case in memory; nothing is stored or sent.</summary>
+    public async Task<DryRunResult> DryRunAsync(Guid id, DryRunScript script, string actor, CancellationToken cancellationToken)
+    {
+        var version = await unitOfWork.Session.GetAsync<ProductVersion>(id, cancellationToken) ?? throw ServiceProblemException.NotFound("product version");
+        var design = ProductDefinition.Parse(version.DefinitionJson);
+        var (expanded, blockProblems) = WorkflowBlocks.Expand(design.Workflow, await blocks.ResolverAsync(design.Workflow, cancellationToken));
+        if (blockProblems.Count > 0)
+        {
+            throw ServiceProblemException.Invalid("definition-invalid", string.Join("; ", blockProblems));
+        }
+
+        var definition = design with { Workflow = expanded };
+        var now = timeProvider.GetUtcNow();
+        var synthetic = PolicySimulation.Cases(definition, null, now).FirstOrDefault(c => c.Id == script.CaseId)
+            ?? throw ServiceProblemException.Invalid("case", "unknown synthetic case");
+        var result = WorkflowDryRun.Run(definition, synthetic, script, now);
+        await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "product.dry-run", AuditOutcomes.Succeeded, TargetType: nameof(ProductVersion), TargetId: id.ToString(), Reason: $"{version.ProductCode} v{version.VersionNumber}, case {synthetic.Id}: {result.Status}"), cancellationToken);
+        return result;
+    }
+
+    /// <summary>The synthetic cases a dry run of this version can use.</summary>
+    public async Task<IReadOnlyList<SimulationCaseView>> DryRunCasesAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var version = await unitOfWork.Session.GetAsync<ProductVersion>(id, cancellationToken) ?? throw ServiceProblemException.NotFound("product version");
+        return PolicySimulation.Cases(ProductDefinition.Parse(version.DefinitionJson), null, timeProvider.GetUtcNow()).Select(c => new SimulationCaseView(c.Id, c.Description)).ToList();
+    }
+
+    private IEnumerable<string> ConnectionProblems(WorkflowDefinition workflow) =>
+        workflow.Steps.Where(s => s.Type == StepTypes.Http && s.Http is not null).Select(s => (Step: s, Connection: http.Find(s.Http!.Connection)))
+            .Where(x => x.Connection is not { Problem: null })
+            .Select(x => x.Connection is null ? $"step '{x.Step.Id}': connection '{x.Step.Http!.Connection}' is not configured on this node" : $"step '{x.Step.Id}': connection '{x.Connection.Name}' cannot be used: {x.Connection.Problem}");
 
     /// <summary>Second half of dual control: a different supervisor publishes the submitted version.</summary>
     public async Task<ProductVersionView> ApprovePublicationAsync(Guid id, string approver, CancellationToken cancellationToken)
@@ -221,5 +289,5 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         }
     }
 
-    private static ProductVersionView ToView(ProductVersion p) => new(p.Id, p.ProductCode, p.VersionNumber, p.Name, p.Status, p.DefinitionJson, p.CreatedAt, p.SubmittedBy, p.SubmittedAt, p.PublishedAt, p.PublishedBy);
+    private static ProductVersionView ToView(ProductVersion p) => new(p.Id, p.ProductCode, p.VersionNumber, p.Name, p.Status, p.DefinitionJson, p.CreatedAt, p.SubmittedBy, p.SubmittedAt, p.PublishedAt, p.PublishedBy, p.ChangeNote, p.DesignJson, p.CreatedBy);
 }

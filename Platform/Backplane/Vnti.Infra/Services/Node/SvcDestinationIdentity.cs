@@ -26,7 +26,7 @@ public sealed record IdentitySessionResult(string Reference, string SessionId, I
 /// completes it through the link on their application, and the provider posts the outcomes back, signed. VNTI never
 /// receives the images or the chip face; it records one activity result from the outcomes.
 /// </summary>
-public sealed class SvcDestinationIdentity(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, IIdentitySessionProvider provider, NodeSettings node, TimeProvider timeProvider)
+public sealed class SvcDestinationIdentity(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, IIdentitySessionProvider provider, NodeSettings node, Settings.SvcCountrySettings settings, TimeProvider timeProvider)
 {
     public const string Actor = "identity-provider";
     public const string SignatureHeader = "X-Vnti-Signature";
@@ -92,7 +92,7 @@ public sealed class SvcDestinationIdentity(UnitOfWork unitOfWork, SvcAudit audit
             return null;
         }
 
-        var (outcome, detail) = Evaluate(result.Checks);
+        var (outcome, detail) = Evaluate(result.Checks, (await settings.ActiveAsync(cancellationToken)).Body.Evidence?.MinFaceMatchConfidence);
         await session.SaveAsync(ExternalCheck.Create(Guid.CreateVersion7(), applicationId, WorkflowActivities.DestinationIdentity, CheckStatus.Completed, ProviderName, result.SessionId, outcome, detail, timeProvider.GetUtcNow()), cancellationToken);
         var application = await session.GetAsync<DestinationApplication>(applicationId, cancellationToken);
         await caseStatus.NotifyHomeAsync(application, new StatusExtras(NextAction: null), cancellationToken);
@@ -100,7 +100,7 @@ public sealed class SvcDestinationIdentity(UnitOfWork unitOfWork, SvcAudit audit
         return applicationId;
     }
 
-    public static (string Outcome, string Detail) Evaluate(IReadOnlyList<IdentityCheckOutcome> checks)
+    public static (string Outcome, string Detail) Evaluate(IReadOnlyList<IdentityCheckOutcome> checks, decimal? minFaceMatch = null)
     {
         var summary = string.Join(", ", checks.Select(c => $"{c.Kind} {c.Outcome}"));
         if (checks.Any(c => string.Equals(c.Outcome, "failed", StringComparison.OrdinalIgnoreCase)))
@@ -111,6 +111,12 @@ public sealed class SvcDestinationIdentity(UnitOfWork unitOfWork, SvcAudit audit
         if (checks.Count == 0 || checks.Any(c => !string.Equals(c.Outcome, "passed", StringComparison.OrdinalIgnoreCase)))
         {
             return (ActivityResults.Review, checks.Count == 0 ? "the provider reported no checks" : summary);
+        }
+
+        // ADR-039: a country may set a minimum face match confidence; a lower reported match goes to an officer.
+        if (minFaceMatch is { } floor && checks.Any(c => string.Equals(c.Kind, "FaceMatch", StringComparison.OrdinalIgnoreCase) && c.Confidence is { } confidence && confidence < floor))
+        {
+            return (ActivityResults.Review, $"{summary}; face match below this country's minimum {floor}");
         }
 
         return checks.Any(c => string.Equals(c.Kind, "FaceMatch", StringComparison.OrdinalIgnoreCase))
