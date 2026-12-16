@@ -38,7 +38,7 @@ public sealed partial class DependencyRuleTests
     [Fact]
     public void Shared_api_plumbing_does_not_reference_hosts()
     {
-        Assert.DoesNotContain(References(ApiCommon), r => r.StartsWith("Vnti.Api.Home", StringComparison.Ordinal) || r.StartsWith("Vnti.Api.Node", StringComparison.Ordinal));
+        Assert.DoesNotContain(References(ApiCommon), r => r.StartsWith("Vnti.Api.Main", StringComparison.Ordinal) || r.StartsWith("Vnti.Api.Integration", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public sealed partial class DependencyRuleTests
         // ADR-024 amendment: the workflow routes are their own project but run inside the node host.
         var references = References(WorkflowApi);
         Assert.Contains("Vnti.Api.Common", references);
-        Assert.DoesNotContain(references, r => r.StartsWith("Vnti.Api.Home", StringComparison.Ordinal) || r.StartsWith("Vnti.Api.Node", StringComparison.Ordinal) || r.StartsWith("Vnti.Di", StringComparison.Ordinal));
+        Assert.DoesNotContain(references, r => r.StartsWith("Vnti.Api.Main", StringComparison.Ordinal) || r.StartsWith("Vnti.Api.Integration", StringComparison.Ordinal) || r.StartsWith("Vnti.Di", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -67,21 +67,39 @@ public sealed partial class DependencyRuleTests
     }
 
     [Fact]
-    public void Country_integration_projects_see_only_the_ports_and_never_another_country()
+    public void Country_business_hosts_see_only_the_ports_and_never_another_country()
     {
-        // ADR-032 A1: Platform/Business/Vnti.Business.<CC> implements Vnti.Core ports for one country. It may use the
-        // shared adapter plumbing (Business.Common, Infra) but no host, federation or composition code, and no other country.
-        Assembly[] countries = [.. Vnti.Di.DependencyRegister.CountryProjects.Select(p => p.GetType().Assembly)];
-        Assert.Equal(8, countries.Length);
-        foreach (var country in countries)
+        // ADR-044: Platform/Business/Vnti.Business.<Country> is one country's gRPC host of adapters to outside systems. It
+        // uses the shared host plumbing only: no database, no case logic, no federation, no other country. The API
+        // processes reach it over gRPC and never reference it.
+        var business = Path.Combine(RepositoryRoot(), "Platform", "Business");
+        var hosts = Directory.GetDirectories(business, "Vnti.Business.*").Where(d => !d.EndsWith("Vnti.Business.Api.Common", StringComparison.Ordinal)).ToList();
+        Assert.Equal(8, hosts.Count);
+        foreach (var host in hosts)
         {
-            var references = References(country).Where(r => r.StartsWith("Vnti.", StringComparison.Ordinal)).ToList();
-            Assert.All(references, r => Assert.Contains(r, (string[])["Vnti.Business.Common", "Vnti.Core", "Vnti.Infra", "Vnti.Contracts.Credentials"]));
+            var name = Path.GetFileName(host);
+            Assert.DoesNotMatch("\\.[A-Z]{2}$", name); // named by country, as in AMAN (Vnti.Business.Jamaica), not by code
+            Assert.Equal(["Vnti.Business.Api.Common"], ProjectReferences(Path.Combine(host, name + ".csproj")));
         }
 
-        var common = References(typeof(Vnti.Business.Common.ICountryIntegrations).Assembly).Where(r => r.StartsWith("Vnti.", StringComparison.Ordinal));
-        Assert.All(common, r => Assert.Contains(r, (string[])["Vnti.Core", "Vnti.Infra", "Vnti.Contracts.Credentials"]));
+        Assert.Equal(["Vnti.Contracts", "Vnti.Core"], ProjectReferences(Path.Combine(business, "Vnti.Business.Api.Common", "Vnti.Business.Api.Common.csproj")).Order());
+        foreach (var api in new[] { "Vnti.Di", "Vnti.Api.Main", "Vnti.Api.Integration", "Vnti.Infra" })
+        {
+            Assert.DoesNotContain(ProjectReferences(Path.Combine(RepositoryRoot(), "Platform", "Backplane", api, api + ".csproj")), r => r.StartsWith("Vnti.Business", StringComparison.Ordinal));
+        }
     }
+
+    [Fact]
+    public void Main_and_integration_hosts_do_not_reference_each_other()
+    {
+        Assert.DoesNotContain(References(typeof(Vnti.Api.Main.MainApiEntryPoint).Assembly), r => r == "Vnti.Api.Integration");
+        Assert.DoesNotContain(References(typeof(Vnti.Api.Integration.IntegrationApiEntryPoint).Assembly), r => r == "Vnti.Api.Main");
+    }
+
+    private static List<string> ProjectReferences(string csproj) =>
+        System.Xml.Linq.XDocument.Load(csproj).Descendants("ProjectReference")
+            .Select(r => Path.GetFileNameWithoutExtension(r.Attribute("Include")!.Value.Replace('\\', '/')))
+            .ToList();
 
     [Fact]
     public void No_forbidden_assembly_is_shipped_or_referenced()

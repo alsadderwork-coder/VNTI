@@ -8,8 +8,8 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\Backplane\Vnti.Api.Home\Vnti.Api.Home.csproj" />
-    <ProjectReference Include="..\..\Backplane\Vnti.Api.Node\Vnti.Api.Node.csproj" />
+    <ProjectReference Include="..\..\Backplane\Vnti.Api.Main\Vnti.Api.Main.csproj" />
+    <ProjectReference Include="..\..\Backplane\Vnti.Api.Integration\Vnti.Api.Integration.csproj" />
     <ProjectReference Include="..\..\Backplane\Vnti.Contracts\Vnti.Contracts.csproj" />
     <ProjectReference Include="..\..\Mobile\Vnti.Wallet.Core\Vnti.Wallet.Core.csproj" />
   </ItemGroup>

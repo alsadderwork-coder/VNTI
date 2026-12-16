@@ -5,8 +5,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using Vnti.Api.Home;
-using Vnti.Api.Node;
+using Vnti.Api.Integration;
+using Vnti.Api.Main;
 using Vnti.Core.Domain.Shared;
 using Vnti.Admin.DevSetup;
 using Vnti.Simulation.Api;
@@ -15,8 +15,10 @@ namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
 /// The whole pilot in one process (ADR-031, no central hub): a traveller home service and a National Node for each of
-/// JM and TT, and the simulators, each with its own databases and keys from the dev secrets tool. Cross-host HTTP
-/// goes through the test servers by host name, so federation, payments webhooks and verification run over real HTTP.
+/// JM and TT, and the simulators, each with its own databases and keys from the dev secrets tool. Each deployment runs
+/// as its two processes (ADR-044): Main ("home-jm", "node-jm") and Integration ("home-jm-integration",
+/// "node-jm-integration"), sharing the deployment's databases and keys. Cross-host HTTP goes through the test servers
+/// by host name, so federation, payments webhooks and verification run over real HTTP.
 /// </summary>
 public sealed class PilotStack : IAsyncDisposable
 {
@@ -29,15 +31,24 @@ public sealed class PilotStack : IAsyncDisposable
     public static readonly IReadOnlyDictionary<string, string> Nationalities = new Dictionary<string, string> { ["JM"] = "JAM", ["TT"] = "TTO" };
 
     /// <summary>Each member's traveller home service, by country.</summary>
-    public required IReadOnlyDictionary<string, WebApplicationFactory<HomeApiEntryPoint>> Homes { get; init; }
+    public required IReadOnlyDictionary<string, WebApplicationFactory<MainApiEntryPoint>> Homes { get; init; }
 
     /// <summary>The JM home service, where most tests register their (non-member national) travellers.</summary>
-    public WebApplicationFactory<HomeApiEntryPoint> Home => Homes["JM"];
-    public required IReadOnlyDictionary<string, WebApplicationFactory<NodeApiEntryPoint>> Nodes { get; init; }
+    public WebApplicationFactory<MainApiEntryPoint> Home => Homes["JM"];
+    public required IReadOnlyDictionary<string, WebApplicationFactory<MainApiEntryPoint>> Nodes { get; init; }
+
+    /// <summary>The Integration process of each home service (ADR-044), by country.</summary>
+    public required IReadOnlyDictionary<string, WebApplicationFactory<IntegrationApiEntryPoint>> HomeIntegrations { get; init; }
+
+    /// <summary>The Integration process of each node (ADR-044), by country.</summary>
+    public required IReadOnlyDictionary<string, WebApplicationFactory<IntegrationApiEntryPoint>> NodeIntegrations { get; init; }
     public required WebApplicationFactory<SimulatorsEntryPoint> Simulators { get; init; }
     public required DevSecretSet Secrets { get; init; }
 
     private Dictionary<string, Func<HttpMessageHandler>> Router { get; init; } = [];
+
+    /// <summary>The Business hosts of JM and TT (ADR-044).</summary>
+    private IReadOnlyList<IAsyncDisposable> BusinessHosts { get; init; } = [];
 
     /// <summary>A client that reaches every test server by its host name, as a phone reaches the home service and the nodes; redirects are not followed.</summary>
     public HttpClient RoutedClient() => new(new HostRouter(Router));
@@ -82,17 +93,21 @@ public sealed class PilotStack : IAsyncDisposable
             builder.UseSetting("Federation:RelayPollMilliseconds", "100");
             builder.UseSetting("Jobs:Enabled", "false");
             builder.UseSetting("Federation:TrustBundlePath", secrets.TrustBundlePath);
+            builder.UseSetting("Kafka:Enabled", "false");
             builder.UseSetting("Providers:SimulatorBaseUrl", "http://simulators/");
             builder.ConfigureTestServices(services => services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router))));
         }
 
-        var homes = new Dictionary<string, WebApplicationFactory<HomeApiEntryPoint>>();
+        var homes = new Dictionary<string, WebApplicationFactory<MainApiEntryPoint>>();
+        var homeIntegrations = new Dictionary<string, WebApplicationFactory<IntegrationApiEntryPoint>>();
         foreach (var home in secrets.Homes)
         {
             var lower = home.Country.ToLowerInvariant();
-            homes[home.Country] = new Configured<HomeApiEntryPoint>(builder =>
+            void ConfigureHome(IWebHostBuilder builder)
             {
                 Common(builder);
+                builder.UseSetting("Deployment:Role", "Home");
+                builder.UseSetting("Business:Address", $"http://business-{lower}");
                 builder.UseSetting("Deployment:Issuer", $"https://home-{lower}.vnti.test");
                 builder.UseSetting("Deployment:Audience", $"vnti-home-{lower}");
                 builder.UseSetting("Deployment:CountryCode", home.Country);
@@ -102,8 +117,8 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting("ConnectionStrings:Vault", vaultDbs[home.Country]);
                 builder.UseSetting("Tokens:SigningKeyPemPath", home.TokenKeyPath);
                 builder.UseSetting("Federation:SigningKeyPemPath", home.FederationKeyPath);
-                builder.UseSetting("Federation:Peers:node-JM", "http://node-jm");
-                builder.UseSetting("Federation:Peers:node-TT", "http://node-tt");
+                builder.UseSetting("Federation:Peers:node-JM", "http://node-jm-integration");
+                builder.UseSetting("Federation:Peers:node-TT", "http://node-tt-integration");
                 builder.UseSetting("Wallet:CredentialIssuers:JM", "http://node-jm");
                 builder.UseSetting("Wallet:CredentialIssuers:TT", "http://node-tt");
                 builder.UseSetting("Crypto:Vault:KeyId", home.FieldKeyId);
@@ -132,29 +147,36 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting("WalletProvider:AndroidRootsPemPath", secrets.Android.RootsPath);
                 builder.UseSetting("WalletProvider:AllowSoftwareKeys", "true");
                 configureHome?.Invoke(home.Country, builder);
-            });
+            }
+
+            homes[home.Country] = new Configured<MainApiEntryPoint>(ConfigureHome);
+            homeIntegrations[home.Country] = new Configured<IntegrationApiEntryPoint>(ConfigureHome);
         }
 
-        var nodes = new Dictionary<string, WebApplicationFactory<NodeApiEntryPoint>>();
+        var nodes = new Dictionary<string, WebApplicationFactory<MainApiEntryPoint>>();
+        var nodeIntegrations = new Dictionary<string, WebApplicationFactory<IntegrationApiEntryPoint>>();
         foreach (var node in secrets.Nodes)
         {
             var lower = node.Country.ToLowerInvariant();
-            nodes[node.Country] = new Configured<NodeApiEntryPoint>(builder =>
+            void ConfigureNode(IWebHostBuilder builder)
             {
                 Common(builder);
+                builder.UseSetting("Deployment:Role", "Node");
+                builder.UseSetting("Business:Address", $"http://business-{lower}");
                 builder.UseSetting("Deployment:Issuer", $"https://node-{lower}.vnti.test");
                 builder.UseSetting("Deployment:Audience", $"vnti-node-{lower}");
                 builder.UseSetting("Deployment:CountryCode", node.Country);
                 builder.UseSetting("ConnectionStrings:Node", nodeDbs[node.Country]);
                 builder.UseSetting("Node:PublicBaseUrl", $"http://node-{lower}");
+                builder.UseSetting("Node:IntegrationBaseUrl", $"http://node-{lower}-integration");
                 builder.UseSetting("Tokens:SigningKeyPemPath", node.TokenKeyPath);
                 builder.UseSetting("Credentials:SigningKeyPemPath", node.CredentialKeyPath);
                 builder.UseSetting("Credentials:EcSigningKeyPemPath", node.CredentialEcKeyPath);
                 builder.UseSetting("Credentials:CertificateChainPemPath", node.CredentialChainPath);
                 builder.UseSetting("Federation:SigningKeyPemPath", node.FederationKeyPath);
                 builder.UseSetting("Federation:AnswerKeyPemPath", node.AnswerKeyPath);
-                builder.UseSetting("Federation:Peers:home-JM", "http://home-jm");
-                builder.UseSetting("Federation:Peers:home-TT", "http://home-tt");
+                builder.UseSetting("Federation:Peers:home-JM", "http://home-jm-integration");
+                builder.UseSetting("Federation:Peers:home-TT", "http://home-tt-integration");
                 // ADR-028, ADR-033 R3 and R5: the demo programme and the synthetic legal-basis register.
                 foreach (var (key, value) in DemoCountries.ProgrammeSettings(node.Country, Nationalities.Keys).Concat(DemoCountries.LegalBasisSettings(node.Country, Nationalities.Keys)))
                 {
@@ -203,8 +225,15 @@ public sealed class PilotStack : IAsyncDisposable
                 }
 
                 configureNode?.Invoke(node.Country, builder);
-            });
+            }
+
+            nodes[node.Country] = new Configured<MainApiEntryPoint>(ConfigureNode);
+            nodeIntegrations[node.Country] = new Configured<IntegrationApiEntryPoint>(ConfigureNode);
         }
+
+        // Each country's Business host (ADR-044): the only process that calls the (simulated) outside systems.
+        var jamaica = BusinessHost<Vnti.Business.Jamaica.JamaicaIntegrations>(router);
+        var trinidad = BusinessHost<Vnti.Business.TrinidadAndTobago.TrinidadAndTobagoIntegrations>(router);
 
         var simulators = new Configured<SimulatorsEntryPoint>(builder =>
         {
@@ -215,6 +244,7 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting($"Simulator:Homes:{node.Country}", $"http://home-{node.Country.ToLowerInvariant()}");
                 builder.UseSetting($"Simulator:WebhookSecrets:{node.Country}", node.WebhookSecret);
                 builder.UseSetting($"Simulator:Nodes:{node.Country}", $"http://node-{node.Country.ToLowerInvariant()}");
+                builder.UseSetting($"Simulator:Integrations:{node.Country}", $"http://node-{node.Country.ToLowerInvariant()}-integration");
             }
 
             var index = 0;
@@ -232,6 +262,9 @@ public sealed class PilotStack : IAsyncDisposable
         });
 
         router["simulators"] = () => simulators.Server.CreateHandler();
+        router["business-jm"] = () => jamaica.Server.CreateHandler();
+        router["business-tt"] = () => trinidad.Server.CreateHandler();
+
         foreach (var (country, factory) in homes)
         {
             router[$"home-{country.ToLowerInvariant()}"] = () => factory.Server.CreateHandler();
@@ -242,19 +275,31 @@ public sealed class PilotStack : IAsyncDisposable
             router[$"node-{country.ToLowerInvariant()}"] = () => factory.Server.CreateHandler();
         }
 
-        // Start in dependency order: simulators, home services (nodes publish to them), nodes.
+        foreach (var (country, factory) in homeIntegrations)
+        {
+            router[$"home-{country.ToLowerInvariant()}-integration"] = () => factory.Server.CreateHandler();
+        }
+
+        foreach (var (country, factory) in nodeIntegrations)
+        {
+            router[$"node-{country.ToLowerInvariant()}-integration"] = () => factory.Server.CreateHandler();
+        }
+
+        // Start in dependency order: simulators, home services (nodes publish to them), nodes; Integration before Main.
         _ = simulators.Server;
-        foreach (var factory in homes.Values)
+        foreach (var country in homes.Keys)
         {
-            _ = factory.Server;
+            _ = homeIntegrations[country].Server;
+            _ = homes[country].Server;
         }
 
-        foreach (var factory in nodes.Values)
+        foreach (var country in nodes.Keys)
         {
-            _ = factory.Server;
+            _ = nodeIntegrations[country].Server;
+            _ = nodes[country].Server;
         }
 
-        return new PilotStack { Router = router, Homes = homes, Nodes = nodes, Simulators = simulators, Secrets = secrets, NodeDatabases = nodeDbs, VaultDatabases = vaultDbs };
+        return new PilotStack { BusinessHosts = [jamaica, trinidad], Router = router, Homes = homes, Nodes = nodes, HomeIntegrations = homeIntegrations, NodeIntegrations = nodeIntegrations, Simulators = simulators, Secrets = secrets, NodeDatabases = nodeDbs, VaultDatabases = vaultDbs };
     }
 
     /// <summary>"home-jm" / "home-tt" for a home service ("home" is the JM one), "simulators", or a node by country code.</summary>
@@ -264,6 +309,18 @@ public sealed class PilotStack : IAsyncDisposable
         "home-tt" => Homes["TT"].CreateClient(),
         "simulators" => Simulators.CreateClient(),
         _ => Nodes[host].CreateClient(),
+    };
+
+    /// <summary>A node's settings in both of its processes (ADR-044), for tests that change configuration in memory.</summary>
+    public IEnumerable<Vnti.Infra.Services.Node.NodeSettings> NodeSettings(string country) =>
+        [Nodes[country].Services.GetRequiredService<Vnti.Infra.Services.Node.NodeSettings>(), NodeIntegrations[country].Services.GetRequiredService<Vnti.Infra.Services.Node.NodeSettings>()];
+
+    /// <summary>The Integration process (ADR-044) of "home-jm" / "home-tt" or of a node by country code.</summary>
+    public HttpClient IntegrationClient(string host) => host switch
+    {
+        "home" or "home-jm" => HomeIntegrations["JM"].CreateClient(),
+        "home-tt" => HomeIntegrations["TT"].CreateClient(),
+        _ => NodeIntegrations[host].CreateClient(),
     };
 
     public static void UseToken(HttpClient client, string token) => client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -307,6 +364,16 @@ public sealed class PilotStack : IAsyncDisposable
             await node.DisposeAsync();
         }
 
+        foreach (var integration in HomeIntegrations.Values.Concat(NodeIntegrations.Values))
+        {
+            await integration.DisposeAsync();
+        }
+
+        foreach (var business in BusinessHosts)
+        {
+            await business.DisposeAsync();
+        }
+
         await Simulators.DisposeAsync();
         try
         {
@@ -316,6 +383,14 @@ public sealed class PilotStack : IAsyncDisposable
         {
         }
     }
+
+    private static Configured<T> BusinessHost<T>(Dictionary<string, Func<HttpMessageHandler>> router)
+        where T : class => new(builder =>
+        {
+            builder.UseEnvironment("Testing");
+            builder.UseSetting("Providers:SimulatorBaseUrl", "http://simulators/");
+            builder.ConfigureTestServices(services => services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router))));
+        });
 
     private sealed class Configured<T>(Action<IWebHostBuilder> configure) : WebApplicationFactory<T>
         where T : class

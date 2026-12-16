@@ -54,6 +54,10 @@ Recommendation, requires approval (ADR-002, ADR-015). The simpler alternative, a
 
 ## 2. Host composition
 
+> Current hosts (ADR-031, ADR-044, 16 December 2026): there is no hub. Each country runs a home service and a node,
+> each as `Vnti.Api.Main` (people) plus `Vnti.Api.Integration` (federation, relay, webhooks, callbacks, feeds), and one
+> `Vnti.Business.<Country>` gRPC host for its outside systems. The table below is the original M0 proposal.
+
 | Host | Composition | Scaling and isolation reason |
 |---|---|---|
 | `Vnti.Hub.Api` | Identity and Profile, Traveller Vault, Catalogue (read), Consent, Notification (traveller), Platform Ops API | Public traveller traffic |

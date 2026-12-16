@@ -56,7 +56,7 @@ public static class IdentitySessions
             return (null, 0);
         }
 
-        if (!settings.Nodes.TryGetValue(session.Country, out var baseUrl) || !settings.WebhookSecrets.TryGetValue(session.Country, out var secret))
+        if (!settings.TryGetIntegration(session.Country, out var baseUrl) || !settings.WebhookSecrets.TryGetValue(session.Country, out var secret))
         {
             return (session, 0);
         }

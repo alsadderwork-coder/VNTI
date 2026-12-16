@@ -102,6 +102,9 @@ public static class EnvFiles
                 .AppendLine($"Deployment__Issuer=https://home-{lower}.vnti.local")
                 .AppendLine($"Deployment__Audience=vnti-home-{lower}")
                 .AppendLine($"Deployment__CountryCode={home.Country}")
+                .AppendLine("Deployment__Role=Home")
+                .AppendLine($"Business__Address={DevSecrets.ComposeBusinessUrl(home.Country)}")
+                .AppendLine($"Business__ApiKey={set.Nodes.Single(n => n.Country == home.Country).BusinessApiKey}")
                 .AppendLine($"Home__NationalityCode={Nationality(home.Country)}")
                 // ADR-037: per home country; the demo seals answers in Jamaica only, so both behaviours can be shown.
                 .AppendLine($"Home__SealedAnswers={(home.Country == "JM" ? "true" : "false")}")
@@ -140,7 +143,7 @@ public static class EnvFiles
                 .AppendLine("WalletProvider__RequireVerifiedBoot=false");
             foreach (var node in nodes)
             {
-                env.AppendLine($"Federation__Peers__node-{node.Country}=http://node-{node.Country.ToLowerInvariant()}:8080");
+                env.AppendLine($"Federation__Peers__node-{node.Country}={DevSecrets.ComposeIntegrationUrl("node", node.Country)}");
                 env.AppendLine($"Wallet__CredentialIssuers__{node.Country}={urls.Node(node.Country)}");
             }
 
@@ -161,7 +164,12 @@ public static class EnvFiles
                 .AppendLine($"Deployment__Issuer=https://node-{lower}.vnti.local")
                 .AppendLine($"Deployment__Audience=vnti-node-{lower}")
                 .AppendLine($"Deployment__CountryCode={node.Country}")
+                .AppendLine("Deployment__Role=Node")
+                .AppendLine($"Business__Address={DevSecrets.ComposeBusinessUrl(node.Country)}")
+                .AppendLine($"Business__ApiKey={node.BusinessApiKey}")
                 .AppendLine($"Node__PublicBaseUrl={urls.Node(node.Country)}")
+                // ADR-044: payment webhooks, identity callbacks and verifier tokens go to the integration host.
+                .AppendLine($"Node__IntegrationBaseUrl={DevSecrets.ComposeIntegrationUrl("node", node.Country)}")
                 .AppendLine($"Node__PaymentReturnUrl={urls.Portal(node.Country)}/applications")
                 .AppendLine($"Tokens__SigningKeyPemPath={InContainer(node.TokenKeyPath)}")
                 .AppendLine($"Credentials__SigningKeyPemPath={InContainer(node.CredentialKeyPath)}")
@@ -202,7 +210,7 @@ public static class EnvFiles
             // ADR-031: every member's home service may send applications here and receives status and publications.
             foreach (var home in set.Homes)
             {
-                env.AppendLine($"Federation__Peers__home-{home.Country}=http://home-{home.Country.ToLowerInvariant()}:8080")
+                env.AppendLine($"Federation__Peers__home-{home.Country}={DevSecrets.ComposeIntegrationUrl("home", home.Country)}")
                     .AppendLine($"Wallet__HomeSignInUrls__{home.Country}={urls.Portal(home.Country)}/wallet/authorize")
                     .AppendLine($"Node__PaymentReturnUrls__{home.Country}={urls.Portal(home.Country)}/applications");
             }
@@ -241,6 +249,7 @@ public static class EnvFiles
         {
             simulators.AppendLine($"Simulator__WebhookSecrets__{node.Country}={node.WebhookSecret}");
             simulators.AppendLine($"Simulator__Nodes__{node.Country}=http://node-{node.Country.ToLowerInvariant()}:8080");
+            simulators.AppendLine($"Simulator__Integrations__{node.Country}={DevSecrets.ComposeIntegrationUrl("node", node.Country)}");
             simulators.AppendLine($"Simulator__Homes__{node.Country}=http://home-{node.Country.ToLowerInvariant()}:8080");
         }
 
@@ -255,6 +264,16 @@ public static class EnvFiles
         }
 
         File.WriteAllText(Path.Combine(set.Directory, "simulators.env"), simulators.ToString());
+
+        // ADR-044: one Business host per country, serving both of its deployments; only they hold its key.
+        foreach (var node in nodes)
+        {
+            var business = new StringBuilder()
+                .AppendLine($"ASPNETCORE_ENVIRONMENT={urls.EnvironmentName}")
+                .AppendLine($"Business__ApiKey={node.BusinessApiKey}")
+                .AppendLine("Providers__SimulatorBaseUrl=http://simulators:8080/");
+            File.WriteAllText(Path.Combine(set.Directory, $"business-{node.Country.ToLowerInvariant()}.env"), business.ToString());
+        }
         File.WriteAllText(Path.Combine(set.Directory, "postgres-password"), postgresPassword);
         File.WriteAllText(Path.Combine(set.Directory, "postgres.env"), $"POSTGRES_USER=vnti\nPOSTGRES_PASSWORD={postgresPassword}\nPOSTGRES_DB=vnti_home_{countries[0].ToLowerInvariant()}\n");
         File.WriteAllText(Path.Combine(set.Directory, "migrator.env"), $"VNTI_POSTGRES_HOST=postgres\nVNTI_POSTGRES_PASSWORD={postgresPassword}\nVNTI_COUNTRIES={string.Join(',', nodes.Select(n => n.Country))}\n");

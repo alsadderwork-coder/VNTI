@@ -1,11 +1,12 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Vnti.Business.Common;
+using Vnti.Business.Api.Common;
+using Vnti.Business.Api.Common.Adapters;
 using Vnti.Core.Services.Providers;
 
 namespace Vnti.UnitTests.Business;
 
-/// <summary>ADR-032 A1: the deployment's country picks its own integration project; its adapters replace the defaults.</summary>
+/// <summary>ADR-032 A1, ADR-044: a Business host serves both of its country's deployments; the country's adapters replace the simulators per deployment.</summary>
 public sealed class CountryIntegrationsTests
 {
     private static readonly IConfiguration Configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -14,52 +15,49 @@ public sealed class CountryIntegrationsTests
         ["Business:Payment:BaseUrl"] = "http://gateway.jm.test",
     }).Build();
 
-    private static Func<IServiceProvider, DelegatingHandler> Monitor(string adapterId) => _ => new PassThrough();
-
     [Fact]
-    public void The_countrys_project_replaces_the_default_adapter_and_others_are_ignored()
+    public void The_countrys_adapter_replaces_the_simulator_only_for_the_deployment_it_registers()
     {
         var services = new ServiceCollection();
-        services.AddTransient<IPaymentProvider>(_ => new FakePayment("default"));
+        foreach (var deployment in new[] { CountryDeployment.Node, CountryDeployment.Home })
+        {
+            var builder = new CountryIntegrationBuilder(services, Configuration, "JM", deployment);
+            DefaultAdapters.Register(builder);
+            new Fake().Register(builder);
+        }
 
-        var applied = CountryIntegrations.Apply([new Fake("TT", "tt-gateway"), new Fake("JM", "jm-gateway")], services, Configuration, "jm", CountryDeployment.Node, Monitor);
-
-        Assert.True(applied);
         using var provider = services.BuildServiceProvider();
-        var payment = Assert.IsType<FakePayment>(provider.GetRequiredService<IPaymentProvider>());
-        Assert.Equal("jm-gateway", payment.Name);
-        Assert.Equal(new Uri("http://gateway.jm.test/"), payment.BaseAddress);
+        var node = Assert.IsType<FakePayment>(provider.GetRequiredKeyedService<IPaymentProvider>("node"));
+        Assert.Equal(new Uri("http://gateway.jm.test/"), node.BaseAddress);
+        Assert.IsType<SimulatorPaymentProvider>(provider.GetRequiredKeyedService<IPaymentProvider>("home"));
+        Assert.IsType<SimulatorScreeningProvider>(provider.GetRequiredKeyedService<IScreeningProvider>("node"));
+        Assert.Null(provider.GetService<IPaymentProvider>());
     }
 
     [Fact]
-    public void A_country_without_a_project_keeps_the_defaults()
+    public void An_unconfigured_integration_points_at_the_simulators()
     {
-        var services = new ServiceCollection();
-        services.AddTransient<IPaymentProvider>(_ => new FakePayment("default"));
-
-        Assert.False(CountryIntegrations.Apply([new Fake("JM", "jm-gateway")], services, Configuration, "QA", CountryDeployment.Node, Monitor));
-        using var provider = services.BuildServiceProvider();
-        Assert.Equal("default", ((FakePayment)provider.GetRequiredService<IPaymentProvider>()).Name);
+        var builder = new CountryIntegrationBuilder(new ServiceCollection(), Configuration, "JM", CountryDeployment.Home);
+        Assert.Equal("home", builder.DeploymentKey);
+        Assert.Equal(new Uri("http://simulators.test/"), builder.BaseUrlOf("Kyc"));
+        Assert.Equal(new Uri("http://gateway.jm.test/"), builder.BaseUrlOf("Payment"));
     }
 
-    [Fact]
-    public void Two_projects_for_one_country_are_refused()
+    private sealed class Fake : ICountryIntegrations
     {
-        Assert.Throws<InvalidOperationException>(() => CountryIntegrations.Apply([new Fake("JM", "a"), new Fake("JM", "b")], new ServiceCollection(), Configuration, "JM", CountryDeployment.Node, Monitor));
+        public string Country => "JM";
+
+        public void Register(CountryIntegrationBuilder builder)
+        {
+            if (builder.Deployment == CountryDeployment.Node)
+            {
+                builder.AddHttpAdapter<IPaymentProvider>("payment", builder.BaseUrlOf("Payment"), (http, _) => new FakePayment(http.BaseAddress));
+            }
+        }
     }
 
-    private sealed class Fake(string country, string name) : ICountryIntegrations
+    private sealed class FakePayment(Uri? baseAddress) : IPaymentProvider
     {
-        public string Country => country;
-
-        public void Register(CountryIntegrationBuilder builder) =>
-            builder.AddHttpAdapter<IPaymentProvider>("payment", builder.BaseUrlOf("Payment"), (http, _) => new FakePayment(name, http.BaseAddress));
-    }
-
-    private sealed class FakePayment(string name, Uri? baseAddress = null) : IPaymentProvider
-    {
-        public string Name => name;
-
         public Uri? BaseAddress => baseAddress;
 
         public Task<Checkout> CreateCheckoutAsync(CheckoutRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -68,6 +66,4 @@ public sealed class CountryIntegrationsTests
 
         public Task<IReadOnlyList<ProviderPaymentRecord>> SettlementAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
-
-    private sealed class PassThrough : DelegatingHandler;
 }

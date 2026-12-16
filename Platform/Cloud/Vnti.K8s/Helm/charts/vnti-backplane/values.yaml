@@ -7,8 +7,13 @@ image:
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
-# Project folder under /app in the image: Vnti.Api.Home, Vnti.Api.Node, Vnti.Admin or Vnti.Simulation.Api.
-project: Vnti.Api.Node
+# Project folder under /app in the image: Vnti.Api.Main, Vnti.Api.Integration, Vnti.Business.<Country>, Vnti.Admin
+# or Vnti.Simulation.Api (ADR-044).
+project: Vnti.Api.Main
+
+# http: probes GET /health. tcp: probes the port (the Business hosts speak only HTTP/2 gRPC, which kubelet's
+# HTTP probe cannot).
+probeType: http
 
 replicaCount: 2
 

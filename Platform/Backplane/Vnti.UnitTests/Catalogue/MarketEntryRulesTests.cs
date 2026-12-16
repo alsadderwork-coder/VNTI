@@ -106,7 +106,16 @@ public sealed class DemoCountrySeedTests
         foreach (var country in Vnti.Admin.DevSetup.DemoCountries.All)
         {
             Assert.Equal(country.Currency, Vnti.Admin.DevSetup.DemoCountries.PlatformFees[country.Code].Currency);
-            Assert.Contains(Vnti.Di.DependencyRegister.CountryProjects, p => p.Country == country.Code);
+            var host = "Vnti.Business." + string.Concat(country.Name.Split(' ').Select(w => w == "and" ? "And" : w));
+            Assert.True(File.Exists(Path.Combine(RepositoryRoot(), "Platform", "Business", host, host + ".csproj")), host);
         }
+    }
+
+    private static string RepositoryRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Vnti.slnx")) && !Directory.Exists(Path.Combine(dir.FullName, "Platform", "Business")))
+            dir = dir.Parent;
+        return dir?.FullName ?? throw new InvalidOperationException("Repository root not found.");
     }
 }

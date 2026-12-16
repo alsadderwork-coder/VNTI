@@ -10,7 +10,7 @@ namespace Vnti.Admin.DevSetup;
 /// <summary>Development credentials of one synthetic verifier (carrier or border authority).</summary>
 public sealed record DevVerifier(string Country, string ClientId, string Name, string ClaimSet, string PrivateKeyPath, string PublicJwkPath);
 
-public sealed record DevNode(string Country, string TokenKeyPath, string FederationKeyPath, string CredentialKeyPath, string CredentialEcKeyPath, string CredentialChainPath, string FieldKeyId, string FieldKey, string LookupKey, string WebhookSecret, string SupervisorPassword, string OfficerPassword, string AnswerKeyPath = "");
+public sealed record DevNode(string Country, string TokenKeyPath, string FederationKeyPath, string CredentialKeyPath, string CredentialEcKeyPath, string CredentialChainPath, string FieldKeyId, string FieldKey, string LookupKey, string WebhookSecret, string SupervisorPassword, string OfficerPassword, string AnswerKeyPath = "", string BusinessApiKey = "");
 
 /// <summary>One country's traveller home service (ADR-031): its own keys, vault keys, staff password and wallet provider certificate.</summary>
 public sealed record DevHome(string Country, string TokenKeyPath, string FederationKeyPath, string FieldKeyId, string FieldKey, string LookupKey, string ReviewerPassword, string WalletProviderKeyPath, string WalletProviderChainPath);
@@ -38,6 +38,15 @@ public static class DevSecrets
 
     /// <summary>The node base URL the local compose stack uses; it is the credential issuer named in the node certificate.</summary>
     public static string ComposeNodeBaseUrl(string country) => $"http://node-{country.ToLowerInvariant()}:8080";
+
+    /// <summary>
+    /// ADR-044: the compose service of a deployment's integration host (federation, machine endpoints, outbox relay).
+    /// Only other deployments and the simulators call it; no browser or phone does.
+    /// </summary>
+    public static string ComposeIntegrationUrl(string deployment, string country) => $"http://{deployment}-{country.ToLowerInvariant()}-integration:8080";
+
+    /// <summary>ADR-044: the compose service of a country's Business host (gRPC, cleartext HTTP/2 inside the compose network).</summary>
+    public static string ComposeBusinessUrl(string country) => $"http://business-{country.ToLowerInvariant()}:8080";
 
     /// <summary>A home service's URL in the local compose stack: its wallet provider issuer and certificate subject URI.</summary>
     public static string ComposeHomeBaseUrl(string country) => $"http://home-{country.ToLowerInvariant()}:8080";
@@ -138,7 +147,7 @@ public static class DevSecrets
             var answerKeyPath = Path.Combine(directory, $"node-{lower}-answers-ec.pem");
             File.WriteAllText(answerKeyPath, answerKey.ExportPkcs8PrivateKeyPem());
             entries.Add(TrustEntryIssuer.Sign(country, FederationProtocol.NodeDeploymentId(country), country, [PublicJwk(federationKey), AnswerJwk(answerKey)], now.AddMinutes(-5), notAfter, Credentials(countryRoot, countryJwk)));
-            nodes.Add(new DevNode(country, token, federation, credential, credentialEc, credentialChain, "dev1", Secret(32), Secret(32), Secret(32), Password(), Password(), answerKeyPath));
+            nodes.Add(new DevNode(country, token, federation, credential, credentialEc, credentialChain, "dev1", Secret(32), Secret(32), Secret(32), Password(), Password(), answerKeyPath, Secret(32)));
 
             // The country's traveller home service (ADR-031), in the directory under the same country root.
             var homeToken = WriteKey($"home-{lower}-token.pem", out _);

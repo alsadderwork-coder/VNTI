@@ -38,17 +38,18 @@ spec:
             - secretRef:
                 name: {{ .Values.secretEnvName }}
             {{- end }}
+          {{- $probe := ternary (dict "tcpSocket" (dict "port" "http")) (dict "httpGet" (dict "path" "/health" "port" "http")) (eq .Values.probeType "tcp") }}
           readinessProbe:
-            httpGet: { path: /health, port: http }
+            {{- toYaml $probe | nindent 12 }}
             periodSeconds: 5
             failureThreshold: 3
           livenessProbe:
-            httpGet: { path: /health, port: http }
+            {{- toYaml $probe | nindent 12 }}
             initialDelaySeconds: 20
             periodSeconds: 10
             failureThreshold: 6
           startupProbe:
-            httpGet: { path: /health, port: http }
+            {{- toYaml $probe | nindent 12 }}
             periodSeconds: 3
             failureThreshold: 40
           resources: {{- toYaml .Values.resources | nindent 12 }}

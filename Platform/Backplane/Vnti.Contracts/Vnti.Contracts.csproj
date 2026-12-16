@@ -1,11 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     What crosses a process or country boundary (AMAN's Aman.Contracts): the federation protocol v1 (ADR-002: signed
-    envelopes, trust bundle, member lists, attestations) and the wallet credential formats (ADR-026: SD-JWT VC,
-    Token Status List, OpenID4VCI/VP, DPoP, sealed answers). No VNTI dependency, so the mobile wallet, a destination's
-    border verifier and every server project can use it without the platform.
+    envelopes, trust bundle, member lists, attestations), the wallet credential formats (ADR-026: SD-JWT VC,
+    Token Status List, OpenID4VCI/VP, DPoP, sealed answers) and the Business host protos (ADR-044). No VNTI
+    dependency, so the mobile wallet, a destination's border verifier and every server project can use it without
+    the platform. gRPC messages and stubs only: no transport (Grpc.Core.Api), so the wallet carries no server code.
   -->
   <ItemGroup>
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Core.Api" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="All" />
+  </ItemGroup>
+  <ItemGroup>
+    <Protobuf Include="Protos\business.proto" GrpcServices="Both" />
   </ItemGroup>
 </Project>

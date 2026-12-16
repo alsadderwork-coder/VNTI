@@ -15,7 +15,6 @@ using NHibernate;
 using Vnti.Api.Common;
 using Vnti.Api.Common.Federation;
 using Vnti.Api.Common.Messaging;
-using Vnti.Business.Common;
 using Vnti.Core.Domain.Shared;
 using Vnti.Core.Services.Audit;
 using Vnti.Core.Services.Messaging;
@@ -42,8 +41,14 @@ public static class DependencyRegister
     public const string VaultStoreKey = MessageDispatcher.VaultStoreKey;
     public const string SignInRateLimit = "sign-in";
 
-    public static WebApplicationBuilder AddVntiDeployment(this WebApplicationBuilder builder, StoreKind primaryStore)
+    /// <summary>
+    /// Composes one deployment (home:CC or node:CC) for one of its two processes (ADR-044): Main serves people and
+    /// runs the scheduled work; Integration is the only door to other countries and outside systems and runs the
+    /// outbox relay, the member list sync and the local Kafka consumer.
+    /// </summary>
+    public static WebApplicationBuilder AddVntiDeployment(this WebApplicationBuilder builder, StoreKind primaryStore, VntiHost host)
     {
+        builder.Host.Properties[typeof(VntiHost)] = host;
         var configuration = builder.Configuration;
         var environment = builder.Environment;
         var options = configuration.GetSection(DeploymentOptions.Section).Get<DeploymentOptions>()
@@ -55,6 +60,7 @@ public static class DependencyRegister
         var services = builder.Services;
 
         services.AddSingleton(options);
+        services.AddSingleton(new VntiHostRole(host));
         services.AddSingleton(TimeProvider.System);
         services.AddHttpContextAccessor();
         services.AddProblemDetails();
@@ -92,7 +98,7 @@ public static class DependencyRegister
         AddFederation(builder, deploymentId, primaryStore);
         var adapters = new AdapterRegistry(configuration.GetSection("Integrations:Adapters").Get<List<AdapterDeclaration>>() ?? [], country?.Value ?? "home");
         services.AddSingleton(adapters);
-        AddProviders(builder, adapters);
+        AddProviders(builder, primaryStore);
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
@@ -143,7 +149,7 @@ public static class DependencyRegister
 
         var returnUrls = (configuration.GetSection("Node:PaymentReturnUrls").Get<Dictionary<string, string>>() ?? [])
             .ToDictionary(p => p.Key.ToUpperInvariant(), p => new Uri(p.Value), StringComparer.Ordinal);
-        services.AddSingleton(new NodeSettings(country, publicBaseUrl, returnUrl, webhookSecret) { Programme = programme, PaymentReturnUrls = returnUrls, LegalBasis = configuration.GetSection(LegalBasisRegister.Section).Get<LegalBasisRegister>() ?? new LegalBasisRegister() });
+        services.AddSingleton(new NodeSettings(country, publicBaseUrl, returnUrl, webhookSecret) { IntegrationBaseUrl = configuration["Node:IntegrationBaseUrl"] is { Length: > 0 } integrationUrl ? new Uri(integrationUrl) : null!, Programme = programme, PaymentReturnUrls = returnUrls, LegalBasis = configuration.GetSection(LegalBasisRegister.Section).Get<LegalBasisRegister>() ?? new LegalBasisRegister() });
         services.AddScoped(sp => StaffAccounts(sp, sp.GetRequiredService<NodeSettings>().CountryValue));
 
         // ADR-039: roles, exceptions, integration clients and settings of this node.
@@ -167,14 +173,7 @@ public static class DependencyRegister
         services.AddScoped<AssertionReplayGuard>();
         services.AddSingleton<AdapterSettingsCache>();
         services.AddScoped<SvcAdapterSettings>();
-        services.AddHttpClient("payments", ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Payment));
-        services.AddHttpClient<IBorderSystemProvider, SimulatorBorderSystemProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.BorderSystem));
-        services.AddTransient<IPaymentProvider>(sp => new SimulatorPaymentProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("payments"), country.Value));
         services.AddHttpClient<StatusListFetcher>(client => client.Timeout = TimeSpan.FromSeconds(10));
-        services.AddHttpClient("national-authorisation", ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.NationalAuthorisation));
-        services.AddTransient<INationalAuthorisationProvider>(sp => new SimulatorNationalAuthorisationProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("national-authorisation"), country.Value));
-        services.AddHttpClient("identity-session", ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.IdentitySession));
-        services.AddTransient<IIdentitySessionProvider>(sp => new SimulatorIdentitySessionProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("identity-session"), country.Value));
 
         services.AddScoped<SvcProducts>();
         services.AddScoped<SvcNotificationTemplates>();
@@ -212,7 +211,7 @@ public static class DependencyRegister
             TimeSpan.FromSeconds(configuration.GetValue("Jobs:IntervalSeconds", 60)),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILogger<NodeJobsWorker>>()));
-        if (configuration.GetValue("Jobs:Enabled", true) && configuration.GetValue("Federation:RelayEnabled", true))
+        if (RunsScheduledWork(builder) && configuration.GetValue("Jobs:Enabled", true))
         {
             services.AddHostedService(sp => sp.GetRequiredService<NodeJobsWorker>());
         }
@@ -236,7 +235,6 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, WalletResetHandler>();
         services.AddScoped<IMessageHandler, TripDeclaredHandler>();
         services.AddScoped<IMessageHandler, IssuerConsultationResultHandler>();
-        ApplyCountryIntegrations(builder, country.Value, CountryDeployment.Node);
         return builder;
     }
 
@@ -306,8 +304,6 @@ public static class DependencyRegister
         });
         services.AddScoped(sp => Vault<SvcAttachments>(sp));
         services.AddSingleton(configuration.GetSection(CardOptions.Section).Get<CardOptions>() ?? new CardOptions());
-        services.AddHttpClient("card-print", ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.CardPrint));
-        services.AddTransient<ICardPrintProvider>(sp => new SimulatorCardPrintProvider(sp.GetRequiredService<IHttpClientFactory>().CreateClient("card-print"), homeCountry));
         services.AddScoped(sp => Vault<SvcCards>(sp));
         services.AddScoped(sp => Vault<SvcTrips>(sp));
 
@@ -317,7 +313,7 @@ public static class DependencyRegister
             TimeSpan.FromSeconds(configuration.GetValue("Jobs:IntervalSeconds", 300)),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILogger<HomeJobsWorker>>()));
-        if (configuration.GetValue("Jobs:Enabled", true) && configuration.GetValue("Federation:RelayEnabled", true))
+        if (RunsScheduledWork(builder) && configuration.GetValue("Jobs:Enabled", true))
         {
             services.AddHostedService(sp => sp.GetRequiredService<HomeJobsWorker>());
         }
@@ -335,22 +331,8 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, CountryProfileHandler>();
         services.AddScoped<IMessageHandler, HomeAttestationResultHandler>();
         services.AddScoped<IMessageHandler>(sp => ActivatorUtilities.CreateInstance<NotifyTravellerHandler>(sp, sp.GetRequiredKeyedService<UnitOfWork>(VaultStoreKey)));
-        ApplyCountryIntegrations(builder, homeCountry, CountryDeployment.Home);
         return builder;
     }
-
-    /// <summary>
-    /// The member countries' own integration projects (ADR-032 A1, Platform/Business). The deployment's country picks
-    /// its project; registrations there replace the default simulator adapters. A country without a project keeps them.
-    /// </summary>
-    public static readonly IReadOnlyList<ICountryIntegrations> CountryProjects =
-    [
-        new Vnti.Business.JM.JmIntegrations(), new Vnti.Business.TT.TtIntegrations(), new Vnti.Business.BB.BbIntegrations(), new Vnti.Business.GY.GyIntegrations(),
-        new Vnti.Business.BS.BsIntegrations(), new Vnti.Business.HT.HtIntegrations(), new Vnti.Business.SR.SrIntegrations(), new Vnti.Business.BZ.BzIntegrations(),
-    ];
-
-    private static void ApplyCountryIntegrations(WebApplicationBuilder builder, string country, CountryDeployment deployment) =>
-        CountryIntegrations.Apply(CountryProjects, builder.Services, builder.Configuration, country, deployment, Monitor);
 
     private static void AddFederation(WebApplicationBuilder builder, string deploymentId, StoreKind primaryStore)
     {
@@ -372,7 +354,7 @@ public static class DependencyRegister
         services.AddSingleton<IMemberDirectory, TrustRegistryMemberDirectory>();
         services.AddSingleton(sp => new MemberListPublisher(deploymentId, sp.GetRequiredService<FederationSigningKey>().Credentials, sp.GetRequiredService<TrustRegistry>(), sp.GetRequiredService<TimeProvider>()));
         services.AddHttpClient(MemberListSync.ClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
-        if (federation.MemberListSyncSeconds > 0)
+        if (federation.MemberListSyncSeconds > 0 && HostOf(builder) == VntiHost.Integration)
         {
             services.AddHostedService(sp => new MemberListSync(
                 sp.GetRequiredService<TrustRegistry>(), sp.GetRequiredService<IHttpClientFactory>(), federation, deploymentId,
@@ -401,22 +383,26 @@ public static class DependencyRegister
             }));
         }
         services.AddSingleton<MessageDispatcher>();
-        services.AddVntiKafka(configuration, deploymentId);
-        services.AddSingleton(sp =>
+        if (HostOf(builder) == VntiHost.Integration)
         {
-            IReadOnlyList<ISessionFactory> stores = primaryStore == StoreKind.Home
-                ? [sp.GetRequiredService<ISessionFactory>(), sp.GetRequiredKeyedService<ISessionFactory>(VaultStoreKey)]
-                : [sp.GetRequiredService<ISessionFactory>()];
-            return new OutboxRelay(stores, sp.GetRequiredService<MessageDispatcher>(), sp.GetRequiredService<IFederationTransport>(), sp.GetRequiredService<EnvelopeSigner>(), federation, deploymentId, sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<OutboxRelay>>(), sp.GetService<Vnti.Api.Common.Messaging.KafkaLocalPublisher>());
-        });
-        if (configuration.GetValue("Federation:RelayEnabled", true))
-        {
-            services.AddHostedService(sp => sp.GetRequiredService<OutboxRelay>());
+            // Only Integration sends: Main writes the outbox in its transaction and never calls another country.
+            services.AddVntiKafka(configuration, deploymentId);
+            services.AddSingleton(sp =>
+            {
+                IReadOnlyList<ISessionFactory> stores = primaryStore == StoreKind.Home
+                    ? [sp.GetRequiredService<ISessionFactory>(), sp.GetRequiredKeyedService<ISessionFactory>(VaultStoreKey)]
+                    : [sp.GetRequiredService<ISessionFactory>()];
+                return new OutboxRelay(stores, sp.GetRequiredService<MessageDispatcher>(), sp.GetRequiredService<IFederationTransport>(), sp.GetRequiredService<EnvelopeSigner>(), federation, deploymentId, sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<OutboxRelay>>(), sp.GetService<Vnti.Api.Common.Messaging.KafkaLocalPublisher>());
+            });
+            if (configuration.GetValue("Federation:RelayEnabled", true))
+            {
+                services.AddHostedService(sp => sp.GetRequiredService<OutboxRelay>());
+            }
         }
 
         var retention = configuration.GetSection("Retention").Get<RetentionOptions>() ?? new RetentionOptions();
         services.AddSingleton(retention);
-        if (configuration.GetValue("Retention:Enabled", true) && configuration.GetValue("Federation:RelayEnabled", true))
+        if (RunsScheduledWork(builder) && configuration.GetValue("Retention:Enabled", true))
         {
             services.AddHostedService(sp => new RetentionWorker(
                 primaryStore == StoreKind.Home
@@ -429,6 +415,12 @@ public static class DependencyRegister
                 sp.GetRequiredService<ILogger<RetentionWorker>>()));
         }
     }
+
+    private static VntiHost HostOf(WebApplicationBuilder builder) => (VntiHost)builder.Host.Properties[typeof(VntiHost)];
+
+    // Scheduled jobs and retention run in Main only; Federation:RelayEnabled=false keeps a host passive (tests, tooling).
+    private static bool RunsScheduledWork(WebApplicationBuilder builder) =>
+        HostOf(builder) == VntiHost.Main && builder.Configuration.GetValue("Federation:RelayEnabled", true);
 
     private static void AddCountrySettings(IServiceCollection services, string? countryCode)
     {
@@ -446,31 +438,50 @@ public static class DependencyRegister
         sp.GetRequiredService<TimeProvider>(),
         countryCode);
 
-    private static void AddProviders(WebApplicationBuilder builder, AdapterRegistry adapters)
+    /// <summary>
+    /// The provider ports (ADR-044): every adapter to an outside system runs in the country's Business host
+    /// (Vnti.Business.&lt;Country&gt;), reached over gRPC at Business:Address with the country's key Business:ApiKey.
+    /// Each call applies the adapter settings in force (FR-ADM-001) and is counted for integration health (FR-INT-007).
+    /// </summary>
+    private static void AddProviders(WebApplicationBuilder builder, StoreKind primaryStore)
     {
         var configuration = builder.Configuration;
         var services = builder.Services;
+        var address = configuration["Business:Address"] is { Length: > 0 } configured
+            ? new Uri(configured)
+            : builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing")
+                ? new Uri("http://localhost:5500")
+                : throw new InvalidOperationException("Business:Address is required: the country's Business host (ADR-044).");
         services.AddSingleton<AdapterHealthRecorder>();
-        services.AddHttpClient<IScreeningProvider, SimulatorScreeningProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Screening));
-        services.AddHttpClient<ISltdProvider, SimulatorSltdProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Sltd));
-        services.AddHttpClient<IIdentityVerificationProvider, SimulatorIdentityVerificationProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Kyc));
-        services.AddHttpClient<IFinancialEvidenceProvider, SimulatorFinancialEvidenceProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Financial));
-        services.AddHttpClient<INotificationProvider, SimulatorNotificationProvider>(ConfigureSimulator(configuration)).AddHttpMessageHandler(Monitor(AdapterRegistry.Notification));
+        services.AddSingleton(new BusinessClientOptions(primaryStore == StoreKind.Home ? "home" : "node", configuration["Business:ApiKey"]));
+        services.AddSingleton(sp => new BusinessCalls(sp.GetRequiredService<BusinessClientOptions>(), sp.GetRequiredService<AdapterRegistry>(), sp.GetRequiredService<AdapterHealthRecorder>(), sp.GetService<AdapterSettingsCache>()));
+
+        void Client<TClient>()
+            where TClient : class =>
+            services.AddGrpcClient<TClient>(grpc => grpc.Address = address)
+                .ConfigureChannel(channel => channel.MaxSendMessageSize = 16 * 1024 * 1024);
+
+        Client<Vnti.Contracts.Business.V1.Screening.ScreeningClient>();
+        Client<Vnti.Contracts.Business.V1.Sltd.SltdClient>();
+        Client<Vnti.Contracts.Business.V1.BorderSystem.BorderSystemClient>();
+        Client<Vnti.Contracts.Business.V1.NationalAuthorisation.NationalAuthorisationClient>();
+        Client<Vnti.Contracts.Business.V1.IdentitySessions.IdentitySessionsClient>();
+        Client<Vnti.Contracts.Business.V1.Payments.PaymentsClient>();
+        Client<Vnti.Contracts.Business.V1.IdentityVerification.IdentityVerificationClient>();
+        Client<Vnti.Contracts.Business.V1.Notifications.NotificationsClient>();
+        Client<Vnti.Contracts.Business.V1.FinancialEvidence.FinancialEvidenceClient>();
+        Client<Vnti.Contracts.Business.V1.CardPrint.CardPrintClient>();
+        services.AddTransient<IScreeningProvider, BusinessScreeningClient>();
+        services.AddTransient<ISltdProvider, BusinessSltdClient>();
+        services.AddTransient<IBorderSystemProvider, BusinessBorderSystemClient>();
+        services.AddTransient<INationalAuthorisationProvider, BusinessNationalAuthorisationClient>();
+        services.AddTransient<IIdentitySessionProvider, BusinessIdentitySessionClient>();
+        services.AddTransient<IPaymentProvider, BusinessPaymentClient>();
+        services.AddTransient<IIdentityVerificationProvider, BusinessIdentityVerificationClient>();
+        services.AddTransient<INotificationProvider, BusinessNotificationClient>();
+        services.AddTransient<IFinancialEvidenceProvider, BusinessFinancialEvidenceClient>();
+        services.AddTransient<ICardPrintProvider, BusinessCardPrintClient>();
     }
-
-    /// <summary>
-    /// Every outbound adapter call goes through the country's settings (FR-ADM-001, nodes only) and is
-    /// counted for integration health (FR-INT-007). The handler applies the timeout in force; the
-    /// HttpClient's own timeout is only the outer limit.
-    /// </summary>
-    private static Func<IServiceProvider, DelegatingHandler> Monitor(string adapterId) =>
-        sp => new AdapterCallHandler(adapterId, sp.GetRequiredService<AdapterHealthRecorder>(), sp.GetService<AdapterSettingsCache>(), sp.GetRequiredService<AdapterRegistry>().TimeoutFor(adapterId));
-
-    private static Action<HttpClient> ConfigureSimulator(IConfiguration configuration) => client =>
-    {
-        client.BaseAddress = new Uri(configuration["Providers:SimulatorBaseUrl"] ?? "http://localhost:5300/");
-        client.Timeout = TimeSpan.FromSeconds(AdapterDeclaration.MaxTimeoutSeconds + 5);
-    };
 
     private static FieldProtector CreateFieldProtector(IConfiguration configuration, IWebHostEnvironment environment, string section)
     {

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    ADR-044: host plumbing of the per-country Business hosts (AMAN's Aman.Business.Api.Common). gRPC services for the
+    contract in Vnti.Contracts/Protos/business.proto, each delegating to the port the country project registers; the
+    shared-key check; provider health reported to the caller; the simulator adapters every country uses until it
+    contracts a real system. Adapters only: no database, no case logic.
+  -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore.Server" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Backplane\Vnti.Core\Vnti.Core.csproj" />
+    <ProjectReference Include="..\..\Backplane\Vnti.Contracts\Vnti.Contracts.csproj" />
+  </ItemGroup>
+</Project>

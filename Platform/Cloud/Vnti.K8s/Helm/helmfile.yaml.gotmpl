@@ -1,7 +1,10 @@
 # VNTI deployment on bare-metal Kubernetes (ADR-002, ADR-025).
 #   helmfile -e pilot diff | apply
-# One release per process; no Home (ADR-031). Each country's home service (traveller portal, ops console) and its
-# node (government portal) get namespaces of their own; in production each country runs its releases in its own
+# One release per process; no hub (ADR-031). Each country's home service (traveller portal, ops console) and its
+# node (government portal) get namespaces of their own. ADR-044: each deployment is a main release (people, published
+# at homeHost/nodeHost) and an integration release (federation and machine endpoints, published at
+# homeIntegrationHost/nodeIntegrationHost); each country has one Business release (gRPC adapters, no ingress) that only
+# its two deployments may call; in production each country runs its releases in its own
 # cluster with this file and its own environment values, so no cluster holds two countries' data or keys.
 # Secrets and the trust bundle ConfigMap are created out of band (docs/deployment/kubernetes.md).
 environments:
@@ -18,13 +21,39 @@ releases:
 {{- range .Values.countries }}
 {{- $lower := lower .code }}
 
+  # ADR-044: the country's Business host, adapters to its outside systems, behind its own key (Business__ApiKey in
+  # vnti-business-env, the same value in vnti-home-env and vnti-node-env). gRPC over cleartext HTTP/2 inside the
+  # cluster; put it behind the mesh's mTLS where there is one.
+  - name: vnti-business-{{ $lower }}
+    namespace: vnti-business-{{ $lower }}
+    chart: ./charts/vnti-backplane
+    values:
+      - image: {{ toYaml $.Values.images.backplane | nindent 10 }}
+        project: Vnti.Business.{{ .businessProject }}
+        replicaCount: 2
+        secretEnvName: vnti-business-env
+        migration: { enabled: false }
+        probeType: tcp
+        env:
+          ASPNETCORE_ENVIRONMENT: Production
+          {{- range $key, $url := (. | get "businessBaseUrls" dict) }}
+          Business__{{ $key }}__BaseUrl: {{ $url | quote }}
+          {{- end }}
+        networkPolicy:
+          ingressFrom:
+            - namespaceSelector:
+                matchLabels: { kubernetes.io/metadata.name: vnti-home-{{ $lower }} }
+            - namespaceSelector:
+                matchLabels: { kubernetes.io/metadata.name: vnti-node-{{ $lower }} }
+
   # ADR-031: the country's traveller home service, its traveller portal and its operations console.
   - name: vnti-home-{{ $lower }}
     namespace: vnti-home-{{ $lower }}
     chart: ./charts/vnti-backplane
     values:
-      - image: {{ toYaml $.Values.images.backplane | nindent 10 }}
-        project: Vnti.Api.Home
+      - &home-values-{{ $lower }}
+        image: {{ toYaml $.Values.images.backplane | nindent 10 }}
+        project: Vnti.Api.Main
         replicaCount: {{ .homeReplicas }}
         secretEnvName: vnti-home-env
         secretFilesName: vnti-home-keys
@@ -44,6 +73,8 @@ releases:
           Kafka__ReplicationFactor: {{ $.Values.kafka.replicationFactor | quote }}
           Kafka__ConcurrencyLimit: {{ $.Values.kafka.concurrencyLimit | quote }}
           Deployment__CountryCode: {{ .code }}
+          Deployment__Role: Home
+          Business__Address: http://vnti-business-{{ $lower }}.vnti-business-{{ $lower }}.svc.cluster.local
           Deployment__Issuer: https://{{ .homeHost }}
           Deployment__Audience: vnti
           Home__NationalityCode: {{ .nationalityCode }}
@@ -66,7 +97,7 @@ releases:
           WalletProvider__SigningCertificateDigests__{{ $i }}: {{ $digest | quote }}
           {{- end }}
           {{- range $.Values.countries }}
-          Federation__Peers__node_{{ .code }}: https://{{ .nodeHost }}
+          Federation__Peers__node_{{ .code }}: https://{{ .nodeIntegrationHost }}
           Wallet__CredentialIssuers__{{ .code }}: https://{{ .nodeHost }}
           {{- end }}
         ingress:
@@ -76,6 +107,21 @@ releases:
           tls: [{ secretName: vnti-home-tls, hosts: [{{ .homeHost }}] }]
         networkPolicy:
           ingressFrom: {{ toYaml $.Values.ingressNamespaceSelector | nindent 12 }}
+
+  # ADR-044: the home service's integration host: federation from the nodes, outbox relay, member list sync.
+  - name: vnti-home-{{ $lower }}-integration
+    namespace: vnti-home-{{ $lower }}
+    chart: ./charts/vnti-backplane
+    needs: [vnti-home-{{ $lower }}/vnti-home-{{ $lower }}]
+    values:
+      - *home-values-{{ $lower }}
+      - project: Vnti.Api.Integration
+        migration: { enabled: false }
+        ingress:
+          enabled: true
+          className: {{ $.Values.ingressClass }}
+          hosts: [{ host: {{ .homeIntegrationHost }} }]
+          tls: [{ secretName: vnti-home-integration-tls, hosts: [{{ .homeIntegrationHost }}] }]
 
   - name: vnti-traveller-portal-{{ $lower }}
     namespace: vnti-home-{{ $lower }}
@@ -127,8 +173,9 @@ releases:
     namespace: vnti-node-{{ $lower }}
     chart: ./charts/vnti-backplane
     values:
-      - image: {{ toYaml $.Values.images.backplane | nindent 10 }}
-        project: Vnti.Api.Node
+      - &node-values-{{ $lower }}
+        image: {{ toYaml $.Values.images.backplane | nindent 10 }}
+        project: Vnti.Api.Main
         replicaCount: {{ .replicas }}
         secretEnvName: vnti-node-env
         secretFilesName: vnti-node-keys
@@ -149,9 +196,13 @@ releases:
           Kafka__ReplicationFactor: {{ $.Values.kafka.replicationFactor | quote }}
           Kafka__ConcurrencyLimit: {{ $.Values.kafka.concurrencyLimit | quote }}
           Deployment__CountryCode: {{ .code }}
+          Deployment__Role: Node
+          Business__Address: http://vnti-business-{{ $lower }}.vnti-business-{{ $lower }}.svc.cluster.local
           Deployment__Issuer: https://{{ .nodeHost }}
           Deployment__Audience: vnti
           Node__PublicBaseUrl: https://{{ .nodeHost }}
+          # ADR-044: payment webhooks, identity callbacks and verifier tokens come in through the integration host.
+          Node__IntegrationBaseUrl: https://{{ .nodeIntegrationHost }}
           Node__PaymentReturnUrl: https://{{ .travellerPortalHost }}/applications
           Node__Programme__NationalityCode: {{ .nationalityCode }}
           Node__Programme__Participation: {{ .participation | default "full" }}
@@ -169,7 +220,7 @@ releases:
           Payments__PlatformFeeSchedulePath: /secrets/platform-fee.jwt
           {{- range $.Values.countries }}
           # ADR-031: every member's home service may send applications here; its travellers sign in and pay there.
-          Federation__Peers__home_{{ .code }}: https://{{ .homeHost }}
+          Federation__Peers__home_{{ .code }}: https://{{ .homeIntegrationHost }}
           Wallet__HomeSignInUrls__{{ .code }}: https://{{ .travellerPortalHost }}/wallet/authorize
           Node__PaymentReturnUrls__{{ .code }}: https://{{ .travellerPortalHost }}/applications
           {{- end }}
@@ -184,6 +235,22 @@ releases:
           tls: [{ secretName: vnti-node-tls, hosts: [{{ .nodeHost }}] }]
         networkPolicy:
           ingressFrom: {{ toYaml $.Values.ingressNamespaceSelector | nindent 12 }}
+
+  # ADR-044: the node's integration host: federation from the home services, payment webhooks, verifier tokens,
+  # border feeds and national callbacks, outbox relay.
+  - name: vnti-node-{{ $lower }}-integration
+    namespace: vnti-node-{{ $lower }}
+    chart: ./charts/vnti-backplane
+    needs: [vnti-node-{{ $lower }}/vnti-node-{{ $lower }}]
+    values:
+      - *node-values-{{ $lower }}
+      - project: Vnti.Api.Integration
+        migration: { enabled: false }
+        ingress:
+          enabled: true
+          className: {{ $.Values.ingressClass }}
+          hosts: [{ host: {{ .nodeIntegrationHost }} }]
+          tls: [{ secretName: vnti-node-integration-tls, hosts: [{{ .nodeIntegrationHost }}] }]
 
   - name: vnti-government-portal-{{ $lower }}
     namespace: vnti-node-{{ $lower }}

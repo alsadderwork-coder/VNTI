@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.Extensions.Logging;
 using NHibernate;
 
@@ -128,50 +127,4 @@ public sealed partial class AdapterHealthRecorder(ISessionFactory store, TimePro
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not record a call to adapter {AdapterId}")]
     private static partial void LogRecordingFailed(ILogger logger, string adapterId, Exception exception);
-}
-
-/// <summary>
-/// Sits in each outbound adapter's HTTP pipeline. It applies the country's settings (FR-ADM-001): a
-/// switched-off adapter is not called, and the timeout in force bounds each call. It records whether
-/// the provider answered (FR-INT-007): a 5xx, 408 or 429 answer, a timeout or a connection failure
-/// counts as a failure; any other answer means the provider was reachable, whatever its business result.
-/// </summary>
-public sealed class AdapterCallHandler(string adapterId, AdapterHealthRecorder recorder, AdapterSettingsCache? settings, TimeSpan declaredTimeout) : DelegatingHandler
-{
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-    {
-        var timeout = declaredTimeout;
-        if (settings is not null)
-        {
-            var setting = await settings.GetAsync(adapterId, cancellationToken);
-            if (!setting.Enabled)
-            {
-                throw new AdapterSuspendedException(adapterId);
-            }
-
-            timeout = setting.Timeout;
-        }
-
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(timeout);
-        HttpResponseMessage response;
-        try
-        {
-            response = await base.SendAsync(request, deadline.Token);
-        }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
-        {
-            await recorder.RecordAsync(adapterId, false, e is OperationCanceledException ? "timeout" : "connection failed");
-            if (e is OperationCanceledException)
-            {
-                throw new TaskCanceledException($"Adapter '{adapterId}' did not answer within {timeout.TotalSeconds:0} seconds.", e);
-            }
-
-            throw;
-        }
-
-        var failed = (int)response.StatusCode >= 500 || response.StatusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests;
-        await recorder.RecordAsync(adapterId, !failed, failed ? $"HTTP {(int)response.StatusCode}" : null);
-        return response;
-    }
 }

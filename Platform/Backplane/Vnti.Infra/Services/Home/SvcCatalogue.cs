@@ -22,7 +22,7 @@ public sealed class CatalogueCache(IFusionCache cache, ISessionFactory home)
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
 
-    private static readonly FusionCacheEntryOptions Options = CacheKeys.Reference(Lifetime);
+    private readonly FusionCacheEntryOptions Options = CacheKeys.Reference(Lifetime, cache);
 
     public ValueTask<IReadOnlyList<CatalogueItem>> CurrentAsync(CancellationToken cancellationToken) =>
         cache.GetOrSetAsync<IReadOnlyList<CatalogueItem>>(CacheKeys.CurrentCatalogue, async (_, ct) =>

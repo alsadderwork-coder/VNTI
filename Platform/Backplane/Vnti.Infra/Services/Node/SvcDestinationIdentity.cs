@@ -55,7 +55,7 @@ public sealed class SvcDestinationIdentity(UnitOfWork unitOfWork, SvcAudit audit
                 package.Applicant.Surname,
                 package.Applicant.DateOfBirth,
                 package.Applicant.Nationality,
-                new Uri(node.PublicBaseUrl, "identity/v1/sessions/result")), cancellationToken);
+                new Uri(node.IntegrationBaseUrl, "identity/v1/sessions/result")), cancellationToken);
         }
         catch (ProviderUnavailableException)
         {

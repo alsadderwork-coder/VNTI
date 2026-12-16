@@ -21,6 +21,23 @@ public static class CacheKeys
 
     public static string AdapterSetting(string adapterId) => $"adapter:{adapterId}";
 
+    /// <summary>
+    /// The longest an entry lives in a cache without a backplane. A deployment runs as two processes (Main and
+    /// Integration, ADR-044) that share its database; without Redis a removal in one cannot reach the other, so each
+    /// process re-reads within this time instead.
+    /// </summary>
+    public static readonly TimeSpan UnsharedLifetime = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Entries whose source changes only through an explicit, invalidating action. Without a backplane the duration
+    /// is capped at <see cref="UnsharedLifetime"/>.
+    /// </summary>
+    public static FusionCacheEntryOptions Reference(TimeSpan duration, IFusionCache cache)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        return Reference(cache.HasBackplane || duration <= UnsharedLifetime ? duration : UnsharedLifetime);
+    }
+
     /// <summary>Entries whose source changes only through an explicit, invalidating action.</summary>
     public static FusionCacheEntryOptions Reference(TimeSpan duration) => new()
     {

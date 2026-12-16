@@ -64,7 +64,7 @@ public sealed class MovementComplianceTests(PostgresFixture postgres)
         Assert.Equal("Dismissed", reviewed.GetProperty("status").GetString());
 
         // Unsigned feeds are rejected.
-        var unsigned = await stack.Client("TT").PostAsJsonAsync("/movement/v1/border-events", new { items = Array.Empty<object>() }, ct);
+        var unsigned = await stack.IntegrationClient("TT").PostAsJsonAsync("/movement/v1/border-events", new { items = Array.Empty<object>() }, ct);
         Assert.Equal(HttpStatusCode.Unauthorized, unsigned.StatusCode);
 
         var history = await ttSupervisor.GetFromJsonAsync<JsonElement>($"/api/countries/TT/movement/authorisations/{number}", ct);

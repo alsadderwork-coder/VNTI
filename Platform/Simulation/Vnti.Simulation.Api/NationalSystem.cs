@@ -14,7 +14,7 @@ public static class NationalSystem
     public static async Task<IResult> RevokeAsync(string country, string number, NationalRevokeRequest request, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json)
     {
         var code = country.ToUpperInvariant();
-        if (!settings.Nodes.TryGetValue(code, out var baseUrl) || !settings.WebhookSecrets.TryGetValue(code, out var secret))
+        if (!settings.TryGetIntegration(code, out var baseUrl) || !settings.WebhookSecrets.TryGetValue(code, out var secret))
         {
             return Results.NotFound();
         }

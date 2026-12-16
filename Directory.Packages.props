@@ -32,6 +32,14 @@
          (Ahmad's choice 16 Dec); v8 is the last open-source line, security updates announced through 2026. -->
     <PackageVersion Include="MassTransit" Version="8.5.13" />
     <PackageVersion Include="MassTransit.Kafka" Version="8.5.13" />
+    <!-- ADR-044: per-country Business hosts speak gRPC (as AMAN's Business hosts do); contract in Vnti.Contracts/Protos.
+         Messages and stubs are generated in Vnti.Contracts (Grpc.Core.Api only, no transport); server Vnti.Business.Api.Common,
+         client Vnti.Infra. -->
+    <PackageVersion Include="Grpc.Core.Api" Version="2.85.0" />
+    <PackageVersion Include="Grpc.AspNetCore.Server" Version="2.85.0" />
+    <PackageVersion Include="Grpc.Net.ClientFactory" Version="2.85.0" />
+    <PackageVersion Include="Google.Protobuf" Version="3.37.0" />
+    <PackageVersion Include="Grpc.Tools" Version="2.86.0" />
     <!-- Tests -->
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />

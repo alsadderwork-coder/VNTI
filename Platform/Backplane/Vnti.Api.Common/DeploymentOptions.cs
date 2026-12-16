@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Vnti.Core.Domain.Shared;
 
 namespace Vnti.Api.Common;
@@ -14,6 +15,21 @@ public sealed class DeploymentOptions
     public string Audience { get; set; } = string.Empty;
     public string? CountryCode { get; set; }
     public int AccessTokenMinutes { get; set; } = 10;
+
+    /// <summary>"Home" (the country's traveller home service, home:CC) or "Node" (its National Node, node:CC). ADR-044.</summary>
+    public string? Role { get; set; }
+
+    /// <summary>The store this deployment owns, from <see cref="Role"/>.</summary>
+    public StoreKind PrimaryStore() => Role?.Trim().ToLowerInvariant() switch
+    {
+        "home" => StoreKind.Home,
+        "node" => StoreKind.Node,
+        _ => throw new InvalidOperationException("Deployment:Role must be Home or Node."),
+    };
+
+    /// <summary>Reads the primary store from configuration before the host is built.</summary>
+    public static StoreKind PrimaryStore(IConfiguration configuration) =>
+        (configuration.GetSection(Section).Get<DeploymentOptions>() ?? new DeploymentOptions()).PrimaryStore();
 
     public CountryCode? ParseCountry(StoreKind store)
     {

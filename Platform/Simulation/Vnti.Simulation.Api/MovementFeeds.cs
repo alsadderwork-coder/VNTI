@@ -61,7 +61,7 @@ public static class MovementFeeds
 
     private static async Task<IResult> SendAsync(string country, string path, object item, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json)
     {
-        if (!settings.Nodes.TryGetValue(country, out var baseUrl) || !settings.WebhookSecrets.TryGetValue(country, out var secret))
+        if (!settings.TryGetIntegration(country, out var baseUrl) || !settings.WebhookSecrets.TryGetValue(country, out var secret))
         {
             return Results.NotFound();
         }

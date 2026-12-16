@@ -1,6 +1,6 @@
 # VNTI
 
-Traveller identity verification and destination pre-clearance platform: a Platform Hub (traveller vault, catalogue mirror, trust registry) and one National Node per participating country, each country deciding independently. Requirements: [`docs/VNTI-SRS-001.md`](docs/VNTI-SRS-001.md). Architecture: [`docs/architecture`](docs/architecture), decisions: [`docs/adr`](docs/adr), status: [`docs/implementation-status.md`](docs/implementation-status.md).
+Traveller identity verification and destination pre-clearance platform. Each member country runs a traveller home service (its citizens' profiles and KYC) and a National Node (applications to it as a destination), linked country to country by signed federation messages, with no central hub; each country decides independently. Requirements: [`docs/VNTI-SRS-001.md`](docs/VNTI-SRS-001.md). Architecture: [`docs/architecture`](docs/architecture), decisions: [`docs/adr`](docs/adr), status: [`docs/implementation-status.md`](docs/implementation-status.md).
 
 ## Run the pilot locally
 
@@ -22,20 +22,23 @@ scripts/test.sh integration      # PostgreSQL: migrations, mappings, audit chain
 scripts/check-dependencies.sh    # known-vulnerability audit
 ```
 
-Apply a store's migrations: `VNTI_MIGRATOR_CONNECTION="<connection string>" dotnet run --project Platform/Backplane/Vnti.Migrator -- node JM` (or `hub`, `vault`).
+Apply a store's migrations: `VNTI_MIGRATOR_CONNECTION="<connection string>" dotnet run --project Platform/Backplane/Vnti.Admin -- migrate node JM` (or `home`, `vault`).
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `Platform/Backplane` | .NET: `Vnti.Core` (domain, contracts, policy), `Vnti.Infra` (NHibernate, services, providers), `Vnti.Federation`, `Vnti.Api.Common`, `Vnti.Di`, `Vnti.Api.Home`, `Vnti.Api.Node`, `Vnti.Api.Workflow`, `Vnti.Migrator`, `Vnti.Simulators`, `Vnti.DevSetup`, unit tests |
-| `Platform/Frontplane` | SvelteKit traveller and government portals (`apps/`), shared UI and session packages (`packages/`), Blazor operations console (`Vnti.OpsConsole`) |
-| `Platform/Cloud` | Docker Compose local stack |
-| `Platform/Tests` | Architecture and integration tests |
+| `Platform/Backplane` | .NET (ADR-044, AMAN layout): `Vnti.Core` (domain, ports, policy), `Vnti.Infra` (NHibernate, services, Business gRPC clients), `Vnti.Contracts` (federation and credential formats, Business protos), `Vnti.Api.Common`, `Vnti.Di`, `Vnti.Api.Main` (people: traveller, officer, workflow, payments), `Vnti.Api.Integration` (the only door to other countries and outside systems), `Vnti.Api.Workflow`, `Vnti.Admin` (operations console plus `migrate`, `dev-setup` and `trust` commands), unit tests |
+| `Platform/Business` | One gRPC host per country, named after it (`Vnti.Business.Jamaica`, `Vnti.Business.TrinidadAndTobago`, ...), with adapters to that country's outside systems; `Vnti.Business.Api.Common` holds the host, the services and the simulator defaults |
+| `Platform/Frontplane` | SvelteKit portals `Vnti.Web.Traveller` and `Vnti.Web.Government`, shared UI and session packages (`packages/`) |
+| `Platform/Simulation` | `Vnti.Simulation.Api`: simulated providers and government systems for development and the demo |
+| `Platform/Mobile` | Android wallet app, `Vnti.Wallet.Core`, `Vnti.Mrtd` (passport chip reading) |
+| `Platform/Cloud` | Docker Compose local stack and hosted demo, `Vnti.K8s` (Helm charts and helmfile) |
+| `Platform/Tests` | Architecture and integration tests, load test |
 
 ## Rules
 
 - Synthetic data only. No real traveller, biometric, financial or government data, and no secrets, in this repository.
-- No `Aman.*`, MediatR, Entity Framework Core or MassTransit (architecture tests fail the build).
+- No `Aman.*`, MediatR or Entity Framework Core; MassTransit only on the open-source 8.x line and only in the messaging plumbing (architecture tests fail the build).
 - Every new package needs a justification in its pull request. See [`CLAUDE.md`](CLAUDE.md).
 - The AMAN reference assessment is kept outside this public repository.

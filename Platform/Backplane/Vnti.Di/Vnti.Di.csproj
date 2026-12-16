@@ -6,19 +6,11 @@
   <ItemGroup>
     <ProjectReference Include="..\Vnti.Api.Common\Vnti.Api.Common.csproj" />
     <ProjectReference Include="..\Vnti.Contracts\Vnti.Contracts.csproj" />
-    <!-- ADR-032: one integration project per member country. -->
-    <ProjectReference Include="..\..\Business\Vnti.Business.Common\Vnti.Business.Common.csproj" />
-    <ProjectReference Include="..\..\Business\Vnti.Business.JM\Vnti.Business.JM.csproj" />
-    <ProjectReference Include="..\..\Business\Vnti.Business.TT\Vnti.Business.TT.csproj" />
-    <ProjectReference Include="..\..\Business\Vnti.Business.BB\Vnti.Business.BB.csproj" />
-    <ProjectReference Include="..\..\Business\Vnti.Business.GY\Vnti.Business.GY.csproj" />
-    <ProjectReference Include="..\..\Business\Vnti.Business.BS\Vnti.Business.BS.csproj" />
-    <ProjectReference Include="..\..\Business\Vnti.Business.HT\Vnti.Business.HT.csproj" />
-    <ProjectReference Include="..\..\Business\Vnti.Business.SR\Vnti.Business.SR.csproj" />
-    <ProjectReference Include="..\..\Business\Vnti.Business.BZ\Vnti.Business.BZ.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <!-- ADR-044: gRPC clients of the country's Business host -->
+    <PackageReference Include="Grpc.Net.ClientFactory" />
     <!-- ADR-043: Redis L2 and backplane for the FusionCache in Vnti.Infra -->
     <PackageReference Include="ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis" />
     <PackageReference Include="ZiggyCreatures.FusionCache.Serialization.SystemTextJson" />

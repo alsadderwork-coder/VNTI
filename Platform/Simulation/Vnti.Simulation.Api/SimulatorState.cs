@@ -10,6 +10,24 @@ public sealed class SimulatorOptions
     public Dictionary<string, string> Homes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> WebhookSecrets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> Nodes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Each node's Vnti.Api.Integration address (ADR-044), where a provider's signed callbacks and feeds go and where
+    /// verifiers take tokens. A country without an entry uses its <see cref="Nodes"/> address.
+    /// </summary>
+    public Dictionary<string, string> Integrations { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The integration address of a node's country, if the node is known.</summary>
+    public bool TryGetIntegration(string country, out string baseUrl)
+    {
+        if (Integrations.TryGetValue(country, out var url) && !string.IsNullOrWhiteSpace(url))
+        {
+            baseUrl = url;
+            return true;
+        }
+
+        return Nodes.TryGetValue(country, out baseUrl!);
+    }
     public List<VerifierClient> Verifiers { get; set; } = [];
 }
 
