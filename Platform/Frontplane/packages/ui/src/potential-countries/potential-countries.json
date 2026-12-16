@@ -1,10 +1,10 @@
 {
  "meta": {
   "title": "VNTI potential member countries",
-  "version": "2.1",
+  "version": "2.2",
   "asOf": "2026-12-15",
   "status": "Research for management review. Not a government commitment or agreement.",
-  "publicContent": "Contains published research only: no pricing, revenue projections, named contacts or engagement strategy.",
+  "publicContent": "Contains published research only: no revenue projections, named contacts or engagement strategy. The pricing section shows the fee model and published benchmark fees; it carries no VNTI amounts.",
   "evidenceLabels": {
    "V": "Verified in the cited source",
    "C": "Analytical conclusion",
@@ -8528,5 +8528,100 @@
   "Gulf states have mature in-house border platforms; VNTI there is a multi-country layer (reusable identity, cross-recognised lanes), not a replacement.",
   "Uzbekistan, Jordan and Egypt are as much source markets as destinations: their nationals face visas in most destinations, which is where home-country identity proofing adds value.",
   "No existing trusted-traveller scheme combines one reusable identity with independent, per-destination decisions and no central database."
- ]
+ ],
+ "pricing": {
+  "status": "No VNTI price has been approved. This section shows the fee model and what comparable programmes charge. Amounts for VNTI are set per country and are not published here.",
+  "feeModel": [
+   {
+    "line": "Destination government fee",
+    "setBy": "Each destination country",
+    "paidTo": "That country's own merchant account, settled to its treasury",
+    "notes": "One fee per destination application; amount, currency, refundability and tax set by the country in its published product."
+   },
+   {
+    "line": "Expedited processing (optional)",
+    "setBy": "Each destination country",
+    "paidTo": "Destination country",
+    "notes": "Only where the destination offers it."
+   },
+   {
+    "line": "VNTI platform fee",
+    "setBy": "Operator, per country, in a signed fee schedule",
+    "paidTo": "Operator, reported in a signed periodic statement",
+    "notes": "Shown as a separate line so the traveller sees what goes to the government and what goes to the platform."
+   },
+   {
+    "line": "Trip check (pre-travel check)",
+    "setBy": "Not charged",
+    "paidTo": "n/a",
+    "notes": "Not an application; no fee line."
+   }
+  ],
+  "governmentRevenue": [
+   "Licence for the country node",
+   "Integration with national systems (civil ID, payment, border systems)",
+   "Managed operation, priced on volume"
+  ],
+  "principles": [
+   "Government fees settle directly to each government; the platform never holds them as merchant of record.",
+   "Each destination decides its own fee independently; there is no shared or bundled VNTI price.",
+   "No traveller membership fee is proposed until a country grants a concrete privilege (lane or pre-clearance)."
+  ],
+  "benchmarkFees": [
+   {
+    "programme": "Global Entry",
+    "fee": "USD 120",
+    "validityYears": 5,
+    "perYear": "USD 24",
+    "source": "https://www.moi.gov.jo/EBV4.0/Root_Storage/AR/EB_Tenders/GE_Brochure_Partner__Countries_English_Digital.pdf",
+    "confidence": "H"
+   },
+   {
+    "programme": "NEXUS",
+    "fee": "USD 120",
+    "validityYears": 5,
+    "perYear": "USD 24",
+    "source": "https://cbsa-asfc.gc.ca/prog/nexus/menu-eng.html",
+    "confidence": "H"
+   },
+   {
+    "programme": "APEC Business Travel Card",
+    "fee": "Set by home economy: US USD 70, Japan JPY 13,000, Papua New Guinea PGK 400, Peru PEN 260",
+    "validityYears": 5,
+    "perYear": "US USD 14 (US example)",
+    "source": "https://www.apec.org/docs/default-source/publications/2025/5/225_bmg_performance-review-study-of-the-apec-business-travel-card.pdf",
+    "confidence": "H"
+   },
+   {
+    "programme": "India FTI-TTP",
+    "fee": "Free",
+    "validityYears": 5,
+    "perYear": "Free",
+    "source": "https://www.businesstoday.in/amp/nri/visa/story/amit-shah-launches-trusted-traveller-scheme-at-five-more-airports-3-lakh-enrolled-493588-2025-09-11",
+    "confidence": "M"
+   },
+   {
+    "programme": "Japan Trusted Traveler Program",
+    "fee": "Not found",
+    "validityYears": null,
+    "perYear": "Not found",
+    "source": "https://www.bal.com/immigration-news/japan-launches-trusted-traveler-program",
+    "confidence": "M"
+   },
+   {
+    "programme": "Singapore NCC",
+    "fee": "None (no enrolment for visitors)",
+    "validityYears": null,
+    "perYear": "None",
+    "source": "https://www.ica.gov.sg/news-and-publications/newsroom/media-release/advancing-the-next-chapter-of-the-new-clearance-concept-(ncc)",
+    "confidence": "H"
+   }
+  ],
+  "sources": [
+   "ADR-006 (independent per-destination payments)",
+   "ADR-032 (per-country merchants, signed platform fee schedule)",
+   "ADR-040 (fee breakdown shown to the traveller)",
+   "ADR-041 (trip checks carry no fee)"
+  ]
+ }
 }

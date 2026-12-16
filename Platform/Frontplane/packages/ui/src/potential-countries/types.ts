@@ -100,6 +100,31 @@ export interface PotentialCountries {
 		featureMatrix: { feature: string; values: Record<string, string> }[];
 	};
 	keyFindings: string[];
+	/** Added in data v2.2; older files have no pricing section. */
+	pricing?: Pricing;
+}
+
+export interface Pricing {
+	status: string;
+	feeModel: { line: string; setBy: string; paidTo: string; notes: string }[];
+	governmentRevenue: string[];
+	principles: string[];
+	benchmarkFees: {
+		programme: string;
+		fee: string;
+		validityYears: number | null;
+		perYear: string;
+		source: string;
+		confidence: string;
+	}[];
+	sources?: string[];
+}
+
+/** Per-year cost in USD when the text states one ("USD 24", "US USD 14 (US example)") or says free; otherwise null. */
+export function perYearUsd(text: string): number | null {
+	if (/^\s*free\b/i.test(text)) return 0;
+	const match = /USD\s*([\d,]+(?:\.\d+)?)/.exec(text);
+	return match ? Number(match[1].replace(/,/g, '')) : null;
 }
 
 /** Text split into plain runs and Markdown links; any other Markdown is stripped. */

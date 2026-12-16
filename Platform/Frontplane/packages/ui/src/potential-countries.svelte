@@ -6,7 +6,7 @@
 	import { ChevronDown, ExternalLink, Info } from '@lucide/svelte';
 	import { translator, type Locale } from './i18n.js';
 	import { ar, en } from './potential-countries/messages.js';
-	import { notResearched, segments, type Country, type PotentialCountries, type Source } from './potential-countries/types.js';
+	import { notResearched, perYearUsd, segments, type Country, type PotentialCountries, type Source } from './potential-countries/types.js';
 
 	/**
 	 * "Potential member countries" (management research page, public). Everything shown comes from the
@@ -32,6 +32,15 @@
 	const fieldOrder = $derived([...new Set(data.countries.flatMap((c) => Object.keys(c.profile)))]);
 	const categories = $derived([...new Set(data.agreements.map((a) => a.category))]);
 	const asOf = $derived(new Intl.DateTimeFormat(locale === 'ar' ? 'ar-u-nu-latn' : 'en-GB', { dateStyle: 'long' }).format(new Date(data.meta.asOf)));
+
+	// Benchmark fees that can be compared per year (stated USD amount or free), largest first.
+	const feeBars = $derived(
+		(data.pricing?.benchmarkFees ?? [])
+			.map((row) => ({ programme: row.programme, value: perYearUsd(row.perYear) }))
+			.filter((row): row is { programme: string; value: number } => row.value !== null)
+			.sort((a, b) => b.value - a.value)
+	);
+	const feeMax = $derived(Math.max(1, ...feeBars.map((row) => row.value)));
 
 	let group = $state('');
 	let tier = $state('');
@@ -80,7 +89,8 @@
 		{ id: 'overview', label: t('pc.nav.overview') },
 		{ id: 'countries', label: t('pc.nav.countries') },
 		{ id: 'agreements', label: t('pc.nav.agreements') },
-		{ id: 'benchmark', label: t('pc.nav.benchmark') }
+		{ id: 'benchmark', label: t('pc.nav.benchmark') },
+		...(data.pricing ? [{ id: 'pricing', label: t('pc.nav.pricing') }] : [])
 	]);
 
 	const programmeFields = ['operator', 'model', 'countries', 'eligibility', 'scale', 'fee', 'validity', 'benefit', 'visaEffect', 'decisions', 'dataModel', 'credential'] as const;
@@ -467,6 +477,117 @@
 			</div>
 		</div>
 	</section>
+
+	{#if data.pricing}
+		{@const pricing = data.pricing}
+		<!-- 5. Pricing -->
+		<section id="pricing" aria-labelledby="pc-pricing" class="grid scroll-mt-16 gap-4">
+			<div>
+				<h2 id="pc-pricing" class="text-xl font-semibold">{t('pc.nav.pricing')}</h2>
+				<p class="text-sm text-muted-foreground">{t('pc.pricing.lead')}</p>
+			</div>
+			<div role="note" class="flex items-start gap-3 rounded-2xl border border-warning/40 bg-warning-subtle px-4 py-3 text-sm" lang="en" dir="auto">
+				<Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+				<p>{@render rich(pricing.status)}</p>
+			</div>
+
+			<div class="grid gap-2">
+				<h3 class="font-semibold">{t('pc.pricing.feeModel')}</h3>
+				<div class="overflow-x-auto rounded-2xl border bg-card shadow-sm">
+					<table class="w-full min-w-[48rem] text-sm">
+						<thead class="bg-muted/60 text-xs text-muted-foreground">
+							<tr>
+								<th class="px-3 py-2 text-start font-medium">{t('pc.pricing.line')}</th>
+								<th class="px-3 py-2 text-start font-medium">{t('pc.pricing.setBy')}</th>
+								<th class="px-3 py-2 text-start font-medium">{t('pc.pricing.paidTo')}</th>
+								<th class="px-3 py-2 text-start font-medium">{t('pc.pricing.notes')}</th>
+							</tr>
+						</thead>
+						<tbody lang="en">
+							{#each pricing.feeModel as row (row.line)}
+								<tr class="border-t align-top">
+									<th scope="row" class="px-3 py-2 text-start font-medium" dir="auto">{row.line}</th>
+									<td class="px-3 py-2 text-xs" dir="auto">{@render rich(row.setBy)}</td>
+									<td class="px-3 py-2 text-xs" dir="auto">{@render rich(row.paidTo)}</td>
+									<td class="px-3 py-2 text-xs" dir="auto">{@render rich(row.notes)}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			</div>
+
+			<div class="grid gap-3 md:grid-cols-2">
+				<div class="rounded-2xl border bg-card p-5 shadow-sm">
+					<h3 class="font-semibold">{t('pc.pricing.revenue')}</h3>
+					<ul class="mt-3 grid list-disc gap-2 ps-5 text-sm" lang="en" dir="auto">
+						{#each pricing.governmentRevenue as item, i (i)}<li>{@render rich(item)}</li>{/each}
+					</ul>
+				</div>
+				<div class="rounded-2xl border bg-card p-5 shadow-sm">
+					<h3 class="font-semibold">{t('pc.pricing.principles')}</h3>
+					<ul class="mt-3 grid list-disc gap-2 ps-5 text-sm" lang="en" dir="auto">
+						{#each pricing.principles as item, i (i)}<li>{@render rich(item)}</li>{/each}
+					</ul>
+				</div>
+			</div>
+
+			<div class="grid gap-2">
+				<h3 class="font-semibold">{t('pc.pricing.benchmark')}</h3>
+				<div class="overflow-x-auto rounded-2xl border bg-card shadow-sm">
+					<table class="w-full min-w-[48rem] text-sm">
+						<thead class="bg-muted/60 text-xs text-muted-foreground">
+							<tr>
+								<th class="px-3 py-2 text-start font-medium">{t('pc.pricing.programme')}</th>
+								<th class="px-3 py-2 text-start font-medium">{t('pc.pricing.fee')}</th>
+								<th class="px-3 py-2 text-end font-medium">{t('pc.pricing.validity')}</th>
+								<th class="px-3 py-2 text-start font-medium">{t('pc.pricing.perYear')}</th>
+								<th class="px-3 py-2 text-start font-medium">{t('pc.pricing.source')}</th>
+								<th class="px-3 py-2 text-start font-medium">{t('pc.pg.confidence')}</th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each pricing.benchmarkFees as row (row.programme)}
+								<tr class="border-t align-top">
+									<th scope="row" class="px-3 py-2 text-start font-medium" lang="en" dir="auto">{row.programme}</th>
+									<td class="px-3 py-2 text-xs" lang="en" dir="auto">{@render rich(row.fee)}</td>
+									<td class="px-3 py-2 text-end text-xs tabular-nums">{row.validityYears ? t('pc.pricing.years', { count: row.validityYears }) : '–'}</td>
+									<td class="px-3 py-2 text-xs" lang="en" dir="auto">{@render rich(row.perYear)}</td>
+									<td class="px-3 py-2 text-xs">
+										{#if row.source}<a class="inline-flex items-center gap-1 text-primary hover:underline" href={row.source} target="_blank" rel="noopener noreferrer"
+												>{t('pc.pricing.open')}<ExternalLink class="size-3" aria-hidden="true" /></a>{/if}
+									</td>
+									<td class="px-3 py-2 font-mono text-xs"><abbr class="no-underline" title={data.meta.confidence[row.confidence] ?? ''}>{row.confidence}</abbr></td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			</div>
+
+			{#if feeBars.length}
+				<div class="rounded-2xl border bg-card p-5 shadow-sm">
+					<h3 class="font-semibold">{t('pc.pricing.chart')}</h3>
+					<p class="text-xs text-muted-foreground">{t('pc.pricing.chartNote')}</p>
+					<ol class="mt-4 grid gap-1">
+						{#each feeBars as bar (bar.programme)}
+							<li class="grid grid-cols-[minmax(7rem,13rem)_1fr_4rem] items-center gap-3 rounded-md px-1 py-0.5 hover:bg-muted/60">
+								<span class="truncate text-sm" lang="en" title={bar.programme}>{bar.programme}</span>
+								<span class="relative h-4 rounded bg-muted/70" title={`${bar.programme}: USD ${bar.value}`}>
+									{#if bar.value > 0}<span class="absolute inset-y-0 start-0 rounded-e bg-primary" style:width={`${(bar.value / feeMax) * 100}%`}></span>{/if}
+								</span>
+								<span class="text-end text-sm font-medium tabular-nums">{bar.value === 0 ? t('pc.pricing.free') : `USD ${bar.value}`}</span>
+							</li>
+						{/each}
+					</ol>
+				</div>
+			{/if}
+
+			{#if pricing.sources?.length}
+				<p class="text-xs text-muted-foreground"><span>{t('pc.pricing.basis')}:</span> <span lang="en">{pricing.sources.join(' · ')}</span></p>
+			{/if}
+		</section>
+	{/if}
 
 	<footer class="grid gap-2 rounded-2xl border bg-card p-5 text-sm shadow-sm">
 		<h2 class="font-semibold">{t('pc.caveats')}</h2>
