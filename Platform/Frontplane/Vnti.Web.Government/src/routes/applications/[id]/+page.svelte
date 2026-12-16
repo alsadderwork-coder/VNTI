@@ -247,6 +247,27 @@
 		<Alert title={t('case.reconsideration.title')}>{t('case.reconsideration.text')}</Alert>
 	{/if}
 
+	{#if data.workflow && (data.workflow.returnTargets.length || data.workflow.canTerminate)}
+		<Card>
+			<CardHeader><CardTitle>{t('wfc.title')}</CardTitle><CardDescription>{t('wfc.help')}</CardDescription></CardHeader>
+			<CardContent class="grid gap-6 lg:grid-cols-2">
+				{#if data.workflow.returnTargets.length}
+					<form method="POST" action="?/returnToStep" class="grid gap-3">
+						<Label>{t('wfc.returnTo')}<Select name="stepId" required>{#each data.workflow.returnTargets as target (target.stepId)}<option value={target.stepId}>{target.name ?? target.stepId} ({target.type})</option>{/each}</Select></Label>
+						<Label>{t('wfc.reason')}<Textarea name="reason" required minlength={3} rows={2} /></Label>
+						<div><Button type="submit" variant="outline">{t('wfc.return')}</Button></div>
+					</form>
+				{/if}
+				{#if data.workflow.canTerminate}
+					<form method="POST" action="?/terminate" class="grid gap-3">
+						<Label>{t('wfc.reason')}<Textarea name="reason" required minlength={3} rows={2} /></Label>
+						<div><Button type="submit" variant="destructive">{t('wfc.terminate')}</Button></div>
+					</form>
+				{/if}
+			</CardContent>
+		</Card>
+	{/if}
+
 	{#if decidable}
 		{#if d.taskDueAt}
 			<Alert title={t('case.task.due', { when: when(d.taskDueAt) })}>{d.allowedOutcomes ? t('case.task.allowed', { outcomes: d.allowedOutcomes.map((o) => t(`case.task.outcome.${o}` as never)).join(', ') }) : ''}</Alert>

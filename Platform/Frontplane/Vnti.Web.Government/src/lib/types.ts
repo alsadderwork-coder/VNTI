@@ -415,3 +415,58 @@ export interface TripCheckView {
 	requestedAt: string;
 	completedAt: string | null;
 }
+
+/** ADR-045: a product or block with its versions, as AMAN's grouped workflow list. */
+export interface WorkflowLibraryEntry {
+	kind: 'product' | 'block';
+	code: string;
+	name: string;
+	active: boolean;
+	archived: boolean;
+	classifications: string[];
+	latestVersion: number;
+	publishedVersion: number | null;
+	latestStatus: string;
+	updatedAt: string;
+}
+
+export interface PackagePreviewItem {
+	kind: 'product' | 'block';
+	code: string;
+	sourceVersion: number;
+	name: string;
+	status: 'New' | 'Identical' | 'Conflict' | 'MissingDependency';
+	localLatestVersion: number | null;
+	details: string[];
+	defaultResolution: 'skip' | 'import' | 'rename';
+}
+
+export interface PackagePreview {
+	source: string;
+	exportedAt: string;
+	items: PackagePreviewItem[];
+}
+
+export interface PackageImportedItem {
+	kind: string;
+	sourceCode: string;
+	code: string;
+	result: string;
+	draftId: string | null;
+	versionNumber: number | null;
+}
+
+export interface ReturnTarget {
+	stepId: string;
+	type: string;
+	name: string | null;
+}
+
+/** ADR-045: what a person may do with a case's run now. */
+export interface WorkflowActions {
+	currentStepId: string | null;
+	status: string | null;
+	outcomes: string[] | null;
+	returnTargets: ReturnTarget[];
+	canTerminate: boolean;
+}

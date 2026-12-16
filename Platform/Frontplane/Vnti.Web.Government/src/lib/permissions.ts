@@ -19,7 +19,8 @@ export const P = {
 	usersManage: 'users.manage',
 	rolesManage: 'roles.manage',
 	settingsManage: 'settings.manage',
-	integrationClientsManage: 'integration-clients.manage'
+	integrationClientsManage: 'integration-clients.manage',
+	workflowControl: 'workflow.control'
 } as const;
 
 /** What the built-in roles held before sign-in returned permissions; used only for a session cookie from before. */

@@ -87,8 +87,8 @@ public sealed class SvcWorkflowLibrary(UnitOfWork unitOfWork, SvcAudit audit, No
     {
         var source = await unitOfWork.Session.GetAsync<ProductVersion>(fromVersionId, cancellationToken) ?? throw ServiceProblemException.NotFound("product version");
         await RequireNotArchivedAsync(WorkflowLibraryKinds.Product, source.ProductCode, cancellationToken);
-        var draft = await products.CreateDraftAsync(source.ProductCode, source.Name, source.DefinitionJson, actor, cancellationToken);
-        await CopyDesignAsync(source, draft.Id, cancellationToken);
+        // The designer's form (blocks not yet expanded) is what an author edits, as the portal's own new-version action.
+        var draft = await products.CreateDraftAsync(source.ProductCode, source.Name, source.DesignJson ?? source.DefinitionJson, actor, cancellationToken);
         return draft;
     }
 
@@ -103,8 +103,7 @@ public sealed class SvcWorkflowLibrary(UnitOfWork unitOfWork, SvcAudit audit, No
             throw ServiceProblemException.Conflict("code-taken", $"a product with code {code} exists; choose another code");
         }
 
-        var draft = await products.CreateDraftAsync(code, string.IsNullOrWhiteSpace(input.Name) ? source.Name : input.Name.Trim(), source.DefinitionJson, actor, cancellationToken);
-        await CopyDesignAsync(source, draft.Id, cancellationToken);
+        var draft = await products.CreateDraftAsync(code, string.IsNullOrWhiteSpace(input.Name) ? source.Name : input.Name.Trim(), source.DesignJson ?? source.DefinitionJson, actor, cancellationToken);
         var item = await EnsureAsync(session, node.CountryValue, WorkflowLibraryKinds.Product, code, actor, timeProvider.GetUtcNow(), cancellationToken);
         var sourceItem = await FindAsync(session, WorkflowLibraryKinds.Product, source.ProductCode, cancellationToken);
         item.ClassificationsJson = sourceItem?.ClassificationsJson ?? "[]";
@@ -235,17 +234,6 @@ public sealed class SvcWorkflowLibrary(UnitOfWork unitOfWork, SvcAudit audit, No
             .Select(p => new { p.ProductCode, p.DefinitionJson })
             .ToListAsync(cancellationToken);
         return live.FirstOrDefault(p => ProductDefinition.Parse(p.DefinitionJson).Workflow.Steps.Any(s => s.Type == StepTypes.Block && s.Block == blockCode))?.ProductCode;
-    }
-
-    private async Task CopyDesignAsync(ProductVersion source, Guid draftId, CancellationToken cancellationToken)
-    {
-        if (source.DesignJson is null)
-        {
-            return;
-        }
-
-        var draft = await unitOfWork.Session.GetAsync<ProductVersion>(draftId, cancellationToken);
-        draft.DesignJson = source.DesignJson;
     }
 
     private async Task<WorkflowLibraryEntry> EntryAsync(string kind, string code, CancellationToken cancellationToken) =>

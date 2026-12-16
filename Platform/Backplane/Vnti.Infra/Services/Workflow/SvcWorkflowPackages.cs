@@ -93,7 +93,7 @@ public sealed class SvcWorkflowPackages(UnitOfWork unitOfWork, SvcAudit audit, N
         }
 
         // The block versions the chosen products use go in too, so the package is complete on its own.
-        var used = versions.SelectMany(v => ProductDefinition.Parse(v.DefinitionJson).Workflow.Steps)
+        var used = versions.SelectMany(v => ProductDefinition.Parse(v.DesignJson ?? v.DefinitionJson).Workflow.Steps)
             .Where(s => s.Type == StepTypes.Block && s.Block is not null && s.BlockVersion is not null)
             .Select(s => (Code: s.Block!, Version: s.BlockVersion!.Value)).Distinct().ToList();
         var usedCodes = used.Select(u => u.Code).Distinct().ToList();
@@ -149,7 +149,7 @@ public sealed class SvcWorkflowPackages(UnitOfWork unitOfWork, SvcAudit audit, N
             ProductDefinition definition;
             try
             {
-                definition = ProductDefinition.Parse(product.DefinitionJson);
+                definition = ProductDefinition.Parse(product.DesignJson ?? product.DefinitionJson);
             }
             catch (JsonException e)
             {
@@ -159,7 +159,7 @@ public sealed class SvcWorkflowPackages(UnitOfWork unitOfWork, SvcAudit audit, N
 
             var latest = localProducts.Where(p => p.ProductCode == product.Code).MaxBy(p => p.VersionNumber);
             var status = latest is null ? PackageItemStatus.New
-                : SameDefinition(latest.DefinitionJson, product.DefinitionJson) ? PackageItemStatus.Identical
+                : SameDefinition(latest.DesignJson ?? latest.DefinitionJson, product.DesignJson ?? product.DefinitionJson) ? PackageItemStatus.Identical
                 : PackageItemStatus.Conflict;
             if (latest is { Status: ProductVersionStatus.Draft } && status == PackageItemStatus.Conflict)
             {
@@ -256,7 +256,8 @@ public sealed class SvcWorkflowPackages(UnitOfWork unitOfWork, SvcAudit audit, N
                 continue;
             }
 
-            var definition = ProductDefinition.Parse(product.DefinitionJson);
+            // The designer's form travels as the draft's definition (blocks are expanded again on submission here).
+            var definition = ProductDefinition.Parse(product.DesignJson ?? product.DefinitionJson);
             var steps = definition.Workflow.Steps.Select(s =>
                 s.Type == StepTypes.Block && s.Block is not null && s.BlockVersion is { } v && blockMap.TryGetValue((s.Block, v), out var local)
                     ? s with { Block = local.Code, BlockVersion = local.Version }
@@ -264,11 +265,6 @@ public sealed class SvcWorkflowPackages(UnitOfWork unitOfWork, SvcAudit audit, N
             var rewritten = definition with { Workflow = definition.Workflow with { Steps = steps } };
             var code = resolution.Action == PackageResolutions.Rename ? resolution.NewCode!.Trim() : product.Code;
             var draft = await products.CreateDraftAsync(code, product.Name, rewritten.ToJson(), actor, cancellationToken);
-            if (product.DesignJson is not null)
-            {
-                (await session.GetAsync<ProductVersion>(draft.Id, cancellationToken)).DesignJson = product.DesignJson;
-            }
-
             await ClassifyAsync(WorkflowLibraryKinds.Product, draft.ProductCode, product.Classifications, actor, cancellationToken);
             results.Add(new PackageImportedItem(item.Kind, item.Code, draft.ProductCode, resolution.Action, draft.Id, draft.VersionNumber));
         }
