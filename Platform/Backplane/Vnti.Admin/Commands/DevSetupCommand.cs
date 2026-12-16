@@ -5,6 +5,14 @@ namespace Vnti.Admin.Commands;
 /// <summary><c>vnti-admin dev-setup</c>: development-only keys, trust bundle and settings for the local stack, formerly Vnti.Admin.DevSetup. Never for production.</summary>
 public static class DevSetupCommand
 {
+    /// <summary>
+    /// Layout of the generated secrets. Raise it when the env files change in a way old secrets cannot serve, so dev-setup
+    /// tells the developer to reset instead of starting services on missing settings.
+    /// </summary>
+    public const string StackVersion = "adr-044";
+
+    public const string StackVersionFile = "stack-version";
+
     public static int Run(string[] args)
     {
         // Usage: dotnet run --project Platform/Backplane/Vnti.Admin.DevSetup -- [output folder] [countries] [--force] [--public-host=HOST | --public-domain=DOMAIN]
@@ -47,8 +55,19 @@ public static class DevSetupCommand
             HostedProxy.Write(output, publicDomain, countries);
         }
 
+        var versionFile = Path.Combine(output, StackVersionFile);
         if (File.Exists(Path.Combine(output, "trust-bundle.json")) && !force)
         {
+            // Secrets from an older layout miss env files and settings the current services need (ADR-044 added the
+            // integration and Business hosts), and their database password belongs to the old volume: say how to reset.
+            var existing = File.Exists(versionFile) ? File.ReadAllText(versionFile).Trim() : "none";
+            if (existing != StackVersion)
+            {
+                Console.Error.WriteLine($"The secrets in {output} were generated for an older version of the local stack ({existing}; this version needs {StackVersion}).");
+                Console.Error.WriteLine("Reset the local stack (all its data is synthetic): docker compose -f Platform/Cloud/docker-compose.yml down -v, delete Platform/Cloud/secrets, then start it again.");
+                return 3;
+            }
+
             Console.WriteLine($"Secrets already exist in {output}. Use --force to regenerate (then reset the local databases).");
             DemoData.Write(output);
             return 0;
@@ -56,6 +75,7 @@ public static class DevSetupCommand
 
         var set = DevSecrets.Generate(output, countries, nodeBaseUrl: urls.Node, homeBaseUrl: urls.Home);
         EnvFiles.Write(set, DevSecrets.Password(), urls);
+        File.WriteAllText(versionFile, StackVersion);
         DemoData.Write(output);
         Console.WriteLine($"Development secrets written to {output}");
         Console.WriteLine($"Sign-ins: {Path.Combine(output, "credentials.txt")}");

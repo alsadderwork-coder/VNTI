@@ -33,7 +33,7 @@ Country seed packs (ADR-042): DevSetup sets `Seed__CountryPack=true`, so each no
 
 Demo data: about four minutes after start the simulators have created 12 demo travellers (demo01@travellers.vnti.test to demo12@travellers.vnti.test) with applications to JM, TT or both; most are paid, the JM officer has granted three and refused one, and the rest wait in the queues (one with a possible watchlist match). Progress and a re-run button: http://localhost:5300/seed. Turn it off with `Simulator__Seed__Enabled=false` in `secrets/simulators.env`.
 
-If you started an earlier version of the stack, run the reset below (`down -v` and delete `Platform/Cloud/secrets/`) once: the second supervisor and reviewer accounts are only written when the secrets are generated.
+Upgrading from an earlier version of the stack: run `docker compose -f Platform/Cloud/docker-compose.yml down -v`, delete `Platform/Cloud/secrets/`, then start again. All local data is synthetic. `devsetup` stops with this instruction when the secrets folder was written for an older layout (file `secrets/stack-version`), because old secrets lack the settings of newer services and their database password belongs to the old volume. The migrator creates any store database that is missing (for example a country added later), so PostgreSQL no longer depends on a fresh volume.
 
 | Address | What |
 |---|---|

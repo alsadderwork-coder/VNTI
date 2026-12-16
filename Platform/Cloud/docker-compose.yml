@@ -48,12 +48,13 @@ services:
       POSTGRES_PASSWORD_FILE: /secrets/postgres-password
     volumes:
       - ./secrets:/secrets:ro
-      - ./postgres/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
       - pgdata:/var/lib/postgresql/data
     ports:
       - "5433:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U vnti -d vnti_home_jm && psql -U vnti -d vnti_home_jm -tAc \"select 1 from pg_database where datname='vnti_node_tt'\" | grep -q 1"]
+      # Over TCP, so the temporary server of the first initialisation (socket only) does not count as ready. The
+      # migrator creates any missing store database, so this does not depend on a fresh volume.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U vnti -d postgres"]
       interval: 3s
       timeout: 3s
       retries: 40
