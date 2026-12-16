@@ -1,7 +1,8 @@
-using System.Collections.Concurrent;
 using NHibernate;
 using NHibernate.Linq;
 using Vnti.Core.Domain.Integrations;
+using Vnti.Infra.Caching;
+using ZiggyCreatures.Caching.Fusion;
 
 namespace Vnti.Infra.Providers;
 
@@ -11,34 +12,31 @@ public sealed record EffectiveAdapterSetting(bool Enabled, TimeSpan Timeout, boo
 /// <summary>
 /// Settings in force per adapter on a National Node (FR-ADM-001): the applied change when there is
 /// one, the deployment declaration otherwise. Read through a short cache so every replica follows an
-/// approved change within <see cref="Ttl"/>; the replica that applied it sees it at once.
+/// approved change within <see cref="Ttl"/>, or at once on every replica when Redis carries the
+/// backplane (ADR-043); the replica that applied it sees it at once after commit.
 /// </summary>
-public sealed class AdapterSettingsCache(ISessionFactory store, AdapterRegistry registry, TimeProvider timeProvider)
+public sealed class AdapterSettingsCache(ISessionFactory store, AdapterRegistry registry, IFusionCache cache)
 {
     public static readonly TimeSpan Ttl = TimeSpan.FromSeconds(10);
-    private readonly ConcurrentDictionary<string, (EffectiveAdapterSetting Setting, DateTimeOffset ReadAt)> cache = new(StringComparer.Ordinal);
 
-    public async Task<EffectiveAdapterSetting> GetAsync(string adapterId, CancellationToken cancellationToken)
+    private static readonly FusionCacheEntryOptions Options = CacheKeys.Reference(Ttl);
+
+    public async Task<EffectiveAdapterSetting> GetAsync(string adapterId, CancellationToken cancellationToken) =>
+        await cache.GetOrSetAsync<EffectiveAdapterSetting>(CacheKeys.AdapterSetting(adapterId), (_, ct) => LoadAsync(adapterId, ct), Options, cancellationToken);
+
+    private async Task<EffectiveAdapterSetting> LoadAsync(string adapterId, CancellationToken cancellationToken)
     {
-        var now = timeProvider.GetUtcNow();
-        if (cache.TryGetValue(adapterId, out var hit) && now - hit.ReadAt < Ttl)
-        {
-            return hit.Setting;
-        }
-
         using var session = store.OpenStatelessSession();
         var applied = await session.Query<AdapterSettingChange>()
             .Where(c => c.AdapterId == adapterId && c.Status == AdapterSettingStatus.Applied)
             .Select(c => new { c.Enabled, c.TimeoutSeconds })
             .FirstOrDefaultAsync(cancellationToken);
-        var setting = applied is null
+        return applied is null
             ? new EffectiveAdapterSetting(true, registry.TimeoutFor(adapterId), false)
             : new EffectiveAdapterSetting(applied.Enabled, TimeSpan.FromSeconds(applied.TimeoutSeconds), true);
-        cache[adapterId] = (setting, now);
-        return setting;
     }
 
-    public void Invalidate(string adapterId) => cache.TryRemove(adapterId, out _);
+    public ValueTask InvalidateAsync(string adapterId) => cache.RemoveAsync(CacheKeys.AdapterSetting(adapterId));
 }
 
 /// <summary>Raised instead of calling a provider the country has switched off; callers treat it as unavailable.</summary>

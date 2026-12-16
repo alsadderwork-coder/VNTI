@@ -1,10 +1,13 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using NHibernate;
 using NHibernate.Linq;
+using ZiggyCreatures.Caching.Fusion;
 using Vnti.Core.Domain.Audit;
 using Vnti.Core.Domain.Settings;
 using Vnti.Core.Services;
 using Vnti.Infra.Audit;
+using Vnti.Infra.Caching;
 using Vnti.Infra.Persistence;
 
 namespace Vnti.Infra.Services.Settings;
@@ -39,44 +42,33 @@ public sealed record CountrySettingsView(Guid Id, int VersionNumber, string Name
 
 public sealed record CountrySettingsInput(string Name, string? Description, CountrySettingsBody Body);
 
-/// <summary>The active settings of this deployment, read by many requests: kept for a minute and dropped on activation.</summary>
-public sealed class CountrySettingsCache
-{
-    private readonly Lock gate = new();
-    private (CountrySettingsBody Body, int Version, DateTimeOffset LoadedAt)? current;
+/// <summary>The settings version in force, as cached (ADR-043).</summary>
+public sealed record ActiveCountrySettings(CountrySettingsBody Body, int Version);
 
+/// <summary>
+/// The active settings of this deployment, read by many requests: cached for a minute (ADR-043) and removed when a
+/// version is activated, on every replica when Redis carries the backplane.
+/// The load opens its own session: a background refresh may run after the request that started it has ended.
+/// </summary>
+public sealed class CountrySettingsCache(IFusionCache cache, ISessionFactory store)
+{
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(1);
 
-    public bool TryGet(DateTimeOffset now, out CountrySettingsBody body, out int version)
-    {
-        lock (gate)
-        {
-            if (current is { } c && now - c.LoadedAt < Lifetime)
-            {
-                (body, version) = (c.Body, c.Version);
-                return true;
-            }
-        }
+    private static readonly FusionCacheEntryOptions Options = CacheKeys.Reference(Lifetime);
 
-        (body, version) = (CountrySettingsBody.Defaults, 0);
-        return false;
+    public ValueTask<ActiveCountrySettings> GetAsync(CancellationToken cancellationToken) =>
+        cache.GetOrSetAsync<ActiveCountrySettings>(CacheKeys.ActiveCountrySettings, (_, ct) => LoadAsync(ct), Options, cancellationToken);
+
+    private async Task<ActiveCountrySettings> LoadAsync(CancellationToken cancellationToken)
+    {
+        using var session = store.OpenStatelessSession();
+        var active = await session.Query<CountrySettingsVersion>().Where(v => v.Status == SettingsStatus.Active).SingleOrDefaultAsync(cancellationToken);
+        return new ActiveCountrySettings(
+            active is null ? CountrySettingsBody.Defaults : SvcCountrySettings.WithDefaults(SvcCountrySettings.Parse(active.BodyJson)),
+            active?.VersionNumber ?? 0);
     }
 
-    public void Set(CountrySettingsBody body, int version, DateTimeOffset now)
-    {
-        lock (gate)
-        {
-            current = (body, version, now);
-        }
-    }
-
-    public void Invalidate()
-    {
-        lock (gate)
-        {
-            current = null;
-        }
-    }
+    public ValueTask InvalidateAsync(CancellationToken cancellationToken = default) => cache.RemoveAsync(CacheKeys.ActiveCountrySettings, token: cancellationToken);
 }
 
 /// <summary>
@@ -99,16 +91,8 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
     /// <summary>The settings in force, with defaults for anything never set.</summary>
     public async Task<(CountrySettingsBody Body, int Version)> ActiveAsync(CancellationToken cancellationToken)
     {
-        var now = timeProvider.GetUtcNow();
-        if (cache.TryGet(now, out var cached, out var cachedVersion))
-        {
-            return (cached, cachedVersion);
-        }
-
-        var active = await unitOfWork.Session.Query<CountrySettingsVersion>().Where(v => v.Status == SettingsStatus.Active).SingleOrDefaultAsync(cancellationToken);
-        var body = active is null ? CountrySettingsBody.Defaults : WithDefaults(Parse(active.BodyJson));
-        cache.Set(body, active?.VersionNumber ?? 0, now);
-        return (body, active?.VersionNumber ?? 0);
+        var settings = await cache.GetAsync(cancellationToken);
+        return (settings.Body, settings.Version);
     }
 
     public async Task<CountrySettingsView> CreateDraftAsync(CountrySettingsInput input, string actor, CancellationToken cancellationToken)
@@ -205,7 +189,7 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
         version.ActivatedBy = actor;
         version.ActivatedAt = timeProvider.GetUtcNow();
         await AuditAsync(actor, "settings.activated", version, $"submitted by {version.SubmittedBy}", cancellationToken);
-        cache.Invalidate();
+        unitOfWork.AfterCommit(cache.InvalidateAsync);
         return ToView(version);
     }
 

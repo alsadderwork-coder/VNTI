@@ -12,7 +12,8 @@ namespace Vnti.Api.Common.Federation;
 /// Delivers committed outbox rows (ADR-011): local messages to the in-process dispatcher, peer
 /// messages as signed envelopes. Rows are claimed with FOR UPDATE SKIP LOCKED, so several replicas
 /// can run the relay. Failures back off exponentially up to five minutes; delivery is at least once
-/// and receivers de-duplicate by stable message id.
+/// and receivers de-duplicate by stable message id. With Kafka on (ADR-043) local messages are produced to the
+/// deployment's local topic instead, the whole batch at once, and the Kafka consumer applies them.
 /// </summary>
 public sealed partial class OutboxRelay(
     IReadOnlyList<ISessionFactory> stores,
@@ -22,10 +23,14 @@ public sealed partial class OutboxRelay(
     FederationOptions options,
     string selfDeploymentId,
     TimeProvider timeProvider,
-    ILogger<OutboxRelay> logger) : BackgroundService
+    ILogger<OutboxRelay> logger,
+    Vnti.Api.Common.Messaging.KafkaLocalPublisher? kafka = null) : BackgroundService
 {
     private const int BatchSize = 20;
     private const int MaxAttempts = 50;
+
+    /// <summary>Below Kafka's default 1 MB message limit; a larger local message is applied in process instead.</summary>
+    private const int MaxKafkaPayloadChars = 900_000;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -69,12 +74,26 @@ public sealed partial class OutboxRelay(
             .SetInt32("batch", BatchSize)
             .ListAsync<OutboxMessage>(cancellationToken);
 
+        // Kafka: produce every local message of the batch concurrently; the producer batches them on the wire.
+        var produced = kafka is null
+            ? new Dictionary<Guid, Task>()
+            : batch.Where(m => m.Recipient == OutboxMessage.LocalRecipient && m.PayloadJson.Length <= MaxKafkaPayloadChars).ToDictionary(m => m.Id, m => kafka.PublishAsync(
+                new Vnti.Api.Common.Messaging.LocalMessageV1(m.Id.ToString("N"), m.MessageType, m.Purpose, m.CorrelationId, m.PayloadJson), cancellationToken));
+
         foreach (var message in batch)
         {
             var now = timeProvider.GetUtcNow();
             try
             {
-                await DeliverAsync(message, cancellationToken);
+                if (produced.TryGetValue(message.Id, out var production))
+                {
+                    await production;
+                }
+                else
+                {
+                    await DeliverAsync(message, cancellationToken);
+                }
+
                 message.DispatchedAt = now;
                 message.LastError = null;
                 if (WithoutAttachmentContent(message.PayloadJson) is { } stripped)
@@ -84,16 +103,45 @@ public sealed partial class OutboxRelay(
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                message.Attempts++;
-                message.LastError = e.Message.Length > 1000 ? e.Message[..1000] : e.Message;
-                var backoff = TimeSpan.FromSeconds(Math.Min(300, Math.Pow(2, Math.Min(message.Attempts, 9))));
-                message.NextAttemptAt = message.Attempts >= MaxAttempts ? now.AddYears(100) : now + backoff;
-                LogDeliveryFailure(logger, message.MessageType, message.Recipient, message.Attempts, e.Message);
+                Fail(message, e.Message, now);
             }
         }
 
         await transaction.CommitAsync(cancellationToken);
         return batch.Count;
+    }
+
+    private void Fail(OutboxMessage message, string error, DateTimeOffset now)
+    {
+        message.Attempts++;
+        message.LastError = error.Length > 1000 ? error[..1000] : error;
+        message.NextAttemptAt = message.Attempts >= MaxAttempts ? now.AddYears(100) : now + Backoff(message.Attempts);
+        LogDeliveryFailure(logger, message.MessageType, message.Recipient, message.Attempts, error);
+    }
+
+    private static TimeSpan Backoff(int attempts) => TimeSpan.FromSeconds(Math.Min(300, Math.Pow(2, Math.Min(attempts, 9))));
+
+    /// <summary>
+    /// ADR-043: a local message the Kafka consumer could not apply goes back to its outbox row, which the relay produces
+    /// again after the usual backoff (and parks after the attempt limit). The id is unique across this host's stores.
+    /// </summary>
+    public async Task ReturnToOutboxAsync(Guid messageId, string error, CancellationToken cancellationToken)
+    {
+        foreach (var store in stores)
+        {
+            using var session = store.OpenSession();
+            using var transaction = session.BeginTransaction();
+            var message = await session.GetAsync<OutboxMessage>(messageId, NHibernate.LockMode.Upgrade, cancellationToken);
+            if (message is null)
+            {
+                continue;
+            }
+
+            message.DispatchedAt = null;
+            Fail(message, error, timeProvider.GetUtcNow());
+            await transaction.CommitAsync(cancellationToken);
+            return;
+        }
     }
 
     /// <summary>

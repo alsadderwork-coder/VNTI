@@ -6,11 +6,13 @@ namespace Vnti.Infra.Persistence;
 /// One session and one transaction per request or per message (ADR-010). The transaction opens on
 /// first use; <see cref="CommitAsync"/> commits it and the next use opens a new one. Disposing an
 /// uncommitted unit of work rolls it back. Business data, audit and outbox rows share the transaction.
+/// Work registered with <see cref="AfterCommit"/> (cache removal, ADR-043) runs only once the commit succeeded.
 /// </summary>
 public sealed class UnitOfWork(ISessionFactory sessionFactory) : IDisposable
 {
     private ISession? _session;
     private ITransaction? _transaction;
+    private List<Func<CancellationToken, ValueTask>>? _afterCommit;
 
     public ISession Session
     {
@@ -27,6 +29,16 @@ public sealed class UnitOfWork(ISessionFactory sessionFactory) : IDisposable
         }
     }
 
+    /// <summary>
+    /// Runs the action after the next successful commit, never after a rollback. Used to drop cached copies of what
+    /// the transaction changed, so no reader can cache the old value again between the removal and the commit.
+    /// </summary>
+    public void AfterCommit(Func<CancellationToken, ValueTask> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        (_afterCommit ??= []).Add(action);
+    }
+
     public async Task CommitAsync(CancellationToken cancellationToken = default)
     {
         if (_transaction is { IsActive: true })
@@ -36,6 +48,14 @@ public sealed class UnitOfWork(ISessionFactory sessionFactory) : IDisposable
 
         _transaction?.Dispose();
         _transaction = null;
+        if (_afterCommit is { Count: > 0 } actions)
+        {
+            _afterCommit = null;
+            foreach (var action in actions)
+            {
+                await action(CancellationToken.None);
+            }
+        }
     }
 
     public void Dispose()

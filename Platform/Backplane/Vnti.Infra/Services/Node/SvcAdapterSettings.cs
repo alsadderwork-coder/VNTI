@@ -109,7 +109,8 @@ public sealed class SvcAdapterSettings(UnitOfWork unitOfWork, SvcAudit audit, Ad
         change.DecidedAt = now;
         change.DecisionNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
         await audit.AppendAsync(session, new AuditEntry(actor, approve ? "adapter-setting.applied" : "adapter-setting.rejected", AuditOutcomes.Succeeded, TargetType: nameof(AdapterSettingChange), TargetId: change.Id.ToString(), Reason: $"{change.AdapterId}: {(change.Enabled ? "on" : "off")}, {change.TimeoutSeconds} s, proposed by {change.ProposedBy}"), cancellationToken);
-        cache.Invalidate(change.AdapterId);
+        var adapterId = change.AdapterId;
+        unitOfWork.AfterCommit(_ => cache.InvalidateAsync(adapterId));
         return View(change);
     }
 
