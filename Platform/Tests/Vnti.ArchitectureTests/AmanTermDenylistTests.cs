@@ -12,7 +12,7 @@ public sealed partial class AmanTermDenylistTests
     [Fact]
     public void Domain_types_and_members_use_no_aman_operations_terms()
     {
-        var domain = typeof(Vnti.Core.Domain.Shared.CountryCode).Assembly;
+        var domain = typeof(Vnti.Core.Domain.Common.CountryCode).Assembly;
         var names = domain.GetTypes()
             .Where(t => t.Namespace?.StartsWith("Vnti.Core.Domain", StringComparison.Ordinal) == true)
             .SelectMany(t => new[] { t.Name }.Concat(t.GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Select(m => m.Name)));

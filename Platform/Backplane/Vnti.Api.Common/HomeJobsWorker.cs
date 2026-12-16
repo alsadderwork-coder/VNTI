@@ -1,8 +1,21 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Vnti.Infra.Persistence;
-using Vnti.Infra.Services.Home;
+using Vnti.Infra.Integration;
+using Vnti.Infra.NHibernate;
+using Vnti.Infra.NHibernate.Mapping;
+using Vnti.Infra.NHibernate.Types;
+using Vnti.Infra.Services.Applications;
+using Vnti.Infra.Services.Attachments;
+using Vnti.Infra.Services.Cards;
+using Vnti.Infra.Services.Exchange;
+using Vnti.Infra.Services.Financial;
+using Vnti.Infra.Services.Identity;
+using Vnti.Infra.Services.Notifications;
+using Vnti.Infra.Services.Travellers;
+using Vnti.Infra.Services.Trips;
+using Vnti.Infra.Services.Wallet;
+using Vnti.Infra.Settings;
 
 namespace Vnti.Api.Common;
 

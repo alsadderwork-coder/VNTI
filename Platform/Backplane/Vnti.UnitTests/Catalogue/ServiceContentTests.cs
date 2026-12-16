@@ -1,13 +1,24 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Vnti.Api.Common.Federation;
-using Vnti.Core.Domain.Catalogue;
-using Vnti.Core.Domain.Movement;
+using Vnti.Core.Domain.Entities;
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Catalogue;
 using Vnti.Core.Services.Messaging;
 using Vnti.Core.Services.Movement;
 using Vnti.Core.Services.Payments;
-using Vnti.Infra.Services.Node;
+using Vnti.Infra.Services.Applications;
+using Vnti.Infra.Services.Authorisations;
+using Vnti.Infra.Services.Catalogue;
+using Vnti.Infra.Services.Integrations;
+using Vnti.Infra.Services.Movement;
+using Vnti.Infra.Services.Notifications;
+using Vnti.Infra.Services.Payments;
+using Vnti.Infra.Services.Reporting;
+using Vnti.Infra.Services.Scheduling;
+using Vnti.Infra.Services.Trips;
+using Vnti.Infra.Services.Wallet;
+using Vnti.Infra.Settings;
 
 namespace Vnti.UnitTests.Catalogue;
 

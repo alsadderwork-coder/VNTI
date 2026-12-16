@@ -1,6 +1,9 @@
 using NHibernate.Linq;
-using Vnti.Core.Domain.Identity;
-using Vnti.Infra.Persistence;
+using Vnti.Core.Domain.Entities;
+using Vnti.Core.Domain.Enums;
+using Vnti.Infra.NHibernate;
+using Vnti.Infra.NHibernate.Mapping;
+using Vnti.Infra.NHibernate.Types;
 using Vnti.Infra.Services.Identity;
 
 namespace Vnti.Api.Main.Home;

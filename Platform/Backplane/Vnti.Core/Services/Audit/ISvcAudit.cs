@@ -1,4 +1,5 @@
-using Vnti.Core.Domain.Audit;
+using Vnti.Core.Domain.Common;
+using Vnti.Core.Domain.Entities;
 
 namespace Vnti.Core.Services.Audit;
 

@@ -1,10 +1,11 @@
 using NHibernate.Linq;
-using Vnti.Core.Domain.Applications;
-using Vnti.Core.Domain.Catalogue;
-using Vnti.Core.Domain.Workflow;
+using Vnti.Core.Domain.Entities;
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services;
 using Vnti.Core.Services.Catalogue;
-using Vnti.Infra.Persistence;
+using Vnti.Infra.NHibernate;
+using Vnti.Infra.NHibernate.Mapping;
+using Vnti.Infra.NHibernate.Types;
 
 namespace Vnti.Infra.Services.Workflow;
 

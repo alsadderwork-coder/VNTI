@@ -1,7 +1,7 @@
 using Vnti.Api.Common;
 using Vnti.Api.Common.Federation;
 using Vnti.Api.Integration.Endpoints;
-using Vnti.Core.Domain.Shared;
+using Vnti.Core.Domain.Enums;
 using Vnti.Di;
 
 // Vnti.Api.Integration (ADR-044): the only door of one deployment (home:CC or node:CC, by Deployment:Role) to

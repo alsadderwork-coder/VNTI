@@ -1,21 +1,24 @@
-using Vnti.Infra.Services.Workflow;
 using System.Security.Claims;
 using System.Text.Json;
-using Microsoft.AspNetCore.Mvc;
 using Vnti.Api.Common;
 using Vnti.Api.Workflow;
-using Vnti.Core.Domain.Applications;
-using Vnti.Core.Domain.Authorisations;
-using Vnti.Core.Domain.Identity;
-using Vnti.Core.Domain.Movement;
-using Vnti.Core.Services;
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Audit;
-using Vnti.Core.Services.Catalogue;
 using Vnti.Core.Services.Security;
 using Vnti.Di;
-using Vnti.Infra.Security.Tokens;
+using Vnti.Infra.Services.Applications;
+using Vnti.Infra.Services.Assessments;
+using Vnti.Infra.Services.Authorisations;
+using Vnti.Infra.Services.Catalogue;
+using Vnti.Infra.Services.Exchange;
 using Vnti.Infra.Services.Identity;
-using Vnti.Infra.Services.Node;
+using Vnti.Infra.Services.Integrations;
+using Vnti.Infra.Services.Movement;
+using Vnti.Infra.Services.Notifications;
+using Vnti.Infra.Services.Payments;
+using Vnti.Infra.Services.Reporting;
+using Vnti.Infra.Services.Trips;
+using Vnti.Infra.Services.Wallet;
 
 namespace Vnti.Api.Main.Node.Endpoints;
 
@@ -199,7 +202,7 @@ public static class NodeEndpoints
             .RequirePermission(Permissions.PaymentsRefund);
 
         // Integration adapter declarations of this node (FR-INT-003): what leaves the country, where, and for how long.
-        country.MapGet("/integrations", (Vnti.Infra.Providers.AdapterRegistry adapters) => Results.Ok(adapters.Declarations))
+        country.MapGet("/integrations", (Vnti.Infra.Integration.AdapterRegistry adapters) => Results.Ok(adapters.Declarations))
             .RequirePermission(Permissions.ReportsRead);
         // FR-ADM-001: adapter settings from the portal, applied only after a second administrator approves.
         country.MapGet("/integrations/settings", async (SvcAdapterSettings svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(ct)))
@@ -211,7 +214,7 @@ public static class NodeEndpoints
             Results.Ok(await svc.DecideAsync(changeId, input.Approve, input.Note, user.Subject(), ct)))
             .RequirePermission(Permissions.IntegrationsManage);
         // FR-INT-007: health of each outbound adapter of this deployment, from recorded call outcomes.
-        country.MapGet("/integrations/health", async (Vnti.Infra.Providers.AdapterRegistry adapters, Vnti.Infra.Providers.AdapterHealthRecorder health, CancellationToken ct) =>
+        country.MapGet("/integrations/health", async (Vnti.Infra.Integration.AdapterRegistry adapters, Vnti.Infra.Integration.AdapterHealthRecorder health, CancellationToken ct) =>
             Results.Ok(await health.ReadAsync(adapters.Declarations.Where(d => d.Direction == "outbound").Select(d => d.Id), ct))).RequirePermission(Permissions.ReportsRead);
 
         // Carrier check service level and fallback (FR-CRE-012), published to the home.

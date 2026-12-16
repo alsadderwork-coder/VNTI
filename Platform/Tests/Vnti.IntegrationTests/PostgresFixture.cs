@@ -1,7 +1,10 @@
 using Npgsql;
 using Testcontainers.PostgreSql;
-using Vnti.Core.Domain.Shared;
-using Vnti.Infra.Persistence;
+using Vnti.Core.Domain.Common;
+using Vnti.Core.Domain.Enums;
+using Vnti.Infra.NHibernate;
+using Vnti.Infra.NHibernate.Mapping;
+using Vnti.Infra.NHibernate.Types;
 
 [assembly: AssemblyFixture(typeof(Vnti.IntegrationTests.PostgresFixture))]
 

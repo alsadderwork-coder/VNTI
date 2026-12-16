@@ -1,0 +1,87 @@
+using Vnti.Core.Domain.Enums;
+namespace Vnti.Core.Domain.Entities;
+
+/// <summary>
+/// One application to this destination. The node holds only what the traveller consented to
+/// disclose (the submission package), under a per-destination subject id, never the VNTI Traveller ID.
+/// </summary>
+public class DestinationApplication
+{
+    public virtual Guid Id { get; protected set; }
+    public virtual int Version { get; protected set; }
+    public virtual string CountryCode { get; protected set; } = string.Empty;
+    public virtual string ApplicationNumber { get; protected set; } = string.Empty;
+    public virtual string SubjectId { get; protected set; } = string.Empty;
+    /// <summary>The draft id at the traveller's home service (ADR-031); correlates every message about this application.</summary>
+    public virtual Guid HomeDraftId { get; protected set; }
+
+    /// <summary>The traveller's home service (ADR-031), the only deployment that may send messages about this application and the one that receives its status.</summary>
+    public virtual string HomeDeployment { get; set; } = string.Empty;
+    public virtual Guid SubmissionId { get; protected set; }
+    public virtual Guid ProductVersionId { get; protected set; }
+    public virtual string ProductCode { get; protected set; } = string.Empty;
+    public virtual int ProductVersionNumber { get; protected set; }
+    public virtual bool Expedited { get; protected set; }
+    public virtual ApplicationStatus Status { get; set; }
+    public virtual string PackageProtected { get; set; } = string.Empty;
+    public virtual string DocumentNumberLookup { get; set; } = string.Empty;
+    public virtual string ApplicantNameProtected { get; set; } = string.Empty;
+    public virtual string Nationality { get; protected set; } = string.Empty;
+    public virtual DateTimeOffset ReceivedAt { get; protected set; }
+    public virtual DateTimeOffset UpdatedAt { get; set; }
+    public virtual DateTimeOffset? DecidedAt { get; set; }
+
+    /// <summary>Decision target for this tier, set when the fee is paid (FR-PAY-014); null when the product sets none.</summary>
+    public virtual DateTimeOffset? DecisionDueAt { get; set; }
+
+    /// <summary>Set when the retention policy removed the case content (FR-AUD-004); the decision record stays.</summary>
+    public virtual DateTimeOffset? ContentRedactedAt { get; set; }
+
+    /// <summary>A legal hold keeps the case content past its retention period until a supervisor lifts it.</summary>
+    public virtual bool LegalHold { get; set; }
+
+    public virtual string? LegalHoldReason { get; set; }
+
+    /// <summary>The traveller marked this destination as a priority in a multi-destination submission (ADR-028); orders the queue after the decision target.</summary>
+    public virtual bool Priority { get; set; }
+
+    protected DestinationApplication()
+    {
+    }
+
+    public static DestinationApplication Create(
+        Guid id,
+        string countryCode,
+        string applicationNumber,
+        string subjectId,
+        Guid homeDraftId,
+        Guid submissionId,
+        Guid productVersionId,
+        string productCode,
+        int productVersionNumber,
+        bool expedited,
+        string packageProtected,
+        string documentNumberLookup,
+        string applicantNameProtected,
+        string nationality,
+        DateTimeOffset now) => new()
+    {
+        Id = id,
+        CountryCode = countryCode,
+        ApplicationNumber = applicationNumber,
+        SubjectId = subjectId,
+        HomeDraftId = homeDraftId,
+        SubmissionId = submissionId,
+        ProductVersionId = productVersionId,
+        ProductCode = productCode,
+        ProductVersionNumber = productVersionNumber,
+        Expedited = expedited,
+        Status = ApplicationStatus.Received,
+        PackageProtected = packageProtected,
+        DocumentNumberLookup = documentNumberLookup,
+        ApplicantNameProtected = applicantNameProtected,
+        Nationality = nationality,
+        ReceivedAt = now,
+        UpdatedAt = now,
+    };
+}

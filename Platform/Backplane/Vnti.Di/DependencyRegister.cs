@@ -1,11 +1,9 @@
-using Vnti.Infra.Services.Workflow;
 using System.Security.Cryptography;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -15,23 +13,45 @@ using NHibernate;
 using Vnti.Api.Common;
 using Vnti.Api.Common.Federation;
 using Vnti.Api.Common.Messaging;
-using Vnti.Core.Domain.Shared;
+using Vnti.Contracts.Federation;
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Audit;
+using Vnti.Core.Services.Identity;
 using Vnti.Core.Services.Messaging;
 using Vnti.Core.Services.Payments;
-using Vnti.Core.Services.Identity;
 using Vnti.Core.Services.Providers;
 using Vnti.Core.Services.Security;
-using Vnti.Contracts.Federation;
-using Vnti.Infra.Audit;
+using Vnti.Infra.EventHandlers;
+using Vnti.Infra.Integration;
+using Vnti.Infra.Integration.Business;
 using Vnti.Infra.Messaging;
-using Vnti.Infra.Persistence;
-using Vnti.Infra.Providers;
+using Vnti.Infra.NHibernate;
+using Vnti.Infra.NHibernate.Mapping;
+using Vnti.Infra.NHibernate.Types;
 using Vnti.Infra.Security;
 using Vnti.Infra.Security.Tokens;
-using Vnti.Infra.Services.Home;
+using Vnti.Infra.Services.Applications;
+using Vnti.Infra.Services.Assessments;
+using Vnti.Infra.Services.Attachments;
+using Vnti.Infra.Services.Audit;
+using Vnti.Infra.Services.Authorisations;
+using Vnti.Infra.Services.Cards;
+using Vnti.Infra.Services.Catalogue;
+using Vnti.Infra.Services.Exchange;
+using Vnti.Infra.Services.Financial;
 using Vnti.Infra.Services.Identity;
-using Vnti.Infra.Services.Node;
+using Vnti.Infra.Services.Integrations;
+using Vnti.Infra.Services.Movement;
+using Vnti.Infra.Services.Notifications;
+using Vnti.Infra.Services.Payments;
+using Vnti.Infra.Services.Reporting;
+using Vnti.Infra.Services.Scheduling;
+using Vnti.Infra.Services.Travellers;
+using Vnti.Infra.Services.Trips;
+using Vnti.Infra.Services.Trust;
+using Vnti.Infra.Services.Wallet;
+using Vnti.Infra.Services.Workflow;
+using Vnti.Infra.Settings;
 
 namespace Vnti.Di;
 
@@ -499,18 +519,18 @@ public static class DependencyRegister
     }
 
     /// <summary>ADR-037: the node's key for sealed answers; its key id is the RFC 7638 thumbprint, as in the node's trust entry.</summary>
-    private static Vnti.Infra.Services.Node.NodeAnswerKey LoadAnswerKey(string? pemPath)
+    private static Vnti.Infra.Services.Applications.NodeAnswerKey LoadAnswerKey(string? pemPath)
     {
         if (string.IsNullOrWhiteSpace(pemPath))
         {
-            return new Vnti.Infra.Services.Node.NodeAnswerKey(null, null);
+            return new Vnti.Infra.Services.Applications.NodeAnswerKey(null, null);
         }
 
         var key = System.Security.Cryptography.ECDiffieHellman.Create();
         key.ImportFromPem(File.ReadAllText(pemPath));
         var q = key.ExportParameters(false).Q;
         var jwk = new JsonWebKey { Kty = JsonWebAlgorithmsKeyTypes.EllipticCurve, Crv = "P-256", X = Base64UrlEncoder.Encode(q.X), Y = Base64UrlEncoder.Encode(q.Y) };
-        return new Vnti.Infra.Services.Node.NodeAnswerKey(key, Base64UrlEncoder.Encode(jwk.ComputeJwkThumbprint()));
+        return new Vnti.Infra.Services.Applications.NodeAnswerKey(key, Base64UrlEncoder.Encode(jwk.ComputeJwkThumbprint()));
     }
 
     private static string RequireEphemeral(IWebHostEnvironment environment, string setting) =>

@@ -1,18 +1,18 @@
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using NHibernate;
+using Vnti.Core.Domain.Common;
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Audit;
 using Vnti.Core.Services.Security;
-using Vnti.Core.Domain.Shared;
-using Vnti.Infra.Audit;
-using Vnti.Infra.Persistence;
+using Vnti.Infra.NHibernate.Drivers;
+using Vnti.Infra.NHibernate.Mapping;
+using Vnti.Infra.NHibernate.Types;
 using Vnti.Infra.Security.Tokens;
+using Vnti.Infra.Services.Audit;
 
 namespace Vnti.Api.Common;
 

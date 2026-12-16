@@ -1,5 +1,5 @@
-using Vnti.Core.Domain.Applications;
-using Vnti.Core.Domain.Travellers;
+using Vnti.Core.Domain.Entities;
+using Vnti.Core.Domain.Enums;
 
 namespace Vnti.Core.Services.Applications;
 

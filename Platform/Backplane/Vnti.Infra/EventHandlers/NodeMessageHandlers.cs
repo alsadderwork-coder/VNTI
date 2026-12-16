@@ -1,0 +1,295 @@
+using System.Linq.Expressions;
+using NHibernate.Linq;
+using Vnti.Core.Domain.Entities;
+using Vnti.Core.Domain.Enums;
+using Vnti.Core.Services.Messaging;
+using Vnti.Infra.Messaging;
+using Vnti.Infra.NHibernate;
+using Vnti.Infra.NHibernate.Mapping;
+using Vnti.Infra.NHibernate.Types;
+using Vnti.Infra.Services.Applications;
+using Vnti.Infra.Services.Authorisations;
+using Vnti.Infra.Services.Exchange;
+using Vnti.Infra.Services.Movement;
+using Vnti.Infra.Services.Payments;
+using Vnti.Infra.Services.Reporting;
+using Vnti.Infra.Services.Scheduling;
+using Vnti.Infra.Services.Trips;
+using Vnti.Infra.Services.Workflow;
+using Vnti.Infra.Settings;
+
+namespace Vnti.Infra.EventHandlers;
+
+// Message handlers of a National Node. Traveller-side messages come from a participating country's home service
+// (ADR-031); a message about an existing application is accepted only from the home service that sent it. Local
+// messages from this process only. Each runs in the dispatcher's transaction with the inbox row.
+
+public sealed class SubmissionPackageHandler(SvcIntake intake) : IMessageHandler
+{
+    public string MessageType => MessageTypes.SubmissionPackage;
+
+    public string Purpose => MessagePurposes.ApplicationProcessing;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        intake.ReceiveAsync(message.Read<SubmissionPackageV1>(), message.Sender, cancellationToken);
+}
+
+public sealed class ApplicantResponseHandler(SvcCaseReview review, UnitOfWork unitOfWork) : IMessageHandler
+{
+    public string MessageType => MessageTypes.ApplicantResponse;
+
+    public string Purpose => MessagePurposes.ApplicationProcessing;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+
+    public async Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken)
+    {
+        var body = message.Read<ApplicantResponseV1>();
+        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HomeDraftId == body.DraftId, message.Sender, cancellationToken);
+        await review.ApplicantRespondedAsync(body, cancellationToken);
+    }
+}
+
+public sealed class WithdrawHandler(SvcCaseReview review, UnitOfWork unitOfWork) : IMessageHandler
+{
+    public string MessageType => MessageTypes.Withdraw;
+
+    public string Purpose => MessagePurposes.ApplicationProcessing;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+
+    public async Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken)
+    {
+        var body = message.Read<WithdrawV1>();
+        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HomeDraftId == body.DraftId, message.Sender, cancellationToken);
+        await review.WithdrawAsync(body, cancellationToken);
+    }
+}
+
+public sealed class ReconsiderationRequestHandler(SvcCaseReview review, UnitOfWork unitOfWork) : IMessageHandler
+{
+    public string MessageType => MessageTypes.ReconsiderationRequest;
+
+    public string Purpose => MessagePurposes.ApplicationProcessing;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+
+    public async Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken)
+    {
+        var body = message.Read<ReconsiderationRequestV1>();
+        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HomeDraftId == body.DraftId, message.Sender, cancellationToken);
+        await review.RequestReconsiderationAsync(body, cancellationToken);
+    }
+}
+
+public sealed class DocumentChangedHandler(SvcAuthorisations authorisations, UnitOfWork unitOfWork) : IMessageHandler
+{
+    public string MessageType => MessageTypes.DocumentChanged;
+
+    public string Purpose => MessagePurposes.AuthorisationMaintenance;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+
+    public async Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken)
+    {
+        var body = message.Read<DocumentChangedV1>();
+        await HomeOwnership.EnsureAsync(unitOfWork, a => a.SubjectId == body.SubjectId, message.Sender, cancellationToken);
+        await authorisations.DocumentChangedAsync(body, cancellationToken);
+    }
+}
+
+public sealed class RelinkRequestHandler(SvcAuthorisations authorisations, UnitOfWork unitOfWork) : IMessageHandler
+{
+    public string MessageType => MessageTypes.RelinkRequest;
+
+    public string Purpose => MessagePurposes.AuthorisationMaintenance;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+
+    public async Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken)
+    {
+        var body = message.Read<RelinkRequestV1>();
+        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HomeDraftId == body.DraftId, message.Sender, cancellationToken);
+        await authorisations.RelinkAsync(body, cancellationToken);
+    }
+}
+
+public sealed class WorkflowAdvanceHandler(SvcWorkflowRuntime workflow) : IMessageHandler
+{
+    public string MessageType => MessageTypes.WorkflowAdvance;
+
+    public string Purpose => MessagePurposes.ApplicationProcessing;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => sender == OutboxMessage.LocalRecipient;
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        workflow.AdvanceAsync(message.Read<WorkflowAdvanceV1>().ApplicationId, cancellationToken);
+}
+
+public sealed class BorderWriteBackHandler(SvcBorderWriteBack border) : IMessageHandler
+{
+    public string MessageType => MessageTypes.BorderWriteBack;
+
+    public string Purpose => MessagePurposes.ApplicationProcessing;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => sender == OutboxMessage.LocalRecipient;
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        border.SyncAsync(message.Read<BorderWriteBackV1>().AuthorisationId, cancellationToken);
+}
+
+public sealed class NationalAuthorisationSyncHandler(SvcNationalAuthorisation national) : IMessageHandler
+{
+    public string MessageType => MessageTypes.NationalAuthorisationSync;
+
+    public string Purpose => MessagePurposes.ApplicationProcessing;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => sender == OutboxMessage.LocalRecipient;
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        national.SyncAsync(message.Read<NationalAuthorisationSyncV1>().AuthorisationId, cancellationToken);
+}
+
+public sealed class DataAccessForwardHandler(SvcCrossBorder crossBorder) : IMessageHandler
+{
+    public string MessageType => MessageTypes.DataAccessForward;
+
+    public string Purpose => MessagePurposes.CrossBorderDataRequest;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        crossBorder.ReceiveAsync(message.Read<DataAccessForwardV1>(), message.Sender, cancellationToken);
+}
+
+public sealed class DataAccessAnswerHandler(SvcCrossBorder crossBorder) : IMessageHandler
+{
+    public string MessageType => MessageTypes.DataAccessResponse;
+
+    public string Purpose => MessagePurposes.CrossBorderDataRequest;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        crossBorder.ReceiveResponseAsync(message.Read<DataAccessResponseV1>(), message.Sender, cancellationToken);
+}
+
+public sealed class HomeAttestationRequestHandler(SvcHomeAttestations homeAttestations) : IMessageHandler
+{
+    public string MessageType => MessageTypes.HomeAttestationRequest;
+
+    public string Purpose => MessagePurposes.HomeAttestation;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        homeAttestations.ReceiveAsync(message.Read<HomeAttestationRequestV1>(), message.Sender, cancellationToken);
+}
+
+public sealed class EmployerChangedHandler(SvcAuthorisations authorisations, UnitOfWork unitOfWork) : IMessageHandler
+{
+    public string MessageType => MessageTypes.EmployerChanged;
+
+    public string Purpose => MessagePurposes.AuthorisationMaintenance;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+
+    public async Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken)
+    {
+        var body = message.Read<EmployerChangedV1>();
+        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HomeDraftId == body.DraftId, message.Sender, cancellationToken);
+        await authorisations.EmployerChangedAsync(body, cancellationToken);
+    }
+}
+
+public sealed class WalletResetHandler(SvcAuthorisations authorisations, UnitOfWork unitOfWork) : IMessageHandler
+{
+    public string MessageType => MessageTypes.WalletReset;
+
+    public string Purpose => MessagePurposes.AuthorisationMaintenance;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+
+    public async Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken)
+    {
+        var body = message.Read<WalletResetV1>();
+        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HomeDraftId == body.DraftId, message.Sender, cancellationToken);
+        await authorisations.WalletResetAsync(body, cancellationToken);
+    }
+}
+
+/// <summary>ADR-031: only the home service that sent an application may send messages about it.</summary>
+/// <summary>ADR-041: a traveller declared a trip under an application of this destination.</summary>
+public sealed class TripDeclaredHandler(SvcTripChecks trips) : IMessageHandler
+{
+    public string MessageType => MessageTypes.TripDeclared;
+
+    public string Purpose => MessagePurposes.PreTravelCheck;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        trips.ReceiveAsync(message.Sender, message.Read<TripDeclaredV1>(), cancellationToken);
+}
+
+/// <summary>ADR-041: the traveller's home service answered consultIssuer; the waiting run continues.</summary>
+public sealed class IssuerConsultationResultHandler(SvcTripChecks trips, SvcWorkflowRuntime runtime) : IMessageHandler
+{
+    public string MessageType => MessageTypes.IssuerConsultationResult;
+
+    public string Purpose => MessagePurposes.PreTravelCheck;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+
+    public async Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken)
+    {
+        var applicationId = await trips.RecordIssuerAnswerAsync(message.Sender, message.Read<IssuerConsultationResultV1>(), cancellationToken);
+        await runtime.SignalAsync(applicationId, Core.Services.Catalogue.SystemEvents.IssuerAnswered, message.Sender, system: true, cancellationToken);
+    }
+}
+
+internal static class HomeOwnership
+{
+    public static async Task EnsureAsync(UnitOfWork unitOfWork, Expression<Func<DestinationApplication, bool>> application, string sender, CancellationToken cancellationToken)
+    {
+        var homes = await unitOfWork.Session.Query<DestinationApplication>().Where(application).Select(a => a.HomeDeployment).Distinct().ToListAsync(cancellationToken);
+        if (homes.Any(h => h != sender))
+        {
+            throw new InvalidOperationException($"{sender} is not the home service of this application.");
+        }
+    }
+}

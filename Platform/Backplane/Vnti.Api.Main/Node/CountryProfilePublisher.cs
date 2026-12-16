@@ -1,5 +1,19 @@
-using Vnti.Infra.Persistence;
-using Vnti.Infra.Services.Node;
+using Vnti.Infra.NHibernate;
+using Vnti.Infra.NHibernate.Mapping;
+using Vnti.Infra.NHibernate.Types;
+using Vnti.Infra.Services.Applications;
+using Vnti.Infra.Services.Assessments;
+using Vnti.Infra.Services.Authorisations;
+using Vnti.Infra.Services.Catalogue;
+using Vnti.Infra.Services.Exchange;
+using Vnti.Infra.Services.Movement;
+using Vnti.Infra.Services.Notifications;
+using Vnti.Infra.Services.Payments;
+using Vnti.Infra.Services.Reporting;
+using Vnti.Infra.Services.Scheduling;
+using Vnti.Infra.Services.Trips;
+using Vnti.Infra.Services.Wallet;
+using Vnti.Infra.Settings;
 
 namespace Vnti.Api.Main.Node;
 

@@ -3,7 +3,7 @@ using Vnti.Api.Main.Home;
 using Vnti.Api.Main.Home.Endpoints;
 using Vnti.Api.Main.Node;
 using Vnti.Api.Main.Node.Endpoints;
-using Vnti.Core.Domain.Shared;
+using Vnti.Core.Domain.Enums;
 using Vnti.Di;
 
 // Vnti.Api.Main (ADR-044): the people-facing process of one deployment. Deployment:Role picks the country's
@@ -57,7 +57,7 @@ if (store == StoreKind.Home)
 }
 else
 {
-    app.MapGet("/.well-known/credential-jwks.json", (Vnti.Infra.Services.Node.CredentialSigner signer) =>
+    app.MapGet("/.well-known/credential-jwks.json", (Vnti.Infra.Services.Wallet.CredentialSigner signer) =>
         Results.Json(signer.CredentialJwks())).AllowAnonymous();
     app.MapNodeEndpoints();
     app.MapWalletIssuance();

@@ -1,7 +1,10 @@
 using System.Text.RegularExpressions;
 using Npgsql;
-using Vnti.Core.Domain.Shared;
-using Vnti.Infra.Persistence;
+using Vnti.Core.Domain.Common;
+using Vnti.Core.Domain.Enums;
+using Vnti.Infra.NHibernate;
+using Vnti.Infra.NHibernate.Mapping;
+using Vnti.Infra.NHibernate.Types;
 
 namespace Vnti.Admin.Commands;
 

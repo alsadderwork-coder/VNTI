@@ -1,13 +1,23 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.Mvc;
 using Vnti.Api.Common;
-using Vnti.Core.Domain.Identity;
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Audit;
 using Vnti.Core.Services.Messaging;
 using Vnti.Core.Services.Security;
 using Vnti.Di;
-using Vnti.Infra.Services.Home;
+using Vnti.Infra.Integration;
+using Vnti.Infra.Services.Applications;
+using Vnti.Infra.Services.Attachments;
+using Vnti.Infra.Services.Cards;
+using Vnti.Infra.Services.Catalogue;
+using Vnti.Infra.Services.Exchange;
+using Vnti.Infra.Services.Financial;
 using Vnti.Infra.Services.Identity;
+using Vnti.Infra.Services.Travellers;
+using Vnti.Infra.Services.Trips;
+using Vnti.Infra.Services.Trust;
+using Vnti.Infra.Services.Wallet;
+using Vnti.Infra.Settings;
 
 namespace Vnti.Api.Main.Home.Endpoints;
 
@@ -320,7 +330,7 @@ public static class HomeEndpoints
         }).RequirePermission(Permissions.DuplicateReview);
         platform.MapGet("/audit/head", async (ISvcAudit audit, CancellationToken ct) => Results.Ok(await audit.GetHeadAsync(ct)))
             .RequirePermission(Permissions.AuditRead);
-        platform.MapGet("/audit/verify", async (ISvcAudit audit, [FromKeyedServices(DependencyRegister.VaultStoreKey)] Vnti.Infra.Audit.SvcAudit vaultAudit, CancellationToken ct) =>
+        platform.MapGet("/audit/verify", async (ISvcAudit audit, [FromKeyedServices(DependencyRegister.VaultStoreKey)] Vnti.Infra.Services.Audit.SvcAudit vaultAudit, CancellationToken ct) =>
             Results.Ok(new { home = await audit.VerifyAsync(ct), vault = await vaultAudit.VerifyAsync(ct) }))
             .RequirePermission(Permissions.AuditRead);
         platform.MapGet("/me", async (ClaimsPrincipal user, SvcAccountAuth svc, CancellationToken ct) =>
@@ -328,10 +338,10 @@ public static class HomeEndpoints
             .RequirePermission(Permissions.PlatformStaff);
 
         // Integration adapter declarations of this deployment (FR-INT-003).
-        platform.MapGet("/integrations", (Vnti.Infra.Providers.AdapterRegistry adapters) => Results.Ok(adapters.Declarations))
+        platform.MapGet("/integrations", (Vnti.Infra.Integration.AdapterRegistry adapters) => Results.Ok(adapters.Declarations))
             .RequirePermission(Permissions.PlatformStaff);
         // FR-INT-007: health of each outbound adapter of this deployment, from recorded call outcomes.
-        platform.MapGet("/integrations/health", async (Vnti.Infra.Providers.AdapterRegistry adapters, Vnti.Infra.Providers.AdapterHealthRecorder health, CancellationToken ct) =>
+        platform.MapGet("/integrations/health", async (Vnti.Infra.Integration.AdapterRegistry adapters, Vnti.Infra.Integration.AdapterHealthRecorder health, CancellationToken ct) =>
             Results.Ok(await health.ReadAsync(adapters.Declarations.Where(d => d.Direction == "outbound").Select(d => d.Id), ct))).RequirePermission(Permissions.PlatformStaff);
 
         // Platform staff administration (FR-ADM-002): platform accounts only, no case content exists here.

@@ -1,5 +1,5 @@
 using System.Globalization;
-using Vnti.Core.Domain.Assessments;
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Catalogue;
 using Vnti.Core.Services.Messaging;
 using Vnti.Core.Services.Providers;

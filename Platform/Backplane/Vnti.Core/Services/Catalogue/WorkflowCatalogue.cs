@@ -82,7 +82,7 @@ public static class WorkflowCatalogue
         };
 
         facts.AddRange(Activities.Select(a => new FactDescriptor(WorkflowFacts.ActivityPrefix + a.Code, FactTypes.Choice, "activity", a.Name, a.Results)));
-        facts.AddRange(Enum.GetNames<Domain.Assessments.AssessmentDimension>().Select(d => new FactDescriptor(WorkflowFacts.FindingPrefix + d, FactTypes.Choice, "finding", DimensionName(d), WorkflowFacts.FindingValues)));
+        facts.AddRange(Enum.GetNames<Vnti.Core.Domain.Enums.AssessmentDimension>().Select(d => new FactDescriptor(WorkflowFacts.FindingPrefix + d, FactTypes.Choice, "finding", DimensionName(d), WorkflowFacts.FindingValues)));
         foreach (var q in questions ?? [])
         {
             var field = WorkflowFacts.AnswerPrefix + q.Id;
@@ -120,11 +120,11 @@ public static class WorkflowCatalogue
 
     private static LocalisedText DimensionName(string dimension) => dimension switch
     {
-        nameof(Domain.Assessments.AssessmentDimension.Identity) => new("Finding: identity", "النتيجة: الهوية"),
-        nameof(Domain.Assessments.AssessmentDimension.Biometric) => new("Finding: biometric", "النتيجة: القياسات الحيوية"),
-        nameof(Domain.Assessments.AssessmentDimension.SecurityCompliance) => new("Finding: security and compliance", "النتيجة: الأمن والامتثال"),
-        nameof(Domain.Assessments.AssessmentDimension.Financial) => new("Finding: financial", "النتيجة: المالية"),
-        nameof(Domain.Assessments.AssessmentDimension.ImmigrationTravel) => new("Finding: immigration and travel", "النتيجة: الهجرة والسفر"),
+        nameof(Vnti.Core.Domain.Enums.AssessmentDimension.Identity) => new("Finding: identity", "النتيجة: الهوية"),
+        nameof(Vnti.Core.Domain.Enums.AssessmentDimension.Biometric) => new("Finding: biometric", "النتيجة: القياسات الحيوية"),
+        nameof(Vnti.Core.Domain.Enums.AssessmentDimension.SecurityCompliance) => new("Finding: security and compliance", "النتيجة: الأمن والامتثال"),
+        nameof(Vnti.Core.Domain.Enums.AssessmentDimension.Financial) => new("Finding: financial", "النتيجة: المالية"),
+        nameof(Vnti.Core.Domain.Enums.AssessmentDimension.ImmigrationTravel) => new("Finding: immigration and travel", "النتيجة: الهجرة والسفر"),
         _ => new(dimension, dimension),
     };
 }

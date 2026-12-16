@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Vnti.Core.Domain.Assessments;
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Messaging;
 using IdentityRules = Vnti.Core.Services.Identity;
 
@@ -406,7 +406,7 @@ public sealed record RuleDefinition(
 
         var problem = Kind switch
         {
-            RuleKinds.EvidencePassed => Evidence is null || !Enum.TryParse<Domain.Travellers.EvidenceKind>(Evidence, out _) ? $"rule '{Id}': unknown evidence kind" : null,
+            RuleKinds.EvidencePassed => Evidence is null || !Enum.TryParse<EvidenceKind>(Evidence, out _) ? $"rule '{Id}': unknown evidence kind" : null,
             RuleKinds.ChipVerified => null,
             RuleKinds.CheckClear => Check is not (CheckKinds.Screening or CheckKinds.Sltd) ? $"rule '{Id}': unknown check" : null,
             RuleKinds.ActivityPassed => !WorkflowActivities.All.Contains(Check ?? string.Empty) ? $"rule '{Id}': check must name an activity ({string.Join(", ", WorkflowActivities.All)})" : null,
@@ -415,7 +415,7 @@ public sealed record RuleDefinition(
             RuleKinds.MaxStay => NeedsAnswer(Answer, "answer"),
             RuleKinds.NationalityIn => Values is not { Count: > 0 } ? $"rule '{Id}': values required" : null,
             RuleKinds.ProviderAccepted => Values is not { Count: > 0 } ? $"rule '{Id}': values (accepted processing locations) required"
-                : Evidence is not null && !Enum.TryParse<Domain.Travellers.EvidenceKind>(Evidence, out _) ? $"rule '{Id}': unknown evidence kind" : null,
+                : Evidence is not null && !Enum.TryParse<EvidenceKind>(Evidence, out _) ? $"rule '{Id}': unknown evidence kind" : null,
             RuleKinds.FinancialEvidence => NeedsAnswer(StayAnswer, "stayAnswer") ?? (MinPerDay is null ? $"rule '{Id}': minPerDay required" : null),
             _ => $"rule '{Id}': unknown kind '{Kind}'",
         };

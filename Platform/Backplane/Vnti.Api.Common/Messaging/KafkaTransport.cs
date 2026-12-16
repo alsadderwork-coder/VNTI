@@ -90,7 +90,7 @@ public sealed partial class LocalMessageConsumer(MessageDispatcher dispatcher, O
         {
             using var document = JsonDocument.Parse(message.PayloadJson);
             var result = await dispatcher.DispatchAsync(
-                new IncomingMessage(message.MessageId, Vnti.Core.Domain.Messaging.OutboxMessage.LocalRecipient, message.MessageType, message.Purpose, message.CorrelationId, document.RootElement.Clone()),
+                new IncomingMessage(message.MessageId, Vnti.Core.Domain.Entities.OutboxMessage.LocalRecipient, message.MessageType, message.Purpose, message.CorrelationId, document.RootElement.Clone()),
                 context.CancellationToken);
             if (result is not (DispatchResult.Applied or DispatchResult.AlreadyApplied))
             {

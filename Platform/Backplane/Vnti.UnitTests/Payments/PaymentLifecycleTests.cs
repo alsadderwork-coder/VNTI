@@ -1,4 +1,4 @@
-using Vnti.Core.Domain.Payments;
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Payments;
 
 namespace Vnti.UnitTests.Payments;

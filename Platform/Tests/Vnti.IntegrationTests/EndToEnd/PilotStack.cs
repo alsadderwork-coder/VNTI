@@ -5,10 +5,11 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Vnti.Admin.DevSetup;
 using Vnti.Api.Integration;
 using Vnti.Api.Main;
-using Vnti.Core.Domain.Shared;
-using Vnti.Admin.DevSetup;
+using Vnti.Core.Domain.Common;
+using Vnti.Core.Domain.Enums;
 using Vnti.Simulation.Api;
 
 namespace Vnti.IntegrationTests.EndToEnd;
@@ -312,8 +313,8 @@ public sealed class PilotStack : IAsyncDisposable
     };
 
     /// <summary>A node's settings in both of its processes (ADR-044), for tests that change configuration in memory.</summary>
-    public IEnumerable<Vnti.Infra.Services.Node.NodeSettings> NodeSettings(string country) =>
-        [Nodes[country].Services.GetRequiredService<Vnti.Infra.Services.Node.NodeSettings>(), NodeIntegrations[country].Services.GetRequiredService<Vnti.Infra.Services.Node.NodeSettings>()];
+    public IEnumerable<Vnti.Infra.Settings.NodeSettings> NodeSettings(string country) =>
+        [Nodes[country].Services.GetRequiredService<Vnti.Infra.Settings.NodeSettings>(), NodeIntegrations[country].Services.GetRequiredService<Vnti.Infra.Settings.NodeSettings>()];
 
     /// <summary>The Integration process (ADR-044) of "home-jm" / "home-tt" or of a node by country code.</summary>
     public HttpClient IntegrationClient(string host) => host switch

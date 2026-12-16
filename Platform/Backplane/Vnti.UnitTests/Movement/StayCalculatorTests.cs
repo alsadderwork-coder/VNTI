@@ -1,4 +1,4 @@
-using Vnti.Core.Domain.Movement;
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Movement;
 
 namespace Vnti.UnitTests.Movement;

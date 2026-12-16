@@ -1,0 +1,39 @@
+using Vnti.Core.Domain.Enums;
+namespace Vnti.Core.Domain.Entities;
+
+/// <summary>
+/// One run of a pinned workflow definition for one application (ADR-007). The definition is read
+/// from the pinned product version, so a later product version never changes a running case.
+/// </summary>
+public class WorkflowInstance
+{
+    public virtual Guid Id { get; protected set; }
+    public virtual int Version { get; protected set; }
+    public virtual Guid ApplicationId { get; protected set; }
+    public virtual Guid ProductVersionId { get; protected set; }
+    public virtual string CurrentStepId { get; set; } = string.Empty;
+    public virtual WorkflowStatus Status { get; set; }
+    public virtual DateTimeOffset StartedAt { get; protected set; }
+    public virtual DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>ADR-038: facts set during the run (HTTP step results), as a JSON object of strings. Case facts are read from the case itself.</summary>
+    public virtual string? FactsJson { get; set; }
+
+    /// <summary>ADR-041: the pre-travel check the run was reopened for; null for the application's own run.</summary>
+    public virtual Guid? TripCheckId { get; set; }
+
+    protected WorkflowInstance()
+    {
+    }
+
+    public static WorkflowInstance Create(Guid id, Guid applicationId, Guid productVersionId, string firstStepId, DateTimeOffset now) => new()
+    {
+        Id = id,
+        ApplicationId = applicationId,
+        ProductVersionId = productVersionId,
+        CurrentStepId = firstStepId,
+        Status = WorkflowStatus.Running,
+        StartedAt = now,
+        UpdatedAt = now,
+    };
+}

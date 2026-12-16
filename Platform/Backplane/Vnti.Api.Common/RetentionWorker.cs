@@ -2,7 +2,19 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NHibernate;
-using Vnti.Infra.Services.Home;
+using Vnti.Infra.Integration;
+using Vnti.Infra.Services.Applications;
+using Vnti.Infra.Services.Attachments;
+using Vnti.Infra.Services.Cards;
+using Vnti.Infra.Services.Catalogue;
+using Vnti.Infra.Services.Exchange;
+using Vnti.Infra.Services.Financial;
+using Vnti.Infra.Services.Identity;
+using Vnti.Infra.Services.Notifications;
+using Vnti.Infra.Services.Travellers;
+using Vnti.Infra.Services.Trust;
+using Vnti.Infra.Services.Wallet;
+using Vnti.Infra.Settings;
 
 namespace Vnti.Api.Common;
 
@@ -46,7 +58,7 @@ public sealed partial class RetentionWorker(
     /// <summary>One retention pass. Public for tests.</summary>
     public async Task RunOnceAsync(CancellationToken cancellationToken)
     {
-        await using var lease = await Infra.Persistence.JobLease.TryAcquireAsync(stores[0], "retention", cancellationToken);
+        await using var lease = await Vnti.Infra.NHibernate.JobLease.TryAcquireAsync(stores[0], "retention", cancellationToken);
         if (lease is null)
         {
             return;
@@ -69,7 +81,7 @@ public sealed partial class RetentionWorker(
         using var scope = scopes.CreateScope();
         if (scope.ServiceProvider.GetService<SvcDataRights>() is { } rights)
         {
-            var unitOfWork = scope.ServiceProvider.GetRequiredKeyedService<Infra.Persistence.UnitOfWork>(Federation.MessageDispatcher.VaultStoreKey);
+            var unitOfWork = scope.ServiceProvider.GetRequiredKeyedService<Vnti.Infra.NHibernate.UnitOfWork>(Federation.MessageDispatcher.VaultStoreKey);
             var erased = await rights.EraseDueAsync(cancellationToken);
             await unitOfWork.CommitAsync(cancellationToken);
             if (erased > 0)

@@ -1,5 +1,7 @@
-using Vnti.Core.Domain.Shared;
-using Vnti.Infra.Persistence;
+using Vnti.Core.Domain.Enums;
+using Vnti.Infra.NHibernate;
+using Vnti.Infra.NHibernate.Mapping;
+using Vnti.Infra.NHibernate.Types;
 
 namespace Vnti.UnitTests.Persistence;
 

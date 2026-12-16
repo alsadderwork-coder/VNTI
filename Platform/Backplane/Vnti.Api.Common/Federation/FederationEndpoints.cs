@@ -1,11 +1,11 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.DependencyInjection;
-using Vnti.Core.Domain.Audit;
 using Vnti.Contracts.Federation;
-using Vnti.Infra.Audit;
+using Vnti.Core.Domain.Common;
+using Vnti.Core.Domain.Constants;
 using Vnti.Infra.Messaging;
+using Vnti.Infra.Services.Audit;
 
 namespace Vnti.Api.Common.Federation;
 

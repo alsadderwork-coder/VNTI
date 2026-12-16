@@ -1,4 +1,4 @@
-using Vnti.Core.Domain.Shared;
+using Vnti.Core.Domain.Common;
 
 namespace Vnti.Core.Services.Security;
 
