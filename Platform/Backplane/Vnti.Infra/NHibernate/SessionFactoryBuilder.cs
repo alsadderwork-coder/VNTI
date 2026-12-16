@@ -35,11 +35,24 @@ public static class SessionFactoryBuilder
     public static string ExportMappingXml(StoreKind store) =>
         VntiMappingConventions.Compile(StoreEntities.For(store)).AsString();
 
-    public static ISessionFactory Build(StoreKind store, string connectionString)
+    /// <param name="searchSync">ADR-045: record changes of searchable entities for the search sync (OpenSearch:IsEnabled).</param>
+    public static ISessionFactory Build(StoreKind store, string connectionString, bool searchSync = false)
     {
         try
         {
-            return BuildConfiguration(store, connectionString).BuildSessionFactory();
+            var configuration = BuildConfiguration(store, connectionString);
+            if (searchSync)
+            {
+                Interceptors.SearchSyncListener.Register(configuration, store);
+            }
+
+            var factory = configuration.BuildSessionFactory();
+            if (searchSync)
+            {
+                Interceptors.SearchSyncListener.MarkEnabled(factory, store);
+            }
+
+            return factory;
         }
         catch (SchemaValidationException e)
         {

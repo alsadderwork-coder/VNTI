@@ -100,7 +100,8 @@ public static class DependencyRegister
         // Persistence: one session factory per store this host owns; one unit of work per request or message.
         var primaryConnection = configuration.GetConnectionString(primaryStore.ToString())
             ?? throw new InvalidOperationException($"Missing ConnectionStrings:{primaryStore}.");
-        services.AddSingleton(_ => SessionFactoryBuilder.Build(primaryStore, primaryConnection));
+        var openSearch = SearchRegistration.ReadOpenSearch(configuration);
+        services.AddSingleton(_ => SessionFactoryBuilder.Build(primaryStore, primaryConnection, SearchRegistration.SyncsStore(openSearch, primaryStore, primaryStore)));
         services.AddScoped(sp => new UnitOfWork(sp.GetRequiredService<ISessionFactory>()));
         services.AddSingleton(sp => new SvcAudit(sp.GetRequiredService<ISessionFactory>(), primaryStore, country, sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<ISvcAudit>(sp => sp.GetRequiredService<SvcAudit>());
@@ -108,11 +109,12 @@ public static class DependencyRegister
         {
             var vaultConnection = configuration.GetConnectionString(nameof(StoreKind.Vault))
                 ?? throw new InvalidOperationException("Missing ConnectionStrings:Vault.");
-            services.AddKeyedSingleton<ISessionFactory>(VaultStoreKey, (_, _) => SessionFactoryBuilder.Build(StoreKind.Vault, vaultConnection));
+            services.AddKeyedSingleton<ISessionFactory>(VaultStoreKey, (_, _) => SessionFactoryBuilder.Build(StoreKind.Vault, vaultConnection, SearchRegistration.SyncsStore(openSearch, primaryStore, StoreKind.Vault)));
             services.AddKeyedScoped(VaultStoreKey, (sp, _) => new UnitOfWork(sp.GetRequiredKeyedService<ISessionFactory>(VaultStoreKey)));
             services.AddKeyedSingleton(VaultStoreKey, (sp, _) => new SvcAudit(sp.GetRequiredKeyedService<ISessionFactory>(VaultStoreKey), StoreKind.Vault, null, sp.GetRequiredService<TimeProvider>()));
         }
 
+        services.AddVntiSearch(configuration, primaryStore, country?.Value ?? "home");
         services.AddScoped<SvcAccountAuth>();
 
         AddFederation(builder, deploymentId, primaryStore);

@@ -1,4 +1,8 @@
 using NHibernate;
+using Vnti.Core.Domain.Entities;
+using Vnti.Infra.Messaging;
+using Vnti.Infra.NHibernate.Interceptors;
+using Vnti.Infra.Services.Search;
 using Vnti.Infra.NHibernate.Mapping;
 using Vnti.Infra.NHibernate.Types;
 
@@ -45,6 +49,18 @@ public sealed class UnitOfWork(ISessionFactory sessionFactory) : IDisposable
     {
         if (_transaction is { IsActive: true })
         {
+            if (_session is not null && SearchSyncListener.EnabledStore(sessionFactory) is { } store)
+            {
+                // ADR-045: flush first so the listener sees every change, then queue one local message per changed
+                // searchable entity in this same transaction (the commit flushes the outbox rows).
+                await _session.FlushAsync(cancellationToken);
+                foreach (var change in SearchSyncListener.Take(_session))
+                {
+                    await _session.EnqueueAsync(OutboxMessage.LocalRecipient, SearchSync.MessageType(store), SearchSync.Purpose,
+                        change.EntityId.ToString("N"), new SearchSyncV1(change.EntityType, change.EntityId, change.Deleted), TimeProvider.System.GetUtcNow(), cancellationToken);
+                }
+            }
+
             await _transaction.CommitAsync(cancellationToken);
         }
 

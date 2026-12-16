@@ -1,3 +1,4 @@
+using Vnti.Core.Domain.Contracts;
 using Vnti.Core.Domain.Enums;
 namespace Vnti.Core.Domain.Entities;
 
@@ -5,7 +6,7 @@ namespace Vnti.Core.Domain.Entities;
 /// One application to this destination. The node holds only what the traveller consented to
 /// disclose (the submission package), under a per-destination subject id, never the VNTI Traveller ID.
 /// </summary>
-public class DestinationApplication
+public class DestinationApplication : ISearchable
 {
     public virtual Guid Id { get; protected set; }
     public virtual int Version { get; protected set; }

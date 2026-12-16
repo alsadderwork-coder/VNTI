@@ -1,3 +1,4 @@
+using Vnti.Core.Domain.Contracts;
 using Vnti.Core.Domain.Enums;
 namespace Vnti.Core.Domain.Entities;
 
@@ -5,7 +6,7 @@ namespace Vnti.Core.Domain.Entities;
 /// The reusable traveller profile in the home service vault. Id is the VNTI Traveller ID: random, not
 /// derived from any personal data (FR-ID-003). Personal fields are encrypted at field level.
 /// </summary>
-public class Traveller
+public class Traveller : ISearchable
 {
     public virtual Guid Id { get; protected set; }
     public virtual int Version { get; protected set; }

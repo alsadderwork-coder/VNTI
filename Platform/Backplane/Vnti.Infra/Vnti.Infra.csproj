@@ -10,6 +10,7 @@
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
     <PackageReference Include="ZiggyCreatures.FusionCache" />
+    <PackageReference Include="OpenSearch.Client" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Migrations\**\*.sql" />

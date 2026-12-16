@@ -31,6 +31,10 @@
     <!-- ADR-043: optional Kafka transport for local outbox messages (Kafka:Enabled). MassTransit 8 Kafka rider as in AMAN
          (Ahmad's choice 16 Dec); v8 is the last open-source line, security updates announced through 2026. -->
     <PackageVersion Include="MassTransit" Version="8.5.13" />
+    <!-- ADR-045: search sync to OpenSearch (OpenSearch:IsEnabled), as AMAN's ElasticSearch sync. AMAN pins 1.8.0; 2.4.0 is
+         the current line for OpenSearch 2.x/3.x servers. -->
+    <PackageVersion Include="OpenSearch.Client" Version="2.4.0" />
+    <PackageVersion Include="Testcontainers" Version="4.17.0" />
     <PackageVersion Include="MassTransit.Kafka" Version="8.5.13" />
     <!-- ADR-044: per-country Business hosts speak gRPC (as AMAN's Business hosts do); contract in Vnti.Contracts/Protos.
          Messages and stubs are generated in Vnti.Contracts (Grpc.Core.Api only, no transport); server Vnti.Business.Api.Common,

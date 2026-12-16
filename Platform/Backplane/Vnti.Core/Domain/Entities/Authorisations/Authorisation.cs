@@ -1,3 +1,4 @@
+using Vnti.Core.Domain.Contracts;
 using Vnti.Core.Domain.Enums;
 namespace Vnti.Core.Domain.Entities;
 
@@ -5,7 +6,7 @@ namespace Vnti.Core.Domain.Entities;
 /// A granted authorisation, bound to one travel document (FR-CRE, SRS v1.2 one passport per
 /// authorisation). Legal effect is the destination's (ADR-021).
 /// </summary>
-public class Authorisation
+public class Authorisation : ISearchable
 {
     public virtual Guid Id { get; protected set; }
     public virtual int Version { get; protected set; }

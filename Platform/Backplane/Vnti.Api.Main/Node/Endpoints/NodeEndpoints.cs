@@ -79,6 +79,7 @@ public static class NodeEndpoints
         // ADR-039: editable roles, per-user exceptions and versioned country settings.
         country.MapAccessAdministration();
         country.MapIntegrationClients();
+        country.MapCaseSearch();
 
         // ADR-033 R3: the legal-basis register and what still blocks go-live.
         country.MapGet("/legal-basis", (SvcProducts products) => Results.Ok(products.LegalBasis()))
