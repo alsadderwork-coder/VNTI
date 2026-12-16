@@ -3,7 +3,7 @@
 Owner of content: research thread "Build potential countries management page". Owner of the screen: the code thread.
 Data file: `potential-countries.json` (same folder). Copy it into the application as a static asset; the page reads it at build or load time. No API, no database.
 
-Public content: the repository is public, so the file holds published research only. It contains no pricing, revenue projections, named contacts or engagement strategy. Keep it that way when editing.
+Public content: the repository is public, so the file holds published research only. It contains no revenue projections, named contacts or engagement strategy, and no VNTI amounts in the pricing section (fee model and published benchmark fees only). Keep it that way when editing.
 
 ## Where it goes
 
@@ -58,5 +58,15 @@ Caveats from `meta.caveats`. Sources: all links are in the data next to each cla
 ## Versions
 
 - 1.0 (15 Dec 2026): Africa and Caribbean (18 countries, full model), agreements from the existing assessment, benchmark of 6 programmes plus VNTI.
+- 2.2 (16 Dec 2026): pricing section (fee model, principles, benchmark fees). No VNTI amounts.
 - 2.1 (15 Dec 2026): VNTI benchmark eligibility updated for ADR-034 (non-member first-time visitors may apply, destination-verified at lower assurance).
 - 2.0 (15 Dec 2026): Arab States (UAE, Saudi Arabia, Qatar, Bahrain, Kuwait, Oman, Jordan, Egypt, Morocco) and Central Asia (Kazakhstan, Uzbekistan, Kyrgyzstan, Tajikistan, Turkmenistan) at screening depth, same fields; 10 agreements added (GCC one-stop pilot, GCC unified visa, GCC ID-card travel, Global Entry partnerships, CBP Abu Dhabi, PKD membership, CIS, EAEU, Central Asia single visa, Kazakhstan QazETA). Profile fields not researched for a country carry the text "Not researched in this pass" with label [U]: show them muted.
+
+## Pricing section (added v2.2)
+
+Section 5, after Benchmark: "Pricing". Read `pricing`.
+- Banner: `pricing.status`.
+- Fee model table from `pricing.feeModel` (Line, Set by, Paid to, Notes).
+- Revenue from governments: `pricing.governmentRevenue` as a list.
+- Principles: `pricing.principles`.
+- Benchmark fees table from `pricing.benchmarkFees` (Programme, Fee, Validity, Per year, Source link, Confidence), plus a simple bar of per-year cost where numeric.
