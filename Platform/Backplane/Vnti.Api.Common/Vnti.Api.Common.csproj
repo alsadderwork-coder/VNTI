@@ -7,4 +7,8 @@
     <ProjectReference Include="..\Vnti.Infra\Vnti.Infra.csproj" />
     <ProjectReference Include="..\Vnti.Federation\Vnti.Federation.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- ADR-043: optional Kafka transport for local outbox messages -->
+    <PackageReference Include="MassTransit.Kafka" />
+  </ItemGroup>
 </Project>

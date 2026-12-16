@@ -12,6 +12,18 @@ ingressNamespaceSelector:
       matchLabels:
         kubernetes.io/metadata.name: ingress-nginx
 
+# ADR-043: production switches both on. Each country runs its own Redis and Kafka (replicated, TLS and SASL in
+# production) in its own namespace; {cc} is the lower-case country code. The demo (docker compose) leaves both off.
+redis:
+  enabled: true
+  hostTemplate: "redis.vnti-data-{cc}.svc.cluster.local:6379,ssl=false,abortConnect=false"
+kafka:
+  enabled: true
+  bootstrapTemplate: "kafka.vnti-data-{cc}.svc.cluster.local:9092"
+  partitions: 12
+  replicationFactor: 3
+  concurrencyLimit: 8
+
 images:
   backplane: { repository: registry.example.invalid/vnti/backplane, tag: "0.1.0" }
   travellerPortal: { repository: registry.example.invalid/vnti/traveller-portal, tag: "0.1.0" }
@@ -49,6 +61,7 @@ countries:
   - code: BB
     nationalityCode: BRB
     participation: lanesOnly
+    physicalCard: false
     laneRecognition: [JM, TT]
     replicas: 2
     homeReplicas: 2

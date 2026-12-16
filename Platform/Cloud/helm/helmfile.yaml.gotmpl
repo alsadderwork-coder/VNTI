@@ -34,6 +34,15 @@ releases:
           stores: [home, vault]
         env:
           ASPNETCORE_ENVIRONMENT: Production
+          # ADR-043: Redis cache (L2 + backplane) and Kafka transport, per country; credentials (Redis__Password,
+          # Kafka__SaslUsername, Kafka__SaslPassword) come from the env secret.
+          Redis__IsEnabled: {{ $.Values.redis.enabled | quote }}
+          Redis__ConnectionString: {{ $.Values.redis.hostTemplate | replace "{cc}" $lower | quote }}
+          Kafka__Enabled: {{ $.Values.kafka.enabled | quote }}
+          Kafka__BootstrapServers: {{ $.Values.kafka.bootstrapTemplate | replace "{cc}" $lower | quote }}
+          Kafka__Partitions: {{ $.Values.kafka.partitions | quote }}
+          Kafka__ReplicationFactor: {{ $.Values.kafka.replicationFactor | quote }}
+          Kafka__ConcurrencyLimit: {{ $.Values.kafka.concurrencyLimit | quote }}
           Deployment__CountryCode: {{ .code }}
           Deployment__Issuer: https://{{ .homeHost }}
           Deployment__Audience: vnti
@@ -130,6 +139,15 @@ releases:
           country: {{ .code }}
         env:
           ASPNETCORE_ENVIRONMENT: Production
+          # ADR-043: Redis cache (L2 + backplane) and Kafka transport, per country; credentials (Redis__Password,
+          # Kafka__SaslUsername, Kafka__SaslPassword) come from the env secret.
+          Redis__IsEnabled: {{ $.Values.redis.enabled | quote }}
+          Redis__ConnectionString: {{ $.Values.redis.hostTemplate | replace "{cc}" $lower | quote }}
+          Kafka__Enabled: {{ $.Values.kafka.enabled | quote }}
+          Kafka__BootstrapServers: {{ $.Values.kafka.bootstrapTemplate | replace "{cc}" $lower | quote }}
+          Kafka__Partitions: {{ $.Values.kafka.partitions | quote }}
+          Kafka__ReplicationFactor: {{ $.Values.kafka.replicationFactor | quote }}
+          Kafka__ConcurrencyLimit: {{ $.Values.kafka.concurrencyLimit | quote }}
           Deployment__CountryCode: {{ .code }}
           Deployment__Issuer: https://{{ .nodeHost }}
           Deployment__Audience: vnti

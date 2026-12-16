@@ -94,6 +94,11 @@ public static class ApiEndpointExtensions
     public static void MapVntiWellKnown(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+        // ADR-043: readiness of the optional Redis and Kafka connections (Kubernetes readiness probe); 200 while degraded.
+        endpoints.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+        {
+            Predicate = check => check.Tags.Contains("ready"),
+        }).AllowAnonymous();
         endpoints.MapGet("/.well-known/jwks.json", (SvcAccessToken tokens) => Results.Json(tokens.GetJwks())).AllowAnonymous();
     }
 }

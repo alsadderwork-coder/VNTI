@@ -14,6 +14,7 @@ using Microsoft.IdentityModel.Tokens;
 using NHibernate;
 using Vnti.Api.Common;
 using Vnti.Api.Common.Federation;
+using Vnti.Api.Common.Messaging;
 using Vnti.Business.Common;
 using Vnti.Core.Domain.Shared;
 using Vnti.Core.Services.Audit;
@@ -59,6 +60,8 @@ public static class DependencyRegister
         services.AddProblemDetails();
         services.ConfigureHttpJsonOptions(json => json.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
         services.AddSingleton<ICountryContextAccessor, HttpCountryContextAccessor>();
+        services.AddHealthChecks();
+        services.AddVntiCache(configuration, deploymentId);
 
         // Tokens (ADR-020): one RS256 key ring per deployment.
         var retention = TimeSpan.FromMinutes(options.AccessTokenMinutes) + TokenIssuerOptions.ClockSkew;
@@ -262,6 +265,7 @@ public static class DependencyRegister
         services.AddScoped(sp => Vault<SvcIdentityContinuity>(sp));
         services.AddScoped(sp => Vault<SvcProfile>(sp));
         services.AddScoped(sp => Vault<SvcDuplicateReview>(sp));
+        services.AddSingleton<CatalogueCache>();
         services.AddScoped<SvcCatalogue>();
         services.AddScoped<SvcTrustStore>();
         services.AddScoped(sp => StaffAccounts(sp, null));
@@ -397,12 +401,13 @@ public static class DependencyRegister
             }));
         }
         services.AddSingleton<MessageDispatcher>();
+        services.AddVntiKafka(configuration, deploymentId);
         services.AddSingleton(sp =>
         {
             IReadOnlyList<ISessionFactory> stores = primaryStore == StoreKind.Home
                 ? [sp.GetRequiredService<ISessionFactory>(), sp.GetRequiredKeyedService<ISessionFactory>(VaultStoreKey)]
                 : [sp.GetRequiredService<ISessionFactory>()];
-            return new OutboxRelay(stores, sp.GetRequiredService<MessageDispatcher>(), sp.GetRequiredService<IFederationTransport>(), sp.GetRequiredService<EnvelopeSigner>(), federation, deploymentId, sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<OutboxRelay>>());
+            return new OutboxRelay(stores, sp.GetRequiredService<MessageDispatcher>(), sp.GetRequiredService<IFederationTransport>(), sp.GetRequiredService<EnvelopeSigner>(), federation, deploymentId, sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<OutboxRelay>>(), sp.GetService<Vnti.Api.Common.Messaging.KafkaLocalPublisher>());
         });
         if (configuration.GetValue("Federation:RelayEnabled", true))
         {

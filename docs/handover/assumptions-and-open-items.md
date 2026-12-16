@@ -155,6 +155,12 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A145 | Scanner | Default none (verdict notScanned stored); simulator flags EICAR; RequireScan off by default | ADR-042 | Require scanning by default |
 | A146 | Trip reminder | Two days before arrival (Home:Programme:TripReminderDays), once per trip, English and Arabic, in the home jobs pass (at most 200 a pass) | ADR-042 | Other timing or channels |
 | A147 | Mobile CI | Android: debug APK with embedded assemblies on an x86_64 API 34 emulator, crash check only; iOS: simulator build without signing on macos-26 with the latest stable Xcode, not blocking | ADR-042 | UI tests, store builds with signing |
+| A148 | Redis | FusionCache always in memory; Redis L2 + backplane only with Redis:IsEnabled; keys prefixed per deployment | ADR-043 | Separate Redis per deployment only |
+| A149 | Cached data | Country settings 1 min, adapter settings 10 s, home catalogue and country profiles 5 min, removed after commit; nothing traveller- or decision-specific | ADR-043 | Cache more read models |
+| A150 | Cache timeouts | Fail-safe 1 h, eager refresh at 90%, Redis soft 250 ms / hard 2 s, background writes, circuit breaker 2 s | ADR-043 | Other tuning after load tests |
+| A151 | Kafka transport | Local outbox messages only; topic per deployment, key = correlation id, idempotent producer, 12 partitions and replication 3 in the pilot Helm values, 3/1 in compose | ADR-043 | Domain events for other consumers |
+| A152 | Kafka failures | Consumer retries 3 times (1 s base, exponential), then back to the outbox row with the relay backoff; messages over 900,000 characters applied in process | ADR-043 | Dead-letter topic |
+| A153 | MassTransit | 8.5.13, in-memory bus hosting the Kafka rider; v8 security updates announced through 2026 | ADR-043 | Move to v9 (paid) or Confluent.Kafka directly before 2027 |
 ## Open items that need Ahmad or real environments
 
 | # | Item | Why it cannot be finished here |
@@ -175,3 +181,4 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O15 | My trips: no quick liveness re-check at trip time (would need the KYC provider in the app). Dry run of the trip path and the arrival reminder were built (ADR-042) | Liveness needs a provider choice per home country |
 | O14 | A real malware scanner per home country. The hook, a simulator and the stored verdict exist (ADR-042 decision 8); runs at home only | Needs a scanner product choice |
 | O16 | Each pack's content reviewed by the country (official texts, fees, documents, translations by native speakers) and the national register calls replaced by real integrations; the iOS job made blocking once the runner's Xcode matches the .NET iOS workload; Android and iOS store signing | Needs governments, translators and store accounts |
+| O17 | Redis and Kafka run in CI against containers (single node). Not yet done: a load test with both on and several replicas, Redis and Kafka TLS/SASL against the production brokers, and the MassTransit v8 end-of-support decision (ADR-043) | Needs the production clusters and a decision before 2027 |

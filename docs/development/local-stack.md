@@ -49,6 +49,20 @@ If you started an earlier version of the stack, run the reset below (`down -v` a
 | `--profile caribbean-all` | GY, BS, HT, SR, BZ: home APIs 5104 to 5108, nodes 5204 to 5208, traveller portals 3005 to 3009, government portals 3012 to 3016, operations consoles 5403 to 5407 (same order) |
 | localhost:5433 | PostgreSQL (user `vnti`, password in `secrets/postgres-password`) |
 
+### With Redis and Kafka (ADR-043)
+
+Both are off by default, as on the demo server. To run the stack the way production does, switch both on and start
+their containers with the `redis-kafka` profile:
+
+```
+VNTI_REDIS=true VNTI_KAFKA=true docker compose -f Platform/Cloud/docker-compose.yml --profile redis-kafka up --build
+```
+
+Each home service and node then caches through Redis and sends its own workflow and notification messages through
+its Kafka topic (`vnti.node-JM.local`, `vnti.home-JM.local`, ...). `GET /health/ready` on a home or node shows both
+connections. Switch them on together: Kafka on without the `kafka` container leaves local messages waiting in the
+outbox until it is reachable.
+
 ## Smoke test
 
 With the stack running, check every service and one traveller end to end (Node 22, no install needed):

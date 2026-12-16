@@ -2,6 +2,7 @@
 
 Status: Accepted for the P0 pilot (Ahmad, 14 December 2026, "You can run it its fine"); implemented in the P0 pilot
 Date: 14 December 2026
+Amended by: ADR-043 (16 December 2026): Redis and Kafka are now optional, switched by configuration; off in the demo, on in production.
 Deciders: Ahmad (product owner and architect)
 
 ## Context

@@ -115,6 +115,24 @@ public sealed partial class DependencyRuleTests
         Assert.Empty(offenders);
     }
 
+    [Fact]
+    public void MassTransit_stays_on_the_open_source_line_and_in_the_messaging_plumbing()
+    {
+        // ADR-043: the Kafka rider (Ahmad's choice, as in AMAN). Version 9 is commercially licensed, and the bus is used
+        // only as a transport behind the outbox, so domain and infrastructure code never see it.
+        var props = File.ReadAllText(Path.Combine(RepositoryRoot(), "Directory.Packages.props"));
+        var versions = MassTransitVersion().Matches(props).Select(m => int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)).ToList();
+        Assert.NotEmpty(versions);
+        Assert.All(versions, major => Assert.Equal(8, major));
+        foreach (var assembly in new[] { Core, Infra, Federation, Credentials, WorkflowApi })
+        {
+            Assert.DoesNotContain(References(assembly), r => r.StartsWith("MassTransit", StringComparison.Ordinal));
+        }
+    }
+
+    [GeneratedRegex(@"Include=""MassTransit[^""]*""\s+Version=""(\d+)\.")]
+    private static partial Regex MassTransitVersion();
+
     internal static string RepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -126,7 +144,7 @@ public sealed partial class DependencyRuleTests
         return directory?.FullName ?? throw new InvalidOperationException("Vnti.slnx not found above the test output.");
     }
 
-    [GeneratedRegex(@"^(Aman(\.|$)|MediatR|Microsoft\.EntityFrameworkCore|MassTransit)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(Aman(\.|$)|MediatR|Microsoft\.EntityFrameworkCore)", RegexOptions.IgnoreCase)]
     private static partial Regex ForbiddenName();
 
     [GeneratedRegex(@"Include=""([^""]+)""")]

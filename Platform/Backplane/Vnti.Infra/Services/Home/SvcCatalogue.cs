@@ -1,27 +1,58 @@
 using System.Text.Json;
+using NHibernate;
 using NHibernate.Linq;
 using Vnti.Core.Domain.Catalogue;
 using Vnti.Core.Domain.Travellers;
 using Vnti.Core.Services.Messaging;
+using Vnti.Infra.Caching;
 using Vnti.Infra.Messaging;
+using ZiggyCreatures.Caching.Fusion;
 using Vnti.Infra.Persistence;
 
 namespace Vnti.Infra.Services.Home;
 
 public sealed record CatalogueItem(string Destination, string ProductCode, int Version, string Name, ProductPublication Publication, DateTimeOffset PublishedAt);
 
-/// <summary>Home catalogue mirror (FR-CAT): read-only copies of what each node published. The node stays the authority.</summary>
-public sealed class SvcCatalogue(UnitOfWork home)
+/// <summary>
+/// The traveller-facing reads of the catalogue mirror (ADR-043): every portal page and submission reads them, and they
+/// change only when a node publishes. Cached for five minutes and removed after a mirror write commits. Loads open
+/// their own session, because a background refresh can outlive the request that started it.
+/// </summary>
+public sealed class CatalogueCache(IFusionCache cache, ISessionFactory home)
 {
-    public async Task<IReadOnlyList<CatalogueItem>> ListCurrentAsync(CancellationToken cancellationToken) =>
-        (await home.Session.Query<CatalogueEntry>().Where(e => e.Current).OrderBy(e => e.Destination).ThenBy(e => e.ProductCode).ToListAsync(cancellationToken))
-        .Select(ToItem).ToList();
+    public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
 
-    public async Task<CatalogueItem?> FindCurrentAsync(string destination, string productCode, CancellationToken cancellationToken)
-    {
-        var entry = await home.Session.Query<CatalogueEntry>().SingleOrDefaultAsync(e => e.Destination == destination && e.ProductCode == productCode && e.Current, cancellationToken);
-        return entry is null ? null : ToItem(entry);
-    }
+    private static readonly FusionCacheEntryOptions Options = CacheKeys.Reference(Lifetime);
+
+    public ValueTask<IReadOnlyList<CatalogueItem>> CurrentAsync(CancellationToken cancellationToken) =>
+        cache.GetOrSetAsync<IReadOnlyList<CatalogueItem>>(CacheKeys.CurrentCatalogue, async (_, ct) =>
+        {
+            using var session = home.OpenStatelessSession();
+            return (await session.Query<CatalogueEntry>().Where(e => e.Current).OrderBy(e => e.Destination).ThenBy(e => e.ProductCode).ToListAsync(ct))
+                .Select(SvcCatalogue.ToItem).ToList();
+        }, Options, cancellationToken);
+
+    public ValueTask<IReadOnlyList<CountryProfileV1>> ProfilesAsync(CancellationToken cancellationToken) =>
+        cache.GetOrSetAsync<IReadOnlyList<CountryProfileV1>>(CacheKeys.CountryProfiles, async (_, ct) =>
+        {
+            using var session = home.OpenStatelessSession();
+            return (await session.Query<CountryProfileEntry>().OrderBy(e => e.Id).ToListAsync(ct))
+                .Select(e => new CountryProfileV1(e.Id, e.Participation, e.HomeAttestation, e.NationalityCode, e.FastTrackLanes, e.PublishedAt, e.LaneRecognition.Split(',', StringSplitOptions.RemoveEmptyEntries)))
+                .ToList();
+        }, Options, cancellationToken);
+
+    public ValueTask InvalidateCatalogueAsync(CancellationToken cancellationToken) => cache.RemoveAsync(CacheKeys.CurrentCatalogue, token: cancellationToken);
+
+    public ValueTask InvalidateProfilesAsync(CancellationToken cancellationToken) => cache.RemoveAsync(CacheKeys.CountryProfiles, token: cancellationToken);
+}
+
+/// <summary>Home catalogue mirror (FR-CAT): read-only copies of what each node published. The node stays the authority.</summary>
+public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
+{
+    public async Task<IReadOnlyList<CatalogueItem>> ListCurrentAsync(CancellationToken cancellationToken) => await cache.CurrentAsync(cancellationToken);
+
+    public async Task<CatalogueItem?> FindCurrentAsync(string destination, string productCode, CancellationToken cancellationToken) =>
+        (await cache.CurrentAsync(cancellationToken)).FirstOrDefault(e => e.Destination == destination && e.ProductCode == productCode);
 
     public async Task MirrorAsync(string sender, ProductPublishedV1 published, CancellationToken cancellationToken)
     {
@@ -36,6 +67,7 @@ public sealed class SvcCatalogue(UnitOfWork home)
         }
 
         var session = home.Session;
+        home.AfterCommit(cache.InvalidateCatalogueAsync);
         var existing = await session.Query<CatalogueEntry>().Where(e => e.Destination == published.Destination && e.ProductCode == published.ProductCode).ToListAsync(cancellationToken);
         if (existing.Any(e => e.ProductVersion > published.Version))
         {
@@ -70,6 +102,7 @@ public sealed class SvcCatalogue(UnitOfWork home)
             throw new InvalidOperationException($"Invalid country profile from {sender}.");
         }
 
+        home.AfterCommit(cache.InvalidateProfilesAsync);
         var entry = await home.Session.GetAsync<CountryProfileEntry>(profile.Country, NHibernate.LockMode.Upgrade, cancellationToken);
         if (entry is null)
         {
@@ -88,9 +121,7 @@ public sealed class SvcCatalogue(UnitOfWork home)
         }
     }
 
-    public async Task<IReadOnlyList<CountryProfileV1>> CountryProfilesAsync(CancellationToken cancellationToken) =>
-        (await home.Session.Query<CountryProfileEntry>().OrderBy(e => e.Id).ToListAsync(cancellationToken))
-            .Select(e => new CountryProfileV1(e.Id, e.Participation, e.HomeAttestation, e.NationalityCode, e.FastTrackLanes, e.PublishedAt, e.LaneRecognition.Split(',', StringSplitOptions.RemoveEmptyEntries))).ToList();
+    public async Task<IReadOnlyList<CountryProfileV1>> CountryProfilesAsync(CancellationToken cancellationToken) => await cache.ProfilesAsync(cancellationToken);
 
     /// <summary>A country that has not published a profile takes applications (the pilot default before ADR-028).</summary>
     public async Task<bool> TakesApplicationsAsync(string country, CancellationToken cancellationToken) =>
@@ -137,6 +168,6 @@ public sealed class SvcCatalogue(UnitOfWork home)
             .Select(e => JsonSerializer.Deserialize<CarrierPolicyV1>(e.PolicyJson, Outbox.JsonOptions)!)
             .ToList();
 
-    private static CatalogueItem ToItem(CatalogueEntry e) =>
+    internal static CatalogueItem ToItem(CatalogueEntry e) =>
         new(e.Destination, e.ProductCode, e.ProductVersion, e.Name, JsonSerializer.Deserialize<ProductPublication>(e.PublicationJson, Outbox.JsonOptions)!, e.PublishedAt);
 }
