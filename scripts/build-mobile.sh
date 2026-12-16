@@ -6,6 +6,8 @@
 # iOS builds need a Mac with Xcode and are not run here.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# MSBuild reads environment variables as properties: adds the plain net10.0 library target (opt-in in the project).
+export VntiSharedTarget=true
 project=Platform/Mobile/Vnti.Wallet.App/Vnti.Wallet.App.csproj
 
 if [[ "${SKIP_ANDROID:-0}" != "1" ]]; then
