@@ -25,8 +25,8 @@ public sealed class CacheReplicaTests(PostgresFixture db, RedisKafkaFixture infr
         var loads = 0;
         ValueTask<string> Load(string value) { loads++; return ValueTask.FromResult(value); }
         Assert.Equal("v1", await cacheA.GetOrSetAsync<string>("settings:active", async (_, _) => await Load("v1"), token: ct));
-        // B finds A's value in Redis (L2) without loading it.
-        Assert.Equal("v1", await cacheB.GetOrSetAsync<string>("settings:active", async (_, _) => await Load("not loaded"), token: ct));
+        // B finds A's value in Redis (L2) without loading it. The L2 write runs in the background, so wait for it.
+        Assert.Equal("v1", await PilotStackWait(async () => (await cacheB.TryGetAsync<string>("settings:active", token: ct)).GetValueOrDefault("missing")!, "v1"));
         Assert.Equal(1, loads);
 
         await cacheB.RemoveAsync("settings:active", token: ct);
