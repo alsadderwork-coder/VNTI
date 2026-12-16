@@ -8,7 +8,7 @@ done < /secrets/migrator.env
 
 migrate() {
   VNTI_MIGRATOR_CONNECTION="Host=$VNTI_POSTGRES_HOST;Port=5432;Database=$1;Username=vnti;Password=$VNTI_POSTGRES_PASSWORD" \
-    dotnet /app/Vnti.Migrator/Vnti.Migrator.dll "$2" ${3:-}
+    dotnet /app/Vnti.Admin/Vnti.Admin.dll migrate "$2" ${3:-}
 }
 
 for country in $(echo "$VNTI_COUNTRIES" | tr ',' ' '); do

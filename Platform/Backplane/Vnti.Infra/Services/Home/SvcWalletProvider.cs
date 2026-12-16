@@ -6,7 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Vnti.Core.Services;
-using Vnti.Credentials;
+using Vnti.Contracts.Credentials;
 using Vnti.Infra.Security;
 using Vnti.Infra.Security.Tokens;
 

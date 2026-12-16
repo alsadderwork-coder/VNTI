@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Vnti.Core.Domain.Audit;
-using Vnti.Federation;
+using Vnti.Contracts.Federation;
 using Vnti.Infra.Audit;
 using Vnti.Infra.Messaging;
 

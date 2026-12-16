@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    VNTI administration (AMAN's Aman.Admin): the operations console (Blazor static SSR) against a home service, and the
+    operator commands that used to be separate tools:
+      dotnet Vnti.Admin.dll migrate <home|vault|node> [country]   SQL migrations of one store (ADR-010)
+      dotnet Vnti.Admin.dll dev-setup [folder] [countries] ...     development-only secrets for the local stack
+      dotnet Vnti.Admin.dll trust <command> ...                    offline trust ceremony (ADR-002)
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\Vnti.Infra\Vnti.Infra.csproj" />
+    <ProjectReference Include="..\Vnti.Contracts\Vnti.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- ADR-027: Google's Android attestation roots, so a real phone can attest its keys to the local home service. -->
+    <EmbeddedResource Include="..\..\Cloud\trust\google-android-attestation-roots.pem" LogicalName="google-android-attestation-roots.pem" />
+  </ItemGroup>
+</Project>

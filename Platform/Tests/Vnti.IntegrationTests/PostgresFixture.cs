@@ -9,7 +9,7 @@ namespace Vnti.IntegrationTests;
 
 /// <summary>
 /// One disposable PostgreSQL server with one database per store: home, vault and two synthetic nodes
-/// (JM, TT), each migrated with Vnti.Migrator's runner. Synthetic data only.
+/// (JM, TT), each migrated with the runner behind Vnti.Admin migrate. Synthetic data only.
 /// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {

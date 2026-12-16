@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Vnti.Core.Services.Payments;
-using Vnti.Federation;
+using Vnti.Contracts.Federation;
 
 namespace Vnti.Di;
 

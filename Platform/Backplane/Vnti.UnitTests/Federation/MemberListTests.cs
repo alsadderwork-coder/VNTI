@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.IdentityModel.Tokens;
-using Vnti.Federation;
+using Vnti.Contracts.Federation;
 
 namespace Vnti.UnitTests.Federation;
 

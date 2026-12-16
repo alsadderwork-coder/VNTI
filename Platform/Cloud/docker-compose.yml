@@ -35,7 +35,7 @@ services:
       # Optional: the LAN address of this machine, so a phone on the same network can use the stack (development/local-stack.md).
       VNTI_PUBLIC_HOST: ${VNTI_PUBLIC_HOST:-}
       VNTI_COUNTRIES: ${VNTI_COUNTRIES:-JM,TT,BB}
-    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.DevSetup && dotnet Vnti.DevSetup.dll /secrets $${VNTI_COUNTRIES:-JM,TT,BB} $${VNTI_PUBLIC_HOST:+--public-host=$$VNTI_PUBLIC_HOST} && chmod -R a+rX /secrets"]
+    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.Admin && dotnet Vnti.Admin.dll dev-setup /secrets $${VNTI_COUNTRIES:-JM,TT,BB} $${VNTI_PUBLIC_HOST:+--public-host=$$VNTI_PUBLIC_HOST} && chmod -R a+rX /secrets"]
     volumes:
       - ./secrets:/secrets
 
@@ -105,7 +105,7 @@ services:
 
   simulators:
     <<: *backplane
-    command: ["simulators.env", "Vnti.Simulators"]
+    command: ["simulators.env", "Vnti.Simulation.Api"]
     ports:
       - "5300:8080"
     depends_on:
@@ -300,7 +300,7 @@ services:
         condition: service_started
   ops-console-jm:
     <<: *backplane
-    command: ["-", "Vnti.OpsConsole"]
+    command: ["-", "Vnti.Admin"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Home__BaseUrl: http://home-jm:8080
@@ -313,7 +313,7 @@ services:
 
   ops-console-tt:
     <<: *backplane
-    command: ["-", "Vnti.OpsConsole"]
+    command: ["-", "Vnti.Admin"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Home__BaseUrl: http://home-tt:8080
@@ -326,7 +326,7 @@ services:
 
   ops-console-bb:
     <<: *backplane
-    command: ["-", "Vnti.OpsConsole"]
+    command: ["-", "Vnti.Admin"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Home__BaseUrl: http://home-bb:8080
@@ -339,7 +339,7 @@ services:
   ops-console-gy:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["-", "Vnti.OpsConsole"]
+    command: ["-", "Vnti.Admin"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Home__BaseUrl: http://home-gy:8080
@@ -352,7 +352,7 @@ services:
   ops-console-bs:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["-", "Vnti.OpsConsole"]
+    command: ["-", "Vnti.Admin"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Home__BaseUrl: http://home-bs:8080
@@ -365,7 +365,7 @@ services:
   ops-console-ht:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["-", "Vnti.OpsConsole"]
+    command: ["-", "Vnti.Admin"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Home__BaseUrl: http://home-ht:8080
@@ -378,7 +378,7 @@ services:
   ops-console-sr:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["-", "Vnti.OpsConsole"]
+    command: ["-", "Vnti.Admin"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Home__BaseUrl: http://home-sr:8080
@@ -391,7 +391,7 @@ services:
   ops-console-bz:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["-", "Vnti.OpsConsole"]
+    command: ["-", "Vnti.Admin"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Home__BaseUrl: http://home-bz:8080
@@ -405,7 +405,7 @@ services:
       context: ../Frontplane
       dockerfile: ../Cloud/docker/portal.Dockerfile
       args:
-        APP: traveller-portal
+        APP: Vnti.Web.Traveller
     image: vnti-traveller-portal:local
     environment:
       HOME_API_URL: http://home-jm:8080
@@ -598,7 +598,7 @@ services:
       context: ../Frontplane
       dockerfile: ../Cloud/docker/portal.Dockerfile
       args:
-        APP: government-portal
+        APP: Vnti.Web.Government
     image: vnti-government-portal:local
     environment:
       NODE_API_URL: http://node-jm:8080

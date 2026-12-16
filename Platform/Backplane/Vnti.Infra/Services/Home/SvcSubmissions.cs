@@ -613,14 +613,14 @@ public sealed class SvcSubmissions(
                 throw ServiceProblemException.Invalid("answers", $"{destination}: send the answers either sealed or in clear, not both");
             }
 
-            if (item.SealedAnswers.Length > Credentials.SealedAnswers.MaxLength)
+            if (item.SealedAnswers.Length > Vnti.Contracts.Credentials.SealedAnswers.MaxLength)
             {
                 throw ServiceProblemException.Invalid("sealed-answers", $"{destination}: the sealed answers are too large");
             }
 
             var current = directory.AnswerKeyFor(destination)
                 ?? throw ServiceProblemException.Invalid("sealed-answers", $"{destination} publishes no key for sealed answers");
-            if (Credentials.SealedAnswers.KeyIdOf(item.SealedAnswers) != current.KeyId)
+            if (Vnti.Contracts.Credentials.SealedAnswers.KeyIdOf(item.SealedAnswers) != current.KeyId)
             {
                 throw ServiceProblemException.Conflict("sealed-answers-key", $"{destination} has changed its key for sealed answers: enter your answers again");
             }
@@ -648,7 +648,7 @@ public sealed class SvcSubmissions(
         // Sealed on receipt: the clear answers are never stored or queued here (ADR-037 decision 2, portal path).
         var key = directory.AnswerKeyFor(destination)
             ?? throw ServiceProblemException.Conflict("sealed-answers-unavailable", $"{destination} has not published a key for sealed answers yet, and this service sends answers sealed only");
-        return ([], Credentials.SealedAnswers.Seal(productCode, answers, System.Text.Json.Nodes.JsonNode.Parse(key.Jwk)!.AsObject()));
+        return ([], Vnti.Contracts.Credentials.SealedAnswers.Seal(productCode, answers, System.Text.Json.Nodes.JsonNode.Parse(key.Jwk)!.AsObject()));
     }
 
     private EmployerV1? ReadEmployer(Traveller traveller) =>

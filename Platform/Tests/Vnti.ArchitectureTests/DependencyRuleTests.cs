@@ -10,8 +10,7 @@ public sealed partial class DependencyRuleTests
     private static readonly Assembly Infra = typeof(Vnti.Infra.Persistence.SqlMigrator).Assembly;
     private static readonly Assembly ApiCommon = typeof(Vnti.Api.Common.ApiEndpointExtensions).Assembly;
     private static readonly Assembly WorkflowApi = typeof(Vnti.Api.Workflow.WorkflowEndpoints).Assembly;
-    private static readonly Assembly Federation = typeof(Vnti.Federation.EnvelopeSigner).Assembly;
-    private static readonly Assembly Credentials = typeof(Vnti.Credentials.SdJwt).Assembly;
+    private static readonly Assembly Contracts = typeof(Vnti.Contracts.Federation.EnvelopeSigner).Assembly;
     private static readonly Assembly WalletCore = typeof(Vnti.Wallet.Core.WalletClient).Assembly;
 
     private static readonly string[] InfrastructurePackages = ["NHibernate", "Npgsql", "Microsoft.AspNetCore", "Confluent.Kafka", "StackExchange.Redis", "Microsoft.IdentityModel"];
@@ -30,9 +29,9 @@ public sealed partial class DependencyRuleTests
     [Fact]
     public void Infra_references_only_core_and_the_credential_formats_and_no_web_framework()
     {
-        // Vnti.Credentials is a protocol library with no VNTI dependency (ADR-026), like Vnti.Federation.
+        // Vnti.Contracts holds the wire formats (federation protocol, credential formats) with no VNTI dependency (ADR-044).
         var references = References(Infra);
-        Assert.Equal(["Vnti.Core", "Vnti.Credentials"], references.Where(r => r.StartsWith("Vnti.", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        Assert.Equal(["Vnti.Contracts", "Vnti.Core"], references.Where(r => r.StartsWith("Vnti.", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
         Assert.DoesNotContain(references, r => r.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal));
     }
 
@@ -52,15 +51,10 @@ public sealed partial class DependencyRuleTests
     }
 
     [Fact]
-    public void Federation_protocol_library_has_no_vnti_dependency()
+    public void Contracts_library_has_no_vnti_dependency()
     {
-        Assert.DoesNotContain(References(Federation), r => r.StartsWith("Vnti.", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void Credential_format_library_has_no_vnti_dependency()
-    {
-        Assert.DoesNotContain(References(Credentials), r => r.StartsWith("Vnti.", StringComparison.Ordinal));
+        // Federation protocol and credential formats are shared by every country and the app: no server code in them.
+        Assert.DoesNotContain(References(Contracts), r => r.StartsWith("Vnti.", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -68,7 +62,7 @@ public sealed partial class DependencyRuleTests
     {
         // The mobile wallet talks to nodes over the public protocols only (ADR-026): no server project, no web framework.
         var references = References(WalletCore);
-        Assert.Equal(["Vnti.Credentials"], references.Where(r => r.StartsWith("Vnti.", StringComparison.Ordinal)));
+        Assert.Equal(["Vnti.Contracts"], references.Where(r => r.StartsWith("Vnti.", StringComparison.Ordinal)));
         Assert.DoesNotContain(references, r => r.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal) || r.StartsWith("NHibernate", StringComparison.Ordinal));
     }
 
@@ -82,11 +76,11 @@ public sealed partial class DependencyRuleTests
         foreach (var country in countries)
         {
             var references = References(country).Where(r => r.StartsWith("Vnti.", StringComparison.Ordinal)).ToList();
-            Assert.All(references, r => Assert.Contains(r, (string[])["Vnti.Business.Common", "Vnti.Core", "Vnti.Infra", "Vnti.Credentials"]));
+            Assert.All(references, r => Assert.Contains(r, (string[])["Vnti.Business.Common", "Vnti.Core", "Vnti.Infra", "Vnti.Contracts.Credentials"]));
         }
 
         var common = References(typeof(Vnti.Business.Common.ICountryIntegrations).Assembly).Where(r => r.StartsWith("Vnti.", StringComparison.Ordinal));
-        Assert.All(common, r => Assert.Contains(r, (string[])["Vnti.Core", "Vnti.Infra", "Vnti.Credentials"]));
+        Assert.All(common, r => Assert.Contains(r, (string[])["Vnti.Core", "Vnti.Infra", "Vnti.Contracts.Credentials"]));
     }
 
     [Fact]
@@ -124,7 +118,7 @@ public sealed partial class DependencyRuleTests
         var versions = MassTransitVersion().Matches(props).Select(m => int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)).ToList();
         Assert.NotEmpty(versions);
         Assert.All(versions, major => Assert.Equal(8, major));
-        foreach (var assembly in new[] { Core, Infra, Federation, Credentials, WorkflowApi })
+        foreach (var assembly in new[] { Core, Infra, Contracts, WorkflowApi })
         {
             Assert.DoesNotContain(References(assembly), r => r.StartsWith("MassTransit", StringComparison.Ordinal));
         }

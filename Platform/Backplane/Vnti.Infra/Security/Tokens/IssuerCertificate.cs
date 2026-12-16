@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.IdentityModel.Tokens;
-using Vnti.Credentials;
+using Vnti.Contracts.Credentials;
 
 namespace Vnti.Infra.Security.Tokens;
 
@@ -79,7 +79,7 @@ public interface ICertificateRoots
     IReadOnlyList<X509Certificate2> For(string purpose);
 }
 
-/// <summary>Purpose names of certificate roots; the same values as the trust bundle's (Vnti.Federation.CertificatePurposes).</summary>
+/// <summary>Purpose names of certificate roots; the same values as the trust bundle's (Vnti.Contracts.Federation.CertificatePurposes).</summary>
 public static class CertificatePurposeNames
 {
     public const string Credential = "credential";

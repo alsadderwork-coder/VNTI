@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
-using Vnti.Credentials;
+using Vnti.Contracts.Credentials;
 using Vnti.Wallet.Core;
 
 namespace Vnti.IntegrationTests.EndToEnd;

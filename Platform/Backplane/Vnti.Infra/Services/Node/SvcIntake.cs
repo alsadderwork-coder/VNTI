@@ -41,7 +41,7 @@ public sealed class SvcIntake(
             {
                 package = answerKey.Open(package);
             }
-            catch (Vnti.Credentials.CredentialException)
+            catch (Vnti.Contracts.Credentials.CredentialException)
             {
                 await caseStatus.NotifyNotAcceptedAsync(package, home, "answers-unreadable", "Your answers could not be opened by this country (its key may have changed). Apply again.", cancellationToken);
                 return;

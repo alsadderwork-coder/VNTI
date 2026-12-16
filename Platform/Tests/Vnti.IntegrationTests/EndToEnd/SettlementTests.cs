@@ -83,15 +83,15 @@ public sealed class SettlementTests(PostgresFixture postgres)
 
         // ADR-032 A5: the operator's share, signed by node:JM, verifiable by anyone who trusts JM's root.
         var statement = await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/reports/settlement/platform-statement", ct);
-        var registry = new Vnti.Federation.TrustRegistry(TimeProvider.System);
-        await Vnti.Federation.TrustBundle.Parse(await File.ReadAllTextAsync(stack.Secrets.TrustBundlePath, ct)).LoadIntoAsync(registry);
-        var (payload, problem) = await Vnti.Federation.SignedDocument.VerifyAsync(
-            statement.GetProperty("signed").GetString()!, Vnti.Federation.SignedDocument.PlatformStatementType, "node:JM", registry.KeysFor("node:JM"), TimeProvider.System);
+        var registry = new Vnti.Contracts.Federation.TrustRegistry(TimeProvider.System);
+        await Vnti.Contracts.Federation.TrustBundle.Parse(await File.ReadAllTextAsync(stack.Secrets.TrustBundlePath, ct)).LoadIntoAsync(registry);
+        var (payload, problem) = await Vnti.Contracts.Federation.SignedDocument.VerifyAsync(
+            statement.GetProperty("signed").GetString()!, Vnti.Contracts.Federation.SignedDocument.PlatformStatementType, "node:JM", registry.KeysFor("node:JM"), TimeProvider.System);
         Assert.Null(problem);
         Assert.Equal("JM", payload!.Value.GetProperty("country").GetString());
         var owed = Assert.Single(payload.Value.GetProperty("totals").EnumerateArray());
         Assert.Equal(("platform", 18m), (owed.GetProperty("recipient").GetString(), owed.GetProperty("net").GetDecimal()));
         Assert.All(payload.Value.GetProperty("lines").EnumerateArray(), l => Assert.Equal("platform", l.GetProperty("recipient").GetString()));
-        Assert.Null((await Vnti.Federation.SignedDocument.VerifyAsync(statement.GetProperty("signed").GetString()!, Vnti.Federation.SignedDocument.PlatformStatementType, "node:TT", registry.KeysFor("node:TT"), TimeProvider.System)).Payload);
+        Assert.Null((await Vnti.Contracts.Federation.SignedDocument.VerifyAsync(statement.GetProperty("signed").GetString()!, Vnti.Contracts.Federation.SignedDocument.PlatformStatementType, "node:TT", registry.KeysFor("node:TT"), TimeProvider.System)).Payload);
     }
 }

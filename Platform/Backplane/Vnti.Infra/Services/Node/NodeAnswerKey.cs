@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using Vnti.Core.Services.Messaging;
-using Vnti.Credentials;
+using Vnti.Contracts.Credentials;
 
 namespace Vnti.Infra.Services.Node;
 

@@ -12,7 +12,7 @@ using Vnti.Core.Domain.Audit;
 using Vnti.Core.Domain.Authorisations;
 using Vnti.Core.Domain.Travellers;
 using Vnti.Core.Services.Messaging;
-using Vnti.Credentials;
+using Vnti.Contracts.Credentials;
 using Vnti.Infra.Audit;
 using Vnti.Infra.Persistence;
 using Vnti.Infra.Security.Tokens;

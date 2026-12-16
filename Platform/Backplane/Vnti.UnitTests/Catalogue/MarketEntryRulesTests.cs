@@ -101,11 +101,11 @@ public sealed class DemoCountrySeedTests
     [Fact]
     public void Demo_countries_have_a_platform_fee_in_their_currency_and_a_business_project()
     {
-        Assert.Equal(8, Vnti.DevSetup.DemoCountries.All.Count);
-        Assert.Equal(["JM", "TT", "BB"], Vnti.DevSetup.DemoCountries.DefaultCodes);
-        foreach (var country in Vnti.DevSetup.DemoCountries.All)
+        Assert.Equal(8, Vnti.Admin.DevSetup.DemoCountries.All.Count);
+        Assert.Equal(["JM", "TT", "BB"], Vnti.Admin.DevSetup.DemoCountries.DefaultCodes);
+        foreach (var country in Vnti.Admin.DevSetup.DemoCountries.All)
         {
-            Assert.Equal(country.Currency, Vnti.DevSetup.DemoCountries.PlatformFees[country.Code].Currency);
+            Assert.Equal(country.Currency, Vnti.Admin.DevSetup.DemoCountries.PlatformFees[country.Code].Currency);
             Assert.Contains(Vnti.Di.DependencyRegister.CountryProjects, p => p.Country == country.Code);
         }
     }

@@ -8,8 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Vnti.Api.Home;
 using Vnti.Api.Node;
 using Vnti.Core.Domain.Shared;
-using Vnti.DevSetup;
-using Vnti.Simulators;
+using Vnti.Admin.DevSetup;
+using Vnti.Simulation.Api;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 
@@ -44,7 +44,7 @@ public sealed class PilotStack : IAsyncDisposable
 
     /// <summary>The country's development credential CA (ADR-027), as a wallet or verifier pins it.</summary>
     public IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2> CredentialRoots(string country) =>
-        Vnti.Credentials.X509Trust.ReadPem(File.ReadAllText(Path.Combine(Secrets.Directory, $"{country}-credential-ca.crt")));
+        Vnti.Contracts.Credentials.X509Trust.ReadPem(File.ReadAllText(Path.Combine(Secrets.Directory, $"{country}-credential-ca.crt")));
 
     /// <summary>Connection strings of the node databases, for tests that age data to make timed work due.</summary>
     public required IReadOnlyDictionary<string, string> NodeDatabases { get; init; }

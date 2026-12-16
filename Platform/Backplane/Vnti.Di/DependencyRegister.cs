@@ -23,7 +23,7 @@ using Vnti.Core.Services.Payments;
 using Vnti.Core.Services.Identity;
 using Vnti.Core.Services.Providers;
 using Vnti.Core.Services.Security;
-using Vnti.Federation;
+using Vnti.Contracts.Federation;
 using Vnti.Infra.Audit;
 using Vnti.Infra.Messaging;
 using Vnti.Infra.Persistence;
@@ -505,7 +505,7 @@ public static class DependencyRegister
     private static string RequireEphemeral(IWebHostEnvironment environment, string setting) =>
         environment.IsEnvironment("Testing")
             ? Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
-            : throw new InvalidOperationException($"{setting} is required; run the dev secrets tool (Platform/Backplane/Vnti.DevSetup) or provide it from the secret store.");
+            : throw new InvalidOperationException($"{setting} is required; run the dev secrets tool (Platform/Backplane/Vnti.Admin.DevSetup) or provide it from the secret store.");
 
     /// <summary>The node's ES256 credential key and country CA chain (ADR-027). Required outside Testing.</summary>
     private static IssuerCertificate CreateIssuerCertificate(IConfiguration configuration, IWebHostEnvironment environment, string credentialIssuer, TimeProvider timeProvider)
@@ -519,7 +519,7 @@ public static class DependencyRegister
 
         return environment.IsEnvironment("Testing")
             ? IssuerCertificate.CreateEphemeral(credentialIssuer, timeProvider)
-            : throw new InvalidOperationException("Credentials:EcSigningKeyPemPath and Credentials:CertificateChainPemPath are required; run the dev secrets tool or issue the node certificate from the country credential CA (vnti-trust issue-credential-cert).");
+            : throw new InvalidOperationException("Credentials:EcSigningKeyPemPath and Credentials:CertificateChainPemPath are required; run the dev secrets tool or issue the node certificate from the country credential CA (Vnti.Admin trust issue-cert).");
     }
 
     private static SigningKeyRing CreateKeyRing(string? pemPath, IWebHostEnvironment environment, TimeSpan retention, TimeProvider timeProvider, bool allowEphemeralInDevelopment)

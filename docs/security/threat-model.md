@@ -1,6 +1,6 @@
 # VNTI threat model
 
-Version 1, 14 December 2026. Scope: the code in this repository (hub, vault, national nodes, portals, operations console, federation, wallet issuance and presentation) as deployed by `Platform/Cloud/helm`. Method: data flows, then STRIDE per trust boundary, then the controls in the code and the residual risks. Each control names where it lives so a reviewer can check it. This is a design-level model; it has not had an independent review or a penetration test.
+Version 1, 14 December 2026. Scope: the code in this repository (hub, vault, national nodes, portals, operations console, federation, wallet issuance and presentation) as deployed by `Platform/Cloud/Vnti.K8s/Helm`. Method: data flows, then STRIDE per trust boundary, then the controls in the code and the residual risks. Each control names where it lives so a reviewer can check it. This is a design-level model; it has not had an independent review or a penetration test.
 
 ## Assets
 

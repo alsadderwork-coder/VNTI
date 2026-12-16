@@ -6,12 +6,12 @@ Status: buildable and rendered with `helm template` and `helmfile template` (Hel
 
 | Path | Purpose |
 | --- | --- |
-| `Platform/Cloud/helm/charts/vnti-backplane` | One .NET process: a traveller home service (`Vnti.Api.Home`, ADR-031), National Node (`Vnti.Api.Node`), operations console or simulators. Includes the migration job, probes, PodDisruptionBudget, NetworkPolicy, optional Ingress and optional backup CronJob. |
-| `Platform/Cloud/helm/charts/vnti-portal` | One SvelteKit portal (traveller portal or one destination's government portal). |
-| `Platform/Cloud/helm/helmfile.yaml.gotmpl` | Releases per member country: the home service, its traveller portal and operations console (namespace `vnti-home-<cc>`), and the node with its government portal (`vnti-node-<cc>`). No central release (ADR-031). |
-| `Platform/Cloud/helm/environments/pilot.yaml` | Pilot values: host names (placeholders), image tags, countries, pod network. |
+| `Platform/Cloud/Vnti.K8s/Helm/charts/vnti-backplane` | One .NET process: a traveller home service (`Vnti.Api.Home`, ADR-031), National Node (`Vnti.Api.Node`), operations console or simulators. Includes the migration job, probes, PodDisruptionBudget, NetworkPolicy, optional Ingress and optional backup CronJob. |
+| `Platform/Cloud/Vnti.K8s/Helm/charts/vnti-portal` | One SvelteKit portal (traveller portal or one destination's government portal). |
+| `Platform/Cloud/Vnti.K8s/Helm/helmfile.yaml.gotmpl` | Releases per member country: the home service, its traveller portal and operations console (namespace `vnti-home-<cc>`), and the node with its government portal (`vnti-node-<cc>`). No central release (ADR-031). |
+| `Platform/Cloud/Vnti.K8s/Helm/environments/pilot.yaml` | Pilot values: host names (placeholders), image tags, countries, pod network. |
 | `Platform/Cloud/ops/backup.sh`, `restore.sh` | Database backup and restore (see backup-restore.md). |
-| `Platform/Backplane/Vnti.TrustTool` | Offline signing of trust entries and revocations (see country-onboarding-runbook.md). |
+| `Platform/Backplane/Vnti.Admin` (`trust` command) | Offline signing of trust entries and revocations (see country-onboarding-runbook.md). |
 
 ## Sovereignty layout
 
@@ -28,7 +28,7 @@ Per release namespace:
 | Object | Home service (`vnti-home-<cc>`) | Node (`vnti-node-<cc>`) |
 | --- | --- | --- |
 | Secret `vnti-home-env` / `vnti-node-env` (environment variables) | `ConnectionStrings__Hub`, `ConnectionStrings__Vault`, `Crypto__Vault__KeyId`, `Crypto__Vault__FieldKey`, `Crypto__Vault__LookupKey`, provider credentials | `ConnectionStrings__Node`, `Crypto__Node__KeyId`, `Crypto__Node__FieldKey`, `Crypto__Node__LookupKey`, `Payments__WebhookSecret`, provider credentials |
-| Secret `vnti-home-keys` / `vnti-node-keys` (files, mounted at `/secrets`) | `home-token.pem`, `home-federation.pem`, `home-wallet-provider.pem`, `home-wallet-provider-chain.pem` | `node-token.pem`, `node-credential.pem`, `node-federation.pem`, `platform-fee.jwt` (the operator-signed platform fee schedule for the country, ADR-032; signed with `Vnti.TrustTool sign-platform-fee`) |
+| Secret `vnti-home-keys` / `vnti-node-keys` (files, mounted at `/secrets`) | `home-token.pem`, `home-federation.pem`, `home-wallet-provider.pem`, `home-wallet-provider-chain.pem` | `node-token.pem`, `node-credential.pem`, `node-federation.pem`, `platform-fee.jwt` (the operator-signed platform fee schedule for the country, ADR-032; signed with `Vnti.Admin trust sign-platform-fee`) |
 | ConfigMap `vnti-trust-bundle` (public, mounted at `/trust`, the member directory, each entry signed by its country's root) | `trust-bundle.json` | `trust-bundle.json` |
 | ConfigMap `vnti-pinned-roots` (public, mounted at `/pinned`, owned by this deployment) | `pinned-roots.json`: the roots this deployment accepted out of band (member countries, and on nodes the operator root that signs the fee schedule) | same |
 | TLS secrets for the ingress hosts | `vnti-home-tls`, `vnti-traveller-portal-tls`, `vnti-ops-console-tls` | `vnti-node-tls`, `vnti-government-portal-tls` |
@@ -40,7 +40,7 @@ PostgreSQL is not part of the charts. Use the site's managed PostgreSQL 17 (or a
 ## Install
 
 ```sh
-cd Platform/Cloud/helm
+cd Platform/Cloud/Vnti.K8s/Helm
 helmfile -e pilot diff
 helmfile -e pilot apply
 ```

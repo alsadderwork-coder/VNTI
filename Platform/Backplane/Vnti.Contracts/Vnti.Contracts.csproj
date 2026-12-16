@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    What crosses a process or country boundary (AMAN's Aman.Contracts): the federation protocol v1 (ADR-002: signed
+    envelopes, trust bundle, member lists, attestations) and the wallet credential formats (ADR-026: SD-JWT VC,
+    Token Status List, OpenID4VCI/VP, DPoP, sealed answers). No VNTI dependency, so the mobile wallet, a destination's
+    border verifier and every server project can use it without the platform.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+  </ItemGroup>
+</Project>

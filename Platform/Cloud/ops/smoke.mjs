@@ -19,7 +19,7 @@ const domain = process.env.VNTI_SMOKE_DOMAIN;
 const gate = process.env.VNTI_SMOKE_AUTH ? `Basic ${Buffer.from(process.env.VNTI_SMOKE_AUTH).toString('base64')}` : null;
 const countries = (process.env.VNTI_COUNTRIES ?? 'JM,TT,BB').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean);
 
-// Port plan of docker-compose.yml, in the order of Vnti.DevSetup/DemoCountries.cs.
+// Port plan of docker-compose.yml, in the order of Vnti.Admin/DevSetup/DemoCountries.cs.
 const order = ['JM', 'TT', 'BB', 'GY', 'BS', 'HT', 'SR', 'BZ'];
 const travellerPorts = [3000, 3003, 3004, 3005, 3006, 3007, 3008, 3009];
 const governmentPorts = [3001, 3002, 3011, 3012, 3013, 3014, 3015, 3016];

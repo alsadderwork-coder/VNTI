@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Vnti.Api.Common;
-using Vnti.Credentials;
+using Vnti.Contracts.Credentials;
 using Vnti.Di;
 using Vnti.Infra.Services.Node;
 

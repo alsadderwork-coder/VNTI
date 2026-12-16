@@ -10,14 +10,14 @@ networks:
   default:
     ipam:
       config:
-        # The APIs trust X-Forwarded-* only from this network (PublicUrls.HostedNetwork in Vnti.DevSetup).
+        # The APIs trust X-Forwarded-* only from this network (PublicUrls.HostedNetwork in Vnti.Admin/DevSetup).
         - subnet: 172.31.240.0/24
 
 services:
   devsetup:
     environment:
       VNTI_PUBLIC_DOMAIN: ${VNTI_DOMAIN:?set VNTI_DOMAIN in .env}
-    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.DevSetup && dotnet Vnti.DevSetup.dll /secrets $${VNTI_COUNTRIES:-JM,TT,BB} --public-domain=$$VNTI_PUBLIC_DOMAIN && chmod -R a+rX /secrets"]
+    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.Admin && dotnet Vnti.Admin.dll dev-setup /secrets $${VNTI_COUNTRIES:-JM,TT,BB} --public-domain=$$VNTI_PUBLIC_DOMAIN && chmod -R a+rX /secrets"]
 
   proxy:
     image: caddy:2
