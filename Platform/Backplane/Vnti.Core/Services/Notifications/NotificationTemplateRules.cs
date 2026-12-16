@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Vnti.Core.Domain.Travellers;
+using Vnti.Core.Services.Messaging;
 
 namespace Vnti.Core.Services.Notifications;
 
@@ -21,7 +22,11 @@ public static partial class NotificationTemplateRules
     /// <summary>Channels a template can target. SMS waits for a verified phone number in the profile (hand-over A16).</summary>
     public static readonly IReadOnlyList<string> Channels = [Email];
 
-    public static readonly IReadOnlyList<string> Languages = ["en", "ar"];
+    /// <summary>
+    /// Languages offered first in the editor. Any ISO 639 tag is accepted (ADR-042), so a destination can write
+    /// templates in its own languages, for example Haitian Creole or Dutch.
+    /// </summary>
+    public static readonly IReadOnlyList<string> Languages = ["en", "ar", "es", "fr", "ht", "nl", "pt"];
 
     public static readonly IReadOnlyList<string> Placeholders = ["applicationNumber", "destination", "status", "nextAction"];
 
@@ -36,9 +41,9 @@ public static partial class NotificationTemplateRules
             throw ServiceProblemException.Invalid("event", $"unknown event; use one of {string.Join(", ", Events)}");
         }
 
-        if (!Languages.Contains(language))
+        if (!ContentLanguages.IsValidTag(language))
         {
-            throw ServiceProblemException.Invalid("language", $"use one of {string.Join(", ", Languages)}");
+            throw ServiceProblemException.Invalid("language", "use an ISO 639 language code, for example en, ar, fr or pt-BR");
         }
 
         if (!Channels.Contains(channel))

@@ -282,3 +282,55 @@ public interface ICardPrintProvider
 
     Task<CardPrintState> StatusAsync(string reference, CancellationToken cancellationToken);
 }
+
+/// <summary>A malware scanner's verdict on one uploaded document (O14).</summary>
+public static class ScanVerdicts
+{
+    public const string Clean = "clean";
+    public const string Infected = "infected";
+
+    /// <summary>The scanner could not be reached or gave no answer.</summary>
+    public const string Unavailable = "unavailable";
+
+    /// <summary>No scanner is configured for this country.</summary>
+    public const string NotScanned = "notScanned";
+}
+
+public sealed record DocumentScanResult(string Verdict, string Engine, string? Detail = null);
+
+/// <summary>
+/// O14: the country's malware scanner for documents travellers upload. The home service calls it before storing a file;
+/// a country chooses the engine in its Business project. The pilot ships no engine: <c>none</c> stores files unscanned
+/// (checked by type signature and size only, as before) and the simulator flags the EICAR test file.
+/// </summary>
+public interface IDocumentScanner
+{
+    string Engine { get; }
+
+    Task<DocumentScanResult> ScanAsync(ReadOnlyMemory<byte> content, string mediaType, CancellationToken cancellationToken);
+}
+
+/// <summary>No scanner configured: every file is recorded as not scanned.</summary>
+public sealed class NoDocumentScanner : IDocumentScanner
+{
+    public string Engine => "none";
+
+    public Task<DocumentScanResult> ScanAsync(ReadOnlyMemory<byte> content, string mediaType, CancellationToken cancellationToken) =>
+        Task.FromResult(new DocumentScanResult(ScanVerdicts.NotScanned, Engine));
+}
+
+/// <summary>
+/// The simulator's scanner: flags a file that contains the industry-standard EICAR anti-malware test string, so the
+/// refusal path can be tested end to end without real malware. Everything else is clean.
+/// </summary>
+public sealed class SimulatedDocumentScanner : IDocumentScanner
+{
+    private static readonly byte[] Eicar = "EICAR-STANDARD-ANTIVIRUS-TEST-FILE"u8.ToArray();
+
+    public string Engine => "simulator";
+
+    public Task<DocumentScanResult> ScanAsync(ReadOnlyMemory<byte> content, string mediaType, CancellationToken cancellationToken) =>
+        Task.FromResult(content.Span.IndexOf(Eicar) >= 0
+            ? new DocumentScanResult(ScanVerdicts.Infected, Engine, "EICAR test file")
+            : new DocumentScanResult(ScanVerdicts.Clean, Engine));
+}

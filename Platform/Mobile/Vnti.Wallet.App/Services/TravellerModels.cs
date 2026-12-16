@@ -11,11 +11,56 @@ public sealed record EvidenceView(Guid Id, Guid? DocumentId, string Kind, string
 
 public sealed record ProfileView(Guid TravellerId, string Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence);
 
-public sealed record QuestionDefinition(string Id, string Label, string Kind, bool Required);
+/// <summary>A destination's question; a choice question answers with a code from the product's lookup (ADR-042).</summary>
+public sealed record QuestionDefinition(string Id, string Label, string Kind, bool Required, Dictionary<string, string>? Labels = null, Dictionary<string, string>? Hint = null, string? Lookup = null);
 
-public sealed record FeeLineDefinition(string Code, string Label, decimal Amount, string AppliesWhen);
+public sealed record LookupOption(string Code, Dictionary<string, string> Label);
 
-public sealed record Publication(string Description, string Currency, IReadOnlyList<FeeLineDefinition> Fees, IReadOnlyList<QuestionDefinition> Questions, int ValidityDays, int MaxStayDays, bool ExpediteAvailable);
+public sealed record FeeLineDefinition(
+    string Code,
+    string Label,
+    decimal Amount,
+    string AppliesWhen,
+    string? Recipient = null,
+    IReadOnlyList<string>? ExemptNationalities = null,
+    Dictionary<string, string>? Labels = null,
+    Dictionary<string, string>? Description = null);
+
+/// <summary>ADR-040: a document the destination asks for with the application.</summary>
+public sealed record AttachmentRequirement(string Code, Dictionary<string, string> Label, Dictionary<string, string>? Hint = null, bool Required = true, IReadOnlyList<string>? MediaTypes = null, int MaxSizeKb = 2048)
+{
+    public IReadOnlyList<string> Accepted => MediaTypes is { Count: > 0 } ? MediaTypes : ["application/pdf", "image/jpeg", "image/png"];
+}
+
+public sealed record FaqItem(Dictionary<string, string> Question, Dictionary<string, System.Text.Json.JsonElement> Answer);
+
+/// <summary>ADR-040: what the destination tells travellers about the service; rich text is ProseMirror JSON per language.</summary>
+public sealed record ServiceContent(
+    Dictionary<string, string>? Summary = null,
+    Dictionary<string, System.Text.Json.JsonElement>? Eligibility = null,
+    Dictionary<string, System.Text.Json.JsonElement>? HowToApply = null,
+    Dictionary<string, System.Text.Json.JsonElement>? Processing = null,
+    IReadOnlyList<FaqItem>? Faq = null);
+
+/// <summary>ADR-040: the operator's platform fee when the version was published; indicative.</summary>
+public sealed record PlatformFeeSnapshot(string Label, decimal Amount, decimal? ExpeditedAmount, string ScheduleVersion);
+
+public sealed record Publication(
+    string Description,
+    string Currency,
+    IReadOnlyList<FeeLineDefinition> Fees,
+    IReadOnlyList<QuestionDefinition> Questions,
+    int ValidityDays,
+    int MaxStayDays,
+    bool ExpediteAvailable,
+    string? Kind = null,
+    ServiceContent? Content = null,
+    IReadOnlyList<AttachmentRequirement>? Attachments = null,
+    int? MaxEntries = null,
+    PlatformFeeSnapshot? PlatformFee = null,
+    string? DefaultLanguage = null,
+    IReadOnlyList<string>? TravelDocuments = null,
+    Dictionary<string, List<LookupOption>>? Lookups = null);
 
 public sealed record CatalogueItem(string Destination, string ProductCode, int Version, string Name, Publication Publication);
 
@@ -97,3 +142,6 @@ public sealed record TripView(
     IReadOnlyList<string> Reasons,
     DateTimeOffset? CheckedAt,
     DateTimeOffset CreatedAt);
+
+/// <summary>ADR-040: one document the traveller uploaded for a destination's service.</summary>
+public sealed record AttachmentView(Guid Id, string Destination, string ProductCode, string RequirementCode, string FileName, string MediaType, int SizeBytes, Guid? DraftId, DateTimeOffset UploadedAt, DateTimeOffset? SentAt);

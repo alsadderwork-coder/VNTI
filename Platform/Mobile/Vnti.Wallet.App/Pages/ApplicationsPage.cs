@@ -15,7 +15,7 @@ public sealed class ApplicationsPage : ContentPage
         _home = home;
         _router = router;
         Title = "Applications";
-        var refresh = new RefreshView { Content = new ScrollView { Content = new VerticalStackLayout { Padding = 20, Children = { _list } } } };
+        var refresh = new RefreshView { Content = new ScrollView { Content = new VerticalStackLayout { Padding = 20, Spacing = 16, Children = { Ui.Heading("Your applications"), Ui.Note("One application per destination. Each country decides on its own."), _list } } } };
         refresh.Refreshing += async (_, _) =>
         {
             await Ui.RunAsync(this, null, RefreshAsync);
@@ -36,20 +36,35 @@ public sealed class ApplicationsPage : ContentPage
         _list.Children.Clear();
         if (drafts.Count == 0)
         {
-            _list.Children.Add(Ui.Note("No applications yet. Verify your identity, then apply."));
+            var browse = new Button { Text = "Browse services" };
+            browse.Clicked += async (_, _) => await Shell.Current.GoToAsync("//services");
+            _list.Children.Add(Ui.Empty("No applications yet. Verify your identity, then choose a service.", browse));
         }
 
         foreach (var draft in drafts.OrderByDescending(d => d.UpdatedAt))
         {
-            var open = new Button { Text = "Open", HorizontalOptions = LayoutOptions.End };
+            var open = new Button { Text = "Open", Style = Ui.Style("SecondaryButton"), HorizontalOptions = LayoutOptions.End };
             open.Clicked += async (_, _) => await Navigation.PushAsync(new ApplicationPage(_home, _router, draft));
             _list.Children.Add(Ui.Card(
-                new Label { Text = $"{draft.Destination} · {draft.ProductCode}", FontAttributes = FontAttributes.Bold },
+                Ui.TitleWithChip(Countries.Name(draft.Destination), Label(draft.Status), Ui.ToneOf(draft.Status)),
                 new Label { Text = Describe(draft) },
-                Ui.Note(draft.ApplicationNumber is { } n ? $"Application {n}" : $"Created {draft.CreatedAt.LocalDateTime.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}"),
+                Ui.Note($"{draft.ProductCode} · {(draft.ApplicationNumber is { } n ? $"Application {n}" : $"Created {draft.CreatedAt.LocalDateTime.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}")}"),
                 open));
         }
+
+        await Ui.EnterAsync(_list);
     }
+
+    internal static string Label(string status) => status switch
+    {
+        "PaymentRequired" => "Pay",
+        "InAssessment" => "Assessing",
+        "InformationRequested" => "Action",
+        "UnderReconsideration" => "Reconsidering",
+        "RequiresRelink" => "Relink",
+        "NotAccepted" => "Not accepted",
+        _ => status,
+    };
 
     internal static string Describe(DraftView draft) => draft.Status switch
     {
@@ -69,10 +84,10 @@ public sealed class ApplicationPage : ContentPage
 {
     public ApplicationPage(HomeApi home, DeepLinkRouter router, DraftView draft)
     {
-        Title = draft.Destination;
+        Title = Countries.Name(draft.Destination);
         var stack = new VerticalStackLayout { Spacing = 12, Padding = 20 };
-        stack.Children.Add(Ui.Heading($"{draft.Destination} · {draft.ProductCode}"));
-        stack.Children.Add(new Label { Text = ApplicationsPage.Describe(draft) });
+        stack.Children.Add(Ui.Hero(Countries.Name(draft.Destination), draft.ProductCode, draft.ApplicationNumber is { } number ? $"Application {number}" : null));
+        stack.Children.Add(Ui.TitleWithChip(ApplicationsPage.Describe(draft), ApplicationsPage.Label(draft.Status), Ui.ToneOf(draft.Status)));
         if (draft.Priority || draft.RenewsDraftId is not null)
         {
             stack.Children.Add(Ui.Note(string.Join(" · ", new[] { draft.Priority ? "Priority among your applications" : null, draft.RenewsDraftId is not null ? "Renewal" : null }.OfType<string>())));
@@ -85,12 +100,10 @@ public sealed class ApplicationPage : ContentPage
 
         if (draft.Quote is { } quote)
         {
-            foreach (var line in quote.Lines)
-            {
-                stack.Children.Add(Ui.Note($"{line.Label}: {line.Amount.ToString("0.00", CultureInfo.InvariantCulture)} {quote.Currency}{(line.Exempted ? " (exempted)" : string.Empty)}"));
-            }
-
-            stack.Children.Add(new Label { Text = $"Total {quote.Total.ToString("0.00", CultureInfo.InvariantCulture)} {quote.Currency}", FontAttributes = FontAttributes.Bold });
+            var fees = new List<IView> { Ui.SectionTitle("Fees") };
+            fees.AddRange(quote.Lines.Select(line => (IView)Ui.Row(line.Exempted ? $"{line.Label} (exempted)" : line.Label, $"{line.Amount.ToString("0.00", CultureInfo.InvariantCulture)} {quote.Currency}", muted: line.Exempted)));
+            fees.Add(Ui.Row("Total", $"{quote.Total.ToString("0.00", CultureInfo.InvariantCulture)} {quote.Currency}", bold: true));
+            stack.Children.Add(Ui.Card([.. fees]));
         }
 
         if (draft.IdentityCheckUrl is { } identityCheck)
@@ -125,7 +138,7 @@ public sealed class ApplicationPage : ContentPage
         {
             var add = new Button { Text = "Add to wallet" };
             add.Clicked += async (_, _) => await Ui.RunAsync(this, add, () => router.AddFromOfferAsync(offer, this));
-            var code = new Button { Text = "E-mail me a code for another device", BackgroundColor = Colors.Transparent, TextColor = Colors.DarkBlue };
+            var code = new Button { Text = "E-mail me a code for another device", Style = Ui.Style("LinkButton") };
             code.Clicked += async (_, _) => await Ui.RunAsync(this, code, async () =>
             {
                 await home.EmailWalletCodeAsync(draft.Id, CancellationToken.None);
@@ -137,7 +150,7 @@ public sealed class ApplicationPage : ContentPage
 
         if (draft.Status is "Granted" or "Expired")
         {
-            var renew = new Button { Text = "Renew (same answers)" };
+            var renew = new Button { Text = "Renew (same answers)", Style = Ui.Style("SecondaryButton") };
             renew.Clicked += async (_, _) => await Ui.RunAsync(this, renew, async () =>
             {
                 if (await DisplayAlertAsync("Renew", $"A new application with the same answers goes to {draft.Destination}, which decides it again. Your consent covers sending your verified profile and answers. Fees apply as published.", "Renew", "Cancel"))
@@ -151,7 +164,7 @@ public sealed class ApplicationPage : ContentPage
 
         if (draft.Status == "Refused")
         {
-            var reconsider = new Button { Text = "Ask for reconsideration" };
+            var reconsider = new Button { Text = "Ask for reconsideration", Style = Ui.Style("SecondaryButton") };
             reconsider.Clicked += async (_, _) => await Ui.RunAsync(this, reconsider, async () =>
             {
                 var grounds = await DisplayPromptAsync("Reconsideration", "Why should the destination reconsider?", "Send", "Cancel", maxLength: 2000);
@@ -166,7 +179,7 @@ public sealed class ApplicationPage : ContentPage
 
         if (draft.Status is "PaymentRequired" or "InAssessment" or "InformationRequested" or "Submitted")
         {
-            var withdraw = new Button { Text = "Withdraw application", BackgroundColor = Colors.Transparent, TextColor = Colors.DarkRed };
+            var withdraw = new Button { Text = "Withdraw application", Style = Ui.Style("DangerButton") };
             withdraw.Clicked += async (_, _) => await Ui.RunAsync(this, withdraw, async () =>
             {
                 if (await DisplayAlertAsync("Withdraw", "The destination stops assessing this application. Fees already paid follow the destination's rules.", "Withdraw", "Keep"))

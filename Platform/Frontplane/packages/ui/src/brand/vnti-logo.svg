@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 360" role="img" aria-label="VNTI">
+  <defs>
+    <linearGradient id="vnti-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0D2B5E"/>
+      <stop offset="0.55" stop-color="#1D4ED8"/>
+      <stop offset="1" stop-color="#0EA5E9"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(24 24) scale(0.609)">
+    <rect width="512" height="512" rx="116" fill="url(#vnti-bg)"/>
+    <ellipse cx="256" cy="262" rx="186" ry="86" fill="none" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="14" transform="rotate(-24 256 262)"/>
+    <path d="M146 180 L246 356 L374 146" fill="none" stroke="#FFFFFF" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="414" cy="150" r="26" fill="#FBBF24"/>
+  </g>
+  <text x="384" y="214" font-family="Inter, 'Segoe UI', Roboto, Arial, sans-serif" font-size="176" font-weight="700" letter-spacing="10" fill="#0D2B5E">VNTI</text>
+  <text x="390" y="282" font-family="Inter, 'Segoe UI', Roboto, Arial, sans-serif" font-size="36" font-weight="500" letter-spacing="1" fill="#5B6B85">Trusted travel, decided by each country</text>
+</svg>

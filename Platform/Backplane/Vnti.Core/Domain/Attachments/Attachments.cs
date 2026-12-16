@@ -24,6 +24,10 @@ public class TravellerAttachment
     public virtual DateTimeOffset UploadedAt { get; protected set; }
     public virtual DateTimeOffset? SentAt { get; set; }
 
+    /// <summary>O14: the scanner's verdict (<c>clean</c>, <c>notScanned</c>, <c>unavailable</c>) and engine; infected files are never stored.</summary>
+    public virtual string? ScanVerdict { get; set; }
+    public virtual string? ScanEngine { get; set; }
+
     protected TravellerAttachment()
     {
     }

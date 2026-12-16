@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1440" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#0D2B5E"/>
+      <stop offset="0.6" stop-color="#1D4ED8"/>
+      <stop offset="1" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.85" cy="0.1" r="0.6">
+      <stop offset="0" stop-color="#FBBF24" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#FBBF24" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="36" height="36" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="2" fill="#FFFFFF" fill-opacity="0.10"/>
+    </pattern>
+  </defs>
+  <rect width="1080" height="1440" fill="url(#sky)"/>
+  <rect width="1080" height="1440" fill="url(#dots)"/>
+  <rect width="1080" height="1440" fill="url(#glow)"/>
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round">
+    <path d="M-60 1060 C 240 880, 520 1180, 1140 820" stroke-opacity="0.16" stroke-width="3"/>
+    <path d="M-60 1160 C 300 960, 600 1260, 1140 940" stroke-opacity="0.10" stroke-width="2"/>
+    <path d="M120 420 C 360 260, 640 300, 920 180" stroke-opacity="0.35" stroke-width="3" stroke-dasharray="4 18"/>
+  </g>
+  <circle cx="120" cy="420" r="9" fill="#FFFFFF" fill-opacity="0.8"/>
+  <circle cx="920" cy="180" r="12" fill="#FBBF24"/>
+  <path d="M0 1240 C 260 1180, 520 1300, 1080 1200 L1080 1440 L0 1440 Z" fill="#FFFFFF" fill-opacity="0.06"/>
+</svg>

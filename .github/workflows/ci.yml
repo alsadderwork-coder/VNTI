@@ -74,6 +74,69 @@ jobs:
       - name: Wallet app (shared code and Android)
         run: scripts/build-mobile.sh
 
+  # The wallet app on a real Android emulator (x86_64, API 34, KVM): build a self-contained debug APK, install it,
+  # start it, and fail on a crash. The screenshot and logcat are kept as artifacts.
+  android-emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: MAUI Android workload
+        run: dotnet workload install maui-android
+      - name: Build debug APK (assemblies embedded, so it runs without a debugger)
+        run: >
+          dotnet build Platform/Mobile/Vnti.Wallet.App/Vnti.Wallet.App.csproj -f net10.0-android -c Debug
+          -p:AndroidSdkDirectory="$ANDROID_HOME" -p:EmbedAssembliesIntoApk=true -p:ApplicationVersion=${{ github.run_number }}
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: scripts/android-emulator-smoke.sh Platform/Mobile/Vnti.Wallet.App/bin/Debug/net10.0-android/tech.dalil.vnti.wallet-Signed.apk tech.dalil.vnti.wallet android-smoke
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-emulator
+          path: android-smoke/
+          if-no-files-found: ignore
+
+  # The wallet app for iOS on a macOS runner: simulator build (no signing), started on an iPhone simulator. Not
+  # blocking yet: the .NET iOS workload pins an exact Xcode version, and the runner image may lag behind it.
+  ios-simulator:
+    runs-on: macos-26
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: MAUI iOS workload
+        run: dotnet workload install maui-ios
+      - name: Build, install and start on the simulator
+        env:
+          APP_VERSION: ${{ github.run_number }}
+        run: scripts/ios-simulator-smoke.sh ios-smoke
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-simulator
+          path: ios-smoke/
+          if-no-files-found: ignore
+
   # Supply chain: a CycloneDX SBOM of the backend (NuGet packages from the build's deps.json files) and of the
   # web apps (npm lock file), kept as build artifacts, and a Grype scan of both. The scan fails on high or critical
   # vulnerabilities that have a fixed version; the NuGet and npm audits above stay as the first gate.

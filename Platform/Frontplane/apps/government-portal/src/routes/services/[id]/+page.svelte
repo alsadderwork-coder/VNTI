@@ -3,7 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { ArrowLeft, Save, Send, CheckCheck, Undo2, BookOpenText, Paperclip, Receipt, Repeat, Eye, Plus, Trash2, ChevronUp, ChevronDown, Workflow, Languages, Star, X } from '@lucide/svelte';
+	import { ArrowLeft, Save, Send, CheckCheck, Undo2, BookOpenText, Paperclip, Receipt, Repeat, Eye, Plus, Trash2, ChevronUp, ChevronDown, Workflow, Languages, Star, X, ListChecks } from '@lucide/svelte';
 	import Button, { buttonClass } from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
@@ -13,7 +13,7 @@
 	import RichTextView from '@vnti/ui/rich-text.svelte';
 	import { COMMON_LANGUAGES, dirOf, isLanguageTag, languageName } from '@vnti/ui/content-languages';
 	import RichEditor from '#lib/content/RichEditor.svelte';
-	import { MEDIA_TYPES, contentLanguages, pick, tidy, type AttachmentRequirement, type FaqItem, type FeeLine, type LocalText, type RichText, type ServiceDefinition } from '#lib/services.js';
+	import { MEDIA_TYPES, contentLanguages, pick, tidy, type AttachmentRequirement, type FaqItem, type FeeLine, type LocalText, type Question, type RichText, type ServiceDefinition } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
@@ -29,6 +29,8 @@
 		defaultLanguage: parsed.defaultLanguage || 'en',
 		fees: (parsed.fees ?? []).map((f) => ({ ...f, labels: { ...(f.labels ?? {}) }, description: { ...(f.description ?? {}) } })),
 		attachments: (parsed.attachments ?? []).map((a) => ({ ...a, label: { ...a.label }, hint: { ...(a.hint ?? {}) }, mediaTypes: a.mediaTypes ?? [] })),
+		questions: (parsed.questions ?? []).map((q) => ({ ...q, labels: { ...(q.labels ?? {}) }, hint: { ...(q.hint ?? {}) } })),
+		lookups: Object.fromEntries(Object.entries(parsed.lookups ?? {}).map(([k, options]) => [k, options.map((o) => ({ ...o, label: { ...o.label } }))])),
 		content: {
 			summary: { ...(parsed.content?.summary ?? {}) },
 			eligibility: { ...(parsed.content?.eligibility ?? {}) },
@@ -54,6 +56,27 @@
 	type Content = { summary: LocalText; eligibility: RichText; howToApply: RichText; processing: RichText; faq: FaqItem[] };
 	const content = $derived(definition.content as unknown as Content);
 	const attachments = $derived(definition.attachments as AttachmentRequirement[]);
+	const questions = $derived(definition.questions as Question[]);
+	const lookups = $derived(definition.lookups as Record<string, { code: string; label: LocalText }[]>);
+	let newLookup = $state('');
+	// ADR-042: the question label field holds the default language's text, like fee labels.
+	const questionLabel = (q: Question, l: string) => (l === main ? q.label : (q.labels?.[l] ?? ''));
+	function setQuestionLabel(q: Question, l: string, v: string) {
+		if (l === main) q.label = v;
+		else q.labels = { ...(q.labels ?? {}), [l]: v };
+		touch();
+	}
+	function addQuestion() {
+		questions.push({ id: `question-${questions.length + 1}`, label: '', labels: {}, hint: {}, kind: 'text', required: true, lookup: null });
+		touch();
+	}
+	function addLookup(name: string) {
+		const key = name.trim();
+		if (!/^[a-z][a-z0-9-]{0,39}$/.test(key) || lookups[key]) return;
+		lookups[key] = [{ code: 'option-1', label: {} }];
+		newLookup = '';
+		touch();
+	}
 	const serialised = $derived(JSON.stringify(tidy($state.snapshot(definition) as ServiceDefinition)));
 
 	$effect(() => {
@@ -81,6 +104,8 @@
 		content.faq.forEach((q) => (drop(q.question), drop(q.answer)));
 		attachments.forEach((a) => (drop(a.label), drop(a.hint)));
 		definition.fees.forEach((f) => (drop(f.labels), drop(f.description)));
+		questions.forEach((q) => (drop(q.labels), drop(q.hint)));
+		Object.values(lookups).forEach((options) => options.forEach((o) => drop(o.label)));
 		languages = languages.filter((l) => l !== code);
 		if (active === code) active = main;
 		touch();
@@ -91,6 +116,11 @@
 			f.labels = { ...(f.labels ?? {}), [main]: f.label };
 			f.label = f.labels[code] || f.label;
 			delete f.labels[code];
+		}
+		for (const q of questions) {
+			q.labels = { ...(q.labels ?? {}), [main]: q.label };
+			q.label = q.labels[code] || q.label;
+			delete q.labels[code];
 		}
 		definition.defaultLanguage = code;
 		languages = [code, ...languages.filter((l) => l !== code)];
@@ -220,6 +250,7 @@
 		bind:value={tab}
 		items={[
 			{ value: 'content', label: t('svc.tab.content'), icon: BookOpenText },
+			{ value: 'questions', label: t('svc.tab.questions'), icon: ListChecks },
 			{ value: 'documents', label: t('svc.tab.documents'), icon: Paperclip },
 			{ value: 'fees', label: t('svc.tab.fees'), icon: Receipt },
 			{ value: 'entries', label: t('svc.tab.entries'), icon: Repeat },
@@ -257,6 +288,79 @@
 					<p class="text-sm text-muted-foreground">{t('svc.faq.none')}</p>
 				{/each}
 			</div>
+		</Card>
+	{:else if tab === 'questions'}
+		<!-- ADR-042: the questions the traveller answers, and the lookups choice questions take their answers from. -->
+		<Card class="grid gap-4 p-5 animate-enter">
+			<div class="flex flex-wrap items-center gap-2">
+				<p class="flex-1 text-sm text-muted-foreground">{t('svc.q.help')}</p>
+				{#if editable}<Button size="sm" variant="outline" onclick={addQuestion}><Plus class="size-4" />{t('svc.q.add')}</Button>{/if}
+			</div>
+			{#each questions as q, i (i)}
+				<div class="grid gap-3 rounded-xl border p-4">
+					<div class="flex flex-wrap items-end gap-3">
+						<label class="grid gap-1 text-xs font-medium">{t('svc.q.id')}<input class="{input} w-44 font-mono" bind:value={q.id} oninput={touch} disabled={!editable} /></label>
+						<label class="grid gap-1 text-xs font-medium">{t('svc.q.kind')}
+							<select class="{input} w-32" bind:value={q.kind} onchange={touch} disabled={!editable}>
+								{#each ['text', 'number', 'date', 'choice'] as k (k)}<option value={k}>{t(`svc.q.kind.${k}`)}</option>{/each}
+							</select>
+						</label>
+						{#if q.kind === 'choice'}
+							<label class="grid gap-1 text-xs font-medium">{t('svc.q.lookup')}
+								<select class="{input} w-44" bind:value={q.lookup} onchange={touch} disabled={!editable}>
+									<option value={null}>-</option>
+									{#each Object.keys(lookups) as k (k)}<option value={k}>{k}</option>{/each}
+								</select>
+							</label>
+						{/if}
+						<label class="flex h-9 items-center gap-2 text-sm"><input type="checkbox" bind:checked={q.required} onchange={touch} disabled={!editable} />{t('svc.docs.required')}</label>
+						{#if editable}
+							<div class="ms-auto flex">
+								<Button size="sm" variant="ghost" onclick={() => move(questions, i, -1)} aria-label={t('svc.up')}><ChevronUp class="size-4" /></Button>
+								<Button size="sm" variant="ghost" onclick={() => move(questions, i, 1)} aria-label={t('svc.down')}><ChevronDown class="size-4" /></Button>
+								<Button size="sm" variant="ghost" onclick={() => { questions.splice(i, 1); touch(); }} aria-label={t('svc.remove')}><Trash2 class="size-4" /></Button>
+							</div>
+						{/if}
+					</div>
+					<label class="grid gap-1.5">
+						<span class="flex items-center gap-2 text-sm font-medium">{t('svc.q.label')}<span class="text-xs font-normal text-muted-foreground">{lname(active)}</span></span>
+						<input class={input} dir={dirOf(active)} lang={active} maxlength="200" value={questionLabel(q, active)} oninput={(e) => setQuestionLabel(q, active, e.currentTarget.value)} disabled={!editable} placeholder={active !== main ? q.label : ''} />
+					</label>
+					{@render field(t('svc.docs.hint'), q.hint as LocalText, false, 500)}
+				</div>
+			{:else}
+				<p class="text-sm text-muted-foreground">{t('svc.q.none')}</p>
+			{/each}
+		</Card>
+		<Card class="grid gap-4 p-5 animate-enter">
+			<div class="flex flex-wrap items-center gap-2">
+				<div class="flex-1"><div class="font-medium">{t('svc.lk.title')}</div><p class="text-sm text-muted-foreground">{t('svc.lk.help')}</p></div>
+				{#if editable}
+					<input class="{input} w-44 font-mono" placeholder="purpose" bind:value={newLookup} aria-label={t('svc.lk.name')} />
+					<Button size="sm" variant="outline" onclick={() => addLookup(newLookup)}><Plus class="size-4" />{t('svc.lk.add')}</Button>
+				{/if}
+			</div>
+			{#each Object.entries(lookups) as [k, options] (k)}
+				<div class="grid gap-2 rounded-xl border p-4">
+					<div class="flex items-center gap-2">
+						<code class="font-semibold">{k}</code>
+						<span class="text-xs text-muted-foreground">{t('svc.lk.count', { count: options.length })}</span>
+						{#if editable}
+							<Button size="sm" variant="ghost" class="ms-auto" onclick={() => { options.push({ code: `option-${options.length + 1}`, label: {} }); touch(); }}><Plus class="size-4" />{t('svc.lk.option')}</Button>
+							<Button size="sm" variant="ghost" onclick={() => { delete lookups[k]; touch(); }} aria-label={t('svc.remove')}><Trash2 class="size-4" /></Button>
+						{/if}
+					</div>
+					{#each options as o, j (j)}
+						<div class="grid gap-2 sm:grid-cols-[12rem_1fr_auto]">
+							<input class="{input} font-mono" bind:value={o.code} oninput={touch} disabled={!editable} aria-label={t('svc.lk.code')} />
+							<input class={input} dir={dirOf(active)} lang={active} maxlength="200" value={o.label[active] ?? ''} oninput={(e) => ((o.label[active] = e.currentTarget.value), touch())} disabled={!editable} placeholder={active !== main ? pick(o.label, main) : lname(active)} />
+							{#if editable}<Button size="sm" variant="ghost" onclick={() => { options.splice(j, 1); touch(); }} aria-label={t('svc.remove')}><Trash2 class="size-4" /></Button>{/if}
+						</div>
+					{/each}
+				</div>
+			{:else}
+				<p class="text-sm text-muted-foreground">{t('svc.lk.none')}</p>
+			{/each}
 		</Card>
 	{:else if tab === 'documents'}
 		<Card class="grid gap-4 p-5 animate-enter">

@@ -5,6 +5,7 @@ using Vnti.Core.Domain.Audit;
 using Vnti.Core.Domain.Travellers;
 using Vnti.Core.Services;
 using Vnti.Core.Services.Messaging;
+using Vnti.Core.Services.Providers;
 using Vnti.Infra.Audit;
 using Vnti.Infra.Persistence;
 using Vnti.Infra.Security;
@@ -13,7 +14,19 @@ namespace Vnti.Infra.Services.Home;
 
 public sealed record AttachmentUpload(string Destination, string ProductCode, string RequirementCode, string FileName, string MediaType, string ContentBase64);
 
-public sealed record TravellerAttachmentView(Guid Id, string Destination, string ProductCode, string RequirementCode, string FileName, string MediaType, int SizeBytes, Guid? DraftId, DateTimeOffset UploadedAt, DateTimeOffset? SentAt);
+public sealed record TravellerAttachmentView(Guid Id, string Destination, string ProductCode, string RequirementCode, string FileName, string MediaType, int SizeBytes, Guid? DraftId, DateTimeOffset UploadedAt, DateTimeOffset? SentAt, string? ScanVerdict = null);
+
+/// <summary>O14: which scanner the home service uses for uploads and whether an upload may be stored unscanned.</summary>
+public sealed class AttachmentScanOptions
+{
+    public const string Section = "Attachments";
+
+    /// <summary><c>none</c> (pilot default) or <c>simulator</c>; a country's Business project may register its own engine.</summary>
+    public string Scanner { get; set; } = "none";
+
+    /// <summary>When true, a file is refused unless the scanner says it is clean (scanner unavailable or not configured).</summary>
+    public bool RequireScan { get; set; }
+}
 
 /// <summary>
 /// Documents a traveller attaches to an application (ADR-040 decision 3). Each upload is for one destination's
@@ -26,7 +39,9 @@ public sealed class SvcAttachments(
     SvcProfile profiles,
     SvcCatalogue catalogue,
     FieldProtector protector,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    IDocumentScanner scanner,
+    AttachmentScanOptions scanOptions)
 {
     /// <summary>Everything one application may carry, after decoding.</summary>
     public const int MaxBytesPerApplication = 10 * 1024 * 1024;
@@ -72,11 +87,36 @@ public sealed class SvcAttachments(
         }
 
         var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
+
+        // O14: the country's malware scanner sees the file before it is stored. An infected file is refused and never
+        // kept; an unreachable scanner refuses only where the country requires a clean verdict.
+        DocumentScanResult scan;
+        try
+        {
+            scan = await scanner.ScanAsync(content, mediaType, cancellationToken);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or TimeoutException)
+        {
+            scan = new DocumentScanResult(ScanVerdicts.Unavailable, scanner.Engine, e.GetType().Name);
+        }
+
+        if (scan.Verdict == ScanVerdicts.Infected)
+        {
+            throw ServiceProblemException.Invalid("content", "this file was refused by the malware check; upload a clean copy");
+        }
+
+        if (scanOptions.RequireScan && scan.Verdict != ScanVerdicts.Clean)
+        {
+            throw ServiceProblemException.Conflict("scanner-unavailable", "documents cannot be checked right now; try again later");
+        }
+
         var now = timeProvider.GetUtcNow();
         var name = Path.GetFileName(upload.FileName ?? "document");
         name = string.IsNullOrWhiteSpace(name) ? "document" : name.Length > 120 ? name[..120] : name;
         var attachment = TravellerAttachment.Create(Guid.CreateVersion7(), traveller.Id, destination, product.ProductCode, requirement.Code, name, mediaType, content.Length, Convert.ToHexStringLower(SHA256.HashData(content)), now);
         attachment.ContentProtected = protector.Protect(Convert.ToBase64String(content));
+        attachment.ScanVerdict = scan.Verdict;
+        attachment.ScanEngine = scan.Engine;
 
         // One unsent file per requirement: a new upload replaces the previous one.
         var session = vault.Session;
@@ -194,5 +234,5 @@ public sealed class SvcAttachments(
     };
 
     private static TravellerAttachmentView ToView(TravellerAttachment a) =>
-        new(a.Id, a.Destination, a.ProductCode, a.RequirementCode, a.FileName, a.MediaType, a.SizeBytes, a.DraftId, a.UploadedAt, a.SentAt);
+        new(a.Id, a.Destination, a.ProductCode, a.RequirementCode, a.FileName, a.MediaType, a.SizeBytes, a.DraftId, a.UploadedAt, a.SentAt, a.ScanVerdict);
 }

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 456 456">
+  <!-- Content kept inside the centre 60% so Android adaptive masks never clip it. -->
+  <g transform="translate(228 228) scale(0.6) translate(-256 -256)">
+    <ellipse cx="256" cy="262" rx="186" ry="86" fill="none" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="16" transform="rotate(-24 256 262)"/>
+    <path d="M146 180 L246 356 L374 146" fill="none" stroke="#FFFFFF" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="414" cy="150" r="28" fill="#FBBF24"/>
+  </g>
+</svg>

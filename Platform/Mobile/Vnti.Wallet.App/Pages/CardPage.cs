@@ -78,17 +78,26 @@ public sealed class CardPage : ContentPage
         if (card.Card is { } issued)
         {
             // ADR-035: the card number and validity from the home service; the printed card's state when the country prints.
-            var lines = new List<IView>
+            // The card face: VNTI design on the card background (ADR-035, no APEC artwork), white text on the brand gradient.
+            var face = new Grid { HeightRequest = 210 };
+            face.Add(new Image { Source = "card_background.png", Aspect = Aspect.AspectFill });
+            face.Add(new VerticalStackLayout
             {
-                new Label { Text = $"VNTI Pre-clearance Card · {issued.HomeCountry}", FontAttributes = FontAttributes.Bold },
-                new Label { Text = issued.CardNumber, FontFamily = "monospace", FontSize = 20 },
-                Ui.Note($"Valid until {issued.ValidUntil.LocalDateTime.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}"),
-            };
+                Padding = new Thickness(20, 18),
+                Spacing = 6,
+                Children =
+                {
+                    new HorizontalStackLayout { Spacing = 10, Children = { new Image { Source = "vnti_mark.png", HeightRequest = 28, WidthRequest = 28 }, new Label { Text = $"PRE-CLEARANCE CARD · {issued.HomeCountry}", TextColor = Colors.White, FontAttributes = FontAttributes.Bold, FontSize = 12, CharacterSpacing = 1.5, VerticalOptions = LayoutOptions.Center } } },
+                    new Label { Text = $"{card.Surname}, {card.GivenNames}", TextColor = Colors.White, FontSize = 20, FontAttributes = FontAttributes.Bold, Margin = new Thickness(0, 18, 0, 0) },
+                    new Label { Text = issued.CardNumber, TextColor = Colors.White, FontFamily = "monospace", FontSize = 18, CharacterSpacing = 2 },
+                    new Label { Text = $"Valid until {issued.ValidUntil.LocalDateTime.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}", TextColor = Colors.White.WithAlpha(0.85f), FontSize = 13 },
+                },
+            });
+            _content.Children.Add(new Border { StrokeThickness = 0, StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 18 }, Content = face, Shadow = new Shadow { Brush = Colors.Black, Opacity = 0.18f, Radius = 18, Offset = new Point(0, 8) } });
             var latest = issued.PrintOrders.OrderByDescending(o => o.RequestedAt).FirstOrDefault();
-            lines.Add(Ui.Note(!issued.PhysicalCards
+            _content.Children.Add(Ui.Note(!issued.PhysicalCards
                 ? "Your home country issues this card in the app only."
                 : latest is null ? "No printed card ordered yet." : $"Printed card version {latest.CardVersion}: {latest.Status}{(latest.Detail is { } note ? $" ({note})" : string.Empty)}"));
-            _content.Children.Add(Ui.Card([.. lines]));
         }
 
         _content.Children.Add(Ui.Note($"Born {card.DateOfBirth.ToString("d MMM yyyy", CultureInfo.CurrentCulture)} · {card.Nationality}"));

@@ -142,8 +142,18 @@
 						{/if}
 						<div class="grid gap-4 sm:grid-cols-2">
 							{#each item.publication.questions as q (q.id)}
-								<Label>{q.label}{q.required ? '' : ` ${t('apply.optional')}`}
-									<Input name={`${key(item)}:${q.id}`} type={inputType(q.kind)} required={q.required} step={q.kind === 'number' ? 'any' : undefined} />
+								{@const lang = item.publication.defaultLanguage}
+								<Label>{text(q.labels, locale, lang) || q.label}{q.required ? '' : ` ${t('apply.optional')}`}
+									{#if q.kind === 'choice'}
+										<!-- ADR-042: the answer is the option's code; the label is shown in the traveller's language. -->
+										<select name={`${key(item)}:${q.id}`} required={q.required} class="h-9 rounded-md border bg-background px-2 text-sm font-normal">
+											<option value="">{t('apply.choose')}</option>
+											{#each item.publication.lookups?.[q.lookup ?? ''] ?? [] as o (o.code)}<option value={o.code}>{text(o.label, locale, lang)}</option>{/each}
+										</select>
+									{:else}
+										<Input name={`${key(item)}:${q.id}`} type={inputType(q.kind)} required={q.required} step={q.kind === 'number' ? 'any' : undefined} />
+									{/if}
+									{#if text(q.hint, locale, lang)}<span class="text-xs font-normal text-muted-foreground">{text(q.hint, locale, lang)}</span>{/if}
 								</Label>
 							{/each}
 						</div>

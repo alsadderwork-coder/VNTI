@@ -16,7 +16,8 @@ public sealed record DryRunScript(
     IReadOnlyDictionary<string, int>? HttpStatus = null,
     IReadOnlyDictionary<string, string>? HttpOutputs = null,
     string HumanOutcome = HumanOutcomes.Grant,
-    IReadOnlyList<string>? TimedOut = null);
+    IReadOnlyList<string>? TimedOut = null,
+    string? TripMode = null);
 
 public sealed record DryRunStep(int Order, string StepId, string Type, string Outcome, string? Detail);
 
@@ -25,7 +26,8 @@ public sealed record DryRunResult(string Status, IReadOnlyList<DryRunStep> Steps
 /// <summary>
 /// Runs a workflow against a synthetic case entirely in memory: nothing is written, no provider or connection is
 /// called, no message leaves the node. Activities and HTTP steps return what the script says; policy rules and
-/// conditions are evaluated for real, so the route shown is the route the definition would take.
+/// conditions are evaluated for real, so the route shown is the route the definition would take. With a trip mode in the
+/// script (ADR-041, O15) a completed run is reopened at the trip entry, as a declared trip reopens a granted case.
 /// </summary>
 public static class WorkflowDryRun
 {
@@ -99,93 +101,105 @@ public static class WorkflowDryRun
             }
         }
 
-        var current = workflow.Steps.Count == 0 ? null : workflow.First;
-        for (var i = 0; i < MaxSteps && current is not null; i++)
+        DryRunResult Loop(WorkflowStep? current)
         {
-            string? next;
-            switch (current.Type)
+            for (var i = 0; i < MaxSteps && current is not null; i++)
             {
-                case StepTypes.Activity or StepTypes.ExternalCheck or StepTypes.Http or StepTypes.Notification or StepTypes.Timer or StepTypes.WaitForEvent:
-                    next = Work(current);
-                    break;
-                case StepTypes.Parallel:
-                    foreach (var start in current.Branches ?? [])
-                    {
-                        var at = start;
-                        for (var j = 0; j < MaxSteps && at is not null && at != current.Join; j++)
+                string? next;
+                switch (current.Type)
+                {
+                    case StepTypes.Activity or StepTypes.ExternalCheck or StepTypes.Http or StepTypes.Notification or StepTypes.Timer or StepTypes.WaitForEvent:
+                        next = Work(current);
+                        break;
+                    case StepTypes.Parallel:
+                        foreach (var start in current.Branches ?? [])
                         {
-                            at = Work(workflow.Get(at));
+                            var at = start;
+                            for (var j = 0; j < MaxSteps && at is not null && at != current.Join; j++)
+                            {
+                                at = Work(workflow.Get(at));
+                            }
                         }
-                    }
 
-                    Log(current, "joined", $"every branch reached {current.Join}");
-                    next = current.Join;
-                    break;
-                case StepTypes.Policy:
-                    findings = PolicyEvaluator.Evaluate(definition.Rules, synthetic.Input with { Package = package, Checks = checks, MaxStayDays = definition.MaxStayDays, AssessedAt = now });
-                    facts[WorkflowFacts.AllSatisfied] = PolicyEvaluator.AllSatisfied(findings.Select(f => f.Outcome)) ? "true" : "false";
-                    foreach (var dimension in findings.GroupBy(f => f.Dimension))
-                    {
-                        facts[WorkflowFacts.FindingPrefix + dimension.Key] = dimension.Select(f => f.Outcome).OrderByDescending(Severity).First().ToString();
-                    }
+                        Log(current, "joined", $"every branch reached {current.Join}");
+                        next = current.Join;
+                        break;
+                    case StepTypes.Policy:
+                        findings = PolicyEvaluator.Evaluate(definition.Rules, synthetic.Input with { Package = package, Checks = checks, MaxStayDays = definition.MaxStayDays, AssessedAt = now });
+                        facts[WorkflowFacts.AllSatisfied] = PolicyEvaluator.AllSatisfied(findings.Select(f => f.Outcome)) ? "true" : "false";
+                        foreach (var dimension in findings.GroupBy(f => f.Dimension))
+                        {
+                            facts[WorkflowFacts.FindingPrefix + dimension.Key] = dimension.Select(f => f.Outcome).OrderByDescending(Severity).First().ToString();
+                        }
 
-                    Log(current, "evaluated", string.Join(", ", findings.GroupBy(f => f.Outcome).Select(g => $"{g.Key}: {g.Count()}")));
-                    next = current.Next;
-                    break;
-                case StepTypes.Branch:
-                    (next, var why) = WorkflowBranching.Choose(current, facts);
-                    Log(current, next == current.Else ? "else" : "case", why);
-                    break;
-                case StepTypes.HumanTask:
-                    var allowed = WorkflowBranching.AllowedOutcomes(current, facts);
-                    var outcome = allowed.Contains(script.HumanOutcome) ? script.HumanOutcome : null;
-                    if (outcome is null)
-                    {
-                        Log(current, "not allowed", $"'{script.HumanOutcome}' is not allowed here; allowed: {string.Join(", ", allowed)}");
+                        Log(current, "evaluated", string.Join(", ", findings.GroupBy(f => f.Outcome).Select(g => $"{g.Key}: {g.Count()}")));
+                        next = current.Next;
+                        break;
+                    case StepTypes.Branch:
+                        (next, var why) = WorkflowBranching.Choose(current, facts);
+                        Log(current, next == current.Else ? "else" : "case", why);
+                        break;
+                    case StepTypes.HumanTask:
+                        var allowed = WorkflowBranching.AllowedOutcomes(current, facts);
+                        var outcome = allowed.Contains(script.HumanOutcome) ? script.HumanOutcome : null;
+                        if (outcome is null)
+                        {
+                            Log(current, "not allowed", $"'{script.HumanOutcome}' is not allowed here; allowed: {string.Join(", ", allowed)}");
+                            return new DryRunResult(Failed, steps, findings, facts);
+                        }
+
+                        Log(current, outcome, $"officer ({current.Role}) decides; allowed: {string.Join(", ", allowed)}");
+                        if (outcome == HumanOutcomes.Refuse)
+                        {
+                            return new DryRunResult(Refused, steps, findings, facts);
+                        }
+
+                        next = outcome == HumanOutcomes.RequestInformation ? current.Id : current.Next;
+                        if (outcome == HumanOutcomes.RequestInformation)
+                        {
+                            // The applicant answers and the task opens again; the dry run then grants.
+                            Log(current, HumanOutcomes.Grant, "after the applicant answered");
+                            next = current.Next;
+                        }
+
+                        break;
+                    case StepTypes.AutoGrant:
+                        if (PolicyEvaluator.AllSatisfied(findings.Select(f => f.Outcome)) && findings.Count > 0)
+                        {
+                            Log(current, "granted", "every finding Satisfied");
+                            next = current.Next;
+                        }
+                        else
+                        {
+                            var human = workflow.Steps.FirstOrDefault(s => s.Type == StepTypes.HumanTask);
+                            Log(current, "blocked", "not every finding is Satisfied; routed to an officer");
+                            next = human?.Id;
+                        }
+
+                        break;
+                    case StepTypes.End:
+                        Log(current, Completed, null);
+                        return new DryRunResult(Completed, steps, findings, facts);
+                    default:
+                        Log(current, Failed, $"step type {current.Type} cannot run (blocks are copied in on submit)");
                         return new DryRunResult(Failed, steps, findings, facts);
-                    }
+                }
 
-                    Log(current, outcome, $"officer ({current.Role}) decides; allowed: {string.Join(", ", allowed)}");
-                    if (outcome == HumanOutcomes.Refuse)
-                    {
-                        return new DryRunResult(Refused, steps, findings, facts);
-                    }
-
-                    next = outcome == HumanOutcomes.RequestInformation ? current.Id : current.Next;
-                    if (outcome == HumanOutcomes.RequestInformation)
-                    {
-                        // The applicant answers and the task opens again; the dry run then grants.
-                        Log(current, HumanOutcomes.Grant, "after the applicant answered");
-                        next = current.Next;
-                    }
-
-                    break;
-                case StepTypes.AutoGrant:
-                    if (PolicyEvaluator.AllSatisfied(findings.Select(f => f.Outcome)) && findings.Count > 0)
-                    {
-                        Log(current, "granted", "every finding Satisfied");
-                        next = current.Next;
-                    }
-                    else
-                    {
-                        var human = workflow.Steps.FirstOrDefault(s => s.Type == StepTypes.HumanTask);
-                        Log(current, "blocked", "not every finding is Satisfied; routed to an officer");
-                        next = human?.Id;
-                    }
-
-                    break;
-                case StepTypes.End:
-                    Log(current, Completed, null);
-                    return new DryRunResult(Completed, steps, findings, facts);
-                default:
-                    Log(current, Failed, $"step type {current.Type} cannot run (blocks are copied in on submit)");
-                    return new DryRunResult(Failed, steps, findings, facts);
+                current = next is null ? null : workflow.Steps.FirstOrDefault(s => s.Id == next);
             }
 
-            current = next is null ? null : workflow.Steps.FirstOrDefault(s => s.Id == next);
+            return new DryRunResult(Failed, steps, findings, facts);
         }
 
-        return new DryRunResult(Failed, steps, findings, facts);
+        var main = Loop(workflow.Steps.Count == 0 ? null : workflow.First);
+        if (script.TripMode is not { } mode || workflow.TripEntry is not { } entry || main.Status != Completed)
+        {
+            return main;
+        }
+
+        facts[WorkflowFacts.TripMode] = WorkflowFacts.TripModes.Contains(mode) ? mode : "air";
+        steps.Add(new DryRunStep(steps.Count + 1, entry, "trip", "reopened", $"declared trip by {facts[WorkflowFacts.TripMode]}"));
+        return Loop(workflow.Get(entry));
     }
 
     private static string Default(string activity) => activity is WorkflowActivities.Screening or WorkflowActivities.Sltd ? CheckResultCodes.Clear

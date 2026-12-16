@@ -161,6 +161,25 @@ public sealed class WorkflowAuthoringTests
     }
 
     [Fact]
+    public void A_dry_run_with_a_trip_reopens_the_granted_run_at_the_trip_entry()
+    {
+        var seed = Seed();
+        Assert.NotNull(seed.Workflow.TripEntry);
+        var now = DateTimeOffset.Parse("2026-12-15T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var synthetic = PolicySimulation.Cases(seed, null, now)[0];
+
+        var plain = WorkflowDryRun.Run(seed, synthetic, new DryRunScript(synthetic.Id), now);
+        var trip = WorkflowDryRun.Run(seed, synthetic, new DryRunScript(synthetic.Id, TripMode: "sea"), now);
+
+        Assert.Equal(WorkflowDryRun.Completed, trip.Status);
+        Assert.DoesNotContain(plain.Steps, s => s.Type == "trip");
+        var reopened = trip.Steps.Single(s => s.Type == "trip");
+        Assert.Equal(seed.Workflow.TripEntry, reopened.StepId);
+        Assert.Equal("sea", trip.Facts[WorkflowFacts.TripMode]);
+        Assert.Contains(trip.Steps.SkipWhile(s => s.Type != "trip"), s => s.StepId == seed.Workflow.TripEntry && s.Type != "trip");
+    }
+
+    [Fact]
     public void The_designer_catalogue_describes_every_step_type_and_activity_in_both_languages()
     {
         Assert.Equal(StepTypes.All.Order(StringComparer.Ordinal), WorkflowCatalogue.Steps.Select(s => s.Code).Order(StringComparer.Ordinal));

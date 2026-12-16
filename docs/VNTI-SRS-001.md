@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 2.3, rich-text service content in any number of languages, and My trips with the pre-travel check (supersedes 2.2; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 2.4, choice questions with lookups, notification templates in any language and the country seed packs (supersedes 2.3; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 15 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -30,6 +30,7 @@ security team, government stakeholders, and Claude Code\
 | 2.1 | 15 December 2026 | Ahmad (15:04 UTC "make it a more latest modern ui/ux ... with animations"; 15:05 UTC "All, following aman workflow design"; 15:07 UTC "integration client with ip white listing"; 15:09 UTC "read aman configuration and user roles and permissions i want to make the same here"; 15:12 UTC "check what you can take from system preferences") | ADR-038 and ADR-039: new FR-ADM-006 to FR-ADM-009 and FR-WFA-001 to FR-WFA-006 (section 8.5), AT-041 to AT-045. Assumptions A105 to A120 |
 | 2.2 | 15 December 2026 | Ahmad (16:22 UTC "service setup fees page for each country with fees breakdown and a cms page that will be reflected on the client ... attachments required, fees, number of usage"; 16:23 UTC decision card "Upload with the application") | ADR-040: new FR-DST-007 to FR-DST-010 (service content, fee breakdown, documents uploaded with the application, entry limit) and AT-046 to AT-049. Assumptions A121 to A128, open item O14 |
 | 2.3 | 15 December 2026 | Ahmad (16:52 UTC "for the content we could use an html editor and make sure that would not be only for two language it could be more"; 16:59 UTC "we will add it but as an extra step in the workflow we will consult the issuer of that card / record to revalidate the risk assessment"; 17:02 UTC "you can implement this in the same PR") | ADR-040 amendment: FR-DST-007 amended (rich text, any number of languages). ADR-041: new FR-APP-017 to FR-APP-020 (declared trips, trip path, consultIssuer, pre-travel answer) and AT-050 to AT-053. Assumptions A129 to A137, open item O15 |
+| 2.4 | 15 December 2026 | Ahmad (17:39 UTC "Go" on the buildable leftovers, production branding, "proper seed data taking in consideration the visa process for each country ... workflow, http request, lookups, messages, translations", emulator and iOS build in one PR) | ADR-042: new FR-DST-011 (choice questions and lookups), FR-NOT-002 amended (any language), FR-APP-021 (trip reminder) and AT-054 to AT-056. O13 and O14 closed, O15 narrowed. Assumptions A138 to A147 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -1132,6 +1133,12 @@ entries an authorisation allows. Verification MUST report when the
 entries are used up, and an entry beyond the limit MUST open a
 movement discrepancy.
 
+**FR-DST-011 (P1) (v2.4):** A product version MAY ask choice questions,
+each answered from a named list of options (a lookup) that the version
+publishes with labels per language. The home service and the node MUST
+refuse an answer that is not one of the listed codes, and workflow
+conditions MUST compare the code, not the label.
+
 ## 6.7 Destination applications and workflow
 
 **FR-APP-001 (P0):** A traveller MUST be able to start an application
@@ -1227,6 +1234,10 @@ record check passes, the issuer passed, and no check or assessment
 dimension on the trip path is worse than at the time of the grant. The
 traveller MUST see that the answer is not a guarantee of entry. A trip
 check carries no fee and MUST be counted for the destination's reports.
+
+**FR-APP-021 (P2) (v2.4):** The home service SHOULD remind the traveller
+a configurable number of days before a declared trip's arrival, once per
+trip, with the trip's current answer.
 
 ## 6.8 Destination-specific fees and payments
 
@@ -1559,7 +1570,9 @@ payment status, additional-information requests, status changes,
 decisions, and credential issuance.
 
 **FR-NOT-002 (P0):** Notifications MUST be configurable by country,
-language, channel, and template version.
+language, channel, and template version. (v2.4) Any ISO 639 language
+MAY be used; the traveller receives the template in their language,
+else in the same primary language, else in English.
 
 **FR-NOT-003 (P0):** Sensitive decision or intelligence details MUST NOT
 be sent through insecure notification channels.
@@ -3065,6 +3078,19 @@ or no step.
 consultIssuer result from the traveller's home service; without a trip
 reconfirmation instrument for that country the result is unavailable and
 the trip needs action.
+
+**AT-054 --- Choice answers (v2.4):** An application whose choice answer
+is not one of the lookup's codes is refused by the home service with the
+question named, and by the node at intake; a listed code is accepted.
+
+**AT-055 --- Template languages (v2.4):** A destination saves a template
+in Haitian Creole; a traveller whose language is Haitian Creole receives
+it, and one whose language has no template receives English.
+
+**AT-056 --- Country pack (v2.4):** With the country pack enabled, a demo
+node publishes the pack's products under dual control with their lookups
+and templates, and skips a product whose workflow names a connection the
+node does not have.
 
 ## 16.3 Definition of done
 

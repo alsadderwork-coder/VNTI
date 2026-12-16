@@ -88,14 +88,20 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
         return authorisation;
     }
 
-    public async Task<IReadOnlyList<AuthorisationView>> ListAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<AuthorisationView>> ListAsync(CancellationToken cancellationToken) => (await ListPageAsync(1, 200, cancellationToken)).Items;
+
+    /// <summary>One page, newest first, with the total; size 1 to 200.</summary>
+    public async Task<(IReadOnlyList<AuthorisationView> Items, int Total)> ListPageAsync(int page, int size, CancellationToken cancellationToken)
     {
+        page = Math.Max(1, page);
+        size = Math.Clamp(size, 1, 200);
         var session = unitOfWork.Session;
-        var rows = await session.Query<Authorisation>().OrderByDescending(a => a.IssuedAt).Take(200).ToListAsync(cancellationToken);
+        var total = await session.Query<Authorisation>().CountAsync(cancellationToken);
+        var rows = await session.Query<Authorisation>().OrderByDescending(a => a.IssuedAt).ThenBy(a => a.Id).Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);
         var applicationIds = rows.Select(r => r.ApplicationId).ToList();
         var numbers = (await session.Query<DestinationApplication>().Where(a => applicationIds.Contains(a.Id)).Select(a => new { a.Id, a.ApplicationNumber }).ToListAsync(cancellationToken))
             .ToDictionary(a => a.Id, a => a.ApplicationNumber);
-        return rows.Select(a => ToView(a, numbers.GetValueOrDefault(a.ApplicationId, string.Empty))).ToList();
+        return (rows.Select(a => ToView(a, numbers.GetValueOrDefault(a.ApplicationId, string.Empty))).ToList(), total);
     }
 
     public async Task ChangeStatusAsync(Guid authorisationId, AuthorisationStatus status, string actor, string reason, CancellationToken cancellationToken)

@@ -121,6 +121,15 @@ public sealed class HomeApi(HttpClient http)
 
     public Task RemoveTripAsync(Guid id, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Delete, $"/api/traveller/trips/{id}", null, ct);
 
+    /// <summary>ADR-040: the traveller's documents not yet sent with an application.</summary>
+    public Task<List<AttachmentView>> AttachmentsAsync(CancellationToken ct) => GetAsync<List<AttachmentView>>("/api/traveller/attachments", ct);
+
+    /// <summary>ADR-040: uploads one document for one destination's service; the home checks format by content and size.</summary>
+    public Task<AttachmentView> UploadAttachmentAsync(string destination, string productCode, string requirementCode, string fileName, string mediaType, byte[] content, CancellationToken ct) =>
+        SendAsync<AttachmentView>(HttpMethod.Post, "/api/traveller/attachments", new { destination, productCode, requirementCode, fileName, mediaType, contentBase64 = Convert.ToBase64String(content) }, ct);
+
+    public Task DeleteAttachmentAsync(Guid id, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Delete, $"/api/traveller/attachments/{id}", null, ct);
+
     public Task EmailWalletCodeAsync(Guid id, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/applications/{id}/wallet-code", null, ct);
 
     private static Uri Url(string path) => new(BaseUrl, path);

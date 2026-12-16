@@ -24,7 +24,7 @@ public sealed record TripView(Guid Id, Guid DraftId, string Destination, string?
 /// consultIssuer request about the record it issued (profile, travel document, identity evidence, card). The answer
 /// carries a result and reason codes only.
 /// </summary>
-public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, TimeProvider timeProvider)
+public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, TimeProvider timeProvider, HomeProgrammeOptions programme)
 {
     public const int MaxUpcoming = 20;
     public const int MaxDaysAhead = 365;
@@ -97,6 +97,51 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
         trip.Status = TripStatus.Cancelled;
         trip.UpdatedAt = timeProvider.GetUtcNow();
         await vaultAudit.AppendAsync(vault.Session, new AuditEntry(traveller.AccountId.ToString(), "trip.cancelled", AuditOutcomes.Succeeded, TargetType: nameof(TravellerTrip), TargetId: trip.Id.ToString(), Purpose: MessagePurposes.PreTravelCheck), cancellationToken);
+    }
+
+    /// <summary>
+    /// O15: reminds the traveller once, a set number of days before arrival, with the destination's current answer for the
+    /// trip. Nothing is sent to the destination; a trip still being checked says so. Returns the number sent.
+    /// </summary>
+    public async Task<int> SendArrivalRemindersAsync(CancellationToken cancellationToken)
+    {
+        if (programme.TripReminderDays <= 0)
+        {
+            return 0;
+        }
+
+        var session = vault.Session;
+        var now = timeProvider.GetUtcNow();
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var horizon = today.AddDays(programme.TripReminderDays);
+        var due = await session.Query<TravellerTrip>()
+            .Where(t => t.ReminderSentAt == null && t.Status != TripStatus.Cancelled && t.ArrivalDate >= today && t.ArrivalDate <= horizon)
+            .OrderBy(t => t.ArrivalDate)
+            .Take(200)
+            .ToListAsync(cancellationToken);
+        foreach (var trip in due)
+        {
+            var traveller = await session.GetAsync<Traveller>(trip.TravellerId, cancellationToken);
+            trip.ReminderSentAt = now;
+            var (subject, body) = ReminderText(trip, traveller.PreferredLanguage == "ar");
+            await session.EnqueueAsync(OutboxMessage.LocalRecipient, MessageTypes.NotifyTraveller, MessagePurposes.TravellerNotification, $"{trip.Id}:reminder", new NotifyTravellerV1(traveller.AccountId, subject, body), now, cancellationToken);
+        }
+
+        return due.Count;
+    }
+
+    internal static (string Subject, string Body) ReminderText(TravellerTrip trip, bool arabic)
+    {
+        var date = trip.ArrivalDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        return (trip.Status, arabic) switch
+        {
+            (TripStatus.Clear, false) => ($"Your trip to {trip.Destination} on {date}", "Your authorisation is valid for this trip. This is not a guarantee of entry; the border officer decides on arrival."),
+            (TripStatus.Clear, true) => ($"رحلتك إلى {trip.Destination} في {date}", "تصريحك ساري لهذه الرحلة. هذا ليس ضماناً للدخول؛ يقرر ضابط الحدود عند الوصول."),
+            (TripStatus.ActionNeeded, false) => ($"Action still needed before your trip to {trip.Destination}", $"Your trip on {date} needs your attention. Open My trips to see what."),
+            (TripStatus.ActionNeeded, true) => ($"ما زال إجراء مطلوباً قبل رحلتك إلى {trip.Destination}", $"رحلتك في {date} تحتاج إلى إجراء. افتح «رحلاتي» لمعرفة السبب."),
+            (_, false) => ($"Your trip to {trip.Destination} on {date}", $"{trip.Destination} has not answered yet. Check My trips before you travel."),
+            (_, true) => ($"رحلتك إلى {trip.Destination} في {date}", $"لم ترد {trip.Destination} بعد. راجع «رحلاتي» قبل السفر."),
+        };
     }
 
     /// <summary>The destination's answer. Only the destination the trip was sent to may give it; a removed trip ignores it.</summary>

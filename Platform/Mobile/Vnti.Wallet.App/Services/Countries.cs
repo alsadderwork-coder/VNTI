@@ -1,0 +1,26 @@
+using System.Globalization;
+
+namespace Vnti.Wallet.App.Services;
+
+/// <summary>Country names for display. Destinations come as ISO 3166 alpha-2, nationalities as Doc 9303 alpha-3.</summary>
+public static class Countries
+{
+    private static readonly Dictionary<string, string> Alpha3 = new(StringComparer.Ordinal)
+    {
+        ["JAM"] = "JM", ["TTO"] = "TT", ["BRB"] = "BB", ["GUY"] = "GY", ["BHS"] = "BS", ["HTI"] = "HT", ["SUR"] = "SR", ["BLZ"] = "BZ",
+        ["JOR"] = "JO", ["ARE"] = "AE", ["SAU"] = "SA", ["GBR"] = "GB", ["USA"] = "US", ["CAN"] = "CA", ["NGA"] = "NG", ["GHA"] = "GH",
+    };
+
+    public static string Name(string code)
+    {
+        var alpha2 = code.Length == 3 && Alpha3.TryGetValue(code, out var two) ? two : code;
+        try
+        {
+            return alpha2.Length == 2 ? new RegionInfo(alpha2).DisplayName : code;
+        }
+        catch (ArgumentException)
+        {
+            return code;
+        }
+    }
+}

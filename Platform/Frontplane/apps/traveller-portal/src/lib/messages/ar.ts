@@ -135,6 +135,7 @@ export const ar = {
 	'apply.stayDays': 'إقامة حتى {days} يوماً',
 	'apply.version': 'الإصدار {version}',
 	'apply.optional': '(اختياري)',
+	'apply.choose': 'اختر',
 	'apply.fees': 'الرسوم ({currency})',
 	'apply.ifExpedited': '(عند الطلب المستعجل)',
 	'apply.total': 'الإجمالي',

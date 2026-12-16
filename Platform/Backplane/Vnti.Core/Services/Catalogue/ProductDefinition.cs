@@ -37,7 +37,8 @@ public sealed record ProductDefinition(
     ServiceContent? Content = null,
     IReadOnlyList<AttachmentRequirement>? Attachments = null,
     int? MaxEntries = null,
-    string? DefaultLanguage = null)
+    string? DefaultLanguage = null,
+    IReadOnlyDictionary<string, IReadOnlyList<LookupOption>>? Lookups = null)
 {
     /// <summary>The language the content is always written in (ADR-040 amendment); English when not set.</summary>
     public string ContentLanguage => string.IsNullOrWhiteSpace(DefaultLanguage) ? ContentLanguages.Default : DefaultLanguage;
@@ -50,7 +51,7 @@ public sealed record ProductDefinition(
 
     public ProductPublication ToPublication(PlatformFeeSnapshot? platformFee = null) =>
         new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions, Identity, Targets, HomeAttestation, Benefits, TravelDocuments, NationalAuthorisation, Kind,
-            Content, Attachments, MaxEntries, platformFee, DefaultLanguage);
+            Content, Attachments, MaxEntries, platformFee, DefaultLanguage, Lookups);
 
     public static ProductDefinition Parse(string json) =>
         JsonSerializer.Deserialize<ProductDefinition>(json, JsonOptions) ?? throw new JsonException("Empty product definition.");
@@ -171,10 +172,8 @@ public sealed record ProductDefinition(
         }
 
         var questionIds = Questions.Select(q => q.Id).ToHashSet(StringComparer.Ordinal);
-        foreach (var question in Questions.Where(q => q.Kind is not ("text" or "number" or "date")))
-        {
-            problems.Add($"question '{question.Id}' has unknown kind '{question.Kind}'");
-        }
+        // ADR-042: kinds, choice questions and their lookups (labels and options checked with the content).
+        problems.AddRange(Lookup.Validate(Questions, Lookups, ContentLanguage));
 
         if (Rules.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != Rules.Count)
         {

@@ -16,18 +16,36 @@
     <UseMaui>true</UseMaui>
     <SingleProject>true</SingleProject>
     <RootNamespace>Vnti.Wallet.App</RootNamespace>
-    <ApplicationTitle>VNTI Wallet</ApplicationTitle>
+    <ApplicationTitle>VNTI</ApplicationTitle>
     <ApplicationId>tech.dalil.vnti.wallet</ApplicationId>
-    <ApplicationDisplayVersion>0.1</ApplicationDisplayVersion>
-    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
+    <!-- CI sets ApplicationVersion from the run number so each store upload is higher than the last. -->
+    <ApplicationVersion Condition="'$(ApplicationVersion)' == ''">1</ApplicationVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">26.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
+    <!-- Country roots for sealed answers (O13): the local stack's when DevSetup wrote them, else the committed empty file. -->
+    <VntiPinnedRoots Condition="'$(VntiPinnedRoots)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\Cloud\secrets\app-pinned-roots.json')">$(MSBuildThisFileDirectory)..\..\Cloud\secrets\app-pinned-roots.json</VntiPinnedRoots>
+    <VntiPinnedRoots Condition="'$(VntiPinnedRoots)' == ''">Resources\Raw\pinned-roots.json</VntiPinnedRoots>
     <MauiEnableXamlCBindingWithSourceCompilation>true</MauiEnableXamlCBindingWithSourceCompilation>
     <!-- MAUI's generated code and platform stubs do not meet the server analyzer set. -->
     <AnalysisLevel>latest-minimum</AnalysisLevel>
     <!-- Platform builds report Android and iOS tooling warnings that are not code findings. -->
     <TreatWarningsAsErrors Condition="'$(TargetFramework)' != 'net10.0'">false</TreatWarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Brand assets (masters in Platform/Frontplane/packages/ui/src/brand). Resizetizer renders the SVGs per density;
+         BaseSize keeps large backgrounds from becoming multi-megabyte bitmaps. -->
+    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#1D4ED8" />
+    <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#0D2B5E" BaseSize="160,160" />
+    <MauiImage Include="Resources\Images\*.svg" />
+    <MauiImage Update="Resources\Images\hero_background.svg" BaseSize="360,480" />
+    <MauiImage Update="Resources\Images\card_background.svg" BaseSize="428,270" />
+    <MauiImage Update="Resources\Images\empty_state.svg" BaseSize="240,160" />
+    <MauiImage Update="Resources\Images\vnti_mark.svg" BaseSize="96,96" />
+    <MauiImage Update="Resources\Images\tab_*.svg" BaseSize="24,24" />
+    <!-- O13: country roots built into the app; public keys only. -->
+    <MauiAsset Include="$(VntiPinnedRoots)" LogicalName="pinned-roots.json" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" />
     <!-- QR scanning with native APIs (ML Kit on Android), MIT; ADR-027. -->

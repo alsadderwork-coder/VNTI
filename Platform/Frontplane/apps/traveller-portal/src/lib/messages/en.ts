@@ -130,6 +130,7 @@ export const en = {
 	'apply.stayDays': 'Stay up to {days} days',
 	'apply.version': 'Version {version}',
 	'apply.optional': '(optional)',
+	'apply.choose': 'Choose',
 	'apply.fees': 'Fees ({currency})',
 	'apply.ifExpedited': '(if expedited)',
 	'apply.total': 'Total',

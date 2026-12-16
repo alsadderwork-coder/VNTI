@@ -55,6 +55,29 @@ public sealed class SealedAnswersTests
         Assert.Null(SealedAnswers.KeyIdOf("not-a-jwe"));
     }
 
+    [Fact]
+    public async Task The_app_accepts_an_answer_key_only_from_the_destination_root_it_pins()
+    {
+        var (_, answerJwk) = AnswerKey();
+        var (_, otherJwk) = AnswerKey();
+        var now = _time.GetUtcNow();
+        var entry = TrustEntryIssuer.Sign("JM", "node:JM", "JM", [_jmNode.PublicJwk, answerJwk], now.AddMinutes(-1), now.AddDays(30), _jmRoot.Credentials);
+        var rootJson = System.Text.Json.JsonSerializer.Serialize(_jmRoot.PublicJwk);
+        var pinned = Vnti.Wallet.Core.PinnedCountryRoots.Parse($$"""{"roots":[{"authority":"JM","keys":[{{rootJson}}]},{"authority":"operator","keys":[]}]}""");
+        static System.Text.Json.Nodes.JsonObject Served(JsonWebKey k) => System.Text.Json.Nodes.JsonNode.Parse($$"""{"kty":"EC","crv":"P-256","x":"{{k.X}}","y":"{{k.Y}}","kid":"{{k.Kid}}"}""")!.AsObject();
+
+        Assert.Equal(["JM"], pinned.Countries);
+        var accepted = await pinned.VerifyAnswerKeyAsync("JM", Served(answerJwk), entry, now);
+        Assert.Equal(answerJwk.X, accepted["x"]!.GetValue<string>());
+
+        // A key the home service swapped in, another country's root, an unpinned country, or an expired entry are refused.
+        await Assert.ThrowsAsync<Vnti.Wallet.Core.WalletException>(() => pinned.VerifyAnswerKeyAsync("JM", Served(otherJwk), entry, now));
+        var forged = TrustEntryIssuer.Sign("JM", "node:JM", "JM", [_jmNode.PublicJwk, otherJwk], now.AddMinutes(-1), now.AddDays(30), Party.Create("not-jm").Credentials);
+        await Assert.ThrowsAsync<Vnti.Wallet.Core.WalletException>(() => pinned.VerifyAnswerKeyAsync("JM", Served(otherJwk), forged, now));
+        await Assert.ThrowsAsync<Vnti.Wallet.Core.WalletException>(() => pinned.VerifyAnswerKeyAsync("TT", Served(answerJwk), entry, now));
+        await Assert.ThrowsAsync<Vnti.Wallet.Core.WalletException>(() => pinned.VerifyAnswerKeyAsync("JM", Served(answerJwk), entry, now.AddDays(31)));
+    }
+
     private sealed record Party(RsaSecurityKey PublicKey, JsonWebKey PublicJwk, SigningCredentials Credentials)
     {
         public static Party Create(string name)

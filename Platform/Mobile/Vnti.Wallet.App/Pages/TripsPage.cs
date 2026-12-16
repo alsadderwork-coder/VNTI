@@ -47,7 +47,7 @@ public sealed class TripsPage : ContentPage
         var add = new Button { Text = "Check this trip" };
         add.Clicked += async (_, _) => await Ui.RunAsync(this, add, AddAsync);
         var form = Ui.Card(
-            new Label { Text = "Add a trip", FontAttributes = FontAttributes.Bold },
+            Ui.SectionTitle("Add a trip"),
             _application,
             _mode,
             new Label { Text = "Arrival date" },
@@ -93,21 +93,21 @@ public sealed class TripsPage : ContentPage
         _list.Children.Clear();
         if (trips.Count == 0)
         {
-            _list.Children.Add(Ui.Note(_granted.Count == 0 ? "You need a granted authorisation before you can add a trip." : "No trips yet. Add your next flight or sailing below."));
+            _list.Children.Add(Ui.Empty(_granted.Count == 0 ? "You need a granted authorisation before you can add a trip." : "No trips yet. Add your next flight or sailing below."));
         }
 
         foreach (var trip in trips)
         {
-            var remove = new Button { Text = "Remove", BackgroundColor = Colors.Transparent, TextColor = Colors.DarkRed, HorizontalOptions = LayoutOptions.End };
+            var remove = new Button { Text = "Remove", Style = Ui.Style("DangerButton"), HorizontalOptions = LayoutOptions.End };
             remove.Clicked += async (_, _) => await Ui.RunAsync(this, remove, async () =>
             {
                 await _home.RemoveTripAsync(trip.Id, CancellationToken.None);
                 await RefreshAsync();
             });
             var card = Ui.Card(
-                new Label { Text = $"{trip.Destination}{(trip.ServiceNumber is { } s ? $" · {s}" : string.Empty)}{(trip.Carrier is { } c ? $" · {c}" : string.Empty)}", FontAttributes = FontAttributes.Bold },
-                Ui.Note($"Arriving {trip.ArrivalDate:d MMM yyyy} by {trip.Mode}"),
-                new Label { Text = Describe(trip), TextColor = trip.Status == "clear" ? Colors.DarkGreen : trip.Status == "actionNeeded" ? Colors.DarkRed : Colors.Gray },
+                Ui.TitleWithChip(Countries.Name(trip.Destination), trip.Status switch { "clear" => "Clear", "actionNeeded" => "Action needed", _ => "Checking" }, Ui.ToneOf(trip.Status)),
+                Ui.Note($"Arriving {trip.ArrivalDate:d MMM yyyy} by {trip.Mode}{(trip.ServiceNumber is { } s ? $" · {s}" : string.Empty)}{(trip.Carrier is { } c ? $" · {c}" : string.Empty)}"),
+                new Label { Text = Describe(trip) },
                 remove);
             _list.Children.Add(card);
         }

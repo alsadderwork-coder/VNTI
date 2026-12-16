@@ -28,7 +28,7 @@ public sealed class SignInPage : ContentPage
         name.IsVisible = false;
         code.IsVisible = false;
         var signIn = new Button { Text = "Sign in" };
-        var register = new Button { Text = "Create an account", BackgroundColor = Colors.Transparent, TextColor = Colors.DarkBlue };
+        var register = new Button { Text = "Create an account", Style = Ui.Style("SecondaryButton") };
         var verify = new Button { Text = "Confirm e-mail and sign in", IsVisible = false };
 
         signIn.Clicked += async (_, _) => await Ui.RunAsync(this, signIn, async () =>
@@ -59,9 +59,20 @@ public sealed class SignInPage : ContentPage
             signedIn();
         });
 
-        Content = Ui.Page(
-            Ui.Heading("Travel pre-clearance"),
-            Ui.Note("One verified profile, one application per destination. Each destination decides under its own law."),
+        // Brand header over the hero background; the form sits on a card that rises over it.
+        var header = new VerticalStackLayout
+        {
+            Spacing = 10,
+            Padding = new Thickness(24, 56, 24, 72),
+            Children =
+            {
+                new Image { Source = "vnti_mark.png", HeightRequest = 64, WidthRequest = 64, HorizontalOptions = LayoutOptions.Start },
+                new Label { Text = "Travel pre-clearance", FontSize = 28, FontAttributes = FontAttributes.Bold, TextColor = Colors.White },
+                new Label { Text = "One verified profile, one application per destination. Each destination decides under its own law.", FontSize = 15, TextColor = Colors.White.WithAlpha(0.9f) },
+            },
+        };
+        var form = Ui.Card(
+            Ui.SectionTitle("Sign in"),
             Ui.Note("Your account is with your own country's traveller service. If your country is not a member, choose the member country you visited last."),
             home,
             email,
@@ -72,5 +83,21 @@ public sealed class SignInPage : ContentPage
             verify,
             register,
             server);
+        form.Margin = new Thickness(16, -48, 16, 24);
+
+        var hero = new Grid { HeightRequest = 320 };
+        hero.Add(new Image { Source = "hero_background.png", Aspect = Aspect.AspectFill });
+        hero.Add(header);
+        Content = new ScrollView { Content = new VerticalStackLayout { Children = { hero, form } } };
+        NavigationPage.SetHasNavigationBar(this, false);
+    }
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        if (Content is ScrollView { Content: VerticalStackLayout stack } && stack.Children.Count > 1 && stack.Children[1] is VisualElement form)
+        {
+            await Ui.EnterAsync(form);
+        }
     }
 }
