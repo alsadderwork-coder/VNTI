@@ -1,0 +1,116 @@
+using Microsoft.AspNetCore.Mvc;
+using Vnti.Api.Common;
+using Vnti.Api.Common.Filters;
+using Vnti.Api.Common.Mvc;
+using Vnti.Api.Main.Models.Home;
+using Vnti.Core.Domain.Enums;
+using Vnti.Core.Services.Security;
+using Vnti.Infra.Services.Applications;
+using Vnti.Infra.Services.Identity;
+using Vnti.Infra.Services.Travellers;
+
+namespace Vnti.Api.Main.Controllers.TravellerArea;
+
+[Route("api/traveller")]
+[ApiController]
+[UnitOfWork]
+[VntiDeployment(VntiHost.Main, StoreKind.Home)]
+public sealed class TravellerProfileController : ControllerBase
+{
+    [HttpGet("profile")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> Get([FromServices] SvcProfile svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.GetAsync(user.AccountId(), ct));
+    }
+
+    // Financial evidence (FR-FIN): the document stays in the vault; destinations receive assertions only.
+    [HttpPut("language")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> SetLanguage([FromBody] LanguageRequest request, [FromServices] SvcTravellerAccounts svc, CancellationToken ct)
+    {
+        var user = User;
+        await svc.SetLanguageAsync(user.AccountId(), request.Language, ct);
+        return Results.NoContent();
+    }
+
+    [HttpPut("profile/personal")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> UpdatePersonal([FromBody] PersonalDetails details, [FromServices] SvcProfile svc, CancellationToken ct)
+    {
+        var user = User;
+        await svc.UpdatePersonalAsync(user.AccountId(), details, ct);
+        return Results.NoContent();
+    }
+
+    [HttpPut("profile/names")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> SetNames([FromBody] IReadOnlyList<NameInput> names, [FromServices] SvcProfile svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.SetNamesAsync(user.AccountId(), names, ct));
+    }
+
+    [HttpGet("document-types")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public IResult GetDocumentTypes([FromServices] SvcProfile svc) =>
+        Results.Ok(svc.DocumentTypes);
+
+    [HttpPost("profile/documents")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> AddDocument([FromBody] DocumentInput input, [FromServices] SvcProfile svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.AddDocumentAsync(user.AccountId(), input, ct));
+    }
+
+    [HttpGet("profile/continuity")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> ContinuityCases([FromServices] SvcProfile svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.ContinuityCasesAsync(user.AccountId(), ct));
+    }
+
+    [HttpPost("profile/continuity")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> RequestContinuity([FromBody] ContinuityRequestInput input, [FromServices] SvcProfile svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.RequestContinuityAsync(user.AccountId(), input, ct));
+    }
+
+    [HttpPost("profile/continuity/withdraw")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> WithdrawContinuity([FromServices] SvcProfile svc, CancellationToken ct)
+    {
+        var user = User;
+        await svc.WithdrawContinuityAsync(user.AccountId(), ct);
+        return Results.NoContent();
+    }
+
+    [HttpPost("profile/verify-identity")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> VerifyIdentity([FromBody] VerifyIdentityRequest input, [FromServices] SvcProfile svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.VerifyIdentityAsync(user.AccountId(), input.FaceToken, ct, input.AdditionalCaptures(), input.ChipData()));
+    }
+
+    [HttpGet("profile/employer")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> GetTraveller([FromServices] SvcProfile profiles, [FromServices] SvcSubmissions svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(new EmployerRequest(svc.GetEmployer(await profiles.GetTravellerAsync(user.AccountId(), ct))));
+    }
+
+    [HttpPut("profile/employer")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> UpdateEmployer([FromBody] EmployerRequest input, [FromServices] SvcSubmissions svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(new { informed = await svc.UpdateEmployerAsync(user.AccountId(), input.Employer, ct) });
+    }
+}

@@ -1,0 +1,55 @@
+{{- $site := include "vnti.site" . }}
+{{- range .Values.environments }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: vnti-{{ $site }}-platform-{{ include "vnti.suffix" . }}
+  namespace: argocd
+  labels:
+    {{- include "vnti.labels" (dict "site" $site "env" .env "component" "platform") | nindent 4 }}
+  annotations:
+    # After the infrastructure (wave 0, 1): the migration job needs PostgreSQL.
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: vnti-{{ $site }}-{{ include "vnti.suffix" . }}
+  source:
+    repoURL: {{ $.Values.repoURL }}
+    targetRevision: {{ $.Values.targetRevision }}
+    path: Platform/Cloud/Vnti.K8s/Helm/Charts/platform
+    helm:
+      releaseName: platform
+      ignoreMissingValueFiles: true
+      valueFiles:
+        - values.yaml
+        - values-{{ .env }}.yaml
+        - values-{{ .env }}.{{ $site }}.yaml
+      parameters:
+        - name: site
+          value: {{ $site | quote }}
+        {{- if $.Values.imageRepository }}
+        - name: imageRepository
+          value: {{ $.Values.imageRepository | quote }}
+        {{- end }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ include "vnti.namespace" (dict "site" $site "env" .) }}
+  syncPolicy:
+    {{- if not .stopped }}
+    automated:
+      prune: true
+      selfHeal: true
+    {{- end }}
+    syncOptions:
+      - ApplyOutOfSyncOnly=true
+      - CreateNamespace=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 20s
+        factor: 2
+        maxDuration: 5m
+  revisionHistoryLimit: 20
+{{- end }}

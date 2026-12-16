@@ -1,0 +1,249 @@
+using System.Security.Cryptography;
+using NHibernate.Linq;
+using Vnti.Core.Domain.Entities;
+using Vnti.Core.Domain.Enums;
+using Vnti.Core.Services.Catalogue;
+using Vnti.Core.Services.Messaging;
+using Vnti.Infra.NHibernate;
+using Vnti.Infra.NHibernate.Mapping;
+using Vnti.Infra.NHibernate.Types;
+using Vnti.Infra.Services.Assessments;
+using Vnti.Infra.Services.Catalogue;
+using Vnti.Infra.Services.Exchange;
+using Vnti.Infra.Services.Integrations;
+using Vnti.Infra.Services.Movement;
+using Vnti.Infra.Services.Notifications;
+using Vnti.Infra.Services.Payments;
+using Vnti.Infra.Services.Scheduling;
+using Vnti.Infra.Services.Trips;
+using Vnti.Infra.Services.Wallet;
+using Vnti.Infra.Services.Workflow;
+using Vnti.Infra.Settings;
+
+namespace Vnti.Infra.Services.Applications;
+
+/// <summary>
+/// Receives one destination application from the home (ADR-021): checks it against the pinned,
+/// published product version, stores the disclosed package encrypted, prices it and either opens a
+/// checkout or starts the workflow (where the product places the fee in the workflow, it starts it). Idempotent per home draft.
+/// </summary>
+public sealed class SvcIntake(
+    UnitOfWork unitOfWork,
+    SvcCaseStatus caseStatus,
+    SvcWorkflowRuntime workflow,
+    SvcFeeCheckout fees,
+    NodeSettings node,
+    NodeAnswerKey answerKey,
+    TimeProvider timeProvider)
+{
+    private const string Actor = "intake";
+    private const string NumberAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    public async Task ReceiveAsync(SubmissionPackageV1 package, string home, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        if (await session.Query<DestinationApplication>().AnyAsync(a => a.HomeDraftId == package.DraftId, cancellationToken))
+        {
+            return;
+        }
+
+        // ADR-037: answers sealed by the traveller's app or home service are opened here, with this node's key only.
+        if (package.SealedAnswers is not null)
+        {
+            try
+            {
+                package = answerKey.Open(package);
+            }
+            catch (Vnti.Contracts.Credentials.CredentialException)
+            {
+                await caseStatus.NotifyNotAcceptedAsync(package, home, "answers-unreadable", "Your answers could not be opened by this country (its key may have changed). Apply again.", cancellationToken);
+                return;
+            }
+        }
+
+        // ADR-033 R3: no application from a home country without a data exchange instrument.
+        if (Deployments.CountryOf(home) is { } homeCountry && !string.Equals(homeCountry, node.CountryValue, StringComparison.OrdinalIgnoreCase) && !node.LegalBasis.HasExchangeWith(homeCountry))
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "no-exchange-basis", "This country has no data exchange agreement in force with your home country yet.", cancellationToken);
+            return;
+        }
+
+        var product = await session.Query<ProductVersion>()
+            .SingleOrDefaultAsync(p => p.ProductCode == package.ProductCode && p.VersionNumber == package.ProductVersion, cancellationToken);
+        if (product is null || product.Status != ProductVersionStatus.Published || !await Workflow.SvcWorkflowLibrary.IsOfferedAsync(session, product.ProductCode, cancellationToken))
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "product-not-available", "This product version is no longer offered. Start a new application.", cancellationToken);
+            return;
+        }
+
+        var definition = ProductDefinition.Parse(product.DefinitionJson);
+        var publication = definition.ToPublication();
+
+        // ADR-028, ADR-033 R4: a lanes-only country takes applications for lane enrolment products only.
+        if (!node.Programme.TakesApplications && !publication.IsLaneEnrolment)
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "not-taking-applications", "This country provides fast-track lanes only and does not take applications.", cancellationToken);
+            return;
+        }
+
+        // ADR-034: first-time visitors from non-member countries, at the lower assurance level this country allows.
+        if (SvcDestinationIdentity.IsFirstVisit(package))
+        {
+            if (!node.Programme.FirstVisit.Accept)
+            {
+                await caseStatus.NotifyNotAcceptedAsync(package, home, "first-visit-not-accepted", "This country does not yet take applications from first-time visitors who have not travelled to a member country.", cancellationToken);
+                return;
+            }
+
+            if (publication.IsLaneEnrolment && !node.Programme.FirstVisit.FastTrack)
+            {
+                await caseStatus.NotifyNotAcceptedAsync(package, home, "first-visit-no-lanes", "Fast-track lane enrolment is available after your first entry to a member country.", cancellationToken);
+                return;
+            }
+        }
+
+        // ADR-033 R1: the application rides on a travel document the product accepts.
+        if (!publication.AcceptedTravelDocuments.Contains(package.Document.DocumentType))
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "travel-document-not-accepted", $"This product accepts {string.Join(", ", publication.AcceptedTravelDocuments)} as the travel document.", cancellationToken);
+            return;
+        }
+
+        var missing = definition.Questions.Where(q => q.Required && (!package.Answers.TryGetValue(q.Id, out var a) || string.IsNullOrWhiteSpace(a))).Select(q => q.Label).ToList();
+        if (missing.Count > 0)
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "answers-missing", $"Missing answers: {string.Join(", ", missing)}", cancellationToken);
+            return;
+        }
+
+        // ADR-042: a choice answer must be one of the lookup's codes (sealed answers are opened before this point).
+        if (Lookup.InvalidChoice(definition.Questions, definition.Lookups, package.Answers) is { } invalid)
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "answers-invalid", $"Not one of the listed answers: {invalid}", cancellationToken);
+            return;
+        }
+
+        if (package.Expedited && !definition.ExpediteAvailable)
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "expedite-unavailable", "Expedited processing is not offered for this product.", cancellationToken);
+            return;
+        }
+
+        if (definition.HomeAttestation == HomeAttestationModes.Required && package.HomeAttestation is null)
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "home-attestation-missing", "This product needs an attestation from your home country. Ask for it in your profile, then apply again.", cancellationToken);
+            return;
+        }
+
+        if (definition.Identity?.EmployerRequired == true && package.Employer is null)
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "employer-missing", "This product needs your employer or sponsoring organisation. Add it to your profile, then apply again.", cancellationToken);
+            return;
+        }
+
+        // ADR-040: every required document is there, in a format and size the requirement accepts, and matches its hash.
+        if (AttachmentProblem(definition.Attachments, package.Attachments) is { } attachmentProblem)
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "attachments-invalid", attachmentProblem, cancellationToken);
+            return;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var protector = caseStatus.Protector;
+        var received = package.Attachments ?? [];
+        package = package with { Attachments = received.Count == 0 ? null : received.Select(a => a with { ContentBase64 = null }).ToList() };
+        var application = DestinationApplication.Create(
+            Guid.CreateVersion7(),
+            node.CountryValue,
+            NewApplicationNumber(now),
+            package.SubjectId,
+            package.DraftId,
+            package.SubmissionId,
+            product.Id,
+            product.ProductCode,
+            product.VersionNumber,
+            package.Expedited,
+            caseStatus.ProtectPackage(package),
+            protector.Lookup(package.Document.Number),
+            protector.Protect($"{package.Applicant.GivenNames} {package.Applicant.Surname}"),
+            package.Applicant.Nationality,
+            now);
+        application.Priority = package.Priority;
+        application.HomeDeployment = home;
+        await session.SaveAsync(application, cancellationToken);
+        foreach (var file in received)
+        {
+            var attachment = CaseAttachment.Create(Guid.CreateVersion7(), application.Id, file.Code, file.FileName, file.MediaType, file.SizeBytes, file.Sha256, now);
+            attachment.ContentProtected = protector.Protect(file.ContentBase64!);
+            await session.SaveAsync(attachment, cancellationToken);
+        }
+
+        await caseStatus.RecordInitialAsync(application, Actor, cancellationToken);
+
+        // FR-PAY-012: a product may place the fee in its workflow; the payment activity then opens the checkout.
+        if (definition.FeeDue != FeeDueStages.Workflow)
+        {
+            var quote = await fees.OpenAsync(application, product, definition, Actor, cancellationToken);
+            if (quote.Total > 0)
+            {
+                return;
+            }
+
+            await caseStatus.MoveAsync(application, ApplicationStatus.InAssessment, Actor, "no fee due", cancellationToken, new StatusExtras(Quote: quote));
+        }
+        else
+        {
+            await caseStatus.MoveAsync(application, ApplicationStatus.InAssessment, Actor, "fee due later in processing", cancellationToken);
+        }
+
+        // FR-PAY-014: the decision target runs from the start of assessment (from payment when the fee comes first).
+        if (definition.Targets?.For(application.Expedited) is { } hours)
+        {
+            application.DecisionDueAt = now.AddHours(hours);
+        }
+
+        await workflow.StartAsync(application, product, cancellationToken);
+    }
+
+    /// <summary>Destination prefix, year and 8 random characters (no ambiguous letters). Never derived from personal data.</summary>
+    private string NewApplicationNumber(DateTimeOffset now) =>
+        $"{node.CountryValue}-{now.Year}-{RandomNumberGenerator.GetString(NumberAlphabet, 8)}";
+
+    /// <summary>ADR-040: what is wrong with the documents of a package, for the traveller; null when nothing.</summary>
+    public static string? AttachmentProblem(IReadOnlyList<AttachmentRequirement>? requirements, IReadOnlyList<AttachmentV1>? files)
+    {
+        var sent = files ?? [];
+        var asked = requirements ?? [];
+        if (asked.Where(r => r.Required && !sent.Any(f => f.Code == r.Code)).Select(r => r.Label.For(null)).ToList() is { Count: > 0 } missing)
+        {
+            return $"Missing documents: {string.Join(", ", missing)}";
+        }
+
+        foreach (var file in sent)
+        {
+            var requirement = asked.FirstOrDefault(r => r.Code == file.Code);
+            if (requirement is null || sent.Count(f => f.Code == file.Code) > 1)
+            {
+                return $"Document '{file.Code}' was not asked for, or was sent twice.";
+            }
+
+            byte[] content;
+            try
+            {
+                content = Convert.FromBase64String(file.ContentBase64 ?? string.Empty);
+            }
+            catch (FormatException)
+            {
+                return $"Document '{requirement.Label.For(null)}' could not be read.";
+            }
+
+            if (content.Length == 0 || content.Length != file.SizeBytes || content.Length > requirement.MaxSizeKb * 1024 || !requirement.AcceptedMediaTypes.Contains(file.MediaType)
+                || !string.Equals(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(content)), file.Sha256, StringComparison.Ordinal))
+            {
+                return $"Document '{requirement.Label.For(null)}' is not in an accepted format or size, or was damaged on the way.";
+            }
+        }
+
+        return null;
+    }
+}

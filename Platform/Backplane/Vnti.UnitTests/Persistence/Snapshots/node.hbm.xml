@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<hibernate-mapping xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" assembly="Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" xmlns="urn:nhibernate-mapping-2.2">
-  <class name="Vnti.Core.Domain.Audit.AuditEvent" table="audit_event" mutable="false">
+<hibernate-mapping xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" namespace="Vnti.Core.Domain.Entities" assembly="Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" xmlns="urn:nhibernate-mapping-2.2">
+  <class name="AuditEvent" table="audit_event" mutable="false">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
     <property name="Sequence" column="sequence" not-null="true" />
-    <property name="OccurredAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
+    <property name="OccurredAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
     <property name="CountryCode">
       <column name="country_code" unique="false" sql-type="text" />
     </property>
@@ -43,7 +43,7 @@
       <column name="hash" not-null="true" unique="false" sql-type="text" />
     </property>
   </class>
-  <class name="Vnti.Core.Domain.Audit.AuditChainHead" table="audit_chain_head">
+  <class name="AuditChainHead" table="audit_chain_head">
     <id name="Id" column="id" type="Int32">
       <generator class="assigned" />
     </id>
@@ -52,7 +52,7 @@
       <column name="last_hash" not-null="true" unique="false" sql-type="text" />
     </property>
   </class>
-  <class name="Vnti.Core.Domain.Messaging.OutboxMessage" table="outbox_message">
+  <class name="OutboxMessage" table="outbox_message">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -71,15 +71,15 @@
     <property name="PayloadJson">
       <column name="payload_json" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
-    <property name="NextAttemptAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="next_attempt_at" not-null="true" />
-    <property name="DispatchedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="dispatched_at" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="NextAttemptAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="next_attempt_at" not-null="true" />
+    <property name="DispatchedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="dispatched_at" />
     <property name="Attempts" column="attempts" not-null="true" />
     <property name="LastError">
       <column name="last_error" unique="false" sql-type="text" />
     </property>
   </class>
-  <class name="Vnti.Core.Domain.Messaging.InboxMessage" table="inbox_message">
+  <class name="InboxMessage" table="inbox_message">
     <id name="Id" type="String">
       <column name="id" sql-type="text" />
       <generator class="assigned" />
@@ -87,14 +87,14 @@
     <property name="MessageType">
       <column name="message_type" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="ReceivedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
+    <property name="ReceivedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Identity.UserAccount" table="user_account">
+  <class name="UserAccount" table="user_account">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
     <version name="Version" column="version" />
-    <property name="Kind" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Identity.AccountKind, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Kind" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.AccountKind, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="kind" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="Email">
@@ -112,19 +112,19 @@
     <property name="DisplayName">
       <column name="display_name" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="EmailVerifiedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="email_verified_at" />
+    <property name="EmailVerifiedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="email_verified_at" />
     <property name="EmailVerificationCodeHash">
       <column name="email_verification_code_hash" unique="false" sql-type="text" />
     </property>
     <property name="FailedSignIns" column="failed_sign_ins" not-null="true" />
-    <property name="LockedUntil" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="locked_until" />
+    <property name="LockedUntil" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="locked_until" />
     <property name="SecondFactor">
       <column name="second_factor" unique="false" sql-type="text" />
     </property>
     <property name="Active" column="active" not-null="true" />
-    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Identity.RefreshToken" table="refresh_token">
+  <class name="RefreshToken" table="refresh_token">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -133,12 +133,12 @@
     <property name="TokenHash">
       <column name="token_hash" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="IssuedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="issued_at" not-null="true" />
-    <property name="ExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
-    <property name="UsedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="used_at" />
-    <property name="RevokedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="revoked_at" />
+    <property name="IssuedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="issued_at" not-null="true" />
+    <property name="ExpiresAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
+    <property name="UsedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="used_at" />
+    <property name="RevokedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="revoked_at" />
   </class>
-  <class name="Vnti.Core.Domain.Catalogue.ProductVersion" table="product_version">
+  <class name="ProductVersion" table="product_version">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -153,7 +153,7 @@
     <property name="Name">
       <column name="name" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Catalogue.ProductVersionStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.ProductVersionStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="DefinitionJson">
@@ -162,15 +162,15 @@
     <property name="CreatedBy">
       <column name="created_by" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="SubmittedBy">
       <column name="submitted_by" unique="false" sql-type="text" />
     </property>
-    <property name="SubmittedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="submitted_at" />
+    <property name="SubmittedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="submitted_at" />
     <property name="PublishedBy">
       <column name="published_by" unique="false" sql-type="text" />
     </property>
-    <property name="PublishedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="published_at" />
+    <property name="PublishedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="published_at" />
     <property name="ChangeNote">
       <column name="change_note" unique="false" sql-type="text" />
     </property>
@@ -178,7 +178,7 @@
       <column name="design_json" unique="false" sql-type="text" />
     </property>
   </class>
-  <class name="Vnti.Core.Domain.Applications.DestinationApplication" table="destination_application">
+  <class name="DestinationApplication" table="destination_application">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -203,7 +203,7 @@
     </property>
     <property name="ProductVersionNumber" column="product_version_number" not-null="true" />
     <property name="Expedited" column="expedited" not-null="true" />
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Applications.ApplicationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.ApplicationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="PackageProtected">
@@ -218,26 +218,26 @@
     <property name="Nationality">
       <column name="nationality" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="ReceivedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
-    <property name="UpdatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
-    <property name="DecidedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" />
-    <property name="DecisionDueAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decision_due_at" />
-    <property name="ContentRedactedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="content_redacted_at" />
+    <property name="ReceivedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
+    <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
+    <property name="DecidedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" />
+    <property name="DecisionDueAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decision_due_at" />
+    <property name="ContentRedactedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="content_redacted_at" />
     <property name="LegalHold" column="legal_hold" not-null="true" />
     <property name="LegalHoldReason">
       <column name="legal_hold_reason" unique="false" sql-type="text" />
     </property>
     <property name="Priority" column="priority" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Applications.ApplicationEvent" table="application_event" mutable="false">
+  <class name="ApplicationEvent" table="application_event" mutable="false">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
     <property name="ApplicationId" column="application_id" not-null="true" />
-    <property name="FromStatus" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Applications.ApplicationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="FromStatus" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.ApplicationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="from_status" unique="false" sql-type="text" />
     </property>
-    <property name="ToStatus" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Applications.ApplicationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="ToStatus" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.ApplicationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="to_status" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="Actor">
@@ -246,14 +246,14 @@
     <property name="Reason">
       <column name="reason" unique="false" sql-type="text" />
     </property>
-    <property name="OccurredAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
+    <property name="OccurredAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Applications.Decision" table="decision" mutable="false">
+  <class name="Decision" table="decision" mutable="false">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
     <property name="ApplicationId" column="application_id" not-null="true" />
-    <property name="Outcome" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Applications.DecisionOutcome, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Outcome" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.DecisionOutcome, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="outcome" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="Automated" column="automated" not-null="true" />
@@ -267,12 +267,12 @@
       <column name="reason_text" unique="false" sql-type="text" />
     </property>
     <property name="ProductVersionNumber" column="product_version_number" not-null="true" />
-    <property name="Stage" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Applications.DecisionStage, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Stage" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.DecisionStage, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="stage" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="DecidedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" not-null="true" />
+    <property name="DecidedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Applications.InformationRequest" table="information_request">
+  <class name="InformationRequest" table="information_request">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -284,17 +284,17 @@
     <property name="RequestedBy">
       <column name="requested_by" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="RequestedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="requested_at" not-null="true" />
-    <property name="RespondBy" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="respond_by" not-null="true" />
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Applications.InformationRequestStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="RequestedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="requested_at" not-null="true" />
+    <property name="RespondBy" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="respond_by" not-null="true" />
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.InformationRequestStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="Response">
       <column name="response" unique="false" sql-type="text" />
     </property>
-    <property name="RespondedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="responded_at" />
+    <property name="RespondedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="responded_at" />
   </class>
-  <class name="Vnti.Core.Domain.Payments.PaymentOrder" table="payment_order">
+  <class name="PaymentOrder" table="payment_order">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -309,7 +309,7 @@
     <property name="QuoteJson">
       <column name="quote_json" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Payments.PaymentStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.PaymentStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="ProviderCheckoutId">
@@ -318,8 +318,8 @@
     <property name="CheckoutUrl">
       <column name="checkout_url" unique="false" sql-type="text" />
     </property>
-    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
-    <property name="CompletedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="CompletedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" />
     <property name="RefundedAmount">
       <column name="refunded_amount" not-null="true" unique="false" sql-type="numeric(18,4)" />
     </property>
@@ -327,7 +327,7 @@
       <column name="refund_requested_amount" not-null="true" unique="false" sql-type="numeric(18,4)" />
     </property>
   </class>
-  <class name="Vnti.Core.Domain.Payments.PaymentEvent" table="payment_event">
+  <class name="PaymentEvent" table="payment_event">
     <id name="Id" type="String">
       <column name="id" sql-type="text" />
       <generator class="assigned" />
@@ -339,15 +339,15 @@
     <property name="PayloadJson">
       <column name="payload_json" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="ReceivedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
+    <property name="ReceivedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Payments.FeeLedgerEntry" table="fee_ledger_entry">
+  <class name="FeeLedgerEntry" table="fee_ledger_entry">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
     <property name="PaymentOrderId" column="payment_order_id" />
     <property name="ApplicationId" column="application_id" not-null="true" />
-    <property name="Kind" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Payments.LedgerEntryKind, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Kind" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.LedgerEntryKind, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="kind" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="LineCode">
@@ -371,9 +371,9 @@
     <property name="Reference">
       <column name="reference" unique="false" sql-type="text" />
     </property>
-    <property name="OccurredAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
+    <property name="OccurredAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Workflow.WorkflowInstance" table="workflow_instance">
+  <class name="WorkflowInstance" table="workflow_instance">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -383,17 +383,17 @@
     <property name="CurrentStepId">
       <column name="current_step_id" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Workflow.WorkflowStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.WorkflowStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="StartedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="started_at" not-null="true" />
-    <property name="UpdatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
+    <property name="StartedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="started_at" not-null="true" />
+    <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
     <property name="FactsJson">
       <column name="facts_json" unique="false" sql-type="text" />
     </property>
     <property name="TripCheckId" column="trip_check_id" />
   </class>
-  <class name="Vnti.Core.Domain.Workflow.WorkflowStepLog" table="workflow_step_log" mutable="false">
+  <class name="WorkflowStepLog" table="workflow_step_log" mutable="false">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -410,9 +410,9 @@
     <property name="Detail">
       <column name="detail" unique="false" sql-type="text" />
     </property>
-    <property name="OccurredAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
+    <property name="OccurredAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Workflow.ReviewTask" table="review_task">
+  <class name="ReviewTask" table="review_task">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -425,17 +425,17 @@
     <property name="RequiredRole">
       <column name="required_role" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Workflow.ReviewTaskStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.ReviewTaskStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="ClaimedBy">
       <column name="claimed_by" unique="false" sql-type="text" />
     </property>
-    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
-    <property name="CompletedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" />
-    <property name="DueAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="due_at" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="CompletedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" />
+    <property name="DueAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="due_at" />
   </class>
-  <class name="Vnti.Core.Domain.Workflow.WorkflowBranch" table="workflow_branch">
+  <class name="WorkflowBranch" table="workflow_branch">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -450,12 +450,12 @@
     <property name="CurrentStepId">
       <column name="current_step_id" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Workflow.WorkflowBranchStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.WorkflowBranchStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="UpdatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
+    <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Workflow.WorkflowWait" table="workflow_wait">
+  <class name="WorkflowWait" table="workflow_wait">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -466,23 +466,23 @@
     <property name="StepId">
       <column name="step_id" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="Kind" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Workflow.WorkflowWaitKind, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Kind" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.WorkflowWaitKind, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="kind" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="EventName">
       <column name="event_name" unique="false" sql-type="text" />
     </property>
-    <property name="DueAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="due_at" />
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Workflow.WorkflowWaitStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="DueAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="due_at" />
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.WorkflowWaitStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="ResolvedBy">
       <column name="resolved_by" unique="false" sql-type="text" />
     </property>
-    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
-    <property name="ResolvedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="resolved_at" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="ResolvedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="resolved_at" />
   </class>
-  <class name="Vnti.Core.Domain.Assessments.ExternalCheck" table="external_check" mutable="false">
+  <class name="ExternalCheck" table="external_check" mutable="false">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -490,7 +490,7 @@
     <property name="CheckKind">
       <column name="check_kind" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Assessments.CheckStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.CheckStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="Provider">
@@ -505,21 +505,21 @@
     <property name="Detail">
       <column name="detail" unique="false" sql-type="text" />
     </property>
-    <property name="CompletedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" not-null="true" />
+    <property name="CompletedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Assessments.AssessmentFinding" table="assessment_finding" mutable="false">
+  <class name="AssessmentFinding" table="assessment_finding" mutable="false">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
     <property name="ApplicationId" column="application_id" not-null="true" />
     <property name="Round" column="round" not-null="true" />
-    <property name="Dimension" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Assessments.AssessmentDimension, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Dimension" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.AssessmentDimension, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="dimension" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="RuleId">
       <column name="rule_id" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="Outcome" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Assessments.FindingOutcome, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Outcome" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.FindingOutcome, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="outcome" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="Explanation">
@@ -529,9 +529,9 @@
       <column name="evidence_ref" unique="false" sql-type="text" />
     </property>
     <property name="ProductVersionNumber" column="product_version_number" not-null="true" />
-    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Authorisations.Authorisation" table="authorisation">
+  <class name="Authorisation" table="authorisation">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -555,15 +555,15 @@
     <property name="DocumentIssuingCountry">
       <column name="document_issuing_country" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="ValidFrom" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="valid_from" not-null="true" />
-    <property name="ValidUntil" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="valid_until" not-null="true" />
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Authorisations.AuthorisationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="ValidFrom" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="valid_from" not-null="true" />
+    <property name="ValidUntil" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="valid_until" not-null="true" />
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.AuthorisationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="CredentialJws">
       <column name="credential_jws" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="IssuedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="issued_at" not-null="true" />
+    <property name="IssuedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="issued_at" not-null="true" />
     <property name="StayExtensionDays" column="stay_extension_days" not-null="true" />
     <property name="StatusListIndex" column="status_list_index" />
     <property name="FastTrack" column="fast_track" not-null="true" />
@@ -572,11 +572,11 @@
     </property>
     <property name="BorderRevision" column="border_revision" not-null="true" />
     <property name="BorderSyncedRevision" column="border_synced_revision" />
-    <property name="BorderSyncedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="border_synced_at" />
+    <property name="BorderSyncedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="border_synced_at" />
     <property name="BorderReference">
       <column name="border_reference" unique="false" sql-type="text" />
     </property>
-    <property name="BorderSyncDueAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="border_sync_due_at" />
+    <property name="BorderSyncDueAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="border_sync_due_at" />
     <property name="BorderSyncAttempts" column="border_sync_attempts" not-null="true" />
     <property name="BorderSyncError">
       <column name="border_sync_error" unique="false" sql-type="text" />
@@ -593,19 +593,19 @@
     </property>
     <property name="NationalRevision" column="national_revision" not-null="true" />
     <property name="NationalSyncedRevision" column="national_synced_revision" />
-    <property name="NationalSyncedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="national_synced_at" />
-    <property name="NationalSyncDueAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="national_sync_due_at" />
+    <property name="NationalSyncedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="national_synced_at" />
+    <property name="NationalSyncDueAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="national_sync_due_at" />
     <property name="NationalSyncAttempts" column="national_sync_attempts" not-null="true" />
     <property name="NationalSyncError">
       <column name="national_sync_error" unique="false" sql-type="text" />
     </property>
   </class>
-  <class name="Vnti.Core.Domain.Authorisations.AuthorisationStatusEvent" table="authorisation_status_event" mutable="false">
+  <class name="AuthorisationStatusEvent" table="authorisation_status_event" mutable="false">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
     <property name="AuthorisationId" column="authorisation_id" not-null="true" />
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Authorisations.AuthorisationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.AuthorisationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="Actor">
@@ -614,9 +614,9 @@
     <property name="Reason">
       <column name="reason" unique="false" sql-type="text" />
     </property>
-    <property name="OccurredAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
+    <property name="OccurredAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Authorisations.WalletOffer" table="wallet_offer">
+  <class name="WalletOffer" table="wallet_offer">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -625,10 +625,10 @@
     <property name="CodeHash">
       <column name="code_hash" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
-    <property name="ExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
-    <property name="RedeemedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="redeemed_at" />
-    <property name="CredentialIssuedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="credential_issued_at" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="ExpiresAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
+    <property name="RedeemedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="redeemed_at" />
+    <property name="CredentialIssuedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="credential_issued_at" />
     <property name="TxCodeHash">
       <column name="tx_code_hash" unique="false" sql-type="text" />
     </property>
@@ -636,19 +636,19 @@
     <property name="IssuerStateHash">
       <column name="issuer_state_hash" unique="false" sql-type="text" />
     </property>
-    <property name="WithdrawnAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="withdrawn_at" />
+    <property name="WithdrawnAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="withdrawn_at" />
   </class>
-  <class name="Vnti.Core.Domain.Authorisations.WalletNonce" table="wallet_nonce">
+  <class name="WalletNonce" table="wallet_nonce">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
     <property name="NonceHash">
       <column name="nonce_hash" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="ExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
-    <property name="UsedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="used_at" />
+    <property name="ExpiresAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
+    <property name="UsedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="used_at" />
   </class>
-  <class name="Vnti.Core.Domain.Authorisations.WalletAuthorization" table="wallet_authorization">
+  <class name="WalletAuthorization" table="wallet_authorization">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -675,8 +675,8 @@
     <property name="WalletKeyStorage">
       <column name="wallet_key_storage" unique="false" sql-type="text" />
     </property>
-    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
-    <property name="ExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="ExpiresAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
     <property name="HomeStateHash">
       <column name="home_state_hash" unique="false" sql-type="text" />
     </property>
@@ -690,10 +690,10 @@
     <property name="CodeHash">
       <column name="code_hash" unique="false" sql-type="text" />
     </property>
-    <property name="CodeExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="code_expires_at" />
-    <property name="RedeemedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="redeemed_at" />
+    <property name="CodeExpiresAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="code_expires_at" />
+    <property name="RedeemedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="redeemed_at" />
   </class>
-  <class name="Vnti.Core.Domain.Authorisations.WalletAccessToken" table="wallet_access_token">
+  <class name="WalletAccessToken" table="wallet_access_token">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -709,8 +709,8 @@
     <property name="DpopThumbprint">
       <column name="dpop_thumbprint" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="ExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
-    <property name="CredentialIssuedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="credential_issued_at" />
+    <property name="ExpiresAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
+    <property name="CredentialIssuedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="credential_issued_at" />
     <property name="HolderKeyThumbprint">
       <column name="holder_key_thumbprint" unique="false" sql-type="text" />
     </property>
@@ -718,7 +718,7 @@
       <column name="holder_key_storage" unique="false" sql-type="text" />
     </property>
   </class>
-  <class name="Vnti.Core.Domain.Authorisations.PresentationSession" table="presentation_session">
+  <class name="PresentationSession" table="presentation_session">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -735,9 +735,9 @@
     <property name="Nonce">
       <column name="nonce" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
-    <property name="ExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
-    <property name="RespondedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="responded_at" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="ExpiresAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
+    <property name="RespondedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="responded_at" />
     <property name="Status">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
@@ -757,7 +757,7 @@
       <column name="encryption_key_protected" unique="false" sql-type="text" />
     </property>
   </class>
-  <class name="Vnti.Core.Domain.Authorisations.Verifier" table="verifier">
+  <class name="Verifier" table="verifier">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -775,9 +775,9 @@
       <column name="public_jwk" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="Active" column="active" not-null="true" />
-    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Exchange.CrossBorderRequest" table="cross_border_request">
+  <class name="CrossBorderRequest" table="cross_border_request">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -786,7 +786,7 @@
       <column name="country_code" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="RequestId" column="request_id" not-null="true" />
-    <property name="Direction" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Exchange.CrossBorderDirection, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Direction" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.CrossBorderDirection, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="direction" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="CounterpartCountry">
@@ -811,8 +811,8 @@
     <property name="RequestedBy">
       <column name="requested_by" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="RequestedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="requested_at" not-null="true" />
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Exchange.CrossBorderStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="RequestedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="requested_at" not-null="true" />
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.CrossBorderStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="ReleasedScope">
@@ -824,16 +824,16 @@
     <property name="DecisionNote">
       <column name="decision_note" unique="false" sql-type="text" />
     </property>
-    <property name="DecidedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" />
+    <property name="DecidedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" />
     <property name="Attestation">
       <column name="attestation" unique="false" sql-type="text" />
     </property>
     <property name="RelayDeployment">
       <column name="relay_deployment" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Assessments.ScreeningHit" table="screening_hit">
+  <class name="ScreeningHit" table="screening_hit">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -861,8 +861,8 @@
     <property name="Signature">
       <column name="signature" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="ObservedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="observed_at" not-null="true" />
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Assessments.ScreeningHitStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="ObservedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="observed_at" not-null="true" />
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.ScreeningHitStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="ResolvedBy">
@@ -871,9 +871,9 @@
     <property name="Resolution">
       <column name="resolution" unique="false" sql-type="text" />
     </property>
-    <property name="ResolvedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="resolved_at" />
+    <property name="ResolvedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="resolved_at" />
   </class>
-  <class name="Vnti.Core.Domain.Notifications.NotificationTemplate" table="notification_template">
+  <class name="NotificationTemplate" table="notification_template">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -900,9 +900,9 @@
     <property name="CreatedBy">
       <column name="created_by" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Authorisations.CarrierPolicy" table="carrier_policy">
+  <class name="CarrierPolicy" table="carrier_policy">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -926,9 +926,9 @@
     <property name="CreatedBy">
       <column name="created_by" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Integrations.AdapterSettingChange" table="adapter_setting_change">
+  <class name="AdapterSettingChange" table="adapter_setting_change">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -944,19 +944,19 @@
     <property name="ProposedBy">
       <column name="proposed_by" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="ProposedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="proposed_at" not-null="true" />
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Integrations.AdapterSettingStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="ProposedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="proposed_at" not-null="true" />
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.AdapterSettingStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="DecidedBy">
       <column name="decided_by" unique="false" sql-type="text" />
     </property>
-    <property name="DecidedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" />
+    <property name="DecidedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" />
     <property name="DecisionNote">
       <column name="decision_note" unique="false" sql-type="text" />
     </property>
   </class>
-  <class name="Vnti.Core.Domain.Movement.PassengerBooking" table="passenger_booking">
+  <class name="PassengerBooking" table="passenger_booking">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -981,9 +981,9 @@
       <column name="inbound_flight" unique="false" sql-type="text" />
     </property>
     <property name="AuthorisationId" column="authorisation_id" />
-    <property name="ReceivedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
+    <property name="ReceivedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Movement.AirlineEvent" table="airline_event">
+  <class name="AirlineEvent" table="airline_event">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -996,10 +996,10 @@
     <property name="Flight">
       <column name="flight" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="EventType" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Movement.AirlineEventType, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="EventType" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.AirlineEventType, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="event_type" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="EventTime" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="event_time" not-null="true" />
+    <property name="EventTime" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="event_time" not-null="true" />
     <property name="DocumentNumberLookup">
       <column name="document_number_lookup" not-null="true" unique="false" sql-type="text" />
     </property>
@@ -1007,9 +1007,9 @@
       <column name="document_issuing_country" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="AuthorisationId" column="authorisation_id" />
-    <property name="ReceivedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
+    <property name="ReceivedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Movement.MovementEvent" table="movement_event">
+  <class name="MovementEvent" table="movement_event">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -1019,14 +1019,14 @@
     <property name="SourceEventId">
       <column name="source_event_id" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="Direction" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Movement.MovementDirection, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Direction" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.MovementDirection, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="direction" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="EventTime" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="event_time" not-null="true" />
+    <property name="EventTime" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="event_time" not-null="true" />
     <property name="SourceTimeZone">
       <column name="source_time_zone" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="IngestedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="ingested_at" not-null="true" />
+    <property name="IngestedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="ingested_at" not-null="true" />
     <property name="Checkpoint">
       <column name="checkpoint" not-null="true" unique="false" sql-type="text" />
     </property>
@@ -1045,7 +1045,7 @@
     <property name="IdentityVerificationRef">
       <column name="identity_verification_ref" unique="false" sql-type="text" />
     </property>
-    <property name="State" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Movement.MovementState, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="State" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.MovementState, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="state" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="CorrectsSourceEventId">
@@ -1053,7 +1053,7 @@
     </property>
     <property name="AuthorisationId" column="authorisation_id" />
   </class>
-  <class name="Vnti.Core.Domain.Movement.MovementDiscrepancy" table="movement_discrepancy">
+  <class name="MovementDiscrepancy" table="movement_discrepancy">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -1062,7 +1062,7 @@
     <property name="SubjectId">
       <column name="subject_id" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="Kind" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Movement.DiscrepancyKind, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Kind" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.DiscrepancyKind, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="kind" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="OccurrenceKey">
@@ -1071,19 +1071,19 @@
     <property name="Detail">
       <column name="detail" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Movement.DiscrepancyStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.DiscrepancyStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="DetectedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="detected_at" not-null="true" />
+    <property name="DetectedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="detected_at" not-null="true" />
     <property name="ReviewedBy">
       <column name="reviewed_by" unique="false" sql-type="text" />
     </property>
     <property name="ReviewNote">
       <column name="review_note" unique="false" sql-type="text" />
     </property>
-    <property name="ReviewedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="reviewed_at" />
+    <property name="ReviewedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="reviewed_at" />
   </class>
-  <class name="Vnti.Core.Domain.Authorisations.RetiredStatusIndex" table="retired_status_index">
+  <class name="RetiredStatusIndex" table="retired_status_index">
     <id name="Id" column="id" type="Int32">
       <generator class="assigned" />
     </id>
@@ -1091,9 +1091,9 @@
     <property name="Reason">
       <column name="reason" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="RetiredAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="retired_at" not-null="true" />
+    <property name="RetiredAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="retired_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Exchange.HomeAttestationCase" table="home_attestation_case">
+  <class name="HomeAttestationCase" table="home_attestation_case">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -1114,27 +1114,27 @@
     <property name="Nationality">
       <column name="nationality" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Exchange.HomeAttestationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.HomeAttestationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="ReceivedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
+    <property name="ReceivedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
     <property name="DecidedBy">
       <column name="decided_by" unique="false" sql-type="text" />
     </property>
     <property name="Reason">
       <column name="reason" unique="false" sql-type="text" />
     </property>
-    <property name="DecidedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" />
+    <property name="DecidedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" />
     <property name="AttestationId" column="attestation_id" />
     <property name="Attestation">
       <column name="attestation" unique="false" sql-type="text" />
     </property>
-    <property name="ExpiresAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" />
+    <property name="ExpiresAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" />
     <property name="HomeDeployment">
       <column name="home_deployment" not-null="true" unique="false" sql-type="text" />
     </property>
   </class>
-  <class name="Vnti.Core.Domain.Attachments.CaseAttachment" table="case_attachment">
+  <class name="CaseAttachment" table="case_attachment">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -1155,9 +1155,9 @@
     <property name="ContentProtected">
       <column name="content_protected" unique="false" sql-type="text" />
     </property>
-    <property name="ReceivedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
+    <property name="ReceivedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Workflow.WorkflowBlock" table="workflow_block">
+  <class name="WorkflowBlock" table="workflow_block">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -1175,7 +1175,7 @@
     <property name="Description">
       <column name="description" unique="false" sql-type="text" />
     </property>
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Workflow.WorkflowBlockStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.WorkflowBlockStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="StepsJson">
@@ -1187,17 +1187,41 @@
     <property name="CreatedBy">
       <column name="created_by" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="SubmittedBy">
       <column name="submitted_by" unique="false" sql-type="text" />
     </property>
-    <property name="SubmittedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="submitted_at" />
+    <property name="SubmittedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="submitted_at" />
     <property name="PublishedBy">
       <column name="published_by" unique="false" sql-type="text" />
     </property>
-    <property name="PublishedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="published_at" />
+    <property name="PublishedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="published_at" />
   </class>
-  <class name="Vnti.Core.Domain.Identity.StaffRole" table="staff_role">
+  <class name="WorkflowLibraryItem" table="workflow_library_item">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="CountryCode">
+      <column name="country_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Kind">
+      <column name="kind" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Code">
+      <column name="code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Active" column="active" not-null="true" />
+    <property name="Archived" column="archived" not-null="true" />
+    <property name="ClassificationsJson">
+      <column name="classifications_json" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="UpdatedBy">
+      <column name="updated_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
+  </class>
+  <class name="StaffRole" table="staff_role">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -1222,9 +1246,9 @@
     <property name="UpdatedBy">
       <column name="updated_by" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="UpdatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
+    <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
   </class>
-  <class name="Vnti.Core.Domain.Identity.PermissionOverride" table="permission_override">
+  <class name="PermissionOverride" table="permission_override">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -1234,21 +1258,21 @@
       <column name="permission" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="IsGrant" column="is_grant" not-null="true" />
-    <property name="StartsAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="starts_at" not-null="true" />
-    <property name="EndsAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="ends_at" />
+    <property name="StartsAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="starts_at" not-null="true" />
+    <property name="EndsAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="ends_at" />
     <property name="Reason">
       <column name="reason" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="CreatedBy">
       <column name="created_by" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="RevokedBy">
       <column name="revoked_by" unique="false" sql-type="text" />
     </property>
-    <property name="RevokedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="revoked_at" />
+    <property name="RevokedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="revoked_at" />
   </class>
-  <class name="Vnti.Core.Domain.Identity.IntegrationClient" table="integration_client">
+  <class name="IntegrationClient" table="integration_client">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -1271,24 +1295,24 @@
     <property name="NetworksJson">
       <column name="networks_json" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Identity.IntegrationClientStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.IntegrationClientStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="CreatedBy">
       <column name="created_by" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="ApprovedBy">
       <column name="approved_by" unique="false" sql-type="text" />
     </property>
-    <property name="ApprovedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="approved_at" />
-    <property name="SecretRotatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="secret_rotated_at" />
-    <property name="LastUsedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="last_used_at" />
+    <property name="ApprovedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="approved_at" />
+    <property name="SecretRotatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="secret_rotated_at" />
+    <property name="LastUsedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="last_used_at" />
     <property name="LastUsedFrom">
       <column name="last_used_from" unique="false" sql-type="text" />
     </property>
   </class>
-  <class name="Vnti.Core.Domain.Settings.CountrySettingsVersion" table="country_settings_version">
+  <class name="CountrySettingsVersion" table="country_settings_version">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -1300,7 +1324,7 @@
     <property name="Description">
       <column name="description" unique="false" sql-type="text" />
     </property>
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Settings.SettingsStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.SettingsStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="BodyJson">
@@ -1309,17 +1333,17 @@
     <property name="CreatedBy">
       <column name="created_by" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="CreatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="SubmittedBy">
       <column name="submitted_by" unique="false" sql-type="text" />
     </property>
-    <property name="SubmittedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="submitted_at" />
+    <property name="SubmittedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="submitted_at" />
     <property name="ActivatedBy">
       <column name="activated_by" unique="false" sql-type="text" />
     </property>
-    <property name="ActivatedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="activated_at" />
+    <property name="ActivatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="activated_at" />
   </class>
-  <class name="Vnti.Core.Domain.Trips.TripCheck" table="trip_check">
+  <class name="TripCheck" table="trip_check">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
     </id>
@@ -1336,14 +1360,14 @@
       <column name="service_number" unique="false" sql-type="text" />
     </property>
     <property name="ArrivalDate" type="NHibernate.Type.DateOnlyAsDateType, NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4" column="arrival_date" not-null="true" />
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Trips.TripCheckStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.TripCheckStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="Reasons">
       <column name="reasons" unique="false" sql-type="text" />
     </property>
-    <property name="RequestedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="requested_at" not-null="true" />
-    <property name="StartedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="started_at" />
-    <property name="CompletedAt" type="Vnti.Infra.Persistence.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" />
+    <property name="RequestedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="requested_at" not-null="true" />
+    <property name="StartedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="started_at" />
+    <property name="CompletedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" />
   </class>
 </hibernate-mapping>

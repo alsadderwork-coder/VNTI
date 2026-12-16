@@ -35,11 +35,14 @@ public sealed class EndpointGuardCoverageTests
         where T : class =>
         host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().ToList();
 
+    // MVC attribute routes have no leading slash ("api/..."), minimal API routes do ("/health").
+    private static string Route(RouteEndpoint endpoint) => "/" + (endpoint.RoutePattern.RawText ?? string.Empty).TrimStart('/');
+
     private static void AssertGuarded(IEnumerable<RouteEndpoint> endpoints)
     {
         var unguarded = endpoints
             .Where(e => e.Metadata.GetMetadata<RequiredPermissionAttribute>() is null && e.Metadata.GetMetadata<IAllowAnonymous>() is null)
-            .Select(e => e.RoutePattern.RawText)
+            .Select(Route)
             .ToList();
         Assert.Empty(unguarded);
     }
@@ -53,7 +56,7 @@ public sealed class EndpointGuardCoverageTests
         AssertGuarded(endpoints);
 
         var apiOutsideCountryGroup = endpoints
-            .Select(e => e.RoutePattern.RawText ?? string.Empty)
+            .Select(Route)
             .Where(p => p.StartsWith("/api/", StringComparison.Ordinal) && !p.StartsWith("/api/countries/{countryCode}/", StringComparison.Ordinal))
             .ToList();
         Assert.Empty(apiOutsideCountryGroup);
@@ -78,13 +81,58 @@ public sealed class EndpointGuardCoverageTests
     public void Integration_is_the_only_door_and_serves_no_people(bool node)
     {
         using var integration = new Host<Vnti.Api.Integration.IntegrationApiEntryPoint>(node);
-        var integrationRoutes = Endpoints(integration).Select(e => e.RoutePattern.RawText ?? string.Empty).ToList();
+        var integrationRoutes = Endpoints(integration).Select(Route).ToList();
         AssertGuarded(Endpoints(integration));
         Assert.Contains("/federation/v1/messages", integrationRoutes);
         Assert.DoesNotContain(integrationRoutes, r => r.StartsWith("/api/", StringComparison.Ordinal) || r.StartsWith("/auth/", StringComparison.Ordinal) || r.StartsWith("/wallet/", StringComparison.Ordinal));
 
         using var main = new Host<Vnti.Api.Main.MainApiEntryPoint>(node);
-        var mainRoutes = Endpoints(main).Select(e => e.RoutePattern.RawText ?? string.Empty).ToList();
+        var mainRoutes = Endpoints(main).Select(Route).ToList();
         Assert.DoesNotContain(mainRoutes, r => IntegrationOnly.Any(prefix => r.StartsWith(prefix, StringComparison.Ordinal)));
     }
+
+    /// <summary>
+    /// The route table of every process and deployment kind: verb, route, permission or anonymous, transaction and
+    /// rate limit. A change to it must be deliberate (ADR-045 moved the routes to controllers without changing them).
+    /// Set VNTI_UPDATE_ROUTE_SNAPSHOT=1 to rewrite the snapshot after an intended change.
+    /// </summary>
+    [Fact]
+    public void Route_table_matches_the_snapshot()
+    {
+        var lines = new List<string>();
+        foreach (var node in new[] { false, true })
+        {
+            var kind = node ? "node" : "home";
+            using (var main = new Host<Vnti.Api.Main.MainApiEntryPoint>(node))
+            {
+                lines.AddRange(Endpoints(main).Select(e => Describe("main", kind, e)));
+            }
+
+            using var integration = new Host<Vnti.Api.Integration.IntegrationApiEntryPoint>(node);
+            lines.AddRange(Endpoints(integration).Select(e => Describe("integration", kind, e)));
+        }
+
+        lines.Sort(StringComparer.Ordinal);
+        var actual = string.Join('\n', lines) + "\n";
+        var path = Path.Combine(SnapshotFolder(), "routes.txt");
+        if (Environment.GetEnvironmentVariable("VNTI_UPDATE_ROUTE_SNAPSHOT") == "1")
+        {
+            File.WriteAllText(path, actual);
+        }
+
+        Assert.Equal(File.ReadAllText(path), actual);
+    }
+
+    private static string Describe(string process, string kind, RouteEndpoint endpoint)
+    {
+        var verbs = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods is { Count: > 0 } m ? string.Join(',', m) : "ANY";
+        var guard = endpoint.Metadata.GetMetadata<RequiredPermissionAttribute>()?.Permission
+            ?? (endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null ? "anonymous" : "UNGUARDED");
+        var country = endpoint.Metadata.GetMetadata<Vnti.Api.Common.Filters.CountryScopedAttribute>() is not null || Route(endpoint).StartsWith("/api/countries/", StringComparison.Ordinal) ? " country" : string.Empty;
+        var limit = endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()?.PolicyName is { } p ? $" limit:{p}" : string.Empty;
+        return $"{process} {kind} {verbs} {Route(endpoint)} {guard}{country}{limit}";
+    }
+
+    private static string SnapshotFolder([System.Runtime.CompilerServices.CallerFilePath] string path = "") =>
+        Path.Combine(Path.GetDirectoryName(path)!, "Snapshots");
 }

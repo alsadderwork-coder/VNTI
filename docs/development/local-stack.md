@@ -65,6 +65,17 @@ its Kafka topic (`vnti.node-JM.local`, `vnti.home-JM.local`, ...). `GET /health/
 connections. Switch them on together: Kafka on without the `kafka` container leaves local messages waiting in the
 outbox until it is reachable.
 
+OpenSearch (ADR-045) is a third switch, also off by default. With it on, every committed change to a case,
+authorisation or traveller profile is indexed in that country's own indices, and officers can search cases
+(`GET /api/countries/{cc}/search/cases?q=...`):
+
+```
+VNTI_OPENSEARCH=true docker compose -f Platform/Cloud/docker-compose.yml --profile opensearch up --build
+```
+
+After switching it on for an existing stack, rebuild the indices once with `POST /api/countries/{cc}/search/reindex`
+(node, permission `settings.manage`) and `POST /api/platform/search/reindex` (home).
+
 ## Smoke test
 
 With the stack running, check every service and one traveller end to end (Node 22, no install needed):

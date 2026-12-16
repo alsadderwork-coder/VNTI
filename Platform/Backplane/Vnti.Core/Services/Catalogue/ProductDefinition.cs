@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Vnti.Core.Domain.Assessments;
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Messaging;
 using IdentityRules = Vnti.Core.Services.Identity;
 
@@ -392,12 +392,21 @@ public sealed record RuleDefinition(
     int? MaxAgeDays = null,
     decimal? MinQuality = null,
     int? MinAssurance = null,
-    bool? VerifiedSourceOnly = null)
+    bool? VerifiedSourceOnly = null,
+    string? Category = null)
 {
+    /// <summary>Longest rule category label (ADR-045: categories group rules for reading only; there is no combined score).</summary>
+    public const int MaxCategoryLength = 60;
+
     public IEnumerable<string> Validate(IReadOnlySet<string> questionIds)
     {
         string? NeedsAnswer(string? answer, string field) =>
             answer is null || !questionIds.Contains(answer) ? $"rule '{Id}': {field} must name a question" : null;
+
+        if (Category is { } category && (string.IsNullOrWhiteSpace(category) || category.Length > MaxCategoryLength))
+        {
+            yield return $"rule '{Id}': category must be 1 to {MaxCategoryLength} characters";
+        }
 
         if (MaxAgeDays is < 1 || MinQuality is < 0 or > 1 || MinAssurance is < 0)
         {
@@ -406,7 +415,7 @@ public sealed record RuleDefinition(
 
         var problem = Kind switch
         {
-            RuleKinds.EvidencePassed => Evidence is null || !Enum.TryParse<Domain.Travellers.EvidenceKind>(Evidence, out _) ? $"rule '{Id}': unknown evidence kind" : null,
+            RuleKinds.EvidencePassed => Evidence is null || !Enum.TryParse<EvidenceKind>(Evidence, out _) ? $"rule '{Id}': unknown evidence kind" : null,
             RuleKinds.ChipVerified => null,
             RuleKinds.CheckClear => Check is not (CheckKinds.Screening or CheckKinds.Sltd) ? $"rule '{Id}': unknown check" : null,
             RuleKinds.ActivityPassed => !WorkflowActivities.All.Contains(Check ?? string.Empty) ? $"rule '{Id}': check must name an activity ({string.Join(", ", WorkflowActivities.All)})" : null,
@@ -415,7 +424,7 @@ public sealed record RuleDefinition(
             RuleKinds.MaxStay => NeedsAnswer(Answer, "answer"),
             RuleKinds.NationalityIn => Values is not { Count: > 0 } ? $"rule '{Id}': values required" : null,
             RuleKinds.ProviderAccepted => Values is not { Count: > 0 } ? $"rule '{Id}': values (accepted processing locations) required"
-                : Evidence is not null && !Enum.TryParse<Domain.Travellers.EvidenceKind>(Evidence, out _) ? $"rule '{Id}': unknown evidence kind" : null,
+                : Evidence is not null && !Enum.TryParse<EvidenceKind>(Evidence, out _) ? $"rule '{Id}': unknown evidence kind" : null,
             RuleKinds.FinancialEvidence => NeedsAnswer(StayAnswer, "stayAnswer") ?? (MinPerDay is null ? $"rule '{Id}': minPerDay required" : null),
             _ => $"rule '{Id}': unknown kind '{Kind}'",
         };

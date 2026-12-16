@@ -10,6 +10,8 @@
 # Redis cache and Kafka transport (ADR-043): off by default (the demo). To run as production does, switch both on
 # and start their containers:
 #   VNTI_REDIS=true VNTI_KAFKA=true docker compose -f Platform/Cloud/docker-compose.yml --profile redis-kafka up --build
+# OpenSearch sync (ADR-045): off by default. To search cases and authorisations from OpenSearch:
+#   VNTI_OPENSEARCH=true docker compose -f Platform/Cloud/docker-compose.yml --profile opensearch up --build
 name: vnti
 
 x-backplane: &backplane
@@ -23,6 +25,8 @@ x-backplane: &backplane
     Kafka__Enabled: ${VNTI_KAFKA:-false}
     Kafka__BootstrapServers: kafka:9092
     Kafka__Partitions: "3"
+    OpenSearch__IsEnabled: ${VNTI_OPENSEARCH:-false}
+    OpenSearch__Url: http://opensearch:9200
   restart: unless-stopped
 
 services:
@@ -93,6 +97,25 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
     volumes:
       - kafkadata:/var/lib/kafka/data
+    restart: unless-stopped
+
+  # ADR-045, profile opensearch: one single-node OpenSearch shared locally; each country writes only its own indices
+  # (vnti-<cc>-cases, vnti-<cc>-authorisations, vnti-<cc>-profiles). Security plugin off: local only.
+  opensearch:
+    image: opensearchproject/opensearch:3.9.0
+    profiles: ["opensearch"]
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes:
+      - searchdata:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
     restart: unless-stopped
 
   migrator:
@@ -1096,3 +1119,4 @@ services:
 volumes:
   pgdata:
   kafkadata:
+  searchdata:

@@ -1,5 +1,5 @@
 using System.Globalization;
-using Vnti.Core.Domain.Assessments;
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Assessments;
 
 namespace Vnti.Core.Services.Catalogue;
@@ -43,7 +43,7 @@ public static class WorkflowDryRun
         var package = synthetic.Input.Package;
         if (script.FirstVisit)
         {
-            package = package with { Applicant = package.Applicant with { VettingBasis = Domain.Travellers.VettingBases.FirstVisit } };
+            package = package with { Applicant = package.Applicant with { VettingBasis = Vnti.Core.Domain.Constants.VettingBases.FirstVisit } };
         }
 
         var facts = WorkflowFacts.FromPackage(package, "DRY-RUN", "dry-run", 0, script.Expedited, false);

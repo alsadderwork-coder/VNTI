@@ -1,12 +1,14 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using NHibernate;
-using Vnti.Core.Domain.Audit;
-using Vnti.Core.Domain.Messaging;
-using Vnti.Core.Domain.Shared;
-using Vnti.Infra.Audit;
+using Vnti.Core.Domain.Common;
+using Vnti.Core.Domain.Constants;
+using Vnti.Core.Domain.Entities;
+using Vnti.Core.Domain.Enums;
 using Vnti.Infra.Messaging;
-using Vnti.Infra.Persistence;
+using Vnti.Infra.NHibernate;
+using Vnti.Infra.NHibernate.Mapping;
+using Vnti.Infra.NHibernate.Types;
+using Vnti.Infra.Services.Audit;
 
 namespace Vnti.Api.Common.Federation;
 

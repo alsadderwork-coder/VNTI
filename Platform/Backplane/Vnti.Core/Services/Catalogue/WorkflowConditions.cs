@@ -248,7 +248,7 @@ public static class WorkflowFacts
 
     public static readonly IReadOnlyList<string> ActivityValues = [ActivityResults.Passed, ActivityResults.Review, ActivityResults.Failed, ActivityResults.Skipped, ActivityResults.Requested, "unavailable", "clear", "possibleMatch", "match"];
 
-    public static readonly IReadOnlyList<string> FindingValues = Enum.GetNames<Domain.Assessments.FindingOutcome>();
+    public static readonly IReadOnlyList<string> FindingValues = Enum.GetNames<Vnti.Core.Domain.Enums.FindingOutcome>();
 
     public static readonly IReadOnlyList<string> VettingValues = ["home", "visited", "firstVisit"];
 
@@ -256,7 +256,7 @@ public static class WorkflowFacts
     public static Dictionary<string, string?> FromPackage(Messaging.SubmissionPackageV1 package, string applicationNumber, string productCode, int productVersion, bool expedited, bool priority)
     {
         static string Bool(bool value) => value ? "true" : "false";
-        var firstVisit = package.Applicant.VettingBasis == Domain.Travellers.VettingBases.FirstVisit || package.Evidence.Any(e => e.VettingBasis == Domain.Travellers.VettingBases.FirstVisit);
+        var firstVisit = package.Applicant.VettingBasis == Vnti.Core.Domain.Constants.VettingBases.FirstVisit || package.Evidence.Any(e => e.VettingBasis == Vnti.Core.Domain.Constants.VettingBases.FirstVisit);
         var facts = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             [FirstVisit] = Bool(firstVisit),
@@ -302,7 +302,7 @@ public static class WorkflowFacts
 
         if (field.StartsWith(FindingPrefix, StringComparison.Ordinal))
         {
-            return Enum.TryParse<Domain.Assessments.AssessmentDimension>(field[FindingPrefix.Length..], ignoreCase: false, out _) ? FactTypes.Choice : null;
+            return Enum.TryParse<Vnti.Core.Domain.Enums.AssessmentDimension>(field[FindingPrefix.Length..], ignoreCase: false, out _) ? FactTypes.Choice : null;
         }
 
         if (field.StartsWith(AnswerPrefix, StringComparison.Ordinal))

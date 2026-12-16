@@ -1,6 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
-using Vnti.Core.Domain.Assessments;
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Assessments;
 using Vnti.Core.Services.Financial;
 using Vnti.Core.Services.Providers;

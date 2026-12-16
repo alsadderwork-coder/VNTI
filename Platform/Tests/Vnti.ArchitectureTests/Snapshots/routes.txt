@@ -1,0 +1,262 @@
+integration home ANY /health/ready anonymous
+integration home GET /.well-known/jwks.json anonymous
+integration home GET /federation/v1/members anonymous
+integration home GET /federation/v1/members/status anonymous
+integration home GET /health anonymous
+integration home POST /federation/v1/messages anonymous
+integration node ANY /health/ready anonymous
+integration node GET /.well-known/jwks.json anonymous
+integration node GET /federation/v1/members anonymous
+integration node GET /federation/v1/members/status anonymous
+integration node GET /health anonymous
+integration node POST /federation/v1/messages anonymous
+integration node POST /identity/v1/sessions/result anonymous
+integration node POST /integration/v1/token anonymous limit:sign-in
+integration node POST /movement/v1/airline-events anonymous
+integration node POST /movement/v1/bookings anonymous
+integration node POST /movement/v1/border-events anonymous
+integration node POST /national/v1/revocations anonymous
+integration node POST /payments/v1/webhook anonymous
+integration node POST /verification/v1/token anonymous limit:sign-in
+main home ANY /health/ready anonymous
+main home DELETE /api/traveller/attachments/{id:guid} profile.self
+main home DELETE /api/traveller/financial/{id:guid} profile.self
+main home DELETE /api/traveller/trips/{id:guid} profile.self
+main home GET /.well-known/jwks.json anonymous
+main home GET /answer-keys anonymous
+main home GET /api/platform/audit/head audit.read
+main home GET /api/platform/audit/verify audit.read
+main home GET /api/platform/continuity dedup.review
+main home GET /api/platform/data-requests data-requests.decide
+main home GET /api/platform/duplicates dedup.review
+main home GET /api/platform/integrations platform.staff
+main home GET /api/platform/integrations/health platform.staff
+main home GET /api/platform/me platform.staff
+main home GET /api/platform/roles roles.manage
+main home GET /api/platform/roles/assignable users.manage
+main home GET /api/platform/roles/catalogue roles.manage
+main home GET /api/platform/settings settings.manage
+main home GET /api/platform/settings/{id:guid} settings.manage
+main home GET /api/platform/trust-anchors trust-store.manage
+main home GET /api/platform/users users.manage
+main home GET /api/platform/users/{id:guid}/access roles.manage
+main home GET /api/traveller/applications profile.self
+main home GET /api/traveller/attachments profile.self
+main home GET /api/traveller/card profile.self
+main home GET /api/traveller/data-export profile.self
+main home GET /api/traveller/data-requests profile.self
+main home GET /api/traveller/disclosures profile.self
+main home GET /api/traveller/document-types profile.self
+main home GET /api/traveller/financial profile.self
+main home GET /api/traveller/home-attestations profile.self
+main home GET /api/traveller/profile profile.self
+main home GET /api/traveller/profile/continuity profile.self
+main home GET /api/traveller/profile/employer profile.self
+main home GET /api/traveller/trips profile.self
+main home GET /carrier-policies anonymous
+main home GET /catalogue anonymous
+main home GET /country-profiles anonymous
+main home GET /health anonymous
+main home GET /settings/v1/branding anonymous
+main home GET /wallet/trust-anchors anonymous
+main home POST /api/platform/continuity/{id:guid}/decide dedup.review
+main home POST /api/platform/data-requests/{id:guid}/decide data-requests.decide
+main home POST /api/platform/duplicates/{id:guid}/resolve dedup.review
+main home POST /api/platform/search/reindex settings.manage
+main home POST /api/platform/settings settings.manage
+main home POST /api/platform/settings/{id:guid}/activate settings.manage
+main home POST /api/platform/settings/{id:guid}/duplicate settings.manage
+main home POST /api/platform/settings/{id:guid}/return settings.manage
+main home POST /api/platform/settings/{id:guid}/submit settings.manage
+main home POST /api/platform/trust-anchors trust-store.manage
+main home POST /api/platform/trust-anchors/{id:guid}/approve trust-store.manage
+main home POST /api/platform/trust-anchors/{id:guid}/crl trust-store.manage
+main home POST /api/platform/trust-anchors/{id:guid}/withdraw trust-store.manage
+main home POST /api/platform/users users.manage
+main home POST /api/platform/users/{id:guid}/active users.manage
+main home POST /api/platform/users/{id:guid}/exceptions roles.manage
+main home POST /api/platform/users/{id:guid}/exceptions/{exceptionId:guid}/revoke roles.manage
+main home POST /api/platform/users/{id:guid}/reinvite users.manage
+main home POST /api/platform/users/{id:guid}/role users.manage
+main home POST /api/platform/users/{id:guid}/unlock users.manage
+main home POST /api/traveller/applications/{id:guid}/reconsideration profile.self
+main home POST /api/traveller/applications/{id:guid}/relink profile.self
+main home POST /api/traveller/applications/{id:guid}/renew profile.self
+main home POST /api/traveller/applications/{id:guid}/response profile.self
+main home POST /api/traveller/applications/{id:guid}/wallet-code profile.self limit:sign-in
+main home POST /api/traveller/applications/{id:guid}/withdraw profile.self
+main home POST /api/traveller/attachments profile.self
+main home POST /api/traveller/card/reprint profile.self
+main home POST /api/traveller/data-requests profile.self
+main home POST /api/traveller/financial/documents profile.self
+main home POST /api/traveller/financial/open-banking profile.self
+main home POST /api/traveller/home-attestations profile.self
+main home POST /api/traveller/profile/continuity profile.self
+main home POST /api/traveller/profile/continuity/withdraw profile.self
+main home POST /api/traveller/profile/documents profile.self
+main home POST /api/traveller/profile/verify-identity profile.self
+main home POST /api/traveller/submissions profile.self
+main home POST /api/traveller/trips profile.self
+main home POST /api/traveller/wallet/approve profile.self
+main home POST /api/traveller/wallet/reset profile.self
+main home POST /auth/v1/login anonymous limit:sign-in
+main home POST /auth/v1/logout anonymous limit:sign-in
+main home POST /auth/v1/platform/accept-invitation anonymous limit:sign-in
+main home POST /auth/v1/platform/login anonymous limit:sign-in
+main home POST /auth/v1/platform/refresh anonymous limit:sign-in
+main home POST /auth/v1/refresh anonymous limit:sign-in
+main home POST /auth/v1/register anonymous limit:sign-in
+main home POST /auth/v1/resend-code anonymous limit:sign-in
+main home POST /auth/v1/verify-email anonymous limit:sign-in
+main home POST /wallet/provider/attestations anonymous limit:sign-in
+main home POST /wallet/provider/challenge anonymous limit:sign-in
+main home PUT /api/platform/roles/{code} roles.manage
+main home PUT /api/platform/settings/{id:guid} settings.manage
+main home PUT /api/traveller/language profile.self
+main home PUT /api/traveller/profile/employer profile.self
+main home PUT /api/traveller/profile/names profile.self
+main home PUT /api/traveller/profile/personal profile.self
+main node ANY /health/ready anonymous
+main node GET /.well-known/credential-jwks.json anonymous
+main node GET /.well-known/jwks.json anonymous
+main node GET /.well-known/jwt-vc-issuer anonymous
+main node GET /.well-known/oauth-authorization-server anonymous
+main node GET /.well-known/openid-credential-issuer anonymous
+main node GET /api/countries/{countryCode}/applications applications.read country
+main node GET /api/countries/{countryCode}/applications/{id:guid} applications.read country
+main node GET /api/countries/{countryCode}/applications/{id:guid}/attachments/{attachmentId:guid} applications.read country
+main node GET /api/countries/{countryCode}/applications/{id:guid}/cross-border-requests applications.read country
+main node GET /api/countries/{countryCode}/applications/{id:guid}/trips applications.read country
+main node GET /api/countries/{countryCode}/applications/{id:guid}/workflow/actions applications.read country
+main node GET /api/countries/{countryCode}/applications/{id:guid}/workflow/run applications.read country
+main node GET /api/countries/{countryCode}/audit/head audit.read country
+main node GET /api/countries/{countryCode}/audit/verify audit.read country
+main node GET /api/countries/{countryCode}/authorisations authorisations.manage country
+main node GET /api/countries/{countryCode}/carrier-policy verifiers.manage country
+main node GET /api/countries/{countryCode}/country-profile applications.read country
+main node GET /api/countries/{countryCode}/cross-border-requests/incoming cross-border.decide country
+main node GET /api/countries/{countryCode}/home-attestations home-attestation.decide country
+main node GET /api/countries/{countryCode}/integration-clients integration-clients.manage country
+main node GET /api/countries/{countryCode}/integrations reports.read country
+main node GET /api/countries/{countryCode}/integrations/health reports.read country
+main node GET /api/countries/{countryCode}/integrations/settings integrations.manage country
+main node GET /api/countries/{countryCode}/legal-basis products.manage country
+main node GET /api/countries/{countryCode}/me applications.read country
+main node GET /api/countries/{countryCode}/movement/authorisations/{number} applications.read country
+main node GET /api/countries/{countryCode}/movement/discrepancies applications.read country
+main node GET /api/countries/{countryCode}/notification-templates notifications.manage country
+main node GET /api/countries/{countryCode}/notification-templates/history notifications.manage country
+main node GET /api/countries/{countryCode}/presentations/{id:guid} authorisations.verify country
+main node GET /api/countries/{countryCode}/products products.manage country
+main node GET /api/countries/{countryCode}/products/fees products.manage country
+main node GET /api/countries/{countryCode}/products/{id:guid}/dry-run/cases products.manage country
+main node GET /api/countries/{countryCode}/products/{id:guid}/fees products.manage country
+main node GET /api/countries/{countryCode}/reports/operations reports.read country
+main node GET /api/countries/{countryCode}/reports/settlement reports.read country
+main node GET /api/countries/{countryCode}/reports/settlement/platform-statement reports.read country
+main node GET /api/countries/{countryCode}/retention reports.read country
+main node GET /api/countries/{countryCode}/roles roles.manage country
+main node GET /api/countries/{countryCode}/roles/assignable users.manage country
+main node GET /api/countries/{countryCode}/roles/catalogue roles.manage country
+main node GET /api/countries/{countryCode}/search/authorisations applications.read country
+main node GET /api/countries/{countryCode}/search/cases applications.read country
+main node GET /api/countries/{countryCode}/settings settings.manage country
+main node GET /api/countries/{countryCode}/settings/{id:guid} settings.manage country
+main node GET /api/countries/{countryCode}/users users.manage country
+main node GET /api/countries/{countryCode}/users/{id:guid}/access roles.manage country
+main node GET /api/countries/{countryCode}/verifiers verifiers.manage country
+main node GET /api/countries/{countryCode}/workflow/blocks products.manage country
+main node GET /api/countries/{countryCode}/workflow/blocks/{id:guid} products.manage country
+main node GET /api/countries/{countryCode}/workflow/catalogue products.manage country
+main node GET /api/countries/{countryCode}/workflow/classifications products.manage country
+main node GET /api/countries/{countryCode}/workflow/connections products.manage country
+main node GET /api/countries/{countryCode}/workflow/library/{kind} products.manage country
+main node GET /api/countries/{countryCode}/workflow/library/{kind}/{code}/versions products.manage country
+main node GET /api/countries/{countryCode}/workflow/runs applications.read country
+main node GET /api/countries/{countryCode}/workflow/runs/{id:guid} applications.read country
+main node GET /health anonymous
+main node GET /oid4vci/authorize anonymous limit:sign-in
+main node GET /oid4vci/home-callback anonymous limit:sign-in
+main node GET /oid4vp/request/{id} anonymous limit:sign-in
+main node GET /settings/v1/branding anonymous
+main node GET /statuslists/1 anonymous
+main node POST /api/countries/{countryCode}/applications/{id:guid}/claim applications.decide country
+main node POST /api/countries/{countryCode}/applications/{id:guid}/cross-border-requests cross-border.request country
+main node POST /api/countries/{countryCode}/applications/{id:guid}/decision applications.decide country
+main node POST /api/countries/{countryCode}/applications/{id:guid}/employer-review applications.decide country
+main node POST /api/countries/{countryCode}/applications/{id:guid}/information-requests applications.decide country
+main node POST /api/countries/{countryCode}/applications/{id:guid}/legal-hold authorisations.manage country
+main node POST /api/countries/{countryCode}/applications/{id:guid}/payment/refund payments.refund country
+main node POST /api/countries/{countryCode}/applications/{id:guid}/screening-hits/{hitId:guid}/resolve applications.decide country
+main node POST /api/countries/{countryCode}/applications/{id:guid}/workflow/events applications.decide country
+main node POST /api/countries/{countryCode}/applications/{id:guid}/workflow/return workflow.control country
+main node POST /api/countries/{countryCode}/applications/{id:guid}/workflow/terminate workflow.control country
+main node POST /api/countries/{countryCode}/authorisations/{id:guid}/status authorisations.manage country
+main node POST /api/countries/{countryCode}/authorisations/{id:guid}/stay-extension authorisations.manage country
+main node POST /api/countries/{countryCode}/carrier-policy verifiers.manage country
+main node POST /api/countries/{countryCode}/country-profile/republish products.manage country
+main node POST /api/countries/{countryCode}/cross-border-requests/{id:guid}/decide cross-border.decide country
+main node POST /api/countries/{countryCode}/home-attestations/{id:guid}/issue home-attestation.decide country
+main node POST /api/countries/{countryCode}/home-attestations/{id:guid}/refuse home-attestation.decide country
+main node POST /api/countries/{countryCode}/home-attestations/{id:guid}/revoke home-attestation.decide country
+main node POST /api/countries/{countryCode}/integration-clients integration-clients.manage country
+main node POST /api/countries/{countryCode}/integration-clients/{id:guid}/approve integration-clients.manage country
+main node POST /api/countries/{countryCode}/integration-clients/{id:guid}/reinstate integration-clients.manage country
+main node POST /api/countries/{countryCode}/integration-clients/{id:guid}/rotate-secret integration-clients.manage country
+main node POST /api/countries/{countryCode}/integration-clients/{id:guid}/suspend integration-clients.manage country
+main node POST /api/countries/{countryCode}/integrations/settings/{changeId:guid}/decide integrations.manage country
+main node POST /api/countries/{countryCode}/integrations/{adapterId}/settings integrations.manage country
+main node POST /api/countries/{countryCode}/movement/discrepancies/{id:guid}/review authorisations.manage country
+main node POST /api/countries/{countryCode}/notification-templates notifications.manage country
+main node POST /api/countries/{countryCode}/presentations authorisations.verify country
+main node POST /api/countries/{countryCode}/products products.manage country
+main node POST /api/countries/{countryCode}/products/by-code/{code}/activate products.manage country
+main node POST /api/countries/{countryCode}/products/by-code/{code}/deactivate products.manage country
+main node POST /api/countries/{countryCode}/products/republish products.manage country
+main node POST /api/countries/{countryCode}/products/{id:guid}/approve products.manage country
+main node POST /api/countries/{countryCode}/products/{id:guid}/clone products.manage country
+main node POST /api/countries/{countryCode}/products/{id:guid}/dry-run products.manage country
+main node POST /api/countries/{countryCode}/products/{id:guid}/new-version products.manage country
+main node POST /api/countries/{countryCode}/products/{id:guid}/publish products.manage country
+main node POST /api/countries/{countryCode}/products/{id:guid}/return products.manage country
+main node POST /api/countries/{countryCode}/products/{id:guid}/simulate products.manage country
+main node POST /api/countries/{countryCode}/search/reindex settings.manage country
+main node POST /api/countries/{countryCode}/settings settings.manage country
+main node POST /api/countries/{countryCode}/settings/{id:guid}/activate settings.manage country
+main node POST /api/countries/{countryCode}/settings/{id:guid}/duplicate settings.manage country
+main node POST /api/countries/{countryCode}/settings/{id:guid}/return settings.manage country
+main node POST /api/countries/{countryCode}/settings/{id:guid}/submit settings.manage country
+main node POST /api/countries/{countryCode}/users users.manage country
+main node POST /api/countries/{countryCode}/users/{id:guid}/active users.manage country
+main node POST /api/countries/{countryCode}/users/{id:guid}/exceptions roles.manage country
+main node POST /api/countries/{countryCode}/users/{id:guid}/exceptions/{exceptionId:guid}/revoke roles.manage country
+main node POST /api/countries/{countryCode}/users/{id:guid}/reinvite users.manage country
+main node POST /api/countries/{countryCode}/users/{id:guid}/role users.manage country
+main node POST /api/countries/{countryCode}/users/{id:guid}/unlock users.manage country
+main node POST /api/countries/{countryCode}/verification/check authorisations.verify country
+main node POST /api/countries/{countryCode}/verifiers verifiers.manage country
+main node POST /api/countries/{countryCode}/workflow/blocks products.manage country
+main node POST /api/countries/{countryCode}/workflow/blocks/{id:guid}/approve products.manage country
+main node POST /api/countries/{countryCode}/workflow/blocks/{id:guid}/return products.manage country
+main node POST /api/countries/{countryCode}/workflow/blocks/{id:guid}/submit products.manage country
+main node POST /api/countries/{countryCode}/workflow/library/{kind}/{code}/archive products.manage country
+main node POST /api/countries/{countryCode}/workflow/library/{kind}/{code}/restore products.manage country
+main node POST /api/countries/{countryCode}/workflow/packages/export products.manage country
+main node POST /api/countries/{countryCode}/workflow/packages/import products.manage country
+main node POST /api/countries/{countryCode}/workflow/packages/preview products.manage country
+main node POST /api/countries/{countryCode}/workflow/validate products.manage country
+main node POST /auth/v1/accept-invitation anonymous limit:sign-in
+main node POST /auth/v1/login anonymous limit:sign-in
+main node POST /auth/v1/logout anonymous limit:sign-in
+main node POST /auth/v1/refresh anonymous limit:sign-in
+main node POST /oid4vci/credential anonymous
+main node POST /oid4vci/nonce anonymous limit:sign-in
+main node POST /oid4vci/par anonymous limit:sign-in
+main node POST /oid4vci/token anonymous limit:sign-in
+main node POST /oid4vp/response anonymous limit:sign-in
+main node PUT /api/countries/{countryCode}/integration-clients/{id:guid} integration-clients.manage country
+main node PUT /api/countries/{countryCode}/products/{id:guid} products.manage country
+main node PUT /api/countries/{countryCode}/roles/{code} roles.manage country
+main node PUT /api/countries/{countryCode}/settings/{id:guid} settings.manage country
+main node PUT /api/countries/{countryCode}/workflow/blocks/{id:guid} products.manage country
+main node PUT /api/countries/{countryCode}/workflow/library/{kind}/{code}/classifications products.manage country

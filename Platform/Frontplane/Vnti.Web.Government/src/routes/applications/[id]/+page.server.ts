@@ -3,7 +3,8 @@ import { message } from '@vnti/bff';
 import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
 import { requireCaseworker } from '#lib/server/supervisor.js';
-import type { CaseDetail, CrossBorderView, TripCheckView } from '#lib/types.js';
+import type { CaseDetail, CrossBorderView, TripCheckView, WorkflowActions } from '#lib/types.js';
+import { P, permissionsOf } from '#lib/permissions.js';
 import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -15,7 +16,12 @@ export const load: PageServerLoad = async ({ locals, cookies, params }) => {
 		// ADR-041: pre-travel checks of trips the traveller declared; an older node without the endpoint shows none.
 		api.call<TripCheckView[]>(cookies, countryPath(`/applications/${params.id}/trips`)).catch(() => [] as TripCheckView[])
 	]).catch(onSessionEnd);
-	return { detail, crossBorder, trips, me: account.id };
+	// ADR-045: supervisors may return the run to an earlier step or terminate it into manual review.
+	const canControl = permissionsOf(account).has(P.workflowControl);
+	const workflow = canControl
+		? await api.call<WorkflowActions>(cookies, countryPath(`/applications/${params.id}/workflow/actions`)).catch(() => null)
+		: null;
+	return { detail, crossBorder, trips, workflow, me: account.id };
 };
 
 async function post(cookies: Parameters<typeof api.call>[0], path: string, body: unknown, done: string) {
@@ -37,6 +43,14 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const hold = form.get('hold') === 'true';
 		return post(cookies, `/applications/${params.id}/legal-hold`, { hold, reason: String(form.get('reason') ?? '').trim() }, i18n(locals.locale).t(hold ? 'case.done.holdPlaced' : 'case.done.holdLifted'));
+	},
+	returnToStep: async ({ request, cookies, params, locals }) => {
+		const form = await request.formData();
+		return post(cookies, `/applications/${params.id}/workflow/return`, { stepId: String(form.get('stepId') ?? ''), reason: String(form.get('reason') ?? '').trim() }, i18n(locals.locale).t('wfc.done.returned'));
+	},
+	terminate: async ({ request, cookies, params, locals }) => {
+		const form = await request.formData();
+		return post(cookies, `/applications/${params.id}/workflow/terminate`, { reason: String(form.get('reason') ?? '').trim() }, i18n(locals.locale).t('wfc.done.terminated'));
 	},
 	claim: ({ cookies, params, locals }) => post(cookies, `/applications/${params.id}/claim`, undefined, i18n(locals.locale).t('case.done.claimed')),
 	decide: async ({ request, cookies, params, locals }) => {

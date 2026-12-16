@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
+using Vnti.Core.Domain.Common;
+using Vnti.Core.Domain.Constants;
 using Vnti.Core.Services.Audit;
-using Vnti.Core.Domain.Audit;
 
 namespace Vnti.Api.Common;
 

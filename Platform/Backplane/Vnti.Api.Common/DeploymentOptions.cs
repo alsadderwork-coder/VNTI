@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
-using Vnti.Core.Domain.Shared;
+using Vnti.Core.Domain.Common;
+using Vnti.Core.Domain.Enums;
 
 namespace Vnti.Api.Common;
 
@@ -38,7 +39,7 @@ public sealed class DeploymentOptions
             return null;
         }
 
-        return Vnti.Core.Domain.Shared.CountryCode.TryParse(CountryCode, out var code)
+        return Vnti.Core.Domain.Common.CountryCode.TryParse(CountryCode, out var code)
             ? code
             : throw new InvalidOperationException("Deployment:CountryCode must be an ISO 3166-1 alpha-2 code for a node.");
     }
@@ -46,7 +47,7 @@ public sealed class DeploymentOptions
     /// <summary>The federation identity of this deployment (ADR-031): node:CC for a National Node, home:CC for a country's traveller service.</summary>
     public string DeploymentId(StoreKind store)
     {
-        if (!Vnti.Core.Domain.Shared.CountryCode.TryParse(CountryCode, out var code))
+        if (!Vnti.Core.Domain.Common.CountryCode.TryParse(CountryCode, out var code))
         {
             throw new InvalidOperationException("Deployment:CountryCode must be an ISO 3166-1 alpha-2 code: every deployment belongs to one country.");
         }

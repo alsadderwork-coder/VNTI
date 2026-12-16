@@ -2,8 +2,8 @@ using System.Text.Json;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NHibernate;
-using Vnti.Core.Domain.Messaging;
 using Vnti.Contracts.Federation;
+using Vnti.Core.Domain.Entities;
 using Vnti.Infra.Messaging;
 
 namespace Vnti.Api.Common.Federation;

@@ -1,0 +1,4 @@
+{{- if .Values.services.webGovernment.enabled }}
+{{- $config := dict "NODE_API_URL" "http://node-api-main" "COUNTRY" (include "vnti.countryCode" .) "ORIGIN" (include "vnti.url" (dict "root" $ "key" "webGovernment")) "BODY_SIZE_LIMIT" "8M" "ADDRESS_HEADER" "X-Forwarded-For" "XFF_DEPTH" "1" -}}
+{{ include "vnti.workload" (dict "root" $ "key" "webGovernment" "name" "web-government" "image" "government-portal" "tagKey" "webGovernment" "project" "" "port" 3000 "probe" "portal" "envSecret" "" "keysSecret" "" "trust" false "config" $config "published" true) }}
+{{- end }}

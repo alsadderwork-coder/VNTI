@@ -1,0 +1,25 @@
+# opensearch-project/opensearch, like AMAN: the country's search index (ADR-045), filled from PostgreSQL (the source
+# of truth) by the search sync. One node per site in the pilot; production sizes it per country.
+clusterName: vnti-search
+masterService: opensearch
+singleNode: true
+replicas: 1
+opensearchJavaOpts: "-Xmx1g -Xms1g"
+# The pilot runs it inside the namespace without the security plugin, like AMAN; only pods of this namespace reach
+# it (the platform chart's infra NetworkPolicy). A site that needs TLS and users switches the plugin on (values-<env>.yaml) or uses a managed
+# service.
+extraEnvs:
+  - name: DISABLE_SECURITY_PLUGIN
+    value: "true"
+  - name: DISABLE_INSTALL_DEMO_CONFIG
+    value: "true"
+protocol: http
+persistence:
+  enabled: true
+  storageClass: ""
+  size: 8Gi
+resources:
+  requests: { cpu: 500m, memory: 2Gi }
+  limits: { memory: 3Gi }
+sysctlInit:
+  enabled: true

@@ -3,14 +3,26 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using Vnti.Api.Common;
 using Vnti.Contracts.Credentials;
-using Vnti.Infra.Services.Node;
+using Vnti.Infra.Services.Applications;
+using Vnti.Infra.Services.Assessments;
+using Vnti.Infra.Services.Authorisations;
+using Vnti.Infra.Services.Catalogue;
+using Vnti.Infra.Services.Exchange;
+using Vnti.Infra.Services.Integrations;
+using Vnti.Infra.Services.Movement;
+using Vnti.Infra.Services.Notifications;
+using Vnti.Infra.Services.Payments;
+using Vnti.Infra.Services.Reporting;
+using Vnti.Infra.Services.Scheduling;
+using Vnti.Infra.Services.Trips;
+using Vnti.Infra.Services.Wallet;
+using Vnti.Infra.Settings;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 

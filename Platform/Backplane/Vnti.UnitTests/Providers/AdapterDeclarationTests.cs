@@ -1,5 +1,5 @@
 using Vnti.Core.Services.Providers;
-using Vnti.Infra.Providers;
+using Vnti.Infra.Integration;
 
 namespace Vnti.UnitTests.Providers;
 

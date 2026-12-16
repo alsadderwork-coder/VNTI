@@ -1,7 +1,7 @@
 using System.Text.Json;
 using NHibernate;
-using Vnti.Core.Domain.Messaging;
-using Vnti.Core.Domain.Shared;
+using Vnti.Core.Domain.Entities;
+using Vnti.Core.Domain.Enums;
 
 namespace Vnti.Infra.Messaging;
 

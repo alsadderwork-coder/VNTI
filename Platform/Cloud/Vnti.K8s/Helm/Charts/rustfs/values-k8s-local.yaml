@@ -1,0 +1,3 @@
+storageclass:
+  dataStorageSize: 2Gi
+  logStorageSize: 256Mi

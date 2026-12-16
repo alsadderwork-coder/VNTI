@@ -46,6 +46,9 @@ public static class Permissions
 
     /// <summary>ADR-039: create, approve, suspend and rotate integration clients; approval needs a second holder.</summary>
     public const string IntegrationClientsManage = "integration-clients.manage";
+
+    /// <summary>ADR-045: send a case's run back to an earlier step, or terminate it into manual review (node).</summary>
+    public const string WorkflowControl = "workflow.control";
 }
 
 /// <summary>Roles and the permissions they carry. A role belongs to one kind of account.</summary>
@@ -70,6 +73,7 @@ public static class Roles
             Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.AuthorisationsManage, Permissions.PaymentsRefund,
             Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead,
             Permissions.CrossBorderRequest, Permissions.CrossBorderDecide, Permissions.IntegrationsManage, Permissions.HomeAttestationDecide,
+            Permissions.WorkflowControl,
         ],
         // Administers the country deployment without reading case content (FR-ADM-001).
         [CountryAdmin] = [Permissions.UsersManage, Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead, Permissions.IntegrationsManage, Permissions.RolesManage, Permissions.SettingsManage, Permissions.IntegrationClientsManage],
@@ -118,6 +122,7 @@ public static class PermissionCatalogue
     [
         new(Permissions.ApplicationsRead, "cases", "Read applications", "قراءة الطلبات", true, false, true),
         new(Permissions.ApplicationsDecide, "cases", "Decide applications", "البت في الطلبات", true, false, false),
+        new(Permissions.WorkflowControl, "cases", "Return or terminate a case's workflow", "إرجاع سير عمل الطلب أو إنهاؤه", true, false, false),
         new(Permissions.AuthorisationsManage, "cases", "Manage authorisations", "إدارة التصاريح", true, false, false),
         new(Permissions.CrossBorderRequest, "cases", "Send country requests", "إرسال طلبات للدول", true, false, false),
         new(Permissions.CrossBorderDecide, "cases", "Decide country requests", "البت في طلبات الدول", true, false, false),

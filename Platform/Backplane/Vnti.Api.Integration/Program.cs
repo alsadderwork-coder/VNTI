@@ -1,7 +1,7 @@
 using Vnti.Api.Common;
-using Vnti.Api.Common.Federation;
-using Vnti.Api.Integration.Endpoints;
-using Vnti.Core.Domain.Shared;
+using Vnti.Api.Common.Mvc;
+using Vnti.Api.Integration;
+using Vnti.Core.Domain.Enums;
 using Vnti.Di;
 
 // Vnti.Api.Integration (ADR-044): the only door of one deployment (home:CC or node:CC, by Deployment:Role) to
@@ -19,6 +19,9 @@ else
     builder.AddVntiNode();
 }
 
+// ADR-045: federation, provider callbacks and feeds are MVC controllers; [VntiDeployment] picks this process's.
+builder.Services.AddVntiControllers(store, VntiHost.Integration, typeof(IntegrationApiEntryPoint).Assembly, typeof(Vnti.Api.Workflow.Controllers.WorkflowController).Assembly);
+
 var app = builder.Build();
 app.UseVntiForwardedHeaders(app.Configuration);
 app.UseVntiProblems();
@@ -26,10 +29,6 @@ app.UseAuthentication();
 app.UseRateLimiter();
 
 app.MapVntiWellKnown();
-app.MapFederationReceiver();
-if (store == StoreKind.Node)
-{
-    app.MapNodeIntegrationEndpoints();
-}
+app.MapControllers();
 
 await app.RunAsync();

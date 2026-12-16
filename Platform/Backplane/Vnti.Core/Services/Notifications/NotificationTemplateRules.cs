@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
-using Vnti.Core.Domain.Travellers;
+using Vnti.Core.Domain.Entities;
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Messaging;
 
 namespace Vnti.Core.Services.Notifications;

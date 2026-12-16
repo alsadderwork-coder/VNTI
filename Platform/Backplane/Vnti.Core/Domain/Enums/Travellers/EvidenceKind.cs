@@ -1,0 +1,24 @@
+using Vnti.Core.Domain.Entities;
+namespace Vnti.Core.Domain.Enums;
+
+public enum EvidenceKind
+{
+    DocumentAuthenticity,
+    ChipPassiveAuthentication,
+    Liveness,
+    FaceMatch,
+    /// <summary>Duplicate-profile check (FR-ID-012). Since ADR-030 an exact identity lookup, no biometric search.</summary>
+    Deduplication,
+
+    /// <summary>The home country's provider established that the new passport belongs to the person who held the previous one (FR-ID-011, ADR-030).</summary>
+    IdentityContinuity,
+
+    /// <summary>Injection attack and deepfake detection, the provider's duty (FR-BIO-008).</summary>
+    InjectionDetection,
+
+    /// <summary>Fingerprint verification by the provider, where the provider and national law allow it (FR-BIO-002).</summary>
+    FingerprintMatch,
+
+    /// <summary>Iris verification by the provider, where the provider and national law allow it (FR-BIO-002).</summary>
+    IrisMatch,
+}

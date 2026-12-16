@@ -1,0 +1,59 @@
+{{- $site := include "vnti.site" . }}
+{{- $overrides := .Values.chartRepoOverrides }}
+{{- $repos := list }}
+{{- range .Values.charts }}
+{{- if .deploy }}
+{{- $repos = append $repos (index $overrides .name | default .chartRepo) }}
+{{- end }}
+{{- end }}
+{{- range .Values.environments }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: vnti-{{ $site }}-{{ include "vnti.suffix" . }}
+  namespace: argocd
+  labels:
+    {{- include "vnti.labels" (dict "site" $site "env" .env "component" "project") | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  description: VNTI {{ upper $site }}, {{ include "vnti.suffix" . }}
+  sourceRepos:
+    - {{ $.Values.repoURL }}
+{{- range $repos | uniq | sortAlpha }}
+    - {{ . }}
+{{- end }}
+  # One namespace per country and environment: this project cannot deploy anywhere else.
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: {{ include "vnti.namespace" (dict "site" $site "env" .) }}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - { group: '', kind: Service }
+    - { group: '', kind: ConfigMap }
+    - { group: '', kind: Secret }
+    - { group: '', kind: ServiceAccount }
+    - { group: '', kind: PersistentVolumeClaim }
+    - { group: '', kind: Pod }
+    - { group: apps, kind: Deployment }
+    - { group: apps, kind: StatefulSet }
+    - { group: batch, kind: Job }
+    - { group: networking.k8s.io, kind: Ingress }
+    - { group: networking.k8s.io, kind: NetworkPolicy }
+    - { group: gateway.networking.k8s.io, kind: HTTPRoute }
+    - { group: autoscaling, kind: HorizontalPodAutoscaler }
+    - { group: policy, kind: PodDisruptionBudget }
+  orphanedResources:
+    warn: true
+    ignore:
+{{- range $.Values.orphanedSecretsIgnore }}
+      - { group: '', kind: Secret, name: {{ . }} }
+{{- end }}
+{{- with .syncWindows }}
+  syncWindows:
+    {{- toYaml . | nindent 4 }}
+{{- end }}
+{{- end }}

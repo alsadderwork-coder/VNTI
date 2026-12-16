@@ -1,0 +1,32 @@
+# ADR-045: AMAN parity: Helm and Argo CD, OpenSearch sync, workflow library and control, folders and MVC controllers
+
+Status: Accepted for implementation (Ahmad, 16 December 2026: 06:41 UTC "now is vnti like aman have helm charts for everything is being used like rustfs, postgres, kafka, redis opensearch"; 06:42 UTC "i told you i want it just like aman setup"; 06:43 UTC "even also for the opensearch sync it should be the same"; 06:45 UTC "at any time i would change it to azure so i dont want to repeate my self"; 06:49 UTC "aman workflow has a lot of things it dose not appear in vnti, also the folder structure is differnet ... make every thing in one pull request"). Details are assumptions A161 to A170 and open items O19 to O21.
+Date: 16 December 2026
+Deciders: Ahmad (product owner and architect)
+Amends: ADR-024 and ADR-044 (layout), ADR-038 (workflow), ADR-043 (infrastructure switches)
+
+## Context
+
+AMAN (inspected read-only on Ahmad's machine; nothing copied) deploys with `Aman.K8s`: an Argo CD chart per site, a platform chart for its own services and community charts for PostgreSQL, Redis, Kafka with kafka-ui, OpenSearch and RustFS, each with per-environment value files. It keeps an OpenSearch index in step with PostgreSQL from NHibernate events. Its workflow module has a library (active, archived, classifications), export and import of definitions, and officer controls on a running case (return to an earlier step, terminate). Its APIs are MVC controllers grouped in areas. VNTI had Helm charts only for its own services, no search, a smaller workflow surface and minimal API endpoint files.
+
+## Decision
+
+1. **Helm and Argo CD as AMAN.** `Platform/Cloud/Vnti.K8s` holds `ArgoCd/chart` (AppProject, root app of apps, platform Application and an infrastructure ApplicationSet per site and environment), `Helm/Charts/platform` (all VNTI workloads of one country site) and value files for the community charts, plus `helmfile.yaml.gotmpl` for installs without Argo CD. A site is one country; its namespace is `vnti-<site>-<suffix>`. Environments: `k8s-local`, `k8s-pilot`, `k8s-azure`. Every infrastructure service can be replaced by a managed one by switching it off and pointing the settings at it, so moving to Azure is a values change. The Hostinger demo stays on Docker Compose.
+2. **OpenSearch sync as AMAN, inside the country.** Switch `OpenSearch:IsEnabled` (off by default and on the demo). An NHibernate post-insert, post-update and post-delete listener queues the changed searchable entities; at commit the unit of work writes one outbox message per entity (`search.sync.<store>.v1`), and a local handler re-reads the entity and indexes it, so the index never sees uncommitted data and PostgreSQL stays the source of truth. Indices are per country and per kind: `<prefix>-<cc>-cases`, `-authorisations` (node store) and `-profiles` (vault store, home only), so a destination's index never holds citizen profiles and the reverse. Strategies choose the indexed fields; no names, biometrics or sealed answers are indexed, and document numbers only as the keyed lookup hash the node already stores (exact-match search). Search and reindex endpoints exist per store.
+3. **Workflow parity with AMAN's library and controls.** A `WorkflowLibraryItem` per product and block code holds active, archived and classifications. New version and clone start drafts from the latest version. Deactivating a product withdraws it from the catalogue (the home mirror hides it) and intake refuses it; archived items need to be inactive and unused. Packages (`vnti.workflow-package`, SHA-256 checksum for integrity, not a signature) export product and block versions with the blocks they use; preview reports New, Identical, Conflict or MissingDependency per item; import creates drafts only, so the dual-control approval still applies. On a running case an officer with `workflow.control` can return to an earlier step (with a reason) or terminate the workflow; termination opens a supervisor review and never refuses the application automatically. Rule categories group rules for reading only; there is still no combined score.
+4. **Folders as AMAN.** Core: `Domain/Entities`, `Enums`, `Constants`, `Common`, `Contracts`; Infra: `NHibernate`, `Integration`, `Messaging`, `EventHandlers`, `Settings`, `Services/<Area>`.
+5. **MVC controllers in areas.** The 223 minimal API endpoint registrations became 56 controllers (plus two abstract bases shared by the node and home mounts) with the same routes: `Vnti.Api.Main/Controllers/{PublicArea, TravellerArea, TenantArea, AdminArea}`, `Vnti.Api.Workflow/Controllers`, `Vnti.Api.Integration/Controllers`, and shared bases and controllers in `Vnti.Api.Common/Controllers`. Request records moved to `Models` folders. Filters replace the endpoint filters: `[RequiredPermission]` (401, or 403 with the `permission.denied` audit record), `[CountryScoped]` (route country must be the caller's, `country.route-mismatch` audit) and `[UnitOfWork]` (commit after the action unless it threw). `[VntiDeployment(host, store)]` on every controller decides which process and deployment kind serves it, so home and node controllers can live in one assembly; a controller without it is never served. Health, readiness and JWKS stay minimal endpoints. The route table snapshot test (`Snapshots/routes.txt`, 262 routes with verb, permission, country scope and rate limit) was generated before and after the change and is identical.
+
+## Consequences
+
+- One PR carries all five parts (Ahmad's rule for 16 December, to limit CI runs).
+- Search adds one outbox message per changed case, authorisation or profile when on; reindex is a full pass per store.
+- Controllers are discovered per process; a new controller must name its deployment or it is silently absent (the route snapshot test catches a missing one).
+- In MVC the permission check runs before the body is read; before, a malformed body could return 400 before the 401 or 403. The new order is stricter and leaks less.
+- RustFS is installed by the charts but not used yet: documents stay encrypted in PostgreSQL.
+
+## Alternatives considered
+
+- Search through PostgreSQL full-text only: no new service, but not AMAN's setup and weaker for officer search across many cases.
+- Keeping minimal APIs: less code, but not AMAN's shape, which Ahmad asked for.
+- One Argo CD Application per service instead of the platform chart: closer to some AMAN services, more objects per country; the platform chart keeps one release per site.

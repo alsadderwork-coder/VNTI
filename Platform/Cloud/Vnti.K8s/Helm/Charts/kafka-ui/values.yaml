@@ -1,0 +1,17 @@
+# provectus kafka-ui, like AMAN: operator view of the country's topics. No ingress: reach it with
+# kubectl port-forward svc/kafka-ui 8080:80.
+fullnameOverride: kafka-ui
+yamlApplicationConfig:
+  kafka:
+    clusters:
+      - name: vnti
+        bootstrapServers: kafka:9092
+  auth:
+    type: disabled
+  management:
+    health:
+      ldap:
+        enabled: false
+resources:
+  requests: { cpu: 50m, memory: 256Mi }
+  limits: { memory: 512Mi }

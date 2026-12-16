@@ -1,0 +1,4 @@
+# AKS: on managed disks. Azure Blob Storage is not S3-compatible; a site that wants it keeps RustFS.
+storageclass:
+  name: managed-csi-premium
+  dataStorageSize: 128Gi

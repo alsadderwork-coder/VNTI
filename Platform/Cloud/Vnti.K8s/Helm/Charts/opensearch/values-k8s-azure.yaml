@@ -1,0 +1,3 @@
+persistence:
+  storageClass: managed-csi-premium
+  size: 64Gi

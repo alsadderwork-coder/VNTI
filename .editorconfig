@@ -22,3 +22,7 @@ dotnet_diagnostic.CA1848.severity = none
 dotnet_diagnostic.CA1859.severity = none
 dotnet_diagnostic.CA2007.severity = none
 dotnet_diagnostic.CA1716.severity = none
+
+# MVC actions must be instance methods, even when they use only injected services (ADR-045).
+[Platform/Backplane/**/Controllers/**.cs]
+dotnet_diagnostic.CA1822.severity = none

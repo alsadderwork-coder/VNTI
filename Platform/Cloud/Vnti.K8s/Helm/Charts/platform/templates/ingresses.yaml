@@ -1,0 +1,42 @@
+{{- if and .Values.ingress.enabled (not .Values.gatewayApi.enabled) }}
+{{- range (include "vnti.routes" . | fromJsonArray) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .name }}
+  labels:
+    {{- include "vnti.labels" $ | nindent 4 }}
+  annotations:
+    {{- with $.Values.ingress.clusterIssuer }}
+    cert-manager.io/cluster-issuer: {{ . }}
+    {{- end }}
+    {{- if eq $.Values.ingress.className "nginx" }}
+    # Document uploads are up to 5 MB each (FR-FIN-004, ADR-040).
+    nginx.ingress.kubernetes.io/proxy-body-size: 16m
+    {{- end }}
+    {{- with $.Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- with $.Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if $.Values.ingress.tls }}
+  tls:
+    - hosts: [{{ .fqdn | quote }}]
+      secretName: {{ .name }}-tls
+  {{- end }}
+  rules:
+    - host: {{ .fqdn | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .name }}
+                port:
+                  name: http
+{{- end }}
+{{- end }}

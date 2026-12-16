@@ -1,0 +1,6 @@
+{{- /* ADR-044: the node's integration host: federation from the home services, payment webhooks, verifier tokens,
+border feeds, national callbacks, outbox relay. */}}
+{{- if .Values.services.nodeApiIntegration.enabled }}
+{{- $config := include "vnti.nodeEnv" . | fromYaml -}}
+{{ include "vnti.workload" (dict "root" $ "key" "nodeApiIntegration" "name" "node-api-integration" "image" "backplane" "tagKey" "backplane" "project" "Vnti.Api.Integration" "port" 8080 "probe" "http" "envSecret" .Values.secrets.nodeEnv "keysSecret" .Values.secrets.nodeKeys "trust" true "config" $config "published" true) }}
+{{- end }}

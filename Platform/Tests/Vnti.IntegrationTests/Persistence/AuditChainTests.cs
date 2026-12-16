@@ -1,8 +1,11 @@
 using Npgsql;
-using Vnti.Core.Domain.Audit;
-using Vnti.Core.Domain.Shared;
-using Vnti.Infra.Audit;
-using Vnti.Infra.Persistence;
+using Vnti.Core.Domain.Common;
+using Vnti.Core.Domain.Constants;
+using Vnti.Core.Domain.Enums;
+using Vnti.Infra.NHibernate;
+using Vnti.Infra.NHibernate.Mapping;
+using Vnti.Infra.NHibernate.Types;
+using Vnti.Infra.Services.Audit;
 
 namespace Vnti.IntegrationTests.Persistence;
 

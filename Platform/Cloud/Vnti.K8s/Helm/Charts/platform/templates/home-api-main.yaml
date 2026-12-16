@@ -1,0 +1,31 @@
+{{- /* ADR-031/044: the country's traveller home service, main host (traveller portal, operations console). */}}
+{{- define "vnti.homeEnv" -}}
+{{- $root := . -}}
+{{- $country := include "vnti.country" $root | fromJson -}}
+{{- $homeApi := include "vnti.host" (dict "root" $root "key" "homeApi") -}}
+{{- $config := include "vnti.commonEnv" $root | fromYaml -}}
+{{- $_ := set $config "Deployment__Role" "Home" -}}
+{{- $_ := set $config "Deployment__Issuer" (printf "%s://%s" $root.Values.publicScheme $homeApi) -}}
+{{- $_ := set $config "Home__NationalityCode" (required "country.nationalityCode is required, e.g. JAM" $country.nationalityCode) -}}
+{{- $_ := set $config "Home__TravellerPortalUrl" (include "vnti.url" (dict "root" $root "key" "webTraveller")) -}}
+{{- $_ := set $config "Programme__PhysicalCard__Enabled" (toString (default false $country.physicalCard)) -}}
+{{- $_ := set $config "Home__SealedAnswers" (toString (default false $country.sealedAnswers)) -}}
+{{- $_ := set $config "Tokens__SigningKeyPemPath" "/secrets/home-token.pem" -}}
+{{- $_ := set $config "Federation__SigningKeyPemPath" "/secrets/home-federation.pem" -}}
+{{- $_ := set $config "WalletProvider__Issuer" (printf "%s://%s" $root.Values.publicScheme $homeApi) -}}
+{{- $_ := set $config "WalletProvider__SigningKeyPemPath" "/secrets/home-wallet-provider.pem" -}}
+{{- $_ := set $config "WalletProvider__CertificateChainPemPath" "/secrets/home-wallet-provider-chain.pem" -}}
+{{- $_ := set $config "WalletProvider__AndroidRootsPemPath" "/secrets/android-attestation-roots.pem" -}}
+{{- $_ := set $config "WalletProvider__RequireVerifiedBoot" (toString (ne $root.Values.environment "Development")) -}}
+{{- $_ := set $config "WalletProvider__AllowSoftwareKeys" (toString (eq $root.Values.environment "Development")) -}}
+{{- range $i, $digest := $root.Values.walletApp.signingCertificateDigests }}{{ $_ := set $config (printf "WalletProvider__SigningCertificateDigests__%d" $i) $digest }}{{ end -}}
+{{- range (include "vnti.members" $root | fromJsonArray) -}}
+{{- $_ := set $config (printf "Federation__Peers__node_%s" .code) .nodeIntegrationUrl -}}
+{{- $_ := set $config (printf "Wallet__CredentialIssuers__%s" .code) .nodeApi -}}
+{{- end -}}
+{{- toYaml $config -}}
+{{- end -}}
+{{- if .Values.services.homeApiMain.enabled }}
+{{- $config := include "vnti.homeEnv" . | fromYaml -}}
+{{ include "vnti.workload" (dict "root" $ "key" "homeApiMain" "name" "home-api-main" "image" "backplane" "tagKey" "backplane" "project" "Vnti.Api.Main" "port" 8080 "probe" "http" "envSecret" .Values.secrets.homeEnv "keysSecret" .Values.secrets.homeKeys "trust" true "config" $config "published" true) }}
+{{- end }}

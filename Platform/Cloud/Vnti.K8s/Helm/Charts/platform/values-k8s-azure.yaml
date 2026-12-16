@@ -1,0 +1,40 @@
+# AKS, one country per cluster. Copy to values-k8s-azure.<site>.yaml for site-specific hosts and members.
+# In-cluster infrastructure on premium managed disks; to use a managed service instead, set its
+# infrastructure.<name>.enabled to false and point the settings below at it (credentials in the env Secrets):
+#   PostgreSQL  -> Azure Database for PostgreSQL flexible server (ConnectionStrings__* in vnti-home-env / vnti-node-env)
+#   Redis       -> Azure Cache for Redis (redis.connectionString with ssl=true; Redis__Password)
+#   Kafka       -> Event Hubs Kafka endpoint (kafka.bootstrapServers; Kafka__SaslUsername/Kafka__SaslPassword)
+#   OpenSearch  -> stays in-cluster (no Azure-managed OpenSearch)
+environment: Production
+domain: vnti.example.invalid
+imageRepository: example.azurecr.io/vnti
+imageTags:
+  backplane: "0.1.0"
+  webTraveller: "0.1.0"
+  webGovernment: "0.1.0"
+ingress:
+  # AKS application routing add-on (managed NGINX); use nginx for a self-installed ingress-nginx.
+  className: webapprouting.kubernetes.azure.com
+  clusterIssuer: letsencrypt
+# Azure CNI overlay default pod CIDR.
+podNetwork: 10.244.0.0/16
+networkPolicy:
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels: { kubernetes.io/metadata.name: app-routing-system }
+infrastructure:
+  postgresql: { enabled: true, version: "0.20.6" }
+  redis:      { enabled: true, version: "0.35.4" }
+  kafka:      { enabled: true, version: "0.1.28" }
+  kafka-ui:   { enabled: true, version: "0.7.6" }
+  opensearch: { enabled: true, version: "3.9.0" }
+  rustfs:     { enabled: true, version: "0.0.98" }
+redis:
+  enabled: true
+kafka:
+  enabled: true
+  replicationFactor: 3
+openSearch:
+  enabled: true
+hpa:
+  enabled: true

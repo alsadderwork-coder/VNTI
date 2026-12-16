@@ -1,24 +1,33 @@
 using System.Text.Json;
 using NHibernate;
 using NHibernate.Linq;
-using Vnti.Core.Domain.Applications;
-using Vnti.Core.Domain.Assessments;
-using Vnti.Core.Domain.Audit;
-using Vnti.Core.Domain.Authorisations;
-using Vnti.Core.Domain.Catalogue;
-using Vnti.Core.Domain.Travellers;
-using Vnti.Core.Domain.Workflow;
+using Vnti.Core.Domain.Common;
+using Vnti.Core.Domain.Constants;
+using Vnti.Core.Domain.Entities;
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services;
 using Vnti.Core.Services.Applications;
 using Vnti.Core.Services.Assessments;
 using Vnti.Core.Services.Catalogue;
 using Vnti.Core.Services.Messaging;
 using Vnti.Core.Services.Providers;
-using Vnti.Infra.Audit;
 using Vnti.Infra.Messaging;
-using Vnti.Infra.Persistence;
+using Vnti.Infra.NHibernate;
+using Vnti.Infra.NHibernate.Mapping;
+using Vnti.Infra.NHibernate.Types;
 using Vnti.Infra.Security.Chip;
-using Vnti.Infra.Services.Node;
+using Vnti.Infra.Services.Applications;
+using Vnti.Infra.Services.Assessments;
+using Vnti.Infra.Services.Audit;
+using Vnti.Infra.Services.Authorisations;
+using Vnti.Infra.Services.Exchange;
+using Vnti.Infra.Services.Integrations;
+using Vnti.Infra.Services.Movement;
+using Vnti.Infra.Services.Notifications;
+using Vnti.Infra.Services.Payments;
+using Vnti.Infra.Services.Scheduling;
+using Vnti.Infra.Services.Trips;
+using Vnti.Infra.Settings;
 
 namespace Vnti.Infra.Services.Workflow;
 
@@ -28,7 +37,7 @@ namespace Vnti.Infra.Services.Workflow;
 /// logged. External calls that fail produce Unavailable results, which the policy reads as Unknown.
 /// Automation may grant but never refuse: refusal is only possible through a human task.
 /// </summary>
-public sealed class SvcWorkflowRuntime(
+public sealed partial class SvcWorkflowRuntime(
     UnitOfWork unitOfWork,
     SvcAudit audit,
     SvcCaseStatus caseStatus,
@@ -664,6 +673,12 @@ public sealed class SvcWorkflowRuntime(
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
         var step = ProductDefinition.Parse(product.DefinitionJson).Workflow.Get(instance.CurrentStepId);
         await LogAsync(instance, step, outcome, null, cancellationToken);
+        if (instance.Status == WorkflowStatus.Terminated)
+        {
+            // ADR-045: the decision of a terminated run is a manual one; no later step runs.
+            return;
+        }
+
         instance.CurrentStepId = step.Next ?? instance.CurrentStepId;
         instance.UpdatedAt = timeProvider.GetUtcNow();
         var next = step.Next is null ? null : ProductDefinition.Parse(product.DefinitionJson).Workflow.Get(step.Next);
@@ -769,5 +784,5 @@ public sealed class SvcWorkflowRuntime(
     private Task LogAsync(WorkflowInstance instance, WorkflowStep step, string outcome, string? detail, CancellationToken cancellationToken) =>
         unitOfWork.Session.SaveAsync(WorkflowStepLog.Create(Guid.CreateVersion7(), instance.Id, step.Id, step.Type, outcome, detail, timeProvider.GetUtcNow()), cancellationToken);
 
-    private const string OutboxMessageLocal = Core.Domain.Messaging.OutboxMessage.LocalRecipient;
+    private const string OutboxMessageLocal = OutboxMessage.LocalRecipient;
 }

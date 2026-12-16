@@ -1,0 +1,115 @@
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Vnti.Core.Services.Security;
+using Vnti.Infra.Services.Identity;
+using Vnti.Infra.Services.Settings;
+
+namespace Vnti.Api.Common.Controllers;
+
+/// <summary>Actions shared by the node and home mounts; the subclasses give the route and filters.</summary>
+[ApiController]
+public abstract class AccessAdministrationControllerBase : ControllerBase
+{
+    [HttpGet("roles")]
+    [RequiredPermission(Permissions.RolesManage)]
+    public async Task<IResult> List([FromServices] SvcRoles svc, CancellationToken ct) =>
+        Results.Ok(await svc.ListAsync(ct));
+
+    [HttpGet("roles/catalogue")]
+    [RequiredPermission(Permissions.RolesManage)]
+    public IResult GetRolesCatalogue([FromServices] SvcRoles svc) =>
+        Results.Ok(svc.Catalogue());
+
+    [HttpGet("roles/assignable")]
+    [RequiredPermission(Permissions.UsersManage)]
+    public async Task<IResult> Assignable([FromServices] SvcRoles svc, CancellationToken ct) =>
+        Results.Ok(await svc.AssignableAsync(ct));
+
+    [HttpPut("roles/{code}")]
+    [RequiredPermission(Permissions.RolesManage)]
+    public async Task<IResult> Save([FromRoute] string code, [FromBody] RoleInput input, [FromServices] SvcRoles svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.SaveAsync(code, input, user.Subject(), ct));
+    }
+
+    [HttpGet("users/{id:guid}/access")]
+    [RequiredPermission(Permissions.RolesManage)]
+    public async Task<IResult> Access([FromRoute] Guid id, [FromServices] SvcRoles svc, CancellationToken ct) =>
+        Results.Ok(await svc.AccessAsync(id, ct));
+
+    [HttpPost("users/{id:guid}/exceptions")]
+    [RequiredPermission(Permissions.RolesManage)]
+    public async Task<IResult> AddOverride([FromRoute] Guid id, [FromBody] OverrideInput input, [FromServices] SvcRoles svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.AddOverrideAsync(id, input, user.Subject(), ct));
+    }
+
+    [HttpPost("users/{id:guid}/exceptions/{exceptionId:guid}/revoke")]
+    [RequiredPermission(Permissions.RolesManage)]
+    public async Task<IResult> RevokeOverride([FromRoute] Guid id, [FromRoute] Guid exceptionId, [FromServices] SvcRoles svc, CancellationToken ct)
+    {
+        var user = User;
+        await svc.RevokeOverrideAsync(id, exceptionId, user.Subject(), ct);
+        return Results.NoContent();
+    }
+
+    [HttpGet("settings")]
+    [RequiredPermission(Permissions.SettingsManage)]
+    public async Task<IResult> ListSettings([FromServices] SvcCountrySettings svc, CancellationToken ct) =>
+        Results.Ok(await svc.ListAsync(ct));
+
+    [HttpGet("settings/{id:guid}")]
+    [RequiredPermission(Permissions.SettingsManage)]
+    public async Task<IResult> Get([FromRoute] Guid id, [FromServices] SvcCountrySettings svc, CancellationToken ct) =>
+        Results.Ok(await svc.GetAsync(id, ct));
+
+    [HttpPost("settings")]
+    [RequiredPermission(Permissions.SettingsManage)]
+    public async Task<IResult> CreateDraft([FromBody] CountrySettingsInput input, [FromServices] SvcCountrySettings svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.CreateDraftAsync(input, user.Subject(), ct));
+    }
+
+    [HttpPut("settings/{id:guid}")]
+    [RequiredPermission(Permissions.SettingsManage)]
+    public async Task<IResult> UpdateDraft([FromRoute] Guid id, [FromBody] CountrySettingsInput input, [FromServices] SvcCountrySettings svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.UpdateDraftAsync(id, input, user.Subject(), ct));
+    }
+
+    [HttpPost("settings/{id:guid}/submit")]
+    [RequiredPermission(Permissions.SettingsManage)]
+    public async Task<IResult> Submit([FromRoute] Guid id, [FromServices] SvcCountrySettings svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.SubmitAsync(id, user.Subject(), ct));
+    }
+
+    [HttpPost("settings/{id:guid}/activate")]
+    [RequiredPermission(Permissions.SettingsManage)]
+    public async Task<IResult> Activate([FromRoute] Guid id, [FromServices] SvcCountrySettings svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.ActivateAsync(id, user.Subject(), ct));
+    }
+
+    [HttpPost("settings/{id:guid}/return")]
+    [RequiredPermission(Permissions.SettingsManage)]
+    public async Task<IResult> Return([FromRoute] Guid id, [FromBody] ReasonInput input, [FromServices] SvcCountrySettings svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.ReturnAsync(id, input.Reason, user.Subject(), ct));
+    }
+
+    [HttpPost("settings/{id:guid}/duplicate")]
+    [RequiredPermission(Permissions.SettingsManage)]
+    public async Task<IResult> Duplicate([FromRoute] Guid id, [FromServices] SvcCountrySettings svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.DuplicateAsync(id, user.Subject(), ct));
+    }
+}

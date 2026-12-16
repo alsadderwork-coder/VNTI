@@ -1,0 +1,6 @@
+# AKS: in-cluster brokers on premium disks. Event Hubs (Kafka endpoint, SASL_SSL) instead: infrastructure.kafka
+# enabled=false and the Kafka__* settings and SASL credentials in the Secrets.
+replicaCount: 3
+persistence:
+  storageClass: managed-csi-premium
+  size: 32Gi

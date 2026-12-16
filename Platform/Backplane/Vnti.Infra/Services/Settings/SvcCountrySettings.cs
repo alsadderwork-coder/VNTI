@@ -2,13 +2,17 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using NHibernate;
 using NHibernate.Linq;
-using ZiggyCreatures.Caching.Fusion;
-using Vnti.Core.Domain.Audit;
-using Vnti.Core.Domain.Settings;
+using Vnti.Core.Domain.Common;
+using Vnti.Core.Domain.Constants;
+using Vnti.Core.Domain.Entities;
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services;
-using Vnti.Infra.Audit;
 using Vnti.Infra.Caching;
-using Vnti.Infra.Persistence;
+using Vnti.Infra.NHibernate;
+using Vnti.Infra.NHibernate.Mapping;
+using Vnti.Infra.NHibernate.Types;
+using Vnti.Infra.Services.Audit;
+using ZiggyCreatures.Caching.Fusion;
 
 namespace Vnti.Infra.Services.Settings;
 

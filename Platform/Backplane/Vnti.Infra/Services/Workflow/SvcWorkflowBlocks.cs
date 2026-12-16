@@ -1,12 +1,28 @@
 using System.Text.Json;
 using NHibernate.Linq;
-using Vnti.Core.Domain.Audit;
-using Vnti.Core.Domain.Workflow;
+using Vnti.Core.Domain.Common;
+using Vnti.Core.Domain.Constants;
+using Vnti.Core.Domain.Entities;
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services;
 using Vnti.Core.Services.Catalogue;
-using Vnti.Infra.Audit;
-using Vnti.Infra.Persistence;
-using Vnti.Infra.Services.Node;
+using Vnti.Infra.NHibernate;
+using Vnti.Infra.NHibernate.Mapping;
+using Vnti.Infra.NHibernate.Types;
+using Vnti.Infra.Services.Applications;
+using Vnti.Infra.Services.Assessments;
+using Vnti.Infra.Services.Audit;
+using Vnti.Infra.Services.Catalogue;
+using Vnti.Infra.Services.Exchange;
+using Vnti.Infra.Services.Integrations;
+using Vnti.Infra.Services.Movement;
+using Vnti.Infra.Services.Notifications;
+using Vnti.Infra.Services.Payments;
+using Vnti.Infra.Services.Reporting;
+using Vnti.Infra.Services.Scheduling;
+using Vnti.Infra.Services.Trips;
+using Vnti.Infra.Services.Wallet;
+using Vnti.Infra.Settings;
 
 namespace Vnti.Infra.Services.Workflow;
 
@@ -45,6 +61,7 @@ public sealed class SvcWorkflowBlocks(UnitOfWork unitOfWork, SvcAudit audit, Nod
 
         var block = WorkflowBlock.Create(Guid.CreateVersion7(), node.CountryValue, code, (latest?.VersionNumber ?? 0) + 1, input.Name.Trim(), input.Description?.Trim(), Serialize(input.Steps), actor, timeProvider.GetUtcNow());
         await session.SaveAsync(block, cancellationToken);
+        await SvcWorkflowLibrary.EnsureAsync(session, node.CountryValue, WorkflowLibraryKinds.Block, code, actor, timeProvider.GetUtcNow(), cancellationToken);
         await AuditAsync(actor, "workflow-block.draft-created", block, null, cancellationToken);
         return ToView(block);
     }

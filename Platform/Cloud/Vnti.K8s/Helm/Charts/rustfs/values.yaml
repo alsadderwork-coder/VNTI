@@ -1,0 +1,21 @@
+# RustFS (S3-compatible object storage), like AMAN. Installed for document storage (ADR-045); VNTI keeps uploaded
+# documents encrypted in its own databases until the object-storage adapter is switched on (see ADR-045).
+fullnameOverride: rustfs
+replicaCount: 1
+mode:
+  standalone:
+    enabled: true
+  distributed:
+    enabled: false
+secret:
+  # Secret made out of band, keys RUSTFS_ACCESS_KEY and RUSTFS_SECRET_KEY.
+  existingSecret: vnti-rustfs-auth
+storageclass:
+  name: ""
+  dataStorageSize: 8Gi
+  logStorageSize: 1Gi
+ingress:
+  enabled: false
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { memory: 1Gi }

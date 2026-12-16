@@ -1,9 +1,11 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Vnti.Core.Domain.Shared;
+using Vnti.Core.Domain.Enums;
 using Vnti.Di;
-using Vnti.Infra.Persistence;
+using Vnti.Infra.NHibernate;
+using Vnti.Infra.NHibernate.Mapping;
+using Vnti.Infra.NHibernate.Types;
 using ZiggyCreatures.Caching.Fusion;
 
 namespace Vnti.IntegrationTests.Infrastructure;

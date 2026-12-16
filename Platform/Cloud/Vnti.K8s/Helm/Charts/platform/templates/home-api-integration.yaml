@@ -1,0 +1,5 @@
+{{- /* ADR-044: the home service's integration host: federation from the nodes, outbox relay, member list sync. */}}
+{{- if .Values.services.homeApiIntegration.enabled }}
+{{- $config := include "vnti.homeEnv" . | fromYaml -}}
+{{ include "vnti.workload" (dict "root" $ "key" "homeApiIntegration" "name" "home-api-integration" "image" "backplane" "tagKey" "backplane" "project" "Vnti.Api.Integration" "port" 8080 "probe" "http" "envSecret" .Values.secrets.homeEnv "keysSecret" .Values.secrets.homeKeys "trust" true "config" $config "published" true) }}
+{{- end }}
