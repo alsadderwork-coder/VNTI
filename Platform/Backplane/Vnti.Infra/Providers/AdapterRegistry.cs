@@ -9,17 +9,17 @@ namespace Vnti.Infra.Providers;
 /// </summary>
 public sealed class AdapterRegistry
 {
-    public const string Screening = "screening";
-    public const string Sltd = "sltd";
-    public const string Kyc = "kyc";
-    public const string Financial = "financial";
-    public const string Notification = "notification";
-    public const string Payment = "payment";
-    public const string MovementFeeds = "movement-feeds";
-    public const string BorderSystem = "border-system";
-    public const string NationalAuthorisation = "national-authorisation";
-    public const string IdentitySession = "identity-session";
-    public const string CardPrint = "card-print";
+    public const string Screening = AdapterIds.Screening;
+    public const string Sltd = AdapterIds.Sltd;
+    public const string Kyc = AdapterIds.Kyc;
+    public const string Financial = AdapterIds.Financial;
+    public const string Notification = AdapterIds.Notification;
+    public const string Payment = AdapterIds.Payment;
+    public const string MovementFeeds = AdapterIds.MovementFeeds;
+    public const string BorderSystem = AdapterIds.BorderSystem;
+    public const string NationalAuthorisation = AdapterIds.NationalAuthorisation;
+    public const string IdentitySession = AdapterIds.IdentitySession;
+    public const string CardPrint = AdapterIds.CardPrint;
 
     /// <summary>Outbound adapters whose calls are counted for integration health (FR-INT-007).</summary>
     public static readonly IReadOnlyList<string> Monitored = [Screening, Sltd, Kyc, Financial, Notification, Payment, BorderSystem, NationalAuthorisation, IdentitySession, CardPrint];

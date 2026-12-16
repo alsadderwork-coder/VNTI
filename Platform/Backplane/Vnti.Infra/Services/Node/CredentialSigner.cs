@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Vnti.Core.Domain.Authorisations;
-using Vnti.Credentials;
+using Vnti.Contracts.Credentials;
 using Vnti.Infra.Security.Tokens;
 
 namespace Vnti.Infra.Services.Node;

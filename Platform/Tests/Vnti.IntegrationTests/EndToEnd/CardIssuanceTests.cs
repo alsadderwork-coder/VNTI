@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Vnti.Api.Common;
-using Vnti.Simulators;
+using Vnti.Simulation.Api;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 

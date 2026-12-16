@@ -1,4 +1,4 @@
-using Vnti.Credentials;
+using Vnti.Contracts.Credentials;
 using Vnti.Wallet.App.Pages;
 using Vnti.Wallet.Core;
 

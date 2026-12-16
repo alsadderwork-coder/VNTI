@@ -1,6 +1,6 @@
 # ADR-032: Operator fee, per-country integrations and member lists kept by each country
 
-Status: Accepted for implementation (15 December 2026). Directions decided by Ahmad; the details marked "assumption" are overturnable (hand-over A64 to A71).
+Status: Accepted for implementation (15 December 2026). Directions decided by Ahmad; the details marked "assumption" are overturnable (hand-over A64 to A71). Country integration projects amended by ADR-044: each is now a gRPC Business host named after the country (`Vnti.Business.Jamaica`), no longer a library loaded into the API.
 Note (ADR-033, 15 December 2026): the synthetic demo countries SA and AE named below are now Jamaica (JM) and Trinidad and Tobago (TT) in code, tests and configuration.
 Date: 15 December 2026
 Deciders: Ahmad (09:28 and 09:33 UTC, answering the two questions ADR-031 left open)

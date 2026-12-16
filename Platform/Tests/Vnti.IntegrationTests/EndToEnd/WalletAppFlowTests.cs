@@ -1,6 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
-using Vnti.Credentials;
+using Vnti.Contracts.Credentials;
 using Vnti.Wallet.Core;
 
 namespace Vnti.IntegrationTests.EndToEnd;

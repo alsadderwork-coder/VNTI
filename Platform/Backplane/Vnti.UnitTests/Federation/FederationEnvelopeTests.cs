@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.IdentityModel.Tokens;
-using Vnti.Federation;
+using Vnti.Contracts.Federation;
 
 namespace Vnti.UnitTests.Federation;
 

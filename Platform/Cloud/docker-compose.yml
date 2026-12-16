@@ -1,9 +1,10 @@
 # VNTI local stack (ADR-031, no central hub; ADR-033 D1 Caribbean demo countries): for each member country a traveller home
 # service with its traveller portal and operations console, and a National Node with its government portal; plus
-# the provider simulators. Only country names, codes and currencies are real; everything else is synthetic.
+# the provider simulators. ADR-044: each deployment runs a main host and an integration host, and each country one
+# Business host, so a country is five .NET processes plus its portals and console. Only country names, codes and currencies are real; everything else is synthetic.
 # Default: Jamaica (JM), Trinidad and Tobago (TT) and Barbados (BB, lanes only).
 #   docker compose -f Platform/Cloud/docker-compose.yml up --build
-# All eight (adds Guyana, Bahamas, Haiti, Suriname, Belize; heavy, about 16 .NET services):
+# All eight (adds Guyana, Bahamas, Haiti, Suriname, Belize; heavy, about 50 .NET processes):
 #   VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ docker compose -f Platform/Cloud/docker-compose.yml --profile caribbean-all up --build
 # Switching between the two needs fresh secrets and databases (docker compose down with volumes, then a new secrets folder).
 # Redis cache and Kafka transport (ADR-043): off by default (the demo). To run as production does, switch both on
@@ -35,7 +36,7 @@ services:
       # Optional: the LAN address of this machine, so a phone on the same network can use the stack (development/local-stack.md).
       VNTI_PUBLIC_HOST: ${VNTI_PUBLIC_HOST:-}
       VNTI_COUNTRIES: ${VNTI_COUNTRIES:-JM,TT,BB}
-    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.DevSetup && dotnet Vnti.DevSetup.dll /secrets $${VNTI_COUNTRIES:-JM,TT,BB} $${VNTI_PUBLIC_HOST:+--public-host=$$VNTI_PUBLIC_HOST} && chmod -R a+rX /secrets"]
+    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.Admin && dotnet Vnti.Admin.dll dev-setup /secrets $${VNTI_COUNTRIES:-JM,TT,BB} $${VNTI_PUBLIC_HOST:+--public-host=$$VNTI_PUBLIC_HOST} && chmod -R a+rX /secrets"]
     volumes:
       - ./secrets:/secrets
 
@@ -105,16 +106,82 @@ services:
 
   simulators:
     <<: *backplane
-    command: ["simulators.env", "Vnti.Simulators"]
+    command: ["simulators.env", "Vnti.Simulation.Api"]
     ports:
       - "5300:8080"
     depends_on:
       devsetup:
         condition: service_completed_successfully
 
+  # ADR-044: per country one Business host (gRPC adapters to outside systems, internal only) and, per deployment, a main
+  # host (people: traveller, officer, workflow, payments; published port) and an integration host (the only way in from
+  # and out to other countries and outside systems; the simulators and peers call it inside the compose network; its
+  # port is published locally for inspection only, never in the hosted overlay).
+
+  business-jm:
+    <<: *backplane
+    command: ["business-jm.env", "Vnti.Business.Jamaica"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  business-tt:
+    <<: *backplane
+    command: ["business-tt.env", "Vnti.Business.TrinidadAndTobago"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  business-bb:
+    <<: *backplane
+    command: ["business-bb.env", "Vnti.Business.Barbados"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  business-gy:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["business-gy.env", "Vnti.Business.Guyana"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  business-bs:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["business-bs.env", "Vnti.Business.Bahamas"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  business-ht:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["business-ht.env", "Vnti.Business.Haiti"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  business-sr:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["business-sr.env", "Vnti.Business.Suriname"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  business-bz:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["business-bz.env", "Vnti.Business.Belize"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
   home-jm:
     <<: *backplane
-    command: ["home-jm.env", "Vnti.Api.Home"]
+    command: ["home-jm.env", "Vnti.Api.Main"]
     ports:
       - "5101:8080"
     depends_on:
@@ -122,10 +189,25 @@ services:
         condition: service_completed_successfully
       simulators:
         condition: service_started
+      business-jm:
+        condition: service_started
+
+  home-jm-integration:
+    <<: *backplane
+    command: ["home-jm.env", "Vnti.Api.Integration"]
+    ports:
+      - "5111:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-jm:
+        condition: service_started
 
   home-tt:
     <<: *backplane
-    command: ["home-tt.env", "Vnti.Api.Home"]
+    command: ["home-tt.env", "Vnti.Api.Main"]
     ports:
       - "5102:8080"
     depends_on:
@@ -133,11 +215,25 @@ services:
         condition: service_completed_successfully
       simulators:
         condition: service_started
+      business-tt:
+        condition: service_started
 
+  home-tt-integration:
+    <<: *backplane
+    command: ["home-tt.env", "Vnti.Api.Integration"]
+    ports:
+      - "5112:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-tt:
+        condition: service_started
 
   home-bb:
     <<: *backplane
-    command: ["home-bb.env", "Vnti.Api.Home"]
+    command: ["home-bb.env", "Vnti.Api.Main"]
     ports:
       - "5103:8080"
     depends_on:
@@ -145,11 +241,26 @@ services:
         condition: service_completed_successfully
       simulators:
         condition: service_started
+      business-bb:
+        condition: service_started
+
+  home-bb-integration:
+    <<: *backplane
+    command: ["home-bb.env", "Vnti.Api.Integration"]
+    ports:
+      - "5113:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-bb:
+        condition: service_started
 
   home-gy:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["home-gy.env", "Vnti.Api.Home"]
+    command: ["home-gy.env", "Vnti.Api.Main"]
     ports:
       - "5104:8080"
     depends_on:
@@ -157,11 +268,27 @@ services:
         condition: service_completed_successfully
       simulators:
         condition: service_started
+      business-gy:
+        condition: service_started
+
+  home-gy-integration:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["home-gy.env", "Vnti.Api.Integration"]
+    ports:
+      - "5114:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-gy:
+        condition: service_started
 
   home-bs:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["home-bs.env", "Vnti.Api.Home"]
+    command: ["home-bs.env", "Vnti.Api.Main"]
     ports:
       - "5105:8080"
     depends_on:
@@ -169,11 +296,27 @@ services:
         condition: service_completed_successfully
       simulators:
         condition: service_started
+      business-bs:
+        condition: service_started
+
+  home-bs-integration:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["home-bs.env", "Vnti.Api.Integration"]
+    ports:
+      - "5115:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-bs:
+        condition: service_started
 
   home-ht:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["home-ht.env", "Vnti.Api.Home"]
+    command: ["home-ht.env", "Vnti.Api.Main"]
     ports:
       - "5106:8080"
     depends_on:
@@ -181,11 +324,27 @@ services:
         condition: service_completed_successfully
       simulators:
         condition: service_started
+      business-ht:
+        condition: service_started
+
+  home-ht-integration:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["home-ht.env", "Vnti.Api.Integration"]
+    ports:
+      - "5116:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ht:
+        condition: service_started
 
   home-sr:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["home-sr.env", "Vnti.Api.Home"]
+    command: ["home-sr.env", "Vnti.Api.Main"]
     ports:
       - "5107:8080"
     depends_on:
@@ -193,11 +352,27 @@ services:
         condition: service_completed_successfully
       simulators:
         condition: service_started
+      business-sr:
+        condition: service_started
+
+  home-sr-integration:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["home-sr.env", "Vnti.Api.Integration"]
+    ports:
+      - "5117:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-sr:
+        condition: service_started
 
   home-bz:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["home-bz.env", "Vnti.Api.Home"]
+    command: ["home-bz.env", "Vnti.Api.Main"]
     ports:
       - "5108:8080"
     depends_on:
@@ -205,9 +380,26 @@ services:
         condition: service_completed_successfully
       simulators:
         condition: service_started
+      business-bz:
+        condition: service_started
+
+  home-bz-integration:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["home-bz.env", "Vnti.Api.Integration"]
+    ports:
+      - "5118:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-bz:
+        condition: service_started
+
   node-jm:
     <<: *backplane
-    command: ["node-jm.env", "Vnti.Api.Node"]
+    command: ["node-jm.env", "Vnti.Api.Main"]
     ports:
       - "5201:8080"
     depends_on:
@@ -215,10 +407,25 @@ services:
         condition: service_completed_successfully
       simulators:
         condition: service_started
+      business-jm:
+        condition: service_started
+
+  node-jm-integration:
+    <<: *backplane
+    command: ["node-jm.env", "Vnti.Api.Integration"]
+    ports:
+      - "5211:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-jm:
+        condition: service_started
 
   node-tt:
     <<: *backplane
-    command: ["node-tt.env", "Vnti.Api.Node"]
+    command: ["node-tt.env", "Vnti.Api.Main"]
     ports:
       - "5202:8080"
     depends_on:
@@ -226,11 +433,25 @@ services:
         condition: service_completed_successfully
       simulators:
         condition: service_started
+      business-tt:
+        condition: service_started
 
+  node-tt-integration:
+    <<: *backplane
+    command: ["node-tt.env", "Vnti.Api.Integration"]
+    ports:
+      - "5212:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-tt:
+        condition: service_started
 
   node-bb:
     <<: *backplane
-    command: ["node-bb.env", "Vnti.Api.Node"]
+    command: ["node-bb.env", "Vnti.Api.Main"]
     ports:
       - "5203:8080"
     depends_on:
@@ -238,11 +459,26 @@ services:
         condition: service_completed_successfully
       simulators:
         condition: service_started
+      business-bb:
+        condition: service_started
+
+  node-bb-integration:
+    <<: *backplane
+    command: ["node-bb.env", "Vnti.Api.Integration"]
+    ports:
+      - "5213:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-bb:
+        condition: service_started
 
   node-gy:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["node-gy.env", "Vnti.Api.Node"]
+    command: ["node-gy.env", "Vnti.Api.Main"]
     ports:
       - "5204:8080"
     depends_on:
@@ -250,11 +486,27 @@ services:
         condition: service_completed_successfully
       simulators:
         condition: service_started
+      business-gy:
+        condition: service_started
+
+  node-gy-integration:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["node-gy.env", "Vnti.Api.Integration"]
+    ports:
+      - "5214:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-gy:
+        condition: service_started
 
   node-bs:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["node-bs.env", "Vnti.Api.Node"]
+    command: ["node-bs.env", "Vnti.Api.Main"]
     ports:
       - "5205:8080"
     depends_on:
@@ -262,11 +514,27 @@ services:
         condition: service_completed_successfully
       simulators:
         condition: service_started
+      business-bs:
+        condition: service_started
+
+  node-bs-integration:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["node-bs.env", "Vnti.Api.Integration"]
+    ports:
+      - "5215:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-bs:
+        condition: service_started
 
   node-ht:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["node-ht.env", "Vnti.Api.Node"]
+    command: ["node-ht.env", "Vnti.Api.Main"]
     ports:
       - "5206:8080"
     depends_on:
@@ -274,11 +542,27 @@ services:
         condition: service_completed_successfully
       simulators:
         condition: service_started
+      business-ht:
+        condition: service_started
+
+  node-ht-integration:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["node-ht.env", "Vnti.Api.Integration"]
+    ports:
+      - "5216:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ht:
+        condition: service_started
 
   node-sr:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["node-sr.env", "Vnti.Api.Node"]
+    command: ["node-sr.env", "Vnti.Api.Main"]
     ports:
       - "5207:8080"
     depends_on:
@@ -286,11 +570,27 @@ services:
         condition: service_completed_successfully
       simulators:
         condition: service_started
+      business-sr:
+        condition: service_started
+
+  node-sr-integration:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["node-sr.env", "Vnti.Api.Integration"]
+    ports:
+      - "5217:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-sr:
+        condition: service_started
 
   node-bz:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["node-bz.env", "Vnti.Api.Node"]
+    command: ["node-bz.env", "Vnti.Api.Main"]
     ports:
       - "5208:8080"
     depends_on:
@@ -298,9 +598,25 @@ services:
         condition: service_completed_successfully
       simulators:
         condition: service_started
+      business-bz:
+        condition: service_started
+
+  node-bz-integration:
+    <<: *backplane
+    profiles: ["caribbean-all"]
+    command: ["node-bz.env", "Vnti.Api.Integration"]
+    ports:
+      - "5218:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-bz:
+        condition: service_started
   ops-console-jm:
     <<: *backplane
-    command: ["-", "Vnti.OpsConsole"]
+    command: ["-", "Vnti.Admin"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Home__BaseUrl: http://home-jm:8080
@@ -313,7 +629,7 @@ services:
 
   ops-console-tt:
     <<: *backplane
-    command: ["-", "Vnti.OpsConsole"]
+    command: ["-", "Vnti.Admin"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Home__BaseUrl: http://home-tt:8080
@@ -326,7 +642,7 @@ services:
 
   ops-console-bb:
     <<: *backplane
-    command: ["-", "Vnti.OpsConsole"]
+    command: ["-", "Vnti.Admin"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Home__BaseUrl: http://home-bb:8080
@@ -339,7 +655,7 @@ services:
   ops-console-gy:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["-", "Vnti.OpsConsole"]
+    command: ["-", "Vnti.Admin"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Home__BaseUrl: http://home-gy:8080
@@ -352,7 +668,7 @@ services:
   ops-console-bs:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["-", "Vnti.OpsConsole"]
+    command: ["-", "Vnti.Admin"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Home__BaseUrl: http://home-bs:8080
@@ -365,7 +681,7 @@ services:
   ops-console-ht:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["-", "Vnti.OpsConsole"]
+    command: ["-", "Vnti.Admin"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Home__BaseUrl: http://home-ht:8080
@@ -378,7 +694,7 @@ services:
   ops-console-sr:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["-", "Vnti.OpsConsole"]
+    command: ["-", "Vnti.Admin"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Home__BaseUrl: http://home-sr:8080
@@ -391,7 +707,7 @@ services:
   ops-console-bz:
     <<: *backplane
     profiles: ["caribbean-all"]
-    command: ["-", "Vnti.OpsConsole"]
+    command: ["-", "Vnti.Admin"]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Home__BaseUrl: http://home-bz:8080
@@ -405,7 +721,7 @@ services:
       context: ../Frontplane
       dockerfile: ../Cloud/docker/portal.Dockerfile
       args:
-        APP: traveller-portal
+        APP: Vnti.Web.Traveller
     image: vnti-traveller-portal:local
     environment:
       HOME_API_URL: http://home-jm:8080
@@ -598,7 +914,7 @@ services:
       context: ../Frontplane
       dockerfile: ../Cloud/docker/portal.Dockerfile
       args:
-        APP: government-portal
+        APP: Vnti.Web.Government
     image: vnti-government-portal:local
     environment:
       NODE_API_URL: http://node-jm:8080

@@ -54,7 +54,7 @@ public sealed class CountrySettingsCache(IFusionCache cache, ISessionFactory sto
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(1);
 
-    private static readonly FusionCacheEntryOptions Options = CacheKeys.Reference(Lifetime);
+    private readonly FusionCacheEntryOptions Options = CacheKeys.Reference(Lifetime, cache);
 
     public ValueTask<ActiveCountrySettings> GetAsync(CancellationToken cancellationToken) =>
         cache.GetOrSetAsync<ActiveCountrySettings>(CacheKeys.ActiveCountrySettings, (_, ct) => LoadAsync(ct), Options, cancellationToken);

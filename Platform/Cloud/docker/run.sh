@@ -1,6 +1,6 @@
 #!/bin/sh
 # Usage: run.sh <env file name or -> <project>
-# Loads KEY=VALUE lines from /secrets/<env file> (written by Vnti.DevSetup) into the process
+# Loads KEY=VALUE lines from /secrets/<env file> (written by Vnti.Admin dev-setup) into the process
 # environment and starts /app/<project>/<project>.dll. Keys may contain '-' and values may contain
 # spaces, so the lines are passed through env(1) instead of the shell's export.
 set -eu

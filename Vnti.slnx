@@ -1,36 +1,34 @@
 <Solution>
   <Folder Name="/Platform/" />
   <Folder Name="/Platform/Backplane/">
+    <Project Path="Platform/Backplane/Vnti.Admin/Vnti.Admin.csproj" />
     <Project Path="Platform/Backplane/Vnti.Api.Common/Vnti.Api.Common.csproj" />
-    <Project Path="Platform/Backplane/Vnti.Api.Home/Vnti.Api.Home.csproj" />
-    <Project Path="Platform/Backplane/Vnti.Api.Node/Vnti.Api.Node.csproj" />
+    <Project Path="Platform/Backplane/Vnti.Api.Integration/Vnti.Api.Integration.csproj" />
+    <Project Path="Platform/Backplane/Vnti.Api.Main/Vnti.Api.Main.csproj" />
     <Project Path="Platform/Backplane/Vnti.Api.Workflow/Vnti.Api.Workflow.csproj" />
+    <Project Path="Platform/Backplane/Vnti.Contracts/Vnti.Contracts.csproj" />
     <Project Path="Platform/Backplane/Vnti.Core/Vnti.Core.csproj" />
-    <Project Path="Platform/Backplane/Vnti.Credentials/Vnti.Credentials.csproj" />
-    <Project Path="Platform/Backplane/Vnti.DevSetup/Vnti.DevSetup.csproj" />
-    <Project Path="Platform/Backplane/Vnti.TrustTool/Vnti.TrustTool.csproj" />
     <Project Path="Platform/Backplane/Vnti.Di/Vnti.Di.csproj" />
-    <Project Path="Platform/Backplane/Vnti.Federation/Vnti.Federation.csproj" />
     <Project Path="Platform/Backplane/Vnti.Infra/Vnti.Infra.csproj" />
-    <Project Path="Platform/Backplane/Vnti.Migrator/Vnti.Migrator.csproj" />
-    <Project Path="Platform/Backplane/Vnti.Simulators/Vnti.Simulators.csproj" />
     <Project Path="Platform/Backplane/Vnti.UnitTests/Vnti.UnitTests.csproj" />
-    <Project Path="Platform/Backplane/Vnti.Mrtd/Vnti.Mrtd.csproj" />
-    <Project Path="Platform/Backplane/Vnti.Wallet.Core/Vnti.Wallet.Core.csproj" />
   </Folder>
   <Folder Name="/Platform/Business/">
-    <Project Path="Platform/Business/Vnti.Business.Common/Vnti.Business.Common.csproj" />
-    <Project Path="Platform/Business/Vnti.Business.JM/Vnti.Business.JM.csproj" />
-    <Project Path="Platform/Business/Vnti.Business.TT/Vnti.Business.TT.csproj" />
-    <Project Path="Platform/Business/Vnti.Business.BB/Vnti.Business.BB.csproj" />
-    <Project Path="Platform/Business/Vnti.Business.GY/Vnti.Business.GY.csproj" />
-    <Project Path="Platform/Business/Vnti.Business.BS/Vnti.Business.BS.csproj" />
-    <Project Path="Platform/Business/Vnti.Business.HT/Vnti.Business.HT.csproj" />
-    <Project Path="Platform/Business/Vnti.Business.SR/Vnti.Business.SR.csproj" />
-    <Project Path="Platform/Business/Vnti.Business.BZ/Vnti.Business.BZ.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.Api.Common/Vnti.Business.Api.Common.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.Bahamas/Vnti.Business.Bahamas.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.Barbados/Vnti.Business.Barbados.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.Belize/Vnti.Business.Belize.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.Guyana/Vnti.Business.Guyana.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.Haiti/Vnti.Business.Haiti.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.Jamaica/Vnti.Business.Jamaica.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.Suriname/Vnti.Business.Suriname.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.TrinidadAndTobago/Vnti.Business.TrinidadAndTobago.csproj" />
   </Folder>
-  <Folder Name="/Platform/Frontplane/">
-    <Project Path="Platform/Frontplane/Vnti.OpsConsole/Vnti.OpsConsole.csproj" />
+  <Folder Name="/Platform/Simulation/">
+    <Project Path="Platform/Simulation/Vnti.Simulation.Api/Vnti.Simulation.Api.csproj" />
+  </Folder>
+  <Folder Name="/Platform/Mobile/">
+    <Project Path="Platform/Mobile/Vnti.Mrtd/Vnti.Mrtd.csproj" />
+    <Project Path="Platform/Mobile/Vnti.Wallet.Core/Vnti.Wallet.Core.csproj" />
   </Folder>
   <Folder Name="/Platform/Tests/">
     <Project Path="Platform/Tests/Vnti.ArchitectureTests/Vnti.ArchitectureTests.csproj" />

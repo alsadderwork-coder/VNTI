@@ -110,6 +110,7 @@ public sealed class AccessAndAuthoringTests(PostgresFixture postgres)
         Assert.False((await admin.PostAsync($"/api/countries/JM/settings/{settingsId}/activate", null, ct)).IsSuccessStatusCode);
         (await second.PostAsync($"/api/countries/JM/settings/{settingsId}/activate", null, ct)).EnsureSuccessStatusCode();
         var anonymous = stack.Client("JM");
+        var integration = stack.IntegrationClient("JM"); // ADR-044: the token comes from Integration, the case API is on Main
         var branding = await anonymous.GetFromJsonAsync<JsonElement>("/settings/v1/branding", ct);
         Assert.Equal("Jamaica pre-clearance", branding.GetProperty("branding").GetProperty("title").GetString());
 
@@ -124,13 +125,13 @@ public sealed class AccessAndAuthoringTests(PostgresFixture postgres)
         Assert.False((await admin.PostAsJsonAsync("/api/countries/JM/integration-clients", new { name = "Too strong", scopes = DecideScope, networks = ClientNetwork }, ct)).IsSuccessStatusCode);
 
         FormUrlEncodedContent Credentials() => new(new Dictionary<string, string> { ["grant_type"] = "client_credentials", ["client_id"] = clientId, ["client_secret"] = clientKey });
-        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.SendAsync(From(HttpMethod.Post, "/integration/v1/token", "203.0.113.5", Credentials()), ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await integration.SendAsync(From(HttpMethod.Post, "/integration/v1/token", "203.0.113.5", Credentials()), ct)).StatusCode);
         Assert.False((await admin.PostAsync($"/api/countries/JM/integration-clients/{id}/approve", null, ct)).IsSuccessStatusCode);
         (await second.PostAsync($"/api/countries/JM/integration-clients/{id}/approve", null, ct)).EnsureSuccessStatusCode();
 
         // Only from its network: a token outside it is refused, and a token used from elsewhere is refused too.
-        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.SendAsync(From(HttpMethod.Post, "/integration/v1/token", "198.51.100.9", Credentials()), ct)).StatusCode);
-        var tokenResponse = await anonymous.SendAsync(From(HttpMethod.Post, "/integration/v1/token", "203.0.113.5", Credentials()), ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await integration.SendAsync(From(HttpMethod.Post, "/integration/v1/token", "198.51.100.9", Credentials()), ct)).StatusCode);
+        var tokenResponse = await integration.SendAsync(From(HttpMethod.Post, "/integration/v1/token", "203.0.113.5", Credentials()), ct);
         Assert.True(tokenResponse.IsSuccessStatusCode, await tokenResponse.Content.ReadAsStringAsync(ct));
         var token = (await tokenResponse.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("access_token").GetString()!;
         Assert.Equal(HttpStatusCode.OK, (await anonymous.SendAsync(From(HttpMethod.Get, "/api/countries/JM/applications", "203.0.113.5", token: token), ct)).StatusCode);

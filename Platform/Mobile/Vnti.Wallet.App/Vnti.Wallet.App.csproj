@@ -60,7 +60,7 @@
     <PackageReference Include="Xamarin.AndroidX.Tracing.Tracing.Ktx" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\Backplane\Vnti.Wallet.Core\Vnti.Wallet.Core.csproj" />
-    <ProjectReference Include="..\..\Backplane\Vnti.Mrtd\Vnti.Mrtd.csproj" />
+    <ProjectReference Include="..\Vnti.Wallet.Core\Vnti.Wallet.Core.csproj" />
+    <ProjectReference Include="..\Vnti.Mrtd\Vnti.Mrtd.csproj" />
   </ItemGroup>
 </Project>

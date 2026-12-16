@@ -1,6 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
-using Vnti.Federation;
+using Vnti.Contracts.Federation;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 
@@ -20,7 +20,7 @@ public sealed class MemberListTests(PostgresFixture postgres)
         // A new deployment that pinned the member roots out of band and holds no entries yet.
         var fresh = new TrustRegistry(TimeProvider.System);
         bundle.PinRootsInto(fresh);
-        var list = (await stack.Client("TT").GetStringAsync("/federation/v1/members", ct)).Trim();
+        var list = (await stack.IntegrationClient("TT").GetStringAsync("/federation/v1/members", ct)).Trim();
 
         var load = await MemberList.LoadAsync(list, "node:TT", fresh, TimeProvider.System);
 
@@ -29,7 +29,7 @@ public sealed class MemberListTests(PostgresFixture postgres)
         Assert.Equal(["home:JM", "home:TT", "node:JM", "node:TT"], fresh.Deployments());
         Assert.False((await MemberList.LoadAsync(list, "home:JM", new TrustRegistry(TimeProvider.System), TimeProvider.System)).Accepted);
 
-        var status = await stack.Client("home-jm").GetFromJsonAsync<JsonElement>("/federation/v1/members/status", ct);
+        var status = await stack.IntegrationClient("home-jm").GetFromJsonAsync<JsonElement>("/federation/v1/members/status", ct);
         Assert.Equal("home:JM", status.GetProperty("deployment").GetString());
         Assert.Equal(4, status.GetProperty("members").GetArrayLength());
         Assert.Equal(0, status.GetProperty("conflicts").GetArrayLength());

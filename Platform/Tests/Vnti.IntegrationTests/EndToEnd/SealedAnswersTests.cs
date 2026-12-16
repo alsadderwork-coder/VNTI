@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
 using Npgsql;
-using Vnti.Credentials;
+using Vnti.Contracts.Credentials;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 

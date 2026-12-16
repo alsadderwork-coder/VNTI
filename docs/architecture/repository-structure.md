@@ -13,7 +13,7 @@ Related: SRS 9.4, ADR-001, ADR-010, ADR-016, ADR-017
 
 ## 2. Layout
 
-Current layout (since M0b): `Platform/Backplane` (.NET), `Platform/Business` (one integration project per member country, `Vnti.Business.<CC>`, plus `Vnti.Business.Common`; ADR-032), `Platform/Frontplane`, `Platform/Mobile`, `Platform/Cloud`, `Platform/Tests`. The tree below is the original M0a proposal.
+Current layout (ADR-044, AMAN's solution layout): see section 4. The tree below is the original M0a proposal.
 
 ```text
 VNTI/
@@ -93,19 +93,35 @@ AMAN conventions retained: `Directory.*.props`, central packages, `Result<T>` st
 - No `SchemaUpdate` or `SchemaExport` in any host. Migrations are versioned SQL scripts per store, executed by `Vnti.Migrator` in a pipeline step or Kubernetes Job before deployment. Tool choice: a small VNTI runner (ordered embedded SQL scripts, checksum table, advisory lock, one transaction per script), no DbUp or FluentMigrator (decided at M0b-1; no dependency added).
 - A schema-validation test compares NHibernate mappings to the migrated schema in CI.
 
-## 4. Current layout (ADR-024, 14 December 2026)
+## 4. Current layout (ADR-024, ADR-044, 16 December 2026)
 
-Sections 2 and 3 describe the original SRS 9.4 layout. Ahmad chose AMAN's layout and naming instead (ADR-024):
+Sections 2 and 3 describe the original SRS 9.4 layout. Ahmad chose AMAN's layout and naming instead (ADR-024), and on
+16 December the same solution structure as AMAN, with the mobile app the only extra (ADR-044):
 
 ```text
 Vnti.slnx  global.json  Directory.Build.props  Directory.Packages.props  .editorconfig
-Platform/Backplane/  Vnti.Core  Vnti.Infra  Vnti.Di  Vnti.Api.Common  Vnti.Api.Home  Vnti.Api.Node  Vnti.Api.Workflow
-                     Vnti.Federation  Vnti.Migrator  Vnti.UnitTests
-Platform/Frontplane/ portals (SvelteKit)
-Platform/Cloud/      local stack, deployment
-Platform/Tests/      Vnti.ArchitectureTests  Vnti.IntegrationTests
+Platform/Backplane/  Vnti.Core  Vnti.Infra  Vnti.Contracts  Vnti.Di  Vnti.Api.Common
+                     Vnti.Api.Main  Vnti.Api.Integration  Vnti.Api.Workflow  Vnti.Admin  Vnti.UnitTests
+Platform/Business/   Vnti.Business.Api.Common  Vnti.Business.Jamaica  Vnti.Business.TrinidadAndTobago  ...  (one gRPC host per country)
+Platform/Frontplane/ Vnti.Web.Traveller  Vnti.Web.Government  packages/
+Platform/Simulation/ Vnti.Simulation.Api
+Platform/Mobile/     Vnti.Wallet.App  Vnti.Wallet.Core  Vnti.Mrtd
+Platform/Cloud/      local stack, hosted demo, Vnti.K8s (Helm, helmfile)
+Platform/Tests/      Vnti.ArchitectureTests  Vnti.IntegrationTests  load
 scripts/             build.sh  test.sh  check-dependencies.sh
 .github/workflows/   ci.yml
 ```
 
-Test dependencies (justification): xunit.v3 on Microsoft.Testing.Platform (the .NET 10 SDK no longer runs xunit.v3 through VSTest); Testcontainers.PostgreSql so integration tests own a disposable PostgreSQL on any machine with Docker; Microsoft.AspNetCore.Mvc.Testing to run the hub and node hosts in process.
+| AMAN | VNTI | Role |
+|---|---|---|
+| Aman.Api.Main | Vnti.Api.Main | People: traveller, officer, administrator APIs, workflow authoring, payments, scheduled jobs. Runs as a home service or a node (`Deployment:Role`). |
+| (integration hub) | Vnti.Api.Integration | The only door to other countries and outside systems: federation receiver, outbox relay, member list sync, Kafka, payment webhooks, verifier tokens, border feeds, national callbacks. Serves no people. |
+| Aman.Api.Workflow | Vnti.Api.Workflow | Workflow endpoints and runtime registration, hosted in Main (ADR-007). |
+| Aman.Business.* | Vnti.Business.&lt;Country&gt; | One gRPC host per country with adapters to its outside systems; contracts in `Vnti.Contracts/Protos/business.proto`. Holds no case logic. |
+| Aman.Contracts | Vnti.Contracts | Federation envelope, credential formats, Business protos; no VNTI dependency. |
+| Aman.Admin | Vnti.Admin | Operations console plus the `migrate`, `dev-setup` and `trust` commands. |
+| Aman.Web.* | Vnti.Web.Traveller, Vnti.Web.Government | SvelteKit portals. |
+| Aman.Simulation | Vnti.Simulation.Api | Simulated providers and government systems. |
+| Aman.K8s, Aman.Cicd | Platform/Cloud/Vnti.K8s, .github/workflows | Deployment and CI. |
+
+Test dependencies (justification): xunit.v3 on Microsoft.Testing.Platform (the .NET 10 SDK no longer runs xunit.v3 through VSTest); Testcontainers.PostgreSql so integration tests own a disposable PostgreSQL on any machine with Docker; Microsoft.AspNetCore.Mvc.Testing to run the main, integration and Business hosts in process.

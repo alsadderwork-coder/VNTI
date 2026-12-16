@@ -124,8 +124,9 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
-      - name: MAUI iOS workload
-        run: dotnet workload install maui-ios
+      # Restore evaluates every target framework of the app, Android included, so both workloads are needed.
+      - name: MAUI iOS and Android workloads
+        run: dotnet workload install maui-ios maui-android
       - name: Build, install and start on the simulator
         env:
           APP_VERSION: ${{ github.run_number }}

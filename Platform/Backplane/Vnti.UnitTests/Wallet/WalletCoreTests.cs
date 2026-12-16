@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
-using Vnti.Credentials;
+using Vnti.Contracts.Credentials;
 using Vnti.Wallet.Core;
 
 namespace Vnti.UnitTests.Wallet;

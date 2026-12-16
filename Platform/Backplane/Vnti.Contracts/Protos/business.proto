@@ -1,0 +1,334 @@
+// Business adapters of one country (ADR-044): the gRPC contract between a deployment's Main and Integration
+// processes and the country's Vnti.Business.<Country> host, which alone calls outside systems (payment gateway,
+// KYC provider, border system, national ETA system, screening lists, SLTD, notifications, card bureau).
+//
+// Every call carries metadata "vnti-deployment" ("home" or "node": which of the country's deployments is calling)
+// and "vnti-business-key" (the shared key of the country's network). The answer's trailer "vnti-provider-health"
+// says how the outside system answered ("ok" or "failed:<detail>"), so the caller can record integration health
+// (FR-INT-007). A failed call carries trailer "vnti-failure" (kind) and, where it applies, "vnti-failure-detail".
+//
+// Conventions: money and confidences are decimal strings with "." (invariant culture); dates are "yyyy-MM-dd";
+// instants are ISO 8601 round-trip strings with offset; ids are strings. A country may write its Business host in
+// any language that speaks gRPC, as long as it keeps this contract.
+syntax = "proto3";
+
+package vnti.business.v1;
+
+option csharp_namespace = "Vnti.Contracts.Business.V1";
+
+// ---- Screening (sanctions and watch lists) ----
+
+service Screening {
+  rpc Screen (ScreeningRequest) returns (ScreeningOutcome);
+}
+
+message ScreeningRequest {
+  string subject_ref = 1;
+  string given_names = 2;
+  string surname = 3;
+  string date_of_birth = 4;
+  string nationality = 5;
+}
+
+message CheckResult {
+  string check = 1;
+  string status = 2;
+  string result = 3;
+  optional string reference = 4;
+}
+
+message ScreeningSource {
+  string source = 1;
+  string kind = 2;
+  optional string list_version = 3;
+  bool available = 4;
+}
+
+message ScreeningHit {
+  string source = 1;
+  string source_kind = 2;
+  string list_version = 3;
+  string match_type = 4;
+  string confidence = 5;
+  string match_attributes = 6;
+}
+
+message ScreeningOutcome {
+  CheckResult result = 1;
+  repeated ScreeningSource sources = 2;
+  repeated ScreeningHit hits = 3;
+}
+
+// ---- Stolen and lost travel documents ----
+
+service Sltd {
+  rpc Check (DocumentCheckRequest) returns (CheckResult);
+}
+
+message DocumentCheckRequest {
+  string issuing_country = 1;
+  string document_type = 2;
+  string document_number = 3;
+}
+
+// ---- Border system and national ETA or eVisa system ----
+
+service BorderSystem {
+  rpc Publish (BorderAuthorisationRecord) returns (Reference);
+}
+
+message BorderAuthorisationRecord {
+  string authorisation_number = 1;
+  int32 revision = 2;
+  string status = 3;
+  string product_code = 4;
+  string valid_from = 5;
+  string valid_until = 6;
+  int32 max_stay_days = 7;
+  string document_type = 8;
+  string document_issuing_country = 9;
+  string document_number = 10;
+  string nationality = 11;
+  bool fast_track = 12;
+}
+
+service NationalAuthorisation {
+  rpc Register (NationalAuthorisationRecord) returns (Reference);
+}
+
+message NationalAuthorisationRecord {
+  string authorisation_number = 1;
+  int32 revision = 2;
+  string status = 3;
+  string product_code = 4;
+  string valid_from = 5;
+  string valid_until = 6;
+  string document_type = 7;
+  string document_issuing_country = 8;
+  string document_number = 9;
+  string nationality = 10;
+}
+
+message Reference {
+  string value = 1;
+}
+
+// ---- Destination identity check sessions (ADR-034) ----
+
+service IdentitySessions {
+  rpc Start (IdentitySessionRequest) returns (IdentitySession);
+}
+
+message IdentitySessionRequest {
+  string reference = 1;
+  string document_type = 2;
+  string issuing_country = 3;
+  string document_number = 4;
+  string given_names = 5;
+  string surname = 6;
+  string date_of_birth = 7;
+  string nationality = 8;
+  string result_url = 9;
+}
+
+message IdentitySession {
+  string session_id = 1;
+  string session_url = 2;
+}
+
+// ---- Payments (the country's own merchant, ADR-032) ----
+
+service Payments {
+  rpc CreateCheckout (CheckoutRequest) returns (Checkout);
+  rpc Refund (RefundRequest) returns (Reference);
+  rpc Settlement (SettlementRequest) returns (SettlementRecords);
+}
+
+message CheckoutRequest {
+  string order_id = 1;
+  string amount = 2;
+  string currency = 3;
+  string description = 4;
+  string return_url = 5;
+  string webhook_url = 6;
+}
+
+message Checkout {
+  string checkout_id = 1;
+  string checkout_url = 2;
+}
+
+message RefundRequest {
+  string checkout_id = 1;
+  string amount = 2;
+  string currency = 3;
+  string idempotency_key = 4;
+}
+
+message SettlementRequest {
+  string from = 1;
+  string to = 2;
+}
+
+message PaymentRecord {
+  string checkout_id = 1;
+  string order_id = 2;
+  string status = 3;
+  string amount = 4;
+  string currency = 5;
+  string refunded = 6;
+  bool charged_back = 7;
+}
+
+message SettlementRecords {
+  repeated PaymentRecord records = 1;
+}
+
+// ---- Identity verification at the home country (KYC, chip, biometrics; ADR-030) ----
+
+service IdentityVerification {
+  rpc Verify (IdentityVerificationRequest) returns (IdentityVerificationResult);
+}
+
+message BiometricCapture {
+  string modality = 1;
+  string token = 2;
+}
+
+message PreviousDocument {
+  string document_type = 1;
+  string issuing_country = 2;
+  string document_number = 3;
+}
+
+message IdentityVerificationRequest {
+  string provider_id = 1;
+  string traveller_ref = 2;
+  string document_type = 3;
+  string issuing_country = 4;
+  string document_number = 5;
+  string given_names = 6;
+  string surname = 7;
+  string date_of_birth = 8;
+  string face_token = 9;
+  repeated BiometricCapture additional_captures = 10;
+  optional PreviousDocument previous_document = 11;
+}
+
+message ProviderEvidence {
+  string kind = 1;
+  string outcome = 2;
+  optional string confidence = 3;
+  string reference = 4;
+  optional string modality = 5;
+  optional string method = 6;
+  optional string quality = 7;
+}
+
+message ChipReadData {
+  string sod = 1;
+  map<int32, string> data_groups = 2;
+}
+
+message IdentityVerificationResult {
+  string provider = 1;
+  string chip_status = 2;
+  repeated ProviderEvidence evidence = 3;
+  optional ChipReadData chip = 4;
+}
+
+// ---- Notifications ----
+
+service Notifications {
+  rpc Send (NotificationMessage) returns (Empty);
+}
+
+message NotificationMessage {
+  string to = 1;
+  string subject = 2;
+  string body = 3;
+}
+
+message Empty {}
+
+// ---- Financial evidence (ADR-017) ----
+
+service FinancialEvidence {
+  rpc AnalyseDocument (FinancialDocument) returns (FinancialExtraction);
+  rpc ReadOpenBanking (OpenBankingRequest) returns (FinancialExtraction);
+}
+
+message FinancialDocument {
+  string traveller_ref = 1;
+  string file_name = 2;
+  string media_type = 3;
+  bytes content = 4;
+}
+
+message OpenBankingRequest {
+  string traveller_ref = 1;
+  string bank_id = 2;
+  string consent_reference = 3;
+}
+
+message ExtractedField {
+  string name = 1;
+  string value = 2;
+  string confidence = 3;
+  optional int32 page = 4;
+  string source = 5;
+}
+
+message ExtractedTransaction {
+  string date = 1;
+  string description = 2;
+  string amount = 3;
+  string currency = 4;
+  optional string running_balance = 5;
+  string confidence = 6;
+  optional int32 page = 7;
+}
+
+message FinancialExtraction {
+  string document_class = 1;
+  string class_confidence = 2;
+  string method = 3;
+  string provider = 4;
+  repeated ExtractedField fields = 5;
+  repeated ExtractedTransaction transactions = 6;
+  repeated int32 pages_present = 7;
+  optional int32 page_count = 8;
+  repeated string authenticity_indicators = 9;
+  bool source_verified = 10;
+}
+
+// ---- Card print bureau (ADR-035) ----
+
+service CardPrint {
+  rpc Submit (CardPrintRequest) returns (Reference);
+  rpc Status (Reference) returns (CardPrintState);
+}
+
+message CardPrintDestination {
+  string country = 1;
+  string valid_until = 2;
+}
+
+message CardPrintRequest {
+  string card_number = 1;
+  int32 card_version = 2;
+  string home_country = 3;
+  string given_names = 4;
+  string surname = 5;
+  string date_of_birth = 6;
+  string nationality = 7;
+  string document_number = 8;
+  optional string document_expires_on = 9;
+  string valid_until = 10;
+  repeated CardPrintDestination destinations = 11;
+}
+
+message CardPrintState {
+  string status = 1;
+  optional string detail = 2;
+}

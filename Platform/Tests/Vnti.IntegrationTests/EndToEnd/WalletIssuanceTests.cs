@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.IdentityModel.Tokens;
-using Vnti.Credentials;
+using Vnti.Contracts.Credentials;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 

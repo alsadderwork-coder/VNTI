@@ -9,7 +9,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using Vnti.Api.Common;
-using Vnti.Credentials;
+using Vnti.Contracts.Credentials;
 using Vnti.Infra.Services.Node;
 
 namespace Vnti.IntegrationTests.EndToEnd;
@@ -88,7 +88,7 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
         Assert.Equal("Synced", listed.GetProperty("national").GetProperty("state").GetString());
 
         // A wrongly signed callback is refused; the national system's signed revocation revokes the authorisation.
-        var forged = await stack.Client("TT").PostAsJsonAsync("/national/v1/revocations", new { reference = $"NAT-TT-{number}", status = "revoked" }, ct);
+        var forged = await stack.IntegrationClient("TT").PostAsJsonAsync("/national/v1/revocations", new { reference = $"NAT-TT-{number}", status = "revoked" }, ct);
         Assert.Equal(HttpStatusCode.Unauthorized, forged.StatusCode);
         var revoked = await sim.PostAsJsonAsync($"/national/v1/TT/authorisations/{number}/revoke", new { reason = "synthetic overstay record" }, ct);
         Assert.True(revoked.IsSuccessStatusCode, await revoked.Content.ReadAsStringAsync(ct));
@@ -112,8 +112,12 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Forbidden, (await officer.GetAsync("/api/countries/JM/legal-basis", ct)).StatusCode);
 
         // The JM-TT exchange instrument lapses.
-        var settings = stack.Nodes["JM"].Services.GetRequiredService<NodeSettings>();
-        settings.LegalBasis.Exchange.Remove("TT");
+        // Configuration of the deployment: both of its processes (ADR-044) see the change.
+        foreach (var settings in stack.NodeSettings("JM"))
+        {
+            settings.LegalBasis.Exchange.Remove("TT");
+        }
+
         register = await admin.GetFromJsonAsync<JsonElement>("/api/countries/JM/legal-basis", ct);
         Assert.Contains("no data exchange instrument with TT", register.GetProperty("goLiveProblems").EnumerateArray().Select(p => p.GetString()));
 
@@ -225,20 +229,21 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
     private static async Task<HttpClient> VerifierAsync(PilotStack stack, string country, string clientId, string keyPath, CancellationToken ct)
     {
         var client = stack.Client(country);
+        using var integration = stack.IntegrationClient(country);
         using var rsa = RSA.Create();
         rsa.ImportFromPem(await File.ReadAllTextAsync(keyPath, ct));
         var now = DateTime.UtcNow;
         var assertion = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = clientId,
-            Audience = $"http://node-{country.ToLowerInvariant()}/verification/v1/token",
+            Audience = $"http://node-{country.ToLowerInvariant()}-integration/verification/v1/token",
             IssuedAt = now,
             NotBefore = now,
             Expires = now.AddMinutes(2),
             Claims = new Dictionary<string, object> { ["sub"] = clientId, ["jti"] = Guid.NewGuid().ToString("N") },
             SigningCredentials = new SigningCredentials(new RsaSecurityKey(rsa.ExportParameters(true)), SecurityAlgorithms.RsaSha256),
         });
-        var response = await client.PostAsync("/verification/v1/token", new FormUrlEncodedContent(new Dictionary<string, string>
+        var response = await integration.PostAsync("/verification/v1/token", new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["grant_type"] = "client_credentials",
             ["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",

@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Microsoft.IdentityModel.Tokens;
-using Vnti.Credentials;
+using Vnti.Contracts.Credentials;
 
 namespace Vnti.UnitTests.Wallet;
 

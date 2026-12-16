@@ -1,0 +1,82 @@
+# Pilot on one bare-metal cluster: three synthetic Caribbean member countries, each with its home service and node (ADR-031, ADR-033).
+# participation: full or lanesOnly (ADR-028); physicalCard: the home service orders printed cards (ADR-035); laneRecognition: members whose lane enrolments this node's border accepts (ADR-033 R5).
+# Legal basis (ADR-033 R3): Node__LegalBasis__* entries come from counsel and go in the vnti-node-env secret;
+# without them the node refuses to publish products.
+# Host names are placeholders. businessProject names the country's Business host (Vnti.Business.<name>, ADR-044);
+# businessBaseUrls (optional, per integration key) point its adapters at real systems instead of the simulators.
+# Provider adapters stay on simulators until contracts exist (FR-INT-003); production replaces this file.
+ingressClass: nginx
+# Pod network of the cluster: the APIs trust X-Forwarded-For only from here (portal pods, ingress).
+podNetwork: 10.42.0.0/16
+ingressNamespaceSelector:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ingress-nginx
+
+# ADR-043: production switches both on. Each country runs its own Redis and Kafka (replicated, TLS and SASL in
+# production) in its own namespace; {cc} is the lower-case country code. The demo (docker compose) leaves both off.
+redis:
+  enabled: true
+  hostTemplate: "redis.vnti-data-{cc}.svc.cluster.local:6379,ssl=false,abortConnect=false"
+kafka:
+  enabled: true
+  bootstrapTemplate: "kafka.vnti-data-{cc}.svc.cluster.local:9092"
+  partitions: 12
+  replicationFactor: 3
+  concurrencyLimit: 8
+
+images:
+  backplane: { repository: registry.example.invalid/vnti/backplane, tag: "0.1.0" }
+  travellerPortal: { repository: registry.example.invalid/vnti/traveller-portal, tag: "0.1.0" }
+  governmentPortal: { repository: registry.example.invalid/vnti/government-portal, tag: "0.1.0" }
+
+# SHA-256 (hex) of the Android app's signing certificate(s); empty accepts any signer of the package (pilot only).
+walletApp:
+  signingCertificateDigests: []
+
+countries:
+  - code: JM
+    nationalityCode: JAM
+    participation: full
+    physicalCard: true
+    laneRecognition: [TT, BB]
+    replicas: 2
+    homeReplicas: 2
+    businessProject: Jamaica
+    nodeHost: node-jm.vnti.example.invalid
+    nodeIntegrationHost: node-jm-integration.vnti.example.invalid
+    homeIntegrationHost: home-jm-integration.vnti.example.invalid
+    portalHost: gov-jm.vnti.example.invalid
+    homeHost: home-jm.vnti.example.invalid
+    travellerPortalHost: travel-jm.vnti.example.invalid
+    opsConsoleHost: ops-jm.vnti.example.invalid
+  - code: TT
+    nationalityCode: TTO
+    participation: full
+    physicalCard: true
+    laneRecognition: [JM, BB]
+    replicas: 2
+    homeReplicas: 2
+    businessProject: TrinidadAndTobago
+    nodeHost: node-tt.vnti.example.invalid
+    nodeIntegrationHost: node-tt-integration.vnti.example.invalid
+    homeIntegrationHost: home-tt-integration.vnti.example.invalid
+    portalHost: gov-tt.vnti.example.invalid
+    homeHost: home-tt.vnti.example.invalid
+    travellerPortalHost: travel-tt.vnti.example.invalid
+    opsConsoleHost: ops-tt.vnti.example.invalid
+  - code: BB
+    nationalityCode: BRB
+    participation: lanesOnly
+    physicalCard: false
+    laneRecognition: [JM, TT]
+    replicas: 2
+    homeReplicas: 2
+    businessProject: Barbados
+    nodeHost: node-bb.vnti.example.invalid
+    nodeIntegrationHost: node-bb-integration.vnti.example.invalid
+    homeIntegrationHost: home-bb-integration.vnti.example.invalid
+    portalHost: gov-bb.vnti.example.invalid
+    homeHost: home-bb.vnti.example.invalid
+    travellerPortalHost: travel-bb.vnti.example.invalid
+    opsConsoleHost: ops-bb.vnti.example.invalid

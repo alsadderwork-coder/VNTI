@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
-using Vnti.Credentials;
+using Vnti.Contracts.Credentials;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 
@@ -109,20 +109,21 @@ public sealed class PresentationTests(PostgresFixture postgres)
     internal static async Task<HttpClient> VerifierAsync(PilotStack stack, string clientId, string keyPath, string nodeBase, CancellationToken ct)
     {
         var client = stack.Client("TT");
+        using var integration = stack.IntegrationClient("TT");
         using var rsa = RSA.Create();
         rsa.ImportFromPem(await File.ReadAllTextAsync(keyPath, ct));
         var now = DateTime.UtcNow;
         var assertion = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = clientId,
-            Audience = nodeBase + "/verification/v1/token",
+            Audience = nodeBase.TrimEnd('/') + "-integration/verification/v1/token", // ADR-044: tokens come from the node's Integration process
             IssuedAt = now,
             NotBefore = now,
             Expires = now.AddMinutes(2),
             Claims = new Dictionary<string, object> { ["sub"] = clientId, ["jti"] = Guid.NewGuid().ToString("N") },
             SigningCredentials = new SigningCredentials(new RsaSecurityKey(rsa.ExportParameters(true)), SecurityAlgorithms.RsaSha256),
         });
-        var response = await client.PostAsync("/verification/v1/token", new FormUrlEncodedContent(new Dictionary<string, string>
+        var response = await integration.PostAsync("/verification/v1/token", new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["grant_type"] = "client_credentials",
             ["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",

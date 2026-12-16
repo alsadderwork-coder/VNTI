@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.IdentityModel.Tokens;
-using Vnti.Credentials;
-using Vnti.Federation;
+using Vnti.Contracts.Credentials;
+using Vnti.Contracts.Federation;
 
 namespace Vnti.UnitTests.Federation;
 

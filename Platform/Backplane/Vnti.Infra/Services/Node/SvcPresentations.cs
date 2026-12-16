@@ -8,7 +8,7 @@ using Vnti.Core.Domain.Audit;
 using Vnti.Core.Domain.Authorisations;
 using Vnti.Core.Services;
 using Vnti.Core.Services.Security;
-using Vnti.Credentials;
+using Vnti.Contracts.Credentials;
 using Vnti.Infra.Audit;
 using Vnti.Infra.Persistence;
 using Vnti.Infra.Security;

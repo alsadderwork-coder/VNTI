@@ -14,6 +14,15 @@ public sealed record NodeSettings(
 
     public string CountryValue => Country.Value;
 
+    /// <summary>
+    /// The address of the node's Vnti.Api.Integration process (ADR-044), where outside systems call back (payment
+    /// webhooks, identity session results) and verifiers take tokens. Defaults to <see cref="PublicBaseUrl"/> when one
+    /// address fronts both processes.
+    /// </summary>
+    public Uri IntegrationBaseUrl { get => integrationBaseUrl ?? PublicBaseUrl; init => integrationBaseUrl = value; }
+
+    private readonly Uri? integrationBaseUrl;
+
     /// <summary>The country's place in the programme (ADR-028): it takes applications, or honours fast-track lanes only.</summary>
     public CountryProgramme Programme { get; init; } = new();
 

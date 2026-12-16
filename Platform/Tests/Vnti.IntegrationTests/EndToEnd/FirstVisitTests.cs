@@ -43,7 +43,7 @@ public sealed class FirstVisitTests(PostgresFixture postgres)
         Assert.Equal(0, (await officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct)).GetArrayLength());
 
         // A forged result is refused; the provider's signed result continues the run.
-        var forged = await stack.Client("JM").PostAsJsonAsync("/identity/v1/sessions/result", new { reference = "x", sessionId, checks = Array.Empty<object>() }, ct);
+        var forged = await stack.IntegrationClient("JM").PostAsJsonAsync("/identity/v1/sessions/result", new { reference = "x", sessionId, checks = Array.Empty<object>() }, ct);
         Assert.Equal(HttpStatusCode.Unauthorized, forged.StatusCode);
         var completed = await sim.PostAsync($"/identity/v1/sessions/{sessionId}/complete?outcome=passed", null, ct);
         Assert.Equal(200, (await completed.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("callbackStatus").GetInt32());
@@ -81,7 +81,10 @@ public sealed class FirstVisitTests(PostgresFixture postgres)
         var tt = stack.Client("home-tt");
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => tt.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
-        stack.Nodes["TT"].Services.GetRequiredService<NodeSettings>().Programme.FirstVisit.Accept = false;
+        foreach (var settings in stack.NodeSettings("TT"))
+        {
+            settings.Programme.FirstVisit.Accept = false;
+        }
 
         PilotStack.UseToken(tt, await TravellerFlow.RegisterAndSignInAsync(tt, sim, $"first-no-{Guid.NewGuid():N}@example.test", ct));
         (await tt.PutAsJsonAsync("/api/traveller/profile/personal", new { firstVisit = true, givenNames = "Ama", surname = "Notyet", dateOfBirth = "1990-02-02", nationality = "GHA" }, ct)).EnsureSuccessStatusCode();

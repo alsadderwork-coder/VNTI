@@ -3,12 +3,12 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Vnti.Core.Services.Audit;
 using Vnti.Infra.Security.Tokens;
-using Vnti.Api.Node;
+using Vnti.Api.Main;
 
 namespace Vnti.IntegrationTests.Isolation;
 
 /// <summary>A National Node host for one synthetic country, with its own database, issuer and keys.</summary>
-public sealed class NodeHost(string country, string connectionString) : WebApplicationFactory<NodeApiEntryPoint>
+public sealed class NodeHost(string country, string connectionString) : WebApplicationFactory<MainApiEntryPoint>
 {
     public string Country { get; } = country;
 
@@ -18,6 +18,7 @@ public sealed class NodeHost(string country, string connectionString) : WebAppli
         builder.UseSetting("Deployment:Issuer", $"https://node-{Country.ToLowerInvariant()}.vnti.test");
         builder.UseSetting("Deployment:Audience", $"vnti-node-{Country.ToLowerInvariant()}");
         builder.UseSetting("Deployment:CountryCode", Country);
+        builder.UseSetting("Deployment:Role", "Node");
         builder.UseSetting("ConnectionStrings:Node", connectionString);
     }
 

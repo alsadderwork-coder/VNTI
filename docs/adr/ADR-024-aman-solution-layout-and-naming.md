@@ -1,6 +1,6 @@
 # ADR-024: AMAN solution layout and naming
 
-Status: Accepted by Ahmad (14 December 2026, decision card)
+Status: Accepted by Ahmad (14 December 2026, decision card). Project list amended by ADR-044 (same solution structure as AMAN).
 Date: 14 December 2026
 Deciders: Ahmad (product owner and architect)
 

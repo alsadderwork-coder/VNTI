@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
-using Vnti.Credentials;
+using Vnti.Contracts.Credentials;
 
 namespace Vnti.UnitTests.Credentials;
 

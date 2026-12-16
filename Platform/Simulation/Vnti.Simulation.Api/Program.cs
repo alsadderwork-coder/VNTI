@@ -1,0 +1,403 @@
+using System.Globalization;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+using Vnti.Simulation.Api;
+
+// VNTI provider simulators (synthetic data only). Deterministic triggers are documented in
+// docs/development/simulators.md; nothing here models a real provider's behaviour or data.
+var builder = WebApplication.CreateBuilder(args);
+var options = builder.Configuration.GetSection("Simulator").Get<SimulatorOptions>() ?? new SimulatorOptions();
+builder.Services.AddSingleton(options);
+builder.Services.AddSingleton<SimulatorState>();
+builder.Services.AddSingleton<SyntheticChipIssuer>();
+builder.Services.AddHttpClient("webhooks", c => c.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddHttpClient("nodes", c => c.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.ConfigureHttpJsonOptions(json => json.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
+
+// Demo data (local stack only): off unless the dev secrets tool turns it on.
+builder.Services.AddSingleton(builder.Configuration.GetSection("Simulator:Seed").Get<DemoSeedOptions>() ?? new DemoSeedOptions());
+builder.Services.AddSingleton<DemoSeeder>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<DemoSeeder>());
+
+var app = builder.Build();
+var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+
+app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", """
+    <p>Synthetic providers for the local pilot stack. No real data, no real providers.</p>
+    <ul>
+      <li><a href="/mailbox">Notification mailbox</a></li>
+      <li><a href="/verifier">Carrier and border verification</a></li>
+      <li><a href="/outages">Provider outages</a></li>
+      <li><a href="/seed">Demo data</a></li>
+      <li><a href="/print">Card bureau orders</a></li>
+    </ul>
+    <h2>Triggers</h2>
+    <ul>
+      <li>Passport number starting FAKE: document authenticity fails. NOCHIP: no chip. BADCHIP: chip data altered (Passive Authentication fails). REVOKED: Document Signer revoked. FOREIGN: CSCA not in the trust store (unverifiable). LOST: SLTD match.</li>
+      <li>Surname containing WATCH: possible match on the national watchlist. SANCTION: match on the sanctions list. PEP: commercial PEP match (supplemental: never more than a possible match). POST /screening/v1/watchlist {"surname": "..."} adds a surname for re-screening tests.</li>
+      <li>Face capture reference containing spoof: liveness fails; lowmatch: face match 0.82; nomatch: face match fails; lowquality: capture quality 0.35; inject: injection attack detected; noinject: the provider returns no injection outcome (recorded as not checked). otherperson: on a renewed passport, the home country does not link it to the previous holder. Duplicate profiles are found by identical name, date of birth and nationality at the same home service.</li>
+      <li>National register for workflow HTTP steps (ADR-042, synthetic): POST /national/v1/{country}/history, /entry-fee, /free-movement and /arrival-card with {"applicationNumber","nationality"}.</li>
+      <li>National ETA or eVisa system (ADR-033 R2): GET /national/v1/{country}/authorisations/{number}; POST /national/v1/{country}/authorisations/{number}/revoke {"reason","status":"revoked|suspended"} sends a signed revocation to the node.</li>
+      <li>Destination identity provider (ADR-034): the link on a first-time visitor's application opens /identity/{id}; POST /identity/v1/sessions/{id}/complete?outcome=passed|review|failed completes it without the page.</li>
+      <li>Card bureau (ADR-035): home services submit physical card orders to POST /print/v1/{country}/orders and poll GET /print/v1/orders/{id}; /print/{id} shows the card and moves the order on; POST /print/v1/orders/{id}/complete?status=printed|dispatched|delivered|failed does it without the page.</li>
+      <li>Border and carrier feeds: POST /border/v1/{country}/crossings {"documentNumber","issuingCountry","direction":"Entry|Exit","at","eventId","correctsEventId","reversal"}, POST /carrier/v1/{country}/events and /carrier/v1/{country}/bookings. Repeating an eventId shows idempotent ingestion.</li>
+      <li>Financial document file name containing payslip, unknown, badmath, dup, gap, fx, edited, stale or lowfunds: the matching extraction or validation issue. Open banking returns bank-verified data.</li>
+    </ul>
+    """), "text/html"));
+
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+
+// Demo data: status, and a manual re-run (idempotent: existing demo travellers are skipped).
+app.MapGet("/seed", (DemoSeeder seeder, DemoSeedOptions seed) => Results.Content(Html.Page("Demo data", $"""
+    <p>Status: {WebUtility.HtmlEncode(seeder.LastRunStatus)}</p>
+    <p>{(seed.Enabled ? $"{seed.Travellers} synthetic travellers (demo01@travellers.vnti.test and on) are created through the home's public APIs at start-up. Their sign-in details are on the traveller portal's sign-in page." : "Demo data is off (Simulator__Seed__Enabled).")}</p>
+    <form method="post" action="/seed/v1/demo"><button>Run again</button></form>
+    """), "text/html"));
+app.MapPost("/seed/v1/demo", async (DemoSeeder seeder, DemoSeedOptions seed, CancellationToken ct) =>
+{
+    if (!seed.Enabled || string.IsNullOrEmpty(seed.TravellerPassword))
+    {
+        return Results.Conflict(new { error = "demo data is off" });
+    }
+
+    var seeded = await seeder.RunAsync(ct);
+    return Results.Ok(new { seeded, status = seeder.LastRunStatus });
+});
+
+// KYC: document authenticity, chip PA, liveness, face match and injection detection, as two
+// registered simulated providers (query "provider"). Liveness, matching and injection detection are
+// separate outcomes (FR-BIO-003, 008).
+app.MapPost("/kyc/v1/verifications", (KycRequest request, string? provider, SimulatorState state, SyntheticChipIssuer chips) =>
+{
+    if (state.IsDown("kyc"))
+    {
+        return Results.StatusCode(503);
+    }
+
+    var number = request.DocumentNumber.ToUpperInvariant();
+    var face = request.FaceToken.ToLowerInvariant();
+    var chip = number.StartsWith("NOCHIP", StringComparison.Ordinal) ? "NotPresent" : "Read";
+    var reference = $"kyc-{Guid.NewGuid():N}"[..20];
+    var quality = face.Contains("lowquality", StringComparison.Ordinal) ? 0.35m : 0.93m;
+    var evidence = new List<object>
+    {
+        new { kind = "DocumentAuthenticity", outcome = number.StartsWith("FAKE", StringComparison.Ordinal) ? "Failed" : "Passed", confidence = number.StartsWith("FAKE", StringComparison.Ordinal) ? 0.12m : 0.98m, reference, method = "document-image-and-mrz" },
+        new { kind = "Liveness", outcome = face.Contains("spoof", StringComparison.Ordinal) ? "Failed" : "Passed", confidence = face.Contains("spoof", StringComparison.Ordinal) ? 0.08m : 0.99m, reference, modality = "face", method = "passive-liveness", quality },
+        new
+        {
+            kind = "FaceMatch",
+            outcome = face.Contains("nomatch", StringComparison.Ordinal) ? "Failed" : "Passed",
+            confidence = face.Contains("nomatch", StringComparison.Ordinal) ? 0.31m : face.Contains("lowmatch", StringComparison.Ordinal) ? 0.82m : 0.97m,
+            reference,
+            modality = "face",
+            method = "1:1 against chip image",
+            quality,
+        },
+    };
+    if (!face.Contains("noinject", StringComparison.Ordinal))
+    {
+        evidence.Add(new { kind = "InjectionDetection", outcome = face.Contains("inject", StringComparison.Ordinal) ? "Failed" : "Passed", confidence = face.Contains("inject", StringComparison.Ordinal) ? 0.9m : 0.02m, reference, method = "virtual-camera-and-deepfake-detection" });
+    }
+
+    // Fingerprint and iris (FR-BIO-002): a capture reference containing "nomatch" fails, "lowquality" is a poor sample.
+    foreach (var capture in request.AdditionalCaptures ?? [])
+    {
+        var token = capture.Token.ToLowerInvariant();
+        var kind = capture.Modality switch { "fingerprint" => "FingerprintMatch", "iris" => "IrisMatch", _ => null };
+        if (kind is not null)
+        {
+            evidence.Add(new
+            {
+                kind,
+                outcome = token.Contains("nomatch", StringComparison.Ordinal) ? "Failed" : "Passed",
+                confidence = token.Contains("nomatch", StringComparison.Ordinal) ? 0.18m : 0.96m,
+                reference,
+                modality = capture.Modality,
+                method = "1:1 against the provider's reference capture",
+                quality = token.Contains("lowquality", StringComparison.Ordinal) ? 0.31m : 0.9m,
+            });
+        }
+    }
+
+    // Identity continuity (FR-ID-011, ADR-030): the home country's records link the new passport to the previous
+    // one. A face reference containing "otherperson" is a different person.
+    if (request.PreviousDocument is not null)
+    {
+        var other = face.Contains("otherperson", StringComparison.Ordinal);
+        evidence.Add(new { kind = "IdentityContinuity", outcome = other ? "Failed" : "Passed", confidence = other ? 0.05m : 0.98m, reference, method = "national identity record links both passports" });
+    }
+
+    // The chip read stands in for the native app's NFC read (FR-ID-015); VNTI verifies it, not the provider.
+    var chipData = chip == "NotPresent" ? null : chips.Issue(request.IssuingCountry, number, request.Surname, request.GivenNames, request.DateOfBirth, face);
+    return Results.Ok(new { provider = provider ?? "simulator-kyc", chipStatus = chip == "NotPresent" ? chip : "Read", evidence, chip = chipData });
+});
+
+// Synthetic CSCA certificates and CRLs, as a participating government would supply them (FR-ID-016).
+app.MapGet("/chip/v1/trust-material", (SyntheticChipIssuer chips) => Results.Ok(chips.TrustMaterial()));
+
+// Financial document intelligence and open banking (FR-FIN): synthetic extraction only.
+app.MapPost("/financial/v1/documents", (FinancialDocumentRequest request, SimulatorState state) =>
+    state.IsDown("financial") ? Results.StatusCode(503) : Results.Ok(SyntheticFinancialProvider.Analyse(request)));
+app.MapPost("/financial/v1/open-banking", (OpenBankingRequest request, SimulatorState state) =>
+    state.IsDown("financial") ? Results.StatusCode(503) : Results.Ok(SyntheticFinancialProvider.OpenBanking(request)));
+
+app.MapPost("/screening/v1/checks", (ScreeningRequest request, SimulatorState state) =>
+{
+    // Three synthetic sources: an official sanctions list, a national watchlist and a commercial PEP
+    // feed. Each answers with its own list version; switching "screening" off takes the official ones down.
+    var officialDown = state.IsDown("screening");
+    var surname = request.Surname.ToUpperInvariant();
+    var attributes = $"name={request.GivenNames} {request.Surname}; dob={request.DateOfBirth:yyyy-MM-dd}; nationality={request.Nationality}";
+    var hits = new List<object>();
+    if (!officialDown && surname.Contains("SANCTION", StringComparison.Ordinal))
+    {
+        hits.Add(new { source = "sim-sanctions", sourceKind = "Official", listVersion = "2026-12-01", matchType = "match", confidence = 0.97m, matchAttributes = attributes });
+    }
+
+    var watchlistVersion = state.WatchlistAdditions.IsEmpty ? "2026-12-10" : $"2026-12-10+{state.WatchlistAdditions.Count}";
+    if (!officialDown && (surname.Contains("WATCH", StringComparison.Ordinal) || state.WatchlistAdditions.ContainsKey(request.Surname)))
+    {
+        hits.Add(new { source = "sim-national-watchlist", sourceKind = "Official", listVersion = watchlistVersion, matchType = "possibleMatch", confidence = 0.71m, matchAttributes = $"name={request.Surname}; dob={request.DateOfBirth:yyyy-MM-dd}" });
+    }
+
+    if (surname.Contains("PEP", StringComparison.Ordinal))
+    {
+        hits.Add(new { source = "sim-commercial-pep", sourceKind = "Commercial", listVersion = "2026-12-12", matchType = "match", confidence = 0.88m, matchAttributes = attributes });
+    }
+
+    return Results.Ok(new
+    {
+        reference = $"scr-{Guid.NewGuid():N}"[..20],
+        sources = new object[]
+        {
+            new { source = "sim-sanctions", kind = "Official", listVersion = officialDown ? null : "2026-12-01", available = !officialDown },
+            new { source = "sim-national-watchlist", kind = "Official", listVersion = officialDown ? null : watchlistVersion, available = !officialDown },
+            new { source = "sim-commercial-pep", kind = "Commercial", listVersion = "2026-12-12", available = true },
+        },
+        hits,
+    });
+});
+
+// Adds a surname to the synthetic national watchlist, so a later re-screening finds a new possible match.
+app.MapPost("/screening/v1/watchlist", (WatchlistAddition addition, SimulatorState state) =>
+{
+    state.WatchlistAdditions[addition.Surname.Trim()] = DateTimeOffset.UtcNow;
+    return Results.Ok(new { listed = addition.Surname.Trim(), count = state.WatchlistAdditions.Count });
+});
+
+// Simulated national border system (FR-INT-002): keeps the latest revision of each authorisation.
+app.MapPut("/border/v1/authorisations/{number}", (string number, BorderRecord record, SimulatorState state) =>
+{
+    if (state.IsDown("border"))
+    {
+        return Results.StatusCode(503);
+    }
+
+    if (record.AuthorisationNumber != number)
+    {
+        return Results.BadRequest();
+    }
+
+    var kept = state.BorderAuthorisations.AddOrUpdate(number, record, (_, existing) => record.Revision > existing.Revision ? record : existing);
+    return Results.Ok(new { reference = $"border-{number}-r{kept.Revision}", revision = kept.Revision });
+});
+app.MapGet("/border/v1/authorisations/{number}", (string number, SimulatorState state) =>
+    state.BorderAuthorisations.TryGetValue(number, out var record) ? Results.Ok(record) : Results.NotFound());
+
+app.MapPost("/sltd/v1/checks", (SltdRequest request, SimulatorState state) =>
+{
+    if (state.IsDown("sltd"))
+    {
+        return Results.StatusCode(503);
+    }
+
+    var result = request.DocumentNumber.ToUpperInvariant().StartsWith("LOST", StringComparison.Ordinal) ? "match" : "clear";
+    return Results.Ok(new { reference = $"sltd-{Guid.NewGuid():N}"[..20], result });
+});
+
+// Payments: hosted checkout page plus signed webhook to the merchant node.
+app.MapPost("/payments/v1/checkouts", (CheckoutRequest request, SimulatorState state, SimulatorOptions settings) =>
+{
+    var id = $"chk_{Guid.NewGuid():N}";
+    state.Checkouts[id] = new CheckoutRecord(id, request.OrderId, request.Amount, request.Currency, request.Description, request.ReturnUrl, request.WebhookUrl, request.Merchant);
+    return Results.Ok(new { checkoutId = id, checkoutUrl = $"{settings.PublicBaseUrl.TrimEnd('/')}/pay/{id}" });
+});
+
+app.MapGet("/pay/{id}", (string id, SimulatorState state) =>
+{
+    if (!state.Checkouts.TryGetValue(id, out var checkout))
+    {
+        return Results.NotFound();
+    }
+
+    var amount = checkout.Amount.ToString("0.00", CultureInfo.InvariantCulture);
+    return Results.Content(Html.Page("Simulated checkout", $"""
+        <p><strong>{WebUtility.HtmlEncode(checkout.Description)}</strong></p>
+        <p class="amount">{WebUtility.HtmlEncode(checkout.Currency)} {amount}</p>
+        <p>Status: {WebUtility.HtmlEncode(checkout.Status)}</p>
+        <form method="post" action="/pay/{id}">
+          <button name="outcome" value="paid">Pay (simulated)</button>
+          <button name="outcome" value="declined" class="secondary">Decline</button>
+        </form>
+        <p class="note">No card data is collected. This page only simulates a payment provider.</p>
+        """), "text/html");
+});
+
+app.MapPost("/pay/{id}", async (string id, HttpRequest http, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients) =>
+{
+    var form = await http.ReadFormAsync();
+    var result = await Payments.CompleteAsync(id, form["outcome"] == "paid", state, settings, clients, json);
+    return result.Checkout is null ? Results.NotFound() : Results.Redirect(result.Checkout.ReturnUrl);
+}).DisableAntiforgery();
+
+app.MapPost("/payments/v1/checkouts/{id}/complete", async (string id, string outcome, bool? webhook, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients) =>
+{
+    var result = await Payments.CompleteAsync(id, outcome == "paid", state, settings, clients, json, webhook ?? true);
+    return result.Checkout is null ? Results.NotFound() : Results.Ok(new { status = result.Checkout.Status, webhookStatus = result.WebhookStatus });
+});
+
+// The provider's settlement view of one merchant, for reconciliation (FR-PAY-009).
+app.MapGet("/payments/v1/settlements", (string merchant, DateTimeOffset from, DateTimeOffset to, SimulatorState state) =>
+    state.IsDown("payments")
+        ? Results.StatusCode(503)
+        : Results.Ok(state.Checkouts.Values
+            .Where(c => c.Merchant == merchant && c.CreatedAt >= from && c.CreatedAt < to)
+            .Select(c => new { c.CheckoutId, c.OrderId, c.Status, c.Amount, c.Currency, c.Refunded, c.ChargedBack })));
+
+app.MapPost("/payments/v1/refunds", (RefundRequestBody request, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients) =>
+    Payments.Refund(request, state, settings, clients, json));
+app.MapPost("/payments/v1/checkouts/{id}/dispute", (string id, string outcome, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients) =>
+    Payments.DisputeAsync(id, outcome, state, settings, clients, json));
+
+// Simulated national ETA or eVisa system (ADR-033 R2): registers linked authorisations, and revokes one
+// with a signed callback to the destination's node.
+app.MapPut("/national/v1/{country}/authorisations/{number}", (string country, string number, NationalRecord record, SimulatorState state) =>
+{
+    if (state.IsDown("national"))
+    {
+        return Results.StatusCode(503);
+    }
+
+    if (record.AuthorisationNumber != number)
+    {
+        return Results.BadRequest();
+    }
+
+    var key = $"{country.ToUpperInvariant()}/{number}";
+    var kept = state.NationalAuthorisations.AddOrUpdate(key, record, (_, existing) => record.Revision > existing.Revision ? record : existing);
+    return Results.Ok(new { reference = NationalSystem.Reference(country, number), revision = kept.Revision });
+});
+app.MapGet("/national/v1/{country}/authorisations/{number}", (string country, string number, SimulatorState state) =>
+    state.NationalAuthorisations.TryGetValue($"{country.ToUpperInvariant()}/{number}", out var record) ? Results.Ok(record) : Results.NotFound());
+app.MapPost("/national/v1/{country}/authorisations/{number}/revoke", (string country, string number, NationalRevokeRequest request, SimulatorOptions settings, IHttpClientFactory clients) =>
+    NationalSystem.RevokeAsync(country, number, request, settings, clients, json));
+
+// Simulated national register lookups for the country seed packs' HTTP steps (ADR-042). Synthetic answers.
+app.MapPost("/national/v1/{country}/history", (string country, NationalCaseRequest request, SimulatorState state) =>
+    state.IsDown("national") ? Results.StatusCode(503) : Results.Ok(NationalRegister.History(country, request)));
+app.MapPost("/national/v1/{country}/entry-fee", (string country, NationalCaseRequest request, SimulatorState state) =>
+    state.IsDown("national") ? Results.StatusCode(503) : Results.Ok(NationalRegister.EntryFee(country, request)));
+app.MapPost("/national/v1/{country}/free-movement", (string country, NationalCaseRequest request, SimulatorState state) =>
+    state.IsDown("national") ? Results.StatusCode(503) : Results.Ok(NationalRegister.FreeMovement(country, request)));
+app.MapPost("/national/v1/{country}/arrival-card", (string country, NationalCaseRequest request, SimulatorState state) =>
+    state.IsDown("national") ? Results.StatusCode(503) : Results.Ok(NationalRegister.ArrivalCard(country, request)));
+
+// Destination identity provider (ADR-034): sessions for first-time visitors, results signed to the node.
+app.MapPost("/identity/v1/{country}/sessions", (string country, IdentitySessionStart request, SimulatorState state, SimulatorOptions settings) =>
+    IdentitySessions.Start(country, request, state, settings));
+app.MapGet("/identity/{id}", (string id) => IdentitySessions.Page(id));
+app.MapPost("/identity/{id}", async (string id, HttpRequest http, SimulatorOptions settings, IHttpClientFactory clients) =>
+{
+    var form = await http.ReadFormAsync();
+    var (session, status) = await IdentitySessions.CompleteAsync(id, form["outcome"].ToString(), settings, clients, json);
+    return session is null
+        ? Results.NotFound()
+        : Results.Content(Html.Page("Identity verification", $"<p>Done ({WebUtility.HtmlEncode(session.Status)}). The destination received the result (HTTP {status}). You can close this page and return to your application.</p>"), "text/html");
+}).DisableAntiforgery();
+app.MapPost("/identity/v1/sessions/{id}/complete", async (string id, string outcome, SimulatorOptions settings, IHttpClientFactory clients) =>
+{
+    var (session, status) = await IdentitySessions.CompleteAsync(id, outcome, settings, clients, json);
+    return session is null ? Results.NotFound() : Results.Ok(new { status = session.Status, callbackStatus = status });
+});
+
+// National border system and carrier feeds (FR-MOV), signed to the node.
+app.MapPost("/print/v1/{country}/orders", (string country, PrintOrderRequest request, SimulatorState state) => CardPrint.Submit(country, request, state));
+app.MapGet("/print/v1/orders/{id}", (string id, SimulatorState state) => CardPrint.Status(id, state));
+app.MapPost("/print/v1/orders/{id}/complete", (string id, string status) => CardPrint.Complete(id, status));
+app.MapGet("/print", () => CardPrint.List());
+app.MapGet("/print/{id}", (string id) => CardPrint.Page(id));
+app.MapPost("/print/{id}", async (string id, HttpRequest http) =>
+{
+    var form = await http.ReadFormAsync();
+    CardPrint.Complete(id, form["status"].ToString());
+    return Results.Redirect($"/print/{Uri.EscapeDataString(id)}");
+});
+
+app.MapPost("/border/v1/{country}/crossings", (string country, CrossingRequest request, SimulatorOptions settings, IHttpClientFactory clients) =>
+    MovementFeeds.CrossingAsync(country, request, settings, clients, json));
+app.MapPost("/carrier/v1/{country}/events", (string country, AirlineRequest request, SimulatorOptions settings, IHttpClientFactory clients) =>
+    MovementFeeds.AirlineAsync(country, request, settings, clients, json));
+app.MapPost("/carrier/v1/{country}/bookings", (string country, BookingRequest request, SimulatorOptions settings, IHttpClientFactory clients) =>
+    MovementFeeds.BookingAsync(country, request, settings, clients, json));
+
+// Notifications mailbox.
+app.MapPost("/notifications/v1/messages", (MailRequest request, SimulatorState state) =>
+{
+    if (state.IsDown("notifications"))
+    {
+        return Results.StatusCode(503);
+    }
+
+    state.Mailbox.Enqueue(new MailMessage(DateTimeOffset.UtcNow, request.To, request.Subject, request.Body));
+    return Results.Accepted();
+});
+app.MapGet("/notifications/v1/messages", (string? to, SimulatorState state) =>
+    Results.Ok(state.Mailbox.Where(m => to is null || string.Equals(m.To, to, StringComparison.OrdinalIgnoreCase)).Reverse()));
+app.MapGet("/mailbox", (SimulatorState state) =>
+{
+    var rows = string.Join('\n', state.Mailbox.Reverse().Take(200).Select(m =>
+        $"<tr><td>{m.SentAt:yyyy-MM-dd HH:mm:ss}</td><td>{WebUtility.HtmlEncode(m.To)}</td><td>{WebUtility.HtmlEncode(m.Subject)}</td><td>{WebUtility.HtmlEncode(m.Body)}</td></tr>"));
+    return Results.Content(Html.Page("Notification mailbox", $"<p><a href=\"/mailbox\">Refresh</a></p><table><tr><th>Sent (UTC)</th><th>To</th><th>Subject</th><th>Body</th></tr>{rows}</table>"), "text/html");
+});
+
+// Outage switches, to show that unavailable never means clear.
+app.MapGet("/outages", (SimulatorState state) =>
+{
+    var items = string.Join('\n', Services.Switchable.Select(s =>
+        $"<li>{s}: {(state.IsDown(s) ? "DOWN" : "up")} <form method=\"post\" action=\"/outages/{s}\" style=\"display:inline\"><button>{(state.IsDown(s) ? "Restore" : "Take down")}</button></form></li>"));
+    return Results.Content(Html.Page("Provider outages", $"<ul>{items}</ul>"), "text/html");
+});
+app.MapPost("/outages/{service}", (string service, SimulatorState state) =>
+{
+    state.Outages[service] = !state.IsDown(service);
+    return Results.Redirect("/outages");
+}).DisableAntiforgery();
+
+// Relying party: signs a client assertion, gets a node token, checks a document.
+app.MapGet("/verifier", (SimulatorOptions settings) =>
+{
+    var clients = string.Join('\n', settings.Verifiers.Select(v => $"<option value=\"{v.ClientId}\">{WebUtility.HtmlEncode(v.Name)} ({v.ClaimSet}, destination {v.Country})</option>"));
+    return Results.Content(Html.Page("Verification (carrier or border)", $"""
+        <form method="post" action="/verifier">
+          <label>Relying party <select name="clientId">{clients}</select></label>
+          <label>Passport number <input name="documentNumber" required></label>
+          <label>Issuing state (3 letters) <input name="issuingCountry" required maxlength="3"></label>
+          <button>Check authorisation</button>
+        </form>
+        """), "text/html");
+});
+app.MapPost("/verifier", async (HttpRequest http, SimulatorOptions settings, SimulatorState state, IHttpClientFactory clients) =>
+{
+    var form = await http.ReadFormAsync();
+    var result = await Verification.CheckAsync(settings, state, clients, form["clientId"].ToString(), form["documentNumber"].ToString(), form["issuingCountry"].ToString());
+    return Results.Content(Html.Page("Verification result", $"<pre>{WebUtility.HtmlEncode(result)}</pre><p><a href=\"/verifier\">Check another</a></p>"), "text/html");
+}).DisableAntiforgery();
+app.MapPost("/verifier/v1/check", async (VerifierCheckRequest request, SimulatorOptions settings, SimulatorState state, IHttpClientFactory clients) =>
+    Results.Content(await Verification.CheckAsync(settings, state, clients, request.ClientId, request.DocumentNumber, request.IssuingCountry), "application/json"));
+
+await app.RunAsync();
+

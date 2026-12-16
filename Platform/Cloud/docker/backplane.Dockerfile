@@ -1,4 +1,5 @@
-# One image for every .NET process of the local stack (home, nodes, simulators, migrator, dev setup, ops console).
+# One image for every .NET process of the local stack (main and integration hosts, Business hosts, simulation,
+# admin: console, migrations, dev setup).
 # Build context: repository root.
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
@@ -6,13 +7,16 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 COPY global.json Directory.Build.props Directory.Packages.props Vnti.slnx .editorconfig ./
 COPY Platform/Backplane Platform/Backplane
 COPY Platform/Business Platform/Business
-COPY Platform/Frontplane/Vnti.OpsConsole Platform/Frontplane/Vnti.OpsConsole
+COPY Platform/Simulation Platform/Simulation
 COPY Platform/Cloud/trust Platform/Cloud/trust
 RUN set -e; \
-    for p in Vnti.Api.Home Vnti.Api.Node Vnti.Simulators Vnti.Migrator Vnti.DevSetup; do \
+    for p in Vnti.Api.Main Vnti.Api.Integration Vnti.Admin; do \
       dotnet publish "Platform/Backplane/$p/$p.csproj" -c Release -o "/out/$p"; \
     done; \
-    dotnet publish Platform/Frontplane/Vnti.OpsConsole/Vnti.OpsConsole.csproj -c Release -o /out/Vnti.OpsConsole
+    for c in Jamaica TrinidadAndTobago Barbados Guyana Bahamas Haiti Suriname Belize; do \
+      dotnet publish "Platform/Business/Vnti.Business.$c/Vnti.Business.$c.csproj" -c Release -o "/out/Vnti.Business.$c"; \
+    done; \
+    dotnet publish Platform/Simulation/Vnti.Simulation.Api/Vnti.Simulation.Api.csproj -c Release -o /out/Vnti.Simulation.Api
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 # Kerberos library that Npgsql probes for at connect time; without it every start logs a load error.

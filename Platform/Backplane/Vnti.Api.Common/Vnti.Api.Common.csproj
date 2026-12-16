@@ -5,7 +5,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Vnti.Infra\Vnti.Infra.csproj" />
-    <ProjectReference Include="..\Vnti.Federation\Vnti.Federation.csproj" />
+    <ProjectReference Include="..\Vnti.Contracts\Vnti.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- ADR-043: optional Kafka transport for local outbox messages -->

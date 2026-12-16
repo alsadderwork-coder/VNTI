@@ -92,7 +92,7 @@ public sealed class ApplyPage : ContentPage
             {
                 if (keys.Keys.FirstOrDefault(k => k.Country == items[i].Destination) is { } key)
                 {
-                    items[i] = items[i] with { Answers = [], SealedAnswers = Vnti.Credentials.SealedAnswers.Seal(items[i].ProductCode, items[i].Answers, await PinnedRoots.VerifyAsync(key)) };
+                    items[i] = items[i] with { Answers = [], SealedAnswers = Vnti.Contracts.Credentials.SealedAnswers.Seal(items[i].ProductCode, items[i].Answers, await PinnedRoots.VerifyAsync(key)) };
                 }
             }
         }

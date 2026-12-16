@@ -19,7 +19,7 @@ public sealed class AdapterSettingsCache(ISessionFactory store, AdapterRegistry 
 {
     public static readonly TimeSpan Ttl = TimeSpan.FromSeconds(10);
 
-    private static readonly FusionCacheEntryOptions Options = CacheKeys.Reference(Ttl);
+    private readonly FusionCacheEntryOptions Options = CacheKeys.Reference(Ttl, cache);
 
     public async Task<EffectiveAdapterSetting> GetAsync(string adapterId, CancellationToken cancellationToken) =>
         await cache.GetOrSetAsync<EffectiveAdapterSetting>(CacheKeys.AdapterSetting(adapterId), (_, ct) => LoadAsync(adapterId, ct), Options, cancellationToken);

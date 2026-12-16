@@ -23,6 +23,7 @@ public sealed class EndpointGuardCoverageTests
             builder.UseSetting("Deployment:Issuer", "https://arch-test");
             builder.UseSetting("Deployment:Audience", "arch-test");
             builder.UseSetting("Deployment:CountryCode", "JM");
+            builder.UseSetting("Deployment:Role", node ? "Node" : "Home");
             builder.UseSetting("Home:NationalityCode", "JAM");
             builder.UseSetting(node ? "ConnectionStrings:Node" : "ConnectionStrings:Home", "Host=unused");
             builder.UseSetting("ConnectionStrings:Vault", "Host=unused");
@@ -46,7 +47,7 @@ public sealed class EndpointGuardCoverageTests
     [Fact]
     public void Node_endpoints_are_guarded_and_country_scoped()
     {
-        using var host = new Host<Vnti.Api.Node.NodeApiEntryPoint>(node: true);
+        using var host = new Host<Vnti.Api.Main.MainApiEntryPoint>(node: true);
         var endpoints = Endpoints(host);
         Assert.NotEmpty(endpoints);
         AssertGuarded(endpoints);
@@ -61,9 +62,29 @@ public sealed class EndpointGuardCoverageTests
     [Fact]
     public void Home_endpoints_are_guarded()
     {
-        using var host = new Host<Vnti.Api.Home.HomeApiEntryPoint>(node: false);
+        using var host = new Host<Vnti.Api.Main.MainApiEntryPoint>(node: false);
         var endpoints = Endpoints(host);
         Assert.NotEmpty(endpoints);
         AssertGuarded(endpoints);
+    }
+
+    // Routes only Integration may serve (ADR-044): peers and outside systems call these and nothing else.
+    private static readonly string[] IntegrationOnly =
+        ["/federation/", "/payments/v1/", "/national/v1/", "/movement/v1/", "/identity/v1/", "/integration/v1/", "/verification/v1/"];
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Integration_is_the_only_door_and_serves_no_people(bool node)
+    {
+        using var integration = new Host<Vnti.Api.Integration.IntegrationApiEntryPoint>(node);
+        var integrationRoutes = Endpoints(integration).Select(e => e.RoutePattern.RawText ?? string.Empty).ToList();
+        AssertGuarded(Endpoints(integration));
+        Assert.Contains("/federation/v1/messages", integrationRoutes);
+        Assert.DoesNotContain(integrationRoutes, r => r.StartsWith("/api/", StringComparison.Ordinal) || r.StartsWith("/auth/", StringComparison.Ordinal) || r.StartsWith("/wallet/", StringComparison.Ordinal));
+
+        using var main = new Host<Vnti.Api.Main.MainApiEntryPoint>(node);
+        var mainRoutes = Endpoints(main).Select(e => e.RoutePattern.RawText ?? string.Empty).ToList();
+        Assert.DoesNotContain(mainRoutes, r => IntegrationOnly.Any(prefix => r.StartsWith(prefix, StringComparison.Ordinal)));
     }
 }

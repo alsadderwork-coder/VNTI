@@ -3,7 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NHibernate;
 using Vnti.Core.Domain.Messaging;
-using Vnti.Federation;
+using Vnti.Contracts.Federation;
 using Vnti.Infra.Messaging;
 
 namespace Vnti.Api.Common.Federation;

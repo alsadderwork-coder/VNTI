@@ -2,7 +2,7 @@
 # Restores a backup made by backup.sh into an EMPTY database, then checks it.
 #   restore.sh <backup file (.dump or .dump.age)> <libpq connection URI of the empty target database>
 # Steps: verify the checksum, decrypt (age, identity in VNTI_BACKUP_AGE_IDENTITY), pg_restore in one
-# transaction, and print the applied migrations so the operator can run Vnti.Migrator for newer ones.
+# transaction, and print the applied migrations so the operator can run Vnti.Admin migrate for newer ones.
 # Afterwards verify the audit chain through the API (GET /api/platform/audit/verify or the node's
 # audit verification) before the deployment serves traffic again.
 set -eu
