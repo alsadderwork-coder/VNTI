@@ -108,7 +108,7 @@ public sealed class SvcCaseReview(
         var applications = await query.OrderBy(a => a.DecisionDueAt == null).ThenBy(a => a.DecisionDueAt).ThenByDescending(a => a.Priority).ThenByDescending(a => a.Expedited).ThenBy(a => a.ReceivedAt).ThenBy(a => a.Id)
             .Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);
         var ids = applications.Select(a => a.Id).ToList();
-        var tasks = await session.Query<ReviewTask>().Where(t => ids.Contains(t.ApplicationId) && t.Status != ReviewTaskStatus.Completed).ToListAsync(cancellationToken);
+        var tasks = await session.Query<ReviewTask>().Where(t => ids.Contains(t.ApplicationId) && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed)).ToListAsync(cancellationToken);
         return (applications.Select(a =>
         {
             var task = tasks.FirstOrDefault(t => t.ApplicationId == a.Id);
@@ -120,7 +120,7 @@ public sealed class SvcCaseReview(
     {
         var session = unitOfWork.Session;
         var application = await session.GetAsync<DestinationApplication>(id, cancellationToken) ?? throw ServiceProblemException.NotFound("application");
-        var task = await session.Query<ReviewTask>().Where(t => t.ApplicationId == id && t.Status != ReviewTaskStatus.Completed).FirstOrDefaultAsync(cancellationToken);
+        var task = await session.Query<ReviewTask>().Where(t => t.ApplicationId == id && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed)).FirstOrDefaultAsync(cancellationToken);
         var findings = await session.Query<AssessmentFinding>().Where(f => f.ApplicationId == id).OrderByDescending(f => f.Round).ThenBy(f => f.Dimension).ToListAsync(cancellationToken);
         var checks = await session.Query<ExternalCheck>().Where(c => c.ApplicationId == id).OrderBy(c => c.CompletedAt).ToListAsync(cancellationToken);
         var events = await session.Query<ApplicationEvent>().Where(e => e.ApplicationId == id).OrderBy(e => e.OccurredAt).ToListAsync(cancellationToken);
@@ -229,7 +229,7 @@ public sealed class SvcCaseReview(
             await workflow.RequireOutcomeAsync(application, input.Outcome == DecisionOutcome.Grant ? HumanOutcomes.Grant : HumanOutcomes.Refuse, cancellationToken);
         }
 
-        var task = await session.Query<ReviewTask>().Where(t => t.ApplicationId == applicationId && t.Status != ReviewTaskStatus.Completed).FirstOrDefaultAsync(cancellationToken);
+        var task = await session.Query<ReviewTask>().Where(t => t.ApplicationId == applicationId && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed)).FirstOrDefaultAsync(cancellationToken);
         if (task is { Status: ReviewTaskStatus.Claimed } && task.ClaimedBy != actor)
         {
             throw ServiceProblemException.Conflict("claimed", "another officer has claimed this case");
@@ -374,7 +374,7 @@ public sealed class SvcCaseReview(
             return;
         }
 
-        foreach (var task in await session.Query<ReviewTask>().Where(t => t.ApplicationId == application.Id && t.Status != ReviewTaskStatus.Completed).ToListAsync(cancellationToken))
+        foreach (var task in await session.Query<ReviewTask>().Where(t => t.ApplicationId == application.Id && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed)).ToListAsync(cancellationToken))
         {
             task.Status = ReviewTaskStatus.Completed;
             task.CompletedAt = timeProvider.GetUtcNow();
@@ -392,7 +392,7 @@ public sealed class SvcCaseReview(
 
     private async Task<ReviewTask> OpenTaskAsync(Guid applicationId, CancellationToken cancellationToken) =>
         await unitOfWork.Session.Query<ReviewTask>()
-            .Where(t => t.ApplicationId == applicationId && t.Status != ReviewTaskStatus.Completed)
+            .Where(t => t.ApplicationId == applicationId && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed))
             .FirstOrDefaultAsync(cancellationToken)
         ?? throw ServiceProblemException.Conflict("no-task", "this application has no open review task");
 

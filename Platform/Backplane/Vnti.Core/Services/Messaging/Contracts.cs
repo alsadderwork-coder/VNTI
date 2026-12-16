@@ -425,7 +425,8 @@ public sealed record QuestionDefinition(string Id, string Label, string Kind, bo
 /// <summary>One entry of a lookup (ADR-042): a stable code the answer carries and its label per language.</summary>
 public sealed record LookupOption(string Code, LocalText Label);
 
-public sealed record ProductPublishedV1(string Destination, string ProductCode, int Version, string Name, ProductPublication Publication, DateTimeOffset PublishedAt);
+/// <remarks>ADR-045: <paramref name="Withdrawn"/> true means the destination stopped offering the product; the home hides it.</remarks>
+public sealed record ProductPublishedV1(string Destination, string ProductCode, int Version, string Name, ProductPublication Publication, DateTimeOffset PublishedAt, bool Withdrawn = false);
 
 /// <summary>Home to node: the traveller's document was replaced; authorisations bound to the old one need re-link.</summary>
 public sealed record DocumentChangedV1(string SubjectId, DateTimeOffset OccurredAt);

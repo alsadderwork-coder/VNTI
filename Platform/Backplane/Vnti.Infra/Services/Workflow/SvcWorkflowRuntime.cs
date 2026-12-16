@@ -37,7 +37,7 @@ namespace Vnti.Infra.Services.Workflow;
 /// logged. External calls that fail produce Unavailable results, which the policy reads as Unknown.
 /// Automation may grant but never refuse: refusal is only possible through a human task.
 /// </summary>
-public sealed class SvcWorkflowRuntime(
+public sealed partial class SvcWorkflowRuntime(
     UnitOfWork unitOfWork,
     SvcAudit audit,
     SvcCaseStatus caseStatus,
@@ -673,6 +673,12 @@ public sealed class SvcWorkflowRuntime(
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
         var step = ProductDefinition.Parse(product.DefinitionJson).Workflow.Get(instance.CurrentStepId);
         await LogAsync(instance, step, outcome, null, cancellationToken);
+        if (instance.Status == WorkflowStatus.Terminated)
+        {
+            // ADR-045: the decision of a terminated run is a manual one; no later step runs.
+            return;
+        }
+
         instance.CurrentStepId = step.Next ?? instance.CurrentStepId;
         instance.UpdatedAt = timeProvider.GetUtcNow();
         var next = step.Next is null ? null : ProductDefinition.Parse(product.DefinitionJson).Workflow.Get(step.Next);

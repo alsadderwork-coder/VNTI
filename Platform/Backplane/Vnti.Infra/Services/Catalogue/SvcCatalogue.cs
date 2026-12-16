@@ -89,6 +89,16 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
             return;
         }
 
+        if (published.Withdrawn)
+        {
+            foreach (var entry in existing)
+            {
+                entry.Current = false;
+            }
+
+            return;
+        }
+
         foreach (var entry in existing)
         {
             entry.Current = false;

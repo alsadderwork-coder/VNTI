@@ -87,7 +87,7 @@ public sealed class SvcNodeReports(UnitOfWork unitOfWork, TimeProvider timeProvi
             .ToList();
 
         var openTasks = await session.Query<ReviewTask>()
-            .Where(t => t.Status != ReviewTaskStatus.Completed)
+            .Where(t => (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed))
             .Select(t => new { t.Status, t.CreatedAt })
             .ToListAsync(cancellationToken);
         var oldest = openTasks.Count == 0 ? (DateTimeOffset?)null : openTasks.Min(t => t.CreatedAt);

@@ -392,12 +392,21 @@ public sealed record RuleDefinition(
     int? MaxAgeDays = null,
     decimal? MinQuality = null,
     int? MinAssurance = null,
-    bool? VerifiedSourceOnly = null)
+    bool? VerifiedSourceOnly = null,
+    string? Category = null)
 {
+    /// <summary>Longest rule category label (ADR-045: categories group rules for reading only; there is no combined score).</summary>
+    public const int MaxCategoryLength = 60;
+
     public IEnumerable<string> Validate(IReadOnlySet<string> questionIds)
     {
         string? NeedsAnswer(string? answer, string field) =>
             answer is null || !questionIds.Contains(answer) ? $"rule '{Id}': {field} must name a question" : null;
+
+        if (Category is { } category && (string.IsNullOrWhiteSpace(category) || category.Length > MaxCategoryLength))
+        {
+            yield return $"rule '{Id}': category must be 1 to {MaxCategoryLength} characters";
+        }
 
         if (MaxAgeDays is < 1 || MinQuality is < 0 or > 1 || MinAssurance is < 0)
         {

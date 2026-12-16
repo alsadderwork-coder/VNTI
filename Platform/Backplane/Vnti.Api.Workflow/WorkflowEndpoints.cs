@@ -131,6 +131,59 @@ public static class WorkflowEndpoints
             await svc.ForApplicationAsync(id, ct) is { } run ? Results.Ok(await svc.GetAsync(run, ct)) : Results.NotFound())
             .RequirePermission(Permissions.ApplicationsRead);
 
+        // ADR-045 (AMAN parity): the library of products and blocks, packages, and control of a running case.
+        country.MapGet("/workflow/library/{kind}", async (string kind, bool? includeArchived, string? classification, SvcWorkflowLibrary svc, CancellationToken ct) =>
+            Results.Ok(await svc.ListAsync(kind, includeArchived ?? false, classification, ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapGet("/workflow/library/{kind}/{code}/versions", async (string kind, string code, SvcWorkflowLibrary svc, CancellationToken ct) =>
+            Results.Ok(await svc.VersionsAsync(kind, code, ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapGet("/workflow/classifications", async (SvcWorkflowLibrary svc, CancellationToken ct) => Results.Ok(await svc.ClassificationsAsync(ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapPut("/workflow/library/{kind}/{code}/classifications", async (string kind, string code, ClassificationsInput input, ClaimsPrincipal user, SvcWorkflowLibrary svc, CancellationToken ct) =>
+            Results.Ok(await svc.SetClassificationsAsync(kind, code, input.Classifications, user.Subject(), ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapPost("/workflow/library/{kind}/{code}/archive", async (string kind, string code, ClaimsPrincipal user, SvcWorkflowLibrary svc, CancellationToken ct) =>
+            Results.Ok(await svc.SetArchivedAsync(kind, code, archived: true, user.Subject(), ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapPost("/workflow/library/{kind}/{code}/restore", async (string kind, string code, ClaimsPrincipal user, SvcWorkflowLibrary svc, CancellationToken ct) =>
+            Results.Ok(await svc.SetArchivedAsync(kind, code, archived: false, user.Subject(), ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapPost("/products/by-code/{code}/activate", async (string code, ClaimsPrincipal user, SvcWorkflowLibrary svc, CancellationToken ct) =>
+            Results.Ok(await svc.SetActiveAsync(code, active: true, reason: null, user.Subject(), ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapPost("/products/by-code/{code}/deactivate", async (string code, ReasonedInput input, ClaimsPrincipal user, SvcWorkflowLibrary svc, CancellationToken ct) =>
+            Results.Ok(await svc.SetActiveAsync(code, active: false, input.Reason, user.Subject(), ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapPost("/products/{id:guid}/new-version", async (Guid id, ClaimsPrincipal user, SvcWorkflowLibrary svc, CancellationToken ct) =>
+            Results.Ok(await svc.NewProductVersionAsync(id, user.Subject(), ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapPost("/products/{id:guid}/clone", async (Guid id, CloneInput input, ClaimsPrincipal user, SvcWorkflowLibrary svc, CancellationToken ct) =>
+            Results.Ok(await svc.CloneProductAsync(id, input, user.Subject(), ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapPost("/workflow/packages/export", async (PackageExportInput input, ClaimsPrincipal user, SvcWorkflowPackages svc, CancellationToken ct) =>
+            Results.Ok(await svc.ExportAsync(input, user.Subject(), ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapPost("/workflow/packages/preview", async (WorkflowPackage package, SvcWorkflowPackages svc, CancellationToken ct) =>
+            Results.Ok(await svc.PreviewAsync(package, ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapPost("/workflow/packages/import", async (PackageImportInput input, ClaimsPrincipal user, SvcWorkflowPackages svc, CancellationToken ct) =>
+            Results.Ok(await svc.ImportAsync(input, user.Subject(), ct)))
+            .RequirePermission(Permissions.ProductsManage);
+        country.MapGet("/applications/{id:guid}/workflow/actions", async (Guid id, SvcWorkflowRuntime svc, CancellationToken ct) =>
+            Results.Ok(await svc.ActionsAsync(id, ct)))
+            .RequirePermission(Permissions.ApplicationsRead);
+        country.MapPost("/applications/{id:guid}/workflow/return", async (Guid id, ReturnToStepInput input, ClaimsPrincipal user, SvcWorkflowRuntime svc, CancellationToken ct) =>
+        {
+            await svc.ReturnToStepAsync(id, input, user.Subject(), ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.WorkflowControl);
+        country.MapPost("/applications/{id:guid}/workflow/terminate", async (Guid id, ReasonedInput input, ClaimsPrincipal user, SvcWorkflowRuntime svc, CancellationToken ct) =>
+        {
+            await svc.TerminateAsync(id, input.Reason, user.Subject(), ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.WorkflowControl);
+
         // Dry run (ADR-038 C8): a synthetic case through a version's workflow in memory; nothing is stored or sent.
         country.MapGet("/products/{id:guid}/dry-run/cases", async (Guid id, SvcProducts svc, CancellationToken ct) => Results.Ok(await svc.DryRunCasesAsync(id, ct)))
             .RequirePermission(Permissions.ProductsManage);

@@ -347,7 +347,7 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
 
         application.PackageProtected = caseStatus.ProtectPackage(package with { Employer = notice.Employer });
         var active = await session.Query<Authorisation>().AnyAsync(a => a.ApplicationId == application.Id && a.Status == AuthorisationStatus.Active, cancellationToken);
-        if (active && !await session.Query<ReviewTask>().AnyAsync(t => t.ApplicationId == application.Id && t.StepId == EmployerChangeStep && t.Status != ReviewTaskStatus.Completed, cancellationToken))
+        if (active && !await session.Query<ReviewTask>().AnyAsync(t => t.ApplicationId == application.Id && t.StepId == EmployerChangeStep && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed), cancellationToken))
         {
             var instance = await session.Query<WorkflowInstance>().SingleAsync(i => i.ApplicationId == application.Id, cancellationToken);
             await session.SaveAsync(ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, EmployerChangeStep, Core.Services.Security.Roles.Officer, timeProvider.GetUtcNow()), cancellationToken);
@@ -365,7 +365,7 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
         }
 
         var session = unitOfWork.Session;
-        var tasks = await session.Query<ReviewTask>().Where(t => t.ApplicationId == applicationId && t.StepId == EmployerChangeStep && t.Status != ReviewTaskStatus.Completed).ToListAsync(cancellationToken);
+        var tasks = await session.Query<ReviewTask>().Where(t => t.ApplicationId == applicationId && t.StepId == EmployerChangeStep && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed)).ToListAsync(cancellationToken);
         if (tasks.Count == 0)
         {
             throw ServiceProblemException.Conflict("no-review", "there is no open employer change review on this application");

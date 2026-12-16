@@ -39,7 +39,7 @@ public static class StoreEntities
         typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(WalletOffer), typeof(WalletNonce), typeof(WalletAuthorization), typeof(WalletAccessToken), typeof(PresentationSession), typeof(Verifier), typeof(CrossBorderRequest), typeof(ScreeningHit), typeof(NotificationTemplate), typeof(CarrierPolicy), typeof(AdapterSettingChange),
         typeof(PassengerBooking), typeof(AirlineEvent), typeof(MovementEvent), typeof(MovementDiscrepancy),
         typeof(RetiredStatusIndex), typeof(HomeAttestationCase), typeof(CaseAttachment),
-        typeof(WorkflowBlock), typeof(StaffRole), typeof(PermissionOverride), typeof(IntegrationClient), typeof(CountrySettingsVersion),
+        typeof(WorkflowBlock), typeof(WorkflowLibraryItem), typeof(StaffRole), typeof(PermissionOverride), typeof(IntegrationClient), typeof(CountrySettingsVersion),
         typeof(TripCheck),
     ];
 

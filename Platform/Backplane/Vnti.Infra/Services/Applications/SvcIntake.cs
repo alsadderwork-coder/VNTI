@@ -70,7 +70,7 @@ public sealed class SvcIntake(
 
         var product = await session.Query<ProductVersion>()
             .SingleOrDefaultAsync(p => p.ProductCode == package.ProductCode && p.VersionNumber == package.ProductVersion, cancellationToken);
-        if (product is null || product.Status != ProductVersionStatus.Published)
+        if (product is null || product.Status != ProductVersionStatus.Published || !await Workflow.SvcWorkflowLibrary.IsOfferedAsync(session, product.ProductCode, cancellationToken))
         {
             await caseStatus.NotifyNotAcceptedAsync(package, home, "product-not-available", "This product version is no longer offered. Start a new application.", cancellationToken);
             return;

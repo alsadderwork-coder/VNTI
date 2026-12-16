@@ -1197,6 +1197,30 @@
     </property>
     <property name="PublishedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="published_at" />
   </class>
+  <class name="WorkflowLibraryItem" table="workflow_library_item">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="CountryCode">
+      <column name="country_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Kind">
+      <column name="kind" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Code">
+      <column name="code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Active" column="active" not-null="true" />
+    <property name="Archived" column="archived" not-null="true" />
+    <property name="ClassificationsJson">
+      <column name="classifications_json" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="UpdatedBy">
+      <column name="updated_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
+  </class>
   <class name="StaffRole" table="staff_role">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />

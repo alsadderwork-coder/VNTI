@@ -61,6 +61,7 @@ public sealed class SvcWorkflowBlocks(UnitOfWork unitOfWork, SvcAudit audit, Nod
 
         var block = WorkflowBlock.Create(Guid.CreateVersion7(), node.CountryValue, code, (latest?.VersionNumber ?? 0) + 1, input.Name.Trim(), input.Description?.Trim(), Serialize(input.Steps), actor, timeProvider.GetUtcNow());
         await session.SaveAsync(block, cancellationToken);
+        await SvcWorkflowLibrary.EnsureAsync(session, node.CountryValue, WorkflowLibraryKinds.Block, code, actor, timeProvider.GetUtcNow(), cancellationToken);
         await AuditAsync(actor, "workflow-block.draft-created", block, null, cancellationToken);
         return ToView(block);
     }

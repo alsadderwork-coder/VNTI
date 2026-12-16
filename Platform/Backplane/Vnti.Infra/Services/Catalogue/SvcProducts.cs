@@ -134,6 +134,7 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
 
         var version = ProductVersion.Create(Guid.CreateVersion7(), node.CountryValue, productCode, (latest?.VersionNumber ?? 0) + 1, name, definition.ToJson(), actor, timeProvider.GetUtcNow());
         await session.SaveAsync(version, cancellationToken);
+        await Workflow.SvcWorkflowLibrary.EnsureAsync(session, node.CountryValue, WorkflowLibraryKinds.Product, productCode, actor, timeProvider.GetUtcNow(), cancellationToken);
         await audit.AppendAsync(session, new AuditEntry(actor, "product.draft-created", AuditOutcomes.Succeeded, TargetType: nameof(ProductVersion), TargetId: version.Id.ToString()), cancellationToken);
         return ToView(version);
     }
@@ -282,7 +283,12 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         version.PublishedAt = now;
         version.PublishedBy = approver;
         await audit.AppendAsync(session, new AuditEntry(approver, "product.published", AuditOutcomes.Succeeded, TargetType: nameof(ProductVersion), TargetId: id.ToString(), Reason: $"{version.ProductCode} v{version.VersionNumber}, submitted by {version.SubmittedBy}"), cancellationToken);
-        await AnnounceAsync(version, definition, now, cancellationToken);
+        // ADR-045: a product that is not offered is published quietly; offering it again announces this version.
+        if (await Workflow.SvcWorkflowLibrary.IsOfferedAsync(session, version.ProductCode, cancellationToken))
+        {
+            await AnnounceAsync(version, definition, now, withdrawn: false, cancellationToken);
+        }
+
         return ToView(version);
     }
 
@@ -308,7 +314,8 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         var published = await unitOfWork.Session.Query<ProductVersion>().Where(p => p.Status == ProductVersionStatus.Published).ToListAsync(cancellationToken);
         foreach (var version in published)
         {
-            await AnnounceAsync(version, ProductDefinition.Parse(version.DefinitionJson), version.PublishedAt!.Value, cancellationToken);
+            var offered = await Workflow.SvcWorkflowLibrary.IsOfferedAsync(unitOfWork.Session, version.ProductCode, cancellationToken);
+            await AnnounceAsync(version, ProductDefinition.Parse(version.DefinitionJson), version.PublishedAt!.Value, withdrawn: !offered, cancellationToken);
         }
 
         return published.Count;
@@ -333,15 +340,26 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
 
     public async Task<bool> AnyAsync(CancellationToken cancellationToken) => await unitOfWork.Session.Query<ProductVersion>().AnyAsync(cancellationToken);
 
+    /// <summary>ADR-045: tells every home that the product is offered again, or withdrawn; no-op without a published version.</summary>
+    public async Task AnnounceCurrentAsync(string productCode, bool withdrawn, CancellationToken cancellationToken)
+    {
+        var published = await unitOfWork.Session.Query<ProductVersion>()
+            .SingleOrDefaultAsync(p => p.ProductCode == productCode && p.Status == ProductVersionStatus.Published, cancellationToken);
+        if (published is not null)
+        {
+            await AnnounceAsync(published, ProductDefinition.Parse(published.DefinitionJson), published.PublishedAt!.Value, withdrawn, cancellationToken);
+        }
+    }
+
     /// <summary>Announces the version to every member's traveller home service listed in the directory (ADR-031).</summary>
-    private async Task AnnounceAsync(ProductVersion version, ProductDefinition definition, DateTimeOffset publishedAt, CancellationToken cancellationToken)
+    private async Task AnnounceAsync(ProductVersion version, ProductDefinition definition, DateTimeOffset publishedAt, bool withdrawn, CancellationToken cancellationToken)
     {
         // ADR-040: the platform fee in force is copied in, so travellers see an indicative total; the quote stays binding.
         var platform = await platformFees.CurrentAsync(cancellationToken);
         var snapshot = platform is null || !string.Equals(platform.Currency, definition.Currency, StringComparison.OrdinalIgnoreCase) || platform.Amount <= 0
             ? null
             : new PlatformFeeSnapshot(platform.Label, platform.Amount, platform.ExpeditedAmount, platform.Version);
-        var publication = new ProductPublishedV1(node.CountryValue, version.ProductCode, version.VersionNumber, version.Name, definition.ToPublication(snapshot), publishedAt);
+        var publication = new ProductPublishedV1(node.CountryValue, version.ProductCode, version.VersionNumber, version.Name, definition.ToPublication(snapshot), publishedAt, withdrawn);
         foreach (var home in directory.HomeServices())
         {
             await unitOfWork.Session.EnqueueAsync(home, MessageTypes.ProductPublished, MessagePurposes.CataloguePublication, version.Id.ToString(), publication, timeProvider.GetUtcNow(), cancellationToken);

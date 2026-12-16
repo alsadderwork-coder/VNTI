@@ -124,7 +124,7 @@ public sealed class SvcScreening(
         var open = await session.Query<ScreeningHit>().AnyAsync(h => h.ApplicationId == applicationId && h.Status == ScreeningHitStatus.Unresolved, cancellationToken);
         if (!open)
         {
-            foreach (var task in await session.Query<ReviewTask>().Where(t => t.ApplicationId == applicationId && t.StepId == RescreeningStep && t.Status != ReviewTaskStatus.Completed).ToListAsync(cancellationToken))
+            foreach (var task in await session.Query<ReviewTask>().Where(t => t.ApplicationId == applicationId && t.StepId == RescreeningStep && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed)).ToListAsync(cancellationToken))
             {
                 task.Status = ReviewTaskStatus.Completed;
                 task.CompletedAt = now;

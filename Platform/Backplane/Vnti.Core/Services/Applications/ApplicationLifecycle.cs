@@ -11,7 +11,8 @@ public static class ApplicationLifecycle
         [ApplicationStatus.Received] = [ApplicationStatus.AwaitingPayment, ApplicationStatus.InAssessment, ApplicationStatus.Withdrawn],
         [ApplicationStatus.AwaitingPayment] = [ApplicationStatus.InAssessment, ApplicationStatus.Withdrawn],
         [ApplicationStatus.InAssessment] = [ApplicationStatus.AwaitingPayment, ApplicationStatus.UnderReview, ApplicationStatus.Granted, ApplicationStatus.Withdrawn],
-        [ApplicationStatus.UnderReview] = [ApplicationStatus.Granted, ApplicationStatus.Refused, ApplicationStatus.InformationRequested, ApplicationStatus.Withdrawn],
+        // ADR-045: a supervisor may send the run back to an earlier step, so the case is assessed again.
+        [ApplicationStatus.UnderReview] = [ApplicationStatus.Granted, ApplicationStatus.Refused, ApplicationStatus.InformationRequested, ApplicationStatus.Withdrawn, ApplicationStatus.InAssessment],
         [ApplicationStatus.InformationRequested] = [ApplicationStatus.UnderReview, ApplicationStatus.Refused, ApplicationStatus.Withdrawn],
         [ApplicationStatus.UnderReconsideration] = [ApplicationStatus.Granted, ApplicationStatus.Refused],
         [ApplicationStatus.Granted] = [],

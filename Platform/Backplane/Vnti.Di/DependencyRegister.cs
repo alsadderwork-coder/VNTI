@@ -186,6 +186,8 @@ public static class DependencyRegister
         services.AddScoped<SvcWorkflowFacts>();
         services.AddScoped<SvcWorkflowBlocks>();
         services.AddScoped<SvcWorkflowRuns>();
+        services.AddScoped<SvcWorkflowLibrary>();
+        services.AddScoped<SvcWorkflowPackages>();
         var credentialRetention = TimeSpan.FromDays(400);
         services.AddSingleton(sp => new CredentialSigner(
             CreateKeyRing(configuration["Credentials:SigningKeyPemPath"], builder.Environment, credentialRetention, sp.GetRequiredService<TimeProvider>(), allowEphemeralInDevelopment: false),

@@ -7,4 +7,7 @@ public enum WorkflowStatus
     WaitingHuman,
     Completed,
     Failed,
+
+    /// <summary>Stopped by a supervisor with a reason (ADR-045); the case goes to manual review, never to an automatic refusal.</summary>
+    Terminated,
 }

@@ -171,7 +171,7 @@ public sealed class SvcScheduledJobs(
             return;
         }
 
-        var openTask = await session.Query<ReviewTask>().AnyAsync(t => t.ApplicationId == application.Id && t.StepId == SvcScreening.RescreeningStep && t.Status != ReviewTaskStatus.Completed, cancellationToken);
+        var openTask = await session.Query<ReviewTask>().AnyAsync(t => t.ApplicationId == application.Id && t.StepId == SvcScreening.RescreeningStep && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed), cancellationToken);
         if (!openTask)
         {
             var instance = await session.Query<WorkflowInstance>().SingleAsync(i => i.ApplicationId == application.Id, cancellationToken);
