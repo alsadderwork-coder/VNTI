@@ -1,0 +1,33 @@
+using System.Text.Json;
+using Vnti.Core.Domain.Enums;
+
+namespace Vnti.Api.Main.Models.Node;
+
+public sealed record SignInRequest(string Email, string Password);
+
+public sealed record DiscrepancyReviewRequest(bool Establish, string Note);
+
+public sealed record StayExtensionRequest(int Days, string Reason);
+
+public sealed record RefreshRequest(string RefreshToken);
+
+public sealed record ProductRequest(string ProductCode, string Name, JsonElement Definition);
+
+public sealed record ProductUpdateRequest(string Name, JsonElement Definition);
+
+public sealed record ReasonRequest(string Reason);
+
+public sealed record PublishRequest(string? ChangeNote);
+
+public sealed record RefundInput(decimal Amount, string Reason);
+
+public sealed record LegalHoldRequest(bool Hold, string Reason);
+
+/// <summary>An information request; without a reply time the country settings' default applies (ADR-039).</summary>
+public sealed record RfiRequest(string Question, int? RespondWithinDays);
+
+public sealed record AdapterDecisionInput(bool Approve, string? Note);
+
+public sealed record AuthorisationStatusRequest(AuthorisationStatus Status, string Reason);
+
+public sealed record VerifierRequest(string ClientId, string Name, string ClaimSet, JsonElement PublicJwk);

@@ -124,4 +124,17 @@ scripts/             build.sh  test.sh  check-dependencies.sh
 | Aman.Simulation | Vnti.Simulation.Api | Simulated providers and government systems. |
 | Aman.K8s, Aman.Cicd | Platform/Cloud/Vnti.K8s, .github/workflows | Deployment and CI. |
 
+Inside the projects (ADR-045), as AMAN:
+
+| Project | Folders |
+|---|---|
+| Vnti.Core | `Domain/Entities`, `Domain/Enums`, `Domain/Constants`, `Domain/Common`, `Domain/Contracts`, `Services/<Area>` (ports and rules) |
+| Vnti.Infra | `NHibernate` (mapping, types, listeners, unit of work), `Integration`, `Messaging`, `EventHandlers`, `Settings`, `Caching`, `Security`, `Migrations/<Store>`, `Services/<Area>` |
+| Vnti.Api.Main | `Controllers/PublicArea` (sign-in, public pages, wallet issuance), `Controllers/TravellerArea`, `Controllers/TenantArea` (one country's node, under `api/countries/{countryCode}`), `Controllers/AdminArea` (platform staff), `Models/Home`, `Models/Node` |
+| Vnti.Api.Workflow | `Controllers` (authoring, library, packages, runs, case workflow control; identity callback for Integration), `Models` |
+| Vnti.Api.Integration | `Controllers` (machine tokens, payment webhook, national revocations, movement feeds) |
+| Vnti.Api.Common | `Controllers` (federation receiver, public branding, shared staff and access bases), `Filters` (`[CountryScoped]`, `[UnitOfWork]`), `Mvc` (`[VntiDeployment]`, controller registration), `Models`, `Federation` |
+
+Every controller declares the process and deployment kind that serve it with `[VntiDeployment(host, store)]`. Health, readiness and JWKS stay minimal endpoints.
+
 Test dependencies (justification): xunit.v3 on Microsoft.Testing.Platform (the .NET 10 SDK no longer runs xunit.v3 through VSTest); Testcontainers.PostgreSql so integration tests own a disposable PostgreSQL on any machine with Docker; Microsoft.AspNetCore.Mvc.Testing to run the main, integration and Business hosts in process.

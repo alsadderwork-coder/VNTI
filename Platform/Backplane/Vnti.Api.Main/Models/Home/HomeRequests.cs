@@ -1,0 +1,48 @@
+using Vnti.Core.Services.Messaging;
+
+namespace Vnti.Api.Main.Models.Home;
+
+public sealed record ConsentRequest(bool ConsentGiven);
+
+public sealed record EmployerRequest(EmployerV1? Employer);
+
+public sealed record RegisterRequest(string Email, string Password, string? DisplayName, string? Language = null);
+
+public sealed record LanguageRequest(string Language);
+
+public sealed record VerifyEmailRequest(string Email, string Code);
+
+public sealed record EmailRequest(string Email);
+
+public sealed record SignInRequest(string Email, string Password);
+
+public sealed record RefreshRequest(string RefreshToken);
+
+/// <summary>Face is required; fingerprint and iris are optional captures where the provider offers them (FR-BIO-002).</summary>
+public sealed record VerifyIdentityRequest(string FaceToken, string? FingerprintToken = null, string? IrisToken = null, ChipDataInput? Chip = null)
+{
+    public Vnti.Core.Services.Providers.ChipReadData? ChipData() => Chip is null ? null : new(Chip.Sod, Chip.DataGroups ?? new Dictionary<int, string>());
+
+    public IReadOnlyList<Vnti.Core.Services.Providers.BiometricCapture> AdditionalCaptures() =>
+    [
+        .. FingerprintToken is { Length: > 0 } f ? [new Vnti.Core.Services.Providers.BiometricCapture(Vnti.Core.Services.Providers.BiometricModalities.Fingerprint, f)] : Array.Empty<Vnti.Core.Services.Providers.BiometricCapture>(),
+        .. IrisToken is { Length: > 0 } i ? [new Vnti.Core.Services.Providers.BiometricCapture(Vnti.Core.Services.Providers.BiometricModalities.Iris, i)] : Array.Empty<Vnti.Core.Services.Providers.BiometricCapture>(),
+    ];
+}
+
+/// <summary>EF.SOD and data groups (base64) read from the passport chip by the traveller app (ADR-027).</summary>
+public sealed record ChipDataInput(string Sod, Dictionary<int, string>? DataGroups);
+
+public sealed record RespondRequest(Guid InformationRequestId, string Response);
+
+public sealed record ReconsiderationInput(string Grounds);
+
+public sealed record DecideDataRequest(bool Approve, string Note);
+
+public sealed record ResolveDuplicateRequest(bool Duplicate, string Reason);
+
+public sealed record ImportTrustAnchorRequest(string IssuingCountry, string Certificate, string Source);
+
+public sealed record WithdrawTrustAnchorRequest(string Reason);
+
+public sealed record ImportCrlRequest(string Crl);

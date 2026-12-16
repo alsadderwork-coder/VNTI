@@ -1,0 +1,70 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Vnti.Api.Common;
+using Vnti.Api.Common.Filters;
+using Vnti.Api.Common.Models;
+using Vnti.Api.Common.Mvc;
+using Vnti.Api.Main.Models.Home;
+using Vnti.Core.Domain.Enums;
+using Vnti.Di;
+using Vnti.Infra.Services.Identity;
+
+namespace Vnti.Api.Main.Controllers.PublicArea;
+
+[Route("auth/v1")]
+[ApiController]
+[AllowAnonymous]
+[UnitOfWork]
+[EnableRateLimiting(DependencyRegister.SignInRateLimit)]
+[VntiDeployment(VntiHost.Main, StoreKind.Home)]
+public sealed class TravellerAuthController : ControllerBase
+{
+    [HttpPost("platform/accept-invitation")]
+    public async Task<IResult> AcceptInvitation([FromBody] AcceptInvitationRequest input, [FromServices] SvcStaffAccounts svc, CancellationToken ct) =>
+        await svc.AcceptInvitationAsync(input.Email, input.Code, input.Password, ct)
+            ? Results.NoContent()
+            : Results.Json(new { error = "invitation code is wrong or expired" }, statusCode: StatusCodes.Status400BadRequest);
+
+    [HttpPost("register")]
+    public async Task<IResult> Register([FromBody] RegisterRequest request, [FromServices] SvcTravellerAccounts svc, CancellationToken ct)
+    {
+        await svc.RegisterAsync(request.Email, request.Password, request.DisplayName ?? string.Empty, request.Language, ct);
+        return Results.Accepted(value: new { next = "verify-email" });
+    }
+
+    [HttpPost("verify-email")]
+    public async Task<IResult> VerifyEmail([FromBody] VerifyEmailRequest request, [FromServices] SvcTravellerAccounts svc, CancellationToken ct) =>
+        await svc.VerifyEmailAsync(request.Email, request.Code, ct) ? Results.NoContent() : Results.BadRequest(new { error = "code not valid" });
+
+    [HttpPost("resend-code")]
+    public async Task<IResult> ResendCode([FromBody] EmailRequest request, [FromServices] SvcTravellerAccounts svc, CancellationToken ct)
+    {
+        await svc.ResendCodeAsync(request.Email, ct);
+        return Results.Accepted();
+    }
+
+    [HttpPost("login")]
+    public async Task<IResult> Login([FromBody] SignInRequest request, [FromKeyedServices(DependencyRegister.VaultStoreKey)] SvcAccountAuth svc, CancellationToken ct) =>
+        ApiPipeline.ToSignInResponse(await svc.SignInAsync(request.Email, request.Password, AccountKind.Traveller, ct));
+
+    [HttpPost("refresh")]
+    public async Task<IResult> Refresh([FromBody] RefreshRequest request, [FromKeyedServices(DependencyRegister.VaultStoreKey)] SvcAccountAuth svc, CancellationToken ct) =>
+        ApiPipeline.ToSignInResponse(await svc.RefreshAsync(request.RefreshToken, ct));
+
+    [HttpPost("logout")]
+    public async Task<IResult> Logout([FromBody] RefreshRequest request, [FromKeyedServices(DependencyRegister.VaultStoreKey)] SvcAccountAuth svc, CancellationToken ct)
+    {
+        await svc.SignOutAsync(request.RefreshToken, ct);
+        return Results.NoContent();
+    }
+
+    // Platform staff accounts (home store).
+    [HttpPost("platform/login")]
+    public async Task<IResult> SignInActionLogin([FromBody] SignInRequest request, [FromServices] SvcAccountAuth svc, CancellationToken ct) =>
+        ApiPipeline.ToSignInResponse(await svc.SignInAsync(request.Email, request.Password, AccountKind.Platform, ct));
+
+    [HttpPost("platform/refresh")]
+    public async Task<IResult> RefreshRefresh([FromBody] RefreshRequest request, [FromServices] SvcAccountAuth svc, CancellationToken ct) =>
+        ApiPipeline.ToSignInResponse(await svc.RefreshAsync(request.RefreshToken, ct));
+}

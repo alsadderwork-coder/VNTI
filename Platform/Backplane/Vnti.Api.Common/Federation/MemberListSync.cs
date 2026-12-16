@@ -53,7 +53,7 @@ public sealed partial class MemberListSync(TrustRegistry registry, IHttpClientFa
             try
             {
                 using var client = clients.CreateClient(ClientName);
-                var list = await client.GetStringAsync(new Uri(new Uri(baseUrl.TrimEnd('/') + "/"), FederationEndpoints.MembersPath.TrimStart('/')), cancellationToken);
+                var list = await client.GetStringAsync(new Uri(new Uri(baseUrl.TrimEnd('/') + "/"), Controllers.FederationController.MembersPath.TrimStart('/')), cancellationToken);
                 var load = await MemberList.LoadAsync(list.Trim(), publisher, registry, timeProvider);
                 results[publisher] = load;
                 if (!load.Accepted)

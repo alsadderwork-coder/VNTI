@@ -1,72 +1,116 @@
 # Deploying VNTI on Kubernetes
 
-Status: buildable and rendered with `helm template` and `helmfile template` (Helm 3.19, Helmfile 1.1.7). Not yet installed on a cluster; the first install on the target bare-metal cluster is an open item.
+Status (16 December 2026): the charts are rendered and linted (`helm template`, `helm lint`, `helmfile template`) for the `k8s-local`, `k8s-pilot` and `k8s-azure` environments. They have **not been installed on any cluster yet**. The Hostinger demo keeps running on Docker Compose (docs/deployment/hostinger.md); these charts are for a real cluster (bare metal pilot, Azure AKS, or a local cluster).
+
+The layout follows AMAN's `Aman.K8s` (ADR-045): one Argo CD chart, one platform chart for VNTI's own services, and community charts for the infrastructure, each with `values.yaml`, `values-<env>.yaml` and `values-<env>.<site>.yaml`. A **site** is one country deployment (lower-case alpha-2 code, for example `jm`). Each site gets its own namespace `vnti-<site>-<suffix>` (suffix `local`, `pilot` or `azure`), so no namespace holds two countries' data or keys. In production each country runs its site in its own cluster.
 
 ## What is in the repository
 
 | Path | Purpose |
 | --- | --- |
-| `Platform/Cloud/Vnti.K8s/Helm/charts/vnti-backplane` | One .NET process (ADR-044): a deployment's main host (`Vnti.Api.Main`) or integration host (`Vnti.Api.Integration`), a country's Business host (`Vnti.Business.<Country>`, gRPC, `probeType: tcp`), operations console (`Vnti.Admin`) or simulators. Includes the migration job, probes, PodDisruptionBudget, NetworkPolicy, optional Ingress and optional backup CronJob. |
-| `Platform/Cloud/Vnti.K8s/Helm/charts/vnti-portal` | One SvelteKit portal (traveller portal or one destination's government portal). |
-| `Platform/Cloud/Vnti.K8s/Helm/helmfile.yaml.gotmpl` | Releases per member country: the Business host (namespace `vnti-business-<cc>`, no ingress, reachable only from the country's two deployment namespaces), the home service main and integration hosts with its traveller portal and operations console (`vnti-home-<cc>`), and the node main and integration hosts with its government portal (`vnti-node-<cc>`). No central release (ADR-031). Peers and outside systems call only the integration hosts (`homeIntegrationHost`, `nodeIntegrationHost`). |
-| `Platform/Cloud/Vnti.K8s/Helm/environments/pilot.yaml` | Pilot values: host names (placeholders), image tags, countries, pod network. |
-| `Platform/Cloud/ops/backup.sh`, `restore.sh` | Database backup and restore (see backup-restore.md). |
-| `Platform/Backplane/Vnti.Admin` (`trust` command) | Offline signing of trust entries and revocations (see country-onboarding-runbook.md). |
+| `Platform/Cloud/Vnti.K8s/ArgoCd/chart` | Argo CD per site: AppProject (deploys only to the site's namespace), the `vnti-<site>-root` app of apps, the platform Application and the infrastructure ApplicationSet. Infrastructure Applications never prune, so Git never deletes a data volume. |
+| `Platform/Cloud/Vnti.K8s/Helm/Charts/platform` | VNTI's own workloads of one site: Business host (gRPC), home main and integration hosts, node main and integration hosts, traveller and government portals, operations console (`Vnti.Admin`), optional simulators, migration job, Ingress or Gateway API routes, NetworkPolicies, PodDisruptionBudgets, optional HPA. |
+| `Platform/Cloud/Vnti.K8s/Helm/Charts/{postgresql,redis,kafka,kafka-ui,opensearch,rustfs}` | Value files for the community charts the site installs (chart and version are set in `Charts/platform/values-<env>.yaml` under `infrastructure`). |
+| `Platform/Cloud/Vnti.K8s/Helm/helmfile.yaml.gotmpl` | The same charts and value files without Argo CD. |
+| `Platform/Cloud/Vnti.K8s/scripts/build-local-images.sh` | Builds the three images on the machine for a local cluster. |
+| `Platform/Cloud/Vnti.K8s/scripts/local-secrets.sh` | Local cluster only: creates each site's namespace, Secrets and ConfigMaps from synthetic development keys. |
 
-## Sovereignty layout
+Infrastructure chart sources: PostgreSQL and Redis from `cloudpirates` (OCI on Docker Hub), Kafka from `kubelauncher`, kafka-ui from `provectus`, OpenSearch from `opensearch-project`, RustFS from `charts.rustfs.com`. Each repository URL can be overridden with an environment variable (`VNTI_CHARTS_*` in the helmfile) for a mirror.
 
-Each country's node and government portal are released into a namespace of their own (`vnti-node-sa`, `vnti-node-ae`). In production each country runs its own cluster with the same Helmfile and an environment file that lists only that country, plus `hub.enabled: false`. No release gets another country's database connection, keys or trust root. The pilot puts everything in one cluster for convenience only.
+## What each infrastructure service does today
 
-## Images
-
-`Platform/Cloud/docker/backplane.Dockerfile` builds one image with every .NET process under `/app/<project>`; the chart chooses the process with `project`. `portal.Dockerfile` builds one image per portal (`--build-arg APP=traveller-portal` or `government-portal`). Push them to the site registry and set `images.*` in the environment file.
-
-## Created out of band (never in values files)
-
-Per release namespace:
-
-| Object | Home service (`vnti-home-<cc>`) | Node (`vnti-node-<cc>`) |
+| Service | Used by VNTI now | Switch |
 | --- | --- | --- |
-| Secret `vnti-business-env` (namespace `vnti-business-<cc>`) | `Business__ApiKey` (random, 32 bytes or more) and the provider credentials of the country's outside systems: one Secret per country, serving both columns | (same Secret) |
-| Secret `vnti-home-env` / `vnti-node-env` (environment variables) | `Business__ApiKey` (the country's Business key), `ConnectionStrings__Home`, `ConnectionStrings__Vault`, `Crypto__Vault__KeyId`, `Crypto__Vault__FieldKey`, `Crypto__Vault__LookupKey` | `ConnectionStrings__Node`, `Crypto__Node__KeyId`, `Crypto__Node__FieldKey`, `Crypto__Node__LookupKey`, `Business__ApiKey`, `Payments__WebhookSecret` |
-| Secret `vnti-home-keys` / `vnti-node-keys` (files, mounted at `/secrets`) | `home-token.pem`, `home-federation.pem`, `home-wallet-provider.pem`, `home-wallet-provider-chain.pem` | `node-token.pem`, `node-credential.pem`, `node-federation.pem`, `platform-fee.jwt` (the operator-signed platform fee schedule for the country, ADR-032; signed with `Vnti.Admin trust sign-platform-fee`) |
-| ConfigMap `vnti-trust-bundle` (public, mounted at `/trust`, the member directory, each entry signed by its country's root) | `trust-bundle.json` | `trust-bundle.json` |
-| ConfigMap `vnti-pinned-roots` (public, mounted at `/pinned`, owned by this deployment) | `pinned-roots.json`: the roots this deployment accepted out of band (member countries, and on nodes the operator root that signs the fee schedule) | same |
-| TLS secrets for the ingress hosts | `vnti-home-tls`, `vnti-home-integration-tls`, `vnti-traveller-portal-tls`, `vnti-ops-console-tls` | `vnti-node-tls`, `vnti-node-integration-tls`, `vnti-government-portal-tls` |
+| PostgreSQL | Yes: every store (`vnti_home_<cc>`, `vnti_vault_<cc>`, `vnti_node_<cc>`) | always on |
+| Redis | Yes when on: FusionCache L2 and backplane (ADR-043) | `redis.enabled` |
+| Kafka | Yes when on: transport for local outbox messages (MassTransit 8 rider, ADR-043); cross-country traffic stays signed HTTPS | `kafka.enabled` |
+| kafka-ui | Operator view of the site's Kafka | `infrastructure.kafka-ui.enabled` |
+| OpenSearch | Yes when on: case, authorisation and profile search indices, per country (ADR-045) | `openSearch.enabled` |
+| RustFS | **Installed but not used yet.** Documents are still stored encrypted in PostgreSQL; moving them to object storage is an open item | `infrastructure.rustfs.enabled` |
 
-Keys are RSA 3072 or larger in PKCS#8 PEM. The migration job uses the same connection string keys; give it a role that may run DDL and give the application role DML only where the site's DBA separates them (set `migration.connectionSecretKeys` to other keys).
+## Install with Argo CD (as AMAN)
 
-PostgreSQL is not part of the charts. Use the site's managed PostgreSQL 17 (or an operator) with one database per store: `vnti_home_<cc>`, `vnti_vault_<cc>` and `vnti_node_<cc>`, all in the country's own cluster.
+1. Create the namespace and its Secrets (next section).
+2. Install the Argo CD chart once per site and environment:
 
-## Install
+```sh
+helm upgrade --install vnti-argocd-jm Platform/Cloud/Vnti.K8s/ArgoCd/chart -n argocd --set site=jm
+```
+
+`repoURL` and `targetRevision` default to this repository and `trunk`; `environments` lists the environments of the site (default `k8s-pilot`). Use a small values file for anything else, for example an Azure DevOps repository URL after the move.
+
+3. Argo CD then creates the infrastructure Applications and the platform Application from Git. A change to a value file in Git is a deployment.
+
+## Install with helmfile (no Argo CD)
 
 ```sh
 cd Platform/Cloud/Vnti.K8s/Helm
-helmfile -e pilot diff
-helmfile -e pilot apply
+VNTI_SITES=jm helmfile -e k8s-pilot diff
+VNTI_SITES=jm helmfile -e k8s-pilot apply
 ```
 
-`helmDefaults` sets `atomic: true` and `wait: true`: a release whose migration job or rollout fails is rolled back. Migrations are forward-only SQL files embedded in the image, applied by the pre-install and pre-upgrade hook under a PostgreSQL advisory lock, so two upgrades cannot migrate at once.
+`VNTI_SITES` limits the run to the listed sites; without it every site in the environment's `sites` list is installed. Infrastructure releases come first; the platform release waits for them (`needs`). Migrations are forward-only SQL files in the image, applied by the migration job under a PostgreSQL advisory lock, so two upgrades cannot migrate at once.
+
+## Created out of band (never in values files)
+
+The country's key custodians create these in `vnti-<site>-<suffix>` before the first install:
+
+| Object | Contents |
+| --- | --- |
+| Secret `vnti-home-env` | `ConnectionStrings__Home`, `ConnectionStrings__Vault`, `Crypto__Vault__KeyId`, `Crypto__Vault__FieldKey`, `Crypto__Vault__LookupKey`, `Business__ApiKey`, `Redis__Password` when Redis is on |
+| Secret `vnti-node-env` | `ConnectionStrings__Node`, `Crypto__Node__KeyId`, `Crypto__Node__FieldKey`, `Crypto__Node__LookupKey`, `Business__ApiKey`, `Payments__WebhookSecret`, legal-basis citations (`Node__LegalBasis__*`), `Redis__Password` when Redis is on |
+| Secret `vnti-business-env` | `Business__ApiKey` and the credentials of the country's outside systems |
+| Secret `vnti-home-keys` (files at `/secrets`) | `home-token.pem`, `home-federation.pem`, `home-wallet-provider.pem`, `home-wallet-provider-chain.pem` |
+| Secret `vnti-node-keys` (files at `/secrets`) | `node-token.pem`, `node-credential.pem`, `node-federation.pem`, `node-answers-ec.pem`, `platform-fee.jwt` (operator-signed fee schedule, ADR-032) |
+| Secret `vnti-postgres-auth` | `postgres-password` (in-cluster PostgreSQL only) |
+| Secret `vnti-redis-auth` | `redis-password` (in-cluster Redis only) |
+| Secret `vnti-rustfs-auth` | `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY` |
+| ConfigMap `vnti-trust-bundle` | `trust-bundle.json`, the member directory (public; mounted as a directory so updates reach the pods) |
+| ConfigMap `vnti-pinned-roots` (optional) | `pinned-roots.json`, the roots this site accepted out of band |
+
+Keys are RSA 3072 or larger in PKCS#8 PEM (the answer key is EC P-256). Give the migration job a role that may run DDL and the application role DML only where the DBA separates them.
+
+## Azure (AKS)
+
+`values-k8s-azure.yaml` is ready for one country per AKS cluster: application routing add-on (managed NGINX) for ingress, cert-manager cluster issuer `letsencrypt`, Azure CNI overlay pod network, premium managed disks (`managed-csi-premium`) for the in-cluster services, HPA on. To move a site to Azure, copy it to `values-k8s-azure.<site>.yaml`, set the domain, registry (`imageRepository`, for example an ACR) and image tags, and create the Secrets above.
+
+Each in-cluster service can be swapped for a managed one by setting `infrastructure.<name>.enabled: false` and pointing the setting at the service:
+
+| Service | Managed option | What changes |
+| --- | --- | --- |
+| PostgreSQL | Azure Database for PostgreSQL flexible server | `ConnectionStrings__*` in the env Secrets |
+| Redis | Azure Cache for Redis | `redis.connectionString` (with `ssl=true`), access key as `Redis__Password` |
+| Kafka | Event Hubs Kafka endpoint | `kafka.bootstrapServers`, `Kafka__SaslUsername` and `Kafka__SaslPassword` in the Secrets |
+| OpenSearch | none on Azure; stays in-cluster | none |
+| RustFS | stays in-cluster (Azure Blob Storage is not S3-compatible) | none |
+
+Not verified on Azure: these settings follow Microsoft's documented defaults but have not been applied to a subscription.
+
+## Local cluster
+
+For a single-node cluster on a laptop (Rancher Desktop, Docker Desktop, k3d, kind), synthetic data only:
+
+```sh
+Platform/Cloud/Vnti.K8s/scripts/build-local-images.sh          # vnti/backplane:local and the two portals
+Platform/Cloud/Vnti.K8s/scripts/local-secrets.sh jm,tt,bb      # namespaces vnti-<site>-local + Secrets
+cd Platform/Cloud/Vnti.K8s/Helm && helmfile -e k8s-local apply
+```
+
+k3d and kind do not see the machine's Docker images: import them (`k3d image import`, `kind load docker-image`). The JM site also runs the simulators. Host names are `<prefix>-<site>.vnti.localhost` over plain HTTP. Sign-ins of the synthetic accounts are written to `./vnti-local-credentials.txt`. Three sites with every infrastructure service need roughly 10 to 12 GB of memory for the cluster; switch off OpenSearch and Kafka in `values-k8s-local.yaml` on a smaller machine.
 
 ## Runtime behaviour that matters for operations
 
-- Replicas: home services and nodes run two replicas by default. Scheduled jobs (expiry, re-screening, reconciliation, retention) take a PostgreSQL advisory lock per pass, so only one replica runs each pass. The federation outbox claims rows with `FOR UPDATE SKIP LOCKED`. Verifier assertion ids are recorded in the node database.
-- Country programme and legal basis (ADR-028, ADR-033): each `countries` entry in the environment values sets `participation` (`full` or `lanesOnly`) and `laneRecognition` (member codes whose lane credentials this country's lanes accept). The legal-basis register (`Node__LegalBasis__Enrolment`, `__Retention`, `__CrossBorderTransfer`, and `__Exchange__<CC>` for every other member) is not in the values: put counsel's citations in the `vnti-node-env` secret. Without them the node refuses to publish products and refuses travellers from members with no exchange entry.
+- Replicas: the APIs run two replicas on the pilot. Scheduled jobs take a PostgreSQL advisory lock per pass; the federation outbox claims rows with `FOR UPDATE SKIP LOCKED`.
 - The operations console runs one replica: its antiforgery keys are per pod.
-- Trust bundle: the ConfigMap is mounted as a directory (not `subPath`) so an update reaches the pods; the hosts re-read the file every `Federation__TrustBundleReloadSeconds` (default 60). Rotation and revocation need no restart.
-- Client addresses: the APIs read `X-Forwarded-For` only from `ForwardedHeaders__TrustedNetworks__N` (set to the pod network). Portals read the browser's address from the ingress (`ADDRESS_HEADER`, `XFF_DEPTH`) and pass it on sign-in, so the sign-in rate limit applies per client.
-- Federation peers: `Federation__Peers__node_<CC>` (underscore form, valid as an environment variable everywhere) on home services; `Federation__Peers__home_<CC>` for every member's home service on nodes.
-- Optional federation mTLS: set `Federation__Mtls__ClientCertificatePath`, `ClientKeyPath` for outbound and `Federation__Mtls__Required=true` with `CaBundlePath` for inbound. Inbound needs TLS terminated in the pod; when the ingress or a service mesh terminates TLS, enforce mTLS there and leave `Required` off. Envelope signatures remain the primary control either way.
-- Pods run as non-root with a read-only root filesystem; `/tmp` is an `emptyDir` and `HOME=/tmp`.
-- NetworkPolicy admits traffic to the pods only from the same namespace and the namespaces in `ingressNamespaceSelector`. Egress is open (peers, providers, database); restrict it at the site's firewall.
+- Trust bundle: the hosts re-read it every `Federation__TrustBundleReloadSeconds` (default 60). Rotation and revocation need no restart.
+- Client addresses: the APIs read `X-Forwarded-For` only from the pod network (`podNetwork`).
+- Member lists (ADR-032): every integration host serves `GET /federation/v1/members` and `/status`; each pulls its peers' lists every `Federation__MemberListSyncSeconds` and keeps only entries signed by a root it pinned.
+- Pods run as non-root with a read-only root filesystem. NetworkPolicy admits traffic only from the same namespace and the ingress controller's namespace.
 
-## Not covered yet
+## Open items
 
-- No HorizontalPodAutoscaler: size from the load test (docs/deployment/load-test.md) first.
-- No Prometheus ServiceMonitor or OpenTelemetry exporter configuration; logs go to standard output.
-- The simulators are not part of the Helmfile. A real deployment configures provider adapters (FR-INT-003) instead.
-
-## Member lists and country integrations (ADR-032)
-
-- Every node and home service serves `GET /federation/v1/members` (the entries and revocations it trusts, signed with its federation key) and `GET /federation/v1/members/status` (trusted deployments and conflicts). Both are public data. Each pulls the lists of its `Federation__Peers__*` every `Federation__MemberListSyncSeconds` (default 300; 0 turns it off) and keeps only entries signed by a root in its own pinned-roots file. Adding a member: pin its root after confirming the fingerprint with that country.
-- Country integrations: the image contains every `Platform/Business/Vnti.Business.<CC>` project; the deployment's `Deployment__CountryCode` selects its own. Settings of a country's adapters go under `Business__<Integration>__BaseUrl` (for example `Business__Payment__BaseUrl`, `Business__Payment__MerchantId`); credentials come from the country's secret store.
+- First install on a real cluster (pilot, AKS or local) and the readiness of each community chart version listed in `values-<env>.yaml`.
+- Kafka is plaintext inside the namespace; SASL/TLS for in-cluster Kafka is not configured (Event Hubs uses SASL over TLS).
+- OpenSearch runs with its security plugin off in every environment, as AMAN does, reachable only from pods of its namespace (NetworkPolicy). Turn the plugin on with an admin password Secret and TLS before real data.
+- RustFS is deployed but not used for documents yet.
+- No Prometheus ServiceMonitor or OpenTelemetry exporter; logs go to standard output.

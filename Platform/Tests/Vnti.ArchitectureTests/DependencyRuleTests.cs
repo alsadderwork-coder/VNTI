@@ -9,7 +9,7 @@ public sealed partial class DependencyRuleTests
     private static readonly Assembly Core = typeof(Vnti.Core.Domain.Common.CountryCode).Assembly;
     private static readonly Assembly Infra = typeof(Vnti.Infra.NHibernate.SqlMigrator).Assembly;
     private static readonly Assembly ApiCommon = typeof(Vnti.Api.Common.ApiEndpointExtensions).Assembly;
-    private static readonly Assembly WorkflowApi = typeof(Vnti.Api.Workflow.WorkflowEndpoints).Assembly;
+    private static readonly Assembly WorkflowApi = typeof(Vnti.Api.Workflow.Controllers.WorkflowController).Assembly;
     private static readonly Assembly Contracts = typeof(Vnti.Contracts.Federation.EnvelopeSigner).Assembly;
     private static readonly Assembly WalletCore = typeof(Vnti.Wallet.Core.WalletClient).Assembly;
 

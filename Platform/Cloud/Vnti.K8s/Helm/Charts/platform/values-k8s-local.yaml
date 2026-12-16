@@ -1,5 +1,5 @@
 # Local single-node cluster (Rancher Desktop, k3d, kind, Docker Desktop). Images built on the machine
-# (scripts in docs/deployment/kubernetes-local.md), synthetic data, simulators. Never for real data.
+# (see "Local cluster" in docs/deployment/kubernetes.md), synthetic data, simulators. Never for real data.
 environment: Development
 domain: vnti.localhost
 publicScheme: http
