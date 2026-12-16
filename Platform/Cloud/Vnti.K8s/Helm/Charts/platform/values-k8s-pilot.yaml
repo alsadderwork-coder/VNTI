@@ -1,0 +1,33 @@
+# Pilot on one cluster (bare metal): three synthetic Caribbean member countries, one namespace each
+# (vnti-<site>-pilot). Host names are placeholders; production replaces this file per country cluster.
+environment: Production
+domain: vnti.example.invalid
+imageRepository: registry.example.invalid/vnti
+imageTags:
+  backplane: "0.1.0"
+  webTraveller: "0.1.0"
+  webGovernment: "0.1.0"
+ingress:
+  className: nginx
+  clusterIssuer: letsencrypt
+podNetwork: 10.42.0.0/16
+infrastructure:
+  postgresql: { enabled: true, version: "0.20.6" }
+  redis:      { enabled: true, version: "0.35.4" }
+  kafka:      { enabled: true, version: "0.1.28" }
+  kafka-ui:   { enabled: true, version: "0.7.6" }
+  opensearch: { enabled: true, version: "3.9.0" }
+  rustfs:     { enabled: true, version: "0.0.98" }
+redis:
+  enabled: true
+kafka:
+  enabled: true
+  replicationFactor: 3
+openSearch:
+  enabled: true
+members:
+  - { code: JM }
+  - { code: TT }
+  - { code: BB }
+hpa:
+  enabled: true

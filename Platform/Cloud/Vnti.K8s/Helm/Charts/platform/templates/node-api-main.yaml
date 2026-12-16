@@ -1,0 +1,35 @@
+{{- /* ADR-044: the country's National Node, main host (government portal, officers, workflow, payments). */}}
+{{- define "vnti.nodeEnv" -}}
+{{- $root := . -}}
+{{- $country := include "vnti.country" $root | fromJson -}}
+{{- $nodeApi := include "vnti.host" (dict "root" $root "key" "nodeApi") -}}
+{{- $config := include "vnti.commonEnv" $root | fromYaml -}}
+{{- $_ := set $config "Deployment__Role" "Node" -}}
+{{- $_ := set $config "Deployment__Issuer" (printf "%s://%s" $root.Values.publicScheme $nodeApi) -}}
+{{- $_ := set $config "Node__PublicBaseUrl" (printf "%s://%s" $root.Values.publicScheme $nodeApi) -}}
+{{- $_ := set $config "Node__IntegrationBaseUrl" (include "vnti.url" (dict "root" $root "key" "nodeIntegration")) -}}
+{{- $_ := set $config "Node__PaymentReturnUrl" (printf "%s/applications" (include "vnti.url" (dict "root" $root "key" "webTraveller"))) -}}
+{{- $_ := set $config "Node__Programme__NationalityCode" (required "country.nationalityCode is required, e.g. JAM" $country.nationalityCode) -}}
+{{- $_ := set $config "Node__Programme__Participation" ($country.participation | default "full") -}}
+{{- range $i, $cc := ($country.laneRecognition | default list) }}{{ $_ := set $config (printf "Node__Programme__LaneRecognition__%d" $i) $cc }}{{ end -}}
+{{- $_ := set $config "Tokens__SigningKeyPemPath" "/secrets/node-token.pem" -}}
+{{- $_ := set $config "Credentials__SigningKeyPemPath" "/secrets/node-credential.pem" -}}
+{{- $_ := set $config "Credentials__EcSigningKeyPemPath" "/secrets/node-credential-ec.pem" -}}
+{{- $_ := set $config "Credentials__CertificateChainPemPath" "/secrets/node-credential-chain.pem" -}}
+{{- $_ := set $config "Federation__SigningKeyPemPath" "/secrets/node-federation.pem" -}}
+{{- $_ := set $config "Federation__AnswerKeyPemPath" "/secrets/node-answers-ec.pem" -}}
+{{- $_ := set $config "Payments__PlatformFeeSchedulePath" "/secrets/platform-fee.jwt" -}}
+{{- $_ := set $config "Wallet__MinimumKeyStorage" (ternary "software" "iso_18045_moderate" (eq $root.Values.environment "Development")) -}}
+{{- $_ := set $config "Wallet__RequireClientAttestation" (toString (ne $root.Values.environment "Development")) -}}
+{{- range (include "vnti.members" $root | fromJsonArray) -}}
+{{- $_ := set $config (printf "Federation__Peers__home_%s" .code) .homeIntegrationUrl -}}
+{{- $_ := set $config (printf "Wallet__HomeSignInUrls__%s" .code) (printf "%s/wallet/authorize" .webTraveller) -}}
+{{- $_ := set $config (printf "Node__PaymentReturnUrls__%s" .code) (printf "%s/applications" .webTraveller) -}}
+{{- end -}}
+{{- if $root.Values.seed.enabled }}{{ $_ := set $config "Seed__SampleProducts" "true" }}{{ $_ := set $config "Seed__CountryPack" "true" }}{{ end -}}
+{{- toYaml $config -}}
+{{- end -}}
+{{- if .Values.services.nodeApiMain.enabled }}
+{{- $config := include "vnti.nodeEnv" . | fromYaml -}}
+{{ include "vnti.workload" (dict "root" $ "key" "nodeApiMain" "name" "node-api-main" "image" "backplane" "tagKey" "backplane" "project" "Vnti.Api.Main" "port" 8080 "probe" "http" "envSecret" .Values.secrets.nodeEnv "keysSecret" .Values.secrets.nodeKeys "trust" true "config" $config "published" true) }}
+{{- end }}

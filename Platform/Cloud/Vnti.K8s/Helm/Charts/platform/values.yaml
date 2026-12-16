@@ -1,0 +1,205 @@
+# VNTI platform chart (ADR-045). Value files, like AMAN's: values.yaml (this file), values-<env>.yaml and
+# values-<env>.<site>.yaml, where the site is one country deployment (lower-case alpha-2 country code, e.g. jm).
+# In production every country runs its site in its own cluster; the pilot may run several sites in one cluster,
+# one namespace each (vnti-<site>-<env suffix>), so no namespace holds two countries' data or keys.
+
+# Lower-case country code of this deployment. Required.
+site: ""
+# ASPNETCORE_ENVIRONMENT of the .NET hosts.
+environment: Production
+# Host names default to <prefix>-<site>.<domain> (home, home-integration, node, node-integration, travel, gov, ops),
+# the same names as the hosted Docker Compose overlay. Override one under hosts.
+domain: ""
+# https behind TLS-terminating ingress; http only on a local cluster without TLS.
+publicScheme: https
+hosts: {}
+#  homeApi: home-jm.example.org
+#  homeIntegration: home-jm-integration.example.org
+#  nodeApi: node-jm.example.org
+#  nodeIntegration: node-jm-integration.example.org
+#  webTraveller: travel-jm.example.org
+#  webGovernment: gov-jm.example.org
+#  admin: ops-jm.example.org
+
+# Registry path of the three images: <imageRepository>/backplane, /traveller-portal, /government-portal.
+imageRepository: ""
+# Image tag per image. requireImageTags fails the render when a deployed image has no tag (as AMAN).
+requireImageTags: true
+imageTags: {}
+#  backplane: "0.1.0"
+#  webTraveller: "0.1.0"
+#  webGovernment: "0.1.0"
+imagePullPolicy: IfNotPresent
+# Existing docker-registry Secret in the namespace; empty for a public registry.
+imagePullSecret:
+  name: ""
+
+# The country this site serves (ADR-028, ADR-031, ADR-033, ADR-035). Empty fields come from the catalogue below,
+# so a site file only names what differs.
+country:
+  code: ""                 # upper-case alpha-2, e.g. JM
+  nationalityCode: ""      # alpha-3 (Doc 9303), e.g. JAM
+  businessProject: ""      # Vnti.Business.<businessProject>, e.g. Jamaica (ADR-044)
+  participation: ""        # full | lanesOnly
+  physicalCard: null
+  laneRecognition: null    # members whose lane enrolments this border accepts
+  sealedAnswers: null      # ADR-037 option: the home service seals destination answers for the node
+
+# The demo countries (Vnti.Admin DevSetup/DemoCountries.cs); synthetic programme data, real codes only.
+countries:
+  jm: { code: JM, nationalityCode: JAM, businessProject: Jamaica, participation: full, physicalCard: true, sealedAnswers: true, laneRecognition: [TT, BB] }
+  tt: { code: TT, nationalityCode: TTO, businessProject: TrinidadAndTobago, participation: full, physicalCard: true, laneRecognition: [JM, BB] }
+  bb: { code: BB, nationalityCode: BRB, businessProject: Barbados, participation: lanesOnly, physicalCard: false, laneRecognition: [JM, TT] }
+  gy: { code: GY, nationalityCode: GUY, businessProject: Guyana, participation: full, physicalCard: true, laneRecognition: [] }
+  bs: { code: BS, nationalityCode: BHS, businessProject: Bahamas, participation: full, physicalCard: true, laneRecognition: [] }
+  ht: { code: HT, nationalityCode: HTI, businessProject: Haiti, participation: full, physicalCard: true, laneRecognition: [] }
+  sr: { code: SR, nationalityCode: SUR, businessProject: Suriname, participation: full, physicalCard: true, laneRecognition: [] }
+  bz: { code: BZ, nationalityCode: BLZ, businessProject: Belize, participation: full, physicalCard: true, laneRecognition: [] }
+
+# Every member country, this one included: federation peers, wallet sign-in and payment return URLs.
+# A member in another cluster is reached at https://<host>; one in this cluster may name its in-cluster URLs.
+members: []
+#  - code: TT
+#    domain: example.org                 # default: this site's domain
+#    homeIntegrationUrl: http://home-api-integration.vnti-tt-pilot.svc.cluster.local
+#    nodeIntegrationUrl: http://node-api-integration.vnti-tt-pilot.svc.cluster.local
+
+# Infrastructure charts that ArgoCD (ArgoCd/chart) or the helmfile installs next to this chart, with their chart
+# versions. enabled=false means the service is not installed in this namespace: either the feature is off or it is a
+# managed service (Azure Database for PostgreSQL, Azure Cache for Redis, Event Hubs for Kafka, ...) whose address
+# goes in the settings below and whose credentials go in the env Secrets.
+infrastructure: {}
+#  postgresql: { enabled: true, version: "0.20.6" }
+
+# ADR-043: Redis (FusionCache L2 + backplane) and Kafka (MassTransit rider), each behind its own switch.
+redis:
+  enabled: false
+  # Password, if any, comes from the env Secrets (Redis__Password).
+  connectionString: "redis:6379,abortConnect=false"
+kafka:
+  enabled: false
+  bootstrapServers: "kafka:9092"
+  partitions: 12
+  replicationFactor: 1
+  concurrencyLimit: 8
+# ADR-045: search sync to OpenSearch (in-country index only). Credentials, if any, come from the env Secrets.
+openSearch:
+  enabled: false
+  url: "http://opensearch:9200"
+  indexPrefix: vnti
+
+# Pod network of the cluster: the APIs trust X-Forwarded-For only from here (ingress controller, portal pods).
+podNetwork: 10.42.0.0/16
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations: {}
+  # TLS Secret per host: <release>-<service>-tls; with clusterIssuer set, cert-manager creates them.
+  tls: true
+  clusterIssuer: ""
+# Gateway API instead of Ingress (AMAN uses Envoy Gateway). HTTPRoutes attach to this Gateway.
+gatewayApi:
+  enabled: false
+  gatewayName: shared
+  gatewayNamespace: envoy-gateway-system
+
+# Secrets and ConfigMaps created out of band by the country's key custodians (docs/deployment/kubernetes.md);
+# never in values files.
+secrets:
+  homeEnv: vnti-home-env          # ConnectionStrings__Home, __Vault, field keys, Business__ApiKey, ...
+  homeKeys: vnti-home-keys        # PEM files mounted at /secrets
+  nodeEnv: vnti-node-env
+  nodeKeys: vnti-node-keys
+  businessEnv: vnti-business-env  # Business__ApiKey
+  trustBundle: vnti-trust-bundle  # ConfigMap with trust-bundle.json
+  pinnedRoots: ""                 # ConfigMap with pinned-roots.json (the roots this owner accepted out of band)
+
+# Simulated outside systems (payments, KYC, register, card bureau). Only for local and demo clusters: one site
+# deploys them (deploy: true) and every site points its adapters at baseUrl.
+simulation:
+  deploy: false
+  enabled: false
+  baseUrl: ""
+
+# SHA-256 (hex) of the Android app's signing certificate(s); empty accepts any signer of the package (pilot only).
+walletApp:
+  signingCertificateDigests: []
+
+# Seed sample products and demo accounts (never in production).
+seed:
+  enabled: false
+
+migration:
+  enabled: true
+  backoffLimit: 2
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { memory: 256Mi }
+
+networkPolicy:
+  enabled: true
+  # Who may reach the published services besides pods of this namespace: the ingress controller's namespace.
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels: { kubernetes.io/metadata.name: ingress-nginx }
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile: { type: RuntimeDefault }
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: { drop: [ALL] }
+
+# Per service: on/off, replicas, resources, HPA, extra env. Keys follow the image/service names.
+services:
+  business:
+    enabled: true
+    replicas: 1
+    resources: { requests: { cpu: 100m, memory: 192Mi }, limits: { memory: 512Mi } }
+    env: {}
+  homeApiMain:
+    enabled: true
+    replicas: 2
+    resources: { requests: { cpu: 250m, memory: 384Mi }, limits: { memory: 1Gi } }
+    env: {}
+  homeApiIntegration:
+    enabled: true
+    replicas: 2
+    resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 768Mi } }
+    env: {}
+  nodeApiMain:
+    enabled: true
+    replicas: 2
+    resources: { requests: { cpu: 250m, memory: 384Mi }, limits: { memory: 1Gi } }
+    env: {}
+  nodeApiIntegration:
+    enabled: true
+    replicas: 2
+    resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 768Mi } }
+    env: {}
+  webTraveller:
+    enabled: true
+    replicas: 2
+    resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
+    env: {}
+  webGovernment:
+    enabled: true
+    replicas: 2
+    resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
+    env: {}
+  # Operations console: one replica, its antiforgery keys are not shared between pods.
+  admin:
+    enabled: true
+    replicas: 1
+    resources: { requests: { cpu: 50m, memory: 192Mi }, limits: { memory: 512Mi } }
+    env: {}
+  simulation:
+    replicas: 1
+    resources: { requests: { cpu: 50m, memory: 192Mi }, limits: { memory: 512Mi } }
+    env: {}
+# Default HPA bounds (min = replicas); a service may set hpa: { min, max, cpu }.
+hpa:
+  enabled: false
+  cpuUtilization: 75

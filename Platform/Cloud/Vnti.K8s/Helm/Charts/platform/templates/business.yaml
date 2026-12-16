@@ -1,0 +1,13 @@
+{{- /* ADR-044: the country's Business host, gRPC adapters to its outside systems. Only the home and node hosts of
+this site may call it; credentials (Business__ApiKey, provider keys) come from the business Secret. */}}
+{{- if .Values.services.business.enabled }}
+{{- $country := include "vnti.country" . | fromJson -}}
+{{- $config := dict "ASPNETCORE_ENVIRONMENT" .Values.environment -}}
+{{- if .Values.simulation.enabled }}{{ $_ := set $config "Providers__SimulatorBaseUrl" .Values.simulation.baseUrl }}{{ end -}}
+{{- $from := list -}}
+{{- range list "home-api-main" "home-api-integration" "node-api-main" "node-api-integration" -}}
+{{- $from = append $from (dict "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" .))) -}}
+{{- end -}}
+{{- $project := printf "Vnti.Business.%s" (required "country.businessProject is required, e.g. Jamaica" $country.businessProject) -}}
+{{ include "vnti.workload" (dict "root" $ "key" "business" "name" "business" "image" "backplane" "tagKey" "backplane" "project" $project "port" 8080 "probe" "tcp" "envSecret" .Values.secrets.businessEnv "keysSecret" "" "trust" false "config" $config "from" $from "published" false) }}
+{{- end }}

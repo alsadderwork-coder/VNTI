@@ -1,0 +1,52 @@
+{{- /*
+One ApplicationSet per environment of the site, as AMAN: one Application per infrastructure chart that is deployed
+(charts[].deploy) and switched on for the environment (infrastructure.<name>.enabled in the platform chart's
+values-<env>.yaml, read by the git files generator). Infrastructure is never pruned: deleting a chart from the table
+or switching it off leaves its data volumes in place.
+*/}}
+{{- $site := include "vnti.site" . }}
+{{- $overrides := .Values.chartRepoOverrides }}
+{{- $template := .Files.Get "files/applicationset-template.yaml" | replace "__REPO_URL__" .Values.repoURL | replace "__TARGET_REVISION__" .Values.targetRevision | replace "__SITE__" $site }}
+{{- $automated := "      automated:\n        prune: false\n        selfHeal: true\n" }}
+{{- if not (contains $automated $template) }}{{ fail "files/applicationset-template.yaml: the automated block a stopped environment drops was not found" }}{{ end }}
+{{- range $env := .Values.environments }}
+{{- $envTemplate := ternary (replace $automated "" $template) $template (default false $env.stopped) }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: vnti-{{ $site }}-infra-{{ include "vnti.suffix" $env }}
+  namespace: argocd
+  labels:
+    {{- include "vnti.labels" (dict "site" $site "env" $env.env "component" "infra") | nindent 4 }}
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  generators:
+{{- range $.Values.charts }}
+{{- if .deploy }}
+    - matrix:
+        generators:
+          - list:
+              elements:
+                - env: {{ $env.env }}
+                  suffix: {{ include "vnti.suffix" $env }}
+                  name: {{ .name }}
+                  chart: {{ .chart | quote }}
+                  chartRepo: {{ index $overrides .name | default .chartRepo | quote }}
+                  wave: {{ .wave | quote }}
+                  ignoreRustfsLabels: {{ .ignoreRustfsLabels }}
+          - git:
+              repoURL: {{ $.Values.repoURL }}
+              revision: {{ $.Values.targetRevision }}
+              files:
+                - path: {{ printf "Platform/Cloud/Vnti.K8s/Helm/Charts/platform/values-%s.yaml" $env.env }}
+            selector:
+              matchLabels:
+                infrastructure.{{ .name }}.enabled: "true"
+{{- end }}
+{{- end }}
+{{ $envTemplate | indent 2 }}
+{{- end }}

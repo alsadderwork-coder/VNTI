@@ -1,0 +1,6 @@
+# Local single-node cluster (Rancher Desktop, k3d, kind, Docker Desktop): default storage class, small volume.
+persistence:
+  size: 4Gi
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { memory: 768Mi }

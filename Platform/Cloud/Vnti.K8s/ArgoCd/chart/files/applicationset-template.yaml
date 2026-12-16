@@ -1,0 +1,72 @@
+template:
+  metadata:
+    name: 'vnti-__SITE__-{{ .name }}-{{ .suffix }}'
+    namespace: argocd
+    labels:
+      vnti.dev/product: vnti
+      vnti.dev/site: __SITE__
+      vnti.dev/environment: '{{ .env }}'
+      vnti.dev/component: infra
+    finalizers:
+      - resources-finalizer.argocd.argoproj.io
+  spec:
+    project: 'vnti-__SITE__-{{ .suffix }}'
+    sources:
+      - repoURL: '{{ .chartRepo }}'
+        chart: '{{ .chart }}'
+        targetRevision: '{{ (index .infrastructure .name).version }}'
+        helm:
+          releaseName: '{{ .name }}'
+          ignoreMissingValueFiles: true
+          valueFiles:
+            - $values/Platform/Cloud/Vnti.K8s/Helm/Charts/{{ .name }}/values.yaml
+            - $values/Platform/Cloud/Vnti.K8s/Helm/Charts/{{ .name }}/values-{{ .env }}.yaml
+            - $values/Platform/Cloud/Vnti.K8s/Helm/Charts/{{ .name }}/values-{{ .env }}.__SITE__.yaml
+      - repoURL: __REPO_URL__
+        targetRevision: __TARGET_REVISION__
+        ref: values
+    destination:
+      server: https://kubernetes.default.svc
+      namespace: 'vnti-__SITE__-{{ .suffix }}'
+    syncPolicy:
+      automated:
+        prune: false
+        selfHeal: true
+      syncOptions:
+        - CreateNamespace=false
+        - ApplyOutOfSyncOnly=true
+      retry:
+        limit: 3
+        backoff:
+          duration: 20s
+          factor: 2
+          maxDuration: 3m
+    revisionHistoryLimit: 20
+templatePatch: |
+  {{- if .wave }}
+  metadata:
+    annotations:
+      argocd.argoproj.io/sync-wave: "{{ .wave }}"
+  {{- end }}
+  {{- if .ignoreRustfsLabels }}
+  spec:
+    ignoreDifferences:
+      - group: ''
+        kind: ConfigMap
+        name: rustfs-config
+        jqPathExpressions:
+          - .metadata.labels
+      - group: ''
+        kind: Secret
+        name: rustfs-secret
+        jqPathExpressions:
+          - .metadata.labels
+      - group: ''
+        kind: PersistentVolumeClaim
+        jqPathExpressions:
+          - .metadata.labels
+          - .spec.volumeName
+  {{- end }}
+  {{- if and (not .wave) (not .ignoreRustfsLabels) }}
+  {}
+  {{- end }}

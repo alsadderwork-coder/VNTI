@@ -1,0 +1,5 @@
+apiVersion: v2
+name: vnti-argocd
+description: Argo CD projects, root application, platform applications and infrastructure ApplicationSets for one VNTI site (country deployment), as AMAN's Aman.K8s/ArgoCd chart.
+type: application
+version: 1.0.0

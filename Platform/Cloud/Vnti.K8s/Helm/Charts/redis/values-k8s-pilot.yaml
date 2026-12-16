@@ -1,0 +1,6 @@
+extraFlags:
+  - "--maxmemory 512mb"
+  - "--maxmemory-policy allkeys-lru"
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { memory: 768Mi }

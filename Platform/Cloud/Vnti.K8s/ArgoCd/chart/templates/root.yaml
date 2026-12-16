@@ -1,0 +1,46 @@
+{{- $site := include "vnti.site" . }}
+# App of apps: Argo CD keeps this chart itself in sync with the branch.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: vnti-{{ $site }}-root
+  namespace: argocd
+  labels:
+    {{- include "vnti.labels" (dict "site" $site "env" "" "component" "root") | nindent 4 }}
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.targetRevision }}
+    path: Platform/Cloud/Vnti.K8s/ArgoCd/chart
+    helm:
+      releaseName: vnti-argocd-{{ $site }}
+      valueFiles:
+        - values.yaml
+      parameters:
+        - name: site
+          value: {{ $site | quote }}
+{{- if .Values.pinSiteValues }}
+      valuesObject:
+        pinSiteValues: true
+        site: {{ $site | quote }}
+        repoURL: {{ .Values.repoURL }}
+        targetRevision: {{ .Values.targetRevision }}
+        environments:
+{{ toYaml .Values.environments | indent 10 }}
+        imageRepository: {{ .Values.imageRepository | quote }}
+        chartRepoOverrides:
+{{ toYaml .Values.chartRepoOverrides | indent 10 }}
+{{- end }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+  revisionHistoryLimit: 20

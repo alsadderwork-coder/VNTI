@@ -1,0 +1,6 @@
+heapOpts: "-Xmx384m -Xms384m"
+persistence:
+  size: 2Gi
+resources:
+  requests: { cpu: 100m, memory: 512Mi }
+  limits: { memory: 768Mi }

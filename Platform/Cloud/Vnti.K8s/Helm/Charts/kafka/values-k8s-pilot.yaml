@@ -1,0 +1,4 @@
+# Three brokers so topics can keep replication factor 3 (platform kafka.replicationFactor).
+replicaCount: 3
+persistence:
+  size: 16Gi

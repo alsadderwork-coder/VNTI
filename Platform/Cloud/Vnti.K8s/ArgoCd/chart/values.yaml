@@ -1,0 +1,71 @@
+# Registered once per site (country deployment) in the cluster's Argo CD (docs/deployment/kubernetes.md):
+#   helm install vnti-argocd-<site> Platform/Cloud/Vnti.K8s/ArgoCd/chart -n argocd --set site=<site>
+# Every Argo CD object is named vnti-<site>-..., and each environment of the site deploys to namespace
+# vnti-<site>-<suffix>, so several countries can share one pilot cluster without sharing a namespace.
+repoURL: https://github.com/alsadderwork-coder/VNTI.git
+targetRevision: trunk
+# Lower-case alpha-2 country code. Required.
+site: ""
+# Environments of this site: env names the value files (values-<env>.yaml, values-<env>.<site>.yaml); suffix names
+# the namespace (default: env without "k8s-"). stopped: no automated sync (scaled down). syncWindows: Argo CD windows.
+environments:
+  - env: k8s-pilot
+    suffix: pilot
+# Infrastructure charts, as AMAN's table. deploy=false keeps a chart out of every environment; an environment
+# switches a deployed chart on or off with infrastructure.<name>.enabled in its platform values file.
+charts:
+  - name: postgresql
+    chart: postgres
+    chartRepo: registry-1.docker.io/cloudpirates
+    wave: ""
+    ignoreRustfsLabels: false
+    deploy: true
+  - name: redis
+    chart: redis
+    chartRepo: registry-1.docker.io/cloudpirates
+    wave: ""
+    ignoreRustfsLabels: false
+    deploy: true
+  - name: kafka
+    chart: kafka
+    chartRepo: https://kubelauncher.github.io/charts
+    wave: ""
+    ignoreRustfsLabels: false
+    deploy: true
+  - name: kafka-ui
+    chart: kafka-ui
+    chartRepo: https://provectus.github.io/kafka-ui-charts
+    wave: "1"
+    ignoreRustfsLabels: false
+    deploy: true
+  - name: opensearch
+    chart: opensearch
+    chartRepo: https://opensearch-project.github.io/helm-charts/
+    wave: ""
+    ignoreRustfsLabels: false
+    deploy: true
+  - name: rustfs
+    chart: rustfs
+    chartRepo: https://charts.rustfs.com
+    wave: ""
+    ignoreRustfsLabels: true
+    deploy: true
+# Air-gapped or mirrored installs: chart name -> repository (an OCI registry or a Helm repo URL).
+chartRepoOverrides: {}
+# Overrides the platform chart's imageRepository (e.g. the site's own registry).
+imageRepository: ""
+# Pin site, repo and environments into the root application, so a later values.yaml change on the branch cannot
+# move this site (as AMAN's pinSiteValues).
+pinSiteValues: false
+# Secrets the platform expects but never renders (made out of band): not reported as orphaned.
+orphanedSecretsIgnore:
+  - vnti-home-env
+  - vnti-home-keys
+  - vnti-node-env
+  - vnti-node-keys
+  - vnti-business-env
+  - vnti-postgres-auth
+  - vnti-redis-auth
+  - vnti-rustfs-auth
+  - vnti-simulation-env
+  - vnti-simulation-keys

@@ -1,0 +1,3 @@
+# The JM site also runs the shared simulators for the local cluster.
+simulation:
+  deploy: true

@@ -1,0 +1,9 @@
+apiVersion: v2
+name: vnti-platform
+description: >-
+  One VNTI country deployment (a site): the country's Business host, its home service and its National Node
+  (main and integration hosts each), the traveller and government portals and the operations console.
+  Laid out like AMAN's platform chart (ADR-045); the infrastructure charts sit next to it under Helm/Charts.
+type: application
+version: 0.2.0
+appVersion: "0.1.0"

@@ -1,0 +1,8 @@
+{{- /* Simulated outside systems (local and demo clusters only). Its settings (webhook secrets, seed accounts) come
+from the vnti-simulation-env Secret, made from Vnti.Admin dev-setup output. */}}
+{{- if .Values.simulation.deploy }}
+{{- if eq .Values.environment "Production" }}{{ fail "simulation.deploy is for local and demo clusters, not Production" }}{{ end -}}
+{{- $config := dict "ASPNETCORE_ENVIRONMENT" .Values.environment "Simulator__PublicBaseUrl" (include "vnti.url" (dict "root" $ "key" "simulation")) -}}
+{{- $from := list (dict "namespaceSelector" (dict "matchLabels" (dict "app.kubernetes.io/part-of" "vnti"))) (dict "podSelector" dict) -}}
+{{ include "vnti.workload" (dict "root" $ "key" "simulation" "name" "simulation" "image" "backplane" "tagKey" "backplane" "project" "Vnti.Simulation.Api" "port" 8080 "probe" "http" "envSecret" "vnti-simulation-env" "keysSecret" "vnti-simulation-keys" "trust" false "config" $config "from" $from "published" true) }}
+{{- end }}

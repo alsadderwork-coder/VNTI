@@ -1,0 +1,25 @@
+# cloudpirates/postgres (chart version in platform values-<env>.yaml, infrastructure.postgresql), like AMAN.
+# VNTI baseline; values-<env>.yaml and values-<env>.<site>.yaml override it. One PostgreSQL per country site holds
+# that country's databases (vnti_home_cc, vnti_vault_cc, vnti_node_cc); the migration job creates them.
+fullnameOverride: postgres
+auth:
+  # Superuser the services and the migration job connect as (pilot). Production: one role per store (docs).
+  username: vnti
+  # Secret made out of band, key postgres-password (docs/deployment/kubernetes.md).
+  existingSecret: vnti-postgres-auth
+  secretKeys:
+    adminPasswordKey: postgres-password
+config:
+  postgresqlMaxConnections: 300
+  extraConfig:
+    - "jit = off"
+    - "synchronous_commit = on"
+    - "log_min_duration_statement = 1000"
+    - "idle_in_transaction_session_timeout = 60000"
+persistence:
+  enabled: true
+  storageClass: ""
+  size: 8Gi
+resources:
+  requests: { cpu: 250m, memory: 512Mi }
+  limits: { memory: 1Gi }

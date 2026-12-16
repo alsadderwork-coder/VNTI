@@ -1,6 +1,0 @@
-apiVersion: v2
-name: vnti-portal
-description: A VNTI SvelteKit portal (traveller portal or one destination's government portal).
-type: application
-version: 0.1.0
-appVersion: "0.1.0"

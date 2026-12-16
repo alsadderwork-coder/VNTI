@@ -1,0 +1,5 @@
+# AKS: in-cluster Redis as on the pilot. Azure Cache for Redis: infrastructure.redis.enabled=false, connection
+# string host in the platform values (redis.connectionString, ssl=true) and the access key as Redis__Password.
+extraFlags:
+  - "--maxmemory 512mb"
+  - "--maxmemory-policy allkeys-lru"

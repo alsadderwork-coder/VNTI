@@ -1,0 +1,5 @@
+# AKS: Azure Disk CSI premium SSD. A site on Azure Database for PostgreSQL flexible server sets
+# infrastructure.postgresql.enabled=false in the platform values instead and puts its connection strings in the Secrets.
+persistence:
+  storageClass: managed-csi-premium
+  size: 64Gi
