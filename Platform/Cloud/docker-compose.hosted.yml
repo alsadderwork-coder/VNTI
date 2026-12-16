@@ -95,6 +95,12 @@ services:
   node-jm:
     ports: !reset []
 
+  home-jm-integration:
+    ports: !reset []
+
+  node-jm-integration:
+    ports: !reset []
+
   ops-console-jm:
     ports: !reset []
     environment:
@@ -120,6 +126,12 @@ services:
     ports: !reset []
 
   node-tt:
+    ports: !reset []
+
+  home-tt-integration:
+    ports: !reset []
+
+  node-tt-integration:
     ports: !reset []
 
   ops-console-tt:
@@ -149,6 +161,12 @@ services:
   node-bb:
     ports: !reset []
 
+  home-bb-integration:
+    ports: !reset []
+
+  node-bb-integration:
+    ports: !reset []
+
   ops-console-bb:
     ports: !reset []
     environment:
@@ -174,6 +192,12 @@ services:
     ports: !reset []
 
   node-gy:
+    ports: !reset []
+
+  home-gy-integration:
+    ports: !reset []
+
+  node-gy-integration:
     ports: !reset []
 
   ops-console-gy:
@@ -203,6 +227,12 @@ services:
   node-bs:
     ports: !reset []
 
+  home-bs-integration:
+    ports: !reset []
+
+  node-bs-integration:
+    ports: !reset []
+
   ops-console-bs:
     ports: !reset []
     environment:
@@ -228,6 +258,12 @@ services:
     ports: !reset []
 
   node-ht:
+    ports: !reset []
+
+  home-ht-integration:
+    ports: !reset []
+
+  node-ht-integration:
     ports: !reset []
 
   ops-console-ht:
@@ -257,6 +293,12 @@ services:
   node-sr:
     ports: !reset []
 
+  home-sr-integration:
+    ports: !reset []
+
+  node-sr-integration:
+    ports: !reset []
+
   ops-console-sr:
     ports: !reset []
     environment:
@@ -282,6 +324,12 @@ services:
     ports: !reset []
 
   node-bz:
+    ports: !reset []
+
+  home-bz-integration:
+    ports: !reset []
+
+  node-bz-integration:
     ports: !reset []
 
   ops-console-bz:

@@ -26,7 +26,7 @@ const governmentPorts = [3001, 3002, 3011, 3012, 3013, 3014, 3015, 3016];
 const ports = (cc) => {
 	const i = order.indexOf(cc);
 	if (i < 0) throw new Error(`Unknown demo country ${cc}`);
-	return { home: 5101 + i, node: 5201 + i, ops: 5400 + i, traveller: travellerPorts[i], government: governmentPorts[i] };
+	return { home: 5101 + i, node: 5201 + i, nodeIntegration: 5211 + i, ops: 5400 + i, traveller: travellerPorts[i], government: governmentPorts[i] };
 };
 // Base URL of each service of a country: published ports locally, subdomains when hosted.
 const urls = (cc) => {
@@ -35,7 +35,7 @@ const urls = (cc) => {
 		return { home: `https://home-${c}.${domain}`, node: `https://node-${c}.${domain}`, ops: `https://ops-${c}.${domain}`, traveller: `https://travel-${c}.${domain}`, government: `https://gov-${c}.${domain}` };
 	}
 	const p = ports(cc);
-	return { home: `http://${host}:${p.home}`, node: `http://${host}:${p.node}`, ops: `http://${host}:${p.ops}`, traveller: `http://${host}:${p.traveller}`, government: `http://${host}:${p.government}` };
+	return { home: `http://${host}:${p.home}`, node: `http://${host}:${p.node}`, nodeIntegration: `http://${host}:${p.nodeIntegration}`, ops: `http://${host}:${p.ops}`, traveller: `http://${host}:${p.traveller}`, government: `http://${host}:${p.government}` };
 };
 const gated = (url) => gate && domain && /^https:\/\/(sim|travel-|gov-|ops-)/.test(url);
 const products = { JM: 'JM-VISIT-MULTI', TT: 'TT-VISIT-30' };
@@ -94,8 +94,9 @@ for (const cc of countries) {
 	const u = urls(cc);
 	await check(`home ${cc} /health`, () => call(`${u.home}/health`));
 	await check(`node ${cc} /health`, () => call(`${u.node}/health`));
-	await check(`node ${cc} member list covers ${countries.length} countries`, async () => {
-		const members = await call(`${u.node}/federation/v1/members/status`);
+	// ADR-044: the member list lives on the integration host, published locally only (the hosted demo keeps it internal).
+	if (u.nodeIntegration) await check(`node ${cc} member list covers ${countries.length} countries`, async () => {
+		const members = await call(`${u.nodeIntegration}/federation/v1/members/status`);
 		const count = Array.isArray(members) ? members.length : (members.members ?? members.entries ?? []).length;
 		if (count < countries.length) throw new Error(`${count} members: ${JSON.stringify(members).slice(0, 200)}`);
 		return `${count}`;

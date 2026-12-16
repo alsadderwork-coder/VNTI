@@ -115,7 +115,8 @@ services:
 
   # ADR-044: per country one Business host (gRPC adapters to outside systems, internal only) and, per deployment, a main
   # host (people: traveller, officer, workflow, payments; published port) and an integration host (the only way in from
-  # and out to other countries and outside systems; internal only, the simulators and peers call it).
+  # and out to other countries and outside systems; the simulators and peers call it inside the compose network; its
+  # port is published locally for inspection only, never in the hosted overlay).
 
   business-jm:
     <<: *backplane
@@ -194,6 +195,8 @@ services:
   home-jm-integration:
     <<: *backplane
     command: ["home-jm.env", "Vnti.Api.Integration"]
+    ports:
+      - "5111:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -218,6 +221,8 @@ services:
   home-tt-integration:
     <<: *backplane
     command: ["home-tt.env", "Vnti.Api.Integration"]
+    ports:
+      - "5112:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -242,6 +247,8 @@ services:
   home-bb-integration:
     <<: *backplane
     command: ["home-bb.env", "Vnti.Api.Integration"]
+    ports:
+      - "5113:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -268,6 +275,8 @@ services:
     <<: *backplane
     profiles: ["caribbean-all"]
     command: ["home-gy.env", "Vnti.Api.Integration"]
+    ports:
+      - "5114:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -294,6 +303,8 @@ services:
     <<: *backplane
     profiles: ["caribbean-all"]
     command: ["home-bs.env", "Vnti.Api.Integration"]
+    ports:
+      - "5115:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -320,6 +331,8 @@ services:
     <<: *backplane
     profiles: ["caribbean-all"]
     command: ["home-ht.env", "Vnti.Api.Integration"]
+    ports:
+      - "5116:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -346,6 +359,8 @@ services:
     <<: *backplane
     profiles: ["caribbean-all"]
     command: ["home-sr.env", "Vnti.Api.Integration"]
+    ports:
+      - "5117:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -372,6 +387,8 @@ services:
     <<: *backplane
     profiles: ["caribbean-all"]
     command: ["home-bz.env", "Vnti.Api.Integration"]
+    ports:
+      - "5118:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -396,6 +413,8 @@ services:
   node-jm-integration:
     <<: *backplane
     command: ["node-jm.env", "Vnti.Api.Integration"]
+    ports:
+      - "5211:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -420,6 +439,8 @@ services:
   node-tt-integration:
     <<: *backplane
     command: ["node-tt.env", "Vnti.Api.Integration"]
+    ports:
+      - "5212:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -444,6 +465,8 @@ services:
   node-bb-integration:
     <<: *backplane
     command: ["node-bb.env", "Vnti.Api.Integration"]
+    ports:
+      - "5213:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -470,6 +493,8 @@ services:
     <<: *backplane
     profiles: ["caribbean-all"]
     command: ["node-gy.env", "Vnti.Api.Integration"]
+    ports:
+      - "5214:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -496,6 +521,8 @@ services:
     <<: *backplane
     profiles: ["caribbean-all"]
     command: ["node-bs.env", "Vnti.Api.Integration"]
+    ports:
+      - "5215:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -522,6 +549,8 @@ services:
     <<: *backplane
     profiles: ["caribbean-all"]
     command: ["node-ht.env", "Vnti.Api.Integration"]
+    ports:
+      - "5216:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -548,6 +577,8 @@ services:
     <<: *backplane
     profiles: ["caribbean-all"]
     command: ["node-sr.env", "Vnti.Api.Integration"]
+    ports:
+      - "5217:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -574,6 +605,8 @@ services:
     <<: *backplane
     profiles: ["caribbean-all"]
     command: ["node-bz.env", "Vnti.Api.Integration"]
+    ports:
+      - "5218:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully

@@ -46,7 +46,8 @@ If you started an earlier version of the stack, run the reset below (`down -v` a
 | http://localhost:3004, 3011, 5402 | Barbados: traveller portal, government portal, operations console. Lanes only: it offers the BB-LANES lane enrolment (no visa effect), accepting a passport or national ID card |
 | http://localhost:5101, 5102, 5103 | Home service APIs, JM, TT and BB (ADR-031: there is no Hub) |
 | http://localhost:5201, 5202, 5203 | Node JM, TT and BB APIs (main hosts) |
-| (not published) | ADR-044: `home-<cc>-integration` and `node-<cc>-integration` (federation, webhooks, callbacks, feeds) and `business-<cc>` (gRPC adapters) run inside the compose network only; the simulators and the other deployments call them there |
+| http://localhost:5111 to 5118, 5211 to 5218 | ADR-044: integration hosts of the home services and nodes (federation, member list, webhooks, callbacks, feeds), same country order; the simulators and the other deployments call them inside the compose network, the ports are for inspection only (the hosted demo publishes none) |
+| (not published) | `business-<cc>`: the country's Business host (gRPC adapters to outside systems), called only by that country's main and integration hosts |
 | `--profile caribbean-all` | GY, BS, HT, SR, BZ: home APIs 5104 to 5108, nodes 5204 to 5208, traveller portals 3005 to 3009, government portals 3012 to 3016, operations consoles 5403 to 5407 (same order) |
 | localhost:5433 | PostgreSQL (user `vnti`, password in `secrets/postgres-password`) |
 
