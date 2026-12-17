@@ -26,6 +26,24 @@ public sealed class TravellerApplicationsController : ControllerBase
         return Results.Ok(await svc.ListAsync(user.AccountId(), ct));
     }
 
+    // ADR-049: each submission with its external status (the internal one stays with the countries).
+    [HttpGet("submissions")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> Submissions([FromServices] SvcSubmissions svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.SubmissionsAsync(user.AccountId(), ct));
+    }
+
+    // ADR-049: who approves first, before the traveller submits.
+    [HttpGet("submissions/first-approval")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> FirstApproval([FromServices] SvcSubmissions svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.FirstApprovalPreviewAsync(user.AccountId(), ct));
+    }
+
     [HttpPost("submissions")]
     [RequiredPermission(Permissions.ProfileSelf)]
     public async Task<IResult> Submit([FromBody] SubmissionInput input, [FromServices] SvcSubmissions svc, CancellationToken ct)

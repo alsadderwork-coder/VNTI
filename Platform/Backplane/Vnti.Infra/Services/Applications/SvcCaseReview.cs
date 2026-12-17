@@ -28,7 +28,7 @@ using Vnti.Infra.Settings;
 
 namespace Vnti.Infra.Services.Applications;
 
-public sealed record CaseSummary(Guid Id, string ApplicationNumber, string ApplicantName, string Nationality, string ProductCode, int ProductVersion, bool Expedited, ApplicationStatus Status, DateTimeOffset ReceivedAt, Guid? OpenTaskId, string? ClaimedBy, DateTimeOffset? DecisionDueAt = null, bool Priority = false, string? OpenTaskStep = null);
+public sealed record CaseSummary(Guid Id, string ApplicationNumber, string ApplicantName, string Nationality, string ProductCode, int ProductVersion, bool Expedited, ApplicationStatus Status, DateTimeOffset ReceivedAt, Guid? OpenTaskId, string? ClaimedBy, DateTimeOffset? DecisionDueAt = null, bool Priority = false, string? OpenTaskStep = null, string? RiskLevel = null);
 
 public sealed record FindingView(int Round, AssessmentDimension Dimension, string RuleId, FindingOutcome Outcome, string Explanation, string? EvidenceRef);
 
@@ -60,7 +60,18 @@ public sealed record CaseDetail(
     IReadOnlyList<WaitView>? Waits = null,
     IReadOnlyList<string>? AllowedOutcomes = null,
     DateTimeOffset? TaskDueAt = null,
-    IReadOnlyList<CaseAttachmentView>? Attachments = null);
+    IReadOnlyList<CaseAttachmentView>? Attachments = null,
+    CaseRiskView? Risk = null,
+    CaseSubmissionView? Submission = null);
+
+/// <summary>ADR-049 decision 5: this country's risk level of the case and the criteria that matched; never sent to another country.</summary>
+public sealed record CaseRiskView(string Level, int Likelihood, int Severity, IReadOnlyList<Vnti.Core.Services.Assessments.RiskMatch> Matched, DateTimeOffset AssessedAt);
+
+/// <summary>
+/// ADR-049: the case's part in a submission to several countries, as this country knows it. Stage is the internal
+/// status: "firstApproval" when the other destinations wait for this decision, "destination" otherwise.
+/// </summary>
+public sealed record CaseSubmissionView(string Stage, string? FirstApprovalKind, IReadOnlyList<WaitingDestinationV1> WaitingDestinations, decimal? CollectedForOthers, string? PaidTo, bool CollectedShareRefunded);
 
 /// <summary>A document received with the application (ADR-040); the file itself is fetched one at a time, audited.</summary>
 public sealed record CaseAttachmentView(Guid Id, string RequirementCode, string? Label, string FileName, string MediaType, int SizeBytes, string Sha256, DateTimeOffset ReceivedAt, bool Available);
@@ -151,7 +162,24 @@ public sealed class SvcCaseReview(
             waits.Select(w => new WaitView(w.StepId, w.Kind, w.EventName, w.DueAt, w.CreatedAt)).ToList(),
             application.ContentRedactedAt is null ? await workflow.AllowedOutcomesAsync(application, cancellationToken) : null,
             task?.DueAt,
-            await AttachmentsAsync(application, cancellationToken));
+            await AttachmentsAsync(application, cancellationToken),
+            application.RiskLevel is null ? null : new CaseRiskView(application.RiskLevel, application.RiskLikelihood ?? 1, application.RiskSeverity ?? 1,
+                application.RiskJson is null ? [] : System.Text.Json.JsonSerializer.Deserialize<List<Vnti.Core.Services.Assessments.RiskMatch>>(application.RiskJson, RiskJson) ?? [], application.RiskAssessedAt ?? application.ReceivedAt),
+            SubmissionOf(application, application.ContentRedactedAt is null ? caseStatus.ReadPackage(application) : null));
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions RiskJson = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    private static CaseSubmissionView? SubmissionOf(DestinationApplication application, SubmissionPackageV1? package)
+    {
+        var prepaid = application.PrepaidJson is null ? null : System.Text.Json.JsonSerializer.Deserialize<PrepaidV1>(application.PrepaidJson, Messaging.Outbox.JsonOptions);
+        if (package?.FirstApproval is null && prepaid is null)
+        {
+            return null;
+        }
+
+        return new CaseSubmissionView(package?.FirstApproval is null ? "destination" : "firstApproval", package?.FirstApproval?.Kind, package?.FirstApproval?.Destinations ?? [],
+            application.MemberShare, prepaid?.Collector, application.MemberShareRefundedAt is not null);
     }
 
     private async Task<IReadOnlyList<CaseAttachmentView>> AttachmentsAsync(DestinationApplication application, CancellationToken cancellationToken)
@@ -397,5 +425,5 @@ public sealed class SvcCaseReview(
         ?? throw ServiceProblemException.Conflict("no-task", "this application has no open review task");
 
     private CaseSummary Summarise(DestinationApplication a, ReviewTask? task) =>
-        new(a.Id, a.ApplicationNumber, caseStatus.ApplicantName(a), a.Nationality, a.ProductCode, a.ProductVersionNumber, a.Expedited, a.Status, a.ReceivedAt, task?.Id, task?.ClaimedBy, a.DecidedAt is null ? a.DecisionDueAt : null, a.Priority, task?.StepId);
+        new(a.Id, a.ApplicationNumber, caseStatus.ApplicantName(a), a.Nationality, a.ProductCode, a.ProductVersionNumber, a.Expedited, a.Status, a.ReceivedAt, task?.Id, task?.ClaimedBy, a.DecidedAt is null ? a.DecisionDueAt : null, a.Priority, task?.StepId, a.RiskLevel);
 }

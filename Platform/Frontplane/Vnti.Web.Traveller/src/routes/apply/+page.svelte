@@ -31,7 +31,25 @@
 	// ADR-040: documents go up one at a time and wait, encrypted at home, until the application is submitted.
 	let uploads = $state<TravellerAttachment[]>(untrack(() => data.uploads));
 	let busy = $state<Record<string, boolean>>({});
-	const uploadFor = (item: CatalogueItem, r: AttachmentRequirement) => uploads.find((u) => u.destination === item.destination && u.productCode === item.productCode && u.requirementCode === r.code);
+	// ADR-049 decision 3: a document several chosen services ask for, in a format they all accept, is uploaded once.
+	type Shared = { code: string; requirement: AttachmentRequirement; required: boolean; mediaTypes: string[]; maxSizeKb: number; items: CatalogueItem[] };
+	const chosenItems = $derived(data.catalogue.filter((i) => chosen.includes(key(i))));
+	const shared = $derived.by(() => {
+		const byCode = new Map<string, { item: CatalogueItem; r: AttachmentRequirement }[]>();
+		for (const item of chosenItems) for (const r of item.publication.attachments ?? []) byCode.set(r.code, [...(byCode.get(r.code) ?? []), { item, r }]);
+		const result: Shared[] = [];
+		for (const [code, asks] of byCode) {
+			if (asks.length < 2) continue;
+			const mediaTypes = asks.map((a) => accepts(a.r)).reduce((a, b) => a.filter((x) => b.includes(x)));
+			if (mediaTypes.length === 0) continue;
+			result.push({ code, requirement: asks[0].r, required: asks.some((a) => a.r.required), mediaTypes, maxSizeKb: Math.min(...asks.map((a) => a.r.maxSizeKb)), items: asks.map((a) => a.item) });
+		}
+		return result;
+	});
+	const sharedCodes = $derived(new Set(shared.map((x) => x.code)));
+	const sharedUpload = (code: string) => uploads.find((u) => u.destination === '*' && u.requirementCode === code);
+	const uploadFor = (item: CatalogueItem, r: AttachmentRequirement) =>
+		uploads.find((u) => u.destination === item.destination && u.productCode === item.productCode && u.requirementCode === r.code) ?? (sharedCodes.has(r.code) ? sharedUpload(r.code) : undefined);
 	const missing = (item: CatalogueItem) => (item.publication.attachments ?? []).filter((r) => r.required && !uploadFor(item, r));
 	const blocked = $derived(data.catalogue.filter((i) => chosen.includes(key(i)) && missing(i).length > 0));
 
@@ -68,6 +86,40 @@
 			busy[id] = false;
 		}
 	}
+
+	async function uploadShared(x: Shared, input: HTMLInputElement) {
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		if (!x.mediaTypes.includes(file.type)) return toast.error(t('apply.docs.wrongType', { types: x.mediaTypes.map((m) => m.split('/')[1].toUpperCase()).join(', ') }));
+		if (file.size > x.maxSizeKb * 1024) return toast.error(t('apply.docs.tooBig', { size: x.maxSizeKb }));
+		const id = `*:${x.code}`;
+		busy[id] = true;
+		try {
+			const response = await fetch('/apply/attachments', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ destination: '*', productCode: '*', requirementCode: x.code, fileName: file.name, mediaType: file.type, contentBase64: await base64(file), services: x.items.map((i) => ({ destination: i.destination, productCode: i.productCode })) })
+			});
+			const result = await response.json();
+			if (!response.ok) throw new Error(result.error ?? response.statusText);
+			uploads = [...uploads.filter((u) => !(u.destination === '*' && u.requirementCode === x.code)), result as TravellerAttachment];
+			toast.success(t('apply.docs.uploaded', { name: file.name }));
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : String(e));
+		} finally {
+			busy[id] = false;
+		}
+	}
+
+	// ADR-049 decision 1: who decides first.
+	const fa = $derived(data.firstApproval);
+	const profileOf = (c: string) => data.countries.find((p) => p.country === c);
+	const primaryChoices = $derived(chosenItems.filter((i) => profileOf(i.destination)?.acceptsNonMemberNationals !== false));
+	let primary = $state<string | null>(null);
+	const primaryKey = $derived(primary && primaryChoices.some((i) => key(i) === primary) ? primary : primaryChoices[0] ? key(primaryChoices[0]) : null);
+	const approver = $derived(fa?.kind === 'home' ? fa.country : primaryKey ? primaryKey.split(':')[0] : null);
+	const approverPays = $derived(fa?.kind === 'home' ? fa.paymentMode : approver ? (profileOf(approver)?.paymentMode ?? 'perCountry') : null);
 
 	async function remove(u: TravellerAttachment) {
 		const response = await fetch(`/apply/attachments?id=${u.id}`, { method: 'DELETE' });
@@ -156,10 +208,10 @@
 								</Label>
 							{/each}
 						</div>
-						{#if item.publication.attachments?.length}
+						{#if item.publication.attachments?.some((r) => !sharedCodes.has(r.code))}
 							<div class="grid gap-2 rounded-lg border p-3 text-sm sm:p-4">
 								<div class="font-medium">{t('svc.documents')}</div>
-								{#each item.publication.attachments as r (r.code)}
+								{#each item.publication.attachments.filter((r) => !sharedCodes.has(r.code)) as r (r.code)}
 									{@const u = uploadFor(item, r)}
 									{@const id = `${key(item)}:${r.code}`}
 									<div class="flex flex-wrap items-center gap-2 rounded-lg bg-muted/50 p-3">
@@ -214,6 +266,80 @@
 			<Alert>{t('apply.noProducts')}</Alert>
 		{/each}
 
+		{#if shared.length}
+			<Card>
+				<CardHeader>
+					<CardTitle>{t('apply.shared.title')}</CardTitle>
+					<CardDescription>{t('apply.shared.lead')}</CardDescription>
+				</CardHeader>
+				<CardContent class="grid gap-2 text-sm">
+					{#each shared as x (x.code)}
+						{@const u = sharedUpload(x.code)}
+						{@const id = `*:${x.code}`}
+						<div class="flex flex-wrap items-center gap-2 rounded-lg bg-muted/50 p-3">
+							<Paperclip class="size-4 shrink-0 text-muted-foreground" />
+							<div class="min-w-48 flex-1">
+								<div>{text(x.requirement.label, locale, x.items[0].publication.defaultLanguage) || x.code} <Badge variant={x.required ? 'warning' : 'secondary'}>{x.required ? t('svc.required') : t('svc.optional')}</Badge></div>
+								<div class="text-xs text-muted-foreground">{t('apply.shared.for', { countries: x.items.map((i) => country(i.destination)).join(', ') })} · {t('svc.fileRule', { types: x.mediaTypes.map((m) => m.split('/')[1].toUpperCase()).join(', '), size: Math.round((x.maxSizeKb / 1024) * 10) / 10 })}</div>
+							</div>
+							{#if u}
+								<span class="max-w-48 truncate text-xs" dir="auto" title={u.fileName}>{u.fileName}</span>
+								<Button type="button" size="sm" variant="ghost" onclick={() => remove(u)} aria-label={t('apply.docs.remove')}><Trash2 class="size-4" /></Button>
+							{/if}
+							<label class="inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary/40 bg-card px-3 text-[0.8125rem] font-medium text-primary focus-within:ring-[3px] focus-within:ring-ring/50 hover:bg-primary/5 max-sm:w-full md:min-h-8" class:opacity-50={busy[id]}>
+								<Upload class="size-3.5" />{busy[id] ? t('apply.docs.uploading') : u ? t('apply.docs.replace') : t('apply.docs.choose')}
+								<input type="file" class="sr-only" accept={x.mediaTypes.join(',')} disabled={busy[id]} onchange={(e) => uploadShared(x, e.currentTarget)} />
+							</label>
+						</div>
+					{/each}
+					<p class="flex items-start gap-1.5 text-xs text-muted-foreground"><Info class="mt-0.5 size-3.5 shrink-0" />{t('apply.shared.privacy')}</p>
+				</CardContent>
+			</Card>
+		{/if}
+
+		{#if chosen.length && fa && fa.kind !== 'none'}
+			<Card>
+				<CardHeader>
+					<CardTitle>{t('apply.first.title')}</CardTitle>
+					<CardDescription>{fa.kind === 'home' ? t('apply.first.home', { country: country(fa.country ?? '') }) : t('apply.first.primary')}</CardDescription>
+				</CardHeader>
+				<CardContent class="grid gap-4 text-sm">
+					{#if fa.kind === 'home' && fa.publication?.questions.length}
+						<div class="grid gap-4 sm:grid-cols-2">
+							{#each fa.publication.questions as q (q.id)}
+								{@const lang = fa.publication.defaultLanguage}
+								<Label>{text(q.labels, locale, lang) || q.label}{q.required ? '' : ` ${t('apply.optional')}`}
+									{#if q.kind === 'choice'}
+										<select name={`home:${q.id}`} required={q.required} class={selectClass}>
+											<option value="">{t('apply.choose')}</option>
+											{#each fa.publication.lookups?.[q.lookup ?? ''] ?? [] as o (o.code)}<option value={o.code}>{text(o.label, locale, lang)}</option>{/each}
+										</select>
+									{:else}
+										<Input name={`home:${q.id}`} type={inputType(q.kind)} required={q.required} />
+									{/if}
+								</Label>
+							{/each}
+						</div>
+					{:else if fa.kind === 'primary'}
+						{#if primaryChoices.length}
+							<div class="grid gap-2" role="radiogroup" aria-label={t('apply.first.title')}>
+								{#each primaryChoices as i (key(i))}
+									<label class="flex items-center gap-2"><input type="radio" name="primary" value={key(i)} checked={primaryKey === key(i)} onchange={() => (primary = key(i))} />{country(i.destination)}: {i.name}</label>
+								{/each}
+							</div>
+						{:else}
+							<Alert variant="destructive">{t('apply.first.noneAccept')}</Alert>
+						{/if}
+					{/if}
+					{#if chosen.length > 1}<p class="text-muted-foreground">{t('apply.first.waiting')}</p>{/if}
+					{#if approver && chosen.length > 1}
+						<p class="text-muted-foreground">{approverPays === 'single' ? t('apply.first.payOnce', { country: country(approver) }) : t('apply.first.payEach')}</p>
+					{/if}
+					<p class="text-muted-foreground">{t('apply.first.card')}</p>
+				</CardContent>
+			</Card>
+		{/if}
+
 		{#if data.catalogue.length}
 			<Card>
 				<CardContent class="grid gap-4">
@@ -226,7 +352,7 @@
 							{#each blocked as i (key(i))}<div>{country(i.destination)}: {missing(i).map((r) => text(r.label, locale, i.publication.defaultLanguage) || r.code).join(', ')}</div>{/each}
 						</Alert>
 					{/if}
-					<div><Button type="submit" size="lg" class="max-sm:w-full" disabled={chosen.length === 0 || data.profileStatus !== 'Active' || blocked.length > 0}>{chosen.length === 0 ? t('apply.submitNone') : chosen.length === 1 ? t('apply.submitOne') : t('apply.submitMany', { count: chosen.length })}</Button></div>
+					<div><Button type="submit" size="lg" class="max-sm:w-full" disabled={chosen.length === 0 || data.profileStatus !== 'Active' || blocked.length > 0 || (fa?.kind === 'primary' && primaryChoices.length === 0)}>{chosen.length === 0 ? t('apply.submitNone') : chosen.length === 1 ? t('apply.submitOne') : t('apply.submitMany', { count: chosen.length })}</Button></div>
 				</CardContent>
 			</Card>
 		{/if}

@@ -93,6 +93,9 @@ public sealed class HomeApi(HttpClient http)
     public async Task SubmitAsync(IReadOnlyList<SubmissionItem> items, CancellationToken ct) =>
         await SendAsync<JsonNode>(HttpMethod.Post, "/api/traveller/submissions", new { items, consentGiven = true }, ct);
 
+    /// <summary>ADR-049: whether the home country approves first, or the traveller names a primary country.</summary>
+    public Task<FirstApprovalPreview> FirstApprovalAsync(CancellationToken ct) => GetAsync<FirstApprovalPreview>("/api/traveller/submissions/first-approval", ct);
+
     public Task<List<DraftView>> ApplicationsAsync(CancellationToken ct) => GetAsync<List<DraftView>>("/api/traveller/applications", ct);
 
     public Task RespondAsync(Guid id, Guid requestId, string response, CancellationToken ct) =>

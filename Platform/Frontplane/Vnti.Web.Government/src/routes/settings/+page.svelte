@@ -6,7 +6,8 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { Settings2, Plus, Copy, Send, CheckCheck, Undo2, Palette, Timer, ScanFace, Landmark } from '@lucide/svelte';
+	import { Settings2, Plus, Copy, Send, CheckCheck, Undo2, Palette, Timer, ScanFace, Landmark, Globe2, Gauge } from '@lucide/svelte';
+	import RiskMatrixEditor, { type RiskMatrix } from '#lib/settings/RiskMatrixEditor.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Button from '@vnti/ui/button.svelte';
@@ -53,6 +54,15 @@
 		reader.onload = () => (b.logo = String(reader.result));
 		reader.readAsDataURL(file);
 	}
+	// ADR-049: the risk matrix is edited as state and sent as JSON.
+	const emptyRisk = (): RiskMatrix => ({ criteria: [], mediumFrom: 5, highFrom: 10, criticalFrom: 17 });
+	let riskMatrix = $state<RiskMatrix>(emptyRisk());
+	$effect(() => {
+		const src = fresh ? null : selected?.body.risk;
+		riskMatrix = src ? { criteria: src.criteria ?? [], mediumFrom: src.mediumFrom ?? 5, highFrom: src.highFrom ?? 10, criticalFrom: src.criticalFrom ?? 17 } : emptyRisk();
+	});
+	const appPrefs = $derived(fresh ? null : selected?.body.applications);
+	const ratesText = $derived(Object.entries(appPrefs?.exchangeRates ?? {}).map(([k, v]) => `${k}=${v}`).join('\n'));
 	const variant = (s: SettingsVersion['status']) => (s === 'Active' ? 'success' : s === 'Draft' || s === 'AwaitingActivation' ? 'warning' : 'secondary');
 	const field = inputClass;
 </script>
@@ -138,6 +148,37 @@
 							</Label>
 						</Card>
 					</div>
+					<Card class="p-4 sm:p-5">
+						<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Globe2 class="size-4" /></span>{t('set.applications')}</h2>
+						<p class="text-sm text-muted-foreground">{t('set.applicationsHelp')}</p>
+						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="acceptNonMemberNationals" class="mt-1" checked={appPrefs?.acceptNonMemberNationals ?? true} disabled={!editable} />{t('set.acceptNonMember')}</label>
+						<div class="grid gap-4 sm:grid-cols-2">
+							<Label>{t('set.paymentMode')}
+								<select name="paymentMode" class={field} value={appPrefs?.paymentMode ?? 'perCountry'} disabled={!editable}>
+									<option value="perCountry">{t('set.paymentMode.perCountry')}</option>
+									<option value="single">{t('set.paymentMode.single')}</option>
+								</select>
+							</Label>
+							<Label>{t('set.cardIssue')}
+								<select name="cardIssue" class={field} value={appPrefs?.cardIssue ?? 'automatic'} disabled={!editable}>
+									<option value="automatic">{t('set.cardIssue.automatic')}</option>
+									<option value="onRequest">{t('set.cardIssue.onRequest')}</option>
+								</select>
+							</Label>
+						</div>
+						<Label>{t('set.rates')}<Textarea name="exchangeRates" rows={3} class="font-mono" value={ratesText} disabled={!editable} />
+							<span class="font-normal text-muted-foreground">{t('set.ratesHelp')}</span>
+						</Label>
+					</Card>
+
+					<Card class="p-4 sm:p-5">
+						<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Gauge class="size-4" /></span>{t('set.risk')}</h2>
+						<p class="text-sm text-muted-foreground">{t('set.riskHelp')}</p>
+						<input type="hidden" name="riskJson" value={JSON.stringify(riskMatrix)} />
+						{#if data.catalogue}
+							<RiskMatrixEditor bind:matrix={riskMatrix} facts={data.catalogue.facts} operators={data.catalogue.operators} locale={page.data.locale === 'ar' ? 'ar' : 'en'} {t} readonly={!editable} />
+						{/if}
+					</Card>
 					{#if editable}<Button type="submit" class="justify-self-start">{t('prod.save')}</Button>{/if}
 				</form>
 

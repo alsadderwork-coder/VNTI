@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Vnti.Core.Domain.Entities;
 using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Catalogue;
@@ -35,8 +36,11 @@ public sealed class SvcFeeCheckout(
     IPlatformFeeSource platformFee,
     TimeProvider timeProvider)
 {
-    /// <summary>Prices the application; when a fee is due, opens the checkout and moves the case to AwaitingPayment. Returns the quote.</summary>
-    public async Task<FeeQuote> OpenAsync(DestinationApplication application, ProductVersion product, ProductDefinition definition, string actor, CancellationToken cancellationToken)
+    /// <summary>
+    /// Prices the application; when a fee is due, opens the checkout and moves the case to AwaitingPayment. Returns the
+    /// quote and whether the traveller must pay now (false when nothing is due or another member collected it, ADR-049).
+    /// </summary>
+    public async Task<FeeCheckout> OpenAsync(DestinationApplication application, ProductVersion product, ProductDefinition definition, string actor, CancellationToken cancellationToken)
     {
         var quote = FeeCalculator.Quote(definition, application.Expedited, application.Nationality);
 
@@ -49,10 +53,37 @@ public sealed class SvcFeeCheckout(
                 throw new InvalidOperationException(notApplied);
             }
         }
+
+        // ADR-049 decision 4: the first approving country collected this fee; it owes it to this country.
+        if (application.PrepaidJson is not null && quote.Total > 0)
+        {
+            var prepaid = JsonSerializer.Deserialize<PrepaidV1>(application.PrepaidJson, Messaging.Outbox.JsonOptions)!;
+            if (string.Equals(prepaid.Currency, quote.Currency, StringComparison.Ordinal) && prepaid.Amount >= quote.Total)
+            {
+                await ledger.RecordExemptionsAsync(application, definition, quote, null, cancellationToken);
+                await ledger.CollectedByMemberAsync(application, definition, quote, prepaid, cancellationToken);
+                return new FeeCheckout(quote, false);
+            }
+        }
+
+        // ADR-049 decision 4: as the first approver, this country also collects the waiting destinations' fees.
+        if (application.CollectJson is not null)
+        {
+            var collect = JsonSerializer.Deserialize<List<CollectV1>>(application.CollectJson, Messaging.Outbox.JsonOptions) ?? [];
+            var member = collect.Where(c => c.Charged > 0 && string.Equals(c.ChargedCurrency, quote.Currency, StringComparison.Ordinal))
+                .Select(c => new FeeLineQuote($"member-{c.Destination}", $"{c.Destination} {c.ProductCode} fee, collected for {c.Destination}", c.Charged, $"member:{c.Destination}"))
+                .ToList();
+            if (member.Count > 0)
+            {
+                quote = new FeeQuote(quote.Currency, [.. quote.Lines, .. member], quote.Total + member.Sum(m => m.Amount));
+                application.MemberShare = member.Sum(m => m.Amount);
+            }
+        }
+
         if (quote.Total <= 0)
         {
             await ledger.RecordExemptionsAsync(application, definition, quote, null, cancellationToken);
-            return quote;
+            return new FeeCheckout(quote, false);
         }
 
         var order = PaymentOrder.Create(Guid.CreateVersion7(), application.Id, quote.Total, quote.Currency, System.Text.Json.JsonSerializer.Serialize(quote, Messaging.Outbox.JsonOptions), timeProvider.GetUtcNow());
@@ -67,6 +98,9 @@ public sealed class SvcFeeCheckout(
             NextAction: "Pay the application fee",
             Quote: quote,
             CheckoutUrl: order.CheckoutUrl));
-        return quote;
+        return new FeeCheckout(quote, true);
     }
 }
+
+/// <param name="Due">The traveller pays now: a checkout is open and the case waits for payment.</param>
+public sealed record FeeCheckout(FeeQuote Quote, bool Due);

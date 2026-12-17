@@ -240,6 +240,12 @@ public static class WorkflowFacts
     public const string AnswerPrefix = "answer.";
     public const string HttpPrefix = "http.";
 
+    /// <summary>ADR-049 decision 5: this country's risk level of the case and its two axes.</summary>
+    public const string RiskPrefix = "risk.";
+    public const string RiskLevel = "risk.level";
+    public const string RiskLikelihood = "risk.likelihood";
+    public const string RiskSeverity = "risk.severity";
+
     /// <summary>ADR-041: set when a run is reopened for a declared trip; absent otherwise.</summary>
     public const string TripMode = "trip.mode";
     public const string TripDaysToArrival = "trip.daysToArrival";
@@ -291,8 +297,10 @@ public static class WorkflowFacts
                 return FactTypes.Text;
             case TripMode:
                 return FactTypes.Choice;
-            case TripDaysToArrival:
+            case TripDaysToArrival or RiskLikelihood or RiskSeverity:
                 return FactTypes.Number;
+            case RiskLevel:
+                return FactTypes.Choice;
         }
 
         if (field.StartsWith(ActivityPrefix, StringComparison.Ordinal))

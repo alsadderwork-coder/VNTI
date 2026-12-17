@@ -39,6 +39,7 @@ public sealed class SvcScheduledJobs(
     SvcCaseRetention retention,
     SvcBorderWriteBack border,
     SvcNationalAuthorisation national,
+    SvcPayments payments,
     TimeProvider timeProvider)
 {
     /// <summary>Border write-back retries (FR-INT-002) run in the same scheduled pass.</summary>
@@ -55,6 +56,9 @@ public sealed class SvcScheduledJobs(
 
     /// <summary>Workflow timers and wait timeouts (ADR-007) run in the same scheduled pass.</summary>
     public SvcWorkflowRuntime Workflow => workflow;
+
+    /// <summary>ADR-049: refunds of shares collected for other countries.</summary>
+    public SvcPayments Payments => payments;
 
     public const string Actor = "scheduler";
     private const int Batch = 50;

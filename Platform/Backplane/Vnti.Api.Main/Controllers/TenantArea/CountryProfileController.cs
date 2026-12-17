@@ -17,8 +17,8 @@ public sealed class CountryProfileController : ControllerBase
 {
     [HttpGet("country-profile")]
     [RequiredPermission(Permissions.ApplicationsRead)]
-    public IResult GetCountryProfile([FromServices] SvcCountryProfile svc) =>
-        Results.Ok(svc.Current());
+    public async Task<IResult> GetCountryProfile([FromServices] SvcCountryProfile svc, CancellationToken ct) =>
+        Results.Ok(await svc.CurrentAsync(ct));
 
     [HttpPost("country-profile/republish")]
     [RequiredPermission(Permissions.ProductsManage)]

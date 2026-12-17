@@ -12,7 +12,11 @@ export const statusVariant = (status: string) =>
 		DuplicateReview: 'warning',
 		ContinuityReview: 'warning',
 		CorrectionRequired: 'destructive',
-		Suspended: 'destructive'
+		Suspended: 'destructive',
+		NotForwarded: 'destructive',
+		NotApproved: 'destructive',
+		Completed: 'success',
+		ActionRequired: 'warning'
 	})[status] ?? 'secondary';
 
 export const statusLabel = (status: string) => status.replace(/([a-z])([A-Z])/g, '$1 $2');

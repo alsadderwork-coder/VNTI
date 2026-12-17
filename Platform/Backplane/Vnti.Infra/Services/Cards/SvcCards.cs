@@ -15,6 +15,7 @@ using Vnti.Infra.NHibernate.Types;
 using Vnti.Infra.Services.Applications;
 using Vnti.Infra.Services.Attachments;
 using Vnti.Infra.Services.Audit;
+using Vnti.Infra.Services.Catalogue;
 using Vnti.Infra.Services.Exchange;
 using Vnti.Infra.Services.Financial;
 using Vnti.Infra.Services.Identity;
@@ -23,6 +24,7 @@ using Vnti.Infra.Services.Travellers;
 using Vnti.Infra.Services.Trust;
 using Vnti.Infra.Services.Wallet;
 using Vnti.Infra.Settings;
+
 
 namespace Vnti.Infra.Services.Cards;
 
@@ -55,6 +57,7 @@ public sealed class SvcCards(
     HomeSettings home,
     CardOptions options,
     ICardPrintProvider printer,
+    SvcCatalogue catalogue,
     TimeProvider timeProvider)
 {
     public const string Actor = "home-cards";
@@ -72,11 +75,47 @@ public sealed class SvcCards(
             throw new InvalidOperationException($"{sender} may not ask for a card for draft {request.DraftId}.");
         }
 
-        var traveller = await session.GetAsync<Traveller>(draft.TravellerId, global::NHibernate.LockMode.Upgrade, cancellationToken);
+        // ADR-049 decision 8: in a submission to several countries, nothing is issued or printed until every country has decided.
+        var submission = await session.GetAsync<Submission>(draft.SubmissionId, cancellationToken);
+        if (submission is not null && submission.CardReleasedAt is null)
+        {
+            draft.CardRequested = true;
+            await AuditAsync(sender, "card.held", draft.TravellerId, $"{request.Destination} {request.AuthorisationNumber}: waiting until every country of the submission has decided", cancellationToken);
+            return;
+        }
+
+        var print = submission is null || await PrintsAutomaticallyAsync(cancellationToken);
+        await IssueForAsync(sender, draft.TravellerId, $"{request.Destination} {request.AuthorisationNumber}", print, new CardPrintDestination(draft.Destination, request.ValidUntil), cancellationToken);
+    }
+
+    /// <summary>
+    /// ADR-049 decision 8: every country of the submission has decided. The card (wallet, and printed where this home
+    /// country prints automatically) is issued when an approving country asked for it; only approved countries are on it.
+    /// </summary>
+    public async Task ReleaseAsync(Submission submission, IReadOnlyList<DestinationDraft> drafts, bool print, CancellationToken cancellationToken)
+    {
+        submission.CardReleasedAt = timeProvider.GetUtcNow();
+        var asked = drafts.Where(d => d.CardRequested && d.Status == DraftStatus.Granted).OrderBy(d => d.Destination, StringComparer.Ordinal).ToList();
+        if (asked.Count == 0)
+        {
+            await AuditAsync(Actor, "card.released", submission.TravellerId, $"submission {submission.Id}: no approving country has asked for a card yet", cancellationToken);
+            return;
+        }
+
+        await IssueForAsync(Actor, submission.TravellerId, $"submission {submission.Id}: {string.Join(", ", asked.Select(d => d.Destination))}", print, null, cancellationToken);
+    }
+
+    private async Task<bool> PrintsAutomaticallyAsync(CancellationToken cancellationToken) =>
+        (await catalogue.ProfileAsync(home.Country, cancellationToken))?.CardIssue != CardIssueModes.OnRequest;
+
+    private async Task IssueForAsync(string actor, Guid travellerId, string reason, bool print, CardPrintDestination? requesting, CancellationToken cancellationToken)
+    {
+        var session = vault.Session;
+        var traveller = await session.GetAsync<Traveller>(travellerId, global::NHibernate.LockMode.Upgrade, cancellationToken);
         var document = await profiles.ActiveTravelDocumentAsync(traveller.Id, cancellationToken);
         if (document is null)
         {
-            await AuditAsync(sender, "card.not-issued", traveller.Id, $"no active travel document; grant {request.AuthorisationNumber} from {request.Destination}", cancellationToken);
+            await AuditAsync(actor, "card.not-issued", traveller.Id, $"no active travel document; {reason}", cancellationToken);
             return;
         }
 
@@ -85,7 +124,7 @@ public sealed class SvcCards(
         if (card is not null && card.DocumentId == document.Id && card.ValidUntil > now)
         {
             // The wallet card shows the new grant at once; a printed card is not reprinted automatically.
-            await AuditAsync(sender, "card.destination-added", traveller.Id, $"{request.Destination} {request.AuthorisationNumber} on card {card.CardNumber}", cancellationToken);
+            await AuditAsync(actor, "card.destination-added", traveller.Id, $"{reason} on card {card.CardNumber}", cancellationToken);
             return;
         }
 
@@ -98,11 +137,11 @@ public sealed class SvcCards(
         var validUntil = new[] { now.AddYears(Math.Clamp(options.ValidityYears, 1, 10)), new DateTimeOffset(document.ExpiresOn.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero) }.Min();
         card = TravellerCard.Create(Guid.CreateVersion7(), traveller.Id, document.Id, home.Country, NewCardNumber(), now, validUntil);
         await session.SaveAsync(card, cancellationToken);
-        await AuditAsync(sender, "card.issued", traveller.Id, $"card {card.CardNumber} after grant {request.AuthorisationNumber} from {request.Destination}", cancellationToken);
-        if (options.Enabled)
+        await AuditAsync(actor, "card.issued", traveller.Id, $"card {card.CardNumber} after {reason}", cancellationToken);
+        if (options.Enabled && print)
         {
             // The grant notice and this request travel separately; the requesting destination is on the card either way.
-            await PrintAsync(traveller, document, card, "first-issue", cancellationToken, new CardPrintDestination(draft.Destination, request.ValidUntil));
+            await PrintAsync(traveller, document, card, "first-issue", cancellationToken, requesting);
         }
     }
 
@@ -180,11 +219,14 @@ public sealed class SvcCards(
     {
         var personal = profiles.ReadPersonal(traveller) ?? throw ServiceProblemException.Conflict("profile-incomplete", "complete your profile first");
         var now = timeProvider.GetUtcNow();
-        var destinations = await vault.Session.Query<DestinationDraft>()
+        var held = await HeldSubmissionsAsync(vault.Session, traveller.Id, cancellationToken);
+        var destinations = (await vault.Session.Query<DestinationDraft>()
             .Where(d => d.TravellerId == traveller.Id && d.Status == DraftStatus.Granted && d.ValidUntil > now)
             .OrderBy(d => d.Destination)
-            .Select(d => new { d.Destination, d.ValidUntil })
-            .ToListAsync(cancellationToken);
+            .Select(d => new { d.Destination, d.ValidUntil, d.SubmissionId })
+            .ToListAsync(cancellationToken))
+            .Where(d => !held.Contains(d.SubmissionId))
+            .ToList();
         var content = new CardPrintRequest(card.CardNumber, card.CardVersion, card.HomeCountry, personal.GivenNames, personal.Surname, personal.DateOfBirth, personal.Nationality,
             profiles.DecryptNumber(document), document.ExpiresOn, card.ValidUntil,
             destinations.Select(d => new CardPrintDestination(d.Destination, d.ValidUntil!.Value))
@@ -232,6 +274,10 @@ public sealed class SvcCards(
         await AuditAsync(Actor, "card.print-" + order.Status.ToString().ToLowerInvariant(), order.TravellerId, $"order {order.Id} version {order.CardVersion}", cancellationToken);
         return true;
     }
+
+    /// <summary>ADR-049: submissions whose countries have not all decided; their grants are not on any card yet.</summary>
+    public static async Task<HashSet<Guid>> HeldSubmissionsAsync(global::NHibernate.ISession session, Guid travellerId, CancellationToken cancellationToken) =>
+        (await session.Query<Submission>().Where(s => s.TravellerId == travellerId && s.CardReleasedAt == null).Select(s => s.Id).ToListAsync(cancellationToken)).ToHashSet();
 
     private Task<TravellerCard?> ActiveCardAsync(Guid travellerId, CancellationToken cancellationToken) =>
         vault.Session.Query<TravellerCard>().Where(c => c.TravellerId == travellerId && c.Status == TravellerCardStatus.Active).SingleOrDefaultAsync(cancellationToken)!;

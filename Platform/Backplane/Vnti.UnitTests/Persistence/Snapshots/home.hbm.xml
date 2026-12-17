@@ -240,6 +240,16 @@
       <column name="lane_recognition" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="PublishedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="published_at" not-null="true" />
+    <property name="AcceptsNonMemberNationals" column="accepts_non_member_nationals" not-null="true" />
+    <property name="PaymentMode">
+      <column name="payment_mode" unique="false" sql-type="text" />
+    </property>
+    <property name="CardIssue">
+      <column name="card_issue" unique="false" sql-type="text" />
+    </property>
+    <property name="ExchangeRatesJson">
+      <column name="exchange_rates_json" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="StaffRole" table="staff_role">
     <id name="Id" column="id" type="Guid">

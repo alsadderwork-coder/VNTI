@@ -37,9 +37,20 @@ public sealed record CaseHandlingSettings(int? DefaultDueHours = null, int RfiDe
 /// <summary>Evidence thresholds (ADR-039, in place of AMAN's ABIS thresholds): a reported check below them goes to an officer.</summary>
 public sealed record EvidenceSettings(decimal? MinFaceMatchConfidence = null);
 
-public sealed record CountrySettingsBody(BrandingSettings? Branding = null, CaseHandlingSettings? CaseHandling = null, EvidenceSettings? Evidence = null)
+/// <summary>
+/// ADR-049: how this country takes submissions. Whether it may be the primary (first approving) country for citizens
+/// of countries that are not members; how it is paid when it approves first; when the home service issues the card;
+/// and the exchange rates it uses to collect other countries' fees (units of its currency for one unit of each other).
+/// </summary>
+public sealed record ApplicationPreferences(
+    bool AcceptNonMemberNationals = true,
+    string PaymentMode = PaymentModes.PerCountry,
+    string CardIssue = CardIssueModes.Automatic,
+    IReadOnlyDictionary<string, decimal>? ExchangeRates = null);
+
+public sealed record CountrySettingsBody(BrandingSettings? Branding = null, CaseHandlingSettings? CaseHandling = null, EvidenceSettings? Evidence = null, ApplicationPreferences? Applications = null, Vnti.Core.Services.Assessments.RiskMatrixSettings? Risk = null)
 {
-    public static readonly CountrySettingsBody Defaults = new(new BrandingSettings(), new CaseHandlingSettings(), new EvidenceSettings());
+    public static readonly CountrySettingsBody Defaults = new(new BrandingSettings(), new CaseHandlingSettings(), new EvidenceSettings(), new ApplicationPreferences(), Vnti.Core.Services.Assessments.RiskMatrixSettings.Empty);
 }
 
 public sealed record CountrySettingsView(Guid Id, int VersionNumber, string Name, string? Description, SettingsStatus Status, CountrySettingsBody Body, string CreatedBy, DateTimeOffset CreatedAt, string? SubmittedBy, DateTimeOffset? SubmittedAt, string? ActivatedBy, DateTimeOffset? ActivatedAt);
@@ -204,7 +215,12 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
         return await CreateDraftAsync(new CountrySettingsInput($"{source.Name} (copy)", source.Description, Parse(source.BodyJson)), actor, cancellationToken);
     }
 
-    public static CountrySettingsBody WithDefaults(CountrySettingsBody body) => new(body.Branding ?? new BrandingSettings(), body.CaseHandling ?? new CaseHandlingSettings(), body.Evidence ?? new EvidenceSettings());
+    public static CountrySettingsBody WithDefaults(CountrySettingsBody body) => new(
+        body.Branding ?? new BrandingSettings(),
+        body.CaseHandling ?? new CaseHandlingSettings(),
+        body.Evidence ?? new EvidenceSettings(),
+        body.Applications ?? new ApplicationPreferences(),
+        body.Risk ?? Vnti.Core.Services.Assessments.RiskMatrixSettings.Empty);
 
     public static CountrySettingsBody Parse(string json) => JsonSerializer.Deserialize<CountrySettingsBody>(json, Json) ?? CountrySettingsBody.Defaults;
 
@@ -250,6 +266,31 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
             problems.Add("minimum face match confidence is between 0 and 1");
         }
 
+        var a = body.Applications ?? new ApplicationPreferences();
+        if (!PaymentModes.IsKnown(a.PaymentMode))
+        {
+            problems.Add("payment mode is perCountry or single");
+        }
+
+        if (!CardIssueModes.IsKnown(a.CardIssue))
+        {
+            problems.Add("card issue is automatic or onRequest");
+        }
+
+        foreach (var (currency, rate) in a.ExchangeRates ?? new Dictionary<string, decimal>())
+        {
+            if (currency.Length != 3 || !currency.All(char.IsAsciiLetterUpper) || rate <= 0 || rate > 1_000_000)
+            {
+                problems.Add($"exchange rate '{currency}': an ISO 4217 code and a rate above 0");
+            }
+        }
+
+        if ((a.ExchangeRates?.Count ?? 0) > 50)
+        {
+            problems.Add("at most 50 exchange rates");
+        }
+
+        problems.AddRange(Vnti.Core.Services.Assessments.RiskEvaluator.Validate(body.Risk));
         return problems;
     }
 

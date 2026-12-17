@@ -42,6 +42,7 @@ public sealed class AbtcAlignmentTests(PostgresFixture postgres)
         await PublishAsync(stack, "TT", "TT visit (home attestation)", d =>
         {
             d["homeAttestation"] = "required";
+            d.Remove("nationalityWorkflows"); // the sample's workflow for Jamaican citizens would skip this test's steps
             d["workflow"] = new JsonObject
             {
                 ["steps"] = JsonNode.Parse("""

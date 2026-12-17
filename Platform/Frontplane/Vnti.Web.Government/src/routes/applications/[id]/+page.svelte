@@ -21,6 +21,8 @@
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
+	const riskVariant = (level: string) => (level === 'low' ? 'success' : level === 'medium' ? 'warning' : 'destructive');
+
 	let { data, form }: PageProps = $props();
 	const { t, f: fmt, status, scope } = $derived(i18n(page.data.locale));
 	const when = (value: string | null | undefined) => fmt.dateTime(value);
@@ -50,6 +52,8 @@
 			<Badge variant={statusVariant(s.status) as never}>{status(s.status)}</Badge>
 			{#if s.expedited}<Badge variant="warning">{t('case.expedited')}</Badge>{/if}
 			{#if s.priority}<Badge variant="outline">{t('apps.priority')}</Badge>{/if}
+			{#if d.risk}<Badge variant={riskVariant(d.risk.level) as never}>{t('case.risk', { level: t(`risk.level.${d.risk.level}`) })}</Badge>{/if}
+			{#if d.submission?.stage === 'firstApproval'}<Badge variant="secondary">{t(d.submission.firstApprovalKind === 'home' ? 'case.stage.home' : 'case.stage.primary')}</Badge>{/if}
 			{#if s.claimedBy}<Badge variant="secondary">{s.claimedBy === data.me ? t('case.claimedByYou') : t('case.claimedBy', { name: s.claimedBy })}</Badge>{/if}
 		{/snippet}
 		{#snippet actions()}
@@ -57,6 +61,39 @@
 			{#if s.openTaskId && !s.claimedBy}<form method="POST" action="?/claim"><Button type="submit" class="w-full">{t('case.claim')}</Button></form>{/if}
 		{/snippet}
 	</PageHeader>
+
+	{#if d.submission || d.risk}
+		<div class="grid gap-4 md:grid-cols-2">
+			{#if d.submission}
+				<Card class="p-4 sm:p-5">
+					<h2 class="font-semibold">{t('case.submission')}</h2>
+					{#if d.submission.stage === 'firstApproval'}
+						<p class="text-sm">{t(d.submission.firstApprovalKind === 'home' ? 'case.submission.home' : 'case.submission.primary')}</p>
+						{#if d.submission.waitingDestinations.length}
+							<p class="text-sm text-muted-foreground">{t('case.submission.waiting', { countries: d.submission.waitingDestinations.map((w) => `${w.country} (${w.productCode})`).join(', ') })}</p>
+						{/if}
+						{#if d.submission.collectedForOthers}
+							<p class="text-sm text-muted-foreground">{t(d.submission.collectedShareRefunded ? 'case.submission.collectedRefunded' : 'case.submission.collected', { amount: String(d.submission.collectedForOthers) })}</p>
+						{/if}
+					{:else if d.submission.paidTo}
+						<p class="text-sm">{t('case.submission.paidTo', { country: d.submission.paidTo })}</p>
+					{/if}
+				</Card>
+			{/if}
+			{#if d.risk}
+				<Card class="p-4 sm:p-5">
+					<h2 class="font-semibold">{t('case.riskTitle')}</h2>
+					<p class="text-sm">{t('case.riskScore', { level: t(`risk.level.${d.risk.level}`), likelihood: d.risk.likelihood, severity: d.risk.severity })}</p>
+					{#if d.risk.matched.length}
+						<ul class="list-disc ps-5 text-sm text-muted-foreground">
+							{#each d.risk.matched as m (m.id)}<li>{m.name}: {t(`risk.${m.axis}`)} {m.score}</li>{/each}
+						</ul>
+					{:else}<p class="text-sm text-muted-foreground">{t('case.riskNone')}</p>{/if}
+					<p class="text-xs text-muted-foreground">{t('case.riskOwn')}</p>
+				</Card>
+			{/if}
+		</div>
+	{/if}
 
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}

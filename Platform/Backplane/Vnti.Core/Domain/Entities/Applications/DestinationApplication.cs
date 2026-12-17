@@ -46,6 +46,29 @@ public class DestinationApplication : ISearchable
     /// <summary>The traveller marked this destination as a priority in a multi-destination submission (ADR-028); orders the queue after the decision target.</summary>
     public virtual bool Priority { get; set; }
 
+    /// <summary>ADR-049 decision 5: this country's risk level (low, medium, high, critical); never sent to another country.</summary>
+    public virtual string? RiskLevel { get; set; }
+
+    public virtual int? RiskLikelihood { get; set; }
+
+    public virtual int? RiskSeverity { get; set; }
+
+    /// <summary>The criteria that matched, as JSON, for the officer.</summary>
+    public virtual string? RiskJson { get; set; }
+
+    public virtual DateTimeOffset? RiskAssessedAt { get; set; }
+
+    /// <summary>ADR-049 decision 4: the first approving country collected this application's fee (JSON of <c>PrepaidV1</c>).</summary>
+    public virtual string? PrepaidJson { get; set; }
+
+    /// <summary>ADR-049 decision 4: as the first approver, the fees this country collects for the waiting destinations (JSON list of <c>CollectV1</c>).</summary>
+    public virtual string? CollectJson { get; set; }
+
+    /// <summary>The part of the payment collected for other countries, in this country's currency; refunded when this country does not approve.</summary>
+    public virtual decimal? MemberShare { get; set; }
+
+    public virtual DateTimeOffset? MemberShareRefundedAt { get; set; }
+
     protected DestinationApplication()
     {
     }

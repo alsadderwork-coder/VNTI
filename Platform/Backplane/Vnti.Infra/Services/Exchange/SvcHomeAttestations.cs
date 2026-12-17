@@ -224,17 +224,21 @@ public sealed class SvcHomeAttestations(UnitOfWork unitOfWork, SvcAudit audit, S
 }
 
 /// <summary>Publishes this country's profile to every member's traveller home service (ADR-028): participation, home attestation, fast-track lanes.</summary>
-public sealed class SvcCountryProfile(UnitOfWork unitOfWork, NodeSettings node, IMemberDirectory directory, TimeProvider timeProvider)
+public sealed class SvcCountryProfile(UnitOfWork unitOfWork, NodeSettings node, IMemberDirectory directory, Settings.CountrySettingsCache settings, TimeProvider timeProvider)
 {
-    public CountryProfileV1 Current()
+    /// <summary>The profile as configured, with the ADR-049 preferences of the settings version in force.</summary>
+    public async Task<CountryProfileV1> CurrentAsync(CancellationToken cancellationToken, Settings.CountrySettingsBody? body = null)
     {
         var programme = node.Programme;
-        return new CountryProfileV1(node.CountryValue, programme.Participation, programme.HomeAttestation, programme.NationalityCode, programme.FastTrackLanes, timeProvider.GetUtcNow(), [.. programme.LaneRecognition.Select(c => c.ToUpperInvariant()).Order(StringComparer.Ordinal)]);
+        var applications = (body ?? (await settings.GetAsync(cancellationToken)).Body).Applications ?? new Settings.ApplicationPreferences();
+        return new CountryProfileV1(node.CountryValue, programme.Participation, programme.HomeAttestation, programme.NationalityCode, programme.FastTrackLanes, timeProvider.GetUtcNow(), [.. programme.LaneRecognition.Select(c => c.ToUpperInvariant()).Order(StringComparer.Ordinal)],
+            applications.AcceptNonMemberNationals, applications.PaymentMode, null, applications.ExchangeRates, applications.CardIssue);
     }
 
-    public async Task PublishAsync(CancellationToken cancellationToken)
+    /// <summary>Sends the profile to every home service; <paramref name="body"/> is a settings version activated in this transaction.</summary>
+    public async Task PublishAsync(CancellationToken cancellationToken, Settings.CountrySettingsBody? body = null)
     {
-        var profile = Current();
+        var profile = await CurrentAsync(cancellationToken, body);
         foreach (var home in directory.HomeServices())
         {
             await unitOfWork.Session.EnqueueAsync(home, MessageTypes.CountryProfile, MessagePurposes.CataloguePublication, $"country-profile:{node.CountryValue}", profile, profile.PublishedAt, cancellationToken);

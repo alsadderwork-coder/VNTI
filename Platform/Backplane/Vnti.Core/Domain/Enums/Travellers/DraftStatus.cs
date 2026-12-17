@@ -18,4 +18,10 @@ public enum DraftStatus
     Revoked,
     NotAccepted,
     Expired,
+
+    /// <summary>ADR-049: held at the home service until the first approving country grants.</summary>
+    WaitingForApproval,
+
+    /// <summary>ADR-049: never sent, because the first approving country refused or did not accept.</summary>
+    NotForwarded,
 }

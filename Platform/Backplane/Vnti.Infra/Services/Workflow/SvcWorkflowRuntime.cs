@@ -50,6 +50,7 @@ public sealed partial class SvcWorkflowRuntime(
     SvcWorkflowFacts facts,
     SvcWorkflowHttp http,
     SvcTripChecks trips,
+    SvcRiskAssessment risk,
     Settings.SvcCountrySettings settings,
     NodeSettings node,
     TimeProvider timeProvider)
@@ -59,13 +60,20 @@ public sealed partial class SvcWorkflowRuntime(
     private const int Batch = 50;
 
     /// <summary>Everything one run needs, read once per run.</summary>
-    private sealed record Run(DestinationApplication Application, ProductVersion Product, ProductDefinition Definition, SubmissionPackageV1 Package, WorkflowInstance Instance);
+    private sealed record Run(DestinationApplication Application, ProductVersion Product, ProductDefinition Definition, SubmissionPackageV1 Package, WorkflowInstance Instance)
+    {
+        /// <summary>ADR-049 decision 6: the workflow this case runs (the nationality workflow it started with, or the product's own).</summary>
+        public WorkflowDefinition Workflow => Definition.WorkflowFor(Instance.Variant);
+    }
 
     public async Task StartAsync(DestinationApplication application, ProductVersion product, CancellationToken cancellationToken)
     {
         var definition = ProductDefinition.Parse(product.DefinitionJson);
         var now = timeProvider.GetUtcNow();
-        var instance = WorkflowInstance.Create(Guid.CreateVersion7(), application.Id, product.Id, definition.Workflow.First.Id, now);
+        // ADR-049 decision 6: the workflow this country set for the applicant's nationality, else the product's own.
+        var variant = definition.VariantFor(application.Nationality);
+        var instance = WorkflowInstance.Create(Guid.CreateVersion7(), application.Id, product.Id, definition.WorkflowFor(variant).First.Id, now);
+        instance.Variant = variant;
         await unitOfWork.Session.SaveAsync(instance, cancellationToken);
         await EnqueueAdvanceAsync(application, cancellationToken);
     }
@@ -92,7 +100,7 @@ public sealed partial class SvcWorkflowRuntime(
 
         for (var i = 0; i < MaxStepsPerRun; i++)
         {
-            var step = definition.Workflow.Get(instance.CurrentStepId);
+            var step = definition.WorkflowFor(instance.Variant).Get(instance.CurrentStepId);
             switch (step.Type)
             {
                 case StepTypes.ExternalCheck or StepTypes.Activity:
@@ -153,7 +161,7 @@ public sealed partial class SvcWorkflowRuntime(
                     {
                         // Guard: a definition may route here wrongly; anything short of all Satisfied goes to a human.
                         await LogAsync(instance, step, "blocked", "not every finding is Satisfied; routed to human review", cancellationToken);
-                        var human = definition.Workflow.Steps.First(s => s.Type == StepTypes.HumanTask);
+                        var human = definition.WorkflowFor(instance.Variant).Steps.First(s => s.Type == StepTypes.HumanTask);
                         instance.CurrentStepId = human.Id;
                         break;
                     }
@@ -287,7 +295,7 @@ public sealed partial class SvcWorkflowRuntime(
 
         wait.Status = result;
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
-        var step = ProductDefinition.Parse(product.DefinitionJson).Workflow.Get(wait.StepId);
+        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant).Get(wait.StepId);
         var next = result == WorkflowWaitStatus.TimedOut && step.Type == StepTypes.WaitForEvent ? step.OnTimeout! : step.Next!;
         if (step.ActivityName == WorkflowActivities.Payment)
         {
@@ -349,7 +357,7 @@ public sealed partial class SvcWorkflowRuntime(
                     break;
                 }
 
-                var step = run.Definition.Workflow.Get(branch.CurrentStepId);
+                var step = run.Workflow.Get(branch.CurrentStepId);
                 if (step.Type is StepTypes.Timer or StepTypes.WaitForEvent)
                 {
                     await OpenWaitAsync(run, step, branch, cancellationToken);
@@ -480,14 +488,22 @@ public sealed partial class SvcWorkflowRuntime(
                 await RecordAsync(application, WorkflowActivities.FinancialEvidence, CheckStatus.Completed, outcome, detail, cancellationToken);
                 break;
 
+            case WorkflowActivities.RiskAssessment:
+                // ADR-049 decision 5: assessed again with what the earlier steps found; the level only routes the case.
+                var assessed = await risk.AssessAsync(application, await facts.ForAsync(application, run.Package, run.Instance, cancellationToken), cancellationToken);
+                outcome = ActivityResults.Passed;
+                detail = assessed is null ? "this country has no risk rules" : $"{assessed.Level}: likelihood {assessed.Likelihood}, severity {assessed.Severity}" + (assessed.Matched.Count == 0 ? string.Empty : $" ({string.Join(", ", assessed.Matched.Select(m => m.Name))})");
+                await RecordAsync(application, WorkflowActivities.RiskAssessment, CheckStatus.Completed, outcome, detail, cancellationToken);
+                break;
+
             case WorkflowActivities.HomeAttestation:
                 (outcome, detail) = await HomeAttestationAsync(package);
                 await RecordAsync(application, WorkflowActivities.HomeAttestation, CheckStatus.Completed, outcome, detail, cancellationToken);
                 break;
 
             case WorkflowActivities.Payment:
-                var quote = await fees.OpenAsync(application, run.Product, run.Definition, Actor, cancellationToken);
-                if (quote.Total > 0)
+                var (quote, due) = await fees.OpenAsync(application, run.Product, run.Definition, Actor, cancellationToken);
+                if (due)
                 {
                     await unitOfWork.Session.SaveAsync(WorkflowWait.Create(Guid.CreateVersion7(), run.Instance.Id, application.Id, branch?.Id, step.Id, WorkflowWaitKind.Event, SystemEvents.PaymentConfirmed, null, timeProvider.GetUtcNow()), cancellationToken);
                     await LogAsync(run.Instance, step, "waiting", $"{quote.Total} {quote.Currency} due", cancellationToken);
@@ -495,7 +511,7 @@ public sealed partial class SvcWorkflowRuntime(
                 }
 
                 outcome = ActivityResults.Passed;
-                detail = "no fee due";
+                detail = application.PrepaidJson is not null && quote.Total > 0 ? "paid to the first approving country" : "no fee due";
                 await RecordAsync(application, WorkflowActivities.Payment, CheckStatus.Completed, outcome, detail, cancellationToken);
                 break;
 
@@ -642,7 +658,7 @@ public sealed partial class SvcWorkflowRuntime(
         }
 
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
-        var step = ProductDefinition.Parse(product.DefinitionJson).Workflow.Steps.FirstOrDefault(s => s.Id == instance.CurrentStepId);
+        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant).Steps.FirstOrDefault(s => s.Id == instance.CurrentStepId);
         if (step is not { Type: StepTypes.HumanTask } || step.Outcomes is not { Count: > 0 })
         {
             return null;
@@ -671,7 +687,7 @@ public sealed partial class SvcWorkflowRuntime(
         }
 
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
-        var step = ProductDefinition.Parse(product.DefinitionJson).Workflow.Get(instance.CurrentStepId);
+        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant).Get(instance.CurrentStepId);
         await LogAsync(instance, step, outcome, null, cancellationToken);
         if (instance.Status == WorkflowStatus.Terminated)
         {
@@ -681,7 +697,7 @@ public sealed partial class SvcWorkflowRuntime(
 
         instance.CurrentStepId = step.Next ?? instance.CurrentStepId;
         instance.UpdatedAt = timeProvider.GetUtcNow();
-        var next = step.Next is null ? null : ProductDefinition.Parse(product.DefinitionJson).Workflow.Get(step.Next);
+        var next = step.Next is null ? null : ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant).Get(step.Next);
         if (next is null || next.Type == StepTypes.End)
         {
             instance.Status = WorkflowStatus.Completed;
@@ -700,7 +716,7 @@ public sealed partial class SvcWorkflowRuntime(
         var session = unitOfWork.Session;
         var instance = await session.Query<WorkflowInstance>().SingleAsync(i => i.ApplicationId == application.Id, cancellationToken);
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
-        var step = ProductDefinition.Parse(product.DefinitionJson).Workflow.Get(instance.CurrentStepId);
+        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant).Get(instance.CurrentStepId);
         await session.SaveAsync(ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, step.Id, step.Role ?? "officer", timeProvider.GetUtcNow()), cancellationToken);
         instance.Status = WorkflowStatus.WaitingHuman;
         await LogAsync(instance, step, "reopened", "applicant answered the request for information", cancellationToken);

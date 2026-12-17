@@ -1,8 +1,8 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 2.5, access between countries by client credentials, TOTP, permissions and IP allowlist (supersedes 2.4; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
-**Date:** 16 December 2026\
+**Version:** 2.6, home country approves first, single or per-country payment, risk matrix, workflow per nationality, card after every decision (supersedes 2.5; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Date:** 17 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
 security team, government stakeholders, and Claude Code\
@@ -32,6 +32,7 @@ security team, government stakeholders, and Claude Code\
 | 2.3 | 15 December 2026 | Ahmad (16:52 UTC "for the content we could use an html editor and make sure that would not be only for two language it could be more"; 16:59 UTC "we will add it but as an extra step in the workflow we will consult the issuer of that card / record to revalidate the risk assessment"; 17:02 UTC "you can implement this in the same PR") | ADR-040 amendment: FR-DST-007 amended (rich text, any number of languages). ADR-041: new FR-APP-017 to FR-APP-020 (declared trips, trip path, consultIssuer, pre-travel answer) and AT-050 to AT-053. Assumptions A129 to A137, open item O15 |
 | 2.4 | 15 December 2026 | Ahmad (17:39 UTC "Go" on the buildable leftovers, production branding, "proper seed data taking in consideration the visa process for each country ... workflow, http request, lookups, messages, translations", emulator and iOS build in one PR) | ADR-042: new FR-DST-011 (choice questions and lookups), FR-NOT-002 amended (any language), FR-APP-021 (trip reminder) and AT-054 to AT-056. O13 and O14 closed, O15 narrowed. Assumptions A138 to A147 |
 | 2.5 | 16 December 2026 | Ahmad (16 December 2026: "the integration client ehre should not be like this , it should be like aman , each country give the permession to the other country based on totp credntioal , and can list the integration permession/s based on that but also it will include the white list ip"; design approved with "Yes, build it") | ADR-047: FR-ADM-008 amended (a client is a member country or an outside system, TOTP for both, approval by somebody other than the last editor), new FR-ADM-010 (access between countries), AT-041 amended, new AT-057. ADR-046 (portal design, small screens) changes no requirement. Assumptions A171 to A180, open items O22 and O23 |
+| 2.6 | 17 December 2026 | Ahmad (07:34 UTC flow description; 08:39 UTC "let make the attachment merged ... single payment or seperate payment per country ... go to home country for approval first if the home country is registerd if not , let the person chose what is the primary country ... risk rules just like aman should be run on application submit ( and workflow can be assigned from each country ...) ... card should not be printed unless all the countries take discion ... tow status , internal and external"; decision card 08:43 UTC "First approving country collects") | ADR-049: ADR-028 decision 2 superseded for the order of processing. New FR-APP-022 to FR-APP-027 and AT-058 to AT-061. Assumptions A181 to A190, open items O24 and O25 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -1239,6 +1240,48 @@ check carries no fee and MUST be counted for the destination's reports.
 **FR-APP-021 (P2) (v2.4):** The home service SHOULD remind the traveller
 a configurable number of days before a declared trip's arrival, once per
 trip, with the trip's current answer.
+
+**FR-APP-022 (P0) (v2.6):** A submission to several countries MUST have
+one first approver. For a citizen of a member country that has published
+a home approval product, it is that country's home approval. For anyone
+else, it is the primary country the traveller names among the chosen
+countries, and only a country whose preference allows citizens of
+non-members may be primary. The other applications MUST wait at the
+home service and MUST be sent only after the first approver grants. If
+it refuses, does not accept or is withdrawn, they MUST NOT be sent and
+the traveller MUST be told. If a refusal is granted on reconsideration,
+they MUST be sent then (ADR-049 decisions 1 and 2).
+
+**FR-APP-023 (P0) (v2.6):** The apply page MUST ask once for the union of
+the documents of the chosen services, merged by requirement code
+(required if any service requires it, accepted formats the intersection,
+size limit the smallest). Each destination MUST still receive only the
+documents its own service asks for (ADR-049 decision 3).
+
+**FR-APP-024 (P0) (v2.6):** Each country MUST be able to set, under dual
+control, whether it collects one payment for every country when it
+approves first (single) or each country takes its own (per country), with
+its exchange rates. With a single payment, a destination MUST receive the
+application marked as prepaid and MUST NOT charge again; the share
+collected for countries that never receive the application MUST be
+refunded (ADR-049 decision 4).
+
+**FR-APP-025 (P0) (v2.6):** Each country MUST be able to keep a risk
+matrix (criteria on likelihood or severity, each with a condition and a
+score, and level bands) that runs when the application arrives and again
+in a workflow step. The level MUST stay within that country and MUST NOT
+cause an automatic refusal (ADR-049 decision 5).
+
+**FR-APP-026 (P1) (v2.6):** A product version MAY carry workflow variants
+for lists of applicant nationalities. The variant MUST be chosen when the
+case starts and recorded with the case (ADR-049 decision 6).
+
+**FR-APP-027 (P0) (v2.6):** A submission MUST have an internal status for
+operations and an external status for the traveller. The card MUST NOT
+be issued or printed until every application of the submission has a
+final status, and MUST carry the granted countries only; it is issued
+automatically or on the traveller's request, by the home country's
+preference (ADR-049 decisions 7 and 8).
 
 ## 6.8 Destination-specific fees and payments
 
@@ -3115,6 +3158,27 @@ approval, and after suspension, at Jamaica's node and at its traveller
 service. Each refusal is in Jamaica's audit trail with the address and
 the reason. Neither the secret nor the TOTP key can be read back in
 either country.
+
+**AT-058 --- Home approval first (v2.6):** A Jamaican citizen applies to
+Trinidad and Tobago. Jamaica's home approval decides first while the
+application for Trinidad and Tobago waits; after Jamaica grants,
+Trinidad and Tobago receives it. When Jamaica refuses, Trinidad and
+Tobago never receives it.
+
+**AT-059 --- Single payment (v2.6):** With Jamaica on single payment, the
+traveller pays once, to Jamaica, in JMD, including Trinidad and Tobago's
+fee at Jamaica's rate. Trinidad and Tobago opens no checkout. After a
+refusal by Jamaica, the share collected for Trinidad and Tobago is
+refunded and Jamaica's own fee is kept.
+
+**AT-060 --- Risk level and nationality workflow (v2.6):** Trinidad and
+Tobago runs its variant for Jamaican citizens; the case shows the
+variant's steps and a risk level with the criteria that matched. The
+level is not in any message to Jamaica or the traveller.
+
+**AT-061 --- Card after every decision (v2.6):** No card is issued while
+any country of the submission has not decided. When the last one
+decides, the card is issued with the granted countries only.
 
 ## 16.3 Definition of done
 

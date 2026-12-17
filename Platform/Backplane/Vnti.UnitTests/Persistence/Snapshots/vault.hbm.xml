@@ -398,6 +398,13 @@
     <property name="ValidUntil" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="valid_until" />
     <property name="Priority" column="priority" not-null="true" />
     <property name="RenewsDraftId" column="renews_draft_id" />
+    <property name="Role" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.DraftRole, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="role" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CardRequested" column="card_requested" not-null="true" />
+    <property name="PrepaidJson">
+      <column name="prepaid_json" unique="false" sql-type="text" />
+    </property>
     <property name="ExpiryReminderSentAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expiry_reminder_sent_at" />
     <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
@@ -706,6 +713,33 @@
     </property>
     <property name="CheckedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="checked_at" />
     <property name="ReminderSentAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="reminder_sent_at" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
+  </class>
+  <class name="Submission" table="submission">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="TravellerId" column="traveller_id" not-null="true" />
+    <property name="FirstApproval" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.FirstApprovalKind, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="first_approval" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="FirstApprover">
+      <column name="first_approver" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="FirstApprovalDraftId" column="first_approval_draft_id" />
+    <property name="PaymentMode">
+      <column name="payment_mode" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="InternalStatus" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.SubmissionInternalStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="internal_status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ExternalStatus" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.SubmissionExternalStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="external_status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CompletedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" />
+    <property name="CardReleasedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="card_released_at" />
     <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
   </class>

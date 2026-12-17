@@ -228,6 +228,25 @@
       <column name="legal_hold_reason" unique="false" sql-type="text" />
     </property>
     <property name="Priority" column="priority" not-null="true" />
+    <property name="RiskLevel">
+      <column name="risk_level" unique="false" sql-type="text" />
+    </property>
+    <property name="RiskLikelihood" column="risk_likelihood" />
+    <property name="RiskSeverity" column="risk_severity" />
+    <property name="RiskJson">
+      <column name="risk_json" unique="false" sql-type="text" />
+    </property>
+    <property name="RiskAssessedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="risk_assessed_at" />
+    <property name="PrepaidJson">
+      <column name="prepaid_json" unique="false" sql-type="text" />
+    </property>
+    <property name="CollectJson">
+      <column name="collect_json" unique="false" sql-type="text" />
+    </property>
+    <property name="MemberShare">
+      <column name="member_share" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="MemberShareRefundedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="member_share_refunded_at" />
   </class>
   <class name="ApplicationEvent" table="application_event" mutable="false">
     <id name="Id" column="id" type="Guid">
@@ -392,6 +411,9 @@
       <column name="facts_json" unique="false" sql-type="text" />
     </property>
     <property name="TripCheckId" column="trip_check_id" />
+    <property name="Variant">
+      <column name="variant" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="WorkflowStepLog" table="workflow_step_log" mutable="false">
     <id name="Id" column="id" type="Guid">

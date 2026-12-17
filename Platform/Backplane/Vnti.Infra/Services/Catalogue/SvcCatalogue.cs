@@ -52,7 +52,7 @@ public sealed class CatalogueCache(IFusionCache cache, ISessionFactory home)
         {
             using var session = home.OpenStatelessSession();
             return (await session.Query<CountryProfileEntry>().OrderBy(e => e.Id).ToListAsync(ct))
-                .Select(e => new CountryProfileV1(e.Id, e.Participation, e.HomeAttestation, e.NationalityCode, e.FastTrackLanes, e.PublishedAt, e.LaneRecognition.Split(',', StringSplitOptions.RemoveEmptyEntries)))
+                .Select(SvcCatalogue.ToProfile)
                 .ToList();
         }, Options, cancellationToken);
 
@@ -64,10 +64,12 @@ public sealed class CatalogueCache(IFusionCache cache, ISessionFactory home)
 /// <summary>Home catalogue mirror (FR-CAT): read-only copies of what each node published. The node stays the authority.</summary>
 public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
 {
-    public async Task<IReadOnlyList<CatalogueItem>> ListCurrentAsync(CancellationToken cancellationToken) => await cache.CurrentAsync(cancellationToken);
+    /// <summary>The products a traveller can apply for. A home approval product (ADR-049) is not one: the submission adds it.</summary>
+    public async Task<IReadOnlyList<CatalogueItem>> ListCurrentAsync(CancellationToken cancellationToken) =>
+        (await cache.CurrentAsync(cancellationToken)).Where(e => e.Publication.Kind != ProductKinds.HomeApproval).ToList();
 
     public async Task<CatalogueItem?> FindCurrentAsync(string destination, string productCode, CancellationToken cancellationToken) =>
-        (await cache.CurrentAsync(cancellationToken)).FirstOrDefault(e => e.Destination == destination && e.ProductCode == productCode);
+        (await cache.CurrentAsync(cancellationToken)).FirstOrDefault(e => e.Destination == destination && e.ProductCode == productCode && e.Publication.Kind != ProductKinds.HomeApproval);
 
     public async Task MirrorAsync(string sender, ProductPublishedV1 published, CancellationToken cancellationToken)
     {
@@ -133,6 +135,7 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
         {
             entry = CountryProfileEntry.Create(profile.Country, profile.Participation, profile.HomeAttestation, profile.NationalityCode, profile.FastTrackLanes, profile.PublishedAt);
             entry.LaneRecognition = string.Join(',', profile.LaneRecognition ?? []);
+            ApplyPreferences(entry, profile);
             await home.Session.SaveAsync(entry, cancellationToken);
         }
         else if (profile.PublishedAt >= entry.PublishedAt)
@@ -143,8 +146,32 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
             entry.FastTrackLanes = profile.FastTrackLanes;
             entry.LaneRecognition = string.Join(',', profile.LaneRecognition ?? []);
             entry.PublishedAt = profile.PublishedAt;
+            ApplyPreferences(entry, profile);
         }
     }
+
+    /// <summary>ADR-049 decision 9: the submission preferences; an unknown value keeps the default.</summary>
+    private static void ApplyPreferences(CountryProfileEntry entry, CountryProfileV1 profile)
+    {
+        entry.AcceptsNonMemberNationals = profile.AcceptsNonMemberNationals;
+        entry.PaymentMode = Vnti.Core.Domain.Constants.PaymentModes.IsKnown(profile.PaymentMode) ? profile.PaymentMode : null;
+        entry.CardIssue = Vnti.Core.Domain.Constants.CardIssueModes.IsKnown(profile.CardIssue) ? profile.CardIssue : null;
+        var rates = profile.ExchangeRates?.Where(r => r.Key.Length == 3 && r.Value > 0).ToDictionary(r => r.Key, r => r.Value);
+        entry.ExchangeRatesJson = rates is { Count: > 0 } ? JsonSerializer.Serialize(rates, Outbox.JsonOptions) : null;
+    }
+
+    internal static CountryProfileV1 ToProfile(CountryProfileEntry e) =>
+        new(e.Id, e.Participation, e.HomeAttestation, e.NationalityCode, e.FastTrackLanes, e.PublishedAt, e.LaneRecognition.Split(',', StringSplitOptions.RemoveEmptyEntries),
+            e.AcceptsNonMemberNationals, e.PaymentMode, null,
+            e.ExchangeRatesJson is null ? null : JsonSerializer.Deserialize<Dictionary<string, decimal>>(e.ExchangeRatesJson, Outbox.JsonOptions), e.CardIssue);
+
+    /// <summary>A country's published profile, or null when it has not published one.</summary>
+    public async Task<CountryProfileV1?> ProfileAsync(string country, CancellationToken cancellationToken) =>
+        (await cache.ProfilesAsync(cancellationToken)).FirstOrDefault(p => p.Country == country);
+
+    /// <summary>ADR-049: the current home approval product of a country, if it publishes one.</summary>
+    public async Task<CatalogueItem?> HomeApprovalProductAsync(string country, CancellationToken cancellationToken) =>
+        (await cache.CurrentAsync(cancellationToken)).Where(e => e.Destination == country && e.Publication.Kind == ProductKinds.HomeApproval).OrderBy(e => e.ProductCode, StringComparer.Ordinal).FirstOrDefault();
 
     public async Task<IReadOnlyList<CountryProfileV1>> CountryProfilesAsync(CancellationToken cancellationToken) => await cache.ProfilesAsync(cancellationToken);
 

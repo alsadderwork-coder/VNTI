@@ -27,23 +27,38 @@ internal static class TravellerFlow
     }
 
     /// <returns>The checkout id per destination.</returns>
-    public static async Task<Dictionary<string, string>> ApplyAndPayAsync(HttpClient home, HttpClient sim, string[] destinations, CancellationToken ct, IReadOnlyDictionary<string, string>? answers = null)
+    /// <summary>
+    /// Submits and pays. ADR-049: with several destinations, a traveller from a country that is not a member names a
+    /// primary country, which decides first; the others receive their application (and ask for payment) after it
+    /// approves. The sample TT product grants automatically, so TT is the default primary.
+    /// </summary>
+    public static async Task<Dictionary<string, string>> ApplyAndPayAsync(HttpClient home, HttpClient sim, string[] destinations, CancellationToken ct, IReadOnlyDictionary<string, string>? answers = null, string? primary = null)
     {
+        primary ??= destinations.Length > 1 && destinations.Contains("TT") ? "TT" : null;
         (await home.PostAsJsonAsync("/api/traveller/submissions", new
         {
             consentGiven = true,
-            items = destinations.Select(d => new { destination = d, productCode = Products[d], expedited = false, answers = answers ?? Answers }).ToArray(),
+            items = destinations.Select(d => new { destination = d, productCode = Products[d], expedited = false, answers = answers ?? Answers, primary = d == primary }).ToArray(),
         }, ct)).EnsureSuccessStatusCode();
-        var drafts = await PilotStack.WaitForAsync(
-            async () => (await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().ToList(),
-            d => d.Count(x => x.GetProperty("status").GetString() == "PaymentRequired") == destinations.Length,
-            "payment required");
+        return await PayInOrderAsync(home, sim, destinations.Length, ct);
+    }
+
+    /// <summary>Pays each application as it asks for payment (ADR-049: the first approver first, then the others), until <paramref name="count"/> are paid.</summary>
+    public static async Task<Dictionary<string, string>> PayInOrderAsync(HttpClient home, HttpClient sim, int count, CancellationToken ct)
+    {
         var checkouts = new Dictionary<string, string>();
-        foreach (var draft in drafts.Where(x => x.GetProperty("status").GetString() == "PaymentRequired"))
+        while (checkouts.Count < count)
         {
-            var checkoutId = draft.GetProperty("checkoutUrl").GetString()!.Split('/').Last();
-            (await sim.PostAsync($"/payments/v1/checkouts/{checkoutId}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
-            checkouts[draft.GetProperty("destination").GetString()!] = checkoutId;
+            var drafts = await PilotStack.WaitForAsync(
+                async () => (await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().ToList(),
+                d => d.Any(x => x.GetProperty("status").GetString() == "PaymentRequired" && !checkouts.ContainsKey(x.GetProperty("destination").GetString()!)),
+                "payment required");
+            foreach (var draft in drafts.Where(x => x.GetProperty("status").GetString() == "PaymentRequired" && !checkouts.ContainsKey(x.GetProperty("destination").GetString()!)))
+            {
+                var checkoutId = draft.GetProperty("checkoutUrl").GetString()!.Split('/').Last();
+                (await sim.PostAsync($"/payments/v1/checkouts/{checkoutId}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
+                checkouts[draft.GetProperty("destination").GetString()!] = checkoutId;
+            }
         }
 
         return checkouts;

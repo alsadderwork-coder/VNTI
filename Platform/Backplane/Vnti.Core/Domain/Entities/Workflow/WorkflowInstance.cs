@@ -22,6 +22,9 @@ public class WorkflowInstance
     /// <summary>ADR-041: the pre-travel check the run was reopened for; null for the application's own run.</summary>
     public virtual Guid? TripCheckId { get; set; }
 
+    /// <summary>ADR-049 decision 6: the nationality workflow the case runs; null for the product's default workflow.</summary>
+    public virtual string? Variant { get; set; }
+
     protected WorkflowInstance()
     {
     }

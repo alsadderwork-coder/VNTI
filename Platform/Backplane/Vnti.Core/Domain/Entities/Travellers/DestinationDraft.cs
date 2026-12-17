@@ -45,6 +45,15 @@ public class DestinationDraft
     /// <summary>The earlier application this one renews (ADR-028 one-step renewal).</summary>
     public virtual Guid? RenewsDraftId { get; set; }
 
+    /// <summary>ADR-049: the part this draft plays in its submission.</summary>
+    public virtual DraftRole Role { get; set; }
+
+    /// <summary>ADR-049 decision 8: the destination's workflow asked for a card; acted on when the submission completes.</summary>
+    public virtual bool CardRequested { get; set; }
+
+    /// <summary>ADR-049 decision 4: the fee was collected by the first approver; its reference, amount and currency (JSON).</summary>
+    public virtual string? PrepaidJson { get; set; }
+
     /// <summary>When the traveller was reminded that the authorisation expires soon; set once.</summary>
     public virtual DateTimeOffset? ExpiryReminderSentAt { get; set; }
     public virtual DateTimeOffset CreatedAt { get; protected set; }

@@ -50,26 +50,29 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
             consentGiven = true,
             items = new[]
             {
-                new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = true, answers },
-                new { destination = "TT", productCode = "TT-VISIT-30", expedited = false, answers },
+                new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = true, answers, primary = false },
+                new { destination = "TT", productCode = "TT-VISIT-30", expedited = false, answers, primary = true },
             },
         }, ct);
         submit.EnsureSuccessStatusCode();
 
-        // Both nodes price independently; JM includes the expedite fee line.
-        var drafts = await WaitForDraftsAsync(home, d => d.All(x => x.GetProperty("status").GetString() == "PaymentRequired"), "payment required", ct);
-        var jm = drafts.Single(d => d.GetProperty("destination").GetString() == "JM");
+        // ADR-049: the traveller is a citizen of a country that is not a member and chose TT as primary country. TT
+        // decides first; JM waits for approval and receives the application only after TT approves.
+        var drafts = await WaitForDraftsAsync(home, d => Status(d, "TT") == "PaymentRequired", "TT payment required", ct);
+        Assert.Equal("WaitingForApproval", Status(drafts, "JM"));
         var tt = drafts.Single(d => d.GetProperty("destination").GetString() == "TT");
-        // Destination lines plus the operator's platform fee (ADR-032 A4): JM 300 + 150 expedite + 30 (expedited), TT 200 + 15.
-        Assert.Equal(480m, jm.GetProperty("quote").GetProperty("total").GetDecimal());
+        // Destination lines plus the operator's platform fee (ADR-032 A4): TT 200 + 15.
         Assert.Equal(215m, tt.GetProperty("quote").GetProperty("total").GetDecimal());
+        var submissions = await home.GetFromJsonAsync<JsonElement>("/api/traveller/submissions", ct);
+        Assert.Equal("PaymentRequired", submissions[0].GetProperty("status").GetString());
+        Assert.Equal("TT", submissions[0].GetProperty("firstApprover").GetString());
+        (await sim.PostAsync($"/payments/v1/checkouts/{tt.GetProperty("checkoutUrl").GetString()!.Split('/').Last()}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
 
-        foreach (var draft in drafts)
-        {
-            var checkoutId = draft.GetProperty("checkoutUrl").GetString()!.Split('/').Last();
-            var paid = await sim.PostAsync($"/payments/v1/checkouts/{checkoutId}/complete?outcome=paid", null, ct);
-            paid.EnsureSuccessStatusCode();
-        }
+        // JM prices independently once it receives the application, with the expedite line: 300 + 150 + 30 (expedited).
+        drafts = await WaitForDraftsAsync(home, d => Status(d, "JM") == "PaymentRequired", "JM payment required", ct);
+        var jm = drafts.Single(d => d.GetProperty("destination").GetString() == "JM");
+        Assert.Equal(480m, jm.GetProperty("quote").GetProperty("total").GetDecimal());
+        (await sim.PostAsync($"/payments/v1/checkouts/{jm.GetProperty("checkoutUrl").GetString()!.Split('/').Last()}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
 
         // TT grants automatically (every finding Satisfied); JM waits for an officer.
         drafts = await WaitForDraftsAsync(home, d => Status(d, "TT") == "Granted" && Status(d, "JM") == "InAssessment", "TT granted, JM in assessment", ct);

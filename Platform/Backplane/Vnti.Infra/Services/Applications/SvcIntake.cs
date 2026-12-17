@@ -32,6 +32,7 @@ public sealed class SvcIntake(
     SvcCaseStatus caseStatus,
     SvcWorkflowRuntime workflow,
     SvcFeeCheckout fees,
+    SvcRiskAssessment risk,
     NodeSettings node,
     NodeAnswerKey answerKey,
     TimeProvider timeProvider)
@@ -78,6 +79,13 @@ public sealed class SvcIntake(
 
         var definition = ProductDefinition.Parse(product.DefinitionJson);
         var publication = definition.ToPublication();
+
+        // ADR-049 decision 1: a home approval is asked by this country's own home service, as the first approval of a submission.
+        if (definition.Kind == ProductKinds.HomeApproval && (package.FirstApproval is null || !string.Equals(Deployments.CountryOf(home), node.CountryValue, StringComparison.OrdinalIgnoreCase)))
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "home-approval-only", "This country approves applications of its own citizens only, as their home country.", cancellationToken);
+            return;
+        }
 
         // ADR-028, ADR-033 R4: a lanes-only country takes applications for lane enrolment products only.
         if (!node.Programme.TakesApplications && !publication.IsLaneEnrolment)
@@ -170,6 +178,20 @@ public sealed class SvcIntake(
             now);
         application.Priority = package.Priority;
         application.HomeDeployment = home;
+
+        // ADR-049 decision 4: who pays. Another member may have collected this fee; as the first approver, this country may collect others'.
+        if (package.Prepaid is { } prepaid)
+        {
+            application.PrepaidJson = System.Text.Json.JsonSerializer.Serialize(prepaid, Messaging.Outbox.JsonOptions);
+        }
+
+        if (package.FirstApproval?.Collect is { Count: > 0 } collect)
+        {
+            application.CollectJson = System.Text.Json.JsonSerializer.Serialize(collect, Messaging.Outbox.JsonOptions);
+        }
+
+        // ADR-049 decision 5: this country's risk rules run on submission.
+        await risk.AssessAsync(application, Workflow.SvcWorkflowFacts.Static(application, package), cancellationToken);
         await session.SaveAsync(application, cancellationToken);
         foreach (var file in received)
         {
@@ -183,13 +205,13 @@ public sealed class SvcIntake(
         // FR-PAY-012: a product may place the fee in its workflow; the payment activity then opens the checkout.
         if (definition.FeeDue != FeeDueStages.Workflow)
         {
-            var quote = await fees.OpenAsync(application, product, definition, Actor, cancellationToken);
-            if (quote.Total > 0)
+            var (quote, due) = await fees.OpenAsync(application, product, definition, Actor, cancellationToken);
+            if (due)
             {
                 return;
             }
 
-            await caseStatus.MoveAsync(application, ApplicationStatus.InAssessment, Actor, "no fee due", cancellationToken, new StatusExtras(Quote: quote));
+            await caseStatus.MoveAsync(application, ApplicationStatus.InAssessment, Actor, quote.Total > 0 ? "paid to the first approving country" : "no fee due", cancellationToken, new StatusExtras(Quote: quote));
         }
         else
         {

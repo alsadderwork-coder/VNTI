@@ -46,7 +46,7 @@ public sealed class ApplicationsPage : ContentPage
             var open = new Button { Text = "Open", Style = Ui.Style("SecondaryButton"), HorizontalOptions = LayoutOptions.End };
             open.Clicked += async (_, _) => await Navigation.PushAsync(new ApplicationPage(_home, _router, draft));
             _list.Children.Add(Ui.Card(
-                Ui.TitleWithChip(Countries.Name(draft.Destination), Label(draft.Status), Ui.ToneOf(draft.Status)),
+                Ui.TitleWithChip(HeadingOf(draft), Label(draft.Status), Ui.ToneOf(draft.Status)),
                 new Label { Text = Describe(draft) },
                 Ui.Note($"{draft.ProductCode} · {(draft.ApplicationNumber is { } n ? $"Application {n}" : $"Created {draft.CreatedAt.LocalDateTime.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}")}"),
                 open));
@@ -55,8 +55,13 @@ public sealed class ApplicationsPage : ContentPage
         await Ui.EnterAsync(_list);
     }
 
+    /// <summary>ADR-049: the home country's own approval is shown as such, not as a destination.</summary>
+    internal static string HeadingOf(DraftView draft) => draft.Role == "HomeApproval" ? $"Home approval ({Countries.Name(draft.Destination)})" : Countries.Name(draft.Destination);
+
     internal static string Label(string status) => status switch
     {
+        "WaitingForApproval" => "Waiting",
+        "NotForwarded" => "Not sent",
         "PaymentRequired" => "Pay",
         "InAssessment" => "Assessing",
         "InformationRequested" => "Action",
@@ -75,6 +80,7 @@ public sealed class ApplicationsPage : ContentPage
         "Refused" => "Refused",
         "UnderReconsideration" => "Under reconsideration",
         "RequiresRelink" => "Link your new passport to keep this authorisation",
+        "WaitingForApproval" or "NotForwarded" => draft.NextAction ?? (draft.Status == "NotForwarded" ? "Not sent" : "Waiting for the first country to approve"),
         _ => draft.Status,
     };
 }
@@ -84,9 +90,9 @@ public sealed class ApplicationPage : ContentPage
 {
     public ApplicationPage(HomeApi home, DeepLinkRouter router, DraftView draft)
     {
-        Title = Countries.Name(draft.Destination);
+        Title = ApplicationsPage.HeadingOf(draft);
         var stack = new VerticalStackLayout { Spacing = 12, Padding = 20 };
-        stack.Children.Add(Ui.Hero(Countries.Name(draft.Destination), draft.ProductCode, draft.ApplicationNumber is { } number ? $"Application {number}" : null));
+        stack.Children.Add(Ui.Hero(ApplicationsPage.HeadingOf(draft), draft.ProductCode, draft.ApplicationNumber is { } number ? $"Application {number}" : null));
         stack.Children.Add(Ui.TitleWithChip(ApplicationsPage.Describe(draft), ApplicationsPage.Label(draft.Status), Ui.ToneOf(draft.Status)));
         if (draft.Priority || draft.RenewsDraftId is not null)
         {
@@ -148,7 +154,7 @@ public sealed class ApplicationPage : ContentPage
             stack.Children.Add(code);
         }
 
-        if (draft.Status is "Granted" or "Expired")
+        if (draft.Status is "Granted" or "Expired" && draft.Role != "HomeApproval")
         {
             var renew = new Button { Text = "Renew (same answers)", Style = Ui.Style("SecondaryButton") };
             renew.Clicked += async (_, _) => await Ui.RunAsync(this, renew, async () =>

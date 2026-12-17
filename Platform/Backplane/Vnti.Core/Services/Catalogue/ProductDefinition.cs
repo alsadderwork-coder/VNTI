@@ -38,8 +38,23 @@ public sealed record ProductDefinition(
     IReadOnlyList<AttachmentRequirement>? Attachments = null,
     int? MaxEntries = null,
     string? DefaultLanguage = null,
-    IReadOnlyDictionary<string, IReadOnlyList<LookupOption>>? Lookups = null)
+    IReadOnlyDictionary<string, IReadOnlyList<LookupOption>>? Lookups = null,
+    IReadOnlyList<NationalityWorkflow>? NationalityWorkflows = null)
 {
+    public const int MaxNationalityWorkflows = 10;
+
+    /// <summary>ADR-049 decision 6: the variant for an applicant's nationality (ICAO code), or null for the default workflow.</summary>
+    public string? VariantFor(string? nationality) =>
+        nationality is null ? null : NationalityWorkflows?.FirstOrDefault(v => v.Nationalities.Contains(nationality, StringComparer.Ordinal))?.Name;
+
+    /// <summary>The workflow a case runs: the named variant, or the default when it is null or no longer exists.</summary>
+    public WorkflowDefinition WorkflowFor(string? variant) =>
+        variant is null ? Workflow : NationalityWorkflows?.FirstOrDefault(v => v.Name == variant)?.Workflow ?? Workflow;
+
+    /// <summary>The default workflow and every variant, each with its label for messages.</summary>
+    public IEnumerable<(string Label, WorkflowDefinition Workflow)> AllWorkflows() =>
+        new[] { ("workflow", Workflow) }.Concat((NationalityWorkflows ?? []).Select(v => ($"workflow '{v.Name}'", v.Workflow)));
+
     /// <summary>The language the content is always written in (ADR-040 amendment); English when not set.</summary>
     public string ContentLanguage => string.IsNullOrWhiteSpace(DefaultLanguage) ? ContentLanguages.Default : DefaultLanguage;
 
@@ -267,15 +282,18 @@ public sealed record ProductDefinition(
             problems.Add("feeDue must be submission or workflow");
         }
 
-        var paymentSteps = Workflow.Steps.Count(s => s.Type == StepTypes.Activity && s.Activity == WorkflowActivities.Payment);
-        if (FeeDue == FeeDueStages.Workflow && paymentSteps != 1)
+        foreach (var (label, workflow) in AllWorkflows())
         {
-            problems.Add("feeDue workflow needs exactly one payment activity step");
-        }
+            var paymentSteps = workflow.Steps?.Count(s => s.Type == StepTypes.Activity && s.Activity == WorkflowActivities.Payment) ?? 0;
+            if (FeeDue == FeeDueStages.Workflow && paymentSteps != 1)
+            {
+                problems.Add($"feeDue workflow needs exactly one payment activity step in the {label}");
+            }
 
-        if (FeeDue != FeeDueStages.Workflow && paymentSteps > 0)
-        {
-            problems.Add("a payment activity step needs feeDue workflow");
+            if (FeeDue != FeeDueStages.Workflow && paymentSteps > 0)
+            {
+                problems.Add($"a payment activity step needs feeDue workflow ({label})");
+            }
         }
 
         // ADR-028: a product may accept or require a home-country attestation; the activity re-verifies it.
@@ -284,7 +302,7 @@ public sealed record ProductDefinition(
             problems.Add("homeAttestation must be none, accepted or required");
         }
 
-        var attestationSteps = Workflow.Steps.Any(s => s.Type == StepTypes.Activity && s.Activity == WorkflowActivities.HomeAttestation);
+        var attestationSteps = AllWorkflows().Any(w => w.Workflow.Steps?.Any(s => s.Type == StepTypes.Activity && s.Activity == WorkflowActivities.HomeAttestation) == true);
         if (attestationSteps && !HomeAttestationModes.Uses(HomeAttestation))
         {
             problems.Add("a homeAttestation activity step needs homeAttestation accepted or required");
@@ -316,10 +334,26 @@ public sealed record ProductDefinition(
         }
 
         // ADR-033 R4: a lane enrolment grants lanes only, with no visa effect.
-        if (Kind is not (null or ProductKinds.Authorisation or ProductKinds.LaneEnrolment))
+        if (Kind is not (null or ProductKinds.Authorisation or ProductKinds.LaneEnrolment or ProductKinds.HomeApproval))
         {
-            problems.Add("kind must be authorisation or laneEnrolment");
+            problems.Add("kind must be authorisation, laneEnrolment or homeApproval");
         }
+
+        // ADR-049 decision 1: a home approval decides for the traveller's own country only; it grants nothing to travel.
+        if (Kind == ProductKinds.HomeApproval)
+        {
+            if (Benefits?.FastTrackLanes == true || NationalAuthorisation == NationalAuthorisationModes.Linked || HomeAttestationModes.Uses(HomeAttestation) || Attachments is { Count: > 0 })
+            {
+                problems.Add("a homeApproval product has no lanes, national link, home attestation or documents");
+            }
+
+            if (AllWorkflows().Any(w => w.Workflow.Steps?.Any(s => s.Type == StepTypes.Activity && s.Activity is WorkflowActivities.CardIssuance or WorkflowActivities.ConsultIssuer) == true))
+            {
+                problems.Add("a homeApproval workflow cannot issue a card or consult the issuer");
+            }
+        }
+
+        problems.AddRange(NationalityWorkflowProblems());
 
         if (Kind == ProductKinds.LaneEnrolment)
         {
@@ -335,9 +369,58 @@ public sealed record ProductDefinition(
         }
 
         problems.AddRange(Workflow.Validate(Questions));
+        foreach (var variant in NationalityWorkflows ?? [])
+        {
+            problems.AddRange((variant.Workflow?.Steps is null ? ["workflow has no steps"] : variant.Workflow.Validate(Questions)).Select(p => $"workflow '{variant.Name}': {p}"));
+        }
+
         return problems;
     }
+
+    private IEnumerable<string> NationalityWorkflowProblems()
+    {
+        var variants = NationalityWorkflows ?? [];
+        if (variants.Count > MaxNationalityWorkflows)
+        {
+            yield return $"at most {MaxNationalityWorkflows} nationality workflows";
+        }
+
+        if (variants.Select(v => v.Name).Distinct(StringComparer.Ordinal).Count() != variants.Count)
+        {
+            yield return "nationality workflow names must be unique";
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var variant in variants)
+        {
+            if (string.IsNullOrWhiteSpace(variant.Name) || variant.Name.Length > 60)
+            {
+                yield return "a nationality workflow needs a name of 1 to 60 characters";
+            }
+
+            if (variant.Nationalities is not { Count: > 0 })
+            {
+                yield return $"workflow '{variant.Name}': list at least one nationality";
+                continue;
+            }
+
+            foreach (var code in variant.Nationalities)
+            {
+                if (code.Length != 3 || !code.All(char.IsAsciiLetterUpper))
+                {
+                    yield return $"workflow '{variant.Name}': '{code}' is not an ICAO nationality code (three capital letters)";
+                }
+                else if (!seen.Add(code))
+                {
+                    yield return $"nationality {code} is in more than one workflow";
+                }
+            }
+        }
+    }
 }
+
+/// <summary>ADR-049 decision 6: a workflow this country runs for applicants of the listed nationalities (ICAO codes).</summary>
+public sealed record NationalityWorkflow(string Name, IReadOnlyList<string> Nationalities, WorkflowDefinition Workflow);
 
 public static class FinancialEvidenceModes
 {
@@ -512,7 +595,10 @@ public static class WorkflowActivities
     /// </summary>
     public const string ConsultIssuer = "consultIssuer";
 
-    public static readonly IReadOnlyList<string> All = [Screening, Sltd, ChipVerification, IdentityEvidence, FinancialEvidence, Payment, HomeAttestation, DestinationIdentity, CardIssuance, ConsultIssuer];
+    /// <summary>ADR-049 decision 5: re-runs this country's risk matrix with everything the run knows so far. Never waits.</summary>
+    public const string RiskAssessment = "riskAssessment";
+
+    public static readonly IReadOnlyList<string> All = [Screening, Sltd, ChipVerification, IdentityEvidence, FinancialEvidence, Payment, HomeAttestation, DestinationIdentity, CardIssuance, ConsultIssuer, RiskAssessment];
 
     /// <summary>Activities that wait for something outside the run; they cannot sit in a parallel branch.</summary>
     public static bool Waits(string? activity) => activity is Payment or DestinationIdentity or ConsultIssuer;

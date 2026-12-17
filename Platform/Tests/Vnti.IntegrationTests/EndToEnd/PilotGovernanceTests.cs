@@ -38,16 +38,13 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
             consentGiven = true,
             items = new[]
             {
-                new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = false, answers },
-                new { destination = "TT", productCode = "TT-VISIT-30", expedited = false, answers },
+                new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = false, answers, primary = true },
+                new { destination = "TT", productCode = "TT-VISIT-30", expedited = false, answers, primary = false },
             },
         }, ct)).EnsureSuccessStatusCode();
-        var drafts = await WaitForDraftsAsync(home, d => d.Count == 2 && d.All(x => x.GetProperty("status").GetString() == "PaymentRequired"), "payment required", ct);
-        foreach (var draft in drafts)
-        {
-            var checkoutId = draft.GetProperty("checkoutUrl").GetString()!.Split('/').Last();
-            (await sim.PostAsync($"/payments/v1/checkouts/{checkoutId}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
-        }
+        // ADR-049: JM, the primary country, decides first; TT waits for JM's approval.
+        await TravellerFlow.PayInOrderAsync(home, sim, 1, ct);
+        List<JsonElement> drafts;
 
         // JM officer refuses.
         var jmOfficer = await SignedInAsync(stack, "JM", "officer@jm.vnti.test");
@@ -55,7 +52,7 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
         var jmCase = jmQueue[0].GetProperty("id").GetGuid();
         (await jmOfficer.PostAsync($"/api/countries/JM/applications/{jmCase}/claim", null, ct)).EnsureSuccessStatusCode();
         (await jmOfficer.PostAsJsonAsync($"/api/countries/JM/applications/{jmCase}/decision", new { outcome = "Refuse", reasonCode = "insufficient-evidence", reasonText = "Purpose of travel not supported." }, ct)).EnsureSuccessStatusCode();
-        drafts = await WaitForDraftsAsync(home, d => Status(d, "JM") == "Refused", "JM refused", ct);
+        drafts = await WaitForDraftsAsync(home, d => Status(d, "JM") == "Refused" && Status(d, "TT") == "NotForwarded", "JM refused, TT not sent", ct);
 
         // The traveller asks for reconsideration; a supervisor grants it on reconsideration.
         var jmDraft = drafts.Single(d => d.GetProperty("destination").GetString() == "JM").GetProperty("id").GetGuid();
@@ -68,6 +65,8 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
         (await jmSupervisor.PostAsync($"/api/countries/JM/applications/{jmCase}/claim", null, ct)).EnsureSuccessStatusCode();
         (await jmSupervisor.PostAsJsonAsync($"/api/countries/JM/applications/{jmCase}/decision", new { outcome = "Grant", reasonCode = "criteria-met", reasonText = "Grounds accepted on reconsideration." }, ct)).EnsureSuccessStatusCode();
         await WaitForDraftsAsync(home, d => Status(d, "JM") == "Granted", "JM granted on reconsideration", ct);
+        // Granted on reconsideration: TT now receives the application and asks for its own payment.
+        await TravellerFlow.PayInOrderAsync(home, sim, 1, ct);
         var jmDetail = await jmSupervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{jmCase}", ct);
         Assert.Equal("Reconsideration", jmDetail.GetProperty("decision").GetProperty("stage").GetString());
 

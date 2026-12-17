@@ -186,10 +186,25 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         var version = await GetDraftAsync(id, cancellationToken);
         var design = ProductDefinition.Parse(version.DefinitionJson);
 
-        // ADR-038 C7: blocks are copied in now, so this version never changes when a block does.
-        var (expanded, blockProblems) = WorkflowBlocks.Expand(design.Workflow, await blocks.ResolverAsync(design.Workflow, cancellationToken));
-        var definition = design with { Workflow = expanded };
-        var problems = blockProblems.Concat(definition.Validate()).Concat(ConnectionProblems(definition.Workflow)).ToList();
+        // ADR-038 C7: blocks are copied in now, so this version never changes when a block does (ADR-049: nationality workflows too).
+        var (expanded, mainProblems) = WorkflowBlocks.Expand(design.Workflow, await blocks.ResolverAsync(design.Workflow, cancellationToken));
+        var blockProblems = mainProblems.ToList();
+        var variantsChanged = false;
+        List<NationalityWorkflow>? variants = null;
+        if (design.NationalityWorkflows is { } designed)
+        {
+            variants = [];
+            foreach (var variant in designed)
+            {
+                var (variantExpanded, variantProblems) = WorkflowBlocks.Expand(variant.Workflow, await blocks.ResolverAsync(variant.Workflow, cancellationToken));
+                blockProblems.AddRange(variantProblems.Select(p => $"{variant.Name}: {p}"));
+                variantsChanged |= !ReferenceEquals(variantExpanded, variant.Workflow);
+                variants.Add(variant with { Workflow = variantExpanded });
+            }
+        }
+
+        var definition = design with { Workflow = expanded, NationalityWorkflows = variants };
+        var problems = blockProblems.Concat(definition.Validate()).Concat(definition.AllWorkflows().SelectMany(w => ConnectionProblems(w.Workflow))).ToList();
         if (problems.Count > 0)
         {
             throw ServiceProblemException.Invalid("definition-invalid", string.Join("; ", problems));
@@ -198,7 +213,7 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         RequireLegalBasis();
 
         var now = timeProvider.GetUtcNow();
-        if (!ReferenceEquals(expanded, design.Workflow))
+        if (!ReferenceEquals(expanded, design.Workflow) || variantsChanged)
         {
             version.DesignJson = version.DefinitionJson;
             version.DefinitionJson = definition.ToJson();

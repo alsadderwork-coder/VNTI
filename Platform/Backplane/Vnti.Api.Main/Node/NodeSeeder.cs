@@ -202,5 +202,18 @@ public sealed class NodeSeeder(IServiceScopeFactory scopes, SeedOptions options,
 
             await unitOfWork.CommitAsync(cancellationToken);
         }
+
+        // ADR-049: the demo country's preferences for submissions to several countries and its risk rules, active at once.
+        var settings = services.GetRequiredService<Infra.Services.Settings.SvcCountrySettings>();
+        if (pack.TryGetProperty("settings", out var seeded) && (await settings.ListAsync(cancellationToken)).Count == 0)
+        {
+            var input = seeded.Deserialize<Infra.Services.Settings.CountrySettingsInput>(Infra.Services.Settings.SvcCountrySettings.Json)!;
+            var draft = await settings.CreateDraftAsync(input, "seed", cancellationToken);
+            await settings.SubmitAsync(draft.Id, "seed:submitter", cancellationToken);
+            var active = await settings.ActivateAsync(draft.Id, "seed:approver", cancellationToken);
+            await unitOfWork.CommitAsync(cancellationToken);
+            await services.GetRequiredService<Infra.Services.Exchange.SvcCountryProfile>().PublishAsync(cancellationToken, active.Body);
+            await unitOfWork.CommitAsync(cancellationToken);
+        }
     }
 }
