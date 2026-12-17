@@ -31,7 +31,7 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         var ct = TestContext.Current.CancellationToken;
         var home = stack.Client("home");
         var sim = stack.Client("simulators");
-        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 5, "catalogue with country packs");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue with one service per country (ADR-053)");
 
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"home-first-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(home, "Keisha", $"Home{Guid.NewGuid():N}"[..12], $"HF{Random.Shared.Next(1000000, 9999999)}", ct, nationality: "JAM");
@@ -43,7 +43,7 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         (await home.PostAsJsonAsync("/api/traveller/submissions", new
         {
             consentGiven = true,
-            items = new[] { new { destination = "TT", productCode = "TT-VISIT-30", expedited = false, answers = Answers } },
+            items = new[] { new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers = Answers } },
         }, ct)).EnsureSuccessStatusCode();
 
         // One payment, to JM, that includes TT's fee converted at JM's published rate; TT waits.
@@ -87,17 +87,18 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         var ct = TestContext.Current.CancellationToken;
         var home = stack.Client("home");
         var sim = stack.Client("simulators");
-        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 5, "catalogue with country packs");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue with one service per country (ADR-053)");
 
         // On the national watchlist: JM's home approval goes to an officer.
         var surname = $"Held{Guid.NewGuid():N}"[..12];
         (await sim.PostAsJsonAsync("/screening/v1/watchlist", new { surname }, ct)).EnsureSuccessStatusCode();
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"home-refused-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(home, "Andre", surname, $"HR{Random.Shared.Next(1000000, 9999999)}", ct, nationality: "JAM");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/api/traveller/submissions/first-approval", ct), p => p.GetProperty("kind").GetString() == "home", "home approval published by the pack");
         (await home.PostAsJsonAsync("/api/traveller/submissions", new
         {
             consentGiven = true,
-            items = new[] { new { destination = "TT", productCode = "TT-VISIT-30", expedited = false, answers = Answers } },
+            items = new[] { new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers = Answers } },
         }, ct)).EnsureSuccessStatusCode();
         await TravellerFlow.PayInOrderAsync(home, sim, 1, ct);
 

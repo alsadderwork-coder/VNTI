@@ -16,6 +16,7 @@ public sealed class TripPathTests
     [Theory]
     [InlineData("JM")]
     [InlineData("TT")]
+    [InlineData("BB")]
     [InlineData("GY")]
     [InlineData("BS")]
     [InlineData("HT")]
@@ -36,7 +37,10 @@ public sealed class TripPathTests
     [Fact]
     public void Lanes_only_product_has_no_trip_path()
     {
-        Assert.Null(Seed("BB").Workflow.TripEntry);
+        // ADR-053: the lane enrolment is no longer seeded; it stays a tested example.
+        using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Examples("BB")!));
+        var lanes = file.RootElement.GetProperty("products").EnumerateArray().Single(p => p.GetProperty("productCode").GetString() == "BB-LANES");
+        Assert.Null(ProductDefinition.Parse(lanes.GetProperty("definition").GetRawText()).Workflow.TripEntry);
     }
 
     [Fact]

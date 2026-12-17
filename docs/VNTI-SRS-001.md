@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 2.9, one government portal for case work and citizen profile work, no separate operations console (supersedes 2.8; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.0, one pre-clearance service with multiple entry per member country (supersedes 2.9; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 17 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -36,6 +36,7 @@ security team, government stakeholders, and Claude Code\
 | 2.7 | 17 December 2026 | Ahmad (10:07 UTC: the simulation should hold a person's profile with a country and send requests to that country, Jordan suggested; 10:11 UTC: "Jordan as a member country , how ever i need an extra page for jordan only to add person on the database ... and upload the pkd to it to verify the cycle , we can also Syria as a non member for integration") | ADR-050: FR-MKT-006 amended (Jordan as a simulated member, real data only on the owner's local stack). Assumptions A191 to A198, open item O26 |
 | 2.8 | 17 December 2026 | Ahmad (10:45 UTC: choose your country first, one profile there; 10:47 UTC: "we will have only one application, and that application could be renewed"; 10:49 UTC agreed to amendments and the rejection rule; 11:05 UTC: "first selection will be choose your nationality ... if user choose another the system will ask the user to select the country he will submit the application to") | ADR-051: FR-APP-028 to FR-APP-031 added (nationality first, one application per traveller, amendments, renewal inside the application, approved-until date); FR-ID-019 added (address and phone, profile documents). Assumptions A199 to A207, open item O27 |
 | 2.9 | 17 December 2026 | Ahmad (13:34 UTC: "i think no need for the Operations console it should be within the same goverment portal just with RBAC/ABAC its easier for us and will unify the technology , and for the admin seeding data, database realtionship this is pure technical so it can be there") | ADR-052 (decision card 13:50 UTC "One staff account per country"): FR-ADM-011 added (one government portal per country; citizen profile screens as a permission-controlled section; one staff account per country, accepted by the home service with only the citizen profile permissions); sections 14.3 and 14.4 amended. Assumptions A208 to A212, open item O23 narrowed, O28 added |
+| 3.0 | 17 December 2026 | Ahmad (13:38 UTC: "for now we will have only one service is the global pre-clearance and multiple entry visa for all the member countries now no need for multiple service and he select the service") | ADR-053: FR-DST-012 added (one pre-clearance service, multiple entry, per member country; traveller chooses countries; never called a visa unless the country's law gives it that effect). Assumptions A213 to A218, open item O29 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -1154,6 +1155,14 @@ each answered from a named list of options (a lookup) that the version
 publishes with labels per language. The home service and the node MUST
 refuse an answer that is not one of the listed codes, and workflow
 conditions MUST compare the code, not the label.
+
+**FR-DST-012 (P1) (v3.0):** For the current phase each member country
+MUST publish one destination service, VNTI pre-clearance with multiple
+entry, and the traveller portal and app MUST let the traveller choose
+member countries rather than services. Each country MUST keep its own
+questions, fees, validity, maximum stay and decision. The service MUST
+NOT be presented as a visa unless the destination's law gives it that
+effect (ADR-053).
 
 ## 6.7 Destination applications and workflow
 

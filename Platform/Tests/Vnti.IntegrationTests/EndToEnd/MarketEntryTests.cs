@@ -57,13 +57,13 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
         (await home.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "ID", issuingCountry = "JOR", number = idCard, expiresOn = "2033-06-30" }, ct)).EnsureSuccessStatusCode();
 
         // JM accepts passports only.
-        var refused = await SubmitAsync(home, "JM", "JM-VISIT-MULTI", "ID", ct);
+        var refused = await SubmitAsync(home, "JM", "JM-PRECLEARANCE", "ID", ct);
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         Assert.Contains("travel-document", await refused.Content.ReadAsStringAsync(ct));
 
         // The national system is down at grant time: the grant stands, verification says pending-national.
         (await sim.PostAsync("/outages/national", null, ct)).EnsureSuccessStatusCode();
-        var submitted = await SubmitAsync(home, "TT", "TT-VISIT-30", "ID", ct);
+        var submitted = await SubmitAsync(home, "TT", "TT-PRECLEARANCE", "ID", ct);
         Assert.True(submitted.IsSuccessStatusCode, await submitted.Content.ReadAsStringAsync(ct));
         await PayAsync(home, sim, "TT", ct);
 
@@ -157,8 +157,8 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
             consentGiven = true,
             items = new[]
             {
-                new { destination = "TT", productCode = "TT-VISIT-30", expedited = false, priority = false, answers = TravellerFlow.Answers, travelDocument = (string?)null },
-                new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = false, priority = false, answers = TravellerFlow.Answers, travelDocument = (string?)null },
+                new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, priority = false, answers = TravellerFlow.Answers, travelDocument = (string?)null },
+                new { destination = "JM", productCode = "JM-PRECLEARANCE", expedited = false, priority = false, answers = TravellerFlow.Answers, travelDocument = (string?)null },
             },
         }, ct);
         Assert.True(both.IsSuccessStatusCode, await both.Content.ReadAsStringAsync(ct));
@@ -199,7 +199,7 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, email, ct));
         var passport = $"LN{Random.Shared.Next(1000000, 9999999)}";
         await TravellerFlow.ActivateProfileAsync(home, "Karim", $"Lane{Guid.NewGuid():N}"[..12], passport, ct);
-        var submitted = await SubmitAsync(home, "TT", "TT-VISIT-30", null, ct);
+        var submitted = await SubmitAsync(home, "TT", "TT-PRECLEARANCE", null, ct);
         Assert.True(submitted.IsSuccessStatusCode, await submitted.Content.ReadAsStringAsync(ct));
         await PayAsync(home, sim, "TT", ct);
         var draft = (await PilotStack.WaitForAsync(() => TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct), d => d.Single().TryGetProperty("walletOffer", out var o) && o.ValueKind == JsonValueKind.String, "wallet offer")).Single();

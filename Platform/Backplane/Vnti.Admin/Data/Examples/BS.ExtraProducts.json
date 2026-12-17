@@ -1,0 +1,1344 @@
+{
+  "about": "ADR-053: products of BS that the demo no longer seeds (one service per member country). Kept as tested examples of the product engine (lookups, choice questions, national register HTTP steps, translations); a country can publish any of them from the government portal. Synthetic demo data.",
+  "products": [
+    {
+      "productCode": "BS-VISA",
+      "name": "Visitor visa",
+      "definition": {
+        "description": "Visitor visa for The Bahamas (demo seed pack modelled on public sources; amounts and documents synthetic).",
+        "currency": "BSD",
+        "fees": [
+          {
+            "code": "base",
+            "label": "Visa fee",
+            "amount": 150,
+            "appliesWhen": "always",
+            "recipient": "government",
+            "accountCode": "BS-GOV-SEED-01",
+            "labels": {
+              "fr": "Frais de visa",
+              "ht": "Frè viza",
+              "es": "Tasa de visa",
+              "ar": "رسوم التأشيرة"
+            },
+            "description": {
+              "en": "Synthetic demo amount, not the official fee.",
+              "fr": "Montant fictif de démonstration, pas le tarif officiel.",
+              "ht": "Montan envante pou demonstrasyon, se pa frè ofisyèl la.",
+              "es": "Importe ficticio de demostración, no es la tasa oficial.",
+              "ar": "مبلغ تجريبي افتراضي وليس الرسوم الرسمية."
+            }
+          },
+          {
+            "code": "expedite",
+            "label": "Expedited processing",
+            "amount": 75,
+            "appliesWhen": "expedited",
+            "recipient": "government",
+            "accountCode": "BS-GOV-SEED-EXP",
+            "labels": {
+              "fr": "Traitement accéléré",
+              "ht": "Tretman rapid",
+              "es": "Tramitación urgente",
+              "ar": "المعالجة المستعجلة"
+            },
+            "description": {
+              "en": "Decision within the expedited target instead of the standard one (synthetic).",
+              "fr": "Décision dans le délai accéléré au lieu du délai standard (fictif).",
+              "ht": "Desizyon nan delè rapid la olye delè nòmal la (envante).",
+              "es": "Decisión dentro del plazo urgente en lugar del estándar (ficticio).",
+              "ar": "قرار ضمن المدة المستعجلة بدلاً من المدة العادية (افتراضي)."
+            }
+          }
+        ],
+        "questions": [
+          {
+            "id": "purpose",
+            "label": "Purpose of travel",
+            "kind": "choice",
+            "required": true,
+            "labels": {
+              "en": "Purpose of travel",
+              "fr": "Motif du voyage",
+              "ht": "Rezon vwayaj la",
+              "es": "Motivo del viaje",
+              "ar": "الغرض من السفر"
+            },
+            "lookup": "purpose"
+          },
+          {
+            "id": "arrivalDate",
+            "label": "Intended arrival date",
+            "kind": "date",
+            "required": true,
+            "labels": {
+              "en": "Intended arrival date",
+              "fr": "Date d'arrivée prévue",
+              "ht": "Dat ou prevwa rive",
+              "es": "Fecha prevista de llegada",
+              "ar": "تاريخ الوصول المتوقع"
+            }
+          },
+          {
+            "id": "stayDays",
+            "label": "Length of stay (days)",
+            "kind": "number",
+            "required": true,
+            "labels": {
+              "en": "Length of stay (days)",
+              "fr": "Durée du séjour (jours)",
+              "ht": "Konbyen jou w ap rete",
+              "es": "Duración de la estancia (días)",
+              "ar": "مدة الإقامة (بالأيام)"
+            }
+          },
+          {
+            "id": "funds",
+            "label": "Funds available for the stay (USD)",
+            "kind": "number",
+            "required": true,
+            "labels": {
+              "en": "Funds available for the stay (USD)",
+              "fr": "Fonds disponibles pour le séjour (USD)",
+              "ht": "Lajan ou genyen pou sejou a (USD)",
+              "es": "Fondos disponibles para la estancia (USD)",
+              "ar": "الأموال المتاحة للإقامة (بالدولار الأمريكي)"
+            }
+          },
+          {
+            "id": "portOfEntry",
+            "label": "Port of entry",
+            "kind": "choice",
+            "required": true,
+            "labels": {
+              "en": "Port of entry",
+              "fr": "Point d'entrée",
+              "ht": "Pò kote w ap antre",
+              "es": "Punto de entrada",
+              "ar": "منفذ الدخول"
+            },
+            "hint": {
+              "en": "Where you expect to arrive. The officer there makes the final entry decision.",
+              "fr": "Là où vous comptez arriver. L'agent sur place prend la décision finale d'entrée.",
+              "ht": "Kote ou panse w ap rive. Ofisye ki la a pran dènye desizyon an.",
+              "es": "Donde espera llegar. El oficial de ese punto toma la decisión final de entrada.",
+              "ar": "المكان الذي تتوقع الوصول إليه. يتخذ الضابط هناك قرار الدخول النهائي."
+            },
+            "lookup": "ports"
+          },
+          {
+            "id": "accommodation",
+            "label": "Where you will stay",
+            "kind": "choice",
+            "required": false,
+            "labels": {
+              "en": "Where you will stay",
+              "fr": "Où vous logerez",
+              "ht": "Ki kote w ap rete",
+              "es": "Dónde se alojará",
+              "ar": "مكان الإقامة"
+            },
+            "lookup": "accommodation"
+          },
+          {
+            "id": "occupation",
+            "label": "Occupation",
+            "kind": "choice",
+            "required": false,
+            "labels": {
+              "en": "Occupation",
+              "fr": "Profession",
+              "ht": "Okipasyon",
+              "es": "Ocupación",
+              "ar": "المهنة"
+            },
+            "lookup": "occupation"
+          }
+        ],
+        "validityDays": 90,
+        "identity": {
+          "supportingDocuments": [
+            "RP"
+          ],
+          "supportingDocumentsRequired": false
+        },
+        "maxStayDays": 90,
+        "stay": {
+          "countingRule": "calendarDays",
+          "graceDays": 0,
+          "maxDaysInWindow": 90,
+          "windowDays": 180
+        },
+        "reconsiderationDays": 14,
+        "expediteAvailable": true,
+        "targets": {
+          "standardHours": 360,
+          "expeditedHours": 120
+        },
+        "rules": [
+          {
+            "id": "doc-authentic",
+            "dimension": "Identity",
+            "kind": "evidencePassed",
+            "evidence": "DocumentAuthenticity"
+          },
+          {
+            "id": "chip-pa",
+            "dimension": "Identity",
+            "kind": "chipVerified"
+          },
+          {
+            "id": "kyc-provider",
+            "dimension": "Identity",
+            "kind": "providerAccepted",
+            "values": [
+              "EU",
+              "BS"
+            ],
+            "minAssurance": 1
+          },
+          {
+            "id": "liveness",
+            "dimension": "Biometric",
+            "kind": "evidencePassed",
+            "evidence": "Liveness"
+          },
+          {
+            "id": "face-match",
+            "dimension": "Biometric",
+            "kind": "evidencePassed",
+            "evidence": "FaceMatch",
+            "minConfidence": 0.9,
+            "minQuality": 0.5,
+            "maxAgeDays": 365
+          },
+          {
+            "id": "screening",
+            "dimension": "SecurityCompliance",
+            "kind": "checkClear",
+            "check": "screening"
+          },
+          {
+            "id": "sltd",
+            "dimension": "SecurityCompliance",
+            "kind": "checkClear",
+            "check": "sltd"
+          },
+          {
+            "id": "funds",
+            "dimension": "Financial",
+            "kind": "fundsPerDay",
+            "answer": "funds",
+            "stayAnswer": "stayDays",
+            "minPerDay": 150
+          },
+          {
+            "id": "doc-validity",
+            "dimension": "ImmigrationTravel",
+            "kind": "documentValidity",
+            "answer": "arrivalDate",
+            "minMonths": 6
+          },
+          {
+            "id": "stay-length",
+            "dimension": "ImmigrationTravel",
+            "kind": "maxStay",
+            "answer": "stayDays"
+          },
+          {
+            "id": "nationality",
+            "dimension": "ImmigrationTravel",
+            "kind": "nationalityIn",
+            "values": [
+              "HTI"
+            ]
+          }
+        ],
+        "workflow": {
+          "steps": [
+            {
+              "id": "checks",
+              "type": "parallel",
+              "name": "Screening and SLTD together",
+              "branches": [
+                "screen",
+                "sltd"
+              ],
+              "join": "history"
+            },
+            {
+              "id": "screen",
+              "type": "activity",
+              "activity": "screening",
+              "next": "history"
+            },
+            {
+              "id": "sltd",
+              "type": "activity",
+              "activity": "sltd",
+              "next": "history"
+            },
+            {
+              "id": "history",
+              "type": "http",
+              "name": "National travel history",
+              "next": "route-history",
+              "http": {
+                "connection": "national-register",
+                "method": "POST",
+                "path": "/history",
+                "body": [
+                  {
+                    "name": "applicationNumber",
+                    "fact": "application.number"
+                  },
+                  {
+                    "name": "nationality",
+                    "fact": "applicant.nationality"
+                  }
+                ],
+                "outputs": [
+                  {
+                    "name": "band",
+                    "path": "/band"
+                  },
+                  {
+                    "name": "previousEntries",
+                    "path": "/previousEntries"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "route-history",
+              "type": "branch",
+              "name": "Earlier overstay?",
+              "cases": [
+                {
+                  "label": "Earlier overstay on record",
+                  "condition": {
+                    "combine": "and",
+                    "rules": [
+                      {
+                        "field": "http.history.band",
+                        "operator": "equals",
+                        "value": "review"
+                      }
+                    ]
+                  },
+                  "next": "notify-review"
+                }
+              ],
+              "else": "assess"
+            },
+            {
+              "id": "assess",
+              "type": "policy",
+              "next": "notify-review"
+            },
+            {
+              "id": "notify-review",
+              "type": "notification",
+              "next": "review",
+              "notification": {
+                "message": "Application {applicationNumber} is with an officer of {destination}. {nextAction}"
+              }
+            },
+            {
+              "id": "review",
+              "type": "humanTask",
+              "role": "officer",
+              "next": "card",
+              "dueHours": 72,
+              "outcomes": [
+                {
+                  "outcome": "grant"
+                },
+                {
+                  "outcome": "refuse"
+                },
+                {
+                  "outcome": "requestInformation"
+                }
+              ]
+            },
+            {
+              "id": "card",
+              "type": "activity",
+              "activity": "cardIssuance",
+              "next": "end"
+            },
+            {
+              "id": "trip-issuer",
+              "type": "activity",
+              "activity": "consultIssuer",
+              "next": "trip-screen",
+              "name": "Consult issuer",
+              "description": "Before a declared trip, the traveller's home country re-confirms profile, passport, identity evidence and card (ADR-041)."
+            },
+            {
+              "id": "trip-screen",
+              "type": "activity",
+              "activity": "screening",
+              "next": "trip-assess",
+              "name": "Re-screen before travel"
+            },
+            {
+              "id": "trip-assess",
+              "type": "policy",
+              "next": "end",
+              "name": "Re-assess risk"
+            },
+            {
+              "id": "end",
+              "type": "end"
+            }
+          ],
+          "tripEntry": "trip-issuer"
+        },
+        "content": {
+          "summary": {
+            "en": "A visitor visa for nationals who need one for The Bahamas, such as Haitian nationals. Stays of up to three months. Demo content, not official.",
+            "fr": "Visa de visiteur pour les ressortissants qui en ont besoin pour les Bahamas, comme les Haïtiens. Séjours jusqu'à trois mois. Contenu de démonstration, non officiel.",
+            "ht": "Viza vizitè pou moun ki bezwen youn pou Bahamas, tankou Ayisyen. Sejou jiska twa mwa. Kontni demonstrasyon, li pa ofisyèl.",
+            "es": "Visa de visitante para nacionales que la necesitan para Las Bahamas, como los haitianos. Estancias de hasta tres meses. Contenido de demostración, no oficial.",
+            "ar": "تأشيرة زائر لمواطني الدول الذين يحتاجونها لجزر البهاما، مثل الهايتيين. إقامة حتى ثلاثة أشهر. محتوى تجريبي وليس رسمياً."
+          },
+          "eligibility": {
+            "en": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "The official Bahamas list requires a visa of Haitian nationals for stays of up to three months. The Bahamas does not admit travellers for the purpose of applying for a US visa."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "You also need a passport with a chip, valid for at least six months after arrival, and a verified VNTI profile."
+                    }
+                  ]
+                }
+              ]
+            },
+            "fr": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "La liste officielle des Bahamas exige un visa des Haïtiens pour des séjours jusqu'à trois mois. Les Bahamas n'admettent pas de voyageurs venant demander un visa américain."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Il vous faut aussi un passeport à puce valable au moins six mois après l'arrivée et un profil VNTI vérifié."
+                    }
+                  ]
+                }
+              ]
+            },
+            "ht": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Lis ofisyèl Bahamas la mande Ayisyen viza pou sejou jiska twa mwa. Bahamas pa kite moun antre pou y al fè demann viza ameriken."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Ou bezwen tou yon paspò ak chip ki valab omwen sis mwa apre w rive, ak yon pwofil VNTI ki verifye."
+                    }
+                  ]
+                }
+              ]
+            },
+            "es": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "La lista oficial de Las Bahamas exige visa a los haitianos para estancias de hasta tres meses. Las Bahamas no admite viajeros con el fin de solicitar una visa de EE. UU."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "También necesita un pasaporte con chip, válido al menos seis meses después de la llegada, y un perfil VNTI verificado."
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "howToApply": {
+            "en": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "bulletList",
+                  "content": [
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Choose this service in the VNTI app or on the Services page and answer the questions."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Attach the documents listed for this service, then review your answers and pay the fee shown."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Follow the decision under Applications. You get an e-mail when the status changes."
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "fr": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "bulletList",
+                  "content": [
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Choisissez ce service dans l'application VNTI ou sur la page Services et répondez aux questions."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Joignez les documents indiqués, vérifiez vos réponses et payez les frais affichés."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Suivez la décision dans Demandes. Vous recevez un e-mail à chaque changement de statut."
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "ht": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "bulletList",
+                  "content": [
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Chwazi sèvis sa a nan aplikasyon VNTI a oswa nan paj Sèvis yo epi reponn kesyon yo."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Mete dokiman yo mande yo, verifye repons ou yo epi peye frè yo montre a."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Swiv desizyon an nan Demann yo. W ap resevwa yon imèl chak fwa estati a chanje."
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "es": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "bulletList",
+                  "content": [
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Elija este servicio en la aplicación VNTI o en la página de Servicios y responda las preguntas."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Adjunte los documentos indicados, revise sus respuestas y pague la tasa indicada."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Siga la decisión en Solicitudes. Recibirá un correo cuando cambie el estado."
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "processing": {
+            "en": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "An officer of The Bahamas reviews every application. Standard decisions take up to 15 working days (synthetic target); expedited processing, where offered, is faster. The border officer makes the final entry decision on arrival."
+                    }
+                  ]
+                },
+                {
+                  "type": "heading",
+                  "attrs": {
+                    "level": 3
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Official sources"
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Demo content, not official. Fees, documents and processing times are synthetic. Check the official sources below before travelling."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Government of The Bahamas, Visa requirements for foreigners travelling to The Bahamas (content 18 Feb 2014, file 2025)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://cdn.bahamas.gov.bs/tenant/tenanttgotb/documents/Visa-Requirements-for-Visitors-Travelling-to-TheBahamas1-20240216054224-20250528004922.pdf"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Bahamas.com press room, Digital arrival card soft launch (May 2026)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://www.bahamas.com/pressroom/the-bahamas-initiates-soft-launch-of-digital-arrival-card-in-historic-first-for-the-destination"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "fr": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Un agent de les Bahamas examine chaque demande. Les décisions standard prennent jusqu'à 15 jours ouvrables (délai fictif) ; le traitement accéléré, s'il est proposé, est plus rapide. L'agent frontalier décide de l'entrée à l'arrivée."
+                    }
+                  ]
+                },
+                {
+                  "type": "heading",
+                  "attrs": {
+                    "level": 3
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Sources officielles"
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Contenu de démonstration, non officiel. Les frais, documents et délais sont fictifs. Consultez les sources officielles avant de voyager."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Government of The Bahamas, Visa requirements for foreigners travelling to The Bahamas (content 18 Feb 2014, file 2025)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://cdn.bahamas.gov.bs/tenant/tenanttgotb/documents/Visa-Requirements-for-Visitors-Travelling-to-TheBahamas1-20240216054224-20250528004922.pdf"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Bahamas.com press room, Digital arrival card soft launch (May 2026)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://www.bahamas.com/pressroom/the-bahamas-initiates-soft-launch-of-digital-arrival-card-in-historic-first-for-the-destination"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "ht": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Yon ofisye Bahamas egzamine chak demann. Desizyon nòmal yo pran jiska 15 jou travay (delè envante); tretman rapid, si li disponib, pi vit. Ofisye fwontyè a deside lè w rive."
+                    }
+                  ]
+                },
+                {
+                  "type": "heading",
+                  "attrs": {
+                    "level": 3
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Sous ofisyèl"
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Kontni demonstrasyon, li pa ofisyèl. Frè, dokiman ak delè yo se envante. Tcheke sous ofisyèl yo anvan ou vwayaje."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Government of The Bahamas, Visa requirements for foreigners travelling to The Bahamas (content 18 Feb 2014, file 2025)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://cdn.bahamas.gov.bs/tenant/tenanttgotb/documents/Visa-Requirements-for-Visitors-Travelling-to-TheBahamas1-20240216054224-20250528004922.pdf"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Bahamas.com press room, Digital arrival card soft launch (May 2026)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://www.bahamas.com/pressroom/the-bahamas-initiates-soft-launch-of-digital-arrival-card-in-historic-first-for-the-destination"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "es": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Un oficial de Las Bahamas revisa cada solicitud. Las decisiones estándar tardan hasta 15 días hábiles (plazo ficticio); la tramitación urgente, cuando se ofrece, es más rápida. El oficial de frontera decide la entrada a su llegada."
+                    }
+                  ]
+                },
+                {
+                  "type": "heading",
+                  "attrs": {
+                    "level": 3
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Fuentes oficiales"
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Contenido de demostración, no oficial. Las tasas, documentos y plazos son ficticios. Consulte las fuentes oficiales antes de viajar."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Government of The Bahamas, Visa requirements for foreigners travelling to The Bahamas (content 18 Feb 2014, file 2025)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://cdn.bahamas.gov.bs/tenant/tenanttgotb/documents/Visa-Requirements-for-Visitors-Travelling-to-TheBahamas1-20240216054224-20250528004922.pdf"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Bahamas.com press room, Digital arrival card soft launch (May 2026)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://www.bahamas.com/pressroom/the-bahamas-initiates-soft-launch-of-digital-arrival-card-in-historic-first-for-the-destination"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "faq": [
+            {
+              "question": {
+                "en": "Does this guarantee entry?",
+                "fr": "Est-ce une garantie d'entrée ?",
+                "ht": "Èske sa garanti antre?",
+                "es": "¿Garantiza la entrada?",
+                "ar": "هل يضمن هذا الدخول؟"
+              },
+              "answer": {
+                "en": {
+                  "type": "doc",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "No. It is a pre-clearance decision by The Bahamas. The border officer decides on arrival."
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "fr": {
+                  "type": "doc",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Non. C'est une décision préalable de les Bahamas. L'agent frontalier décide à l'arrivée."
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "ht": {
+                  "type": "doc",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Non. Se yon desizyon davans Bahamas pran. Ofisye fwontyè a deside lè w rive."
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "es": {
+                  "type": "doc",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "No. Es una decisión previa de Las Bahamas. El oficial de frontera decide a su llegada."
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "maxEntries": 1,
+        "lookups": {
+          "purpose": [
+            {
+              "code": "tourism",
+              "label": {
+                "en": "Tourism or holiday",
+                "fr": "Tourisme ou vacances",
+                "ht": "Touris oswa vakans",
+                "es": "Turismo o vacaciones",
+                "ar": "سياحة أو عطلة"
+              }
+            },
+            {
+              "code": "business",
+              "label": {
+                "en": "Business meetings",
+                "fr": "Réunions d'affaires",
+                "ht": "Reyinyon biznis",
+                "es": "Reuniones de negocios",
+                "ar": "اجتماعات عمل"
+              }
+            },
+            {
+              "code": "family",
+              "label": {
+                "en": "Visiting family or friends",
+                "fr": "Visite à la famille ou à des amis",
+                "ht": "Vizite fanmi oswa zanmi",
+                "es": "Visita a familiares o amigos",
+                "ar": "زيارة الأهل أو الأصدقاء"
+              }
+            },
+            {
+              "code": "event",
+              "label": {
+                "en": "Conference, sport or cultural event",
+                "fr": "Conférence, événement sportif ou culturel",
+                "ht": "Konferans, evènman espò oswa kiltirèl",
+                "es": "Conferencia, evento deportivo o cultural",
+                "ar": "مؤتمر أو فعالية رياضية أو ثقافية"
+              }
+            },
+            {
+              "code": "medical",
+              "label": {
+                "en": "Medical treatment",
+                "fr": "Soins médicaux",
+                "ht": "Swen medikal",
+                "es": "Tratamiento médico",
+                "ar": "علاج طبي"
+              }
+            },
+            {
+              "code": "transit",
+              "label": {
+                "en": "Transit to another country",
+                "fr": "Transit vers un autre pays",
+                "ht": "Tranzit pou ale nan yon lòt peyi",
+                "es": "Tránsito hacia otro país",
+                "ar": "عبور إلى بلد آخر"
+              }
+            }
+          ],
+          "ports": [
+            {
+              "code": "nas",
+              "label": {
+                "en": "Lynden Pindling International Airport, Nassau (NAS)",
+                "fr": "Lynden Pindling International Airport, Nassau (NAS)",
+                "ht": "Lynden Pindling International Airport, Nassau (NAS)",
+                "es": "Lynden Pindling International Airport, Nassau (NAS)",
+                "ar": "Lynden Pindling International Airport, Nassau (NAS)"
+              }
+            },
+            {
+              "code": "fpo",
+              "label": {
+                "en": "Grand Bahama International Airport, Freeport (FPO)",
+                "fr": "Grand Bahama International Airport, Freeport (FPO)",
+                "ht": "Grand Bahama International Airport, Freeport (FPO)",
+                "es": "Grand Bahama International Airport, Freeport (FPO)",
+                "ar": "Grand Bahama International Airport, Freeport (FPO)"
+              }
+            },
+            {
+              "code": "nassau-cruise",
+              "label": {
+                "en": "Nassau Cruise Port",
+                "fr": "Nassau Cruise Port",
+                "ht": "Nassau Cruise Port",
+                "es": "Nassau Cruise Port",
+                "ar": "Nassau Cruise Port"
+              }
+            },
+            {
+              "code": "freeport-harbour",
+              "label": {
+                "en": "Freeport Harbour",
+                "fr": "Freeport Harbour",
+                "ht": "Freeport Harbour",
+                "es": "Freeport Harbour",
+                "ar": "Freeport Harbour"
+              }
+            }
+          ],
+          "accommodation": [
+            {
+              "code": "hotel",
+              "label": {
+                "en": "Hotel or guest house",
+                "fr": "Hôtel ou maison d'hôtes",
+                "ht": "Otèl oswa kay pansyon",
+                "es": "Hotel o casa de huéspedes",
+                "ar": "فندق أو دار ضيافة"
+              }
+            },
+            {
+              "code": "private",
+              "label": {
+                "en": "With family or friends",
+                "fr": "Chez de la famille ou des amis",
+                "ht": "Lakay fanmi oswa zanmi",
+                "es": "Con familiares o amigos",
+                "ar": "لدى الأهل أو الأصدقاء"
+              }
+            },
+            {
+              "code": "rental",
+              "label": {
+                "en": "Short-term rental",
+                "fr": "Location de courte durée",
+                "ht": "Lokasyon kout tèm",
+                "es": "Alquiler de corta duración",
+                "ar": "إيجار قصير الأجل"
+              }
+            },
+            {
+              "code": "cruise",
+              "label": {
+                "en": "On board a cruise ship",
+                "fr": "À bord d'un navire de croisière",
+                "ht": "Abò yon bato kwazyè",
+                "es": "A bordo de un crucero",
+                "ar": "على متن سفينة سياحية"
+              }
+            },
+            {
+              "code": "other",
+              "label": {
+                "en": "Other",
+                "fr": "Autre",
+                "ht": "Lòt",
+                "es": "Otro",
+                "ar": "أخرى"
+              }
+            }
+          ],
+          "occupation": [
+            {
+              "code": "employed",
+              "label": {
+                "en": "Employed",
+                "fr": "Salarié",
+                "ht": "Anplwaye",
+                "es": "Empleado",
+                "ar": "موظف"
+              }
+            },
+            {
+              "code": "self-employed",
+              "label": {
+                "en": "Self-employed or business owner",
+                "fr": "Indépendant ou chef d'entreprise",
+                "ht": "Travay pou tèt ou oswa mèt biznis",
+                "es": "Trabajador independiente o empresario",
+                "ar": "عمل حر أو صاحب عمل"
+              }
+            },
+            {
+              "code": "student",
+              "label": {
+                "en": "Student",
+                "fr": "Étudiant",
+                "ht": "Etidyan",
+                "es": "Estudiante",
+                "ar": "طالب"
+              }
+            },
+            {
+              "code": "retired",
+              "label": {
+                "en": "Retired",
+                "fr": "Retraité",
+                "ht": "Retrete",
+                "es": "Jubilado",
+                "ar": "متقاعد"
+              }
+            },
+            {
+              "code": "other",
+              "label": {
+                "en": "Other",
+                "fr": "Autre",
+                "ht": "Lòt",
+                "es": "Otro",
+                "ar": "أخرى"
+              }
+            }
+          ]
+        },
+        "attachments": [
+          {
+            "code": "itinerary",
+            "label": {
+              "en": "Return or onward ticket",
+              "fr": "Billet retour ou de continuation",
+              "ht": "Tikè retou oswa pou kontinye",
+              "es": "Billete de regreso o de continuación",
+              "ar": "تذكرة العودة أو المتابعة"
+            },
+            "required": true,
+            "mediaTypes": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ],
+            "maxSizeKb": 2048
+          },
+          {
+            "code": "accommodation",
+            "label": {
+              "en": "Proof of accommodation",
+              "fr": "Justificatif d'hébergement",
+              "ht": "Prèv kote w ap rete",
+              "es": "Comprobante de alojamiento",
+              "ar": "إثبات الإقامة"
+            },
+            "required": true,
+            "mediaTypes": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ],
+            "maxSizeKb": 2048
+          },
+          {
+            "code": "funds",
+            "label": {
+              "en": "Bank statement (last three months)",
+              "fr": "Relevé bancaire (trois derniers mois)",
+              "ht": "Relve bank (twa dènye mwa)",
+              "es": "Extracto bancario (últimos tres meses)",
+              "ar": "كشف حساب بنكي (آخر ثلاثة أشهر)"
+            },
+            "required": false,
+            "mediaTypes": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ],
+            "maxSizeKb": 2048
+          },
+          {
+            "code": "photo",
+            "label": {
+              "en": "Recent passport-style photo",
+              "fr": "Photo d'identité récente",
+              "ht": "Foto resan kalite paspò",
+              "es": "Foto reciente tipo pasaporte",
+              "ar": "صورة شخصية حديثة"
+            },
+            "required": true,
+            "mediaTypes": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ],
+            "maxSizeKb": 2048
+          }
+        ],
+        "defaultLanguage": "en"
+      }
+    }
+  ]
+}

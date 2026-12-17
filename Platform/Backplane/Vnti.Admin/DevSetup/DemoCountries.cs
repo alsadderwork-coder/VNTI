@@ -24,7 +24,7 @@ public static class DemoCountries
     [
         new("JM", "Jamaica", "JAM", "JMD", "full", ["TT", "BB"], "America/Jamaica", DefaultStack: true),
         new("TT", "Trinidad and Tobago", "TTO", "TTD", "full", ["JM", "BB"], "America/Port_of_Spain", DefaultStack: true),
-        new("BB", "Barbados", "BRB", "BBD", "lanesOnly", ["JM", "TT"], "America/Barbados", DefaultStack: true),
+        new("BB", "Barbados", "BRB", "BBD", "full", ["JM", "TT"], "America/Barbados", DefaultStack: true),
         new("GY", "Guyana", "GUY", "GYD", "full", [], "America/Guyana", DefaultStack: false),
         new("BS", "Bahamas", "BHS", "BSD", "full", [], "America/Nassau", DefaultStack: false),
         new("HT", "Haiti", "HTI", "HTG", "full", [], "America/Port-au-Prince", DefaultStack: false),

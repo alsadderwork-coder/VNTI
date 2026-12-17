@@ -165,8 +165,8 @@
 					<label class="flex min-w-0 items-start gap-3">
 						<input type="checkbox" name="product" value={key(item)} bind:group={chosen} class="mt-0.5" aria-label={`${country(item.destination)}: ${item.name}`} />
 						<div class="grid min-w-0 gap-1">
-							<CardTitle>{country(item.destination)}: {item.name}</CardTitle>
-							<CardDescription>{text(item.publication.content?.summary, locale, item.publication.defaultLanguage) || item.publication.description} <a class="font-medium text-primary underline-offset-4 hover:underline" href={`/services/${item.destination}/${item.productCode}`}>{t('apply.details')}</a></CardDescription>
+							<CardTitle>{country(item.destination)}</CardTitle>
+							<CardDescription><span class="font-medium text-foreground">{item.name}.</span> {text(item.publication.content?.summary, locale, item.publication.defaultLanguage) || item.publication.description} <a class="font-medium text-primary underline-offset-4 hover:underline" href={`/services/${item.destination}/${item.productCode}`}>{t('apply.details')}</a></CardDescription>
 							<div class="flex flex-wrap gap-2 pt-1">
 								<Badge variant="outline">{t('apply.validDays', { days: item.publication.validityDays })}</Badge>
 								<Badge variant="outline">{t('apply.stayDays', { days: item.publication.maxStayDays })}</Badge>

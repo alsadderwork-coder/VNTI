@@ -109,7 +109,7 @@ public sealed class DemoCountrySeedTests
         Assert.Empty(definition.Validate());
         Assert.Equal(currency, definition.Currency);
         Assert.StartsWith($"{country}-", file.RootElement.GetProperty("productCode").GetString(), StringComparison.Ordinal);
-        Assert.Equal(country == "BB", definition.ToPublication().IsLaneEnrolment);
+        Assert.False(definition.ToPublication().IsLaneEnrolment); // ADR-053: every member, Barbados too, offers the pre-clearance.
     }
 
     [Fact]

@@ -48,7 +48,7 @@ country:
 countries:
   jm: { code: JM, nationalityCode: JAM, businessProject: Jamaica, participation: full, physicalCard: true, sealedAnswers: true, laneRecognition: [TT, BB] }
   tt: { code: TT, nationalityCode: TTO, businessProject: TrinidadAndTobago, participation: full, physicalCard: true, laneRecognition: [JM, BB] }
-  bb: { code: BB, nationalityCode: BRB, businessProject: Barbados, participation: lanesOnly, physicalCard: false, laneRecognition: [JM, TT] }
+  bb: { code: BB, nationalityCode: BRB, businessProject: Barbados, participation: full, physicalCard: false, laneRecognition: [JM, TT] }
   gy: { code: GY, nationalityCode: GUY, businessProject: Guyana, participation: full, physicalCard: true, laneRecognition: [] }
   bs: { code: BS, nationalityCode: BHS, businessProject: Bahamas, participation: full, physicalCard: true, laneRecognition: [] }
   ht: { code: HT, nationalityCode: HTI, businessProject: Haiti, participation: full, physicalCard: true, laneRecognition: [] }

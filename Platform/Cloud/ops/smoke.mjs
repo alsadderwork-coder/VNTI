@@ -38,7 +38,7 @@ const urls = (cc) => {
 	return { home: `http://${host}:${p.home}`, node: `http://${host}:${p.node}`, nodeIntegration: `http://${host}:${p.nodeIntegration}`, traveller: `http://${host}:${p.traveller}`, government: `http://${host}:${p.government}` };
 };
 const gated = (url) => gate && domain && /^https:\/\/(sim|travel-|gov-)/.test(url);
-const products = { JM: 'JM-VISIT-MULTI', TT: 'TT-VISIT-30' };
+const products = { JM: 'JM-PRECLEARANCE', TT: 'TT-PRECLEARANCE' };
 const nationalities = { JM: 'JAM', TT: 'TTO', BB: 'BRB', GY: 'GUY', BS: 'BHS', HT: 'HTI', SR: 'SUR', BZ: 'BLZ', JO: 'JOR' };
 const simulators = domain ? `https://sim.${domain}` : `http://${host}:5300`;
 

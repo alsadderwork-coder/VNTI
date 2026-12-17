@@ -110,7 +110,7 @@ public sealed class ServiceContentTests
     {
         var seed = Seed();
         var definition = seed with { Fees = [.. seed.Fees.Select(f => f.Code == "base" ? f with { TaxRatePercent = 15 } : f)] };
-        var version = ProductVersion.Create(Guid.CreateVersion7(), "JM", "JM-VISIT-MULTI", 1, "Visit", definition.ToJson(), "author", Now);
+        var version = ProductVersion.Create(Guid.CreateVersion7(), "JM", "JM-PRECLEARANCE", 1, "Visit", definition.ToJson(), "author", Now);
         var platform = new PlatformFee("JM", "JMD", 20, 30, "VNTI service fee", "VNTI-01", 15, "pilot-1");
         var breakdown = SvcProducts.Breakdown(version, definition, platform);
 

@@ -103,7 +103,7 @@ public sealed class FirstVisitTests(PostgresFixture postgres)
         (await tt.PutAsJsonAsync("/api/traveller/profile/personal", new { firstVisit = true, givenNames = "Ama", surname = "Notyet", dateOfBirth = "1990-02-02", nationality = "GHA" }, ct)).EnsureSuccessStatusCode();
         (await tt.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "GHA", number = $"NY{Random.Shared.Next(1000000, 9999999)}", expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
         (await tt.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).EnsureSuccessStatusCode();
-        (await tt.PostAsJsonAsync("/api/traveller/submissions", new { consentGiven = true, items = new[] { new { destination = "TT", productCode = "TT-VISIT-30", expedited = false, answers = TravellerFlow.Answers } } }, ct)).EnsureSuccessStatusCode();
+        (await tt.PostAsJsonAsync("/api/traveller/submissions", new { consentGiven = true, items = new[] { new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers = TravellerFlow.Answers } } }, ct)).EnsureSuccessStatusCode();
         var drafts = await TravellerFlow.WaitForStatusAsync(tt, "TT", "NotAccepted", ct);
         Assert.Contains("first-time visitors", drafts.Single(d => d.GetProperty("destination").GetString() == "TT").GetRawText(), StringComparison.Ordinal);
     }

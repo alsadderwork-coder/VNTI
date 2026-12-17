@@ -72,7 +72,7 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
         var both = await home.PostAsJsonAsync("/api/traveller/submissions", new
         {
             consentGiven = true,
-            items = new[] { new { destination = "TT", productCode = "TT-VISIT-30", expedited = false, answers = TravellerFlow.Answers, sealedAnswers = SealedAnswers.Seal("TT-VISIT-30", TravellerFlow.Answers, KeyOf("TT")) } },
+            items = new[] { new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers = TravellerFlow.Answers, sealedAnswers = SealedAnswers.Seal("TT-PRECLEARANCE", TravellerFlow.Answers, KeyOf("TT")) } },
         }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, both.StatusCode);
 
@@ -82,8 +82,8 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
             consentGiven = true,
             items = new object[]
             {
-                new { destination = "TT", productCode = "TT-VISIT-30", expedited = false, answers = new Dictionary<string, string>(), sealedAnswers = SealedAnswers.Seal("TT-VISIT-30", TravellerFlow.Answers, KeyOf("TT")) },
-                new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = false, answers = new Dictionary<string, string>(), sealedAnswers = SealedAnswers.Seal("TT-VISIT-30", TravellerFlow.Answers, KeyOf("JM")) },
+                new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers = new Dictionary<string, string>(), sealedAnswers = SealedAnswers.Seal("TT-PRECLEARANCE", TravellerFlow.Answers, KeyOf("TT")) },
+                new { destination = "JM", productCode = "JM-PRECLEARANCE", expedited = false, answers = new Dictionary<string, string>(), sealedAnswers = SealedAnswers.Seal("TT-PRECLEARANCE", TravellerFlow.Answers, KeyOf("JM")) },
             },
         }, ct);
         Assert.True(submitted.IsSuccessStatusCode, await submitted.Content.ReadAsStringAsync(ct));
@@ -97,7 +97,7 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
         var stale = await home.PostAsJsonAsync($"/api/traveller/submissions/{application}/countries", new
         {
             consentGiven = true,
-            items = new[] { new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = false, answers = new Dictionary<string, string>(), sealedAnswers = SealedAnswers.Seal("JM-VISIT-MULTI", TravellerFlow.Answers, KeyOf("TT")) } },
+            items = new[] { new { destination = "JM", productCode = "JM-PRECLEARANCE", expedited = false, answers = new Dictionary<string, string>(), sealedAnswers = SealedAnswers.Seal("JM-PRECLEARANCE", TravellerFlow.Answers, KeyOf("TT")) } },
         }, ct);
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
     }

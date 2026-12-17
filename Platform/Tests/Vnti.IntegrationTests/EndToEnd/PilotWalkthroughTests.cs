@@ -50,8 +50,8 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
             consentGiven = true,
             items = new[]
             {
-                new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = true, answers, primary = false }, // ADR-051: hosted by TT, which decides first
-                new { destination = "TT", productCode = "TT-VISIT-30", expedited = false, answers, primary = true },
+                new { destination = "JM", productCode = "JM-PRECLEARANCE", expedited = true, answers, primary = false }, // ADR-051: hosted by TT, which decides first
+                new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers, primary = true },
             },
         }, ct);
         submit.EnsureSuccessStatusCode();
@@ -160,7 +160,7 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         (await home.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "EGY", number = "WATCH0001", expiresOn = "2033-01-01" }, ct)).EnsureSuccessStatusCode();
         (await home.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = face }, ct)).EnsureSuccessStatusCode();
         var answers = new Dictionary<string, string> { ["purpose"] = "Business", ["arrivalDate"] = "2027-02-01", ["stayDays"] = "5", ["funds"] = "3000" };
-        (await home.PostAsJsonAsync("/api/traveller/submissions", new { consentGiven = true, items = new[] { new { destination = "TT", productCode = "TT-VISIT-30", expedited = false, answers } } }, ct)).EnsureSuccessStatusCode();
+        (await home.PostAsJsonAsync("/api/traveller/submissions", new { consentGiven = true, items = new[] { new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers } } }, ct)).EnsureSuccessStatusCode();
         var drafts = await WaitForDraftsAsync(home, d => Status(d, "TT") == "PaymentRequired", "payment", ct);
         var checkoutId = drafts[0].GetProperty("checkoutUrl").GetString()!.Split('/').Last();
         (await sim.PostAsync($"/payments/v1/checkouts/{checkoutId}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
