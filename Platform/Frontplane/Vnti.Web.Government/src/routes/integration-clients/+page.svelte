@@ -31,8 +31,15 @@
 	const ar = $derived(page.data.locale === 'ar');
 
 	// The form of a new or changed grant. Kept here, because the permissions on offer depend on who it is for.
-	type Draft = { id: string; kind: 'country' | 'system'; member: string; name: string; description: string; scopes: string[]; networks: string };
-	const blank = (): Draft => ({ id: '', kind: 'country', member: '', name: '', description: '', scopes: [], networks: '' });
+	type Draft = { id: string; kind: 'country' | 'system'; member: string; name: string; description: string; scopes: string[]; networks: string; roles: string[]; accessFrom: string; accessUntil: string };
+	const blank = (): Draft => ({ id: '', kind: 'country', member: '', name: '', description: '', scopes: [], networks: '', roles: [], accessFrom: '', accessUntil: '' });
+	/** datetime-local wants local time without a zone. */
+	const local = (iso?: string | null) => {
+		if (!iso) return '';
+		const d = new Date(iso);
+		return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+	};
+	const roleName = (code: string) => data.options.systemRoles?.find((r) => r.code === code)?.name ?? code;
 	// The draft outlives the dialog: its fields are still bound while the dialog closes.
 	let draft = $state<Draft>(blank());
 	let editing = $state(false);
@@ -51,9 +58,9 @@
 		editing = true;
 	}
 	const add = () => show({ ...blank(), kind: data.options.members.length ? 'country' : 'system' });
-	const edit = (c: IntegrationClient) => show({ id: c.id, kind: c.memberCountry ? 'country' : 'system', member: c.memberCountry ?? '', name: c.name, description: c.description ?? '', scopes: [...c.scopes], networks: c.networks.join('\n') });
+	const edit = (c: IntegrationClient) => show({ id: c.id, kind: c.memberCountry ? 'country' : 'system', member: c.memberCountry ?? '', name: c.name, description: c.description ?? '', scopes: [...c.scopes], networks: c.networks.join('\n'), roles: [...(c.roles ?? [])], accessFrom: local(c.accessFrom), accessUntil: local(c.accessUntil) });
 	function setKind(kind: Draft['kind']) {
-		if (draft.kind !== kind) draft = { ...draft, kind, member: '', name: '', scopes: [] };
+		if (draft.kind !== kind) draft = { ...draft, kind, member: '', name: '', scopes: [], roles: [] };
 	}
 	// The country's name is a good name for its grant; a name somebody typed stays.
 	function setMember(code: string) {
@@ -121,6 +128,14 @@
 							<dt class="text-muted-foreground">{t('ic.clientId')}</dt><dd><CodeChip value={c.clientId} copyLabel={t('ic.copy')} /></dd>
 							<dt class="text-muted-foreground">{t('ic.networks')}</dt>
 							<dd class="flex flex-wrap gap-1">{#each c.networks as n (n)}<code class="rounded bg-muted px-1.5 py-0.5 text-xs" dir="ltr">{n}</code>{/each}</dd>
+							{#if c.roles?.length}
+								<dt class="text-muted-foreground">{t('ic.roles')}</dt>
+								<dd class="flex flex-wrap gap-1">{#each c.roles as r (r)}<Badge variant="secondary">{roleName(r)}</Badge>{/each}</dd>
+							{/if}
+							{#if c.accessFrom || c.accessUntil}
+								<dt class="text-muted-foreground">{t('ic.period')}</dt>
+								<dd>{c.accessFrom ? f.dateTime(c.accessFrom) : t('ic.periodOpen')} <span class="inline-block rtl:rotate-180">→</span> {c.accessUntil ? f.dateTime(c.accessUntil) : t('ic.periodOpen')}</dd>
+							{/if}
 							<dt class="text-muted-foreground">{t('ic.secretSince')}</dt><dd>{f.dateTime(c.secretRotatedAt)}</dd>
 							<dt class="text-muted-foreground">{t('ic.totpSince')}</dt><dd>{c.hasTotpKey ? f.dateTime(c.totpRotatedAt) : t('common.none')}</dd>
 							<dt class="text-muted-foreground">{t('ic.lastUsed')}</dt>
@@ -190,6 +205,25 @@
 	<div class="grid gap-4 sm:grid-cols-2">
 		<Label>{t('case.name')}<Input name="name" required maxlength={100} bind:value={draft.name} dir="auto" autocomplete="off" /></Label>
 		<Label>{t('des.description')}<Input name="description" maxlength={500} bind:value={draft.description} dir="auto" autocomplete="off" /></Label>
+	</div>
+	{#if draft.kind === 'system' && data.options.systemRoles?.length}
+		<!-- ADR-055: roles as well as single permissions; the client gets what an outside system may hold of each role. -->
+		<fieldset class="grid gap-2">
+			<legend class="mb-1 text-sm font-medium">{t('ic.roles')}</legend>
+			<div class="grid gap-2 sm:grid-cols-2">
+				{#each data.options.systemRoles as r (r.code)}
+					<label class="flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 text-sm has-checked:border-primary has-checked:bg-primary/5">
+						<input type="checkbox" name="role" value={r.code} class="mt-0.5" bind:group={draft.roles} />
+						<span class="grid gap-0.5"><span class="font-medium">{r.name}</span><span class="text-xs text-muted-foreground" dir="ltr">{r.permissions.join(', ')}</span></span>
+					</label>
+				{/each}
+			</div>
+			<span class="text-xs text-muted-foreground">{t('ic.rolesHelp')}</span>
+		</fieldset>
+	{/if}
+	<div class="grid gap-4 sm:grid-cols-2">
+		<Label>{t('ic.accessFrom')}<Input type="datetime-local" name="accessFrom" bind:value={draft.accessFrom} /></Label>
+		<Label>{t('ic.accessUntil')}<Input type="datetime-local" name="accessUntil" bind:value={draft.accessUntil} /></Label>
 	</div>
 	<fieldset>
 		<legend class="mb-2 text-sm font-medium">{t('ic.scopes')}</legend>

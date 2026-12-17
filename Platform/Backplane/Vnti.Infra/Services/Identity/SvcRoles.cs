@@ -22,7 +22,12 @@ public sealed record OverrideView(Guid Id, Guid AccountId, string Permission, bo
 
 public sealed record OverrideInput(string Permission, bool Grant, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, string Reason);
 
-public sealed record AccessView(Guid AccountId, string Role, IReadOnlyList<string> RolePermissions, IReadOnlyList<string> Effective, IReadOnlyList<OverrideView> Overrides);
+public sealed record AccessView(Guid AccountId, string Role, IReadOnlyList<string> RolePermissions, IReadOnlyList<string> Effective, IReadOnlyList<OverrideView> Overrides, AttributesView? Attributes = null);
+
+/// <summary>ADR-055: attribute rules on a staff account. Null fields mean no rule.</summary>
+public sealed record AttributesView(IReadOnlyList<string> ExtraRoles, IReadOnlyList<string> Networks, DateTimeOffset? AccessFrom, DateTimeOffset? AccessUntil, string? MaxGrantRisk, string? UpdatedBy, DateTimeOffset? UpdatedAt, bool Supported = true);
+
+public sealed record AttributesInput(IReadOnlyList<string>? ExtraRoles, IReadOnlyList<string>? Networks, DateTimeOffset? AccessFrom, DateTimeOffset? AccessUntil, string? MaxGrantRisk, string Reason);
 
 /// <summary>
 /// Which permissions an account holds (ADR-039): its role's permissions from the role table (or the built-in
@@ -32,6 +37,34 @@ public sealed record AccessView(Guid AccountId, string Role, IReadOnlyList<strin
 public static class AccessResolver
 {
     public static bool Editable(ISession session) => session.SessionFactory.GetClassMetadata(typeof(StaffRole)) is not null;
+
+    /// <summary>ADR-055: attribute rules exist in this store (the node).</summary>
+    public static bool HasAttributes(ISession session) => session.SessionFactory.GetClassMetadata(typeof(AccountAccess)) is not null;
+
+    public static async Task<AccountAccess?> AttributesAsync(ISession session, Guid accountId, CancellationToken cancellationToken) =>
+        HasAttributes(session) ? await session.GetAsync<AccountAccess>(accountId, cancellationToken) : null;
+
+    /// <summary>Why an account may not work now or from this address (ADR-055), or null. No rule row means no refusal.</summary>
+    public static async Task<string?> AttributeRefusalAsync(ISession session, Guid accountId, System.Net.IPAddress? from, DateTimeOffset now, bool checkNetwork, CancellationToken cancellationToken) =>
+        Refusal(await AttributesAsync(session, accountId, cancellationToken), from, now, checkNetwork);
+
+    public static string? Refusal(AccountAccess? access, System.Net.IPAddress? from, DateTimeOffset now, bool checkNetwork = true)
+    {
+        if (access is null)
+        {
+            return null;
+        }
+
+        if (!access.InWindow(now))
+        {
+            return access.AccessUntil is { } until && until <= now ? $"access period ended {until:O}" : $"access period starts {access.AccessFrom:O}";
+        }
+
+        var networks = Parse(access.NetworksJson);
+        return checkNetwork && networks.Count > 0 && !SvcIntegrationClients.Allowed(networks, from)
+            ? $"address {(from is null ? "unknown" : SvcIntegrationClients.Normalise(from))} is not in the person's networks"
+            : null;
+    }
 
     public static async Task<IReadOnlyList<string>> RolePermissionsAsync(ISession session, string role, CancellationToken cancellationToken)
     {
@@ -52,6 +85,16 @@ public static class AccessResolver
         }
 
         var permissions = (await RolePermissionsAsync(session, account.Role, cancellationToken)).ToHashSet(StringComparer.Ordinal);
+
+        // ADR-055: roles held on top of the main role add their permissions.
+        if (await AttributesAsync(session, account.Id, cancellationToken) is { } access)
+        {
+            foreach (var extra in Parse(access.ExtraRolesJson).Where(r => r != account.Role))
+            {
+                permissions.UnionWith(await RolePermissionsAsync(session, extra, cancellationToken));
+            }
+        }
+
         var overrides = await session.Query<PermissionOverride>().Where(o => o.AccountId == account.Id && o.RevokedAt == null).ToListAsync(cancellationToken);
         foreach (var o in overrides.Where(o => o.ActiveAt(now)))
         {
@@ -179,7 +222,86 @@ public sealed class SvcRoles(UnitOfWork unitOfWork, SvcAudit audit, TimeProvider
             account.Role,
             await AccessResolver.RolePermissionsAsync(session, account.Role, cancellationToken),
             await AccessResolver.EffectiveAsync(session, account, now, cancellationToken),
-            overrides.Select(o => ToView(o, now)).ToList());
+            overrides.Select(o => ToView(o, now)).ToList(),
+            AccessResolver.HasAttributes(session) ? ToView(await AccessResolver.AttributesAsync(session, accountId, cancellationToken)) : new AttributesView([], [], null, null, null, null, null, Supported: false));
+    }
+
+    /// <summary>
+    /// ADR-055: sets a person's attribute rules: extra roles (assignable ones only), networks, access period and the
+    /// highest risk level they may grant. Nobody sets their own; the administrator role cannot be given as an extra role
+    /// (it changes the person's main role instead); every change is audited with the reason.
+    /// </summary>
+    public async Task<AttributesView> SetAttributesAsync(Guid accountId, AttributesInput input, string actor, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        if (!AccessResolver.HasAttributes(session))
+        {
+            throw ServiceProblemException.NotFound("attribute rules");
+        }
+
+        var account = await StaffAsync(accountId, cancellationToken);
+        if (account.Id.ToString() == actor)
+        {
+            throw ServiceProblemException.Forbidden("self-administration", "you cannot change your own access; ask another administrator");
+        }
+
+        if (string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Trim().Length is < 3 or > 500)
+        {
+            throw ServiceProblemException.Invalid("reason", "record why, 3 to 500 characters");
+        }
+
+        var assignable = await AssignableAsync(cancellationToken);
+        var roles = (input.ExtraRoles ?? []).Select(r => r.Trim()).Where(r => r.Length > 0 && r != account.Role).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        if (roles.Count > 10)
+        {
+            throw ServiceProblemException.Invalid("extraRoles", "at most 10 extra roles");
+        }
+
+        if (roles.FirstOrDefault(r => !assignable.Contains(r) || r == Roles.AdminRoleFor(Platform)) is { } badRole)
+        {
+            throw ServiceProblemException.Invalid("extraRoles", $"'{badRole}' cannot be held as an extra role");
+        }
+
+        var networks = (input.Networks ?? []).Select(n => n.Trim()).Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+        if (networks.Count > SvcIntegrationClients.MaxNetworks)
+        {
+            throw ServiceProblemException.Invalid("networks", $"at most {SvcIntegrationClients.MaxNetworks} addresses or CIDR ranges");
+        }
+
+        if (networks.Select(SvcIntegrationClients.NetworkProblem).FirstOrDefault(p => p is not null) is { } problem)
+        {
+            throw ServiceProblemException.Invalid("networks", problem);
+        }
+
+        if (input.AccessFrom is { } from && input.AccessUntil is { } until && until <= from)
+        {
+            throw ServiceProblemException.Invalid("accessUntil", "the end must be after the start");
+        }
+
+        var risk = string.IsNullOrWhiteSpace(input.MaxGrantRisk) ? null : input.MaxGrantRisk.Trim();
+        if (risk is not null && !Vnti.Core.Services.Assessments.RiskLevels.All.Contains(risk))
+        {
+            throw ServiceProblemException.Invalid("maxGrantRisk", "low, medium, high, critical or none");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var row = await session.GetAsync<AccountAccess>(accountId, cancellationToken);
+        if (row is null)
+        {
+            row = AccountAccess.Create(accountId, actor, now);
+            await session.SaveAsync(row, cancellationToken);
+        }
+
+        row.ExtraRolesJson = JsonSerializer.Serialize(roles);
+        row.NetworksJson = JsonSerializer.Serialize(networks);
+        row.AccessFrom = input.AccessFrom;
+        row.AccessUntil = input.AccessUntil;
+        row.MaxGrantRisk = risk;
+        row.UpdatedBy = actor;
+        row.UpdatedAt = now;
+        await audit.AppendAsync(session, new AuditEntry(actor, "access.attributes-set", AuditOutcomes.Succeeded, countryCode, TargetType: nameof(UserAccount), TargetId: accountId.ToString(),
+            Reason: $"roles [{string.Join(", ", roles)}]; networks [{string.Join(", ", networks)}]; period {input.AccessFrom:O} to {input.AccessUntil:O}; max grant risk {risk ?? "none"}: {input.Reason.Trim()}"), cancellationToken);
+        return ToView(row);
     }
 
     public async Task<OverrideView> AddOverrideAsync(Guid accountId, OverrideInput input, string actor, CancellationToken cancellationToken)
@@ -248,6 +370,10 @@ public sealed class SvcRoles(UnitOfWork unitOfWork, SvcAudit audit, TimeProvider
 
     private static RoleView ToView(StaffRole r, IReadOnlyDictionary<string, int> holders) =>
         new(r.Code, r.Name, r.NameAr, r.Description, AccessResolver.Parse(r.PermissionsJson), r.BuiltIn, r.Active, holders.GetValueOrDefault(r.Code), r.UpdatedBy, r.UpdatedAt);
+
+    private static AttributesView ToView(AccountAccess? a) => a is null
+        ? new AttributesView([], [], null, null, null, null, null)
+        : new AttributesView(AccessResolver.Parse(a.ExtraRolesJson), AccessResolver.Parse(a.NetworksJson), a.AccessFrom, a.AccessUntil, a.MaxGrantRisk, a.UpdatedBy, a.UpdatedAt);
 
     private static OverrideView ToView(PermissionOverride o, DateTimeOffset now) =>
         new(o.Id, o.AccountId, o.Permission, o.IsGrant, o.StartsAt, o.EndsAt, o.Reason, o.CreatedBy, o.CreatedAt, o.RevokedBy, o.RevokedAt, o.ActiveAt(now));

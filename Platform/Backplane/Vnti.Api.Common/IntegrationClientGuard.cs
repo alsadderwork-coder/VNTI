@@ -12,27 +12,35 @@ namespace Vnti.Api.Common;
 
 public sealed record ReasonInput(string Reason);
 
-/// <summary>Node only: integration-client tokens may be used only from the client's allowed addresses.</summary>
+/// <summary>Node only: attribute rules (ABAC) on every call made with a staff or integration-client token.</summary>
 public static class IntegrationClientGuard
 {
     /// <summary>
-    /// ADR-039: every call made with an integration client's token is checked again here: the client must still be
-    /// active and the caller's address in its networks. A refusal is audited with the address and returns 403.
+    /// ADR-039 and ADR-055: every call made with a token is checked again here against the caller's attributes. An
+    /// integration client must still be active, inside its access period and calling from one of its networks. A staff
+    /// account must be inside its access period and, when it has networks, calling from one of them (the portal passes
+    /// the browser's address, trusted only from ForwardedHeaders:TrustedNetworks). A refusal is audited and returns 403.
     /// </summary>
     public static IApplicationBuilder UseIntegrationClientGuard(this IApplicationBuilder app) => app.Use(async (context, next) =>
     {
-        if (context.User.Identity?.IsAuthenticated == true && context.User.FindFirst(VntiClaims.Role)?.Value == Roles.Integration)
+        if (context.User.Identity?.IsAuthenticated == true)
         {
             var subject = context.User.FindFirst("sub")?.Value ?? string.Empty;
-            string? refusal;
-            using (var session = context.RequestServices.GetRequiredService<ISessionFactory>().OpenSession())
+            var integration = context.User.FindFirst(VntiClaims.Role)?.Value == Roles.Integration;
+            string? refusal = null;
+            if (integration || Guid.TryParse(subject, out _))
             {
-                refusal = await IntegrationRefusalAsync(session, subject, context.Connection.RemoteIpAddress, context.RequestAborted);
+                using var session = context.RequestServices.GetRequiredService<ISessionFactory>().OpenSession();
+                var now = context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
+                var from = context.Connection.RemoteIpAddress;
+                refusal = integration
+                    ? await IntegrationRefusalAsync(session, subject, from, now, context.RequestAborted)
+                    : await AccessResolver.AttributeRefusalAsync(session, Guid.Parse(subject), from, now, checkNetwork: true, context.RequestAborted);
             }
 
             if (refusal is not null)
             {
-                await AccessDenial.AuditAsync(context, "integration-client.call-refused", refusal);
+                await AccessDenial.AuditAsync(context, integration ? "integration-client.call-refused" : "abac.denied", refusal);
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 return;
             }
@@ -41,7 +49,7 @@ public static class IntegrationClientGuard
         await next(context);
     });
 
-    private static async Task<string?> IntegrationRefusalAsync(NHibernate.ISession session, string subject, System.Net.IPAddress? from, CancellationToken cancellationToken)
+    private static async Task<string?> IntegrationRefusalAsync(NHibernate.ISession session, string subject, System.Net.IPAddress? from, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (!subject.StartsWith(SvcIntegrationClients.SubjectPrefix, StringComparison.Ordinal))
         {
@@ -50,10 +58,7 @@ public static class IntegrationClientGuard
 
         var clientId = subject[SvcIntegrationClients.SubjectPrefix.Length..];
         var client = await session.Query<IntegrationClient>().SingleOrDefaultAsync(c => c.ClientId == clientId, cancellationToken);
-        return client is null ? "unknown client"
-            : client.Status != IntegrationClientStatus.Active ? $"client is {client.Status}"
-            : !SvcIntegrationClients.Allowed(client, from) ? $"address {from?.ToString() ?? "unknown"} is not in the client's networks"
-            : null;
+        return SvcIntegrationClients.Refusal(client, from, now);
     }
 }
 

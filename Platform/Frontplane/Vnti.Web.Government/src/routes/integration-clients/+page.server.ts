@@ -30,12 +30,17 @@ export type IntegrationClient = {
 	totpRotatedAt?: string | null;
 	lastUsedAt?: string | null;
 	lastUsedFrom?: string | null;
+	/** ADR-055: roles an outside system holds, and the period it may be used in. */
+	roles?: string[] | null;
+	accessFrom?: string | null;
+	accessUntil?: string | null;
 };
 
 /** Access another member country gave this one. Secret and TOTP key are stored and never returned. */
 export type PartnerCredential = { country: string; clientId?: string | null; savedBy?: string | null; savedAt?: string | null; lastTokenAt?: string | null; lastProblem?: string | null; lastProblemAt?: string | null };
 
-type Options = { members: string[]; countryModules: PermissionModule[]; systemModules: PermissionModule[] };
+export type ClientRoleOption = { code: string; name: string; permissions: string[] };
+type Options = { members: string[]; countryModules: PermissionModule[]; systemModules: PermissionModule[]; systemRoles?: ClientRoleOption[] | null };
 type Issued = { client: { clientId: string; name: string }; secret?: string | null; totpKey?: string | null };
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
@@ -81,7 +86,16 @@ export const actions: Actions = {
 	save: async ({ request, cookies, locals }) => {
 		const f = await request.formData();
 		const id = text(f, 'id');
-		const body = { name: text(f, 'name'), description: text(f, 'description') || null, scopes: f.getAll('scope').map(String), networks: lines(f.get('networks')) };
+		const iso = (name: string) => (text(f, name) ? new Date(text(f, name)).toISOString() : null);
+		const body = {
+			name: text(f, 'name'),
+			description: text(f, 'description') || null,
+			scopes: f.getAll('scope').map(String),
+			networks: lines(f.get('networks')),
+			roles: f.getAll('role').map(String),
+			accessFrom: iso('accessFrom'),
+			accessUntil: iso('accessUntil')
+		};
 		return id ? run(cookies, `/integration-clients/${id}`, 'PUT', body, i18n(locals.locale).t('ic.done.updated')) : issue(cookies, '/integration-clients', { ...body, memberCountry: text(f, 'memberCountry') || null });
 	},
 	approve: async ({ request, cookies, locals }) => run(cookies, `/integration-clients/${text(await request.formData(), 'id')}/approve`, 'POST', undefined, i18n(locals.locale).t('ic.done.approved')),

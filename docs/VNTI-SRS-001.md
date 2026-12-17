@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.0, one pre-clearance service with multiple entry per member country (supersedes 2.9; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.1, attribute rules on top of roles and an AMAN-style risk matrix builder (supersedes 3.0; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 17 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -37,6 +37,7 @@ security team, government stakeholders, and Claude Code\
 | 2.8 | 17 December 2026 | Ahmad (10:45 UTC: choose your country first, one profile there; 10:47 UTC: "we will have only one application, and that application could be renewed"; 10:49 UTC agreed to amendments and the rejection rule; 11:05 UTC: "first selection will be choose your nationality ... if user choose another the system will ask the user to select the country he will submit the application to") | ADR-051: FR-APP-028 to FR-APP-031 added (nationality first, one application per traveller, amendments, renewal inside the application, approved-until date); FR-ID-019 added (address and phone, profile documents). Assumptions A199 to A207, open item O27 |
 | 2.9 | 17 December 2026 | Ahmad (13:34 UTC: "i think no need for the Operations console it should be within the same goverment portal just with RBAC/ABAC its easier for us and will unify the technology , and for the admin seeding data, database realtionship this is pure technical so it can be there") | ADR-052 (decision card 13:50 UTC "One staff account per country"): FR-ADM-011 added (one government portal per country; citizen profile screens as a permission-controlled section; one staff account per country, accepted by the home service with only the citizen profile permissions); sections 14.3 and 14.4 amended. Assumptions A208 to A212, open item O23 narrowed, O28 added |
 | 3.0 | 17 December 2026 | Ahmad (13:38 UTC: "for now we will have only one service is the global pre-clearance and multiple entry visa for all the member countries now no need for multiple service and he select the service") | ADR-053: FR-DST-012 added (one pre-clearance service, multiple entry, per member country; traveller chooses countries; never called a visa unless the country's law gives it that effect). Assumptions A213 to A218, open item O29 |
+| 3.1 | 17 December 2026 | Ahmad (15:19 UTC: "Now make sure the system is using RBac/Abac for everything including the integration client You can check how aman user permissions work for your reference Also don't forget the dynamic risk matrix builder like aman must be there") | ADR-055: FR-ADM-012 added (attribute rules on staff accounts and integration clients); FR-APP-025 amended (matrix size, step names, painted cells, criteria placed on a cell, combination method, builder with a live test); AT-062 added. Assumptions A224 to A231, open item O30 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -1294,6 +1295,14 @@ matrix (criteria on likelihood or severity, each with a condition and a
 score, and level bands) that runs when the application arrives and again
 in a workflow step. The level MUST stay within that country and MUST NOT
 cause an automatic refusal (ADR-049 decision 5).
+(v3.1) The country MUST be able to build the matrix in the government
+portal: a size of 3 to 5 cells a side, names for the steps, a level per
+cell (never lower than a less risky neighbouring cell), criteria placed
+on a cell or scoring one axis, each with a category and officer messages
+in English and Arabic, and the choice between combining the highest
+likelihood and severity or taking the worst single criterion. The
+builder MUST offer a test against sample facts that stores nothing.
+Changes MUST be activated by a second administrator (ADR-055).
 
 **FR-APP-026 (P1) (v2.6):** A product version MAY carry workflow variants
 for lists of applicant nationalities. The variant MUST be chosen when the
@@ -1744,6 +1753,18 @@ open citizen profiles and the two stores' data stays separate. There is
 no separate operations console. Technical commands (migrations, seed
 data, development secrets, trust tooling) stay in `Vnti.Admin` without
 a user interface (ADR-052).
+
+**FR-ADM-012 (P1) (v3.1):** Access at a node MUST be the role plus
+attribute rules. A staff account MAY hold extra roles, a list of
+networks, an access period and the highest risk level of case it may
+grant. The period and networks MUST be checked at sign-in and on every
+request; the period also at refresh; the risk ceiling on every grant,
+with refusal and referral left open. An integration client for an outside
+system MAY hold roles, of which it gets only the permissions an outside
+system may hold, and every client MAY have an access period checked at
+token issue and on every call. Nobody changes their own rules; every
+change MUST be audited with its reason, and a change to a client's roles
+or period MUST be approved by a second administrator (ADR-055).
 
 ## 6.17 Trusted-traveller programme features (v1.4)
 
@@ -3247,6 +3268,16 @@ level is not in any message to Jamaica or the traveller.
 **AT-061 --- Card after every decision (v2.6):** No card is issued while
 any country of the submission has not decided. When the last one
 decides, the card is issued with the granted countries only.
+
+**AT-062 --- Attribute rules and risk ceiling (v3.1):** In Jamaica, an
+officer given the supervisor role as an extra role gets its permissions
+at the next sign-in. With an office network set, the same token works
+from the office and is refused (403, audited) from elsewhere. With an
+access period that has ended, sign-in fails. With a medium risk ceiling,
+the officer cannot grant a case the matrix rates critical, and a
+supervisor without a ceiling can. An outside system holding the officer
+role gets `applications.read`; once its access period ends, its earlier
+token is refused.
 
 ## 16.3 Definition of done
 

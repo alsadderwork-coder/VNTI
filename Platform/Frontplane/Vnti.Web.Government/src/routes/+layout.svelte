@@ -33,7 +33,7 @@
 		History,
 		ShieldCheck,
 		Network,
-		Settings2, LayoutList, Receipt, LogOut, Copy, IdCard, Inbox, KeyRound, FileSearch, Cable } from '@lucide/svelte';
+		Settings2, LayoutList, Receipt, LogOut, Copy, IdCard, Inbox, KeyRound, FileSearch, Cable, Gauge } from '@lucide/svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -71,6 +71,7 @@
 		add(P.verifiersManage, { href: '/verifiers', label: t('nav.verifiers'), icon: ScanLine, group: config });
 		add(P.notificationsManage, { href: '/notifications', label: t('nav.notifications'), icon: Bell, group: config });
 		add(P.settingsManage, { href: '/settings', label: t('nav.settings'), icon: Settings2, group: config });
+		add(P.settingsManage, { href: '/risk-matrix', label: t('nav.riskMatrix'), icon: Gauge, group: config });
 		add(P.usersManage, { href: '/users', label: t('nav.staff'), icon: Users, group: access });
 		add(P.rolesManage, { href: '/roles', label: t('nav.roles'), icon: ShieldCheck, group: access });
 		add(P.integrationClientsManage, { href: '/integration-clients', label: t('nav.integrationClients'), icon: Network, group: access });

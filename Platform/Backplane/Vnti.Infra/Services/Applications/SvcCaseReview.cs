@@ -6,6 +6,7 @@ using Vnti.Core.Domain.Entities;
 using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services;
 using Vnti.Core.Services.Applications;
+using Vnti.Core.Services.Assessments;
 using Vnti.Core.Services.Catalogue;
 using Vnti.Core.Services.Messaging;
 using Vnti.Infra.NHibernate;
@@ -15,6 +16,7 @@ using Vnti.Infra.Services.Assessments;
 using Vnti.Infra.Services.Audit;
 using Vnti.Infra.Services.Authorisations;
 using Vnti.Infra.Services.Exchange;
+using Vnti.Infra.Services.Identity;
 using Vnti.Infra.Services.Integrations;
 using Vnti.Infra.Services.Movement;
 using Vnti.Infra.Services.Notifications;
@@ -217,7 +219,14 @@ public sealed class SvcCaseReview(
     public async Task ClaimAsync(Guid applicationId, string actor, string role, CancellationToken cancellationToken)
     {
         var task = await OpenTaskAsync(applicationId, cancellationToken);
-        if (task.RequiredRole != role && role != Core.Services.Security.Roles.Supervisor)
+        var held = new List<string> { role };
+        if (Guid.TryParse(actor, out var actorId) && await AccessResolver.AttributesAsync(unitOfWork.Session, actorId, cancellationToken) is { } access)
+        {
+            // ADR-055: roles held on top of the main role count for a task's role too.
+            held.AddRange(AccessResolver.Parse(access.ExtraRolesJson));
+        }
+
+        if (!held.Contains(task.RequiredRole) && !held.Contains(Core.Services.Security.Roles.Supervisor))
         {
             throw new ServiceProblemException(ProblemKind.Forbidden, "role", $"this task needs the {task.RequiredRole} role");
         }
@@ -230,6 +239,20 @@ public sealed class SvcCaseReview(
         task.Status = ReviewTaskStatus.Claimed;
         task.ClaimedBy = actor;
         await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "review-task.claimed", AuditOutcomes.Succeeded, TargetType: nameof(ReviewTask), TargetId: task.Id.ToString()), cancellationToken);
+    }
+
+    /// <summary>ADR-055: the person who claimed a case lets go of it, for example to refer a case above their risk limit.</summary>
+    public async Task ReleaseAsync(Guid applicationId, string actor, CancellationToken cancellationToken)
+    {
+        var task = await OpenTaskAsync(applicationId, cancellationToken);
+        if (task.Status != ReviewTaskStatus.Claimed || task.ClaimedBy != actor)
+        {
+            throw ServiceProblemException.Conflict("not-claimed-by-you", "only the person who claimed the case can release it");
+        }
+
+        task.Status = ReviewTaskStatus.Open;
+        task.ClaimedBy = null;
+        await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "review-task.released", AuditOutcomes.Succeeded, TargetType: nameof(ReviewTask), TargetId: task.Id.ToString()), cancellationToken);
     }
 
     public async Task DecideAsync(Guid applicationId, DecisionInput input, string actor, CancellationToken cancellationToken)
@@ -261,6 +284,16 @@ public sealed class SvcCaseReview(
         if (task is { Status: ReviewTaskStatus.Claimed } && task.ClaimedBy != actor)
         {
             throw ServiceProblemException.Conflict("claimed", "another officer has claimed this case");
+        }
+
+        // ADR-055 (AMAN's maximum approval risk): a person may grant only cases up to their risk ceiling; refusing and
+        // referring stay open to them, so a case above it goes to someone allowed to grant it.
+        if (input.Outcome == DecisionOutcome.Grant && Guid.TryParse(actor, out var actorId)
+            && await AccessResolver.AttributesAsync(session, actorId, cancellationToken) is { MaxGrantRisk: { } ceiling }
+            && RiskLevels.Above(application.RiskLevel, ceiling))
+        {
+            await audit.AppendAsync(session, new AuditEntry(actor, "application.decided", AuditOutcomes.Denied, TargetType: nameof(DestinationApplication), TargetId: applicationId.ToString(), Reason: $"risk {application.RiskLevel} above the person's grant limit {ceiling}"), cancellationToken);
+            throw ServiceProblemException.Forbidden("risk-above-limit", $"this case is {application.RiskLevel} risk; you may grant up to {ceiling}. Refer it to someone allowed to grant it.");
         }
 
         if (reconsideration)
