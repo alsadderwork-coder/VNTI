@@ -119,7 +119,7 @@ scripts/             build.sh  test.sh  check-dependencies.sh
 | Aman.Api.Workflow | Vnti.Api.Workflow | Workflow endpoints and runtime registration, hosted in Main (ADR-007). |
 | Aman.Business.* | Vnti.Business.&lt;Country&gt; | One gRPC host per country with adapters to its outside systems; contracts in `Vnti.Contracts/Protos/business.proto`. Holds no case logic. |
 | Aman.Contracts | Vnti.Contracts | Federation envelope, credential formats, Business protos; no VNTI dependency. |
-| Aman.Admin | Vnti.Admin | Operations console plus the `migrate`, `dev-setup` and `trust` commands. |
+| Aman.Admin | Vnti.Admin | The `migrate`, `dev-setup`, `seed` and `trust` commands, no user interface (ADR-052: the former operations console is a section of the government portal). |
 | Aman.Web.* | Vnti.Web.Traveller, Vnti.Web.Government | SvelteKit portals. |
 | Aman.Simulation | Vnti.Simulation.Api | Simulated providers and government systems. |
 | Aman.K8s, Aman.Cicd | Platform/Cloud/Vnti.K8s, .github/workflows | Deployment and CI. |

@@ -43,47 +43,38 @@ services:
           - sim.${VNTI_DOMAIN}
           - travel-jm.${VNTI_DOMAIN}
           - gov-jm.${VNTI_DOMAIN}
-          - ops-jm.${VNTI_DOMAIN}
           - home-jm.${VNTI_DOMAIN}
           - node-jm.${VNTI_DOMAIN}
           - travel-tt.${VNTI_DOMAIN}
           - gov-tt.${VNTI_DOMAIN}
-          - ops-tt.${VNTI_DOMAIN}
           - home-tt.${VNTI_DOMAIN}
           - node-tt.${VNTI_DOMAIN}
           - travel-bb.${VNTI_DOMAIN}
           - gov-bb.${VNTI_DOMAIN}
-          - ops-bb.${VNTI_DOMAIN}
           - home-bb.${VNTI_DOMAIN}
           - node-bb.${VNTI_DOMAIN}
           - travel-gy.${VNTI_DOMAIN}
           - gov-gy.${VNTI_DOMAIN}
-          - ops-gy.${VNTI_DOMAIN}
           - home-gy.${VNTI_DOMAIN}
           - node-gy.${VNTI_DOMAIN}
           - travel-bs.${VNTI_DOMAIN}
           - gov-bs.${VNTI_DOMAIN}
-          - ops-bs.${VNTI_DOMAIN}
           - home-bs.${VNTI_DOMAIN}
           - node-bs.${VNTI_DOMAIN}
           - travel-ht.${VNTI_DOMAIN}
           - gov-ht.${VNTI_DOMAIN}
-          - ops-ht.${VNTI_DOMAIN}
           - home-ht.${VNTI_DOMAIN}
           - node-ht.${VNTI_DOMAIN}
           - travel-sr.${VNTI_DOMAIN}
           - gov-sr.${VNTI_DOMAIN}
-          - ops-sr.${VNTI_DOMAIN}
           - home-sr.${VNTI_DOMAIN}
           - node-sr.${VNTI_DOMAIN}
           - travel-bz.${VNTI_DOMAIN}
           - gov-bz.${VNTI_DOMAIN}
-          - ops-bz.${VNTI_DOMAIN}
           - home-bz.${VNTI_DOMAIN}
           - node-bz.${VNTI_DOMAIN}
           - travel-jo.${VNTI_DOMAIN}
           - gov-jo.${VNTI_DOMAIN}
-          - ops-jo.${VNTI_DOMAIN}
           - home-jo.${VNTI_DOMAIN}
           - node-jo.${VNTI_DOMAIN}
     depends_on:
@@ -108,12 +99,6 @@ services:
   node-jm-integration:
     ports: !reset []
 
-  ops-console-jm:
-    ports: !reset []
-    environment:
-      ASPNETCORE_ENVIRONMENT: Staging
-      Console__SecureCookies: "true"
-
   traveller-portal-jm:
     ports: !reset []
     environment:
@@ -127,7 +112,7 @@ services:
     environment:
       ORIGIN: https://gov-jm.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
-      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-jm.json
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-jm.json,${VNTI_TEST_USERS_DIR:-/none}/test-users-home-jm.json
 
   home-tt:
     ports: !reset []
@@ -140,12 +125,6 @@ services:
 
   node-tt-integration:
     ports: !reset []
-
-  ops-console-tt:
-    ports: !reset []
-    environment:
-      ASPNETCORE_ENVIRONMENT: Staging
-      Console__SecureCookies: "true"
 
   traveller-portal-tt:
     ports: !reset []
@@ -160,7 +139,7 @@ services:
     environment:
       ORIGIN: https://gov-tt.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
-      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-tt.json
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-tt.json,${VNTI_TEST_USERS_DIR:-/none}/test-users-home-tt.json
 
   home-bb:
     ports: !reset []
@@ -173,12 +152,6 @@ services:
 
   node-bb-integration:
     ports: !reset []
-
-  ops-console-bb:
-    ports: !reset []
-    environment:
-      ASPNETCORE_ENVIRONMENT: Staging
-      Console__SecureCookies: "true"
 
   traveller-portal-bb:
     ports: !reset []
@@ -193,7 +166,7 @@ services:
     environment:
       ORIGIN: https://gov-bb.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
-      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-bb.json
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-bb.json,${VNTI_TEST_USERS_DIR:-/none}/test-users-home-bb.json
 
   home-gy:
     ports: !reset []
@@ -206,12 +179,6 @@ services:
 
   node-gy-integration:
     ports: !reset []
-
-  ops-console-gy:
-    ports: !reset []
-    environment:
-      ASPNETCORE_ENVIRONMENT: Staging
-      Console__SecureCookies: "true"
 
   traveller-portal-gy:
     ports: !reset []
@@ -226,7 +193,7 @@ services:
     environment:
       ORIGIN: https://gov-gy.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
-      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-gy.json
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-gy.json,${VNTI_TEST_USERS_DIR:-/none}/test-users-home-gy.json
 
   home-bs:
     ports: !reset []
@@ -239,12 +206,6 @@ services:
 
   node-bs-integration:
     ports: !reset []
-
-  ops-console-bs:
-    ports: !reset []
-    environment:
-      ASPNETCORE_ENVIRONMENT: Staging
-      Console__SecureCookies: "true"
 
   traveller-portal-bs:
     ports: !reset []
@@ -259,7 +220,7 @@ services:
     environment:
       ORIGIN: https://gov-bs.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
-      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-bs.json
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-bs.json,${VNTI_TEST_USERS_DIR:-/none}/test-users-home-bs.json
 
   home-ht:
     ports: !reset []
@@ -272,12 +233,6 @@ services:
 
   node-ht-integration:
     ports: !reset []
-
-  ops-console-ht:
-    ports: !reset []
-    environment:
-      ASPNETCORE_ENVIRONMENT: Staging
-      Console__SecureCookies: "true"
 
   traveller-portal-ht:
     ports: !reset []
@@ -292,7 +247,7 @@ services:
     environment:
       ORIGIN: https://gov-ht.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
-      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-ht.json
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-ht.json,${VNTI_TEST_USERS_DIR:-/none}/test-users-home-ht.json
 
   home-sr:
     ports: !reset []
@@ -305,12 +260,6 @@ services:
 
   node-sr-integration:
     ports: !reset []
-
-  ops-console-sr:
-    ports: !reset []
-    environment:
-      ASPNETCORE_ENVIRONMENT: Staging
-      Console__SecureCookies: "true"
 
   traveller-portal-sr:
     ports: !reset []
@@ -325,7 +274,7 @@ services:
     environment:
       ORIGIN: https://gov-sr.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
-      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-sr.json
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-sr.json,${VNTI_TEST_USERS_DIR:-/none}/test-users-home-sr.json
 
   home-bz:
     ports: !reset []
@@ -338,12 +287,6 @@ services:
 
   node-bz-integration:
     ports: !reset []
-
-  ops-console-bz:
-    ports: !reset []
-    environment:
-      ASPNETCORE_ENVIRONMENT: Staging
-      Console__SecureCookies: "true"
 
   traveller-portal-bz:
     ports: !reset []
@@ -358,7 +301,7 @@ services:
     environment:
       ORIGIN: https://gov-bz.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
-      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-bz.json
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-bz.json,${VNTI_TEST_USERS_DIR:-/none}/test-users-home-bz.json
 
   home-jo:
     ports: !reset []
@@ -371,12 +314,6 @@ services:
 
   node-jo-integration:
     ports: !reset []
-
-  ops-console-jo:
-    ports: !reset []
-    environment:
-      ASPNETCORE_ENVIRONMENT: Staging
-      Console__SecureCookies: "true"
 
   traveller-portal-jo:
     ports: !reset []
@@ -391,7 +328,7 @@ services:
     environment:
       ORIGIN: https://gov-jo.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
-      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-jo.json
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-jo.json,${VNTI_TEST_USERS_DIR:-/none}/test-users-home-jo.json
 
 volumes:
   caddy-data:

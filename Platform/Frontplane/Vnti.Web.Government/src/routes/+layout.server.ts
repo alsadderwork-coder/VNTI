@@ -4,6 +4,7 @@ import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ locals }) => ({
 	account: locals.account,
+	profileAccount: locals.profileAccount,
 	country,
 	locale: locals.locale,
 	theme: locals.theme,

@@ -20,8 +20,6 @@ public sealed record PublicUrls(Func<string, string> Portal, string Simulator, F
 
     public static string GovernmentHost(string country, string domain) => $"gov-{country.ToLowerInvariant()}.{domain}";
 
-    public static string OpsHost(string country, string domain) => $"ops-{country.ToLowerInvariant()}.{domain}";
-
     public static string HomeHost(string country, string domain) => $"home-{country.ToLowerInvariant()}.{domain}";
 
     public static string NodeHost(string country, string domain) => $"node-{country.ToLowerInvariant()}.{domain}";
@@ -38,8 +36,6 @@ public sealed record PublicUrls(Func<string, string> Portal, string Simulator, F
     public static int HomePort(int index) => 5101 + index;
 
     public static int NodePort(int index) => 5201 + index;
-
-    public static int OpsConsolePort(int index) => 5400 + index;
 
     public static PublicUrls Default(IReadOnlyList<string> countries) => new(
         country => $"http://localhost:{PortalPort(IndexOf(countries, country))}",
@@ -313,10 +309,9 @@ public static class EnvFiles
         foreach (var node in nodes)
         {
             var lower = node.Country.ToLowerInvariant();
-            var index = PublicUrls.Slot(countries, node.Country);
             var home = set.Home(node.Country);
-            notes.AppendLine($"Home {node.Country} reviewers (ops console, http://localhost:{PublicUrls.OpsConsolePort(index)}): reviewer@home-{lower}.vnti.test and reviewer2@home-{lower}.vnti.test / {home.ReviewerPassword}")
-                .AppendLine($"Home {node.Country} administrators (ops console: trust store, users): admin@home-{lower}.vnti.test and admin2@home-{lower}.vnti.test / {home.ReviewerPassword}")
+            notes.AppendLine($"Home {node.Country} reviewers (government portal, Citizen profiles): reviewer@home-{lower}.vnti.test and reviewer2@home-{lower}.vnti.test / {home.ReviewerPassword}")
+                .AppendLine($"Home {node.Country} administrators (government portal, Citizen profiles: trust store, staff): admin@home-{lower}.vnti.test and admin2@home-{lower}.vnti.test / {home.ReviewerPassword}")
                 .AppendLine($"Home {node.Country} traveller portal: {urls.Portal(node.Country)}");
             notes.AppendLine($"Node {node.Country} supervisors (government portal): supervisor@{lower}.vnti.test and supervisor2@{lower}.vnti.test / {node.SupervisorPassword}")
                 .AppendLine($"Node {node.Country} officer (government portal):    officer@{lower}.vnti.test / {node.OfficerPassword}")

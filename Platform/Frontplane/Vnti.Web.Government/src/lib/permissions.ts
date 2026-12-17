@@ -23,6 +23,19 @@ export const P = {
 	workflowControl: 'workflow.control'
 } as const;
 
+/**
+ * Permission codes of the country's home service (ADR-052), held by citizen profile staff. They are checked against
+ * the home session's account only: a code that also exists on the node (audit.read, users.manage) means nothing across.
+ */
+export const HP = {
+	staff: 'platform.staff',
+	duplicateReview: 'dedup.review',
+	dataRequestsDecide: 'data-requests.decide',
+	trustStoreManage: 'trust-store.manage',
+	usersManage: 'users.manage',
+	auditRead: 'audit.read'
+} as const;
+
 /** What the built-in roles held before sign-in returned permissions; used only for a session cookie from before. */
 const legacy: Record<string, string[]> = {
 	officer: [P.applicationsRead, P.applicationsDecide, P.crossBorderRequest],

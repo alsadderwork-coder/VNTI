@@ -478,3 +478,21 @@ export interface WorkflowActions {
 	returnTargets: ReturnTarget[];
 	canTerminate: boolean;
 }
+
+// ADR-052: citizen profile work against the country's home service (formerly the operations console).
+export interface PersonDetails { givenNames: string; surname: string; dateOfBirth: string; nationality: string }
+export interface DuplicateParty { travellerId: string; status: string; name: string | null; dateOfBirth: string | null; nationality: string | null }
+export interface DuplicateCase { id: string; score: number; status: string; createdAt: string; traveller: DuplicateParty; candidate: DuplicateParty; proposedBy: string | null; proposedReason: string | null; resolvedBy: string | null; reason: string | null }
+export interface ContinuityCase {
+	id: string; travellerId: string; change: string; status: string; reason: string; current: PersonDetails | null; proposed: PersonDetails | null;
+	document: { documentType: string; issuingCountry: string; numberMasked: string; expiresOn: string; status: string; chipStatus: string } | null;
+	findings: string[]; createdAt: string; resolvedBy: string | null; decisionNote: string | null;
+}
+export interface DataRequestCase { id: string; travellerId: string; kind: string; status: string; reason: string; current: PersonDetails | null; proposed: PersonDetails | null; createdAt: string; decidedBy: string | null; decisionNote: string | null }
+export interface TrustAnchor {
+	id: string; issuingCountry: string; subject: string; thumbprint: string; notBefore: string; notAfter: string; source: string; status: string;
+	importedBy: string; importedAt: string; approvedBy: string | null; approvedAt: string | null; crlThisUpdate: string | null; crlNextUpdate: string | null; revokedCount: number;
+}
+export interface ChainVerification { isIntact: boolean; eventsChecked: number; firstBrokenSequence: number | null; problem: string | null }
+export interface HomeAdapter { id: string; name: string; direction: string; operations: string[]; processingLocations: string[]; timeoutSeconds: number }
+export interface HomeAdapterHealth { adapterId: string; state: string; succeeded24h: number; failed24h: number; availabilityPercent24h: number | null; lastFailureAt: string | null; lastError: string | null }

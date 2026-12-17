@@ -1,6 +1,6 @@
 # VNTI Implementation Status
 
-Updated: 16 December 2026
+Updated: 17 December 2026
 
 ## Milestones
 
@@ -36,7 +36,8 @@ Updated: 16 December 2026
 | Access between countries (ADR-047, SRS v2.5, 16 December 2026) | Built (this round, not merged) | Integration clients for a member country or an outside system; TOTP on every token request; nine `exchange.*` permissions; grant tokens; check of token, status, address and permission on every message from another country at node and traveller service; partner credentials stored encrypted (Node 0032, Home 0010); government portal page with access given and received; demo credentials per country. `SvcAudit` no longer reuses a chain head cached from an earlier commit (it failed when another process had appended in between) |
 | Home country approves first (ADR-049, SRS v2.6, 17 December 2026) | Built (this round, not merged) | Submission with internal and external status (Vault 0025); home approval product kind and gate, primary country for citizens of non-members, held applications sent after the first approval (and after a reconsideration grant); merged documents; single payment collected by the first approver with member lines, prepaid packages and the "member share refunds" job (Node 0033); risk matrix in country settings with an editor, run at intake and as workflow step `riskAssessment`; workflow variants per nationality in the designer; card held until every country decides, `cardIssue` automatic or on request; preferences published in the country profile (Home 0011); seed: a home approval and preferences for each of the eight countries, Trinidad and Tobago variant for Jamaican citizens. Open: O24, O25 |
 | Simulated member country Jordan (17 December 2026, ADR-050, SRS v2.7) | Open PR | Jordan in the default stack (home, node, Business.Jordan, portals, EN/AR seed pack); Jordan-only civil register and PKD page in the simulators (persons with photo, CSCA, CRL, master list or LDIF upload) used by KYC and, through a 60-second trust store refresh, by Passive Authentication; Syria as the non-member nationality of the demo data; seed files moved to Vnti.Admin/Data/Seeds with a seed history and `vnti-admin seed status`. Assumptions A191 to A198, open item O26 |
-| Nationality first, one renewable application (17 December 2026, ADR-051, SRS v2.8) | Open PR | Choose-your-nationality page in the traveller portal; one open application per traveller with amendments (add countries, waiting period after refusal), renewal of one or all countries inside it, approved-until date; address and phone in the profile; uploaded documents kept and reused; waiting period in country settings |
+| Nationality first, one renewable application (17 December 2026, ADR-051, SRS v2.8) | Merged (PR 27, PR 28) | Choose-your-nationality page in the traveller portal; one open application per traveller with amendments (add countries, waiting period after refusal), renewal of one or all countries inside it, approved-until date; address and phone in the profile; uploaded documents kept and reused; waiting period in country settings |
+| One government portal (17 December 2026, ADR-052, SRS v2.9) | Open PR | The operations console's seven screens (duplicates, identity continuity, data requests, trust store, profile staff, integrations, audit) are the Citizen profiles section of each government portal, English and Arabic, shown by the home session's permissions; one sign-in form signs in to the node and the home service separately (A208 to A212). `Vnti.Admin` is commands only; no console in compose or Helm |
 | M8 hardening, buildable parts | Done (PR 2) | Replica-safe jobs and replay guard, trust rotation, revocation and locally pinned roots, optional federation mTLS, per-client sign-in rate limits behind proxies, portal CSP, Helm charts and Helmfile, backup and restore, threat model, onboarding runbook, load test (`deployment/`, `security/`). Not done: installation on the target cluster, MFA, external audit anchoring, image signing (package SBOMs and Grype scan run in CI since PR 10) |
 
 ## What the pilot does
@@ -79,7 +80,7 @@ Same meaning of Done and Partial as above. Assumptions behind each area are in `
 | Movement (FR-MOV) | 001 to 015 (simulated feeds) | | |
 | Integrations (FR-INT) | 002 (adapters for every category including the national border-system write-back of each authorisation change, retried with backoff, A30), 003 (declaration per adapter: categories, direction, operations, data categories, availability, authentication, timeout, retry, retention, processing and storage locations; the timeout in force is applied per call), 004, 005, 006, 007 (availability per adapter from every call: state, 24-hour success rate and last failure on the officer dashboard and the operations console) | | |
 | Audit (FR-AUD) | 011 (disclosure log with law-based withholding) | | |
-| Notifications (FR-NOT) | | 006 (traveller and officer portals fully in Arabic and English; the operations console for platform staff is English only) | |
+| Notifications (FR-NOT) | | 006 (traveller and government portals in Arabic and English; since ADR-052 this includes the citizen profile screens) | |
 | Administration (FR-ADM) | | | 005 operator programme metrics (needs country agreements) |
 | Programme features (FR-PRG, v1.4) | 001 to 011 (A46 to A53) | | |
 

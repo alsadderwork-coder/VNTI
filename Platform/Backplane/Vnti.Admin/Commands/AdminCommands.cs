@@ -1,6 +1,6 @@
 namespace Vnti.Admin.Commands;
 
-/// <summary>The operator commands of Vnti.Admin; without one of them the process serves the operations console.</summary>
+/// <summary>The operator commands of Vnti.Admin (ADR-052: the process serves no pages).</summary>
 public static class AdminCommands
 {
     public static bool IsCommand(string[] args) => args.Length > 0 && args[0] is "migrate" or "dev-setup" or "trust" or "seed";

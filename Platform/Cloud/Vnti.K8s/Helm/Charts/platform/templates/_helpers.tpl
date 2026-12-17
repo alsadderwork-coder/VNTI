@@ -27,7 +27,7 @@
 {{/* Public host of a service: hosts.<key>, else <prefix>-<site>.<domain>. Args: root, key. */}}
 {{- define "vnti.host" -}}
 {{- $root := .root -}}
-{{- $prefixes := dict "homeApi" "home" "homeIntegration" "home-%s-integration" "nodeApi" "node" "nodeIntegration" "node-%s-integration" "webTraveller" "travel" "webGovernment" "gov" "admin" "ops" "simulation" "sim" -}}
+{{- $prefixes := dict "homeApi" "home" "homeIntegration" "home-%s-integration" "nodeApi" "node" "nodeIntegration" "node-%s-integration" "webTraveller" "travel" "webGovernment" "gov" "simulation" "sim" -}}
 {{- with index $root.Values.hosts .key -}}{{ . }}{{- else -}}
 {{- $site := default (include "vnti.site" $root) .site -}}
 {{- $domain := default $root.Values.domain .domain -}}

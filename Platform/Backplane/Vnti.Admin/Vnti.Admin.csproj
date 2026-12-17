@@ -1,9 +1,13 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
   <!--
-    VNTI administration (AMAN's Aman.Admin): the operations console (Blazor static SSR) against a home service, and the
-    operator commands that used to be separate tools:
+    VNTI administration (AMAN's Aman.Admin): operator commands only (ADR-052 moved the operations console's screens into
+    the government portal):
       dotnet Vnti.Admin.dll migrate <home|vault|node> [country]   SQL migrations of one store (ADR-010)
       dotnet Vnti.Admin.dll dev-setup [folder] [countries] ...     development-only secrets for the local stack
+      dotnet Vnti.Admin.dll seed status [country]                  demo seed files and what each node applied (ADR-050)
       dotnet Vnti.Admin.dll trust <command> ...                    offline trust ceremony (ADR-002)
   -->
   <ItemGroup>

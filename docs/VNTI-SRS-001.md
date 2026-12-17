@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 2.8, country first, one renewable application with amendments, address and phone, profile documents (supersedes 2.7; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 2.9, one government portal for case work and citizen profile work, no separate operations console (supersedes 2.8; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 17 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -35,6 +35,7 @@ security team, government stakeholders, and Claude Code\
 | 2.6 | 17 December 2026 | Ahmad (07:34 UTC flow description; 08:39 UTC "let make the attachment merged ... single payment or seperate payment per country ... go to home country for approval first if the home country is registerd if not , let the person chose what is the primary country ... risk rules just like aman should be run on application submit ( and workflow can be assigned from each country ...) ... card should not be printed unless all the countries take discion ... tow status , internal and external"; decision card 08:43 UTC "First approving country collects") | ADR-049: ADR-028 decision 2 superseded for the order of processing. New FR-APP-022 to FR-APP-027 and AT-058 to AT-061. Assumptions A181 to A190, open items O24 and O25 |
 | 2.7 | 17 December 2026 | Ahmad (10:07 UTC: the simulation should hold a person's profile with a country and send requests to that country, Jordan suggested; 10:11 UTC: "Jordan as a member country , how ever i need an extra page for jordan only to add person on the database ... and upload the pkd to it to verify the cycle , we can also Syria as a non member for integration") | ADR-050: FR-MKT-006 amended (Jordan as a simulated member, real data only on the owner's local stack). Assumptions A191 to A198, open item O26 |
 | 2.8 | 17 December 2026 | Ahmad (10:45 UTC: choose your country first, one profile there; 10:47 UTC: "we will have only one application, and that application could be renewed"; 10:49 UTC agreed to amendments and the rejection rule; 11:05 UTC: "first selection will be choose your nationality ... if user choose another the system will ask the user to select the country he will submit the application to") | ADR-051: FR-APP-028 to FR-APP-031 added (nationality first, one application per traveller, amendments, renewal inside the application, approved-until date); FR-ID-019 added (address and phone, profile documents). Assumptions A199 to A207, open item O27 |
+| 2.9 | 17 December 2026 | Ahmad (13:34 UTC: "i think no need for the Operations console it should be within the same goverment portal just with RBAC/ABAC its easier for us and will unify the technology , and for the admin seeding data, database realtionship this is pure technical so it can be there") | ADR-052: FR-ADM-011 added (one government portal per country; citizen profile screens as a permission-controlled section; profile and case stores keep separate staff accounts and permissions at the API); sections 14.3 and 14.4 amended. Assumptions A208 to A212, open item O23 narrowed |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -1721,6 +1722,17 @@ suspension or a narrower grant MUST take effect without waiting for a
 token to expire. Every refusal MUST be audited with the address and the
 reason (ADR-047).
 
+**FR-ADM-011 (P1) (v2.9):** Each country MUST offer its staff one
+government portal. Case work (the National Node) and citizen profile
+work (the home service: duplicates, identity continuity, data requests,
+trust store, profile staff, integrations, audit) MUST be sections of
+that portal, shown by the permissions of the signed-in staff. The two
+stores MUST keep separate staff accounts, sessions and permissions at
+the API, so a permission in one never opens data in the other. There is
+no separate operations console. Technical commands (migrations, seed
+data, development secrets, trust tooling) stay in `Vnti.Admin` without
+a user interface (ADR-052).
+
 ## 6.17 Trusted-traveller programme features (v1.4)
 
 **FR-PRG-001 (P1) (v1.4):** A participating country MAY offer
@@ -2859,6 +2871,8 @@ trail.
 
 ## 14.3 Country administration portal
 
+(v2.9) A section of the government portal (FR-ADM-011).
+
 -   Country profile and branding.
 -   Application products.
 -   Eligibility rules.
@@ -2874,6 +2888,10 @@ trail.
 -   Reporting and operational health.
 
 ## 14.4 Platform operations portal
+
+(v2.9) Not a separate portal: the items below that exist are the
+*Citizen profiles* section of each country's government portal, visible
+only to staff with home-service permissions (FR-ADM-011, ADR-052).
 
 -   Deployment/instance health.
 -   Country onboarding status.

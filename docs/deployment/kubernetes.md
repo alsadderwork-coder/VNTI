@@ -9,7 +9,7 @@ The layout follows AMAN's `Aman.K8s` (ADR-045): one Argo CD chart, one platform 
 | Path | Purpose |
 | --- | --- |
 | `Platform/Cloud/Vnti.K8s/ArgoCd/chart` | Argo CD per site: AppProject (deploys only to the site's namespace), the `vnti-<site>-root` app of apps, the platform Application and the infrastructure ApplicationSet. Infrastructure Applications never prune, so Git never deletes a data volume. |
-| `Platform/Cloud/Vnti.K8s/Helm/Charts/platform` | VNTI's own workloads of one site: Business host (gRPC), home main and integration hosts, node main and integration hosts, traveller and government portals, operations console (`Vnti.Admin`), optional simulators, migration job, Ingress or Gateway API routes, NetworkPolicies, PodDisruptionBudgets, optional HPA. |
+| `Platform/Cloud/Vnti.K8s/Helm/Charts/platform` | VNTI's own workloads of one site: Business host (gRPC), home main and integration hosts, node main and integration hosts, traveller and government portals (ADR-052: no operations console), optional simulators, migration job (`Vnti.Admin`), Ingress or Gateway API routes, NetworkPolicies, PodDisruptionBudgets, optional HPA. |
 | `Platform/Cloud/Vnti.K8s/Helm/Charts/{postgresql,redis,kafka,kafka-ui,opensearch,rustfs}` | Value files for the community charts the site installs (chart and version are set in `Charts/platform/values-<env>.yaml` under `infrastructure`). |
 | `Platform/Cloud/Vnti.K8s/Helm/helmfile.yaml.gotmpl` | The same charts and value files without Argo CD. |
 | `Platform/Cloud/Vnti.K8s/scripts/build-local-images.sh` | Builds the three images on the machine for a local cluster. |
@@ -101,7 +101,6 @@ k3d and kind do not see the machine's Docker images: import them (`k3d image imp
 ## Runtime behaviour that matters for operations
 
 - Replicas: the APIs run two replicas on the pilot. Scheduled jobs take a PostgreSQL advisory lock per pass; the federation outbox claims rows with `FOR UPDATE SKIP LOCKED`.
-- The operations console runs one replica: its antiforgery keys are per pod.
 - Trust bundle: the hosts re-read it every `Federation__TrustBundleReloadSeconds` (default 60). Rotation and revocation need no restart.
 - Client addresses: the APIs read `X-Forwarded-For` only from the pod network (`podNetwork`).
 - Member lists (ADR-032): every integration host serves `GET /federation/v1/members` and `/status`; each pulls its peers' lists every `Federation__MemberListSyncSeconds` and keeps only entries signed by a root it pinned.

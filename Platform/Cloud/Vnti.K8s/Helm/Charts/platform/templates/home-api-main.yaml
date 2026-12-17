@@ -1,4 +1,4 @@
-{{- /* ADR-031/044: the country's traveller home service, main host (traveller portal, operations console). */}}
+{{- /* ADR-031/044: the country's traveller home service, main host (traveller portal, citizen profiles section of the government portal). */}}
 {{- define "vnti.homeEnv" -}}
 {{- $root := . -}}
 {{- $country := include "vnti.country" $root | fromJson -}}

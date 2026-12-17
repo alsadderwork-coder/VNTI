@@ -1,7 +1,8 @@
 # VNTI local stack (ADR-031, no central hub; ADR-033 D1 Caribbean demo countries): for each member country a traveller home
-# service with its traveller portal and operations console, and a National Node with its government portal; plus
+# service with its traveller portal, and a National Node with its government portal (ADR-052: also the citizen
+# profiles screens that used to be the operations console); plus
 # the provider simulators. ADR-044: each deployment runs a main host and an integration host, and each country one
-# Business host, so a country is five .NET processes plus its portals and console. Only country names, codes and currencies are real; everything else is synthetic.
+# Business host, so a country is five .NET processes plus its two portals. Only country names, codes and currencies are real; everything else is synthetic.
 # Default: Jamaica (JM), Trinidad and Tobago (TT), Barbados (BB, lanes only) and Jordan (JO, ADR-050: the simulated member
 # with the civil register and PKD page at http://localhost:5300/registry/jor).
 #   docker compose -f Platform/Cloud/docker-compose.yml up --build
@@ -705,122 +706,6 @@ services:
       business-jo:
         condition: service_started
 
-  ops-console-jm:
-    <<: *backplane
-    command: ["-", "Vnti.Admin"]
-    environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      Home__BaseUrl: http://home-jm:8080
-      # Development only: the sign-in page lists the home service's staff test users (ADR-029).
-      TestUsers__File: /secrets/test-users-home-jm.json
-    ports:
-      - "5400:8080"
-    depends_on:
-      - home-jm
-
-  ops-console-tt:
-    <<: *backplane
-    command: ["-", "Vnti.Admin"]
-    environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      Home__BaseUrl: http://home-tt:8080
-      TestUsers__File: /secrets/test-users-home-tt.json
-    ports:
-      - "5401:8080"
-    depends_on:
-      - home-tt
-
-
-  ops-console-bb:
-    <<: *backplane
-    command: ["-", "Vnti.Admin"]
-    environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      Home__BaseUrl: http://home-bb:8080
-      TestUsers__File: /secrets/test-users-home-bb.json
-    ports:
-      - "5402:8080"
-    depends_on:
-      - home-bb
-
-  ops-console-gy:
-    <<: *backplane
-    profiles: ["caribbean-all"]
-    command: ["-", "Vnti.Admin"]
-    environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      Home__BaseUrl: http://home-gy:8080
-      TestUsers__File: /secrets/test-users-home-gy.json
-    ports:
-      - "5403:8080"
-    depends_on:
-      - home-gy
-
-  ops-console-bs:
-    <<: *backplane
-    profiles: ["caribbean-all"]
-    command: ["-", "Vnti.Admin"]
-    environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      Home__BaseUrl: http://home-bs:8080
-      TestUsers__File: /secrets/test-users-home-bs.json
-    ports:
-      - "5404:8080"
-    depends_on:
-      - home-bs
-
-  ops-console-ht:
-    <<: *backplane
-    profiles: ["caribbean-all"]
-    command: ["-", "Vnti.Admin"]
-    environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      Home__BaseUrl: http://home-ht:8080
-      TestUsers__File: /secrets/test-users-home-ht.json
-    ports:
-      - "5405:8080"
-    depends_on:
-      - home-ht
-
-  ops-console-sr:
-    <<: *backplane
-    profiles: ["caribbean-all"]
-    command: ["-", "Vnti.Admin"]
-    environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      Home__BaseUrl: http://home-sr:8080
-      TestUsers__File: /secrets/test-users-home-sr.json
-    ports:
-      - "5406:8080"
-    depends_on:
-      - home-sr
-
-  ops-console-bz:
-    <<: *backplane
-    profiles: ["caribbean-all"]
-    command: ["-", "Vnti.Admin"]
-    environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      Home__BaseUrl: http://home-bz:8080
-      TestUsers__File: /secrets/test-users-home-bz.json
-    ports:
-      - "5407:8080"
-    depends_on:
-      - home-bz
-
-  # ADR-050: Jordan, a simulated member country in the default stack.
-  ops-console-jo:
-    <<: *backplane
-    command: ["-", "Vnti.Admin"]
-    environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      Home__BaseUrl: http://home-jo:8080
-      TestUsers__File: /secrets/test-users-home-jo.json
-    ports:
-      - "5408:8080"
-    depends_on:
-      - home-jo
-
   traveller-portal-jm:
     build:
       context: ../Frontplane
@@ -1048,9 +933,10 @@ services:
     image: vnti-government-portal:local
     environment:
       NODE_API_URL: http://node-jm:8080
+      HOME_API_URL: http://home-jm:8080
       COUNTRY: JM
       ORIGIN: http://localhost:3001
-      VNTI_TEST_USERS_FILE: /secrets/test-users-jm.json
+      VNTI_TEST_USERS_FILE: /secrets/test-users-jm.json,/secrets/test-users-home-jm.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
       - ./secrets:/secrets:ro
@@ -1068,9 +954,10 @@ services:
     pull_policy: never
     environment:
       NODE_API_URL: http://node-tt:8080
+      HOME_API_URL: http://home-tt:8080
       COUNTRY: TT
       ORIGIN: http://localhost:3002
-      VNTI_TEST_USERS_FILE: /secrets/test-users-tt.json
+      VNTI_TEST_USERS_FILE: /secrets/test-users-tt.json,/secrets/test-users-home-tt.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
       - ./secrets:/secrets:ro
@@ -1091,9 +978,10 @@ services:
     pull_policy: never
     environment:
       NODE_API_URL: http://node-bb:8080
+      HOME_API_URL: http://home-bb:8080
       COUNTRY: BB
       ORIGIN: http://localhost:3011
-      VNTI_TEST_USERS_FILE: /secrets/test-users-bb.json
+      VNTI_TEST_USERS_FILE: /secrets/test-users-bb.json,/secrets/test-users-home-bb.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
       - ./secrets:/secrets:ro
@@ -1114,9 +1002,10 @@ services:
     profiles: ["caribbean-all"]
     environment:
       NODE_API_URL: http://node-gy:8080
+      HOME_API_URL: http://home-gy:8080
       COUNTRY: GY
       ORIGIN: http://localhost:3012
-      VNTI_TEST_USERS_FILE: /secrets/test-users-gy.json
+      VNTI_TEST_USERS_FILE: /secrets/test-users-gy.json,/secrets/test-users-home-gy.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
       - ./secrets:/secrets:ro
@@ -1137,9 +1026,10 @@ services:
     profiles: ["caribbean-all"]
     environment:
       NODE_API_URL: http://node-bs:8080
+      HOME_API_URL: http://home-bs:8080
       COUNTRY: BS
       ORIGIN: http://localhost:3013
-      VNTI_TEST_USERS_FILE: /secrets/test-users-bs.json
+      VNTI_TEST_USERS_FILE: /secrets/test-users-bs.json,/secrets/test-users-home-bs.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
       - ./secrets:/secrets:ro
@@ -1160,9 +1050,10 @@ services:
     profiles: ["caribbean-all"]
     environment:
       NODE_API_URL: http://node-ht:8080
+      HOME_API_URL: http://home-ht:8080
       COUNTRY: HT
       ORIGIN: http://localhost:3014
-      VNTI_TEST_USERS_FILE: /secrets/test-users-ht.json
+      VNTI_TEST_USERS_FILE: /secrets/test-users-ht.json,/secrets/test-users-home-ht.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
       - ./secrets:/secrets:ro
@@ -1183,9 +1074,10 @@ services:
     profiles: ["caribbean-all"]
     environment:
       NODE_API_URL: http://node-sr:8080
+      HOME_API_URL: http://home-sr:8080
       COUNTRY: SR
       ORIGIN: http://localhost:3015
-      VNTI_TEST_USERS_FILE: /secrets/test-users-sr.json
+      VNTI_TEST_USERS_FILE: /secrets/test-users-sr.json,/secrets/test-users-home-sr.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
       - ./secrets:/secrets:ro
@@ -1206,9 +1098,10 @@ services:
     profiles: ["caribbean-all"]
     environment:
       NODE_API_URL: http://node-bz:8080
+      HOME_API_URL: http://home-bz:8080
       COUNTRY: BZ
       ORIGIN: http://localhost:3016
-      VNTI_TEST_USERS_FILE: /secrets/test-users-bz.json
+      VNTI_TEST_USERS_FILE: /secrets/test-users-bz.json,/secrets/test-users-home-bz.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
       - ./secrets:/secrets:ro
@@ -1229,9 +1122,10 @@ services:
     pull_policy: never
     environment:
       NODE_API_URL: http://node-jo:8080
+      HOME_API_URL: http://home-jo:8080
       COUNTRY: JO
       ORIGIN: http://localhost:3017
-      VNTI_TEST_USERS_FILE: /secrets/test-users-jo.json
+      VNTI_TEST_USERS_FILE: /secrets/test-users-jo.json,/secrets/test-users-home-jo.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
       - ./secrets:/secrets:ro

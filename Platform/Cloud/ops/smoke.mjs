@@ -26,18 +26,18 @@ const governmentPorts = [3001, 3002, 3011, 3012, 3013, 3014, 3015, 3016, 3017];
 const ports = (cc) => {
 	const i = order.indexOf(cc);
 	if (i < 0) throw new Error(`Unknown demo country ${cc}`);
-	return { home: 5101 + i, node: 5201 + i, nodeIntegration: 5211 + i, ops: 5400 + i, traveller: travellerPorts[i], government: governmentPorts[i] };
+	return { home: 5101 + i, node: 5201 + i, nodeIntegration: 5211 + i, traveller: travellerPorts[i], government: governmentPorts[i] };
 };
 // Base URL of each service of a country: published ports locally, subdomains when hosted.
 const urls = (cc) => {
 	if (domain) {
 		const c = cc.toLowerCase();
-		return { home: `https://home-${c}.${domain}`, node: `https://node-${c}.${domain}`, ops: `https://ops-${c}.${domain}`, traveller: `https://travel-${c}.${domain}`, government: `https://gov-${c}.${domain}` };
+		return { home: `https://home-${c}.${domain}`, node: `https://node-${c}.${domain}`, traveller: `https://travel-${c}.${domain}`, government: `https://gov-${c}.${domain}` };
 	}
 	const p = ports(cc);
-	return { home: `http://${host}:${p.home}`, node: `http://${host}:${p.node}`, nodeIntegration: `http://${host}:${p.nodeIntegration}`, ops: `http://${host}:${p.ops}`, traveller: `http://${host}:${p.traveller}`, government: `http://${host}:${p.government}` };
+	return { home: `http://${host}:${p.home}`, node: `http://${host}:${p.node}`, nodeIntegration: `http://${host}:${p.nodeIntegration}`, traveller: `http://${host}:${p.traveller}`, government: `http://${host}:${p.government}` };
 };
-const gated = (url) => gate && domain && /^https:\/\/(sim|travel-|gov-|ops-)/.test(url);
+const gated = (url) => gate && domain && /^https:\/\/(sim|travel-|gov-)/.test(url);
 const products = { JM: 'JM-VISIT-MULTI', TT: 'TT-VISIT-30' };
 const nationalities = { JM: 'JAM', TT: 'TTO', BB: 'BRB', GY: 'GUY', BS: 'BHS', HT: 'HTI', SR: 'SUR', BZ: 'BLZ', JO: 'JOR' };
 const simulators = domain ? `https://sim.${domain}` : `http://${host}:5300`;
@@ -101,7 +101,6 @@ for (const cc of countries) {
 		if (count < countries.length) throw new Error(`${count} members: ${JSON.stringify(members).slice(0, 200)}`);
 		return `${count}`;
 	});
-	await check(`ops console ${cc} sign-in page`, () => call(`${u.ops}/login`));
 	await check(`traveller portal ${cc} sign-in page`, () => call(`${u.traveller}/login`));
 	await check(`government portal ${cc} sign-in page`, () => call(`${u.government}/login`));
 	await check(`government portal ${cc} potential countries`, () => call(`${u.government}/potential-countries`));
@@ -109,6 +108,12 @@ for (const cc of countries) {
 		const officer = testUsers(`test-users-${cc.toLowerCase()}.json`).find((u) => u.role === 'officer');
 		if (!officer) throw new Error('no officer test user');
 		await signIn(u.node, officer.email, officer.password);
+	});
+	// ADR-052: the government portal also signs citizen profile staff in to the home service.
+	await check(`citizen profile reviewer sign-in at home ${cc}`, async () => {
+		const reviewer = testUsers(`test-users-home-${cc.toLowerCase()}.json`).find((u) => u.role === 'platform-reviewer');
+		if (!reviewer) throw new Error('no home reviewer test user');
+		await call(`${u.home}/auth/v1/platform/login`, { method: 'POST', body: { email: reviewer.email, password: reviewer.password } });
 	});
 }
 

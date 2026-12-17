@@ -9,6 +9,8 @@ export interface ApiOptions {
 	baseUrl: string;
 	refreshPath: string;
 	secureCookies: boolean;
+	/** Cookie name prefix, so one portal can hold sessions with two services (ADR-052). Default `vnti_`. */
+	cookiePrefix?: string;
 }
 
 export interface TokenResponse {
@@ -28,11 +30,11 @@ export class ApiError extends Error {
 	}
 }
 
-const ACCESS = 'vnti_at';
-const REFRESH = 'vnti_rt';
-const ACCOUNT = 'vnti_who';
-
 export function createApi(options: ApiOptions) {
+	const prefix = options.cookiePrefix ?? 'vnti_';
+	const ACCESS = `${prefix}at`;
+	const REFRESH = `${prefix}rt`;
+	const ACCOUNT = `${prefix}who`;
 	const cookieOptions = (maxAge: number) => ({ path: '/', httpOnly: true, sameSite: 'lax' as const, secure: options.secureCookies, maxAge });
 
 	function store(cookies: Cookies, tokens: TokenResponse) {
@@ -178,19 +180,24 @@ export interface TestUser {
 
 /**
  * Test users for the sign-in page (local development only, as AMAN's sign-in page offers them). The list is
- * read from the JSON file named by VNTI_TEST_USERS_FILE, which only the local Docker stack sets (the dev
- * secrets tool writes it with the generated synthetic passwords). Without the variable, or when NODE_ENV is
+ * read from the JSON file(s) named by VNTI_TEST_USERS_FILE (comma-separated; the government portal lists the case
+ * service's and the citizen profile service's staff, ADR-052), which only the local Docker stack sets (the dev
+ * secrets tool writes them with the generated synthetic passwords). Without the variable, or when NODE_ENV is
  * production and VNTI_ALLOW_TEST_USERS is not "true", the list is empty, so a deployment never shows it.
  */
 export async function loadTestUsers(env: Record<string, string | undefined>): Promise<TestUser[]> {
-	const file = env.VNTI_TEST_USERS_FILE;
-	if (!file) return [];
+	const files = (env.VNTI_TEST_USERS_FILE ?? '').split(',').map((f) => f.trim()).filter(Boolean);
+	if (files.length === 0) return [];
 	if (env.NODE_ENV === 'production' && env.VNTI_ALLOW_TEST_USERS !== 'true') return [];
-	try {
-		const { readFile } = await import('node:fs/promises');
-		const users = JSON.parse(await readFile(file, 'utf8')) as TestUser[];
-		return Array.isArray(users) ? users.filter((u) => u && typeof u.email === 'string' && typeof u.password === 'string') : [];
-	} catch {
-		return [];
+	const { readFile } = await import('node:fs/promises');
+	const users: TestUser[] = [];
+	for (const file of files) {
+		try {
+			const list = JSON.parse(await readFile(file, 'utf8')) as TestUser[];
+			if (Array.isArray(list)) users.push(...list.filter((u) => u && typeof u.email === 'string' && typeof u.password === 'string'));
+		} catch {
+			// A missing or unreadable file contributes nothing.
+		}
 	}
+	return users;
 }
