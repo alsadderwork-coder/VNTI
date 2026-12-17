@@ -20,7 +20,7 @@ public sealed class PresentationTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var home = stack.Client("home");
+        var home = stack.Client("home-tt"); // ADR-051: a visitor applying to TT is hosted by TT
         var sim = stack.Client("simulators");
         var tt = stack.Client("TT");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");

@@ -1,7 +1,9 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { api } from '#lib/server/api.js';
 import { i18n } from '#lib/i18n.js';
-import type { Actions } from './$types';
+import type { Actions, PageServerLoad } from './$types';
+
+export const load: PageServerLoad = () => ({ homeCountry: process.env.HOME_COUNTRY ?? '' });
 
 export const actions: Actions = {
 	default: async ({ request, locals, getClientAddress }) => {

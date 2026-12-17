@@ -183,6 +183,8 @@ public static class EnvFiles
                 // ADR-044: payment webhooks, identity callbacks and verifier tokens go to the integration host.
                 .AppendLine($"Node__IntegrationBaseUrl={DevSecrets.ComposeIntegrationUrl("node", node.Country)}")
                 .AppendLine($"Node__PaymentReturnUrl={urls.Portal(node.Country)}/applications")
+                // ADR-051: published in the country profile, so the "Choose your country" page can send people here.
+                .AppendLine($"Node__Programme__TravellerPortalUrl={urls.Portal(node.Country)}")
                 .AppendLine($"Tokens__SigningKeyPemPath={InContainer(node.TokenKeyPath)}")
                 .AppendLine($"Credentials__SigningKeyPemPath={InContainer(node.CredentialKeyPath)}")
                 .AppendLine($"Credentials__EcSigningKeyPemPath={InContainer(node.CredentialEcKeyPath)}")

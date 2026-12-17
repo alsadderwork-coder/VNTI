@@ -112,14 +112,12 @@
 		}
 	}
 
-	// ADR-049 decision 1: who decides first.
+	// ADR-049 decision 1, ADR-051 decision 1: who decides first. For a citizen of a country that is not a member, the
+	// member country that holds the profile; it must be part of the application.
 	const fa = $derived(data.firstApproval);
-	const profileOf = (c: string) => data.countries.find((p) => p.country === c);
-	const primaryChoices = $derived(chosenItems.filter((i) => profileOf(i.destination)?.acceptsNonMemberNationals !== false));
-	let primary = $state<string | null>(null);
-	const primaryKey = $derived(primary && primaryChoices.some((i) => key(i) === primary) ? primary : primaryChoices[0] ? key(primaryChoices[0]) : null);
-	const approver = $derived(fa?.kind === 'home' ? fa.country : primaryKey ? primaryKey.split(':')[0] : null);
-	const approverPays = $derived(fa?.kind === 'home' ? fa.paymentMode : approver ? (profileOf(approver)?.paymentMode ?? 'perCountry') : null);
+	const hostMissing = $derived(!data.amend && fa?.kind === 'primary' && chosen.length > 0 && !chosenItems.some((i) => i.destination === fa.country));
+	const approver = $derived(fa?.country ?? null);
+	const approverPays = $derived(fa?.paymentMode ?? null);
 
 	async function remove(u: TravellerAttachment) {
 		const response = await fetch(`/apply/attachments?id=${u.id}`, { method: 'DELETE' });
@@ -134,7 +132,12 @@
 </script>
 
 <div class="grid gap-6">
-	<PageHeader title={t('apply.title')} subtitle={t('apply.lead')} icon={SquarePen} />
+	<PageHeader title={data.amend ? t('apply.amend.title') : t('apply.title')} subtitle={data.amend ? t('apply.amend.lead') : t('apply.lead')} icon={SquarePen} />
+	{#if data.amend}
+		<Alert title={t('apply.amend.note', { country: country(data.amend.firstApprover) })}>
+			{data.amend.included.length ? t('apply.amend.included', { countries: data.amend.included.map((c) => country(c)).join(', ') }) : ''}
+		</Alert>
+	{/if}
 
 	{#if data.profileStatus !== 'Active'}
 		<Alert variant="destructive" title={t('apply.notReady.title')}>{t('apply.notReady.before')} <a class="underline" href="/profile">{t('apply.notReady.link')}</a> {t('apply.notReady.after')}</Alert>
@@ -297,11 +300,11 @@
 			</Card>
 		{/if}
 
-		{#if chosen.length && fa && fa.kind !== 'none'}
+		{#if chosen.length && fa && fa.kind !== 'none' && !data.amend}
 			<Card>
 				<CardHeader>
 					<CardTitle>{t('apply.first.title')}</CardTitle>
-					<CardDescription>{fa.kind === 'home' ? t('apply.first.home', { country: country(fa.country ?? '') }) : t('apply.first.primary')}</CardDescription>
+					<CardDescription>{fa.kind === 'home' ? t('apply.first.home', { country: country(fa.country ?? '') }) : t('apply.first.host', { country: country(fa.country ?? '') })}</CardDescription>
 				</CardHeader>
 				<CardContent class="grid gap-4 text-sm">
 					{#if fa.kind === 'home' && fa.publication?.questions.length}
@@ -320,16 +323,8 @@
 								</Label>
 							{/each}
 						</div>
-					{:else if fa.kind === 'primary'}
-						{#if primaryChoices.length}
-							<div class="grid gap-2" role="radiogroup" aria-label={t('apply.first.title')}>
-								{#each primaryChoices as i (key(i))}
-									<label class="flex items-center gap-2"><input type="radio" name="primary" value={key(i)} checked={primaryKey === key(i)} onchange={() => (primary = key(i))} />{country(i.destination)}: {i.name}</label>
-								{/each}
-							</div>
-						{:else}
-							<Alert variant="destructive">{t('apply.first.noneAccept')}</Alert>
-						{/if}
+					{:else if hostMissing}
+						<Alert variant="destructive">{t('apply.first.hostMissing', { country: country(fa.country ?? '') })}</Alert>
 					{/if}
 					{#if chosen.length > 1}<p class="text-muted-foreground">{t('apply.first.waiting')}</p>{/if}
 					{#if approver && chosen.length > 1}
@@ -343,6 +338,7 @@
 		{#if data.catalogue.length}
 			<Card>
 				<CardContent class="grid gap-4">
+					{#if data.amend}<input type="hidden" name="amend" value={data.amend.id} />{/if}
 					<label class="flex items-start gap-2 text-sm">
 						<input type="checkbox" name="consent" required class="mt-0.5" />
 						<span>{t('apply.consent')}</span>
@@ -352,7 +348,7 @@
 							{#each blocked as i (key(i))}<div>{country(i.destination)}: {missing(i).map((r) => text(r.label, locale, i.publication.defaultLanguage) || r.code).join(', ')}</div>{/each}
 						</Alert>
 					{/if}
-					<div><Button type="submit" size="lg" class="max-sm:w-full" disabled={chosen.length === 0 || data.profileStatus !== 'Active' || blocked.length > 0 || (fa?.kind === 'primary' && primaryChoices.length === 0)}>{chosen.length === 0 ? t('apply.submitNone') : chosen.length === 1 ? t('apply.submitOne') : t('apply.submitMany', { count: chosen.length })}</Button></div>
+					<div><Button type="submit" size="lg" class="max-sm:w-full" disabled={chosen.length === 0 || data.profileStatus !== 'Active' || blocked.length > 0 || hostMissing}>{chosen.length === 0 ? t('apply.submitNone') : chosen.length === 1 ? t('apply.submitOne') : t('apply.submitMany', { count: chosen.length })}</Button></div>
 				</CardContent>
 			</Card>
 		{/if}

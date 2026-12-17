@@ -18,5 +18,5 @@
 	<Label>{t('field.email')}<Input name="email" type="email" required autocomplete="email" value={form?.email ?? data.email} /></Label>
 	<Label>{t('field.password')}<Input name="password" type="password" required autocomplete="current-password" /></Label>
 	<Button type="submit" size="lg" class="mt-2 w-full">{t('login.title')}</Button>
-	<a class="text-center text-sm text-primary hover:underline" href="/register">{t('login.noAccount')}</a>
+	<a class="text-center text-sm text-primary hover:underline" href="/start">{t('login.noAccount')}</a>
 </form>

@@ -29,6 +29,12 @@ public class CountryProfileEntry
     /// <summary>ADR-049: units of this country's currency for one unit of each other currency, as a JSON object.</summary>
     public virtual string? ExchangeRatesJson { get; set; }
 
+    /// <summary>ADR-051 decision 3: days after a refusal before the country can be asked again.</summary>
+    public virtual int ReapplyAfterDays { get; set; }
+
+    /// <summary>ADR-051 decision 1: the country's traveller portal (scheme and host only).</summary>
+    public virtual string? TravellerPortalUrl { get; set; }
+
     protected CountryProfileEntry()
     {
     }

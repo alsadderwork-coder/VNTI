@@ -128,6 +128,10 @@
 					<div class="text-muted-foreground">{t('case.employer')}</div>
 					<div>{d.package.employer.organisation} · {d.package.employer.role} · {d.package.employer.country}{d.package.employer.registrationNumber ? ` · ${d.package.employer.registrationNumber}` : ''} <span class="text-xs text-muted-foreground">{t('case.selfDeclared')}</span></div>
 				{/if}
+				{#if d.package?.contact}
+					<div class="text-muted-foreground">{t('case.contact')}</div>
+					<div>{[d.package.contact.addressLine1, d.package.contact.addressLine2, d.package.contact.city, d.package.contact.region, d.package.contact.postalCode, d.package.contact.country].filter(Boolean).join(', ')} · <span dir="ltr">{d.package.contact.phone}</span> <span class="text-xs text-muted-foreground">{t('case.selfDeclared')}</span></div>
+				{/if}
 				{#if d.package?.homeAttestation}
 					<div class="text-muted-foreground">{t('case.homeAttestation')}</div>
 					<div>{t('case.homeAttestation.from', { country: d.package.homeAttestation.issuingCountry })}</div>

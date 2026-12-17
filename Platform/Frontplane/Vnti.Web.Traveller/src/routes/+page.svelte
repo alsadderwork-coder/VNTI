@@ -17,7 +17,7 @@
 		<h1 class="text-[2.125rem] leading-[1.2] font-medium tracking-tight text-balance whitespace-pre-line sm:text-5xl rtl:leading-[1.45]">{t('home.title')}</h1>
 		<p class="mt-5 max-w-[31em] text-pretty text-muted-foreground sm:text-[1.0625rem]">{t('home.lead')}</p>
 		<div class="mt-7 grid grid-cols-2 gap-3 sm:flex">
-			<Button href="/register" size="lg" class="px-3 sm:px-6">{t('nav.register')}</Button>
+			<Button href="/start" size="lg" class="px-3 sm:px-6">{t('nav.register')}</Button>
 			<Button href="/services" variant="outline" size="lg" class="px-3 sm:px-6">{t('home.services')}</Button>
 		</div>
 	</div>

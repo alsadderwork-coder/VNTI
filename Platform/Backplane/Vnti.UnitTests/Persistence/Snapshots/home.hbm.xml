@@ -250,6 +250,10 @@
     <property name="ExchangeRatesJson">
       <column name="exchange_rates_json" unique="false" sql-type="text" />
     </property>
+    <property name="ReapplyAfterDays" column="reapply_after_days" not-null="true" />
+    <property name="TravellerPortalUrl">
+      <column name="traveller_portal_url" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="StaffRole" table="staff_role">
     <id name="Id" column="id" type="Guid">

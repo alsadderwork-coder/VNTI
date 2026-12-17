@@ -16,7 +16,7 @@ public sealed class DisclosureLogTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var home = stack.Client("home");
+        var home = stack.Client("home-tt"); // ADR-051: a visitor applying to TT is hosted by TT
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"log-{Guid.NewGuid():N}@example.test", ct));
@@ -55,7 +55,7 @@ public sealed class DisclosureLogTests(PostgresFixture postgres)
 
     private static async Task<string?> WithheldAsync(PilotStack stack, CancellationToken ct)
     {
-        await using var connection = new NpgsqlConnection(stack.VaultDatabase);
+        await using var connection = new NpgsqlConnection(stack.VaultDatabases["TT"]);
         await connection.OpenAsync(ct);
         await using var command = new NpgsqlCommand("SELECT withheld_legal_basis FROM disclosure_record WHERE recipient_kind = 'Verifier' AND withheld_legal_basis IS NOT NULL LIMIT 1", connection);
         return await command.ExecuteScalarAsync(ct) as string;

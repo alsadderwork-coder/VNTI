@@ -41,12 +41,14 @@ public sealed record EvidenceSettings(decimal? MinFaceMatchConfidence = null);
 /// ADR-049: how this country takes submissions. Whether it may be the primary (first approving) country for citizens
 /// of countries that are not members; how it is paid when it approves first; when the home service issues the card;
 /// and the exchange rates it uses to collect other countries' fees (units of its currency for one unit of each other).
+/// ADR-051 decision 3: how many days after a refusal the country may be asked again in an amendment.
 /// </summary>
 public sealed record ApplicationPreferences(
     bool AcceptNonMemberNationals = true,
     string PaymentMode = PaymentModes.PerCountry,
     string CardIssue = CardIssueModes.Automatic,
-    IReadOnlyDictionary<string, decimal>? ExchangeRates = null);
+    IReadOnlyDictionary<string, decimal>? ExchangeRates = null,
+    int ReapplyAfterDays = 0);
 
 public sealed record CountrySettingsBody(BrandingSettings? Branding = null, CaseHandlingSettings? CaseHandling = null, EvidenceSettings? Evidence = null, ApplicationPreferences? Applications = null, Vnti.Core.Services.Assessments.RiskMatrixSettings? Risk = null)
 {
@@ -275,6 +277,11 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
         if (!CardIssueModes.IsKnown(a.CardIssue))
         {
             problems.Add("card issue is automatic or onRequest");
+        }
+
+        if (a.ReapplyAfterDays is < 0 or > 3650)
+        {
+            problems.Add("waiting period after a refusal is 0 to 3650 days");
         }
 
         foreach (var (currency, rate) in a.ExchangeRates ?? new Dictionary<string, decimal>())

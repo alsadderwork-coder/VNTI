@@ -30,6 +30,9 @@ public class Traveller : ISearchable
     public virtual string? EmployerProtected { get; set; }
     public virtual DateTimeOffset? EmployerUpdatedAt { get; set; }
 
+    /// <summary>ADR-051 decision 6: postal address and phone, encrypted JSON; sent only where a service asks for them.</summary>
+    public virtual string? ContactProtected { get; set; }
+
     /// <summary>Language for notifications (FR-NOT-002); the portal language the traveller last chose.</summary>
     public virtual string PreferredLanguage { get; set; } = "en";
     public virtual DateTimeOffset CreatedAt { get; protected set; }

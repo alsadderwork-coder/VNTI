@@ -62,6 +62,8 @@ export interface CaseDetail {
 		financial?: FinancialAssertions | null;
 		priority?: boolean;
 		employer?: { organisation: string; role: string; country: string; registrationNumber: string | null } | null;
+		/** ADR-051: address and phone, when the service asks for them. */
+		contact?: { addressLine1: string; addressLine2: string | null; city: string; region: string | null; postalCode: string | null; country: string; phone: string } | null;
 		homeAttestation?: { issuingCountry: string; attestation: string } | null;
 		renewsApplicationNumber?: string | null;
 	} | null;

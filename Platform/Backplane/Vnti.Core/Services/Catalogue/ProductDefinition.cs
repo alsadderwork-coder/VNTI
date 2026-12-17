@@ -313,6 +313,11 @@ public sealed record ProductDefinition(
             problems.Add("identity.employerRequired needs identity.employer");
         }
 
+        if (Identity is { AddressRequired: true, Address: false })
+        {
+            problems.Add("identity.addressRequired needs identity.address");
+        }
+
         // ADR-033 R1: a product lists the travel documents it accepts; only travel-document types qualify.
         if (TravelDocuments is not null)
         {

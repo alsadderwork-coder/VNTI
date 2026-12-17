@@ -158,12 +158,14 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
         entry.CardIssue = Vnti.Core.Domain.Constants.CardIssueModes.IsKnown(profile.CardIssue) ? profile.CardIssue : null;
         var rates = profile.ExchangeRates?.Where(r => r.Key.Length == 3 && r.Value > 0).ToDictionary(r => r.Key, r => r.Value);
         entry.ExchangeRatesJson = rates is { Count: > 0 } ? JsonSerializer.Serialize(rates, Outbox.JsonOptions) : null;
+        entry.ReapplyAfterDays = Math.Clamp(profile.ReapplyAfterDays, 0, 3650);
+        entry.TravellerPortalUrl = Uri.TryCreate(profile.TravellerPortalUrl, UriKind.Absolute, out var portal) && portal.Scheme is "https" or "http" ? portal.GetLeftPart(UriPartial.Authority) : null;
     }
 
     internal static CountryProfileV1 ToProfile(CountryProfileEntry e) =>
         new(e.Id, e.Participation, e.HomeAttestation, e.NationalityCode, e.FastTrackLanes, e.PublishedAt, e.LaneRecognition.Split(',', StringSplitOptions.RemoveEmptyEntries),
             e.AcceptsNonMemberNationals, e.PaymentMode, null,
-            e.ExchangeRatesJson is null ? null : JsonSerializer.Deserialize<Dictionary<string, decimal>>(e.ExchangeRatesJson, Outbox.JsonOptions), e.CardIssue);
+            e.ExchangeRatesJson is null ? null : JsonSerializer.Deserialize<Dictionary<string, decimal>>(e.ExchangeRatesJson, Outbox.JsonOptions), e.CardIssue, e.ReapplyAfterDays, e.TravellerPortalUrl);
 
     /// <summary>A country's published profile, or null when it has not published one.</summary>
     public async Task<CountryProfileV1?> ProfileAsync(string country, CancellationToken cancellationToken) =>

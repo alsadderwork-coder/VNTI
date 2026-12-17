@@ -33,6 +33,20 @@ export interface ProfileView {
 	documents: DocumentView[];
 	evidence: EvidenceView[];
 	names: NameView[];
+	vettingBasis?: string | null;
+	/** ADR-051: postal address and phone. */
+	contact?: ContactDetails | null;
+}
+
+/** ADR-051: sent only to a destination whose service asks for it. */
+export interface ContactDetails {
+	addressLine1: string;
+	addressLine2: string | null;
+	city: string;
+	region: string | null;
+	postalCode: string | null;
+	country: string;
+	phone: string;
 }
 
 export interface NameView {
@@ -218,6 +232,10 @@ export interface SubmissionView {
 	cardReleasedAt: string | null;
 	createdAt: string;
 	applications: DraftView[];
+	/** ADR-051: the traveller's one open application, to which countries can be added. */
+	open?: boolean;
+	/** ADR-051: the first approval's validity, never past the expiry of its travel document. */
+	approvedUntil?: string | null;
 }
 
 /** ADR-049: who approves first, before submitting. */
@@ -243,6 +261,9 @@ export interface CountryProfile {
 	acceptsNonMemberNationals?: boolean;
 	paymentMode?: 'perCountry' | 'single' | null;
 	exchangeRates?: Record<string, number> | null;
+	/** ADR-051: days after a refusal before the country can be asked again; its traveller portal. */
+	reapplyAfterDays?: number;
+	travellerPortalUrl?: string | null;
 }
 
 export interface Employer {
