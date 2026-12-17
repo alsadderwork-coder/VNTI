@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Vnti.Api.Common;
 using Vnti.Simulation.Api;
 
@@ -65,6 +66,25 @@ public sealed class CardIssuanceTests(PostgresFixture postgres)
         Assert.Equal("JM", order.Country);
         Assert.Equal(passport, order.Request.DocumentNumber);
         Assert.Equal(["JM"], order.Request.Destinations.Select(d => d.Country).ToArray());
+
+        // While one worker is refreshing the order (its transaction is open), the card page still opens with the last known
+        // state and the home job still completes; neither waits, and neither fails as a concurrent change.
+        await using (var connection = new NpgsqlConnection(stack.VaultDatabase))
+        {
+            await connection.OpenAsync(ct);
+            await using var refreshing = await connection.BeginTransactionAsync(ct);
+            await using (var update = new NpgsqlCommand("UPDATE card_print_order SET version = version + 1", connection, refreshing))
+            {
+                Assert.Equal(1, await update.ExecuteNonQueryAsync(ct));
+            }
+
+            var page = await home.GetAsync("/api/traveller/card", ct).WaitAsync(TimeSpan.FromSeconds(20), ct);
+            Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+            var shown = (await page.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("card").GetProperty("printOrders")[0];
+            Assert.Equal("Submitted", shown.GetProperty("status").GetString());
+            await stack.Home.Services.GetRequiredService<HomeJobsWorker>().RunOnceAsync(ct).WaitAsync(TimeSpan.FromSeconds(20), ct);
+            await refreshing.CommitAsync(ct);
+        }
 
         // A second print while one is open is refused; the bureau delivers and the home job reads the state.
         Assert.Equal(HttpStatusCode.Conflict, (await home.PostAsync("/api/traveller/card/reprint", null, ct)).StatusCode);

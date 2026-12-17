@@ -101,6 +101,55 @@ public sealed class StayCalculatorTests
         Assert.Equal(new DateOnly(2026, 11, 30), StayCalculator.LocalDate(late));
     }
 
+    /// <summary>
+    /// The host must know the IANA names border feeds use, whatever its operating system: Windows has no such names, and
+    /// InvariantGlobalization turns .NET's own translation off. Checked one minute before local midnight and at midnight, so a wrong offset
+    /// (UTC, or a missed daylight saving hour) gives another date.
+    /// </summary>
+    [Theory]
+    [InlineData("America/Jamaica", "2026-07-02T05:00:00Z")]
+    [InlineData("America/Port_of_Spain", "2026-07-02T04:00:00Z")]
+    [InlineData("America/Barbados", "2026-07-02T04:00:00Z")]
+    [InlineData("America/Guyana", "2026-07-02T04:00:00Z")]
+    [InlineData("America/Paramaribo", "2026-07-02T03:00:00Z")]
+    [InlineData("America/Belize", "2026-07-02T06:00:00Z")]
+    [InlineData("America/Nassau", "2026-07-02T04:00:00Z")] // daylight saving time, UTC-4
+    [InlineData("America/Nassau", "2026-01-02T05:00:00Z")] // standard time, UTC-5
+    [InlineData("America/Port-au-Prince", "2026-07-02T04:00:00Z")]
+    [InlineData("Asia/Dubai", "2026-07-01T20:00:00Z")]
+    public void Local_date_changes_at_local_midnight_of_the_named_zone(string zone, string localMidnight)
+    {
+        var midnight = DateTimeOffset.Parse(localMidnight, System.Globalization.CultureInfo.InvariantCulture);
+        var after = StayCalculator.LocalDate(new MovementPoint("e1", MovementDirection.Entry, midnight, zone));
+        var before = StayCalculator.LocalDate(new MovementPoint("e1", MovementDirection.Entry, midnight.AddMinutes(-1), zone));
+
+        Assert.Equal(2, after.Day);
+        Assert.Equal(1, before.Day);
+    }
+
+    [Fact]
+    public void Late_evening_exit_counts_on_the_local_day()
+    {
+        // Exit at 21:30 on 30 November in Jamaica is 02:30 UTC on 1 December: 30 days, not a 31st day and an overstay.
+        MovementPoint[] events =
+        [
+            new("e1", MovementDirection.Entry, new DateTimeOffset(2026, 11, 1, 15, 0, 0, TimeSpan.Zero), "America/Jamaica"),
+            new("x1", MovementDirection.Exit, new DateTimeOffset(2026, 12, 1, 2, 30, 0, TimeSpan.Zero), "America/Jamaica"),
+        ];
+
+        var result = StayCalculator.Evaluate(events, [], [], 30, 0, new StayRules(), Now);
+
+        Assert.Equal(30, Assert.Single(result.Stays).Days);
+        Assert.Empty(result.Discrepancies);
+    }
+
+    [Fact]
+    public void Unknown_zone_name_counts_in_utc()
+    {
+        var late = new MovementPoint("e1", MovementDirection.Entry, new DateTimeOffset(2026, 12, 1, 2, 0, 0, TimeSpan.Zero), "Nowhere/Unknown");
+        Assert.Equal(new DateOnly(2026, 12, 1), StayCalculator.LocalDate(late));
+    }
+
     [Fact]
     public void Invalid_rules_are_rejected()
     {

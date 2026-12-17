@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Npgsql;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 
@@ -54,5 +55,57 @@ public sealed class PaymentRefundTests(PostgresFixture postgres)
 
         // A chargeback does not change the decision on its own.
         await TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct);
+    }
+
+    /// <summary>
+    /// A refund asked for while the provider's webhook is changing the same payment waits for it and is then judged on
+    /// the new amounts; it is not refused as a concurrent change. The test plays the webhook with its own transaction,
+    /// so the two meet every time.
+    /// </summary>
+    [Fact]
+    public async Task Refund_request_waits_for_a_webhook_that_is_changing_the_payment()
+    {
+        await using var stack = await PilotStack.StartAsync(postgres);
+        var ct = TestContext.Current.CancellationToken;
+        var home = stack.Client("home");
+        var sim = stack.Client("simulators");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"refund-{Guid.NewGuid():N}@example.test", ct));
+        await TravellerFlow.ActivateProfileAsync(home, "Hala", $"Refund{Guid.NewGuid():N}"[..12], $"RF{Random.Shared.Next(1000000, 9999999)}", ct);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["TT"], ct);
+        await TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct);
+        var tt = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");
+        var applicationId = (await tt.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications", ct))[0].GetProperty("id").GetGuid();
+
+        // Meanwhile all but 5 of the payment is refunded: 6 is then too much, and 5 is accepted and confirmed by the provider.
+        Assert.Equal(HttpStatusCode.BadRequest, await RefundDuringWebhookAsync(6m));
+        Assert.Equal(HttpStatusCode.OK, await RefundDuringWebhookAsync(5m));
+        var detail = await PilotStack.WaitForAsync(
+            () => tt.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{applicationId}", ct),
+            d => d.GetProperty("payment").GetProperty("status").GetString() == "Refunded",
+            "the rest to be refunded");
+        Assert.Equal(detail.GetProperty("payment").GetProperty("amount").GetDecimal(), detail.GetProperty("payment").GetProperty("refundedAmount").GetDecimal());
+
+        async Task<HttpStatusCode> RefundDuringWebhookAsync(decimal amount)
+        {
+            await using var connection = new NpgsqlConnection(stack.NodeDatabases["TT"]);
+            await connection.OpenAsync(ct);
+            await using var webhook = await connection.BeginTransactionAsync(ct);
+            await using (var update = new NpgsqlCommand("UPDATE payment_order SET refunded_amount = amount - 5, refund_requested_amount = amount - 5, status = 'PartiallyRefunded', version = version + 1 WHERE application_id = @application", connection, webhook))
+            {
+                update.Parameters.AddWithValue("application", applicationId);
+                Assert.Equal(1, await update.ExecuteNonQueryAsync(ct));
+            }
+
+            var request = tt.PostAsJsonAsync($"/api/countries/TT/applications/{applicationId}/payment/refund", new { amount, reason = "Asked during a webhook" }, ct);
+            await PilotStack.WaitForAsync(async () =>
+            {
+                await using var waiting = new NpgsqlCommand("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pg_backend_pid() = ANY(pg_blocking_pids(pid))", connection, webhook);
+                return (long)(await waiting.ExecuteScalarAsync(ct))!;
+            }, blocked => blocked > 0, "the refund request to wait for the webhook");
+            await webhook.CommitAsync(ct);
+            using var response = await request;
+            return response.StatusCode;
+        }
     }
 }

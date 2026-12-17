@@ -177,9 +177,13 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
         }
 
         var session = unitOfWork.Session;
-        var order = await session.Query<PaymentOrder>().SingleOrDefaultAsync(o => o.ApplicationId == applicationId, cancellationToken)
+
+        // The provider's webhook may be changing this order right now. The first read of the order takes the lock, so the
+        // request waits for the webhook and then sees what it wrote; locking an order already read checks the version that
+        // was read, and a webhook in between would fail a correct request as a concurrent change.
+        var orderId = await session.Query<PaymentOrder>().Where(o => o.ApplicationId == applicationId).Select(o => (Guid?)o.Id).SingleOrDefaultAsync(cancellationToken)
             ?? throw ServiceProblemException.NotFound("payment order");
-        await session.LockAsync(order, global::NHibernate.LockMode.Upgrade, cancellationToken);
+        var order = await session.GetAsync<PaymentOrder>(orderId, global::NHibernate.LockMode.Upgrade, cancellationToken);
         if (!PaymentLifecycle.CanRefund(order.Status) || order.ProviderCheckoutId is null)
         {
             throw ServiceProblemException.Conflict("not-refundable", $"a payment in {order.Status} cannot be refunded");

@@ -60,6 +60,7 @@ public sealed class SvcCards(
     public const string Actor = "home-cards";
     private const string Alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Crockford base32: no I, L, O, U
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly CardPrintStatus[] OpenStatuses = [CardPrintStatus.Requested, CardPrintStatus.Submitted, CardPrintStatus.Printed, CardPrintStatus.Dispatched];
 
     /// <summary>A destination's workflow reached its card issuance step for a granted application.</summary>
     public async Task IssueAsync(string sender, CardIssuanceRequestedV1 request, CancellationToken cancellationToken)
@@ -146,17 +147,25 @@ public sealed class SvcCards(
             orders.Select(o => new CardPrintOrderView(o.Id, o.CardVersion, o.Reason, o.Status, o.Detail, o.RequestedAt, o.UpdatedAt)).ToList());
     }
 
-    /// <summary>Submits orders that could not be sent and reads the state of open ones. Returns the orders that changed.</summary>
+    /// <summary>
+    /// Submits orders that could not be sent and reads the state of open ones. Returns the orders that changed. The home job
+    /// and the traveller's card page both call this, so orders are claimed with FOR UPDATE SKIP LOCKED: one that the other
+    /// is refreshing right now is left to it. Without the claim the later of the two failed as a concurrent change: the
+    /// page with a 409, or the whole job pass with the reminders it had sent.
+    /// </summary>
     public async Task<int> RefreshOrdersAsync(Guid? travellerId, CancellationToken cancellationToken)
     {
-        var query = vault.Session.Query<CardPrintOrder>().Where(o => o.Status == CardPrintStatus.Requested || o.Status == CardPrintStatus.Submitted || o.Status == CardPrintStatus.Printed || o.Status == CardPrintStatus.Dispatched);
+        var ofTraveller = travellerId is null ? string.Empty : "AND o.traveller_id = :traveller ";
+        var query = vault.Session.CreateSQLQuery($"SELECT {{o.*}} FROM card_print_order o WHERE o.status IN (:open) {ofTraveller}ORDER BY o.requested_at LIMIT 100 FOR UPDATE SKIP LOCKED")
+            .AddEntity("o", typeof(CardPrintOrder))
+            .SetParameterList("open", OpenStatuses.Select(s => s.ToString()).ToArray());
         if (travellerId is { } id)
         {
-            query = query.Where(o => o.TravellerId == id);
+            query.SetParameter("traveller", id);
         }
 
         var changed = 0;
-        foreach (var order in await query.OrderBy(o => o.RequestedAt).Take(100).ToListAsync(cancellationToken))
+        foreach (var order in await query.ListAsync<CardPrintOrder>(cancellationToken))
         {
             if (await RefreshAsync(order, cancellationToken))
             {
@@ -230,8 +239,7 @@ public sealed class SvcCards(
     private async Task<List<CardPrintOrder>> OrdersAsync(Guid cardId, CancellationToken cancellationToken) =>
         await vault.Session.Query<CardPrintOrder>().Where(o => o.CardId == cardId).OrderByDescending(o => o.RequestedAt).ToListAsync(cancellationToken);
 
-    private static bool IsOpen(CardPrintOrder order) =>
-        order.Status is CardPrintStatus.Requested or CardPrintStatus.Submitted or CardPrintStatus.Printed or CardPrintStatus.Dispatched;
+    private static bool IsOpen(CardPrintOrder order) => OpenStatuses.Contains(order.Status);
 
     private string NewCardNumber()
     {

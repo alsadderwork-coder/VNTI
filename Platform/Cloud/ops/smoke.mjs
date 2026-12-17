@@ -148,7 +148,9 @@ if (homeCc && destinationCc) {
 		const drafts = await waitFor('payment required', () => call(`${home}/api/traveller/applications`, { token }), (d) => d.some((x) => x.status === 'PaymentRequired'));
 		const checkout = drafts.find((x) => x.status === 'PaymentRequired').checkoutUrl.split('/').pop();
 		await call(`${simulators}/payments/v1/checkouts/${checkout}/complete?outcome=paid`, { method: 'POST', expect: [200, 204] });
-		await waitFor('in assessment', () => call(`${home}/api/traveller/applications`, { token }), (d) => d.some((x) => x.destination === destinationCc && x.status === 'InAssessment'));
+		// A destination that grants clean cases automatically leaves InAssessment within about a second, so this poll may first
+		// see Granted. The next check proves from the case history that the payment moved the case into assessment.
+		await waitFor('in assessment', () => call(`${home}/api/traveller/applications`, { token }), (d) => d.some((x) => x.destination === destinationCc && ['InAssessment', 'Granted'].includes(x.status)));
 	}, { step: true });
 	await check(`${destinationCc} grants the case and the traveller sees it at home`, async () => {
 		const officer = testUsers(`test-users-${destinationCc.toLowerCase()}.json`).find((u) => u.role === 'officer');
@@ -157,6 +159,9 @@ if (homeCc && destinationCc) {
 		const mine = (q) => q.find((c) => JSON.stringify(c).toUpperCase().includes(surname) && ['UnderReview', 'Granted'].includes(c.status));
 		const cases = await waitFor('case at the destination', () => call(`${node}/api/countries/${destinationCc}/applications`, { token: officerToken }), (q) => !!mine(q));
 		const found = mine(cases);
+		const { events, payment } = await call(`${node}/api/countries/${destinationCc}/applications/${found.id}`, { token: officerToken });
+		if (payment?.status !== 'Paid') throw new Error(`payment status at the destination: ${payment?.status}`);
+		if (!events.some((e) => e.from === 'AwaitingPayment' && e.to === 'InAssessment')) throw new Error(`the payment did not move the case into assessment: ${JSON.stringify(events).slice(0, 300)}`);
 		if (found.status === 'UnderReview') {
 			await call(`${node}/api/countries/${destinationCc}/applications/${found.id}/claim`, { method: 'POST', token: officerToken, expect: [200, 204] });
 			await call(`${node}/api/countries/${destinationCc}/applications/${found.id}/decision`, { method: 'POST', token: officerToken, body: { outcome: 'Grant', reasonCode: 'criteria-met' }, expect: [200, 204] });
