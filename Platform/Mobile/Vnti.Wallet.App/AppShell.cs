@@ -12,7 +12,7 @@ public sealed class AppShell : Shell
     public AppShell(IServiceProvider services)
     {
         var tabs = new TabBar();
-        tabs.Items.Add(Section("Services", "services", "tab_services.png", Content<ApplyPage>(services, "Services", "apply")));
+        tabs.Items.Add(Section("Apply", "services", "tab_services.png", Content<ApplyPage>(services, "Apply", "apply")));
         tabs.Items.Add(Section("Applications", "applications-tab", "tab_applications.png", Content<ApplicationsPage>(services, "Applications", "applications")));
         tabs.Items.Add(Section("Trips", "trips-tab", "tab_trips.png", Content<TripsPage>(services, "Trips", "trips")));
         tabs.Items.Add(Section("Wallet", "wallet", "tab_wallet.png", Content<CardPage>(services, "Card", "card"), Content<CredentialsPage>(services, "Credentials", "credentials")));

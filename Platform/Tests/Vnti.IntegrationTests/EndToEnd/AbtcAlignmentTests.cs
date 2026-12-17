@@ -60,7 +60,7 @@ public sealed class AbtcAlignmentTests(PostgresFixture postgres)
         await TravellerFlow.ActivateProfileAsync(home, "Salem", $"Home{Guid.NewGuid():N}"[..12], "ABTCSA0001", ct, nationality: "JAM");
 
         // Without the attestation the home does not send the application.
-        var refused = await SubmitAsync(home, "TT", "TT-VISIT-30", priority: false, ct);
+        var refused = await SubmitAsync(home, "TT", "TT-PRECLEARANCE", priority: false, ct);
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         Assert.Contains("home-attestation", await refused.Content.ReadAsStringAsync(ct));
 
@@ -87,7 +87,7 @@ public sealed class AbtcAlignmentTests(PostgresFixture postgres)
             "attestation issued at the home");
 
         // Now TT receives it and its workflow verifies the signature and the passport binding.
-        var submitted = await SubmitAsync(home, "TT", "TT-VISIT-30", priority: true, ct);
+        var submitted = await SubmitAsync(home, "TT", "TT-PRECLEARANCE", priority: true, ct);
         Assert.True(submitted.IsSuccessStatusCode, await submitted.Content.ReadAsStringAsync(ct));
         await PayAsync(home, sim, "TT", ct);
         var ttOfficer = await TravellerFlow.SignedInAsync(stack, "TT", "officer@tt.vnti.test");
@@ -137,11 +137,11 @@ public sealed class AbtcAlignmentTests(PostgresFixture postgres)
         (await home.PutAsJsonAsync("/api/traveller/profile/employer", new { employer = new { organisation = "Synthetic Trading Co", role = "Sales director", country = "JOR" } }, ct)).EnsureSuccessStatusCode();
 
         // TT provides lanes only and takes no applications.
-        var refused = await SubmitAsync(home, "TT", "TT-VISIT-30", priority: false, ct);
+        var refused = await SubmitAsync(home, "TT", "TT-PRECLEARANCE", priority: false, ct);
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         Assert.Contains("lanes-only", await refused.Content.ReadAsStringAsync(ct));
 
-        var submitted = await SubmitAsync(home, "JM", "JM-VISIT-MULTI", priority: false, ct);
+        var submitted = await SubmitAsync(home, "JM", "JM-PRECLEARANCE", priority: false, ct);
         Assert.True(submitted.IsSuccessStatusCode, await submitted.Content.ReadAsStringAsync(ct));
         await PayAsync(home, sim, "JM", ct);
         var officer = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");

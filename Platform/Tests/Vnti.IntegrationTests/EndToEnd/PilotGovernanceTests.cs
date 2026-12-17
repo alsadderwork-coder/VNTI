@@ -38,8 +38,8 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
             consentGiven = true,
             items = new[]
             {
-                new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = false, answers, primary = true },
-                new { destination = "TT", productCode = "TT-VISIT-30", expedited = false, answers, primary = false },
+                new { destination = "JM", productCode = "JM-PRECLEARANCE", expedited = false, answers, primary = true },
+                new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers, primary = false },
             },
         }, ct)).EnsureSuccessStatusCode();
         // ADR-049: JM, the primary country, decides first; TT waits for JM's approval.

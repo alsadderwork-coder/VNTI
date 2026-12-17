@@ -18,7 +18,7 @@ public sealed class ApplyPage : ContentPage
     public ApplyPage(HomeApi home)
     {
         _home = home;
-        Title = "Services";
+        Title = "Apply";
         var consent = new CheckBox();
         var submit = new Button { Text = "Submit applications" };
         submit.Clicked += async (_, _) => await Ui.RunAsync(this, submit, () => SubmitAsync(consent));
@@ -34,7 +34,7 @@ public sealed class ApplyPage : ContentPage
         };
 
         Content = Ui.Page(
-            Ui.Hero("Where are you going?", "Services", "Each destination decides independently under its own law. A grant from one is not a grant from another."),
+            Ui.Hero("Where are you going?", "VNTI pre-clearance", "Choose the member countries. Each decides independently under its own law; a grant from one is not a grant from another."),
             selectAll,
             _products,
             Ui.Card(new HorizontalStackLayout { Spacing = 8, Children = { consent, new Label { Text = "I consent to sending my verified profile, answers and documents to the destinations I selected. The service of the country where I registered sends them for me and can see which destinations I apply to and what I send.", VerticalOptions = LayoutOptions.Center, WidthRequest = 280, FontSize = 13 } } }),
@@ -133,7 +133,9 @@ public sealed class ApplyPage : ContentPage
             return;
         }
 
-        foreach (var item in catalogue)
+        // ADR-053: one service per member country, so the traveller chooses countries; should a country publish more
+        // than one, its first authorisation product stands for it.
+        foreach (var item in catalogue.GroupBy(c => c.Destination).Select(g => g.FirstOrDefault(c => c.Publication.Kind != "laneEnrolment") ?? g.First()))
         {
             _products.Children.Add(Build(item));
         }
@@ -202,7 +204,7 @@ public sealed class ApplyPage : ContentPage
 
         _rows.Add(new Row(item, selected, expedite, priority, answers));
         return Ui.Card(
-            new HorizontalStackLayout { Spacing = 8, Children = { selected, new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Children = { new Label { Text = item.Name, FontAttributes = FontAttributes.Bold, FontSize = 16 }, Ui.Note(Countries.Name(item.Destination)) } } } },
+            new HorizontalStackLayout { Spacing = 8, Children = { selected, new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Children = { new Label { Text = Countries.Name(item.Destination), FontAttributes = FontAttributes.Bold, FontSize = 16 }, Ui.Note(item.Name) } } } },
             Ui.Note(RichContent.Text(p.Content?.Summary, p.DefaultLanguage, p.Description)),
             facts,
             Ui.Row("From", ServiceDetailPage.Money(standard, p.Currency), bold: true),

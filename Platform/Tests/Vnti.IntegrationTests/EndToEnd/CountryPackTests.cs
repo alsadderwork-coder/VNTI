@@ -1,12 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
-/// ADR-042: with Seed:CountryPack the node also publishes its country pack (products with lookups, translations and
-/// templates in the country's languages); the home enforces lookup choices before anything reaches the node.
+/// ADR-042: with Seed:CountryPack the node also publishes its country pack (home approval, settings and templates in
+/// the country's languages). ADR-053: the demo seeds one service per country; a country can still publish more, here
+/// Jamaica's visa from the examples, and the home enforces its lookup choices before anything reaches the node.
 /// </summary>
 public sealed class CountryPackTests(PostgresFixture postgres)
 {
@@ -23,8 +25,24 @@ public sealed class CountryPackTests(PostgresFixture postgres)
         var home = stack.Client("home");
         var sim = stack.Client("simulators");
 
-        // JM: main product + visa prior to arrival + transit visa; TT: main product + eVisa.
-        var catalogue = await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 5, "catalogue with country packs");
+        // ADR-053: one pre-clearance per country.
+        var catalogue = await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue with one service per country");
+        Assert.Equal(["JM-PRECLEARANCE", "TT-PRECLEARANCE"], catalogue.EnumerateArray().Select(p => p.GetProperty("productCode").GetString()).Order().ToArray());
+
+        // Jamaica publishes its visa prior to arrival from the examples (two supervisors).
+        using (var examples = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Data", "Examples", "JM.ExtraProducts.json"), ct)))
+        {
+            var example = examples.RootElement.GetProperty("products").EnumerateArray().Single(p => p.GetProperty("productCode").GetString() == "JM-VISA-PTA");
+            var jm = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor@jm.vnti.test");
+            var created = await jm.PostAsJsonAsync("/api/countries/JM/products", new { productCode = "JM-VISA-PTA", name = example.GetProperty("name").GetString(), definition = JsonNode.Parse(example.GetProperty("definition").GetRawText()) }, ct);
+            Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync(ct));
+            var draftId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+            (await jm.PostAsJsonAsync($"/api/countries/JM/products/{draftId}/publish", new { changeNote = "Integration test: example product" }, ct)).EnsureSuccessStatusCode();
+            var second = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor2@jm.vnti.test");
+            (await second.PostAsync($"/api/countries/JM/products/{draftId}/approve", null, ct)).EnsureSuccessStatusCode();
+        }
+
+        catalogue = await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 3, "catalogue with the published example");
         var visa = catalogue.EnumerateArray().First(p => p.GetProperty("productCode").GetString() == "JM-VISA-PTA").GetProperty("publication");
         Assert.Contains(visa.GetProperty("lookups").GetProperty("ports").EnumerateArray(), o => o.GetProperty("code").GetString() == "mbj");
         Assert.Equal("Motif du voyage", visa.GetProperty("questions")[0].GetProperty("labels").GetProperty("fr").GetString());

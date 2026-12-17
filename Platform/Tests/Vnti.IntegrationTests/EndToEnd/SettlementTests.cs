@@ -48,7 +48,7 @@ public sealed class SettlementTests(PostgresFixture postgres)
         var second = stack.Client("home");
         PilotStack.UseToken(second, await TravellerFlow.RegisterAndSignInAsync(second, sim, $"settle-b-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(second, "Hala", $"Settle{Guid.NewGuid():N}"[..14], "SETTLE0002", ct);
-        (await second.PostAsJsonAsync("/api/traveller/submissions", new { consentGiven = true, items = new[] { new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = false, answers = TravellerFlow.Answers } } }, ct)).EnsureSuccessStatusCode();
+        (await second.PostAsJsonAsync("/api/traveller/submissions", new { consentGiven = true, items = new[] { new { destination = "JM", productCode = "JM-PRECLEARANCE", expedited = false, answers = TravellerFlow.Answers } } }, ct)).EnsureSuccessStatusCode();
         var drafts = await TravellerFlow.WaitForStatusAsync(second, "JM", "PaymentRequired", ct);
         var checkoutId = drafts.Single().GetProperty("checkoutUrl").GetString()!.Split('/').Last();
         (await sim.PostAsync($"/payments/v1/checkouts/{checkoutId}/complete?outcome=paid&webhook=false", null, ct)).EnsureSuccessStatusCode();

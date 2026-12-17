@@ -27,8 +27,16 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const closed = new Set(lanesOnly.map((c) => c.country));
 	// ADR-033 R1: the travel documents the traveller holds, to offer a choice where a product accepts more than one.
 	const heldDocuments = [...new Set(profile.documents.filter((d) => d.status === 'Active').map((d) => d.documentType))];
+	// ADR-053: one service per member country; the traveller chooses countries. Should a country publish more than one,
+	// its first authorisation product stands for it (a lanes-only country's lane enrolment otherwise).
+	const offered = catalogue.filter((c) => (!closed.has(c.destination) || c.publication.kind === 'laneEnrolment') && !included.has(c.destination));
+	const perCountry = new Map<string, CatalogueItem>();
+	for (const item of offered) {
+		const current = perCountry.get(item.destination);
+		if (!current || (current.publication.kind === 'laneEnrolment' && item.publication.kind !== 'laneEnrolment')) perCountry.set(item.destination, item);
+	}
 	return {
-		catalogue: catalogue.filter((c) => (!closed.has(c.destination) || c.publication.kind === 'laneEnrolment') && !included.has(c.destination)),
+		catalogue: [...perCountry.values()],
 		amend: open ? { id: open.id, firstApprover: open.firstApprover, included: [...included] } : null,
 		lanesOnly,
 		heldDocuments,

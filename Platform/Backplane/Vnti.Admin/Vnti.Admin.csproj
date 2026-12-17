@@ -20,6 +20,8 @@
   </ItemGroup>
   <ItemGroup>
     <!-- ADR-050: demo seed files (AMAN's Data/Seeds); nodes apply them, `vnti-admin seed status` reports them. -->
-    <Content Update="Data\Seeds\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Data\Seeds\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- ADR-053: products the demo no longer seeds, kept as tested examples (never applied). -->
+    <None Update="Data\Examples\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
   </ItemGroup>
 </Project>

@@ -106,7 +106,7 @@ public sealed class WorkflowActivityTests(PostgresFixture postgres)
         (await home.PostAsJsonAsync("/api/traveller/submissions", new
         {
             consentGiven = true,
-            items = new[] { new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = false, answers = TravellerFlow.Answers } },
+            items = new[] { new { destination = "JM", productCode = "JM-PRECLEARANCE", expedited = false, answers = TravellerFlow.Answers } },
         }, ct)).EnsureSuccessStatusCode();
         return home;
     }

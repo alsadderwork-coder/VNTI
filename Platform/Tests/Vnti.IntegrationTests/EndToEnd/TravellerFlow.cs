@@ -8,7 +8,7 @@ internal static class TravellerFlow
 {
     public static readonly Dictionary<string, string> Answers = new() { ["purpose"] = "Tourism", ["arrivalDate"] = "2027-05-01", ["stayDays"] = "10", ["funds"] = "5000" };
 
-    private static readonly Dictionary<string, string> Products = new() { ["JM"] = "JM-VISIT-MULTI", ["TT"] = "TT-VISIT-30" };
+    private static readonly Dictionary<string, string> Products = new() { ["JM"] = "JM-PRECLEARANCE", ["TT"] = "TT-PRECLEARANCE" };
 
     public static async Task<string> RegisterAndSignInAsync(HttpClient home, HttpClient sim, string email, CancellationToken ct)
     {

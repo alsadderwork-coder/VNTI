@@ -1,0 +1,2864 @@
+{
+  "about": "ADR-053: products of JM that the demo no longer seeds (one service per member country). Kept as tested examples of the product engine (lookups, choice questions, national register HTTP steps, translations); a country can publish any of them from the government portal. Synthetic demo data.",
+  "products": [
+    {
+      "productCode": "JM-VISA-PTA",
+      "name": "Visitor visa (visa prior to arrival)",
+      "definition": {
+        "description": "Visitor visa (visa prior to arrival) for Jamaica (demo seed pack modelled on public sources; amounts and documents synthetic).",
+        "currency": "JMD",
+        "fees": [
+          {
+            "code": "base",
+            "label": "Visa fee",
+            "amount": 12000,
+            "appliesWhen": "always",
+            "recipient": "government",
+            "accountCode": "JM-GOV-SEED-01",
+            "labels": {
+              "fr": "Frais de visa",
+              "ht": "Frè viza",
+              "es": "Tasa de visa",
+              "ar": "رسوم التأشيرة"
+            },
+            "description": {
+              "en": "Synthetic demo amount, not the official fee.",
+              "fr": "Montant fictif de démonstration, pas le tarif officiel.",
+              "ht": "Montan envante pou demonstrasyon, se pa frè ofisyèl la.",
+              "es": "Importe ficticio de demostración, no es la tasa oficial.",
+              "ar": "مبلغ تجريبي افتراضي وليس الرسوم الرسمية."
+            }
+          },
+          {
+            "code": "expedite",
+            "label": "Expedited processing",
+            "amount": 6000,
+            "appliesWhen": "expedited",
+            "recipient": "government",
+            "accountCode": "JM-GOV-SEED-EXP",
+            "labels": {
+              "fr": "Traitement accéléré",
+              "ht": "Tretman rapid",
+              "es": "Tramitación urgente",
+              "ar": "المعالجة المستعجلة"
+            },
+            "description": {
+              "en": "Decision within the expedited target instead of the standard one (synthetic).",
+              "fr": "Décision dans le délai accéléré au lieu du délai standard (fictif).",
+              "ht": "Desizyon nan delè rapid la olye delè nòmal la (envante).",
+              "es": "Decisión dentro del plazo urgente en lugar del estándar (ficticio).",
+              "ar": "قرار ضمن المدة المستعجلة بدلاً من المدة العادية (افتراضي)."
+            }
+          }
+        ],
+        "questions": [
+          {
+            "id": "purpose",
+            "label": "Purpose of travel",
+            "kind": "choice",
+            "required": true,
+            "labels": {
+              "en": "Purpose of travel",
+              "fr": "Motif du voyage",
+              "ht": "Rezon vwayaj la",
+              "es": "Motivo del viaje",
+              "ar": "الغرض من السفر"
+            },
+            "lookup": "purpose"
+          },
+          {
+            "id": "arrivalDate",
+            "label": "Intended arrival date",
+            "kind": "date",
+            "required": true,
+            "labels": {
+              "en": "Intended arrival date",
+              "fr": "Date d'arrivée prévue",
+              "ht": "Dat ou prevwa rive",
+              "es": "Fecha prevista de llegada",
+              "ar": "تاريخ الوصول المتوقع"
+            }
+          },
+          {
+            "id": "stayDays",
+            "label": "Length of stay (days)",
+            "kind": "number",
+            "required": true,
+            "labels": {
+              "en": "Length of stay (days)",
+              "fr": "Durée du séjour (jours)",
+              "ht": "Konbyen jou w ap rete",
+              "es": "Duración de la estancia (días)",
+              "ar": "مدة الإقامة (بالأيام)"
+            }
+          },
+          {
+            "id": "funds",
+            "label": "Funds available for the stay (USD)",
+            "kind": "number",
+            "required": true,
+            "labels": {
+              "en": "Funds available for the stay (USD)",
+              "fr": "Fonds disponibles pour le séjour (USD)",
+              "ht": "Lajan ou genyen pou sejou a (USD)",
+              "es": "Fondos disponibles para la estancia (USD)",
+              "ar": "الأموال المتاحة للإقامة (بالدولار الأمريكي)"
+            }
+          },
+          {
+            "id": "portOfEntry",
+            "label": "Port of entry",
+            "kind": "choice",
+            "required": true,
+            "labels": {
+              "en": "Port of entry",
+              "fr": "Point d'entrée",
+              "ht": "Pò kote w ap antre",
+              "es": "Punto de entrada",
+              "ar": "منفذ الدخول"
+            },
+            "hint": {
+              "en": "Where you expect to arrive. The officer there makes the final entry decision.",
+              "fr": "Là où vous comptez arriver. L'agent sur place prend la décision finale d'entrée.",
+              "ht": "Kote ou panse w ap rive. Ofisye ki la a pran dènye desizyon an.",
+              "es": "Donde espera llegar. El oficial de ese punto toma la decisión final de entrada.",
+              "ar": "المكان الذي تتوقع الوصول إليه. يتخذ الضابط هناك قرار الدخول النهائي."
+            },
+            "lookup": "ports"
+          },
+          {
+            "id": "accommodation",
+            "label": "Where you will stay",
+            "kind": "choice",
+            "required": false,
+            "labels": {
+              "en": "Where you will stay",
+              "fr": "Où vous logerez",
+              "ht": "Ki kote w ap rete",
+              "es": "Dónde se alojará",
+              "ar": "مكان الإقامة"
+            },
+            "lookup": "accommodation"
+          },
+          {
+            "id": "occupation",
+            "label": "Occupation",
+            "kind": "choice",
+            "required": false,
+            "labels": {
+              "en": "Occupation",
+              "fr": "Profession",
+              "ht": "Okipasyon",
+              "es": "Ocupación",
+              "ar": "المهنة"
+            },
+            "lookup": "occupation"
+          },
+          {
+            "id": "heldVisa",
+            "label": "Valid visa you already hold",
+            "kind": "choice",
+            "required": false,
+            "labels": {
+              "en": "Valid visa you already hold",
+              "fr": "Visa valide que vous détenez déjà",
+              "ht": "Viza valab ou deja genyen",
+              "es": "Visa vigente que ya posee",
+              "ar": "تأشيرة سارية تحملها"
+            },
+            "hint": {
+              "en": "Only needed for the business exemption. You may be asked to show it.",
+              "fr": "Uniquement pour l'exemption d'affaires. On peut vous demander de le présenter.",
+              "ht": "Se sèlman pou egzanpsyon biznis la. Yo ka mande w montre l.",
+              "es": "Solo para la exención de negocios. Puede que se le pida mostrarla.",
+              "ar": "مطلوب فقط لإعفاء رجال الأعمال. قد يُطلب منك إبرازها."
+            },
+            "lookup": "held-visa"
+          }
+        ],
+        "validityDays": 180,
+        "identity": {
+          "nameScripts": [
+            "Arab"
+          ],
+          "nameScriptsRequired": false,
+          "employer": true,
+          "employerRequired": false
+        },
+        "homeAttestation": "accepted",
+        "benefits": {
+          "fastTrackLanes": true
+        },
+        "maxStayDays": 90,
+        "reconsiderationDays": 30,
+        "financialEvidence": "optional",
+        "financialAssertions": [
+          "documentClass",
+          "method",
+          "period",
+          "balances",
+          "income",
+          "quality"
+        ],
+        "rescreeningDays": 30,
+        "expediteAvailable": true,
+        "targets": {
+          "standardHours": 240,
+          "expeditedHours": 80
+        },
+        "rules": [
+          {
+            "id": "doc-authentic",
+            "dimension": "Identity",
+            "kind": "evidencePassed",
+            "evidence": "DocumentAuthenticity"
+          },
+          {
+            "id": "chip-pa",
+            "dimension": "Identity",
+            "kind": "chipVerified"
+          },
+          {
+            "id": "injection",
+            "dimension": "Biometric",
+            "kind": "evidencePassed",
+            "evidence": "InjectionDetection"
+          },
+          {
+            "id": "kyc-provider",
+            "dimension": "Identity",
+            "kind": "providerAccepted",
+            "values": [
+              "EU",
+              "TT",
+              "JM"
+            ],
+            "minAssurance": 1
+          },
+          {
+            "id": "liveness",
+            "dimension": "Biometric",
+            "kind": "evidencePassed",
+            "evidence": "Liveness"
+          },
+          {
+            "id": "face-match",
+            "dimension": "Biometric",
+            "kind": "evidencePassed",
+            "evidence": "FaceMatch",
+            "minConfidence": 0.9,
+            "minQuality": 0.5,
+            "maxAgeDays": 365
+          },
+          {
+            "id": "screening",
+            "dimension": "SecurityCompliance",
+            "kind": "checkClear",
+            "check": "screening"
+          },
+          {
+            "id": "sltd",
+            "dimension": "SecurityCompliance",
+            "kind": "checkClear",
+            "check": "sltd"
+          },
+          {
+            "id": "funds",
+            "dimension": "Financial",
+            "kind": "fundsPerDay",
+            "answer": "funds",
+            "stayAnswer": "stayDays",
+            "minPerDay": 100
+          },
+          {
+            "id": "funds-evidence",
+            "dimension": "Financial",
+            "kind": "financialEvidence",
+            "stayAnswer": "stayDays",
+            "minPerDay": 100,
+            "values": [
+              "USD"
+            ],
+            "minConfidence": 0.8
+          },
+          {
+            "id": "doc-validity",
+            "dimension": "ImmigrationTravel",
+            "kind": "documentValidity",
+            "answer": "arrivalDate",
+            "minMonths": 6
+          },
+          {
+            "id": "stay-length",
+            "dimension": "ImmigrationTravel",
+            "kind": "maxStay",
+            "answer": "stayDays"
+          },
+          {
+            "id": "nationality",
+            "dimension": "ImmigrationTravel",
+            "kind": "nationalityIn",
+            "values": [
+              "HTI"
+            ]
+          }
+        ],
+        "workflow": {
+          "steps": [
+            {
+              "id": "first",
+              "type": "branch",
+              "when": "firstVisit",
+              "then": "verify",
+              "else": "checks"
+            },
+            {
+              "id": "verify",
+              "type": "activity",
+              "activity": "destinationIdentity",
+              "next": "checks"
+            },
+            {
+              "id": "checks",
+              "type": "parallel",
+              "name": "Screening and SLTD together",
+              "branches": [
+                "screen",
+                "sltd"
+              ],
+              "join": "history"
+            },
+            {
+              "id": "screen",
+              "type": "activity",
+              "activity": "screening",
+              "next": "history"
+            },
+            {
+              "id": "sltd",
+              "type": "activity",
+              "activity": "sltd",
+              "next": "history"
+            },
+            {
+              "id": "history",
+              "type": "http",
+              "name": "National travel history",
+              "next": "route-history",
+              "http": {
+                "connection": "national-register",
+                "method": "POST",
+                "path": "/history",
+                "body": [
+                  {
+                    "name": "applicationNumber",
+                    "fact": "application.number"
+                  },
+                  {
+                    "name": "nationality",
+                    "fact": "applicant.nationality"
+                  }
+                ],
+                "outputs": [
+                  {
+                    "name": "band",
+                    "path": "/band"
+                  },
+                  {
+                    "name": "previousEntries",
+                    "path": "/previousEntries"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "route-history",
+              "type": "branch",
+              "name": "Earlier overstay?",
+              "cases": [
+                {
+                  "label": "Earlier overstay on record",
+                  "condition": {
+                    "combine": "and",
+                    "rules": [
+                      {
+                        "field": "http.history.band",
+                        "operator": "equals",
+                        "value": "review"
+                      }
+                    ]
+                  },
+                  "next": "notify-review"
+                }
+              ],
+              "else": "exemption"
+            },
+            {
+              "id": "exemption",
+              "type": "branch",
+              "name": "Business exemption?",
+              "cases": [
+                {
+                  "label": "Business visitor with a US, Canada, UK or Schengen visa",
+                  "condition": {
+                    "combine": "and",
+                    "rules": [
+                      {
+                        "field": "answer.purpose",
+                        "operator": "equals",
+                        "value": "business"
+                      },
+                      {
+                        "field": "answer.heldVisa",
+                        "operator": "in",
+                        "values": [
+                          "us",
+                          "ca",
+                          "uk",
+                          "schengen"
+                        ]
+                      }
+                    ]
+                  },
+                  "next": "notify-exempt"
+                }
+              ],
+              "else": "assess"
+            },
+            {
+              "id": "notify-exempt",
+              "type": "notification",
+              "next": "assess",
+              "notification": {
+                "message": "You may be exempt from the Jamaican visa as a business visitor. An officer of {destination} will confirm for application {applicationNumber}."
+              }
+            },
+            {
+              "id": "assess",
+              "type": "policy",
+              "next": "notify-review"
+            },
+            {
+              "id": "notify-review",
+              "type": "notification",
+              "next": "review",
+              "notification": {
+                "message": "Application {applicationNumber} is with an officer of {destination}. {nextAction}"
+              }
+            },
+            {
+              "id": "review",
+              "type": "humanTask",
+              "role": "officer",
+              "next": "card",
+              "dueHours": 72,
+              "outcomes": [
+                {
+                  "outcome": "grant"
+                },
+                {
+                  "outcome": "refuse"
+                },
+                {
+                  "outcome": "requestInformation"
+                }
+              ]
+            },
+            {
+              "id": "card",
+              "type": "activity",
+              "activity": "cardIssuance",
+              "next": "end"
+            },
+            {
+              "id": "trip-issuer",
+              "type": "activity",
+              "activity": "consultIssuer",
+              "next": "trip-screen",
+              "name": "Consult issuer",
+              "description": "Before a declared trip, the traveller's home country re-confirms profile, passport, identity evidence and card (ADR-041)."
+            },
+            {
+              "id": "trip-screen",
+              "type": "activity",
+              "activity": "screening",
+              "next": "trip-assess",
+              "name": "Re-screen before travel"
+            },
+            {
+              "id": "trip-assess",
+              "type": "policy",
+              "next": "end",
+              "name": "Re-assess risk"
+            },
+            {
+              "id": "end",
+              "type": "end"
+            }
+          ],
+          "tripEntry": "trip-issuer"
+        },
+        "content": {
+          "summary": {
+            "en": "A visitor visa for nationals who need a visa before travelling to Jamaica, such as Haitian ordinary passport holders. Demo content, not official.",
+            "fr": "Visa de visiteur pour les ressortissants qui doivent obtenir un visa avant de se rendre en Jamaïque, comme les titulaires d'un passeport ordinaire haïtien. Contenu de démonstration, non officiel.",
+            "ht": "Viza vizitè pou moun ki bezwen viza anvan yo vwayaje al Jamayik, tankou moun ki gen paspò òdinè ayisyen. Kontni demonstrasyon, li pa ofisyèl.",
+            "es": "Visa de visitante para nacionales que necesitan visa antes de viajar a Jamaica, como los titulares de pasaporte ordinario haitiano. Contenido de demostración, no oficial.",
+            "ar": "تأشيرة زائر لمواطني الدول الذين يحتاجون إلى تأشيرة قبل السفر إلى جامايكا، مثل حاملي جوازات السفر العادية الهايتية. محتوى تجريبي وليس رسمياً."
+          },
+          "eligibility": {
+            "en": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Jamaica lists Haiti as visa prior to arrival. Business visitors holding a valid US, Canada, UK or Schengen visa may be exempt; tell us which visa you hold and an officer confirms."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "You also need a passport with a chip, valid for at least six months after arrival, and a verified VNTI profile."
+                    }
+                  ]
+                }
+              ]
+            },
+            "fr": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "La Jamaïque exige un visa préalable pour Haïti. Les visiteurs d'affaires titulaires d'un visa valide des États-Unis, du Canada, du Royaume-Uni ou Schengen peuvent être exemptés ; indiquez votre visa et un agent confirmera."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Il vous faut aussi un passeport à puce valable au moins six mois après l'arrivée et un profil VNTI vérifié."
+                    }
+                  ]
+                }
+              ]
+            },
+            "ht": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Jamayik mande moun Ayiti viza anvan yo rive. Vizitè biznis ki gen viza valab Etazini, Kanada, Wayòm Ini oswa Schengen ka egzante; di nou ki viza ou genyen epi yon ofisye ap konfime."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Ou bezwen tou yon paspò ak chip ki valab omwen sis mwa apre w rive, ak yon pwofil VNTI ki verifye."
+                    }
+                  ]
+                }
+              ]
+            },
+            "es": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Jamaica exige a Haití visa previa a la llegada. Los visitantes de negocios con visa vigente de EE. UU., Canadá, Reino Unido o Schengen pueden estar exentos; indique qué visa tiene y un oficial lo confirmará."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "También necesita un pasaporte con chip, válido al menos seis meses después de la llegada, y un perfil VNTI verificado."
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "howToApply": {
+            "en": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "bulletList",
+                  "content": [
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Choose this service in the VNTI app or on the Services page and answer the questions."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Attach the documents listed for this service, then review your answers and pay the fee shown."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Follow the decision under Applications. You get an e-mail when the status changes."
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "fr": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "bulletList",
+                  "content": [
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Choisissez ce service dans l'application VNTI ou sur la page Services et répondez aux questions."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Joignez les documents indiqués, vérifiez vos réponses et payez les frais affichés."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Suivez la décision dans Demandes. Vous recevez un e-mail à chaque changement de statut."
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "ht": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "bulletList",
+                  "content": [
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Chwazi sèvis sa a nan aplikasyon VNTI a oswa nan paj Sèvis yo epi reponn kesyon yo."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Mete dokiman yo mande yo, verifye repons ou yo epi peye frè yo montre a."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Swiv desizyon an nan Demann yo. W ap resevwa yon imèl chak fwa estati a chanje."
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "es": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "bulletList",
+                  "content": [
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Elija este servicio en la aplicación VNTI o en la página de Servicios y responda las preguntas."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Adjunte los documentos indicados, revise sus respuestas y pague la tasa indicada."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Siga la decisión en Solicitudes. Recibirá un correo cuando cambie el estado."
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "processing": {
+            "en": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "An officer of Jamaica reviews every application. Standard decisions take up to 10 working days (synthetic target); expedited processing, where offered, is faster. The border officer makes the final entry decision on arrival."
+                    }
+                  ]
+                },
+                {
+                  "type": "heading",
+                  "attrs": {
+                    "level": 3
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Official sources"
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Demo content, not official. Fees, documents and processing times are synthetic. Check the official sources below before travelling."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Jamaica MFAFT, Country listing for foreigners arriving in Jamaica (13 Mar 2025)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://embwashington.mfaft.gov.jm/pdf/Country-Listing-March-3-2025.pdf"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "PICA, Entry visa requirements (page not dated)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://www.pica.gov.jm/immigration/entry-visa-requirements/"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "fr": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Un agent de la Jamaïque examine chaque demande. Les décisions standard prennent jusqu'à 10 jours ouvrables (délai fictif) ; le traitement accéléré, s'il est proposé, est plus rapide. L'agent frontalier décide de l'entrée à l'arrivée."
+                    }
+                  ]
+                },
+                {
+                  "type": "heading",
+                  "attrs": {
+                    "level": 3
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Sources officielles"
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Contenu de démonstration, non officiel. Les frais, documents et délais sont fictifs. Consultez les sources officielles avant de voyager."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Jamaica MFAFT, Country listing for foreigners arriving in Jamaica (13 Mar 2025)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://embwashington.mfaft.gov.jm/pdf/Country-Listing-March-3-2025.pdf"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "PICA, Entry visa requirements (page not dated)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://www.pica.gov.jm/immigration/entry-visa-requirements/"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "ht": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Yon ofisye Jamayik egzamine chak demann. Desizyon nòmal yo pran jiska 10 jou travay (delè envante); tretman rapid, si li disponib, pi vit. Ofisye fwontyè a deside lè w rive."
+                    }
+                  ]
+                },
+                {
+                  "type": "heading",
+                  "attrs": {
+                    "level": 3
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Sous ofisyèl"
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Kontni demonstrasyon, li pa ofisyèl. Frè, dokiman ak delè yo se envante. Tcheke sous ofisyèl yo anvan ou vwayaje."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Jamaica MFAFT, Country listing for foreigners arriving in Jamaica (13 Mar 2025)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://embwashington.mfaft.gov.jm/pdf/Country-Listing-March-3-2025.pdf"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "PICA, Entry visa requirements (page not dated)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://www.pica.gov.jm/immigration/entry-visa-requirements/"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "es": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Un oficial de Jamaica revisa cada solicitud. Las decisiones estándar tardan hasta 10 días hábiles (plazo ficticio); la tramitación urgente, cuando se ofrece, es más rápida. El oficial de frontera decide la entrada a su llegada."
+                    }
+                  ]
+                },
+                {
+                  "type": "heading",
+                  "attrs": {
+                    "level": 3
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Fuentes oficiales"
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Contenido de demostración, no oficial. Las tasas, documentos y plazos son ficticios. Consulte las fuentes oficiales antes de viajar."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Jamaica MFAFT, Country listing for foreigners arriving in Jamaica (13 Mar 2025)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://embwashington.mfaft.gov.jm/pdf/Country-Listing-March-3-2025.pdf"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "PICA, Entry visa requirements (page not dated)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://www.pica.gov.jm/immigration/entry-visa-requirements/"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "faq": [
+            {
+              "question": {
+                "en": "Does this guarantee entry?",
+                "fr": "Est-ce une garantie d'entrée ?",
+                "ht": "Èske sa garanti antre?",
+                "es": "¿Garantiza la entrada?",
+                "ar": "هل يضمن هذا الدخول؟"
+              },
+              "answer": {
+                "en": {
+                  "type": "doc",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "No. It is a pre-clearance decision by Jamaica. The border officer decides on arrival."
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "fr": {
+                  "type": "doc",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Non. C'est une décision préalable de la Jamaïque. L'agent frontalier décide à l'arrivée."
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "ht": {
+                  "type": "doc",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Non. Se yon desizyon davans Jamayik pran. Ofisye fwontyè a deside lè w rive."
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "es": {
+                  "type": "doc",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "No. Es una decisión previa de Jamaica. El oficial de frontera decide a su llegada."
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "attachments": [
+          {
+            "code": "itinerary",
+            "label": {
+              "en": "Return or onward ticket",
+              "fr": "Billet retour ou de continuation",
+              "ht": "Tikè retou oswa pou kontinye",
+              "es": "Billete de regreso o de continuación",
+              "ar": "تذكرة العودة أو المتابعة"
+            },
+            "required": true,
+            "mediaTypes": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ],
+            "maxSizeKb": 2048
+          },
+          {
+            "code": "accommodation",
+            "label": {
+              "en": "Proof of accommodation",
+              "fr": "Justificatif d'hébergement",
+              "ht": "Prèv kote w ap rete",
+              "es": "Comprobante de alojamiento",
+              "ar": "إثبات الإقامة"
+            },
+            "required": true,
+            "mediaTypes": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ],
+            "maxSizeKb": 2048
+          },
+          {
+            "code": "funds",
+            "label": {
+              "en": "Bank statement (last three months)",
+              "fr": "Relevé bancaire (trois derniers mois)",
+              "ht": "Relve bank (twa dènye mwa)",
+              "es": "Extracto bancario (últimos tres meses)",
+              "ar": "كشف حساب بنكي (آخر ثلاثة أشهر)"
+            },
+            "required": false,
+            "mediaTypes": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ],
+            "maxSizeKb": 2048
+          },
+          {
+            "code": "photo",
+            "label": {
+              "en": "Recent passport-style photo",
+              "fr": "Photo d'identité récente",
+              "ht": "Foto resan kalite paspò",
+              "es": "Foto reciente tipo pasaporte",
+              "ar": "صورة شخصية حديثة"
+            },
+            "required": true,
+            "mediaTypes": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ],
+            "maxSizeKb": 2048
+          },
+          {
+            "code": "held-visa",
+            "label": {
+              "en": "Copy of the visa you hold (business exemption)",
+              "fr": "Copie du visa que vous détenez (exemption d'affaires)",
+              "ht": "Kopi viza ou genyen an (egzanpsyon biznis)",
+              "es": "Copia de la visa que posee (exención de negocios)",
+              "ar": "نسخة من التأشيرة التي تحملها (إعفاء رجال الأعمال)"
+            },
+            "required": false,
+            "mediaTypes": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ],
+            "maxSizeKb": 2048
+          }
+        ],
+        "lookups": {
+          "purpose": [
+            {
+              "code": "tourism",
+              "label": {
+                "en": "Tourism or holiday",
+                "fr": "Tourisme ou vacances",
+                "ht": "Touris oswa vakans",
+                "es": "Turismo o vacaciones",
+                "ar": "سياحة أو عطلة"
+              }
+            },
+            {
+              "code": "business",
+              "label": {
+                "en": "Business meetings",
+                "fr": "Réunions d'affaires",
+                "ht": "Reyinyon biznis",
+                "es": "Reuniones de negocios",
+                "ar": "اجتماعات عمل"
+              }
+            },
+            {
+              "code": "family",
+              "label": {
+                "en": "Visiting family or friends",
+                "fr": "Visite à la famille ou à des amis",
+                "ht": "Vizite fanmi oswa zanmi",
+                "es": "Visita a familiares o amigos",
+                "ar": "زيارة الأهل أو الأصدقاء"
+              }
+            },
+            {
+              "code": "event",
+              "label": {
+                "en": "Conference, sport or cultural event",
+                "fr": "Conférence, événement sportif ou culturel",
+                "ht": "Konferans, evènman espò oswa kiltirèl",
+                "es": "Conferencia, evento deportivo o cultural",
+                "ar": "مؤتمر أو فعالية رياضية أو ثقافية"
+              }
+            },
+            {
+              "code": "medical",
+              "label": {
+                "en": "Medical treatment",
+                "fr": "Soins médicaux",
+                "ht": "Swen medikal",
+                "es": "Tratamiento médico",
+                "ar": "علاج طبي"
+              }
+            },
+            {
+              "code": "transit",
+              "label": {
+                "en": "Transit to another country",
+                "fr": "Transit vers un autre pays",
+                "ht": "Tranzit pou ale nan yon lòt peyi",
+                "es": "Tránsito hacia otro país",
+                "ar": "عبور إلى بلد آخر"
+              }
+            }
+          ],
+          "ports": [
+            {
+              "code": "kin",
+              "label": {
+                "en": "Norman Manley International Airport, Kingston (KIN)",
+                "fr": "Norman Manley International Airport, Kingston (KIN)",
+                "ht": "Norman Manley International Airport, Kingston (KIN)",
+                "es": "Norman Manley International Airport, Kingston (KIN)",
+                "ar": "Norman Manley International Airport, Kingston (KIN)"
+              }
+            },
+            {
+              "code": "mbj",
+              "label": {
+                "en": "Sangster International Airport, Montego Bay (MBJ)",
+                "fr": "Sangster International Airport, Montego Bay (MBJ)",
+                "ht": "Sangster International Airport, Montego Bay (MBJ)",
+                "es": "Sangster International Airport, Montego Bay (MBJ)",
+                "ar": "Sangster International Airport, Montego Bay (MBJ)"
+              }
+            },
+            {
+              "code": "ocj",
+              "label": {
+                "en": "Ian Fleming International Airport, Boscobel (OCJ)",
+                "fr": "Ian Fleming International Airport, Boscobel (OCJ)",
+                "ht": "Ian Fleming International Airport, Boscobel (OCJ)",
+                "es": "Ian Fleming International Airport, Boscobel (OCJ)",
+                "ar": "Ian Fleming International Airport, Boscobel (OCJ)"
+              }
+            },
+            {
+              "code": "kingston-port",
+              "label": {
+                "en": "Port of Kingston",
+                "fr": "Port of Kingston",
+                "ht": "Port of Kingston",
+                "es": "Port of Kingston",
+                "ar": "Port of Kingston"
+              }
+            },
+            {
+              "code": "montego-bay-port",
+              "label": {
+                "en": "Montego Bay cruise port",
+                "fr": "Montego Bay cruise port",
+                "ht": "Montego Bay cruise port",
+                "es": "Montego Bay cruise port",
+                "ar": "Montego Bay cruise port"
+              }
+            },
+            {
+              "code": "ocho-rios-port",
+              "label": {
+                "en": "Ocho Rios cruise port",
+                "fr": "Ocho Rios cruise port",
+                "ht": "Ocho Rios cruise port",
+                "es": "Ocho Rios cruise port",
+                "ar": "Ocho Rios cruise port"
+              }
+            },
+            {
+              "code": "falmouth-port",
+              "label": {
+                "en": "Falmouth cruise port",
+                "fr": "Falmouth cruise port",
+                "ht": "Falmouth cruise port",
+                "es": "Falmouth cruise port",
+                "ar": "Falmouth cruise port"
+              }
+            }
+          ],
+          "accommodation": [
+            {
+              "code": "hotel",
+              "label": {
+                "en": "Hotel or guest house",
+                "fr": "Hôtel ou maison d'hôtes",
+                "ht": "Otèl oswa kay pansyon",
+                "es": "Hotel o casa de huéspedes",
+                "ar": "فندق أو دار ضيافة"
+              }
+            },
+            {
+              "code": "private",
+              "label": {
+                "en": "With family or friends",
+                "fr": "Chez de la famille ou des amis",
+                "ht": "Lakay fanmi oswa zanmi",
+                "es": "Con familiares o amigos",
+                "ar": "لدى الأهل أو الأصدقاء"
+              }
+            },
+            {
+              "code": "rental",
+              "label": {
+                "en": "Short-term rental",
+                "fr": "Location de courte durée",
+                "ht": "Lokasyon kout tèm",
+                "es": "Alquiler de corta duración",
+                "ar": "إيجار قصير الأجل"
+              }
+            },
+            {
+              "code": "cruise",
+              "label": {
+                "en": "On board a cruise ship",
+                "fr": "À bord d'un navire de croisière",
+                "ht": "Abò yon bato kwazyè",
+                "es": "A bordo de un crucero",
+                "ar": "على متن سفينة سياحية"
+              }
+            },
+            {
+              "code": "other",
+              "label": {
+                "en": "Other",
+                "fr": "Autre",
+                "ht": "Lòt",
+                "es": "Otro",
+                "ar": "أخرى"
+              }
+            }
+          ],
+          "occupation": [
+            {
+              "code": "employed",
+              "label": {
+                "en": "Employed",
+                "fr": "Salarié",
+                "ht": "Anplwaye",
+                "es": "Empleado",
+                "ar": "موظف"
+              }
+            },
+            {
+              "code": "self-employed",
+              "label": {
+                "en": "Self-employed or business owner",
+                "fr": "Indépendant ou chef d'entreprise",
+                "ht": "Travay pou tèt ou oswa mèt biznis",
+                "es": "Trabajador independiente o empresario",
+                "ar": "عمل حر أو صاحب عمل"
+              }
+            },
+            {
+              "code": "student",
+              "label": {
+                "en": "Student",
+                "fr": "Étudiant",
+                "ht": "Etidyan",
+                "es": "Estudiante",
+                "ar": "طالب"
+              }
+            },
+            {
+              "code": "retired",
+              "label": {
+                "en": "Retired",
+                "fr": "Retraité",
+                "ht": "Retrete",
+                "es": "Jubilado",
+                "ar": "متقاعد"
+              }
+            },
+            {
+              "code": "other",
+              "label": {
+                "en": "Other",
+                "fr": "Autre",
+                "ht": "Lòt",
+                "es": "Otro",
+                "ar": "أخرى"
+              }
+            }
+          ],
+          "held-visa": [
+            {
+              "code": "us",
+              "label": {
+                "en": "United States visa",
+                "fr": "Visa des États-Unis",
+                "ht": "Viza Etazini",
+                "es": "Visa de Estados Unidos",
+                "ar": "تأشيرة الولايات المتحدة"
+              }
+            },
+            {
+              "code": "ca",
+              "label": {
+                "en": "Canada visa",
+                "fr": "Visa du Canada",
+                "ht": "Viza Kanada",
+                "es": "Visa de Canadá",
+                "ar": "تأشيرة كندا"
+              }
+            },
+            {
+              "code": "uk",
+              "label": {
+                "en": "United Kingdom visa",
+                "fr": "Visa du Royaume-Uni",
+                "ht": "Viza Wayòm Ini",
+                "es": "Visa del Reino Unido",
+                "ar": "تأشيرة المملكة المتحدة"
+              }
+            },
+            {
+              "code": "schengen",
+              "label": {
+                "en": "Schengen visa",
+                "fr": "Visa Schengen",
+                "ht": "Viza Schengen",
+                "es": "Visa Schengen",
+                "ar": "تأشيرة شنغن"
+              }
+            },
+            {
+              "code": "none",
+              "label": {
+                "en": "None of these",
+                "fr": "Aucun",
+                "ht": "Okenn",
+                "es": "Ninguna",
+                "ar": "لا شيء مما سبق"
+              }
+            }
+          ]
+        },
+        "maxEntries": 1,
+        "defaultLanguage": "en"
+      }
+    },
+    {
+      "productCode": "JM-TRANSIT",
+      "name": "Transit visa",
+      "definition": {
+        "description": "Transit visa for Jamaica (demo seed pack modelled on public sources; amounts and documents synthetic).",
+        "currency": "JMD",
+        "fees": [
+          {
+            "code": "base",
+            "label": "Visa fee",
+            "amount": 4000,
+            "appliesWhen": "always",
+            "recipient": "government",
+            "accountCode": "JM-GOV-SEED-01",
+            "labels": {
+              "fr": "Frais de visa",
+              "ht": "Frè viza",
+              "es": "Tasa de visa",
+              "ar": "رسوم التأشيرة"
+            },
+            "description": {
+              "en": "Synthetic demo amount, not the official fee.",
+              "fr": "Montant fictif de démonstration, pas le tarif officiel.",
+              "ht": "Montan envante pou demonstrasyon, se pa frè ofisyèl la.",
+              "es": "Importe ficticio de demostración, no es la tasa oficial.",
+              "ar": "مبلغ تجريبي افتراضي وليس الرسوم الرسمية."
+            }
+          }
+        ],
+        "questions": [
+          {
+            "id": "purpose",
+            "label": "Purpose of travel",
+            "kind": "choice",
+            "required": true,
+            "labels": {
+              "en": "Purpose of travel",
+              "fr": "Motif du voyage",
+              "ht": "Rezon vwayaj la",
+              "es": "Motivo del viaje",
+              "ar": "الغرض من السفر"
+            },
+            "lookup": "purpose"
+          },
+          {
+            "id": "arrivalDate",
+            "label": "Intended arrival date",
+            "kind": "date",
+            "required": true,
+            "labels": {
+              "en": "Intended arrival date",
+              "fr": "Date d'arrivée prévue",
+              "ht": "Dat ou prevwa rive",
+              "es": "Fecha prevista de llegada",
+              "ar": "تاريخ الوصول المتوقع"
+            }
+          },
+          {
+            "id": "stayDays",
+            "label": "Length of stay (days)",
+            "kind": "number",
+            "required": true,
+            "labels": {
+              "en": "Length of stay (days)",
+              "fr": "Durée du séjour (jours)",
+              "ht": "Konbyen jou w ap rete",
+              "es": "Duración de la estancia (días)",
+              "ar": "مدة الإقامة (بالأيام)"
+            }
+          },
+          {
+            "id": "funds",
+            "label": "Funds available for the stay (USD)",
+            "kind": "number",
+            "required": true,
+            "labels": {
+              "en": "Funds available for the stay (USD)",
+              "fr": "Fonds disponibles pour le séjour (USD)",
+              "ht": "Lajan ou genyen pou sejou a (USD)",
+              "es": "Fondos disponibles para la estancia (USD)",
+              "ar": "الأموال المتاحة للإقامة (بالدولار الأمريكي)"
+            }
+          },
+          {
+            "id": "portOfEntry",
+            "label": "Port of entry",
+            "kind": "choice",
+            "required": true,
+            "labels": {
+              "en": "Port of entry",
+              "fr": "Point d'entrée",
+              "ht": "Pò kote w ap antre",
+              "es": "Punto de entrada",
+              "ar": "منفذ الدخول"
+            },
+            "hint": {
+              "en": "Where you expect to arrive. The officer there makes the final entry decision.",
+              "fr": "Là où vous comptez arriver. L'agent sur place prend la décision finale d'entrée.",
+              "ht": "Kote ou panse w ap rive. Ofisye ki la a pran dènye desizyon an.",
+              "es": "Donde espera llegar. El oficial de ese punto toma la decisión final de entrada.",
+              "ar": "المكان الذي تتوقع الوصول إليه. يتخذ الضابط هناك قرار الدخول النهائي."
+            },
+            "lookup": "ports"
+          },
+          {
+            "id": "accommodation",
+            "label": "Where you will stay",
+            "kind": "choice",
+            "required": false,
+            "labels": {
+              "en": "Where you will stay",
+              "fr": "Où vous logerez",
+              "ht": "Ki kote w ap rete",
+              "es": "Dónde se alojará",
+              "ar": "مكان الإقامة"
+            },
+            "lookup": "accommodation"
+          },
+          {
+            "id": "occupation",
+            "label": "Occupation",
+            "kind": "choice",
+            "required": false,
+            "labels": {
+              "en": "Occupation",
+              "fr": "Profession",
+              "ht": "Okipasyon",
+              "es": "Ocupación",
+              "ar": "المهنة"
+            },
+            "lookup": "occupation"
+          }
+        ],
+        "validityDays": 90,
+        "identity": {
+          "nameScripts": [
+            "Arab"
+          ],
+          "nameScriptsRequired": false,
+          "employer": true,
+          "employerRequired": false
+        },
+        "homeAttestation": "accepted",
+        "benefits": {
+          "fastTrackLanes": true
+        },
+        "maxStayDays": 2,
+        "reconsiderationDays": 30,
+        "financialEvidence": "optional",
+        "financialAssertions": [
+          "documentClass",
+          "method",
+          "period",
+          "balances",
+          "income",
+          "quality"
+        ],
+        "rescreeningDays": 30,
+        "expediteAvailable": false,
+        "targets": {
+          "standardHours": 120
+        },
+        "rules": [
+          {
+            "id": "doc-authentic",
+            "dimension": "Identity",
+            "kind": "evidencePassed",
+            "evidence": "DocumentAuthenticity"
+          },
+          {
+            "id": "chip-pa",
+            "dimension": "Identity",
+            "kind": "chipVerified"
+          },
+          {
+            "id": "injection",
+            "dimension": "Biometric",
+            "kind": "evidencePassed",
+            "evidence": "InjectionDetection"
+          },
+          {
+            "id": "kyc-provider",
+            "dimension": "Identity",
+            "kind": "providerAccepted",
+            "values": [
+              "EU",
+              "TT",
+              "JM"
+            ],
+            "minAssurance": 1
+          },
+          {
+            "id": "liveness",
+            "dimension": "Biometric",
+            "kind": "evidencePassed",
+            "evidence": "Liveness"
+          },
+          {
+            "id": "face-match",
+            "dimension": "Biometric",
+            "kind": "evidencePassed",
+            "evidence": "FaceMatch",
+            "minConfidence": 0.9,
+            "minQuality": 0.5,
+            "maxAgeDays": 365
+          },
+          {
+            "id": "screening",
+            "dimension": "SecurityCompliance",
+            "kind": "checkClear",
+            "check": "screening"
+          },
+          {
+            "id": "sltd",
+            "dimension": "SecurityCompliance",
+            "kind": "checkClear",
+            "check": "sltd"
+          },
+          {
+            "id": "funds",
+            "dimension": "Financial",
+            "kind": "fundsPerDay",
+            "answer": "funds",
+            "stayAnswer": "stayDays",
+            "minPerDay": 100
+          },
+          {
+            "id": "funds-evidence",
+            "dimension": "Financial",
+            "kind": "financialEvidence",
+            "stayAnswer": "stayDays",
+            "minPerDay": 100,
+            "values": [
+              "USD"
+            ],
+            "minConfidence": 0.8
+          },
+          {
+            "id": "doc-validity",
+            "dimension": "ImmigrationTravel",
+            "kind": "documentValidity",
+            "answer": "arrivalDate",
+            "minMonths": 6
+          },
+          {
+            "id": "stay-length",
+            "dimension": "ImmigrationTravel",
+            "kind": "maxStay",
+            "answer": "stayDays"
+          },
+          {
+            "id": "nationality",
+            "dimension": "ImmigrationTravel",
+            "kind": "nationalityIn",
+            "values": [
+              "HTI"
+            ]
+          }
+        ],
+        "workflow": {
+          "steps": [
+            {
+              "id": "checks",
+              "type": "parallel",
+              "name": "Screening and SLTD together",
+              "branches": [
+                "screen",
+                "sltd"
+              ],
+              "join": "history"
+            },
+            {
+              "id": "screen",
+              "type": "activity",
+              "activity": "screening",
+              "next": "history"
+            },
+            {
+              "id": "sltd",
+              "type": "activity",
+              "activity": "sltd",
+              "next": "history"
+            },
+            {
+              "id": "history",
+              "type": "http",
+              "name": "National travel history",
+              "next": "route-history",
+              "http": {
+                "connection": "national-register",
+                "method": "POST",
+                "path": "/history",
+                "body": [
+                  {
+                    "name": "applicationNumber",
+                    "fact": "application.number"
+                  },
+                  {
+                    "name": "nationality",
+                    "fact": "applicant.nationality"
+                  }
+                ],
+                "outputs": [
+                  {
+                    "name": "band",
+                    "path": "/band"
+                  },
+                  {
+                    "name": "previousEntries",
+                    "path": "/previousEntries"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "route-history",
+              "type": "branch",
+              "name": "Earlier overstay?",
+              "cases": [
+                {
+                  "label": "Earlier overstay on record",
+                  "condition": {
+                    "combine": "and",
+                    "rules": [
+                      {
+                        "field": "http.history.band",
+                        "operator": "equals",
+                        "value": "review"
+                      }
+                    ]
+                  },
+                  "next": "notify-review"
+                }
+              ],
+              "else": "assess"
+            },
+            {
+              "id": "assess",
+              "type": "policy",
+              "next": "notify-review"
+            },
+            {
+              "id": "notify-review",
+              "type": "notification",
+              "next": "review",
+              "notification": {
+                "message": "Application {applicationNumber} is with an officer of {destination}. {nextAction}"
+              }
+            },
+            {
+              "id": "review",
+              "type": "humanTask",
+              "role": "officer",
+              "next": "card",
+              "dueHours": 72,
+              "outcomes": [
+                {
+                  "outcome": "grant"
+                },
+                {
+                  "outcome": "refuse"
+                },
+                {
+                  "outcome": "requestInformation"
+                }
+              ]
+            },
+            {
+              "id": "card",
+              "type": "activity",
+              "activity": "cardIssuance",
+              "next": "end"
+            },
+            {
+              "id": "end",
+              "type": "end"
+            }
+          ]
+        },
+        "content": {
+          "summary": {
+            "en": "A transit visa for Haitian nationals connecting through a Jamaican airport, reported as required from 12 October 2026. Demo content, not official.",
+            "fr": "Visa de transit pour les ressortissants haïtiens en correspondance dans un aéroport jamaïcain, exigé selon les informations à partir du 12 octobre 2026. Contenu de démonstration, non officiel.",
+            "ht": "Viza tranzit pou Ayisyen k ap fè koneksyon nan yon ayewopò Jamayik, yo di li obligatwa depi 12 oktòb 2026. Kontni demonstrasyon, li pa ofisyèl.",
+            "es": "Visa de tránsito para nacionales haitianos que hacen conexión en un aeropuerto jamaicano, requerida según informes desde el 12 de octubre de 2026. Contenido de demostración, no oficial.",
+            "ar": "تأشيرة عبور للمواطنين الهايتيين المارين عبر مطار جامايكي، مطلوبة بحسب التقارير منذ 12 أكتوبر 2026. محتوى تجريبي وليس رسمياً."
+          },
+          "eligibility": {
+            "en": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "For Haitian nationals who change flights in Jamaica. The rule is known from a secondary report of a PICA notice; confirm with PICA before relying on it. You need a confirmed onward ticket and permission to enter your final destination."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "You also need a passport with a chip, valid for at least six months after arrival, and a verified VNTI profile."
+                    }
+                  ]
+                }
+              ]
+            },
+            "fr": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Pour les ressortissants haïtiens qui changent d'avion en Jamaïque. La règle est connue par un rapport secondaire d'un avis de la PICA ; vérifiez auprès de la PICA. Il vous faut un billet de continuation confirmé et l'autorisation d'entrer dans votre destination finale."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Il vous faut aussi un passeport à puce valable au moins six mois après l'arrivée et un profil VNTI vérifié."
+                    }
+                  ]
+                }
+              ]
+            },
+            "ht": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Pou Ayisyen k ap chanje avyon nan Jamayik. Nou konnen règ la pa yon rapò segondè sou yon avi PICA; verifye ak PICA. Ou bezwen yon tikè pou kontinye ki konfime ak pèmisyon pou antre nan dènye destinasyon w."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Ou bezwen tou yon paspò ak chip ki valab omwen sis mwa apre w rive, ak yon pwofil VNTI ki verifye."
+                    }
+                  ]
+                }
+              ]
+            },
+            "es": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Para nacionales haitianos que cambian de vuelo en Jamaica. La norma se conoce por un informe secundario de un aviso de PICA; confírmela con PICA. Necesita un billete de continuación confirmado y permiso para entrar en su destino final."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "También necesita un pasaporte con chip, válido al menos seis meses después de la llegada, y un perfil VNTI verificado."
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "howToApply": {
+            "en": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "bulletList",
+                  "content": [
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Choose this service in the VNTI app or on the Services page and answer the questions."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Attach the documents listed for this service, then review your answers and pay the fee shown."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Follow the decision under Applications. You get an e-mail when the status changes."
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "fr": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "bulletList",
+                  "content": [
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Choisissez ce service dans l'application VNTI ou sur la page Services et répondez aux questions."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Joignez les documents indiqués, vérifiez vos réponses et payez les frais affichés."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Suivez la décision dans Demandes. Vous recevez un e-mail à chaque changement de statut."
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "ht": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "bulletList",
+                  "content": [
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Chwazi sèvis sa a nan aplikasyon VNTI a oswa nan paj Sèvis yo epi reponn kesyon yo."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Mete dokiman yo mande yo, verifye repons ou yo epi peye frè yo montre a."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Swiv desizyon an nan Demann yo. W ap resevwa yon imèl chak fwa estati a chanje."
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "es": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "bulletList",
+                  "content": [
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Elija este servicio en la aplicación VNTI o en la página de Servicios y responda las preguntas."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Adjunte los documentos indicados, revise sus respuestas y pague la tasa indicada."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Siga la decisión en Solicitudes. Recibirá un correo cuando cambie el estado."
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "processing": {
+            "en": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "An officer of Jamaica reviews every application. Standard decisions take up to 5 working days (synthetic target); expedited processing, where offered, is faster. The border officer makes the final entry decision on arrival."
+                    }
+                  ]
+                },
+                {
+                  "type": "heading",
+                  "attrs": {
+                    "level": 3
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Official sources"
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Demo content, not official. Fees, documents and processing times are synthetic. Check the official sources below before travelling."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Jamaica MFAFT, Country listing for foreigners arriving in Jamaica (13 Mar 2025)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://embwashington.mfaft.gov.jm/pdf/Country-Listing-March-3-2025.pdf"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "PICA, Entry visa requirements (page not dated)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://www.pica.gov.jm/immigration/entry-visa-requirements/"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "fr": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Un agent de la Jamaïque examine chaque demande. Les décisions standard prennent jusqu'à 5 jours ouvrables (délai fictif) ; le traitement accéléré, s'il est proposé, est plus rapide. L'agent frontalier décide de l'entrée à l'arrivée."
+                    }
+                  ]
+                },
+                {
+                  "type": "heading",
+                  "attrs": {
+                    "level": 3
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Sources officielles"
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Contenu de démonstration, non officiel. Les frais, documents et délais sont fictifs. Consultez les sources officielles avant de voyager."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Jamaica MFAFT, Country listing for foreigners arriving in Jamaica (13 Mar 2025)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://embwashington.mfaft.gov.jm/pdf/Country-Listing-March-3-2025.pdf"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "PICA, Entry visa requirements (page not dated)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://www.pica.gov.jm/immigration/entry-visa-requirements/"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "ht": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Yon ofisye Jamayik egzamine chak demann. Desizyon nòmal yo pran jiska 5 jou travay (delè envante); tretman rapid, si li disponib, pi vit. Ofisye fwontyè a deside lè w rive."
+                    }
+                  ]
+                },
+                {
+                  "type": "heading",
+                  "attrs": {
+                    "level": 3
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Sous ofisyèl"
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Kontni demonstrasyon, li pa ofisyèl. Frè, dokiman ak delè yo se envante. Tcheke sous ofisyèl yo anvan ou vwayaje."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Jamaica MFAFT, Country listing for foreigners arriving in Jamaica (13 Mar 2025)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://embwashington.mfaft.gov.jm/pdf/Country-Listing-March-3-2025.pdf"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "PICA, Entry visa requirements (page not dated)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://www.pica.gov.jm/immigration/entry-visa-requirements/"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "es": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Un oficial de Jamaica revisa cada solicitud. Las decisiones estándar tardan hasta 5 días hábiles (plazo ficticio); la tramitación urgente, cuando se ofrece, es más rápida. El oficial de frontera decide la entrada a su llegada."
+                    }
+                  ]
+                },
+                {
+                  "type": "heading",
+                  "attrs": {
+                    "level": 3
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Fuentes oficiales"
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Contenido de demostración, no oficial. Las tasas, documentos y plazos son ficticios. Consulte las fuentes oficiales antes de viajar."
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Jamaica MFAFT, Country listing for foreigners arriving in Jamaica (13 Mar 2025)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://embwashington.mfaft.gov.jm/pdf/Country-Listing-March-3-2025.pdf"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "PICA, Entry visa requirements (page not dated)",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://www.pica.gov.jm/immigration/entry-visa-requirements/"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "faq": [
+            {
+              "question": {
+                "en": "Does this guarantee entry?",
+                "fr": "Est-ce une garantie d'entrée ?",
+                "ht": "Èske sa garanti antre?",
+                "es": "¿Garantiza la entrada?",
+                "ar": "هل يضمن هذا الدخول؟"
+              },
+              "answer": {
+                "en": {
+                  "type": "doc",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "No. It is a pre-clearance decision by Jamaica. The border officer decides on arrival."
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "fr": {
+                  "type": "doc",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Non. C'est une décision préalable de la Jamaïque. L'agent frontalier décide à l'arrivée."
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "ht": {
+                  "type": "doc",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Non. Se yon desizyon davans Jamayik pran. Ofisye fwontyè a deside lè w rive."
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "es": {
+                  "type": "doc",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "No. Es una decisión previa de Jamaica. El oficial de frontera decide a su llegada."
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "attachments": [
+          {
+            "code": "itinerary",
+            "label": {
+              "en": "Return or onward ticket",
+              "fr": "Billet retour ou de continuation",
+              "ht": "Tikè retou oswa pou kontinye",
+              "es": "Billete de regreso o de continuación",
+              "ar": "تذكرة العودة أو المتابعة"
+            },
+            "required": true,
+            "mediaTypes": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ],
+            "maxSizeKb": 2048
+          },
+          {
+            "code": "onward-visa",
+            "label": {
+              "en": "Visa or entry permission for your final destination",
+              "fr": "Visa ou autorisation d'entrée pour votre destination finale",
+              "ht": "Viza oswa pèmisyon antre pou dènye destinasyon w",
+              "es": "Visa o permiso de entrada para su destino final",
+              "ar": "تأشيرة أو إذن دخول لوجهتك النهائية"
+            },
+            "required": true,
+            "mediaTypes": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ],
+            "maxSizeKb": 2048
+          }
+        ],
+        "lookups": {
+          "purpose": [
+            {
+              "code": "tourism",
+              "label": {
+                "en": "Tourism or holiday",
+                "fr": "Tourisme ou vacances",
+                "ht": "Touris oswa vakans",
+                "es": "Turismo o vacaciones",
+                "ar": "سياحة أو عطلة"
+              }
+            },
+            {
+              "code": "business",
+              "label": {
+                "en": "Business meetings",
+                "fr": "Réunions d'affaires",
+                "ht": "Reyinyon biznis",
+                "es": "Reuniones de negocios",
+                "ar": "اجتماعات عمل"
+              }
+            },
+            {
+              "code": "family",
+              "label": {
+                "en": "Visiting family or friends",
+                "fr": "Visite à la famille ou à des amis",
+                "ht": "Vizite fanmi oswa zanmi",
+                "es": "Visita a familiares o amigos",
+                "ar": "زيارة الأهل أو الأصدقاء"
+              }
+            },
+            {
+              "code": "event",
+              "label": {
+                "en": "Conference, sport or cultural event",
+                "fr": "Conférence, événement sportif ou culturel",
+                "ht": "Konferans, evènman espò oswa kiltirèl",
+                "es": "Conferencia, evento deportivo o cultural",
+                "ar": "مؤتمر أو فعالية رياضية أو ثقافية"
+              }
+            },
+            {
+              "code": "medical",
+              "label": {
+                "en": "Medical treatment",
+                "fr": "Soins médicaux",
+                "ht": "Swen medikal",
+                "es": "Tratamiento médico",
+                "ar": "علاج طبي"
+              }
+            },
+            {
+              "code": "transit",
+              "label": {
+                "en": "Transit to another country",
+                "fr": "Transit vers un autre pays",
+                "ht": "Tranzit pou ale nan yon lòt peyi",
+                "es": "Tránsito hacia otro país",
+                "ar": "عبور إلى بلد آخر"
+              }
+            }
+          ],
+          "ports": [
+            {
+              "code": "kin",
+              "label": {
+                "en": "Norman Manley International Airport, Kingston (KIN)",
+                "fr": "Norman Manley International Airport, Kingston (KIN)",
+                "ht": "Norman Manley International Airport, Kingston (KIN)",
+                "es": "Norman Manley International Airport, Kingston (KIN)",
+                "ar": "Norman Manley International Airport, Kingston (KIN)"
+              }
+            },
+            {
+              "code": "mbj",
+              "label": {
+                "en": "Sangster International Airport, Montego Bay (MBJ)",
+                "fr": "Sangster International Airport, Montego Bay (MBJ)",
+                "ht": "Sangster International Airport, Montego Bay (MBJ)",
+                "es": "Sangster International Airport, Montego Bay (MBJ)",
+                "ar": "Sangster International Airport, Montego Bay (MBJ)"
+              }
+            },
+            {
+              "code": "ocj",
+              "label": {
+                "en": "Ian Fleming International Airport, Boscobel (OCJ)",
+                "fr": "Ian Fleming International Airport, Boscobel (OCJ)",
+                "ht": "Ian Fleming International Airport, Boscobel (OCJ)",
+                "es": "Ian Fleming International Airport, Boscobel (OCJ)",
+                "ar": "Ian Fleming International Airport, Boscobel (OCJ)"
+              }
+            },
+            {
+              "code": "kingston-port",
+              "label": {
+                "en": "Port of Kingston",
+                "fr": "Port of Kingston",
+                "ht": "Port of Kingston",
+                "es": "Port of Kingston",
+                "ar": "Port of Kingston"
+              }
+            },
+            {
+              "code": "montego-bay-port",
+              "label": {
+                "en": "Montego Bay cruise port",
+                "fr": "Montego Bay cruise port",
+                "ht": "Montego Bay cruise port",
+                "es": "Montego Bay cruise port",
+                "ar": "Montego Bay cruise port"
+              }
+            },
+            {
+              "code": "ocho-rios-port",
+              "label": {
+                "en": "Ocho Rios cruise port",
+                "fr": "Ocho Rios cruise port",
+                "ht": "Ocho Rios cruise port",
+                "es": "Ocho Rios cruise port",
+                "ar": "Ocho Rios cruise port"
+              }
+            },
+            {
+              "code": "falmouth-port",
+              "label": {
+                "en": "Falmouth cruise port",
+                "fr": "Falmouth cruise port",
+                "ht": "Falmouth cruise port",
+                "es": "Falmouth cruise port",
+                "ar": "Falmouth cruise port"
+              }
+            }
+          ],
+          "accommodation": [
+            {
+              "code": "hotel",
+              "label": {
+                "en": "Hotel or guest house",
+                "fr": "Hôtel ou maison d'hôtes",
+                "ht": "Otèl oswa kay pansyon",
+                "es": "Hotel o casa de huéspedes",
+                "ar": "فندق أو دار ضيافة"
+              }
+            },
+            {
+              "code": "private",
+              "label": {
+                "en": "With family or friends",
+                "fr": "Chez de la famille ou des amis",
+                "ht": "Lakay fanmi oswa zanmi",
+                "es": "Con familiares o amigos",
+                "ar": "لدى الأهل أو الأصدقاء"
+              }
+            },
+            {
+              "code": "rental",
+              "label": {
+                "en": "Short-term rental",
+                "fr": "Location de courte durée",
+                "ht": "Lokasyon kout tèm",
+                "es": "Alquiler de corta duración",
+                "ar": "إيجار قصير الأجل"
+              }
+            },
+            {
+              "code": "cruise",
+              "label": {
+                "en": "On board a cruise ship",
+                "fr": "À bord d'un navire de croisière",
+                "ht": "Abò yon bato kwazyè",
+                "es": "A bordo de un crucero",
+                "ar": "على متن سفينة سياحية"
+              }
+            },
+            {
+              "code": "other",
+              "label": {
+                "en": "Other",
+                "fr": "Autre",
+                "ht": "Lòt",
+                "es": "Otro",
+                "ar": "أخرى"
+              }
+            }
+          ],
+          "occupation": [
+            {
+              "code": "employed",
+              "label": {
+                "en": "Employed",
+                "fr": "Salarié",
+                "ht": "Anplwaye",
+                "es": "Empleado",
+                "ar": "موظف"
+              }
+            },
+            {
+              "code": "self-employed",
+              "label": {
+                "en": "Self-employed or business owner",
+                "fr": "Indépendant ou chef d'entreprise",
+                "ht": "Travay pou tèt ou oswa mèt biznis",
+                "es": "Trabajador independiente o empresario",
+                "ar": "عمل حر أو صاحب عمل"
+              }
+            },
+            {
+              "code": "student",
+              "label": {
+                "en": "Student",
+                "fr": "Étudiant",
+                "ht": "Etidyan",
+                "es": "Estudiante",
+                "ar": "طالب"
+              }
+            },
+            {
+              "code": "retired",
+              "label": {
+                "en": "Retired",
+                "fr": "Retraité",
+                "ht": "Retrete",
+                "es": "Jubilado",
+                "ar": "متقاعد"
+              }
+            },
+            {
+              "code": "other",
+              "label": {
+                "en": "Other",
+                "fr": "Autre",
+                "ht": "Lòt",
+                "es": "Otro",
+                "ar": "أخرى"
+              }
+            }
+          ]
+        },
+        "maxEntries": 1,
+        "defaultLanguage": "en"
+      }
+    }
+  ]
+}

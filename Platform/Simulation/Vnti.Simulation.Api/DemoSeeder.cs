@@ -74,7 +74,7 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         ("Emre", "Watchford", "TUR", "1982-08-08"),
     ];
 
-    private static readonly Dictionary<string, string> Products = new(StringComparer.OrdinalIgnoreCase) { ["JM"] = "JM-VISIT-MULTI", ["TT"] = "TT-VISIT-30" };
+    private static readonly Dictionary<string, string> Products = new(StringComparer.OrdinalIgnoreCase) { ["JM"] = "JM-PRECLEARANCE", ["TT"] = "TT-PRECLEARANCE" };
 
     /// <summary>The demo member countries by nationality (Vnti.Admin DevSetup/DemoCountries.cs): their nationals belong to their own home and do not apply to their own country.</summary>
     public static readonly IReadOnlyDictionary<string, string> MemberOf = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -196,7 +196,7 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         }
 
         var answers = new Dictionary<string, string> { ["purpose"] = index % 2 == 0 ? "Business meetings" : "Tourism", ["arrivalDate"] = DateTime.UtcNow.AddDays(30 + index).ToString("yyyy-MM-dd"), ["stayDays"] = (7 + index).ToString(System.Globalization.CultureInfo.InvariantCulture), ["funds"] = (4000 + (index * 250)).ToString(System.Globalization.CultureInfo.InvariantCulture) };
-        // Only JM-VISIT-MULTI offers expedited processing in the pilot seed; TT-VISIT-30 does not.
+        // Only JM-PRECLEARANCE offers expedited processing in the pilot seed; TT-PRECLEARANCE does not.
         await SendAsync(http, HttpMethod.Post, new Uri(home, "api/traveller/submissions"), token, new
         {
             consentGiven = true,

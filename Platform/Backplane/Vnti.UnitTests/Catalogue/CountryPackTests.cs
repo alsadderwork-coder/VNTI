@@ -17,11 +17,22 @@ public sealed class CountryPackTests
         return file.RootElement.GetProperty("pack").Clone();
     }
 
+    private static List<JsonElement> Examples(string country)
+    {
+        if (TestSeeds.Examples(country) is not { } path)
+        {
+            return [];
+        }
+
+        using var file = JsonDocument.Parse(File.ReadAllText(path));
+        return file.RootElement.GetProperty("products").EnumerateArray().Select(p => p.Clone()).ToList();
+    }
+
     [Theory]
     [MemberData(nameof(Countries))]
-    public void Pack_products_validate_and_publish(string country)
+    public void Pack_and_example_products_validate_and_publish(string country)
     {
-        var products = Pack(country).GetProperty("products").EnumerateArray().ToList();
+        var products = Pack(country).GetProperty("products").EnumerateArray().Concat(Examples(country)).ToList();
         Assert.NotEmpty(products);
         foreach (var product in products)
         {
@@ -35,9 +46,28 @@ public sealed class CountryPackTests
                 continue;
             }
 
+            if (definition.Kind == ProductKinds.LaneEnrolment)
+            {
+                continue;
+            }
+
             Assert.NotEmpty(definition.Lookups!["ports"]);
             Assert.Contains(definition.Questions, q => q is { Id: "portOfEntry", Kind: QuestionDefinition.Choice });
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(Countries))]
+    public void Demo_seeds_one_multiple_entry_pre_clearance_per_country(string country)
+    {
+        // ADR-053: the seeded destination product is the country's pre-clearance, multiple entry; the pack adds only the home approval.
+        using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack(country)));
+        Assert.Equal($"{country}-PRECLEARANCE", file.RootElement.GetProperty("productCode").GetString());
+        var definition = ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
+        Assert.Empty(definition.Validate());
+        Assert.Null(definition.MaxEntries);
+        Assert.True(definition.Kind is null or ProductKinds.Authorisation, definition.Kind);
+        Assert.All(Pack(country).GetProperty("products").EnumerateArray(), p => Assert.Equal($"{country}-HOME-APPROVAL", p.GetProperty("productCode").GetString()));
     }
 
     [Theory]
@@ -82,7 +112,7 @@ public sealed class CountryPackTests
     [Fact]
     public void Haitian_visa_products_name_the_nationality_and_use_the_national_register()
     {
-        var visa = Pack("JM").GetProperty("products").EnumerateArray().First(p => p.GetProperty("productCode").GetString() == "JM-VISA-PTA");
+        var visa = Examples("JM").First(p => p.GetProperty("productCode").GetString() == "JM-VISA-PTA");
         var definition = ProductDefinition.Parse(visa.GetProperty("definition").GetRawText());
         Assert.Contains(definition.Rules, r => r.Kind == RuleKinds.NationalityIn && r.Values!.Contains("HTI"));
         Assert.Contains(definition.Workflow.Steps, s => s.Type == StepTypes.Http && s.Http!.Connection == "national-register");
