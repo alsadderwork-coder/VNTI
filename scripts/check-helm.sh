@@ -8,7 +8,7 @@ helm() { docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/work -w 
 k8s=Platform/Cloud/Vnti.K8s
 platform=$k8s/Helm/Charts/platform
 for env in k8s-local k8s-pilot k8s-azure; do
-  for site in jm tt bb; do
+  for site in jm tt bb jo; do
     files=(-f "$platform/values.yaml" -f "$platform/values-$env.yaml")
     [ -f "$platform/values-$env.$site.yaml" ] && files+=(-f "$platform/values-$env.$site.yaml")
     helm lint "$platform" "${files[@]}" --set site="$site" > /dev/null

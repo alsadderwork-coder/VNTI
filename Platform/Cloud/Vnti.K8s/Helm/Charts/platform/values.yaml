@@ -55,6 +55,7 @@ countries:
   ht: { code: HT, nationalityCode: HTI, businessProject: Haiti, participation: full, physicalCard: true, laneRecognition: [] }
   sr: { code: SR, nationalityCode: SUR, businessProject: Suriname, participation: full, physicalCard: true, laneRecognition: [] }
   bz: { code: BZ, nationalityCode: BLZ, businessProject: Belize, participation: full, physicalCard: true, laneRecognition: [] }
+  jo: { code: JO, nationalityCode: JOR, businessProject: Jordan, participation: full, physicalCard: true, laneRecognition: [] }   # ADR-050
 
 # Every member country, this one included: federation peers, wallet sign-in and payment return URLs.
 # A member in another cluster is reached at https://<host>; one in this cluster may name its in-cluster URLs.

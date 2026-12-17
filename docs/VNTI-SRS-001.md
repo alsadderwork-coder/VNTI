@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 2.6, home country approves first, single or per-country payment, risk matrix, workflow per nationality, card after every decision (supersedes 2.5; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 2.7, Jordan as a simulated member country with a civil register and PKD page, seed files with history (supersedes 2.6; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 17 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -33,6 +33,7 @@ security team, government stakeholders, and Claude Code\
 | 2.4 | 15 December 2026 | Ahmad (17:39 UTC "Go" on the buildable leftovers, production branding, "proper seed data taking in consideration the visa process for each country ... workflow, http request, lookups, messages, translations", emulator and iOS build in one PR) | ADR-042: new FR-DST-011 (choice questions and lookups), FR-NOT-002 amended (any language), FR-APP-021 (trip reminder) and AT-054 to AT-056. O13 and O14 closed, O15 narrowed. Assumptions A138 to A147 |
 | 2.5 | 16 December 2026 | Ahmad (16 December 2026: "the integration client ehre should not be like this , it should be like aman , each country give the permession to the other country based on totp credntioal , and can list the integration permession/s based on that but also it will include the white list ip"; design approved with "Yes, build it") | ADR-047: FR-ADM-008 amended (a client is a member country or an outside system, TOTP for both, approval by somebody other than the last editor), new FR-ADM-010 (access between countries), AT-041 amended, new AT-057. ADR-046 (portal design, small screens) changes no requirement. Assumptions A171 to A180, open items O22 and O23 |
 | 2.6 | 17 December 2026 | Ahmad (07:34 UTC flow description; 08:39 UTC "let make the attachment merged ... single payment or seperate payment per country ... go to home country for approval first if the home country is registerd if not , let the person chose what is the primary country ... risk rules just like aman should be run on application submit ( and workflow can be assigned from each country ...) ... card should not be printed unless all the countries take discion ... tow status , internal and external"; decision card 08:43 UTC "First approving country collects") | ADR-049: ADR-028 decision 2 superseded for the order of processing. New FR-APP-022 to FR-APP-027 and AT-058 to AT-061. Assumptions A181 to A190, open items O24 and O25 |
+| 2.7 | 17 December 2026 | Ahmad (10:07 UTC: the simulation should hold a person's profile with a country and send requests to that country, Jordan suggested; 10:11 UTC: "Jordan as a member country , how ever i need an extra page for jordan only to add person on the database ... and upload the pkd to it to verify the cycle , we can also Syria as a non member for integration") | ADR-050: FR-MKT-006 amended (Jordan as a simulated member, real data only on the owner's local stack). Assumptions A191 to A198, open item O26 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -464,7 +465,11 @@ MUST NOT mean authorisation to enter.
 Caribbean targets (Trinidad and Tobago, Jamaica, Barbados, Guyana,
 Bahamas, Haiti, Suriname, Belize). Only their names, codes and
 currencies are real; every product, fee, legal citation and person in
-development MUST be synthetic.
+development MUST be synthetic. (v2.7) Jordan joins them as a simulated
+member country (ADR-050). Its simulated civil register MAY hold real
+data that the owner of a local stack enters to test their own
+passport; such data MUST stay in that stack and MUST NOT be committed,
+seeded or used on a hosted or shared environment.
 
 # 3. Scope
 

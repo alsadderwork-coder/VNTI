@@ -28,7 +28,11 @@ public sealed record PublicUrls(Func<string, string> Portal, string Simulator, F
 
     public static string SimulatorHost(string domain) => $"sim.{domain}";
 
-    /// <summary>Published ports of docker-compose.yml, by the order the countries are given (ADR-031: one home service per country).</summary>
+    /// <summary>
+    /// Published ports of docker-compose.yml, by the country's slot (ADR-031: one home service per country). A demo
+    /// country keeps its place in <see cref="DemoCountries.All"/> whatever list is generated, so its ports match the
+    /// compose file in every profile; any other country takes its place in the generated list.
+    /// </summary>
     public static int PortalPort(int index) => index == 0 ? 3000 : 3002 + index;
 
     public static int HomePort(int index) => 5101 + index;
@@ -61,8 +65,16 @@ public sealed record PublicUrls(Func<string, string> Portal, string Simulator, F
         "Staging",
         HostedNetwork);
 
+    public static int Slot(IReadOnlyList<string> countries, string country) => IndexOf(countries, country);
+
     private static int IndexOf(IReadOnlyList<string> countries, string country)
     {
+        var demo = DemoCountries.All.Select(c => c.Code).ToList().FindIndex(c => string.Equals(c, country, StringComparison.OrdinalIgnoreCase));
+        if (demo >= 0 && countries.Any(c => string.Equals(c, country, StringComparison.OrdinalIgnoreCase)))
+        {
+            return demo;
+        }
+
         for (var i = 0; i < countries.Count; i++)
         {
             if (string.Equals(countries[i], country, StringComparison.OrdinalIgnoreCase))
@@ -249,6 +261,16 @@ public static class EnvFiles
             .AppendLine($"ASPNETCORE_ENVIRONMENT={urls.EnvironmentName}")
             .AppendLine($"Simulator__PublicBaseUrl={urls.Simulator}")
             .AppendLine($"Simulator__Seed__Countries={string.Join(',', countries)}");
+        if (countries.Contains("JO", StringComparer.OrdinalIgnoreCase) && urls.EnvironmentName == "Development")
+        {
+            // ADR-050: Jordan's simulated civil register and PKD page, in the simulators' own database. Local stack only:
+            // the page may hold real personal data, so a hosted demo (Staging) does not get it.
+            simulators.AppendLine("Simulator__CivilRegister__Country=JOR")
+                .AppendLine("Simulator__CivilRegister__Enabled=true")
+                .AppendLine("Simulator__CivilRegister__Enforce=true")
+                .AppendLine($"Simulator__CivilRegister__ConnectionString={connection("vnti_simulation")}");
+        }
+
         var v = 0;
         foreach (var node in nodes)
         {
@@ -289,7 +311,7 @@ public static class EnvFiles
         foreach (var node in nodes)
         {
             var lower = node.Country.ToLowerInvariant();
-            var index = countries.IndexOf(node.Country);
+            var index = PublicUrls.Slot(countries, node.Country);
             var home = set.Home(node.Country);
             notes.AppendLine($"Home {node.Country} reviewers (ops console, http://localhost:{PublicUrls.OpsConsolePort(index)}): reviewer@home-{lower}.vnti.test and reviewer2@home-{lower}.vnti.test / {home.ReviewerPassword}")
                 .AppendLine($"Home {node.Country} administrators (ops console: trust store, users): admin@home-{lower}.vnti.test and admin2@home-{lower}.vnti.test / {home.ReviewerPassword}")

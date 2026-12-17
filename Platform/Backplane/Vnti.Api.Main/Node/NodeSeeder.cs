@@ -17,6 +17,7 @@ using Vnti.Infra.Services.Movement;
 using Vnti.Infra.Services.Notifications;
 using Vnti.Infra.Services.Reporting;
 using Vnti.Infra.Services.Scheduling;
+using Vnti.Infra.Services.Seeding;
 using Vnti.Infra.Services.Trips;
 using Vnti.Infra.Services.Wallet;
 using Vnti.Infra.Settings;
@@ -89,27 +90,18 @@ public sealed class NodeSeeder(IServiceScopeFactory scopes, SeedOptions options,
         await unitOfWork.CommitAsync(cancellationToken);
         await SeedCountryGrantsAsync(services, unitOfWork, cancellationToken);
 
-        var products = services.GetRequiredService<SvcProducts>();
-        var sample = Path.Combine(AppContext.BaseDirectory, "SeedData", $"{node.CountryValue}.json");
-        if (options.SampleProducts && File.Exists(sample) && !await products.AnyAsync(cancellationToken))
+        // ADR-050: the country's seed files from Vnti.Admin/Data/Seeds, each part applied once and recorded with its checksum.
+        foreach (var file in SeedFiles.CountryPacks(SeedFiles.Folder, node.CountryValue))
         {
-            using var document = JsonDocument.Parse(await File.ReadAllTextAsync(sample, cancellationToken));
-            var root = document.RootElement;
-            var draft = await products.CreateDraftAsync(root.GetProperty("productCode").GetString()!, root.GetProperty("name").GetString()!, root.GetProperty("definition").GetRawText(), "seed", cancellationToken);
-            await products.RequestPublicationAsync(draft.Id, "seed:submitter", "Seeded by the demo setup", cancellationToken);
-            await products.ApprovePublicationAsync(draft.Id, "seed:approver", cancellationToken);
-            if (root.TryGetProperty("carrierPolicy", out var carrier))
+            if (options.SampleProducts)
             {
-                var policy = carrier.Deserialize<CarrierPolicyInput>(Infra.Messaging.Outbox.JsonOptions)!;
-                await services.GetRequiredService<SvcCarrierPolicy>().SaveAsync(policy, "seed", cancellationToken);
+                await ApplyOnceAsync(unitOfWork, file, "sample", () => SeedSampleAsync(services, unitOfWork, file.Path, cancellationToken), cancellationToken);
             }
 
-            await unitOfWork.CommitAsync(cancellationToken);
-        }
-
-        if (options.CountryPack && File.Exists(sample))
-        {
-            await SeedPackAsync(services, unitOfWork, sample, logger, cancellationToken);
+            if (options.CountryPack)
+            {
+                await ApplyOnceAsync(unitOfWork, file, "pack", () => SeedPackAsync(services, unitOfWork, file.Path, logger, cancellationToken), cancellationToken);
+            }
         }
 
         var verification = services.GetRequiredService<SvcVerification>();
@@ -123,6 +115,52 @@ public sealed class NodeSeeder(IServiceScopeFactory scopes, SeedOptions options,
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>
+    /// Applies one part of a seed file unless the history already has it. A file changed after it was applied is logged
+    /// and left alone (as AMAN reports a changed seed): a new stamped file carries changes.
+    /// </summary>
+    private async Task ApplyOnceAsync(UnitOfWork unitOfWork, SeedFiles.SeedFile file, string part, Func<Task> apply, CancellationToken cancellationToken)
+    {
+        var checksum = SeedFiles.Checksum(file.Path);
+        var applied = await unitOfWork.Session.Query<SeedHistory>().SingleOrDefaultAsync(h => h.FileName == file.FileName && h.Part == part, cancellationToken);
+        if (applied is not null)
+        {
+            if (applied.Checksum != checksum)
+            {
+                logger.LogWarning("Seed file {File} ({Part}) changed after it was applied on {AppliedAt}; it is not applied again. Add a new stamped file for the change.", file.FileName, part, applied.AppliedAt);
+            }
+
+            return;
+        }
+
+        await apply();
+        await unitOfWork.Session.SaveAsync(SeedHistory.Create(Guid.CreateVersion7(), file.FileName, part, checksum, "seed", DateTimeOffset.UtcNow), cancellationToken);
+        await unitOfWork.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>The file's sample product and carrier policy, when the node has no product yet.</summary>
+    private static async Task SeedSampleAsync(IServiceProvider services, UnitOfWork unitOfWork, string path, CancellationToken cancellationToken)
+    {
+        var products = services.GetRequiredService<SvcProducts>();
+        if (await products.AnyAsync(cancellationToken))
+        {
+            return;
+        }
+
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path, cancellationToken));
+        var root = document.RootElement;
+        var draft = await products.CreateDraftAsync(root.GetProperty("productCode").GetString()!, root.GetProperty("name").GetString()!, root.GetProperty("definition").GetRawText(), "seed", cancellationToken);
+        await products.RequestPublicationAsync(draft.Id, "seed:submitter", "Seeded by the demo setup", cancellationToken);
+        await products.ApprovePublicationAsync(draft.Id, "seed:approver", cancellationToken);
+        if (root.TryGetProperty("carrierPolicy", out var carrier))
+        {
+            var policy = carrier.Deserialize<CarrierPolicyInput>(Infra.Messaging.Outbox.JsonOptions)!;
+            await services.GetRequiredService<SvcCarrierPolicy>().SaveAsync(policy, "seed", cancellationToken);
+        }
+
+        await unitOfWork.CommitAsync(cancellationToken);
+    }
 
     /// <summary>
     /// ADR-047: an approved grant for every other demo country and the credential it gave back, so the countries of a demo

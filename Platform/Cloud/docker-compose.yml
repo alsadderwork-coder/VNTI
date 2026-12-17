@@ -2,10 +2,11 @@
 # service with its traveller portal and operations console, and a National Node with its government portal; plus
 # the provider simulators. ADR-044: each deployment runs a main host and an integration host, and each country one
 # Business host, so a country is five .NET processes plus its portals and console. Only country names, codes and currencies are real; everything else is synthetic.
-# Default: Jamaica (JM), Trinidad and Tobago (TT) and Barbados (BB, lanes only).
+# Default: Jamaica (JM), Trinidad and Tobago (TT), Barbados (BB, lanes only) and Jordan (JO, ADR-050: the simulated member
+# with the civil register and PKD page at http://localhost:5300/registry/jor).
 #   docker compose -f Platform/Cloud/docker-compose.yml up --build
-# All eight (adds Guyana, Bahamas, Haiti, Suriname, Belize; heavy, about 50 .NET processes):
-#   VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ docker compose -f Platform/Cloud/docker-compose.yml --profile caribbean-all up --build
+# All nine (adds Guyana, Bahamas, Haiti, Suriname, Belize; heavy, about 55 .NET processes):
+#   VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO docker compose -f Platform/Cloud/docker-compose.yml --profile caribbean-all up --build
 # Switching between the two needs fresh secrets and databases (docker compose down with volumes, then a new secrets folder).
 # Redis cache and Kafka transport (ADR-043): off by default (the demo). To run as production does, switch both on
 # and start their containers:
@@ -39,8 +40,8 @@ services:
     environment:
       # Optional: the LAN address of this machine, so a phone on the same network can use the stack (development/local-stack.md).
       VNTI_PUBLIC_HOST: ${VNTI_PUBLIC_HOST:-}
-      VNTI_COUNTRIES: ${VNTI_COUNTRIES:-JM,TT,BB}
-    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.Admin && dotnet Vnti.Admin.dll dev-setup /secrets $${VNTI_COUNTRIES:-JM,TT,BB} $${VNTI_PUBLIC_HOST:+--public-host=$$VNTI_PUBLIC_HOST} && chmod -R a+rX /secrets"]
+      VNTI_COUNTRIES: ${VNTI_COUNTRIES:-JM,TT,BB,JO}
+    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.Admin && dotnet Vnti.Admin.dll dev-setup /secrets $${VNTI_COUNTRIES:-JM,TT,BB,JO} $${VNTI_PUBLIC_HOST:+--public-host=$$VNTI_PUBLIC_HOST} && chmod -R a+rX /secrets"]
     volumes:
       - ./secrets:/secrets
 
@@ -136,6 +137,9 @@ services:
     depends_on:
       devsetup:
         condition: service_completed_successfully
+      # ADR-050: the simulated civil register keeps its records in its own database (vnti_simulation).
+      postgres:
+        condition: service_healthy
 
   # ADR-044: per country one Business host (gRPC adapters to outside systems, internal only) and, per deployment, a main
   # host (people: traveller, officer, workflow, payments; published port) and an integration host (the only way in from
@@ -199,6 +203,14 @@ services:
     <<: *backplane
     profiles: ["caribbean-all"]
     command: ["business-bz.env", "Vnti.Business.Belize"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  # ADR-050: Jordan, a simulated member country in the default stack.
+  business-jo:
+    <<: *backplane
+    command: ["business-jo.env", "Vnti.Business.Jordan"]
     depends_on:
       devsetup:
         condition: service_completed_successfully
@@ -421,6 +433,33 @@ services:
       business-bz:
         condition: service_started
 
+  # ADR-050: Jordan, a simulated member country in the default stack.
+  home-jo:
+    <<: *backplane
+    command: ["home-jo.env", "Vnti.Api.Main"]
+    ports:
+      - "5109:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-jo:
+        condition: service_started
+
+  home-jo-integration:
+    <<: *backplane
+    command: ["home-jo.env", "Vnti.Api.Integration"]
+    ports:
+      - "5119:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-jo:
+        condition: service_started
+
   node-jm:
     <<: *backplane
     command: ["node-jm.env", "Vnti.Api.Main"]
@@ -638,6 +677,34 @@ services:
         condition: service_started
       business-bz:
         condition: service_started
+
+  # ADR-050: Jordan, a simulated member country in the default stack.
+  node-jo:
+    <<: *backplane
+    command: ["node-jo.env", "Vnti.Api.Main"]
+    ports:
+      - "5209:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-jo:
+        condition: service_started
+
+  node-jo-integration:
+    <<: *backplane
+    command: ["node-jo.env", "Vnti.Api.Integration"]
+    ports:
+      - "5219:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-jo:
+        condition: service_started
+
   ops-console-jm:
     <<: *backplane
     command: ["-", "Vnti.Admin"]
@@ -740,6 +807,20 @@ services:
       - "5407:8080"
     depends_on:
       - home-bz
+
+  # ADR-050: Jordan, a simulated member country in the default stack.
+  ops-console-jo:
+    <<: *backplane
+    command: ["-", "Vnti.Admin"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Home__BaseUrl: http://home-jo:8080
+      TestUsers__File: /secrets/test-users-home-jo.json
+    ports:
+      - "5408:8080"
+    depends_on:
+      - home-jo
+
   traveller-portal-jm:
     build:
       context: ../Frontplane
@@ -933,6 +1014,31 @@ services:
       traveller-portal-jm:
         condition: service_started
     restart: unless-stopped
+
+  # ADR-050: Jordan, a simulated member country in the default stack.
+  traveller-portal-jo:
+    image: vnti-traveller-portal:local
+    pull_policy: never
+    environment:
+      HOME_API_URL: http://home-jo:8080
+      HOME_COUNTRY: JO
+      ORIGIN: http://localhost:3010
+      BODY_SIZE_LIMIT: 8M
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-jo.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3010:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      home-jo:
+        condition: service_started
+      traveller-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
   government-portal-jm:
     build:
       context: ../Frontplane
@@ -1116,6 +1222,30 @@ services:
       government-portal-jm:
         condition: service_started
     restart: unless-stopped
+
+  # ADR-050: Jordan, a simulated member country in the default stack.
+  government-portal-jo:
+    image: vnti-government-portal:local
+    pull_policy: never
+    environment:
+      NODE_API_URL: http://node-jo:8080
+      COUNTRY: JO
+      ORIGIN: http://localhost:3017
+      VNTI_TEST_USERS_FILE: /secrets/test-users-jo.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3017:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      node-jo:
+        condition: service_started
+      government-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
 volumes:
   pgdata:
   kafkadata:

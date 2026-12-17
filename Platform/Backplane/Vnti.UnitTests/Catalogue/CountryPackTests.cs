@@ -9,11 +9,11 @@ namespace Vnti.UnitTests.Catalogue;
 /// <summary>ADR-042: every product and template of the country seed packs can be published as written.</summary>
 public sealed class CountryPackTests
 {
-    public static TheoryData<string> Countries => ["JM", "TT", "BB", "GY", "BS", "HT", "SR", "BZ"];
+    public static TheoryData<string> Countries => ["JM", "TT", "BB", "GY", "BS", "HT", "SR", "BZ", "JO"];
 
     private static JsonElement Pack(string country)
     {
-        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SeedData", $"{country}.json")));
+        using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack(country)));
         return file.RootElement.GetProperty("pack").Clone();
     }
 
@@ -59,7 +59,7 @@ public sealed class CountryPackTests
     [Fact]
     public void Trinidad_runs_its_own_workflow_for_Jamaican_citizens()
     {
-        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SeedData", "TT.json")));
+        using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack("TT")));
         var definition = ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
         Assert.Empty(definition.Validate());
         Assert.Equal("Jamaican citizens", definition.VariantFor("JAM"));

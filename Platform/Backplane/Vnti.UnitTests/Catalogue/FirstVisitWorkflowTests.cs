@@ -54,7 +54,7 @@ public sealed class FirstVisitWorkflowTests
     [Fact]
     public void The_seed_product_of_Jamaica_verifies_first_time_visitors_itself()
     {
-        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SeedData", "JM.json")));
+        using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack("JM")));
         var definition = ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
         Assert.Empty(definition.Validate());
         Assert.Equal(BranchConditions.FirstVisit, definition.Workflow.First.When);

@@ -5,6 +5,7 @@
     <ProjectReference Include="..\Vnti.Api.Workflow\Vnti.Api.Workflow.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Content Update="SeedData\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- ADR-050: the demo seed files belong to Vnti.Admin (Data/Seeds, as in AMAN); a node applies them at start in non-Production stacks. -->
+    <None Include="..\Vnti.Admin\Data\Seeds\*.json" Link="Data\Seeds\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -9,7 +9,7 @@ public sealed class TripPathTests
 {
     private static ProductDefinition Seed(string country = "JM")
     {
-        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SeedData", $"{country}.json")));
+        using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack(country)));
         return ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
     }
 
@@ -21,6 +21,7 @@ public sealed class TripPathTests
     [InlineData("HT")]
     [InlineData("SR")]
     [InlineData("BZ")]
+    [InlineData("JO")]
     public void Seed_products_have_a_valid_trip_path_that_consults_the_issuer(string country)
     {
         var definition = Seed(country);

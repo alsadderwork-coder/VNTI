@@ -30,9 +30,10 @@ public sealed class CardIssuanceWorkflowTests
     [InlineData("HT")]
     [InlineData("SR")]
     [InlineData("BZ")]
+    [InlineData("JO")]
     public void Seed_products_issue_the_card_after_every_decision(string country)
     {
-        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SeedData", $"{country}.json")));
+        using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack(country)));
         var definition = ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
         Assert.Empty(definition.Validate());
         var card = Assert.Single(definition.Workflow.Steps, s => s.Activity == WorkflowActivities.CardIssuance);

@@ -2,7 +2,9 @@
 # with Docker. Demo only: simulated providers, synthetic data, demo secrets generated on the server. Not a government deployment.
 #   cp hosted.env.example .env && edit it (VNTI_DOMAIN, VNTI_ACME_EMAIL)
 #   docker compose -f docker-compose.yml -f docker-compose.hosted.yml up -d --build
-# All eight countries: also set VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ in .env and add --profile caribbean-all.
+# All nine countries: also set VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO in .env and add --profile caribbean-all.
+# Jordan (JO) runs here too, but its civil register and PKD page (ADR-050) is off on a hosted demo: no real personal
+# data on an internet-facing server.
 # Only the proxy publishes ports (80, 443); every service is reached as https://<service>-<country>.<VNTI_DOMAIN>.
 name: vnti
 
@@ -17,7 +19,7 @@ services:
   devsetup:
     environment:
       VNTI_PUBLIC_DOMAIN: ${VNTI_DOMAIN:?set VNTI_DOMAIN in .env}
-    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.Admin && dotnet Vnti.Admin.dll dev-setup /secrets $${VNTI_COUNTRIES:-JM,TT,BB} --public-domain=$$VNTI_PUBLIC_DOMAIN && chmod -R a+rX /secrets"]
+    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.Admin && dotnet Vnti.Admin.dll dev-setup /secrets $${VNTI_COUNTRIES:-JM,TT,BB,JO} --public-domain=$$VNTI_PUBLIC_DOMAIN && chmod -R a+rX /secrets"]
 
   proxy:
     image: caddy:2
@@ -79,6 +81,11 @@ services:
           - ops-bz.${VNTI_DOMAIN}
           - home-bz.${VNTI_DOMAIN}
           - node-bz.${VNTI_DOMAIN}
+          - travel-jo.${VNTI_DOMAIN}
+          - gov-jo.${VNTI_DOMAIN}
+          - ops-jo.${VNTI_DOMAIN}
+          - home-jo.${VNTI_DOMAIN}
+          - node-jo.${VNTI_DOMAIN}
     depends_on:
       devsetup:
         condition: service_completed_successfully
@@ -352,6 +359,39 @@ services:
       ORIGIN: https://gov-bz.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-bz.json
+
+  home-jo:
+    ports: !reset []
+
+  node-jo:
+    ports: !reset []
+
+  home-jo-integration:
+    ports: !reset []
+
+  node-jo-integration:
+    ports: !reset []
+
+  ops-console-jo:
+    ports: !reset []
+    environment:
+      ASPNETCORE_ENVIRONMENT: Staging
+      Console__SecureCookies: "true"
+
+  traveller-portal-jo:
+    ports: !reset []
+    environment:
+      ORIGIN: https://travel-jo.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-jo.json
+
+  government-portal-jo:
+    ports: !reset []
+    environment:
+      ORIGIN: https://gov-jo.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-jo.json
 
 volumes:
   caddy-data:

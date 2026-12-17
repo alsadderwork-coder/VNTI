@@ -31,7 +31,7 @@ Memory was measured on the running stack (idle, after start, `docker stats`, 15 
 
 Building the images on the server also needs memory, CPU and about 7 GB of disk for images and build cache.
 
-**Recommendation: KVM 2** (2 vCPU, 8 GB, 100 GB) for either set. KVM 1 runs three countries, but its single vCPU makes the first build slow and leaves little headroom. Choose KVM 4 only if several people will demonstrate at the same time on all eight countries. These sizes are for a demo. They are not a load figure for a government (see `load-test.md`).
+**Recommendation: KVM 2** (2 vCPU, 8 GB, 100 GB) for either set. KVM 1 runs three countries (set VNTI_COUNTRIES=JM,TT,BB), but its single vCPU makes the first build slow and leaves little headroom. Choose KVM 4 only if several people will demonstrate at the same time on all eight countries. These sizes are for a demo. They are not a load figure for a government (see `load-test.md`).
 
 ## Addresses
 
@@ -64,13 +64,13 @@ The proxy (Caddy) obtains a Let's Encrypt certificate for each name the first ti
 5. **Start.** The first build takes a while.
    ```sh
    docker compose -f docker-compose.yml -f docker-compose.hosted.yml up -d --build
-   # all eight countries: set VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ in .env and add --profile caribbean-all
+   # all nine countries: set VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO in .env and add --profile caribbean-all
    ```
    `devsetup` writes the demo secrets, the env files and the proxy configuration (`secrets/Caddyfile`) for your domain. The `migrator` then creates the databases, and the services start.
 6. **Check.** Run the smoke test from the server; it uses the public addresses:
    ```sh
    docker run --rm --network host -v /opt/vnti:/w -w /w \
-     -e VNTI_SMOKE_DOMAIN=<your domain> -e VNTI_COUNTRIES=JM,TT,BB node:22 node Platform/Cloud/ops/smoke.mjs
+     -e VNTI_SMOKE_DOMAIN=<your domain> -e VNTI_COUNTRIES=JM,TT,BB,JO node:22 node Platform/Cloud/ops/smoke.mjs
    ```
    It ends with "All checks passed". The first run may wait while certificates are issued.
 7. **Sign in.** The demo accounts are in `secrets/credentials.txt` and `secrets/test-users-*.json`; treat them like passwords. Travellers register themselves, and their codes arrive in the simulator mailbox (`https://sim.<domain>/mailbox`).
@@ -107,7 +107,7 @@ The sign-in pages list no demo users on a hosted stack. To list them (for a guid
 ## Updates and reset
 
 - **Update:** `git pull`, then the same `up -d --build`. Migrations run on start, and secrets and data are kept.
-- **Reset to an empty demo:** run `docker compose -f docker-compose.yml -f docker-compose.hosted.yml down -v`, delete the contents of `secrets/` (`rm -rf secrets/*`), then start again. A switch between three and eight countries also needs this reset.
+- **Reset to an empty demo:** run `docker compose -f docker-compose.yml -f docker-compose.hosted.yml down -v`, delete the contents of `secrets/` (`rm -rf secrets/*`), then start again. A change of the country set also needs this reset. The default set is four countries (JM, TT, BB and Jordan, ADR-050); on a hosted demo Jordan's civil register and PKD page is off, so no real personal data reaches the server.
 - **Logs:** `docker compose -f docker-compose.yml -f docker-compose.hosted.yml logs -f <service>`.
 
 ## Mobile app against the hosted demo
@@ -120,7 +120,7 @@ In the app's Settings, set the home country's address to `https://home-jm.<domai
 - **Cookies:** the portals and consoles set Secure cookies.
 - **Forwarded headers:** the APIs trust them only from the stack's own network (`172.31.240.0/24`).
 - **Database:** PostgreSQL is not published. Reach it with `docker compose exec postgres psql -U vnti`.
-- **Let's Encrypt limits:** about 16 names for three countries, 41 for eight. The proxy keeps its certificates in the `caddy-data` volume, so keep that volume across updates. `down -v` deletes it, so do not reset often.
+- **Let's Encrypt limits:** about 16 names for three countries, 21 for four, 46 for nine. The proxy keeps its certificates in the `caddy-data` volume, so keep that volume across updates. `down -v` deletes it, so do not reset often.
 
 ## Not covered
 

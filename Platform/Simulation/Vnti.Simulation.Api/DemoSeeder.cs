@@ -24,8 +24,16 @@ public sealed class DemoSeedOptions
 
     public IReadOnlyList<string> CountryList => Countries.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(c => c.ToUpperInvariant()).ToList();
 
-    /// <summary>The home service of demo traveller <paramref name="index"/>: the same rule the dev secrets tool uses for the sign-in page lists.</summary>
-    public string HomeOf(int index) => CountryList[(index - 1) % CountryList.Count];
+    /// <summary>
+    /// The home service of demo traveller <paramref name="index"/>: a national of a member in the stack belongs to that
+    /// member's home (ADR-031: member nationals are refused elsewhere); everyone else takes the countries in turn. The
+    /// dev secrets tool uses the same rule for the sign-in page lists (Vnti.Admin DevSetup/DemoData.cs).
+    /// </summary>
+    public string HomeOf(int index)
+    {
+        var nationality = DemoSeeder.Nationalities[(index - 1) % DemoSeeder.Nationalities.Count];
+        return DemoSeeder.MemberOf.TryGetValue(nationality, out var own) && CountryList.Contains(own) ? own : CountryList[(index - 1) % CountryList.Count];
+    }
 }
 
 public sealed class StaffSignIn
@@ -41,14 +49,14 @@ public sealed class StaffSignIn
 /// queue. Going through the APIs keeps every rule (encryption, consent, federation, audit) in force. It is idempotent:
 /// a traveller whose account already signs in is skipped. Synthetic data only; never point this at a real deployment.
 /// </summary>
-public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions settings, SimulatorState state, IHttpClientFactory clients, ILogger<DemoSeeder> logger) : BackgroundService
+public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions settings, SimulatorState state, IHttpClientFactory clients, CivilRegisterOptions register, ICivilRegisterStore registerStore, ILogger<DemoSeeder> logger) : BackgroundService
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     // Synthetic people: names are common given names and made-up surnames; numbers start DEMO so no simulator trigger fires,
     // except "Watchford", whose surname contains WATCH and shows a possible watchlist match to the officer.
-    // Odd places belong to the first member (JM), even places to the second (TT): the JAM and TTO nationals sit where
-    // their own country's home service is; everyone else is a non-member national who visited that member last (ADR-030).
+    // Member nationals (JAM, TTO, JOR) belong to their own country's home service; everyone else takes the homes in turn and
+    // is a non-member national who visited that member last (ADR-030). See DemoSeedOptions.HomeOf.
     private static readonly (string Given, string Surname, string Nationality, string Dob)[] People =
     [
         ("Andre", "Campbellton", "JAM", "1986-02-03"),
@@ -60,15 +68,22 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         ("Chinedu", "Okafore", "NGA", "1983-07-25"),
         ("Kavita", "Ramdeenath", "TTO", "1994-12-01"),
         ("Achieng", "Odhiambi", "KEN", "1991-02-14"),
-        ("Lucas", "Ferreirao", "BRA", "1987-05-05"),
+        // Syria: a non-member nationality for the integration path (Ahmad, 17 Dec 2026).
+        ("Lina", "Khatibeh", "SYR", "1993-03-17"),
         ("Dewi", "Santosaputri", "IDN", "1996-10-19"),
         ("Emre", "Watchford", "TUR", "1982-08-08"),
     ];
 
     private static readonly Dictionary<string, string> Products = new(StringComparer.OrdinalIgnoreCase) { ["JM"] = "JM-VISIT-MULTI", ["TT"] = "TT-VISIT-30" };
 
-    /// <summary>Pilot member nationalities: their nationals do not apply to their own country.</summary>
-    private static readonly Dictionary<string, string> MemberOf = new(StringComparer.Ordinal) { ["JAM"] = "JM", ["TTO"] = "TT", ["BRB"] = "BB" };
+    /// <summary>The demo member countries by nationality (Vnti.Admin DevSetup/DemoCountries.cs): their nationals belong to their own home and do not apply to their own country.</summary>
+    public static readonly IReadOnlyDictionary<string, string> MemberOf = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["JAM"] = "JM", ["TTO"] = "TT", ["BRB"] = "BB", ["GUY"] = "GY", ["BHS"] = "BS", ["HTI"] = "HT", ["SUR"] = "SR", ["BLZ"] = "BZ", ["JOR"] = "JO",
+    };
+
+    /// <summary>The demo travellers' nationalities in order; the dev secrets tool keeps the same list for the sign-in pages.</summary>
+    public static IReadOnlyList<string> Nationalities => [.. People.Select(p => p.Nationality)];
 
     public static string Email(int index) => $"demo{index:D2}@travellers.vnti.test";
 
@@ -120,7 +135,7 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
             LastRunStatus = $"traveller {i} of {seed.Travellers}";
             var person = People[(i - 1) % People.Length];
             var destinations = (i % 3) switch { 0 => new[] { "JM", "TT" }, 1 => ["JM"], _ => ["TT"] };
-            if (MemberOf.TryGetValue(person.Nationality, out var own))
+            if (MemberOf.TryGetValue(person.Nationality, out var own) && seed.CountryList.Contains(own))
             {
                 // A member's nationals apply to the other members, never to their own country.
                 destinations = destinations.Where(d => d != own).DefaultIfEmpty(own == "JM" ? "TT" : "JM").ToArray();
@@ -165,8 +180,15 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
             ?? throw new InvalidOperationException($"{email} could not sign in after registration");
 
         // Non-member nationals declare that this home's country is the member they visited last (ADR-030); no proof is asked.
-        await SendAsync(http, HttpMethod.Put, new Uri(home, "api/traveller/profile/personal"), token, new { givenNames = person.Given, surname = person.Surname, dateOfBirth = person.Dob, nationality = person.Nationality, declaresLatestVisit = !MemberOf.ContainsKey(person.Nationality) }, ct);
-        await SendAsync(http, HttpMethod.Post, new Uri(home, "api/traveller/profile/documents"), token, new { documentType = "P", issuingCountry = person.Nationality, number = $"DEMO{index:D4}{person.Nationality}", expiresOn = "2033-06-30" }, ct);
+        await SendAsync(http, HttpMethod.Put, new Uri(home, "api/traveller/profile/personal"), token, new { givenNames = person.Given, surname = person.Surname, dateOfBirth = person.Dob, nationality = person.Nationality, declaresLatestVisit = !(MemberOf.TryGetValue(person.Nationality, out var memberHome) && seed.CountryList.Contains(memberHome)) }, ct);
+        var passport = $"DEMO{index:D4}{person.Nationality}";
+        if (register.Enabled && string.Equals(register.Country, person.Nationality, StringComparison.Ordinal))
+        {
+            // ADR-050: the simulated civil register knows its own synthetic demo nationals, so their KYC passes.
+            await registerStore.AddAsync(CivilRegisterEndpoints.Synthetic(person.Given, person.Surname, DateOnly.Parse(person.Dob, System.Globalization.CultureInfo.InvariantCulture), passport, new DateOnly(2033, 6, 30), DateTimeOffset.UtcNow), null, null, ct);
+        }
+
+        await SendAsync(http, HttpMethod.Post, new Uri(home, "api/traveller/profile/documents"), token, new { documentType = "P", issuingCountry = person.Nationality, number = passport, expiresOn = "2033-06-30" }, ct);
         await SendAsync(http, HttpMethod.Post, new Uri(home, "api/traveller/profile/verify-identity"), token, new { faceToken = $"demo-face-{index:D2}" }, ct);
         if (index % 2 == 0)
         {

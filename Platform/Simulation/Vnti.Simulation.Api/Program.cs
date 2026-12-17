@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using System.Globalization;
 using System.Net;
 using System.Text;
@@ -12,6 +13,14 @@ var options = builder.Configuration.GetSection("Simulator").Get<SimulatorOptions
 builder.Services.AddSingleton(options);
 builder.Services.AddSingleton<SimulatorState>();
 builder.Services.AddSingleton<SyntheticChipIssuer>();
+builder.Services.TryAddSingleton(TimeProvider.System);
+
+// ADR-050: the simulated civil register and PKD of one member country (Jordan), like AMAN's simulation person profiles.
+var register = builder.Configuration.GetSection("Simulator:CivilRegister").Get<CivilRegisterOptions>() ?? new CivilRegisterOptions();
+builder.Services.AddSingleton(register);
+builder.Services.AddSingleton<ICivilRegisterStore>(string.IsNullOrWhiteSpace(register.ConnectionString)
+    ? new InMemoryCivilRegisterStore()
+    : new PostgresCivilRegisterStore(register.ConnectionString));
 builder.Services.AddHttpClient("webhooks", c => c.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddHttpClient("nodes", c => c.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.ConfigureHttpJsonOptions(json => json.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
@@ -22,9 +31,27 @@ builder.Services.AddSingleton<DemoSeeder>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<DemoSeeder>());
 
 var app = builder.Build();
+if (register.Enabled)
+{
+    // Bounded retries: the database may still be starting with the stack.
+    for (var attempt = 1; ; attempt++)
+    {
+        try
+        {
+            await app.Services.GetRequiredService<ICivilRegisterStore>().InitialiseAsync(CancellationToken.None);
+            break;
+        }
+        catch (Exception e) when (attempt < 30 && e is Npgsql.NpgsqlException or System.Net.Sockets.SocketException)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2));
+        }
+    }
+}
+
+app.MapCivilRegister();
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
-app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", """
+app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", $$"""
     <p>Synthetic providers for the local pilot stack. No real data, no real providers.</p>
     <ul>
       <li><a href="/mailbox">Notification mailbox</a></li>
@@ -32,6 +59,7 @@ app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", """
       <li><a href="/outages">Provider outages</a></li>
       <li><a href="/seed">Demo data</a></li>
       <li><a href="/print">Card bureau orders</a></li>
+      {{(register.Enabled ? $"<li><a href=\"/registry/{register.Country.ToLowerInvariant()}\">{register.Country} civil register and PKD</a></li>" : string.Empty)}}
     </ul>
     <h2>Triggers</h2>
     <ul>
@@ -69,7 +97,7 @@ app.MapPost("/seed/v1/demo", async (DemoSeeder seeder, DemoSeedOptions seed, Can
 // KYC: document authenticity, chip PA, liveness, face match and injection detection, as two
 // registered simulated providers (query "provider"). Liveness, matching and injection detection are
 // separate outcomes (FR-BIO-003, 008).
-app.MapPost("/kyc/v1/verifications", (KycRequest request, string? provider, SimulatorState state, SyntheticChipIssuer chips) =>
+app.MapPost("/kyc/v1/verifications", async (KycRequest request, string? provider, SimulatorState state, SyntheticChipIssuer chips, CivilRegisterOptions registerOptions, ICivilRegisterStore registerStore, TimeProvider time, CancellationToken ct) =>
 {
     if (state.IsDown("kyc"))
     {
@@ -81,9 +109,12 @@ app.MapPost("/kyc/v1/verifications", (KycRequest request, string? provider, Simu
     var chip = number.StartsWith("NOCHIP", StringComparison.Ordinal) ? "NotPresent" : "Read";
     var reference = $"kyc-{Guid.NewGuid():N}"[..20];
     var quality = face.Contains("lowquality", StringComparison.Ordinal) ? 0.35m : 0.93m;
+    // ADR-050: a passport of the register's country must match a person on its civil register.
+    var registered = await CivilRegisterCheck.CheckAsync(registerOptions, registerStore, request, DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime), ct);
+    var authentic = registered?.Passed ?? !number.StartsWith("FAKE", StringComparison.Ordinal);
     var evidence = new List<object>
     {
-        new { kind = "DocumentAuthenticity", outcome = number.StartsWith("FAKE", StringComparison.Ordinal) ? "Failed" : "Passed", confidence = number.StartsWith("FAKE", StringComparison.Ordinal) ? 0.12m : 0.98m, reference, method = "document-image-and-mrz" },
+        new { kind = "DocumentAuthenticity", outcome = authentic ? "Passed" : "Failed", confidence = authentic ? 0.98m : 0.12m, reference = registered is null ? reference : $"{reference} {registered.Reason}", method = registered is null ? "document-image-and-mrz" : "civil-registry-lookup" },
         new { kind = "Liveness", outcome = face.Contains("spoof", StringComparison.Ordinal) ? "Failed" : "Passed", confidence = face.Contains("spoof", StringComparison.Ordinal) ? 0.08m : 0.99m, reference, modality = "face", method = "passive-liveness", quality },
         new
         {
@@ -92,7 +123,7 @@ app.MapPost("/kyc/v1/verifications", (KycRequest request, string? provider, Simu
             confidence = face.Contains("nomatch", StringComparison.Ordinal) ? 0.31m : face.Contains("lowmatch", StringComparison.Ordinal) ? 0.82m : 0.97m,
             reference,
             modality = "face",
-            method = "1:1 against chip image",
+            method = registered is { HasPhoto: true } ? "1:1 against civil register photo (simulated)" : "1:1 against chip image",
             quality,
         },
     };
@@ -135,7 +166,9 @@ app.MapPost("/kyc/v1/verifications", (KycRequest request, string? provider, Simu
 });
 
 // Synthetic CSCA certificates and CRLs, as a participating government would supply them (FR-ID-016).
-app.MapGet("/chip/v1/trust-material", (SyntheticChipIssuer chips) => Results.Ok(chips.TrustMaterial()));
+// ADR-050: plus the CSCA certificates and CRLs uploaded to the civil register's PKD page.
+app.MapGet("/chip/v1/trust-material", async (SyntheticChipIssuer chips, CivilRegisterOptions registerOptions, ICivilRegisterStore registerStore, CancellationToken ct) =>
+    Results.Ok(chips.TrustMaterial().Concat(await CivilRegisterEndpoints.TrustMaterialAsync(registerOptions, registerStore, ct))));
 
 // Financial document intelligence and open banking (FR-FIN): synthetic extraction only.
 app.MapPost("/financial/v1/documents", (FinancialDocumentRequest request, SimulatorState state) =>

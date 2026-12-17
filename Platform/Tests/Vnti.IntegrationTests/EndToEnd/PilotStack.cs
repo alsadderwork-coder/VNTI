@@ -74,7 +74,8 @@ public sealed class PilotStack : IAsyncDisposable
 
     /// <param name="configureNode">Extra settings per node, for example its programme (ADR-028).</param>
     /// <param name="configureHome">Extra settings per home service, for example sealed answers (ADR-037).</param>
-    public static async Task<PilotStack> StartAsync(PostgresFixture postgres, Action<string, IWebHostBuilder>? configureNode = null, Action<string, IWebHostBuilder>? configureHome = null)
+    /// <param name="configureSimulators">Extra simulator settings, for example the civil register (ADR-050).</param>
+    public static async Task<PilotStack> StartAsync(PostgresFixture postgres, Action<string, IWebHostBuilder>? configureNode = null, Action<string, IWebHostBuilder>? configureHome = null, Action<IWebHostBuilder>? configureSimulators = null)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var homeDbs = new Dictionary<string, string>();
@@ -269,6 +270,7 @@ public sealed class PilotStack : IAsyncDisposable
                 index++;
             }
 
+            configureSimulators?.Invoke(builder);
             builder.ConfigureTestServices(services => services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router))));
         });
 

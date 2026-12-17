@@ -1,13 +1,13 @@
 # Running the VNTI pilot locally
 
-The local stack runs the P0 pilot on one machine with Docker: three Caribbean member countries, Jamaica (JM), Trinidad and Tobago (TT) and Barbados (BB, lanes only), each with a traveller home service (its own databases, traveller portal and operations console) and a National Node (ADR-031, no central Hub), simulators for every external provider, the traveller portal, one government portal per destination and the platform operations console. Everything uses synthetic data and development keys generated on first start.
+The local stack runs the P0 pilot on one machine with Docker: four member countries, Jamaica (JM), Trinidad and Tobago (TT), Barbados (BB, lanes only) and Jordan (JO, ADR-050: a simulated member with a civil register and PKD page), each with a traveller home service (its own databases, traveller portal and operations console) and a National Node (ADR-031, no central Hub), simulators for every external provider, the traveller portal, one government portal per destination and the platform operations console. Everything uses synthetic data and development keys generated on first start.
 
 To host the same stack as an internet-facing demo on one Hostinger VPS, see [deployment/hostinger.md](../deployment/hostinger.md) (ADR-036).
 
 ## Requirements
 
 - Docker Desktop (or Docker Engine) with Compose v2.
-- About 4 GB of free memory. First build downloads the .NET 10 SDK, Node 22 and PostgreSQL 17 images.
+- About 5 GB of free memory. First build downloads the .NET 10 SDK, Node 22 and PostgreSQL 17 images.
 
 ## Start
 
@@ -17,10 +17,10 @@ From the repository root:
 docker compose -f Platform/Cloud/docker-compose.yml up --build -d
 ```
 
-All eight Caribbean demo countries (adding Guyana, Bahamas, Haiti, Suriname and Belize, ADR-033 D1) need about twice the memory:
+All nine demo countries (adding Guyana, Bahamas, Haiti, Suriname and Belize, ADR-033 D1) need about twice the memory:
 
 ```bash
-VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ docker compose -f Platform/Cloud/docker-compose.yml --profile caribbean-all up --build -d
+VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO docker compose -f Platform/Cloud/docker-compose.yml --profile caribbean-all up --build -d
 ```
 
 Only the country names, codes and currencies are real; products, fees, legal citations and people are synthetic. If you change `VNTI_COUNTRIES` after a first start, delete `Platform/Cloud/secrets/` so the keys and member lists are generated for the new set.
@@ -29,9 +29,9 @@ Start order is handled by the compose file: `devsetup` writes keys, the trust bu
 
 Sign-in details: `Platform/Cloud/secrets/credentials.txt`, and on each sign-in page under "Test users" (development only, ADR-029): choose one to fill the form. Each destination has an officer and two supervisors, and the platform has two reviewers, so dual-control steps can be tried.
 
-Country seed packs (ADR-042): DevSetup sets `Seed__CountryPack=true`, so each node also publishes the extra services of its seed file's `pack` (for example JM-VISA-PTA and JM-TRANSIT, TT-EVISA, BB-FFM, SR-ENTRY-FEE) with their lookups and notification templates. Their HTTP steps call the simulated national register (`/national/v1/{country}/history`, `/entry-fee`, `/free-movement`, `/arrival-card`). The content says which rules come from which public source; fees, documents and translations are synthetic.
+Country seed packs (ADR-042, ADR-050): the files are `Platform/Backplane/Vnti.Admin/Data/Seeds/<CC>-<yyyyMMddHHmm>.CountryPack.json`. DevSetup sets `Seed__CountryPack=true`, so each node also publishes the extra services of its seed file's `pack` (for example JM-VISA-PTA and JM-TRANSIT, TT-EVISA, BB-FFM, SR-ENTRY-FEE) with their lookups and notification templates. Their HTTP steps call the simulated national register (`/national/v1/{country}/history`, `/entry-fee`, `/free-movement`, `/arrival-card`). The content says which rules come from which public source; fees, documents and translations are synthetic. Each part of a file is applied once and recorded in the node's `seed_history` table with its checksum; a file changed after it was applied is logged and not applied again (reset the stack to apply it). `dotnet Vnti.Admin.dll seed status [CC]` lists the files and, with `VNTI_MIGRATOR_CONNECTION` set to a node database, which parts are pending, applied or changed.
 
-Demo data: about four minutes after start the simulators have created 12 demo travellers (demo01@travellers.vnti.test to demo12@travellers.vnti.test) with applications to JM, TT or both; most are paid, the JM officer has granted three and refused one, and the rest wait in the queues (one with a possible watchlist match). Progress and a re-run button: http://localhost:5300/seed. Turn it off with `Simulator__Seed__Enabled=false` in `secrets/simulators.env`.
+Demo data: about four minutes after start the simulators have created 12 demo travellers (demo01@travellers.vnti.test to demo12@travellers.vnti.test) with applications to JM, TT or both. Nationals of a member in the stack (JAM, TTO, JOR) register at their own country's home; the others, including a Syrian (SYR, the non-member nationality of the demo), are spread over the homes as visitors; most are paid, the JM officer has granted three and refused one, and the rest wait in the queues (one with a possible watchlist match). Progress and a re-run button: http://localhost:5300/seed. Turn it off with `Simulator__Seed__Enabled=false` in `secrets/simulators.env`.
 
 Upgrading from an earlier version of the stack: run `docker compose -f Platform/Cloud/docker-compose.yml down -v`, delete `Platform/Cloud/secrets/`, then start again. All local data is synthetic. `devsetup` stops with this instruction when the secrets folder was written for an older layout (file `secrets/stack-version`), because old secrets lack the settings of newer services and their database password belongs to the old volume. The migrator creates any store database that is missing (for example a country added later), so PostgreSQL no longer depends on a fresh volume.
 
@@ -47,10 +47,12 @@ Access between countries: government portal, *Integration clients*, signed in as
 | http://localhost:3002 | Government portal, destination TT (auto-grant when every finding is satisfied) |
 | http://localhost:5400, 5401 | Operations consoles of the JM and TT home services (reviewer: possible duplicates, data subject requests, audit; administrator: staff and trust store). Accounts `reviewer@home-jm.vnti.test` and so on, listed on the sign-in page |
 | http://localhost:5300 | Simulators: mailbox, payment pages, outage switches, verifier |
+| http://localhost:3010, 3017, 5408 | Jordan (ADR-050): traveller portal (JOR nationals, and visitors), government portal, operations console. Home API 5109, node 5209, integration hosts 5119 and 5219 |
+| http://localhost:5300/registry/jor | Jordan's simulated civil register and PKD page (ADR-050), described below |
 | http://localhost:3004, 3011, 5402 | Barbados: traveller portal, government portal, operations console. Lanes only: it offers the BB-LANES lane enrolment (no visa effect), accepting a passport or national ID card |
 | http://localhost:5101, 5102, 5103 | Home service APIs, JM, TT and BB (ADR-031: there is no Hub) |
 | http://localhost:5201, 5202, 5203 | Node JM, TT and BB APIs (main hosts) |
-| http://localhost:5111 to 5118, 5211 to 5218 | ADR-044: integration hosts of the home services and nodes (federation, member list, webhooks, callbacks, feeds), same country order; the simulators and the other deployments call them inside the compose network, the ports are for inspection only (the hosted demo publishes none) |
+| http://localhost:5111 to 5119, 5211 to 5219 | ADR-044: integration hosts of the home services and nodes (federation, member list, webhooks, callbacks, feeds), same country order; the simulators and the other deployments call them inside the compose network, the ports are for inspection only (the hosted demo publishes none) |
 | (not published) | `business-<cc>`: the country's Business host (gRPC adapters to outside systems), called only by that country's main and integration hosts |
 | `--profile caribbean-all` | GY, BS, HT, SR, BZ: home APIs 5104 to 5108, nodes 5204 to 5208, traveller portals 3005 to 3009, government portals 3012 to 3016, operations consoles 5403 to 5407 (same order) |
 | localhost:5433 | PostgreSQL (user `vnti`, password in `secrets/postgres-password`) |
@@ -86,7 +88,7 @@ With the stack running, check every service and one traveller end to end (Node 2
 
 ```
 node Platform/Cloud/ops/smoke.mjs
-VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ node Platform/Cloud/ops/smoke.mjs   # the caribbean-all profile
+VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO node Platform/Cloud/ops/smoke.mjs   # the caribbean-all profile
 ```
 
 It checks the health of each home service, node and the simulators, each node's member list, the sign-in pages of
@@ -161,15 +163,32 @@ The traveller app (`Platform/Mobile/Vnti.Wallet.App`, ADR-027) runs against this
 
 Local settings differ from deployments on purpose: the home services accept software holder keys and devices with an unlocked bootloader, and nodes accept any key storage level. The Android emulator's key attestation is not expected to chain to Google's roots, so use a phone for anything beyond the screens.
 
+## Jordan's civil register and PKD page (ADR-050)
+
+http://localhost:5300/registry/jor is the simulated civil register and passport PKD of Jordan, the simulated member country. Like a person profile in AMAN's simulation, a person added here "really exists" for the simulators:
+
+- Add a person: names, date of birth, sex, national number, passport number and expiry, and a personal photo (JPEG or PNG, up to 2 MB). A JOR passport then passes document authenticity at KYC only when its number, names and date of birth match a person on the register and the register shows it valid; any other JOR passport fails. The face match stays simulated (the face reference triggers below); the photo is the reference image a real civil ID provider would compare against.
+- Upload PKD material: a CSCA certificate (`.cer`, `.crt`, `.pem`, `.der`), a CRL (`.crl`), a CSCA Master List (`.ml`) or an ICAO PKD LDIF download (`.ldif`). Only C=JO CA certificates are kept; a CRL is matched to its CSCA by issuer name. Within a minute every home service imports the new CSCA into its trust store (approved by the pilot seed actors, shown in the operations console under Trust store) and takes the newest CRL.
+- The records are kept in the simulators' own database (`vnti_simulation` in the stack's PostgreSQL) and survive restarts; `down -v` removes them. The demo travellers who are Jordanian appear as synthetic records.
+- The page is on only in the local stack (not on a hosted demo), because it is where real data may be entered.
+
 ## Testing a real passport chip on your own machine
 
 The repository and the shared environments hold synthetic data only. A real passport and its country's CSCA stay on your machine: do not commit them, send them to anyone, or paste them into an issue or chat.
 
+For a Jordanian passport (the simulated member country Jordan):
+
+1. On http://localhost:5300/registry/jor, upload Jordan's CSCA certificate and its current CRL (or a master list or LDIF file that holds them), and add yourself as a person with the passport's number, names, date of birth and expiry, and a photo.
+2. Wait a minute and check the operations console of the Jordan home service (http://localhost:5408, administrator), Trust store: the CSCA is listed as Active with its CRL.
+3. Register at the Jordan traveller portal (http://localhost:3010) or in the app with the Jordan home service (`http://<this computer>:5109`), nationality JOR, and add the passport exactly as on the data page.
+4. In the app, Verify identity, Read chip, and hold the passport against the back of the phone until the read finishes. The app sends only EF.SOD and DG1 to its home service; the face image (DG2) stays on the phone. The profile shows document authenticity from the register and the chip status: Verified when the signature chains to the uploaded CSCA, the CRL is current and DG1 matches the passport entered. On the web portal (no chip reader) the simulators issue a synthetic chip instead, so only the register check is real there.
+5. When finished, remove the person and the certificate on the register page, withdraw the anchor in each trust store, or reset the stack (`down -v`) so nothing remains in the local databases.
+
+For a passport of another country:
+
 1. Get the issuing country's CSCA certificate (and its current CRL) from the official source you have, for example that country's ICAO PKD or master list.
-2. Operations console of the home service you registered with (JM: http://localhost:5400, TT: 5401), Trust store: as an administrator, import the CSCA for the issuing country (alpha-3 code, for example `JOR`); sign in as the second administrator to approve it (dual control). Then import the CRL for that anchor. Passive Authentication fails closed without a current CRL.
-3. In the app, add the passport with the same document number, date of birth and expiry as the data page (scan the MRZ or type it), then Verify identity, Read chip, and hold the passport against the back of the phone until the read finishes.
-4. The app sends only EF.SOD and DG1 to its home service; the face image (DG2) stays on the phone. The profile shows the chip status: Verified when the signature chains to the imported CSCA, the CRL is current and DG1 matches the passport entered.
-5. When finished, withdraw the anchor in the trust store and reset the stack if the passport's data should not remain in the local databases.
+2. Operations console of the home service you registered with (JM: http://localhost:5400, TT: 5401), Trust store: as an administrator, import the CSCA for the issuing country (alpha-3 code); sign in as the second administrator to approve it (dual control). Then import the CRL for that anchor. Passive Authentication is inconclusive without a current CRL.
+3. Continue as in steps 3 to 5 above, with that home service.
 
 Known limits: Chip Authentication and Active Authentication are not implemented, so a cloned chip is not detected (Passive Authentication proves the data, not the chip); BAC-only and PACE (generic mapping on the standard elliptic curves) chips are supported, PACE integrated or chip authentication mapping are not.
 
@@ -191,4 +210,4 @@ Keep `Platform/Cloud/secrets/` unless you also delete the databases: new field k
 
 - Member lists: `curl http://localhost:5201/federation/v1/members` returns node JM's signed list; `/federation/v1/members/status` shows the trusted deployments and any conflict. Each service pulls its peers' lists every five minutes.
 - Platform fee: `devsetup` signs a synthetic schedule per country with the development operator root (`secrets/platform-fee-jm.jwt`: 20 JMD, 30 expedited; `platform-fee-tt.jwt`: 15 TTD). The quote shows it as "VNTI service fee". A government portal user with report access gets the signed statement of the operator's share at `/api/countries/JM/reports/settlement/platform-statement`. Stacks started before this change need the reset below (secrets are generated once).
-- Country projects: `Platform/Business/Vnti.Business.<CC>` (JM, TT, BB, GY, BS, HT, SR, BZ) register each country's adapters (still the simulators). Point one at another address with `Business__Payment__BaseUrl` (and `Business__Kyc__BaseUrl` and so on) in that country's env file.
+- Country projects: `Platform/Business/Vnti.Business.<Country>` (Jamaica, TrinidadAndTobago, Barbados, Guyana, Bahamas, Haiti, Suriname, Belize, Jordan) register each country's adapters (still the simulators). Point one at another address with `Business__Payment__BaseUrl` (and `Business__Kyc__BaseUrl` and so on) in that country's env file.

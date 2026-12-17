@@ -14,4 +14,8 @@
     <!-- ADR-027: Google's Android attestation roots, so a real phone can attest its keys to the local home service. -->
     <EmbeddedResource Include="..\..\Cloud\trust\google-android-attestation-roots.pem" LogicalName="google-android-attestation-roots.pem" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- ADR-050: demo seed files (AMAN's Data/Seeds); nodes apply them, `vnti-admin seed status` reports them. -->
+    <Content Update="Data\Seeds\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
