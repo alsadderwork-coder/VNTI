@@ -2,24 +2,76 @@ using Vnti.Wallet.App.Services;
 
 namespace Vnti.Wallet.App.Pages;
 
-/// <summary>Choose the home country, then sign in or create an account at its traveller service (ADR-031).</summary>
+/// <summary>Choose your nationality (ADR-051), then sign in or create an account at the traveller service of the country that keeps your profile.</summary>
 public sealed class SignInPage : ContentPage
 {
     public SignInPage(HomeApi api, Action signedIn)
     {
         Title = "VNTI";
-        var home = new Picker { Title = "Home country" };
+
+        // ADR-051 decision 1: nationality first. A member's citizen keeps the profile with their own country; anyone
+        // else chooses the member country they are applying to, among those that take citizens of other countries.
+        var nationality = new Picker { Title = "Choose your nationality" };
         foreach (var member in AppSettings.Members)
         {
-            home.Items.Add(member.Name);
+            nationality.Items.Add(Countries.Name(member.Country));
         }
 
-        home.SelectedIndex = Math.Max(0, AppSettings.Members.ToList().FindIndex(m => m.Country == AppSettings.HomeCountry));
+        nationality.Items.Add("Another country");
+        var applyingTo = new Picker { Title = "Country you are applying to", IsVisible = false };
+        var hostNote = Ui.Note("This country checks your identity, keeps your profile, is part of every application you make and decides first.");
+        hostNote.IsVisible = false;
+        List<(string Country, string Name, Uri DefaultUrl)> hosts = [.. AppSettings.Members];
         var server = Ui.Note($"Server: {HomeApi.BaseUrl}");
-        home.SelectedIndexChanged += (_, _) =>
+        var current = AppSettings.Members.ToList().FindIndex(m => m.Country == AppSettings.HomeCountry);
+        nationality.SelectedIndex = Math.Max(0, current);
+
+        void Choose(string country)
         {
-            AppSettings.SetHome(AppSettings.Members[Math.Max(0, home.SelectedIndex)].Country, null);
+            AppSettings.SetHome(country, null);
             server.Text = $"Server: {HomeApi.BaseUrl}";
+        }
+
+        nationality.SelectedIndexChanged += async (_, _) =>
+        {
+            var other = nationality.SelectedIndex == AppSettings.Members.Count;
+            applyingTo.IsVisible = hostNote.IsVisible = other;
+            if (!other)
+            {
+                Choose(AppSettings.Members[Math.Max(0, nationality.SelectedIndex)].Country);
+                return;
+            }
+
+            // The member list as a home publishes it says which members take citizens of other countries. Without an
+            // answer every member is offered, and a member that does not take them refuses at sign-up.
+            try
+            {
+                var profiles = await api.CountryProfilesAsync(CancellationToken.None);
+                var taking = profiles.Where(p => p.Participation == "full" && p.AcceptsNonMemberNationals != false).Select(p => p.Country).ToHashSet();
+                if (taking.Count > 0)
+                {
+                    hosts = AppSettings.Members.Where(m => taking.Contains(m.Country)).ToList();
+                }
+            }
+            catch (Exception)
+            {
+                hosts = [.. AppSettings.Members];
+            }
+
+            applyingTo.Items.Clear();
+            foreach (var host in hosts)
+            {
+                applyingTo.Items.Add(Countries.Name(host.Country));
+            }
+
+            applyingTo.SelectedIndex = hosts.Count > 0 ? 0 : -1;
+        };
+        applyingTo.SelectedIndexChanged += (_, _) =>
+        {
+            if (applyingTo.SelectedIndex >= 0 && applyingTo.SelectedIndex < hosts.Count)
+            {
+                Choose(hosts[applyingTo.SelectedIndex].Country);
+            }
         };
         var email = Ui.Field("E-mail", keyboard: Keyboard.Email);
         var password = new Entry { Placeholder = "Password", IsPassword = true };
@@ -68,13 +120,15 @@ public sealed class SignInPage : ContentPage
             {
                 new Image { Source = "vnti_mark.png", HeightRequest = 64, WidthRequest = 64, HorizontalOptions = LayoutOptions.Start },
                 new Label { Text = "Travel pre-clearance", FontSize = 28, FontAttributes = FontAttributes.Bold, TextColor = Colors.White },
-                new Label { Text = "One verified profile, one application per destination. Each destination decides under its own law.", FontSize = 15, TextColor = Colors.White.WithAlpha(0.9f) },
+                new Label { Text = "One verified profile and one application. Each member country decides under its own law.", FontSize = 15, TextColor = Colors.White.WithAlpha(0.9f) },
             },
         };
         var form = Ui.Card(
             Ui.SectionTitle("Sign in"),
-            Ui.Note("Your account is with your own country's traveller service. If your country is not a member, choose the member country you visited last."),
-            home,
+            Ui.Note("Your profile is kept by one member country: your own if it is a member, otherwise the member country you are applying to."),
+            nationality,
+            applyingTo,
+            hostNote,
             email,
             password,
             name,

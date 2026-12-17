@@ -47,6 +47,7 @@
 	},
 	"dependencies": {
 		"@fontsource-variable/dm-sans": "^5.3.1",
+		"@fontsource/ibm-plex-sans-arabic": "^5.3.1",
 		"@internationalized/date": "^3.12.4",
 		"@lucide/svelte": "^1.92.0",
 		"bits-ui": "^2.24.1",

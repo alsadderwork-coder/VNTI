@@ -9,6 +9,8 @@
 	/* Without it, checkboxes, date fields and scrollbars turn dark when the device is in dark mode. */
 	color-scheme: light;
 	--radius: 0.625rem;
+	/* Corner of buttons; a portal may round them fully (the traveller portal does). */
+	--btn-radius: var(--radius);
 	--background: #f0f0f2;
 	--foreground: #030519;
 	--card: #ffffff;
@@ -97,7 +99,7 @@
 }
 
 @theme inline {
-	--font-sans: 'DM Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--font-sans: 'DM Sans Variable', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 	--radius-sm: calc(var(--radius) - 4px);
 	--radius-md: calc(var(--radius) - 2px);
 	--radius-lg: var(--radius);
@@ -390,6 +392,16 @@
 	}
 	:where(summary) {
 		cursor: pointer;
+	}
+	/*
+	 * The open list of a native select is drawn by the browser from the option's own colours. Inside a navy panel
+	 * the select inherits white text and a transparent ground, and Chrome and Edge on Windows then show white text
+	 * on a white list. Options always take the popover colours, which the panel does not redefine.
+	 */
+	:where(select) option,
+	:where(select) optgroup {
+		background-color: var(--popover);
+		color: var(--popover-foreground);
 	}
 }
 

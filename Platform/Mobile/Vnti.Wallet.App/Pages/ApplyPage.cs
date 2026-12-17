@@ -14,6 +14,9 @@ public sealed class ApplyPage : ContentPage
     private readonly VerticalStackLayout _products = new() { Spacing = 12 };
     private readonly List<Row> _rows = [];
     private List<AttachmentView> _uploads = [];
+    private readonly Label _mode = Ui.Note(string.Empty);
+    // ADR-051 decision 3: while the traveller's one application is open, this page adds countries to it.
+    private SubmissionView? _open;
 
     public ApplyPage(HomeApi home)
     {
@@ -35,6 +38,7 @@ public sealed class ApplyPage : ContentPage
 
         Content = Ui.Page(
             Ui.Hero("Where are you going?", "VNTI pre-clearance", "Choose the member countries. Each decides independently under its own law; a grant from one is not a grant from another."),
+            _mode,
             selectAll,
             _products,
             Ui.Card(new HorizontalStackLayout { Spacing = 8, Children = { consent, new Label { Text = "I consent to sending my verified profile, answers and documents to the destinations I selected. The service of the country where I registered sends them for me and can see which destinations I apply to and what I send.", VerticalOptions = LayoutOptions.Center, WidthRequest = 280, FontSize = 13 } } }),
@@ -80,7 +84,7 @@ public sealed class ApplyPage : ContentPage
         // others receive the application only after it approves.
         var first = await _home.FirstApprovalAsync(CancellationToken.None);
         string? primary = null;
-        if (first.Kind == "primary" && chosen.Count > 1)
+        if (_open is null && first.Kind == "primary" && chosen.Count > 1)
         {
             primary = await DisplayActionSheetAsync("Which country decides first?", "Cancel", null, chosen.Select(r => r.Item.Destination).Distinct().ToArray());
             if (primary is null or "Cancel")
@@ -111,6 +115,17 @@ public sealed class ApplyPage : ContentPage
             }
         }
 
+        if (_open is { } open)
+        {
+            await _home.AddCountriesAsync(open.Id, items, CancellationToken.None);
+            await DisplayAlertAsync("Countries added", $"Only the countries you added decide; what other countries already decided stays as it is. {(open.Applications.Any(a => a.Role == "HomeApproval" && a.Status != "Granted") ? $"They receive it after {Countries.Name(open.FirstApprover)} approves. " : string.Empty)}Pay the fees from Applications.", "OK");
+            _uploads = [];
+            _rows.Clear();
+            _products.Children.Clear();
+            await Shell.Current.GoToAsync("//applications-tab/applications");
+            return;
+        }
+
         await _home.SubmitAsync(items, CancellationToken.None);
         var next = first.Kind switch
         {
@@ -120,6 +135,8 @@ public sealed class ApplyPage : ContentPage
         };
         await DisplayAlertAsync("Submitted", $"{next} Pay the fees from Applications.", "OK");
         _uploads = [];
+        _rows.Clear();
+        _products.Children.Clear();
         await Shell.Current.GoToAsync("//applications-tab/applications");
     }
 
@@ -127,6 +144,14 @@ public sealed class ApplyPage : ContentPage
     {
         var catalogue = await _home.CatalogueAsync(CancellationToken.None);
         _uploads = await _home.AttachmentsAsync(CancellationToken.None);
+        _open = (await _home.SubmissionsAsync(CancellationToken.None)).FirstOrDefault(x => x.Open);
+        string[] settled = ["Refused", "NotAccepted", "NotForwarded", "Withdrawn", "Revoked", "Expired"];
+        var included = _open?.Applications.Where(a => a.Role != "HomeApproval" && !settled.Contains(a.Status)).Select(a => a.Destination).ToHashSet() ?? [];
+        catalogue = catalogue.Where(c => !included.Contains(c.Destination)).ToList();
+        _mode.Text = _open is null
+            ? string.Empty
+            : $"Countries you choose are added to your application with {Countries.Name(_open.FirstApprover)}; only they decide.{(included.Count > 0 ? $" Already in it: {string.Join(", ", included.Select(Countries.Name))}." : string.Empty)}";
+        _mode.IsVisible = _open is not null;
         if (catalogue.Count == 0)
         {
             _products.Children.Add(Ui.Empty("No destination publishes a service yet."));

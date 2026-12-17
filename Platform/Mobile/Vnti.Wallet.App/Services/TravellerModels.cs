@@ -153,3 +153,24 @@ public sealed record TripView(
 
 /// <summary>ADR-040: one document the traveller uploaded for a destination's service.</summary>
 public sealed record AttachmentView(Guid Id, string Destination, string ProductCode, string RequirementCode, string FileName, string MediaType, int SizeBytes, Guid? DraftId, DateTimeOffset UploadedAt, DateTimeOffset? SentAt);
+
+/// <summary>
+/// ADR-049, ADR-051: the traveller's application: who decides first, how it is paid, and one line per country. Only one
+/// is open at a time; countries are added to it and it is renewed as a whole.
+/// </summary>
+public sealed record SubmissionView(
+    Guid Id,
+    string FirstApproval,
+    string FirstApprover,
+    string PaymentMode,
+    string Status,
+    DateTimeOffset? CompletedAt,
+    DateTimeOffset? CardReleasedAt,
+    DateTimeOffset CreatedAt,
+    IReadOnlyList<DraftView> Applications,
+    bool Open = false,
+    DateTimeOffset? ApprovedUntil = null);
+
+/// <summary>ADR-051: a member country as published to every home: whether it takes applications and hosts citizens of non-members.</summary>
+public sealed record CountryProfileView(string Country, string Participation, string? NationalityCode, bool? AcceptsNonMemberNationals = null);
+

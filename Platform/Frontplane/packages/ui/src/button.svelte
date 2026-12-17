@@ -18,7 +18,7 @@
 	};
 
 	export function buttonClass(variant: ButtonVariant = 'default', size: ButtonSize = 'default'): string {
-		return `inline-flex items-center justify-center gap-2 rounded-lg text-center text-sm leading-tight font-medium md:whitespace-nowrap transition-colors duration-200 disabled:pointer-events-none disabled:opacity-50 focus-visible:ring-[3px] focus-visible:ring-ring/50 outline-none [&_svg]:size-4 [&_svg]:shrink-0 ${variants[variant]} ${sizes[size]}`;
+		return `inline-flex items-center justify-center gap-2 rounded-(--btn-radius) text-center text-sm leading-tight font-medium md:whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] duration-200 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 focus-visible:ring-[3px] focus-visible:ring-ring/50 outline-none [&_svg]:size-4 [&_svg]:shrink-0 ${variants[variant]} ${sizes[size]}`;
 	}
 </script>
 
