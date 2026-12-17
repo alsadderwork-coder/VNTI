@@ -33,6 +33,7 @@ main home GET /api/platform/duplicates dedup.review
 main home GET /api/platform/integrations platform.staff
 main home GET /api/platform/integrations/health platform.staff
 main home GET /api/platform/me platform.staff
+main home GET /api/platform/pkd trust-store.sync
 main home GET /api/platform/roles roles.manage
 main home GET /api/platform/roles/assignable users.manage
 main home GET /api/platform/roles/catalogue roles.manage
@@ -65,6 +66,10 @@ main home GET /wallet/trust-anchors anonymous
 main home POST /api/platform/continuity/{id:guid}/decide dedup.review
 main home POST /api/platform/data-requests/{id:guid}/decide data-requests.decide
 main home POST /api/platform/duplicates/{id:guid}/resolve dedup.review
+main home POST /api/platform/pkd/sources trust-store.sync
+main home POST /api/platform/pkd/sources/{id:guid}/delete trust-store.sync
+main home POST /api/platform/pkd/sources/{id:guid}/pull trust-store.sync
+main home POST /api/platform/pkd/uploads trust-store.sync
 main home POST /api/platform/search/reindex settings.manage
 main home POST /api/platform/settings settings.manage
 main home POST /api/platform/settings/risk/test settings.manage
@@ -117,6 +122,7 @@ main home POST /auth/v1/resend-code anonymous limit:sign-in
 main home POST /auth/v1/verify-email anonymous limit:sign-in
 main home POST /wallet/provider/attestations anonymous limit:sign-in
 main home POST /wallet/provider/challenge anonymous limit:sign-in
+main home PUT /api/platform/pkd/sources/{id:guid} trust-store.sync
 main home PUT /api/platform/roles/{code} roles.manage
 main home PUT /api/platform/settings/{id:guid} settings.manage
 main home PUT /api/platform/users/{id:guid}/attributes roles.manage

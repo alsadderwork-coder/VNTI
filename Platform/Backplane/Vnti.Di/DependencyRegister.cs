@@ -354,6 +354,11 @@ public static class DependencyRegister
         services.AddSingleton<CatalogueCache>();
         services.AddScoped<SvcCatalogue>();
         services.AddScoped<SvcTrustStore>();
+        // ADR-057: PKD pulls go only to configured hosts, never follow redirects and carry no cookies.
+        services.AddSingleton(configuration.GetSection(PkdOptions.Section).Get<PkdOptions>() ?? new PkdOptions());
+        services.AddHttpClient(SvcPkdSync.ClientName, http => http.Timeout = Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.AddScoped(sp => ActivatorUtilities.CreateInstance<SvcPkdSync>(sp, sp.GetRequiredService<IHttpClientFactory>().CreateClient(SvcPkdSync.ClientName)));
         services.AddScoped(sp => StaffAccounts(sp, null));
         services.AddScoped(sp => new SvcRoles(sp.GetRequiredService<UnitOfWork>(), sp.GetRequiredService<SvcAudit>(), sp.GetRequiredService<TimeProvider>(), null));
         AddCountrySettings(services, homeCountry);

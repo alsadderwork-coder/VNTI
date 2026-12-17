@@ -243,6 +243,11 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A233 | Test cards only | The checkout accepts only 9000 0000 0000 0001 (approved), ...0002 (declined) and ...0003 (3-D Secure, code 123456); the card inputs have no name and are never posted | ADR-056 decision 1; my choice | `CheckoutPage.cs` |
 | A234 | National system marks its own record | After the node accepts a signed revocation, the simulated national ETA system sets its own record to revoked or suspended (the JSON route too) | ADR-056 decision 3; my choice | `NationalSystem.RevokeDeliveryAsync` |
 | A235 | Console times | The border console reads the entered time in the chosen checkpoint time zone (UTC if the zone is unknown) and defaults to the country's own zone | ADR-056 decision 4; my choice | `ProviderConsoles.cs` |
+| A236 | PKD hosts | Pulls go only to hosts in `TrustStore:Pkd:AllowedHosts`; an empty list disables pulling; `https` only unless `AllowHttp` (development) | ADR-057 decision 2; my choice | `PkdOptions`, `SvcPkdSync.CheckUrl` |
+| A237 | Unverified master list signer | A master list with a valid signature whose signer does not chain to a trusted anchor is still imported: its CSCAs are staged, the run says "not yet trusted", and the second administrator decides | ADR-057 decision 5; my choice (refusing would block a country's first import) | `SvcPkdSync.ImportAsync` |
+| A238 | Country of a CSCA | Taken from the certificate subject's `C` (alpha-2), mapped to alpha-3 by a static ISO 3166 table; Germany's MRZ code "D" is not used, `DE` maps to `DEU`; a certificate with no or unknown `C` is skipped | ADR-057 decision 6; my choice | `IsoCountries` |
+| A239 | Import permission | `trust-store.sync` / `profiles.pkd-sync` is separate from approving anchors (`trust-store` / `profiles.trust-store`), given to administrators only | Ahmad 17:58 UTC "don't forget to add the permission"; role split my choice | `Permissions`, `CountryStaffPermissions.ToHome` |
+| A240 | ICAO PKD interface | Not verified; no ICAO PKD client is built. Sources are plain HTTPS downloads of a master list, LDIF, PEM or DER file | ADR-057 "What this does not do" | New source type if a country has PKD LDAP access |
 
 ## Open items that need Ahmad or real environments
 

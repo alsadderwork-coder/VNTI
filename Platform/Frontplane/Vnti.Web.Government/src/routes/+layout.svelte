@@ -33,7 +33,7 @@
 		History,
 		ShieldCheck,
 		Network,
-		Settings2, LayoutList, Receipt, LogOut, Copy, IdCard, Inbox, KeyRound, FileSearch, Cable, Gauge } from '@lucide/svelte';
+		Settings2, LayoutList, Receipt, LogOut, Copy, IdCard, Inbox, KeyRound, FileSearch, Cable, Gauge, CloudDownload } from '@lucide/svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -83,6 +83,7 @@
 		addHome(HP.duplicates, { href: '/profiles/continuity', label: t('nav.profiles.continuity'), icon: IdCard, group: profiles });
 		addHome(HP.dataRequests, { href: '/profiles/data-requests', label: t('nav.profiles.dataRequests'), icon: Inbox, group: profiles });
 		addHome(HP.trustStore, { href: '/profiles/trust-store', label: t('nav.profiles.trustStore'), icon: KeyRound, group: profiles });
+		addHome(HP.pkdSync, { href: '/profiles/pkd', label: t('nav.profiles.pkd'), icon: CloudDownload, group: profiles });
 		addHome(HP.integrations, { href: '/profiles/integrations', label: t('nav.profiles.integrations'), icon: Cable, group: profiles });
 		addHome(HP.audit, { href: '/profiles/audit', label: t('nav.profiles.audit'), icon: FileSearch, group: profiles });
 		return list;

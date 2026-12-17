@@ -20,7 +20,7 @@ public static class StoreEntities
     ];
 
     /// <summary>Home store: platform staff accounts and the catalogue mirror. No traveller data.</summary>
-    private static readonly Type[] Home = [.. Common, typeof(CatalogueEntry), typeof(CarrierPolicyEntry), typeof(TrustAnchor), typeof(CountryProfileEntry), typeof(StaffRole), typeof(PermissionOverride), typeof(CountrySettingsVersion), typeof(CountryGrant)];
+    private static readonly Type[] Home = [.. Common, typeof(CatalogueEntry), typeof(CarrierPolicyEntry), typeof(TrustAnchor), typeof(PkdSource), typeof(PkdImportRun), typeof(CountryProfileEntry), typeof(StaffRole), typeof(PermissionOverride), typeof(CountrySettingsVersion), typeof(CountryGrant)];
 
     /// <summary>Vault store: traveller accounts, profiles, documents, evidence, consent and drafts.</summary>
     private static readonly Type[] Vault =

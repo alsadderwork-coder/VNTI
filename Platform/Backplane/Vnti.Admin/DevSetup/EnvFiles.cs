@@ -146,6 +146,9 @@ public static class EnvFiles
                 .AppendLine("Seed__Accounts__3__Role=platform-admin")
                 .AppendLine($"Seed__Accounts__3__DisplayName=Second traveller service administrator {home.Country}")
                 .AppendLine("Seed__TrustMaterialFromSimulator=true")
+                // ADR-057: the simulator's synthetic PKD download point is the one PKD host of the local and demo stacks.
+                .AppendLine("TrustStore__Pkd__AllowedHosts__0=simulators")
+                .AppendLine("TrustStore__Pkd__AllowHttp=true")
                 .AppendLine($"WalletProvider__Issuer={urls.Home(home.Country)}")
                 .AppendLine($"WalletProvider__SigningKeyPemPath={InContainer(home.WalletProviderKeyPath)}")
                 .AppendLine($"WalletProvider__CertificateChainPemPath={InContainer(home.WalletProviderChainPath)}")

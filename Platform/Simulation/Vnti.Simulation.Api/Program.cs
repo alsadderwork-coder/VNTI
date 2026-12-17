@@ -182,6 +182,43 @@ app.MapPost("/kyc/v1/verifications", async (KycRequest request, string? provider
 app.MapGet("/chip/v1/trust-material", async (SyntheticChipIssuer chips, CivilRegisterOptions registerOptions, ICivilRegisterStore registerStore, CancellationToken ct) =>
     Results.Ok(chips.TrustMaterial().Concat(await CivilRegisterEndpoints.TrustMaterialAsync(registerOptions, registerStore, ct))));
 
+// ADR-057: a synthetic PKD download point, so the home service's PKD sources can be shown pulling. The same CSCAs and CRLs as
+// /chip/v1/trust-material (synthetic issuers and the civil register's uploads), as LDIF and PEM, and the synthetic CSCAs as a
+// signed CSCA Master List. Public material only.
+app.MapGet("/pkd/v1/download.ldif", async (SyntheticChipIssuer chips, CivilRegisterOptions registerOptions, ICivilRegisterStore registerStore, CancellationToken ct) =>
+{
+    var ldif = new StringBuilder("version: 1\n\n");
+    var n = 0;
+    foreach (var m in chips.TrustMaterial().Concat(await CivilRegisterEndpoints.TrustMaterialAsync(registerOptions, registerStore, ct)))
+    {
+        n++;
+        ldif.Append(CultureInfo.InvariantCulture, $"dn: cn=csca-{n},o=csca,c={m.IssuingCountry},dc=data,dc=download,dc=pkd,dc=simulator\nobjectClass: top\nobjectClass: pkdCsca\ncACertificate;binary:: {m.Certificate}\n");
+        if (m.Crl is not null)
+        {
+            ldif.Append(CultureInfo.InvariantCulture, $"certificateRevocationList;binary:: {m.Crl}\n");
+        }
+
+        ldif.Append('\n');
+    }
+
+    return Results.Text(ldif.ToString(), "text/plain");
+});
+app.MapGet("/pkd/v1/download.pem", async (SyntheticChipIssuer chips, CivilRegisterOptions registerOptions, ICivilRegisterStore registerStore, CancellationToken ct) =>
+{
+    var pem = new StringBuilder();
+    foreach (var m in chips.TrustMaterial().Concat(await CivilRegisterEndpoints.TrustMaterialAsync(registerOptions, registerStore, ct)))
+    {
+        pem.Append(System.Security.Cryptography.PemEncoding.WriteString("CERTIFICATE", Convert.FromBase64String(m.Certificate))).Append('\n');
+        if (m.Crl is not null)
+        {
+            pem.Append(System.Security.Cryptography.PemEncoding.WriteString("X509 CRL", Convert.FromBase64String(m.Crl))).Append('\n');
+        }
+    }
+
+    return Results.Text(pem.ToString(), "application/x-pem-file");
+});
+app.MapGet("/pkd/v1/masterlist.ml", (SyntheticChipIssuer chips) => Results.File(chips.MasterList(), "application/pkcs7-mime", "synthetic-csca-masterlist.ml"));
+
 // Financial document intelligence and open banking (FR-FIN): synthetic extraction only.
 app.MapPost("/financial/v1/documents", (FinancialDocumentRequest request, SimulatorState state) =>
     state.IsDown("financial") ? Results.StatusCode(503) : Results.Ok(SyntheticFinancialProvider.Analyse(request)));

@@ -220,6 +220,62 @@
     </property>
     <property name="CrlImportedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="crl_imported_at" />
   </class>
+  <class name="PkdSource" table="pkd_source">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="Name">
+      <column name="name" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Url">
+      <column name="url" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CountriesJson">
+      <column name="countries_json" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Enabled" column="enabled" not-null="true" />
+    <property name="PullEveryHours" column="pull_every_hours" not-null="true" />
+    <property name="LastPulledAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="last_pulled_at" />
+    <property name="LastSucceeded" column="last_succeeded" />
+    <property name="LastResult">
+      <column name="last_result" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedBy">
+      <column name="created_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+  </class>
+  <class name="PkdImportRun" table="pkd_import_run">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="SourceId" column="source_id" />
+    <property name="Origin">
+      <column name="origin" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Label">
+      <column name="label" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Actor">
+      <column name="actor" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="RanAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="ran_at" not-null="true" />
+    <property name="Succeeded" column="succeeded" not-null="true" />
+    <property name="Certificates" column="certificates" not-null="true" />
+    <property name="Staged" column="staged" not-null="true" />
+    <property name="Duplicates" column="duplicates" not-null="true" />
+    <property name="Skipped" column="skipped" not-null="true" />
+    <property name="CrlsApplied" column="crls_applied" not-null="true" />
+    <property name="CrlsIgnored" column="crls_ignored" not-null="true" />
+    <property name="Signers">
+      <column name="signers" unique="false" sql-type="text" />
+    </property>
+    <property name="Problem">
+      <column name="problem" unique="false" sql-type="text" />
+    </property>
+  </class>
   <class name="CountryProfileEntry" table="country_profile_entry">
     <id name="Id" type="String">
       <column name="id" sql-type="text" />

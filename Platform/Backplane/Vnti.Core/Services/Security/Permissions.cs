@@ -15,6 +15,9 @@ public static class Permissions
     public const string PlatformStaff = "platform.staff";
     public const string DuplicateReview = "dedup.review";
     public const string TrustStoreManage = "trust-store.manage";
+
+    /// <summary>ADR-057: pull CSCA material from PKD sources or upload PKD files. Stages certificates; approving them needs <see cref="TrustStoreManage"/>.</summary>
+    public const string TrustStoreSync = "trust-store.sync";
     public const string DataRequestsDecide = "data-requests.decide";
 
     // ADR-052: citizen profile work, held by the country's staff accounts (node) and honoured by the same country's home
@@ -23,6 +26,7 @@ public static class Permissions
     public const string ProfilesDuplicates = "profiles.duplicates";
     public const string ProfilesDataRequests = "profiles.data-requests";
     public const string ProfilesTrustStore = "profiles.trust-store";
+    public const string ProfilesPkdSync = "profiles.pkd-sync";
     public const string ProfilesAudit = "profiles.audit";
     public const string ProfilesIntegrations = "profiles.integrations";
 
@@ -93,7 +97,7 @@ public static class Roles
     {
         [Traveller] = [Permissions.ProfileSelf],
         [PlatformReviewer] = [Permissions.PlatformStaff, Permissions.DuplicateReview, Permissions.DataRequestsDecide, Permissions.AuditRead],
-        [PlatformAdmin] = [Permissions.PlatformStaff, Permissions.TrustStoreManage, Permissions.UsersManage, Permissions.AuditRead, Permissions.RolesManage, Permissions.SettingsManage],
+        [PlatformAdmin] = [Permissions.PlatformStaff, Permissions.TrustStoreManage, Permissions.TrustStoreSync, Permissions.UsersManage, Permissions.AuditRead, Permissions.RolesManage, Permissions.SettingsManage],
         [Officer] = [Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.CrossBorderRequest],
         [Supervisor] =
         [
@@ -106,7 +110,7 @@ public static class Roles
         [CountryAdmin] = [Permissions.UsersManage, Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead, Permissions.IntegrationsManage, Permissions.RolesManage, Permissions.SettingsManage, Permissions.IntegrationClientsManage],
         [Verifier] = [Permissions.VerifyAuthorisation],
         [ProfileReviewer] = [Permissions.ProfilesDuplicates, Permissions.ProfilesDataRequests, Permissions.ProfilesAudit],
-        [ProfileAdmin] = [Permissions.ProfilesTrustStore, Permissions.ProfilesIntegrations, Permissions.ProfilesAudit],
+        [ProfileAdmin] = [Permissions.ProfilesTrustStore, Permissions.ProfilesPkdSync, Permissions.ProfilesIntegrations, Permissions.ProfilesAudit],
     };
 
     /// <summary>Roles a staff administrator may assign in a deployment of this kind.</summary>
@@ -175,10 +179,12 @@ public static class PermissionCatalogue
         new(Permissions.PlatformStaff, "platform", "Platform staff area", "منطقة موظفي المنصة", false, true, false),
         new(Permissions.DuplicateReview, "platform", "Review continuity cases", "مراجعة حالات الاستمرارية", false, true, false),
         new(Permissions.TrustStoreManage, "platform", "Manage the trust store", "إدارة مخزن الثقة", false, true, false),
+        new(Permissions.TrustStoreSync, "platform", "Pull and upload PKD material", "سحب ورفع مواد PKD", false, true, false),
         new(Permissions.DataRequestsDecide, "platform", "Decide data requests", "البت في طلبات البيانات", false, true, false),
         new(Permissions.ProfilesDuplicates, "profiles", "Review possible duplicates and identity continuity", "مراجعة التكرار واستمرارية الهوية", true, false, false),
         new(Permissions.ProfilesDataRequests, "profiles", "Decide travellers' data requests", "البت في طلبات بيانات المسافرين", true, false, false),
         new(Permissions.ProfilesTrustStore, "profiles", "Manage the CSCA trust store", "إدارة مخزن شهادات CSCA", true, false, false),
+        new(Permissions.ProfilesPkdSync, "profiles", "Pull and upload PKD certificates (approval still needs the trust store permission)", "سحب ورفع شهادات PKD (الاعتماد يتطلب صلاحية مخزن الثقة)", true, false, false),
         new(Permissions.ProfilesAudit, "profiles", "Read the citizen profile audit chains", "قراءة سلاسل تدقيق الملفات", true, false, false),
         new(Permissions.ProfilesIntegrations, "profiles", "See the profile service adapters", "عرض محولات خدمة الملفات", true, false, false),
         new(Permissions.ExchangeApplications, "exchange-applications", "Send applications and applicants' replies", "إرسال الطلبات وردود مقدميها", false, false, false, true),
@@ -251,6 +257,7 @@ public static class CountryStaffPermissions
         [Permissions.ProfilesDuplicates] = [Permissions.DuplicateReview],
         [Permissions.ProfilesDataRequests] = [Permissions.DataRequestsDecide],
         [Permissions.ProfilesTrustStore] = [Permissions.TrustStoreManage],
+        [Permissions.ProfilesPkdSync] = [Permissions.TrustStoreSync],
         [Permissions.ProfilesAudit] = [Permissions.AuditRead],
         [Permissions.ProfilesIntegrations] = [Permissions.PlatformStaff],
     };

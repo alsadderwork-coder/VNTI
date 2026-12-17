@@ -493,6 +493,16 @@ export interface TrustAnchor {
 	id: string; issuingCountry: string; subject: string; thumbprint: string; notBefore: string; notAfter: string; source: string; status: string;
 	importedBy: string; importedAt: string; approvedBy: string | null; approvedAt: string | null; crlThisUpdate: string | null; crlNextUpdate: string | null; revokedCount: number;
 }
+/** ADR-057: PKD sources and the history of pulls and uploads. */
+export interface PkdSource {
+	id: string; name: string; url: string; countries: string[]; enabled: boolean; pullEveryHours: number;
+	lastPulledAt: string | null; lastSucceeded: boolean | null; lastResult: string | null; createdBy: string; createdAt: string;
+}
+export interface PkdRun {
+	id: string; sourceId: string | null; origin: 'pull' | 'scheduled' | 'upload'; label: string; actor: string; ranAt: string; succeeded: boolean;
+	certificates: number; staged: number; duplicates: number; skipped: number; crlsApplied: number; crlsIgnored: number; signers: string | null; problem: string | null;
+}
+export interface PkdOverview { sources: PkdSource[]; runs: PkdRun[]; allowedHosts: string[]; pendingApproval: number }
 export interface ChainVerification { isIntact: boolean; eventsChecked: number; firstBrokenSequence: number | null; problem: string | null }
 export interface HomeAdapter { id: string; name: string; direction: string; operations: string[]; processingLocations: string[]; timeoutSeconds: number }
 export interface HomeAdapterHealth { adapterId: string; state: string; succeeded24h: number; failed24h: number; availabilityPercent24h: number | null; lastFailureAt: string | null; lastError: string | null }
