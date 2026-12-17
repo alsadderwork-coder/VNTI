@@ -14,6 +14,7 @@
 	import Button, { buttonClass } from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
+	import Journey from '#lib/ui/Journey.svelte';
 	import { credentialClaims, statusVariant } from '#lib/index.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
@@ -25,6 +26,9 @@
 	const renewing = $derived(new Set(data.drafts.filter((d) => d.renewsDraftId && !closedRenewal.has(d.status)).map((d) => d.renewsDraftId)));
 	const anyGranted = $derived(data.drafts.some((d) => d.status === 'Granted'));
 	const pending = $derived(data.drafts.some((d) => ['Submitting', 'Submitted', 'InAssessment', 'UnderReconsideration', 'WaitingForApproval'].includes(d.status)));
+
+	const stopState = (s: string): 'done' | 'refused' | 'active' | 'waiting' =>
+		s === 'Granted' ? 'done' : ['Refused', 'Revoked', 'NotAccepted', 'Withdrawn', 'NotForwarded'].includes(s) ? 'refused' : ['WaitingForApproval', 'Submitting'].includes(s) ? 'waiting' : 'active';
 
 	let walletReset = $state(false);
 
@@ -56,21 +60,17 @@
 
 	{#if data.submissions.length}
 		<div class="grid gap-3">
-			<h2 class="font-semibold">{t('applications.submissions')}</h2>
+			<h2 class="text-lg font-semibold tracking-tight">{t('applications.submissions')}</h2>
 			<p class="text-xs text-muted-foreground">{t('applications.oneRule')}</p>
 			{#each data.submissions as sub (sub.id)}
-				<div class="grid gap-2 rounded-xl border bg-card p-4 text-sm">
+				<div class="grid gap-5 rounded-[1.5rem] border bg-card p-5 text-sm shadow-soft sm:p-6">
 					<div class="flex flex-wrap items-center gap-2">
 						<Badge variant={statusVariant(sub.status) as never}>{status(sub.status)}</Badge>
-						<span>{t(sub.firstApproval === 'Home' ? 'applications.sub.home' : 'applications.sub.primary', { country: country(sub.firstApprover) })}</span>
+						<span class="font-medium">{t(sub.firstApproval === 'Home' ? 'applications.sub.home' : 'applications.sub.primary', { country: country(sub.firstApprover) })}</span>
 						{#if sub.paymentMode === 'single'}<span class="text-muted-foreground">· {t('applications.sub.single', { country: country(sub.firstApprover) })}</span>{/if}
 						<span class="ms-auto text-xs text-muted-foreground">{f.dateTime(sub.createdAt)}</span>
 					</div>
-					<div class="flex flex-wrap gap-2">
-						{#each sub.applications as a (a.id)}
-							<span class="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs">{a.role === 'HomeApproval' ? t('applications.homeApproval') : country(a.destination)} <Badge variant={statusVariant(a.status) as never}>{status(a.status)}</Badge></span>
-						{/each}
-					</div>
+					<Journey stops={[...sub.applications].sort((a, b) => (a.role === 'HomeApproval' ? -1 : b.role === 'HomeApproval' ? 1 : 0)).map((a) => ({ key: a.id, title: a.role === 'HomeApproval' ? t('applications.homeApproval') : country(a.destination), detail: status(a.status), state: stopState(a.status) }))} />
 					<p class="text-xs text-muted-foreground">{sub.cardReleasedAt ? t('applications.sub.card') : t('applications.sub.cardWaiting')}</p>
 					{#if sub.approvedUntil}<p class="text-xs">{t('applications.sub.approvedUntil', { country: country(sub.firstApprover), when: f.date(sub.approvedUntil) })}</p>{/if}
 					{#if sub.open}
@@ -100,7 +100,7 @@
 		{@const authz = (claims?.vnti_authz ?? null) as Record<string, unknown> | null}
 		<Card>
 			<CardHeader>
-						<CardTitle>{d.role === 'HomeApproval' ? `${t('applications.homeApproval')} (${country(d.destination)})` : `${country(d.destination)}: ${d.productCode}`} <span class="text-sm font-normal text-muted-foreground">v{d.productVersion}</span></CardTitle>
+						<CardTitle class="text-lg">{d.role === 'HomeApproval' ? `${t('applications.homeApproval')} (${country(d.destination)})` : country(d.destination)} <span class="ms-1 font-mono text-xs font-normal text-muted-foreground">{d.productCode} v{d.productVersion}</span></CardTitle>
 						<CardDescription>
 							<span dir="ltr">{d.applicationNumber ?? t('applications.numberPending')}</span>{d.expedited ? ` · ${t('applications.expedited')}` : ''}{d.priority ? ` · ${t('applications.priority')}` : ''}{d.renewsDraftId ? ` · ${t('applications.renewal')}` : ''} · {t('applications.updated', { when: f.dateTime(d.updatedAt) })}
 						</CardDescription>

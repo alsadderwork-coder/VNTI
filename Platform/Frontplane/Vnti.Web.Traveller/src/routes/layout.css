@@ -2,3 +2,198 @@
 @import '@vnti/ui/fonts.css';
 @import '@vnti/ui/theme.css';
 @source '../../../packages/ui/src';
+
+/*
+ * Traveller design layer (ADR-054). The shared theme stays the government portal's; the traveller portal is a
+ * public product, so it gets a softer canvas, fully rounded buttons, an aurora ground behind the navy panels,
+ * glass bars and reveal-on-scroll. Everything here is CSS: no extra scripts, nothing that the CSP has to allow.
+ */
+:root {
+	--background: #f4f5f9;
+	--radius: 0.875rem;
+	--btn-radius: 999px;
+	--border: #e3e6ee;
+	--input: #dde1ea;
+	--panel: #071a3d;
+	--aurora-a: #2563eb;
+	--aurora-b: #06b6d4;
+	--aurora-c: #7c3aed;
+	--aurora-d: #f59e0b;
+	--glass: rgb(255 255 255 / 0.74);
+	--glass-border: rgb(15 23 42 / 0.08);
+	--shadow-soft: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 1px rgb(16 24 40 / 0.02);
+	--shadow-float: 0 1px 1px rgb(16 24 40 / 0.04), 0 12px 32px -8px rgb(16 24 40 / 0.16);
+}
+
+.dark {
+	--background: #060a14;
+	--card: #0d1322;
+	--popover: #111a2d;
+	--muted: #121a2c;
+	--border: #1b2338;
+	--input: #263049;
+	--panel: #081634;
+	--glass: rgb(9 13 26 / 0.7);
+	--glass-border: rgb(255 255 255 / 0.08);
+	--shadow-float: 0 1px 1px rgb(0 0 0 / 0.3), 0 16px 40px -12px rgb(0 0 0 / 0.7);
+}
+
+@theme inline {
+	--color-glass: var(--glass);
+	--color-glass-border: var(--glass-border);
+	--shadow-float: var(--shadow-float);
+	--animate-drift: vnti-drift 22s ease-in-out infinite alternate;
+	--animate-float: vnti-float 7s ease-in-out infinite;
+	--animate-sheen: vnti-sheen 6s ease-in-out infinite;
+}
+
+/*
+ * Aurora: slow drifting light over the navy panel. The page headers (PageHeader's brand-panel) and the public
+ * hero share it, so every page opens the same way. The light sits in a pseudo-element, under the content.
+ */
+@utility aurora {
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+	&::before {
+		content: '';
+		position: absolute;
+		inset: -40%;
+		z-index: -1;
+		pointer-events: none;
+		background:
+			radial-gradient(38% 46% at 22% 30%, color-mix(in oklab, var(--aurora-a) 72%, transparent), transparent 70%),
+			radial-gradient(30% 40% at 78% 18%, color-mix(in oklab, var(--aurora-b) 52%, transparent), transparent 70%),
+			radial-gradient(34% 42% at 70% 82%, color-mix(in oklab, var(--aurora-c) 48%, transparent), transparent 72%),
+			radial-gradient(16% 20% at 90% 60%, color-mix(in oklab, var(--aurora-d) 30%, transparent), transparent 70%);
+		filter: blur(36px) saturate(1.15);
+		animation: var(--animate-drift);
+	}
+	/* Fine grid that fades out towards the edges: depth without an image file. */
+	&::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		pointer-events: none;
+		background-image: linear-gradient(rgb(255 255 255 / 0.06) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.06) 1px, transparent 1px);
+		background-size: 44px 44px;
+		mask-image: radial-gradient(80% 70% at 50% 40%, #000 20%, transparent 75%);
+	}
+}
+
+/* Glass bars: the headers and the phone tab bar. */
+@utility glass {
+	background: var(--glass);
+	border-color: var(--glass-border);
+	backdrop-filter: blur(18px) saturate(1.6);
+	-webkit-backdrop-filter: blur(18px) saturate(1.6);
+}
+
+/* Large headings: fluid size, tight tracking in Latin script, normal tracking in Arabic. */
+@utility display {
+	font-size: clamp(2.375rem, 1.4rem + 3.6vw, 4.5rem);
+	line-height: 1.04;
+	font-weight: 500;
+	letter-spacing: -0.035em;
+	&:lang(ar) {
+		letter-spacing: 0;
+		line-height: 1.3;
+	}
+}
+@utility headline {
+	font-size: clamp(1.75rem, 1.2rem + 1.8vw, 2.75rem);
+	line-height: 1.12;
+	font-weight: 500;
+	letter-spacing: -0.025em;
+	&:lang(ar) {
+		letter-spacing: 0;
+		line-height: 1.4;
+	}
+}
+
+/* Text lit by the aurora: white into sky blue. */
+@utility text-glow {
+	background: linear-gradient(100deg, #ffffff 10%, #bfdbfe 45%, #67e8f9 75%, #ffffff 100%);
+	background-size: 200% 100%;
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+	animation: var(--animate-sheen);
+}
+
+/* Eyebrow above a section heading. */
+@utility eyebrow {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-size: 0.8125rem;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--primary);
+	&:lang(ar) {
+		letter-spacing: 0;
+		text-transform: none;
+	}
+}
+
+/* A card that lifts towards the pointer. */
+@utility lift {
+	transition:
+		transform 0.35s var(--ease-out),
+		box-shadow 0.35s var(--ease-out),
+		border-color 0.2s;
+	&:hover {
+		transform: translateY(-3px);
+		box-shadow: var(--shadow-float);
+	}
+}
+
+/* Sections fade up as they scroll into view, where the browser supports scroll-driven animations. */
+@utility reveal {
+	@supports (animation-timeline: view()) {
+		animation: vnti-reveal linear both;
+		animation-timeline: view();
+		animation-range: entry 0% cover 28%;
+	}
+}
+
+@keyframes vnti-drift {
+	0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+	50% { transform: translate3d(4%, -3%, 0) rotate(8deg) scale(1.06); }
+	100% { transform: translate3d(-3%, 4%, 0) rotate(-6deg) scale(1.02); }
+}
+@keyframes vnti-float {
+	0%, 100% { transform: translateY(0); }
+	50% { transform: translateY(-10px); }
+}
+@keyframes vnti-sheen {
+	0%, 100% { background-position: 0% 50%; }
+	50% { background-position: 100% 50%; }
+}
+@keyframes vnti-reveal {
+	from { opacity: 0; transform: translateY(28px); }
+	to { opacity: 1; transform: none; }
+}
+
+/* Every navy panel of this portal (page headers included) carries the aurora. */
+.brand-panel {
+	@apply aurora;
+}
+
+@layer base {
+	::selection {
+		background: color-mix(in oklab, var(--primary) 22%, transparent);
+	}
+	:where(h1, h2, h3) {
+		text-wrap: balance;
+	}
+}
+
+@media print {
+	.aurora::before,
+	.aurora::after {
+		display: none;
+	}
+}

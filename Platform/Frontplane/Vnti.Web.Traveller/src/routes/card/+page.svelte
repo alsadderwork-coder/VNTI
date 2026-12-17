@@ -9,6 +9,7 @@
 	import Button from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
+	import PassCard from '#lib/ui/PassCard.svelte';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
@@ -33,32 +34,8 @@
 				<h2 id="vnti-card" class="text-lg font-semibold">{t('card.issued.title')}</h2>
 				<div class="flex flex-wrap justify-center gap-6">
 					<!-- The card always reads from the left; each translated text on it keeps its own direction. -->
-					<div class="relative aspect-[85.6/53.98] w-full max-w-sm overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-900 to-teal-700 p-4 text-white shadow-soft print:shadow-none" dir="ltr">
-						<div class="flex items-start justify-between text-[0.65rem] font-semibold tracking-widest uppercase">
-							<span><bdi>{t('card.issued.name')}</bdi></span>
-							<span>{issued.homeCountry}</span>
-						</div>
-						<div class="mt-3 flex gap-3">
-							<div class="flex aspect-[4/5] w-20 shrink-0 items-center justify-center rounded border border-dashed border-white/60 text-center text-[0.55rem] text-white/80"><bdi>{t('card.issued.photo')}</bdi></div>
-							<dl class="grid content-start gap-0.5 text-xs leading-tight">
-								<dt class="text-[0.55rem] text-white/70 uppercase">{t('card.issued.surname')}</dt>
-								<dd class="font-semibold">{card.surname}</dd>
-								<dt class="text-[0.55rem] text-white/70 uppercase">{t('card.issued.givenNames')}</dt>
-								<dd>{card.givenNames}</dd>
-								<dt class="text-[0.55rem] text-white/70 uppercase">{t('card.issued.bornNationality')}</dt>
-								<dd>{f.date(card.dateOfBirth)} · {card.nationality}</dd>
-								{#if card.documentNumberMasked}
-									<dt class="text-[0.55rem] text-white/70 uppercase">{t('card.passport')}</dt>
-									<dd>{card.documentIssuingCountry} {card.documentNumberMasked}</dd>
-								{/if}
-							</dl>
-						</div>
-						<div class="absolute inset-x-4 bottom-3 flex items-end justify-between">
-							<span class="font-mono text-sm tracking-wider">{issued.cardNumber}</span>
-							<span class="text-[0.6rem]"><bdi>{t('card.until', { when: f.date(issued.validUntil) })}</bdi></span>
-						</div>
-					</div>
-					<div class="relative aspect-[85.6/53.98] w-full max-w-sm overflow-hidden rounded-2xl border bg-muted p-4 text-xs shadow-soft print:shadow-none" dir="ltr">
+					<PassCard class="w-full max-w-sm" title={t('pass.title')} subtitle={t('pass.subtitle')} holder={`${card.surname}, ${card.givenNames}`} number={issued.cardNumber} validUntil={t('card.until', { when: f.date(issued.validUntil) })} countries={card.destinations.map((d) => ({ code: d.destination }))} />
+					<div class="relative aspect-[85.6/53.98] w-full max-w-sm overflow-hidden rounded-[1.35rem] border bg-card p-4 text-xs shadow-float print:shadow-none" dir="ltr">
 						<p class="mb-2 text-[0.65rem] font-semibold tracking-widest uppercase"><bdi>{t('card.issued.back')}</bdi></p>
 						<table class="w-full">
 							<tbody>

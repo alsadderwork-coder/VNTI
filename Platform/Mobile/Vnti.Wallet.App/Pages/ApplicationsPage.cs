@@ -9,13 +9,14 @@ public sealed class ApplicationsPage : ContentPage
     private readonly HomeApi _home;
     private readonly DeepLinkRouter _router;
     private readonly VerticalStackLayout _list = new() { Spacing = 12 };
+    private readonly VerticalStackLayout _summary = new() { Spacing = 12 };
 
     public ApplicationsPage(HomeApi home, DeepLinkRouter router)
     {
         _home = home;
         _router = router;
         Title = "Applications";
-        var refresh = new RefreshView { Content = new ScrollView { Content = new VerticalStackLayout { Padding = 20, Spacing = 16, Children = { Ui.Heading("Your applications"), Ui.Note("One application per destination. Each country decides on its own."), _list } } } };
+        var refresh = new RefreshView { Content = new ScrollView { Content = new VerticalStackLayout { Padding = 20, Spacing = 16, Children = { Ui.Heading("Your application"), Ui.Note("You have one application. Add countries to it or renew it; a new application is possible only after it is refused."), _summary, _list } } } };
         refresh.Refreshing += async (_, _) =>
         {
             await Ui.RunAsync(this, null, RefreshAsync);
@@ -33,6 +34,13 @@ public sealed class ApplicationsPage : ContentPage
     private async Task RefreshAsync()
     {
         var drafts = await _home.ApplicationsAsync(CancellationToken.None);
+        var submissions = await _home.SubmissionsAsync(CancellationToken.None);
+        _summary.Children.Clear();
+        if (submissions.FirstOrDefault(x => x.Open) is { } current)
+        {
+            _summary.Children.Add(Summary(current));
+        }
+
         _list.Children.Clear();
         if (drafts.Count == 0)
         {
@@ -53,6 +61,51 @@ public sealed class ApplicationsPage : ContentPage
         }
 
         await Ui.EnterAsync(_list);
+    }
+
+    /// <summary>
+    /// ADR-051: the open application: who decides first, each country's line in order, and the two actions on the
+    /// application as a whole, adding countries (only they decide) and renewing every granted or expired country.
+    /// </summary>
+    private Border Summary(SubmissionView sub)
+    {
+        var first = sub.FirstApproval == "Home" ? $"First approval: {Countries.Name(sub.FirstApprover)} (your home country)" : $"First approval: {Countries.Name(sub.FirstApprover)} (your primary country)";
+        var lines = new VerticalStackLayout { Spacing = 6 };
+        foreach (var line in sub.Applications.OrderBy(a => a.Role == "HomeApproval" ? 0 : 1).ThenBy(a => a.Destination))
+        {
+            lines.Children.Add(Ui.TitleWithChip(HeadingOf(line), Label(line.Status), Ui.ToneOf(line.Status)));
+        }
+
+        var add = new Button { Text = "Add countries" };
+        add.Clicked += async (_, _) => await Shell.Current.GoToAsync("//services/apply");
+        List<IView> children =
+        [
+            Ui.SectionTitle(first),
+            Ui.Note(sub.PaymentMode == "single" ? $"Paid once, to {Countries.Name(sub.FirstApprover)}" : "Each country is paid separately"),
+            lines,
+            Ui.Note(sub.CardReleasedAt is null ? "Your card is issued once every country has decided." : "Your card shows the countries that approved."),
+            Ui.Note(sub.ApprovedUntil is { } until ? $"Approved by {Countries.Name(sub.FirstApprover)} until {until.LocalDateTime.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}" : string.Empty),
+            add,
+        ];
+
+        var renewable = sub.Applications.Where(a => a.Role != "HomeApproval" && a.Status is "Granted" or "Expired").ToList();
+        if (renewable.Count > 0)
+        {
+            var renew = new Button { Text = "Renew all", Style = Ui.Style("SecondaryButton") };
+            renew.Clicked += async (_, _) => await Ui.RunAsync(this, renew, async () =>
+            {
+                var countries = string.Join(", ", renewable.Select(a => Countries.Name(a.Destination)));
+                if (await DisplayAlertAsync("Renew all", $"{countries} receive the application again with the same answers and decide again. Your consent covers sending your verified profile, answers and documents. Fees apply as published.", "Renew", "Cancel"))
+                {
+                    await _home.RenewApplicationAsync(sub.Id, CancellationToken.None);
+                    await RefreshAsync();
+                }
+            });
+            children.Add(renew);
+        }
+
+        var card = Ui.Card([.. children]);
+        return card;
     }
 
     /// <summary>ADR-049: the home country's own approval is shown as such, not as a destination.</summary>

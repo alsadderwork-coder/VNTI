@@ -160,10 +160,11 @@
 
 	<form method="POST" class="grid gap-6">
 		{#each data.catalogue as item (key(item))}
-			<Card>
+			<Card class={chosen.includes(key(item)) ? 'border-primary ring-4 ring-primary/12 transition-shadow' : 'transition-shadow hover:border-primary/40'}>
 				<CardHeader>
-					<label class="flex min-w-0 items-start gap-3">
-						<input type="checkbox" name="product" value={key(item)} bind:group={chosen} class="mt-0.5" aria-label={`${country(item.destination)}: ${item.name}`} />
+					<label class="flex min-w-0 cursor-pointer items-start gap-3">
+						<input type="checkbox" name="product" value={key(item)} bind:group={chosen} class="mt-3.5" aria-label={`${country(item.destination)}: ${item.name}`} />
+						<span aria-hidden="true" class="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0b1d4a] to-[#1d4ed8] font-mono text-xs font-semibold tracking-wider text-white">{item.destination}</span>
 						<div class="grid min-w-0 gap-1">
 							<CardTitle>{country(item.destination)}</CardTitle>
 							<CardDescription><span class="font-medium text-foreground">{item.name}.</span> {text(item.publication.content?.summary, locale, item.publication.defaultLanguage) || item.publication.description} <a class="font-medium text-primary underline-offset-4 hover:underline" href={`/services/${item.destination}/${item.productCode}`}>{t('apply.details')}</a></CardDescription>

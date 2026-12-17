@@ -93,6 +93,25 @@ public sealed class HomeApi(HttpClient http)
     public async Task SubmitAsync(IReadOnlyList<SubmissionItem> items, CancellationToken ct) =>
         await SendAsync<JsonNode>(HttpMethod.Post, "/api/traveller/submissions", new { items, consentGiven = true }, ct);
 
+    /// <summary>ADR-051: the member countries as this home publishes them (public), for the nationality-first step.</summary>
+    public async Task<List<CountryProfileView>> CountryProfilesAsync(CancellationToken ct)
+    {
+        using var response = await http.GetAsync(Url("/country-profiles"), ct);
+        await EnsureAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<List<CountryProfileView>>(Json, ct) ?? [];
+    }
+
+    /// <summary>ADR-051: the traveller's applications, the open one first among them, each with its country lines.</summary>
+    public Task<List<SubmissionView>> SubmissionsAsync(CancellationToken ct) => GetAsync<List<SubmissionView>>("/api/traveller/submissions", ct);
+
+    /// <summary>ADR-051 decision 3: add countries to the open application; only the new countries decide.</summary>
+    public async Task AddCountriesAsync(Guid submissionId, IReadOnlyList<SubmissionItem> items, CancellationToken ct) =>
+        await SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/submissions/{submissionId}/countries", new { items, consentGiven = true }, ct);
+
+    /// <summary>ADR-051 decision 4: renew every granted or expired country of the application at once.</summary>
+    public Task RenewApplicationAsync(Guid submissionId, CancellationToken ct) =>
+        SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/submissions/{submissionId}/renew", new { consentGiven = true }, ct);
+
     /// <summary>ADR-049: whether the home country approves first, or the traveller names a primary country.</summary>
     public Task<FirstApprovalPreview> FirstApprovalAsync(CancellationToken ct) => GetAsync<FirstApprovalPreview>("/api/traveller/submissions/first-approval", ct);
 
