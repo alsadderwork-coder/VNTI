@@ -122,7 +122,46 @@ public static class DependencyRegister
         services.AddSingleton(adapters);
         AddProviders(builder, primaryStore);
 
-        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+        // ADR-052: a home service also accepts its own country's staff tokens, issued by the node, for citizen profile work.
+        var countryStaff = primaryStore == StoreKind.Home ? CountryStaffOptions(configuration) : null;
+        var authentication = services.AddAuthentication(countryStaff is null ? JwtBearerDefaults.AuthenticationScheme : StaffOrOwnScheme).AddJwtBearer();
+        if (countryStaff is not null)
+        {
+            services.AddHttpClient(CountryStaffTokens.Scheme, http => http.Timeout = TimeSpan.FromSeconds(5));
+            services.AddSingleton(sp => new CountryStaffTokens(countryStaff, options.CountryCode ?? throw new InvalidOperationException("Deployment:CountryCode is required with Home:CountryStaff."), sp.GetRequiredService<IHttpClientFactory>().CreateClient(CountryStaffTokens.Scheme), sp.GetRequiredService<TimeProvider>()));
+            authentication.AddJwtBearer(CountryStaffTokens.Scheme);
+            authentication.AddPolicyScheme(StaffOrOwnScheme, StaffOrOwnScheme, policy => policy.ForwardDefaultSelector = context =>
+            {
+                var header = context.Request.Headers.Authorization.ToString();
+                var token = header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header["Bearer ".Length..].Trim() : string.Empty;
+                return token.Length > 0 && context.RequestServices.GetRequiredService<CountryStaffTokens>().IsCountryStaffToken(token)
+                    ? CountryStaffTokens.Scheme
+                    : JwtBearerDefaults.AuthenticationScheme;
+            });
+            services.AddOptions<JwtBearerOptions>(CountryStaffTokens.Scheme)
+                .Configure<CountryStaffTokens>((jwt, staff) =>
+                {
+                    jwt.MapInboundClaims = false;
+                    jwt.TokenValidationParameters = staff.CreateValidationParameters();
+                    jwt.Events = new JwtBearerEvents
+                    {
+                        OnAuthenticationFailed = context => AccessDenial.AuditAsync(context.HttpContext, "authentication.rejected", "country staff token failed validation"),
+                        OnTokenValidated = async context =>
+                        {
+                            var (principal, problem) = staff.Map(context.Principal!);
+                            if (principal is null)
+                            {
+                                await AccessDenial.AuditAsync(context.HttpContext, "authentication.rejected", problem!);
+                                context.Fail(problem!);
+                                return;
+                            }
+
+                            context.Principal = principal;
+                        },
+                    };
+                });
+        }
+
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
             .Configure<SvcAccessToken>((jwt, tokens) =>
             {
@@ -144,6 +183,27 @@ public static class DependencyRegister
         });
 
         return builder;
+    }
+
+    private const string StaffOrOwnScheme = "StaffOrOwn";
+
+    private static CountryStaffTokenOptions? CountryStaffOptions(IConfiguration configuration)
+    {
+        var section = configuration.GetSection(CountryStaffTokenOptions.Section);
+        var issuer = section["Issuer"];
+        if (string.IsNullOrWhiteSpace(issuer))
+        {
+            return null;
+        }
+
+        var audience = section["Audience"];
+        var jwks = section["JwksUrl"];
+        if (string.IsNullOrWhiteSpace(audience) || !Uri.TryCreate(jwks, UriKind.Absolute, out var jwksUrl))
+        {
+            throw new InvalidOperationException($"{CountryStaffTokenOptions.Section} needs Issuer, Audience and an absolute JwksUrl.");
+        }
+
+        return new CountryStaffTokenOptions(issuer, audience, jwksUrl);
     }
 
     /// <summary>National Node services (destination case management).</summary>

@@ -13,7 +13,7 @@
 	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
-	import { P, permissionsOf } from '#lib/permissions.js';
+	import { HP, P, permissionsOf } from '#lib/permissions.js';
 	import {
 		FileText,
 		Footprints,
@@ -33,7 +33,7 @@
 		History,
 		ShieldCheck,
 		Network,
-		Settings2, LayoutList, Receipt, LogOut } from '@lucide/svelte';
+		Settings2, LayoutList, Receipt, LogOut, Copy, IdCard, Inbox, KeyRound, FileSearch, Cable } from '@lucide/svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -75,13 +75,24 @@
 		add(P.rolesManage, { href: '/roles', label: t('nav.roles'), icon: ShieldCheck, group: access });
 		add(P.integrationClientsManage, { href: '/integration-clients', label: t('nav.integrationClients'), icon: Network, group: access });
 		add(P.auditRead, { href: '/audit', label: t('nav.audit'), icon: ScrollText, group: access });
+		// ADR-052: citizen profile work, against the country's home service, with the same staff account.
+		const profiles = t('nav.group.profiles');
+		const addHome = (permission: string, item: NavItem) => add(permission, item);
+		addHome(HP.duplicates, { href: '/profiles/duplicates', label: t('nav.profiles.duplicates'), icon: Copy, group: profiles });
+		addHome(HP.duplicates, { href: '/profiles/continuity', label: t('nav.profiles.continuity'), icon: IdCard, group: profiles });
+		addHome(HP.dataRequests, { href: '/profiles/data-requests', label: t('nav.profiles.dataRequests'), icon: Inbox, group: profiles });
+		addHome(HP.trustStore, { href: '/profiles/trust-store', label: t('nav.profiles.trustStore'), icon: KeyRound, group: profiles });
+		addHome(HP.integrations, { href: '/profiles/integrations', label: t('nav.profiles.integrations'), icon: Cable, group: profiles });
+		addHome(HP.audit, { href: '/profiles/audit', label: t('nav.profiles.audit'), icon: FileSearch, group: profiles });
 		return list;
 	});
 	const crumbs = $derived(crumbsFor(items, page.url.pathname, t('shell.details')));
 	const roleLabel = $derived.by(() => {
 		const role = data.account?.role ?? '';
 		const key = `role.${role}`;
-		return t(key) === key ? role : t(key);
+		if (t(key) !== key) return t(key);
+		const staffKey = `staff.role.${role}`;
+		return t(staffKey) === staffKey ? role : t(staffKey);
 	});
 	// The workflow designer and run viewer use the whole width.
 	const wide = $derived.by(() => {

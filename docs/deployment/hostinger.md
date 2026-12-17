@@ -41,7 +41,6 @@ There is one domain and one subdomain per country and service. For `VNTI_DOMAIN=
 |---|---|
 | Traveller portal | `https://travel-jm.vnti-demo.example.com` (also `-tt`, `-bb`, ...) |
 | Government portal | `https://gov-jm.vnti-demo.example.com` |
-| Operations console | `https://ops-jm.vnti-demo.example.com` |
 | Home service API (mobile app) | `https://home-jm.vnti-demo.example.com` |
 | Node API (wallet, federation) | `https://node-jm.vnti-demo.example.com` |
 | Simulators (mailbox, payments, card bureau) | `https://sim.vnti-demo.example.com` |

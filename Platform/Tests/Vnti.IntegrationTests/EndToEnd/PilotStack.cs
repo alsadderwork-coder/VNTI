@@ -120,6 +120,10 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting("Deployment:Audience", $"vnti-home-{lower}");
                 builder.UseSetting("Deployment:CountryCode", home.Country);
                 builder.UseSetting("Home:NationalityCode", Nationalities[home.Country]);
+                // ADR-052: the country's staff sign in at its node; the home service accepts their tokens.
+                builder.UseSetting("Home:CountryStaff:Issuer", $"https://node-{lower}.vnti.test");
+                builder.UseSetting("Home:CountryStaff:Audience", $"vnti-node-{lower}");
+                builder.UseSetting("Home:CountryStaff:JwksUrl", $"http://node-{lower}/.well-known/jwks.json");
                 builder.UseSetting("Programme:PhysicalCard:Enabled", "true");
                 builder.UseSetting("ConnectionStrings:Home", homeDbs[home.Country]);
                 builder.UseSetting("ConnectionStrings:Vault", vaultDbs[home.Country]);

@@ -17,6 +17,15 @@ public static class Permissions
     public const string TrustStoreManage = "trust-store.manage";
     public const string DataRequestsDecide = "data-requests.decide";
 
+    // ADR-052: citizen profile work, held by the country's staff accounts (node) and honoured by the same country's home
+    // service, which maps each one to its own permission (CountryStaffPermissions). Separate from the node's own codes, so
+    // node audit or staff rights never open the citizen profile store.
+    public const string ProfilesDuplicates = "profiles.duplicates";
+    public const string ProfilesDataRequests = "profiles.data-requests";
+    public const string ProfilesTrustStore = "profiles.trust-store";
+    public const string ProfilesAudit = "profiles.audit";
+    public const string ProfilesIntegrations = "profiles.integrations";
+
     // Officers (node)
     public const string ApplicationsRead = "applications.read";
     public const string ApplicationsDecide = "applications.decide";
@@ -72,6 +81,12 @@ public static class Roles
     public const string Officer = "officer";
     public const string Supervisor = "supervisor";
     public const string CountryAdmin = "country-admin";
+
+    /// <summary>ADR-052: citizen profile reviewer (duplicates, identity continuity, data requests, profile audit).</summary>
+    public const string ProfileReviewer = "profile-reviewer";
+
+    /// <summary>ADR-052: citizen profile administrator (CSCA trust store, profile adapters, profile audit).</summary>
+    public const string ProfileAdmin = "profile-admin";
     public const string Verifier = "verifier";
 
     private static readonly Dictionary<string, string[]> Grants = new(StringComparer.Ordinal)
@@ -90,11 +105,13 @@ public static class Roles
         // Administers the country deployment without reading case content (FR-ADM-001).
         [CountryAdmin] = [Permissions.UsersManage, Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead, Permissions.IntegrationsManage, Permissions.RolesManage, Permissions.SettingsManage, Permissions.IntegrationClientsManage],
         [Verifier] = [Permissions.VerifyAuthorisation],
+        [ProfileReviewer] = [Permissions.ProfilesDuplicates, Permissions.ProfilesDataRequests, Permissions.ProfilesAudit],
+        [ProfileAdmin] = [Permissions.ProfilesTrustStore, Permissions.ProfilesIntegrations, Permissions.ProfilesAudit],
     };
 
     /// <summary>Roles a staff administrator may assign in a deployment of this kind.</summary>
     public static IReadOnlyList<string> StaffRolesFor(bool platform) =>
-        platform ? [PlatformReviewer, PlatformAdmin] : [Officer, Supervisor, CountryAdmin];
+        platform ? [PlatformReviewer, PlatformAdmin] : [Officer, Supervisor, CountryAdmin, ProfileReviewer, ProfileAdmin];
 
     /// <summary>The administrator role of a deployment; at least one active holder must remain.</summary>
     public static string AdminRoleFor(bool platform) => platform ? PlatformAdmin : CountryAdmin;
@@ -115,6 +132,8 @@ public static class Roles
         [Officer] = ("Officer", "ضابط", "Reviews and decides applications."),
         [Supervisor] = ("Supervisor", "مشرف", "Decides applications, designs workflows and products, handles country requests."),
         [CountryAdmin] = ("Country administrator", "مدير الدولة", "Administers staff, roles, settings and integrations without reading case content."),
+        [ProfileReviewer] = ("Citizen profile reviewer", "مراجع ملفات المواطنين", "Reviews possible duplicates, identity continuity and data requests of this country's travellers."),
+        [ProfileAdmin] = ("Citizen profile administrator", "مدير ملفات المواطنين", "Manages the CSCA trust store and the profile service adapters."),
     };
 }
 
@@ -157,6 +176,11 @@ public static class PermissionCatalogue
         new(Permissions.DuplicateReview, "platform", "Review continuity cases", "مراجعة حالات الاستمرارية", false, true, false),
         new(Permissions.TrustStoreManage, "platform", "Manage the trust store", "إدارة مخزن الثقة", false, true, false),
         new(Permissions.DataRequestsDecide, "platform", "Decide data requests", "البت في طلبات البيانات", false, true, false),
+        new(Permissions.ProfilesDuplicates, "profiles", "Review possible duplicates and identity continuity", "مراجعة التكرار واستمرارية الهوية", true, false, false),
+        new(Permissions.ProfilesDataRequests, "profiles", "Decide travellers' data requests", "البت في طلبات بيانات المسافرين", true, false, false),
+        new(Permissions.ProfilesTrustStore, "profiles", "Manage the CSCA trust store", "إدارة مخزن شهادات CSCA", true, false, false),
+        new(Permissions.ProfilesAudit, "profiles", "Read the citizen profile audit chains", "قراءة سلاسل تدقيق الملفات", true, false, false),
+        new(Permissions.ProfilesIntegrations, "profiles", "See the profile service adapters", "عرض محولات خدمة الملفات", true, false, false),
         new(Permissions.ExchangeApplications, "exchange-applications", "Send applications and applicants' replies", "إرسال الطلبات وردود مقدميها", false, false, false, true),
         new(Permissions.ExchangeStatus, "exchange-applications", "Send status changes and first entries", "إرسال تغييرات الحالة وأول دخول", false, false, false, true),
         new(Permissions.ExchangeCards, "exchange-applications", "Add a grant to a traveller's card", "إضافة تصريح إلى بطاقة المسافر", false, false, false, true),
@@ -176,6 +200,7 @@ public static class PermissionCatalogue
         ("access", "Access control", "التحكم بالوصول"),
         ("oversight", "Oversight", "الرقابة"),
         ("platform", "Platform", "المنصة"),
+        ("profiles", "Citizen profiles", "ملفات المواطنين"),
         ("exchange-applications", "Applications", "الطلبات"),
         ("exchange-authorisations", "Authorisations", "التصاريح"),
         ("exchange-requests", "Information requests", "طلبات المعلومات"),
@@ -213,4 +238,23 @@ public static class VntiClaims
     public const string Role = "role";
     public const string Permission = "perm";
     public const string ClaimSet = "claimset";
+}
+
+/// <summary>
+/// ADR-052: what a staff token of the same country's node may do at the home service. Each node permission maps to
+/// the home permission its endpoints check; every other permission in the token is dropped.
+/// </summary>
+public static class CountryStaffPermissions
+{
+    public static readonly IReadOnlyDictionary<string, string[]> ToHome = new Dictionary<string, string[]>(StringComparer.Ordinal)
+    {
+        [Permissions.ProfilesDuplicates] = [Permissions.DuplicateReview],
+        [Permissions.ProfilesDataRequests] = [Permissions.DataRequestsDecide],
+        [Permissions.ProfilesTrustStore] = [Permissions.TrustStoreManage],
+        [Permissions.ProfilesAudit] = [Permissions.AuditRead],
+        [Permissions.ProfilesIntegrations] = [Permissions.PlatformStaff],
+    };
+
+    public static IReadOnlyList<string> Map(IEnumerable<string> nodePermissions) =>
+        nodePermissions.SelectMany(p => ToHome.TryGetValue(p, out var home) ? home : []).Distinct(StringComparer.Ordinal).ToList();
 }

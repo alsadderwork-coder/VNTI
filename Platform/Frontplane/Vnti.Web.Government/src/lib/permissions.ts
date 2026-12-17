@@ -23,6 +23,18 @@ export const P = {
 	workflowControl: 'workflow.control'
 } as const;
 
+/**
+ * ADR-052: citizen profile permissions of the country's staff accounts. The home service maps each one to its own
+ * permission when it accepts the account's token; the node's own codes (audit.read, users.manage) never open it.
+ */
+export const HP = {
+	duplicates: 'profiles.duplicates',
+	dataRequests: 'profiles.data-requests',
+	trustStore: 'profiles.trust-store',
+	audit: 'profiles.audit',
+	integrations: 'profiles.integrations'
+} as const;
+
 /** What the built-in roles held before sign-in returned permissions; used only for a session cookie from before. */
 const legacy: Record<string, string[]> = {
 	officer: [P.applicationsRead, P.applicationsDecide, P.crossBorderRequest],

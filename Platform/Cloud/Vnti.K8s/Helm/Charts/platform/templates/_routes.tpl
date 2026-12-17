@@ -7,8 +7,7 @@
   (dict "key" "nodeApiMain" "name" "node-api-main" "host" "nodeApi")
   (dict "key" "nodeApiIntegration" "name" "node-api-integration" "host" "nodeIntegration")
   (dict "key" "webTraveller" "name" "web-traveller" "host" "webTraveller")
-  (dict "key" "webGovernment" "name" "web-government" "host" "webGovernment")
-  (dict "key" "admin" "name" "admin" "host" "admin") -}}
+  (dict "key" "webGovernment" "name" "web-government" "host" "webGovernment") -}}
 {{- $out := list -}}
 {{- range $all -}}
 {{- if (index $root.Values.services .key).enabled -}}

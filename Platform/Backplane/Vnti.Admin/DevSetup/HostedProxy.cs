@@ -5,7 +5,7 @@ namespace Vnti.Admin.DevSetup;
 /// <summary>
 /// The reverse proxy configuration of a hosted demo (deployment/hostinger.md): one Caddy site per country and
 /// service under one domain, with automatic HTTPS. Browser-facing sites (traveller and government portals,
-/// operations consoles, simulators) import demo-gate.caddy, which the runbook fills with a basic_auth block to
+/// simulators) import demo-gate.caddy, which the runbook fills with a basic_auth block to
 /// keep the demo private; the home and node APIs stay open because the mobile app and the other countries'
 /// nodes call them and they enforce their own authentication.
 /// </summary>
@@ -41,7 +41,6 @@ public static class HostedProxy
             var lower = country.ToLowerInvariant();
             Site(caddy, PublicUrls.TravellerHost(country, domain), $"traveller-portal-{lower}:3000", gated: true);
             Site(caddy, PublicUrls.GovernmentHost(country, domain), $"government-portal-{lower}:3000", gated: true);
-            Site(caddy, PublicUrls.OpsHost(country, domain), $"ops-console-{lower}:8080", gated: true);
             Site(caddy, PublicUrls.HomeHost(country, domain), $"home-{lower}:8080", gated: false);
             Site(caddy, PublicUrls.NodeHost(country, domain), $"node-{lower}:8080", gated: false);
         }
@@ -52,7 +51,7 @@ public static class HostedProxy
         var gate = Path.Combine(directory, GateFile);
         if (!File.Exists(gate))
         {
-            File.WriteAllText(gate, "# Open demo. To require a sign-in on the portals, consoles and simulators, see deployment/hostinger.md (Protect the demo).\n");
+            File.WriteAllText(gate, "# Open demo. To require a sign-in on the portals and simulators, see deployment/hostinger.md (Protect the demo).\n");
         }
     }
 
@@ -60,7 +59,7 @@ public static class HostedProxy
     public static IEnumerable<string> HostNames(string domain, IReadOnlyList<string> countries) =>
         countries.SelectMany(c => new[]
         {
-            PublicUrls.TravellerHost(c, domain), PublicUrls.GovernmentHost(c, domain), PublicUrls.OpsHost(c, domain),
+            PublicUrls.TravellerHost(c, domain), PublicUrls.GovernmentHost(c, domain),
             PublicUrls.HomeHost(c, domain), PublicUrls.NodeHost(c, domain),
         }).Prepend(PublicUrls.SimulatorHost(domain));
 

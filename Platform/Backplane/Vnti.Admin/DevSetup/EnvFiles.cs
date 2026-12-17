@@ -20,8 +20,6 @@ public sealed record PublicUrls(Func<string, string> Portal, string Simulator, F
 
     public static string GovernmentHost(string country, string domain) => $"gov-{country.ToLowerInvariant()}.{domain}";
 
-    public static string OpsHost(string country, string domain) => $"ops-{country.ToLowerInvariant()}.{domain}";
-
     public static string HomeHost(string country, string domain) => $"home-{country.ToLowerInvariant()}.{domain}";
 
     public static string NodeHost(string country, string domain) => $"node-{country.ToLowerInvariant()}.{domain}";
@@ -38,8 +36,6 @@ public sealed record PublicUrls(Func<string, string> Portal, string Simulator, F
     public static int HomePort(int index) => 5101 + index;
 
     public static int NodePort(int index) => 5201 + index;
-
-    public static int OpsConsolePort(int index) => 5400 + index;
 
     public static PublicUrls Default(IReadOnlyList<string> countries) => new(
         country => $"http://localhost:{PortalPort(IndexOf(countries, country))}",
@@ -115,6 +111,10 @@ public static class EnvFiles
                 .AppendLine($"Deployment__Audience=vnti-home-{lower}")
                 .AppendLine($"Deployment__CountryCode={home.Country}")
                 .AppendLine("Deployment__Role=Home")
+                // ADR-052: the country's staff sign in at the node; this home service accepts their tokens for citizen profile work.
+                .AppendLine($"Home__CountryStaff__Issuer=https://node-{lower}.vnti.local")
+                .AppendLine($"Home__CountryStaff__Audience=vnti-node-{lower}")
+                .AppendLine($"Home__CountryStaff__JwksUrl={DevSecrets.ComposeNodeBaseUrl(home.Country)}/.well-known/jwks.json")
                 .AppendLine($"Business__Address={DevSecrets.ComposeBusinessUrl(home.Country)}")
                 .AppendLine($"Business__ApiKey={set.Nodes.Single(n => n.Country == home.Country).BusinessApiKey}")
                 .AppendLine($"Home__NationalityCode={Nationality(home.Country)}")
@@ -221,6 +221,23 @@ public static class EnvFiles
                 .AppendLine($"Seed__Accounts__3__Password={node.SupervisorPassword}")
                 .AppendLine("Seed__Accounts__3__Role=country-admin")
                 .AppendLine($"Seed__Accounts__3__DisplayName=Country administrator {node.Country}");
+            // ADR-052: citizen profile staff are the country's own staff accounts, with the profile roles (two of each, for dual control).
+            string[][] profileStaff =
+            [
+                [$"reviewer@{lower}.vnti.test", "profile-reviewer", $"Citizen profile reviewer {node.Country}"],
+                [$"reviewer2@{lower}.vnti.test", "profile-reviewer", $"Second citizen profile reviewer {node.Country}"],
+                [$"profiles-admin@{lower}.vnti.test", "profile-admin", $"Citizen profile administrator {node.Country}"],
+                [$"profiles-admin2@{lower}.vnti.test", "profile-admin", $"Second citizen profile administrator {node.Country}"],
+            ];
+            for (var i = 0; i < profileStaff.Length; i++)
+            {
+                var slot = 5 + i;
+                env.AppendLine($"Seed__Accounts__{slot}__Email={profileStaff[i][0]}")
+                    .AppendLine($"Seed__Accounts__{slot}__Password={node.SupervisorPassword}")
+                    .AppendLine($"Seed__Accounts__{slot}__Role={profileStaff[i][1]}")
+                    .AppendLine($"Seed__Accounts__{slot}__DisplayName={profileStaff[i][2]}");
+            }
+
             foreach (var (key, value) in CountryGrantFiles.SecondAdministrator(node.Country, node.SupervisorPassword).Concat(CountryGrantFiles.Settings(node.Country, countries)))
             {
                 env.AppendLine($"{key}={value}");
@@ -313,10 +330,10 @@ public static class EnvFiles
         foreach (var node in nodes)
         {
             var lower = node.Country.ToLowerInvariant();
-            var index = PublicUrls.Slot(countries, node.Country);
             var home = set.Home(node.Country);
-            notes.AppendLine($"Home {node.Country} reviewers (ops console, http://localhost:{PublicUrls.OpsConsolePort(index)}): reviewer@home-{lower}.vnti.test and reviewer2@home-{lower}.vnti.test / {home.ReviewerPassword}")
-                .AppendLine($"Home {node.Country} administrators (ops console: trust store, users): admin@home-{lower}.vnti.test and admin2@home-{lower}.vnti.test / {home.ReviewerPassword}")
+            notes.AppendLine($"Node {node.Country} citizen profile reviewers (government portal, Citizen profiles): reviewer@{lower}.vnti.test and reviewer2@{lower}.vnti.test / {node.SupervisorPassword}")
+                .AppendLine($"Node {node.Country} citizen profile administrators (government portal, Citizen profiles: trust store): profiles-admin@{lower}.vnti.test and profiles-admin2@{lower}.vnti.test / {node.SupervisorPassword}")
+                .AppendLine($"Home {node.Country} platform accounts (home API only, not used by the portals since ADR-052): reviewer@home-{lower}.vnti.test, admin@home-{lower}.vnti.test / {home.ReviewerPassword}")
                 .AppendLine($"Home {node.Country} traveller portal: {urls.Portal(node.Country)}");
             notes.AppendLine($"Node {node.Country} supervisors (government portal): supervisor@{lower}.vnti.test and supervisor2@{lower}.vnti.test / {node.SupervisorPassword}")
                 .AppendLine($"Node {node.Country} officer (government portal):    officer@{lower}.vnti.test / {node.OfficerPassword}")

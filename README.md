@@ -28,7 +28,7 @@ Apply a store's migrations: `VNTI_MIGRATOR_CONNECTION="<connection string>" dotn
 
 | Path | Contents |
 |---|---|
-| `Platform/Backplane` | .NET (ADR-044, AMAN layout): `Vnti.Core` (domain, ports, policy), `Vnti.Infra` (NHibernate, services, Business gRPC clients), `Vnti.Contracts` (federation and credential formats, Business protos), `Vnti.Api.Common`, `Vnti.Di`, `Vnti.Api.Main` (people: traveller, officer, workflow, payments), `Vnti.Api.Integration` (the only door to other countries and outside systems), `Vnti.Api.Workflow`, `Vnti.Admin` (operations console plus `migrate`, `dev-setup` and `trust` commands), unit tests |
+| `Platform/Backplane` | .NET (ADR-044, AMAN layout): `Vnti.Core` (domain, ports, policy), `Vnti.Infra` (NHibernate, services, Business gRPC clients), `Vnti.Contracts` (federation and credential formats, Business protos), `Vnti.Api.Common`, `Vnti.Di`, `Vnti.Api.Main` (people: traveller, officer, workflow, payments), `Vnti.Api.Integration` (the only door to other countries and outside systems), `Vnti.Api.Workflow`, `Vnti.Admin` (`migrate`, `dev-setup`, `seed` and `trust` commands; ADR-052 moved the former operations console into the government portal), unit tests |
 | `Platform/Business` | One gRPC host per country, named after it (`Vnti.Business.Jamaica`, `Vnti.Business.TrinidadAndTobago`, ...), with adapters to that country's outside systems; `Vnti.Business.Api.Common` holds the host, the services and the simulator defaults |
 | `Platform/Frontplane` | SvelteKit portals `Vnti.Web.Traveller` and `Vnti.Web.Government`, shared UI and session packages (`packages/`) |
 | `Platform/Simulation` | `Vnti.Simulation.Api`: simulated providers and government systems for development and the demo |

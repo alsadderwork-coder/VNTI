@@ -7,7 +7,7 @@
 site: ""
 # ASPNETCORE_ENVIRONMENT of the .NET hosts.
 environment: Production
-# Host names default to <prefix>-<site>.<domain> (home, home-integration, node, node-integration, travel, gov, ops),
+# Host names default to <prefix>-<site>.<domain> (home, home-integration, node, node-integration, travel, gov),
 # the same names as the hosted Docker Compose overlay. Override one under hosts.
 domain: ""
 # https behind TLS-terminating ingress; http only on a local cluster without TLS.
@@ -19,7 +19,6 @@ hosts: {}
 #  nodeIntegration: node-jm-integration.example.org
 #  webTraveller: travel-jm.example.org
 #  webGovernment: gov-jm.example.org
-#  admin: ops-jm.example.org
 
 # Registry path of the three images: <imageRepository>/backplane, /traveller-portal, /government-portal.
 imageRepository: ""
@@ -191,12 +190,6 @@ services:
     enabled: true
     replicas: 2
     resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
-    env: {}
-  # Operations console: one replica, its antiforgery keys are not shared between pods.
-  admin:
-    enabled: true
-    replicas: 1
-    resources: { requests: { cpu: 50m, memory: 192Mi }, limits: { memory: 512Mi } }
     env: {}
   simulation:
     replicas: 1
