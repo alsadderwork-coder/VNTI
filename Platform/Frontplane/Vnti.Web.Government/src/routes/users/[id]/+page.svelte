@@ -6,7 +6,7 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { KeyRound, ShieldCheck, ShieldX, Plus } from '@lucide/svelte';
+	import { KeyRound, ShieldCheck, ShieldX, Plus, SlidersHorizontal } from '@lucide/svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Button from '@vnti/ui/button.svelte';
@@ -27,6 +27,14 @@
 	};
 	const effective = $derived(new Set(data.access.effective));
 	const fromRole = $derived(new Set(data.access.rolePermissions));
+	const attrs = $derived(data.access.attributes);
+	/** datetime-local wants local time without a zone. */
+	const local = (iso?: string | null) => {
+		if (!iso) return '';
+		const d = new Date(iso);
+		return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+	};
+	const extraChoices = $derived(data.roles.filter((r) => r.code !== data.access.role && r.code !== 'country-admin'));
 	$effect(() => {
 		if (form?.error) toast.error(form.error);
 		else if (form?.done) toast.success(form.done);
@@ -84,6 +92,47 @@
 			{/if}
 		</Card>
 	</div>
+
+	{#if attrs?.supported}
+		<!-- ADR-055: attribute rules (ABAC), after AMAN's user contexts. -->
+		<Card class="p-4 sm:p-5">
+			<h2 class="flex items-center gap-2 font-semibold"><SlidersHorizontal class="size-4 text-primary" />{t('abac.title')}</h2>
+			<p class="text-sm text-muted-foreground">{t('abac.lead')}</p>
+			{#if attrs.updatedBy}<p class="text-xs text-muted-foreground">{t('abac.updated', { by: data.updatedByName ?? attrs.updatedBy, at: attrs.updatedAt ? f.dateTime(attrs.updatedAt) : '' })}</p>{/if}
+			{#if data.self}
+				<p class="text-sm text-muted-foreground">{t('acc.self')}</p>
+			{:else}
+				<form method="POST" action="?/attributes" use:enhance={() => async ({ update }) => update({ reset: false })} class="grid gap-4">
+					<fieldset class="grid gap-2">
+						<legend class="text-sm font-medium">{t('abac.extraRoles')}</legend>
+						<div class="flex flex-wrap gap-2">
+							{#each extraChoices as r (r.code)}
+								<label class="inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm has-checked:border-primary has-checked:bg-primary/5">
+									<input type="checkbox" name="extraRoles" value={r.code} checked={attrs.extraRoles.includes(r.code)} />{(ar ? r.nameAr : null) ?? r.name}
+								</label>
+							{/each}
+						</div>
+						<span class="text-xs text-muted-foreground">{t('abac.extraRolesHelp')}</span>
+					</fieldset>
+					<div class="grid gap-4 md:grid-cols-3">
+						<Label>{t('abac.from')}<input type="datetime-local" name="accessFrom" class={inputClass} value={local(attrs.accessFrom)} /></Label>
+						<Label>{t('abac.until')}<input type="datetime-local" name="accessUntil" class={inputClass} value={local(attrs.accessUntil)} /></Label>
+						<Label>{t('abac.maxGrantRisk')}
+							<select name="maxGrantRisk" class={selectClass} value={attrs.maxGrantRisk ?? ''}>
+								<option value="">{t('abac.noLimit')}</option>
+								{#each ['low', 'medium', 'high', 'critical'] as lv (lv)}<option value={lv}>{t(`risk.level.${lv}`)}</option>{/each}
+							</select>
+						</Label>
+					</div>
+					<Label>{t('abac.networks')}<textarea name="networks" rows="2" class="{textareaClass} font-mono" placeholder="203.0.113.0/24" value={attrs.networks.join('\n')}></textarea>
+						<span class="font-normal text-muted-foreground">{t('abac.networksHelp')}</span>
+					</Label>
+					<Label>{t('common.reason')}<textarea name="reason" required minlength="3" maxlength="500" class={textareaClass}></textarea></Label>
+					<Button type="submit" class="justify-self-start">{t('abac.save')}</Button>
+				</form>
+			{/if}
+		</Card>
+	{/if}
 
 	<Card class="p-4 sm:p-5">
 		<h2 class="font-semibold">{t('acc.exceptions')}</h2>

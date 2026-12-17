@@ -1294,6 +1294,27 @@
     </property>
     <property name="RevokedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="revoked_at" />
   </class>
+  <class name="AccountAccess" table="account_access">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="ExtraRolesJson">
+      <column name="extra_roles_json" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="NetworksJson">
+      <column name="networks_json" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="AccessFrom" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="access_from" />
+    <property name="AccessUntil" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="access_until" />
+    <property name="MaxGrantRisk">
+      <column name="max_grant_risk" unique="false" sql-type="text" />
+    </property>
+    <property name="UpdatedBy">
+      <column name="updated_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
+  </class>
   <class name="IntegrationClient" table="integration_client">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />
@@ -1322,6 +1343,11 @@
     <property name="ScopesJson">
       <column name="scopes_json" not-null="true" unique="false" sql-type="text" />
     </property>
+    <property name="RolesJson">
+      <column name="roles_json" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="AccessFrom" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="access_from" />
+    <property name="AccessUntil" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="access_until" />
     <property name="NetworksJson">
       <column name="networks_json" not-null="true" unique="false" sql-type="text" />
     </property>

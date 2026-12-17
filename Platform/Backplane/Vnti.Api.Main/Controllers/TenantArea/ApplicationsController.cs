@@ -74,6 +74,15 @@ public sealed class ApplicationsController : ControllerBase
         return Results.NoContent();
     }
 
+    [HttpPost("applications/{id:guid}/release")]
+    [RequiredPermission(Permissions.ApplicationsDecide)]
+    public async Task<IResult> Release([FromRoute] Guid id, [FromServices] SvcCaseReview svc, CancellationToken ct)
+    {
+        var user = User;
+        await svc.ReleaseAsync(id, user.Subject(), ct);
+        return Results.NoContent();
+    }
+
     [HttpPost("applications/{id:guid}/decision")]
     [RequiredPermission(Permissions.ApplicationsDecide)]
     public async Task<IResult> Decide([FromRoute] Guid id, [FromBody] DecisionInput input, [FromServices] SvcCaseReview svc, CancellationToken ct)

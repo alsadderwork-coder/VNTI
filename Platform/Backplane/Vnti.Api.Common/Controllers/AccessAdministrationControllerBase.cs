@@ -1,10 +1,15 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Vnti.Core.Services.Assessments;
 using Vnti.Core.Services.Security;
 using Vnti.Infra.Services.Identity;
 using Vnti.Infra.Services.Settings;
 
 namespace Vnti.Api.Common.Controllers;
+
+public sealed record RiskTestInput(RiskMatrixSettings? Matrix, Dictionary<string, string?>? Facts);
+
+public sealed record RiskTestResult(IReadOnlyList<string> Problems, RiskResult? Result);
 
 /// <summary>Actions shared by the node and home mounts; the subclasses give the route and filters.</summary>
 [ApiController]
@@ -38,6 +43,14 @@ public abstract class AccessAdministrationControllerBase : ControllerBase
     public async Task<IResult> Access([FromRoute] Guid id, [FromServices] SvcRoles svc, CancellationToken ct) =>
         Results.Ok(await svc.AccessAsync(id, ct));
 
+    [HttpPut("users/{id:guid}/attributes")]
+    [RequiredPermission(Permissions.RolesManage)]
+    public async Task<IResult> SetAttributes([FromRoute] Guid id, [FromBody] AttributesInput input, [FromServices] SvcRoles svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.SetAttributesAsync(id, input, user.Subject(), ct));
+    }
+
     [HttpPost("users/{id:guid}/exceptions")]
     [RequiredPermission(Permissions.RolesManage)]
     public async Task<IResult> AddOverride([FromRoute] Guid id, [FromBody] OverrideInput input, [FromServices] SvcRoles svc, CancellationToken ct)
@@ -59,6 +72,18 @@ public abstract class AccessAdministrationControllerBase : ControllerBase
     [RequiredPermission(Permissions.SettingsManage)]
     public async Task<IResult> ListSettings([FromServices] SvcCountrySettings svc, CancellationToken ct) =>
         Results.Ok(await svc.ListAsync(ct));
+
+    /// <summary>ADR-055: runs a risk matrix (saved or not) against sample facts, for the builder's live test.</summary>
+    [HttpPost("settings/risk/test")]
+    [RequiredPermission(Permissions.SettingsManage)]
+    public IResult TestRisk([FromBody] RiskTestInput input)
+    {
+        var matrix = input.Matrix ?? RiskMatrixSettings.Empty;
+        var problems = RiskEvaluator.Validate(matrix);
+        return problems.Count > 0
+            ? Results.Ok(new RiskTestResult(problems, null))
+            : Results.Ok(new RiskTestResult([], RiskEvaluator.Evaluate(matrix, input.Facts ?? new Dictionary<string, string?>())));
+    }
 
     [HttpGet("settings/{id:guid}")]
     [RequiredPermission(Permissions.SettingsManage)]

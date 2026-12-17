@@ -8,7 +8,7 @@
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import { Settings2, Plus, Copy, Send, CheckCheck, Undo2, Palette, Timer, ScanFace, Landmark, Globe2, Gauge } from '@lucide/svelte';
-	import RiskMatrixEditor, { type RiskMatrix } from '#lib/settings/RiskMatrixEditor.svelte';
+	import RiskMatrixEditor, { emptyRisk, normaliseRisk, type RiskMatrix } from '#lib/settings/RiskMatrixEditor.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Button from '@vnti/ui/button.svelte';
@@ -56,11 +56,10 @@
 		reader.readAsDataURL(file);
 	}
 	// ADR-049: the risk matrix is edited as state and sent as JSON.
-	const emptyRisk = (): RiskMatrix => ({ criteria: [], mediumFrom: 5, highFrom: 10, criticalFrom: 17 });
 	let riskMatrix = $state<RiskMatrix>(emptyRisk());
 	$effect(() => {
 		const src = fresh ? null : selected?.body.risk;
-		riskMatrix = src ? { criteria: src.criteria ?? [], mediumFrom: src.mediumFrom ?? 5, highFrom: src.highFrom ?? 10, criticalFrom: src.criticalFrom ?? 17 } : emptyRisk();
+		riskMatrix = src ? normaliseRisk(src) : emptyRisk();
 	});
 	const appPrefs = $derived(fresh ? null : selected?.body.applications);
 	const ratesText = $derived(Object.entries(appPrefs?.exchangeRates ?? {}).map(([k, v]) => `${k}=${v}`).join('\n'));
@@ -177,7 +176,7 @@
 
 					<Card class="p-4 sm:p-5">
 						<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Gauge class="size-4" /></span>{t('set.risk')}</h2>
-						<p class="text-sm text-muted-foreground">{t('set.riskHelp')}</p>
+						<p class="text-sm text-muted-foreground">{t('set.riskHelp')} <a href="/risk-matrix" class="text-primary hover:underline">{t('set.riskBuilder')}</a></p>
 						<input type="hidden" name="riskJson" value={JSON.stringify(riskMatrix)} />
 						{#if data.catalogue}
 							<RiskMatrixEditor bind:matrix={riskMatrix} facts={data.catalogue.facts} operators={data.catalogue.operators} locale={page.data.locale === 'ar' ? 'ar' : 'en'} {t} readonly={!editable} />

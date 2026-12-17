@@ -63,7 +63,7 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
         return account;
     }
 
-    public async Task<SignInResult> SignInAsync(string email, string password, AccountKind expectedKind, CancellationToken cancellationToken)
+    public async Task<SignInResult> SignInAsync(string email, string password, AccountKind expectedKind, CancellationToken cancellationToken, System.Net.IPAddress? from = null)
     {
         var session = unitOfWork.Session;
         var now = timeProvider.GetUtcNow();
@@ -103,6 +103,13 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
             return Failed("email address not verified yet");
         }
 
+        // ADR-055: attribute rules (access period, networks) are checked once the password is right, so they reveal nothing to a guesser.
+        if (await AccessResolver.AttributeRefusalAsync(session, account.Id, from, now, checkNetwork: from is not null, cancellationToken) is { } refusal)
+        {
+            await AuditSignInAsync(account, normalised, refusal, cancellationToken);
+            return Failed("your access does not allow signing in now or from this network");
+        }
+
         account.FailedSignIns = 0;
         account.LockedUntil = null;
         await audit.AppendAsync(session, new AuditEntry(account.Id.ToString(), "auth.sign-in", AuditOutcomes.Succeeded, account.CountryCode, account.Role), cancellationToken);
@@ -131,6 +138,14 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
         var account = await session.GetAsync<UserAccount>(stored.AccountId, cancellationToken);
         if (account is null || !account.Active)
         {
+            return Failed("refresh token not valid");
+        }
+
+        // ADR-055: a refresh after the access period ends gives no new token. The network is checked on each call.
+        if (await AccessResolver.AttributeRefusalAsync(session, account.Id, null, now, checkNetwork: false, cancellationToken) is { } refusal)
+        {
+            await RevokeFamilyAsync(stored.FamilyId, now, cancellationToken);
+            await audit.AppendAsync(session, new AuditEntry(account.Id.ToString(), "auth.refresh", AuditOutcomes.Denied, account.CountryCode, account.Role, Reason: refusal), cancellationToken);
             return Failed("refresh token not valid");
         }
 

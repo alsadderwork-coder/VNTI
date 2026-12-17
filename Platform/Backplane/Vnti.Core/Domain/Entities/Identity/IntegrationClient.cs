@@ -28,6 +28,16 @@ public class IntegrationClient
     /// <summary>JSON array of permission codes.</summary>
     public virtual string ScopesJson { get; set; } = "[]";
 
+    /// <summary>ADR-055: JSON array of role codes; an outside system holds their permissions that an outside system may hold.</summary>
+    public virtual string RolesJson { get; set; } = "[]";
+
+    /// <summary>ADR-055: the period the client may be used in; outside it no token is issued and no call accepted.</summary>
+    public virtual DateTimeOffset? AccessFrom { get; set; }
+
+    public virtual DateTimeOffset? AccessUntil { get; set; }
+
+    public virtual bool InWindow(DateTimeOffset at) => (AccessFrom is null || AccessFrom <= at) && (AccessUntil is null || AccessUntil > at);
+
     /// <summary>JSON array of IP addresses and CIDR ranges.</summary>
     public virtual string NetworksJson { get; set; } = "[]";
 

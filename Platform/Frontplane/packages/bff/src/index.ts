@@ -1,4 +1,17 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Cookies } from '@sveltejs/kit';
+
+/**
+ * ADR-055: the browser's address for the request being served, so every API call made for it carries
+ * X-Forwarded-For. The API trusts the header only from ForwardedHeaders:TrustedNetworks, and checks a staff
+ * member's networks against it on every call.
+ */
+const caller = new AsyncLocalStorage<string>();
+
+/** Runs fn with the browser's address attached to the API calls it makes (use in hooks.server.ts handle). */
+export function withClientAddress<T>(address: string | undefined, fn: () => T): T {
+	return address ? caller.run(address, fn) : fn();
+}
 
 /**
  * Backend-for-frontend session (ADR-020): the portal server signs in against the API, keeps the
@@ -60,6 +73,8 @@ export function createApi(options: ApiOptions) {
 	async function raw(path: string, init: RequestInit = {}, token?: string): Promise<Response> {
 		const headers = new Headers(init.headers);
 		if (token) headers.set('authorization', `Bearer ${token}`);
+		const address = caller.getStore();
+		if (address && !headers.has('x-forwarded-for')) headers.set('x-forwarded-for', address);
 		if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
 		return fetch(new URL(path, options.baseUrl), { ...init, headers });
 	}

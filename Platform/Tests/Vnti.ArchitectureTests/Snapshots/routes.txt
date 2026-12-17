@@ -67,6 +67,7 @@ main home POST /api/platform/data-requests/{id:guid}/decide data-requests.decide
 main home POST /api/platform/duplicates/{id:guid}/resolve dedup.review
 main home POST /api/platform/search/reindex settings.manage
 main home POST /api/platform/settings settings.manage
+main home POST /api/platform/settings/risk/test settings.manage
 main home POST /api/platform/settings/{id:guid}/activate settings.manage
 main home POST /api/platform/settings/{id:guid}/duplicate settings.manage
 main home POST /api/platform/settings/{id:guid}/return settings.manage
@@ -118,6 +119,7 @@ main home POST /wallet/provider/attestations anonymous limit:sign-in
 main home POST /wallet/provider/challenge anonymous limit:sign-in
 main home PUT /api/platform/roles/{code} roles.manage
 main home PUT /api/platform/settings/{id:guid} settings.manage
+main home PUT /api/platform/users/{id:guid}/attributes roles.manage
 main home PUT /api/traveller/language profile.self
 main home PUT /api/traveller/profile/contact profile.self
 main home PUT /api/traveller/profile/employer profile.self
@@ -197,6 +199,7 @@ main node POST /api/countries/{countryCode}/applications/{id:guid}/employer-revi
 main node POST /api/countries/{countryCode}/applications/{id:guid}/information-requests applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/legal-hold authorisations.manage country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/payment/refund payments.refund country
+main node POST /api/countries/{countryCode}/applications/{id:guid}/release applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/screening-hits/{hitId:guid}/resolve applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/workflow/events applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/workflow/return workflow.control country
@@ -233,6 +236,7 @@ main node POST /api/countries/{countryCode}/products/{id:guid}/return products.m
 main node POST /api/countries/{countryCode}/products/{id:guid}/simulate products.manage country
 main node POST /api/countries/{countryCode}/search/reindex settings.manage country
 main node POST /api/countries/{countryCode}/settings settings.manage country
+main node POST /api/countries/{countryCode}/settings/risk/test settings.manage country
 main node POST /api/countries/{countryCode}/settings/{id:guid}/activate settings.manage country
 main node POST /api/countries/{countryCode}/settings/{id:guid}/duplicate settings.manage country
 main node POST /api/countries/{countryCode}/settings/{id:guid}/return settings.manage country
@@ -270,5 +274,6 @@ main node PUT /api/countries/{countryCode}/partner-credentials/{member} integrat
 main node PUT /api/countries/{countryCode}/products/{id:guid} products.manage country
 main node PUT /api/countries/{countryCode}/roles/{code} roles.manage country
 main node PUT /api/countries/{countryCode}/settings/{id:guid} settings.manage country
+main node PUT /api/countries/{countryCode}/users/{id:guid}/attributes roles.manage country
 main node PUT /api/countries/{countryCode}/workflow/blocks/{id:guid} products.manage country
 main node PUT /api/countries/{countryCode}/workflow/library/{kind}/{code}/classifications products.manage country

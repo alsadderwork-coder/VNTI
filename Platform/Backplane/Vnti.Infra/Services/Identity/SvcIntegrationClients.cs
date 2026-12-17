@@ -40,7 +40,10 @@ public sealed record IntegrationClientView(
     bool HasTotpKey,
     DateTimeOffset? TotpRotatedAt,
     DateTimeOffset? LastUsedAt,
-    string? LastUsedFrom)
+    string? LastUsedFrom,
+    IReadOnlyList<string>? Roles = null,
+    DateTimeOffset? AccessFrom = null,
+    DateTimeOffset? AccessUntil = null)
 {
     /// <summary>Who created and approved it, by name. Filled in the list only; null when the account no longer exists.</summary>
     public string? CreatedByName { get; init; }
@@ -49,13 +52,17 @@ public sealed record IntegrationClientView(
 }
 
 /// <param name="MemberCountry">The member country this client is for, or null for an outside system. Read at creation only.</param>
-public sealed record IntegrationClientInput(string Name, string? Description, IReadOnlyList<string> Scopes, IReadOnlyList<string> Networks, string? MemberCountry = null);
+/// <param name="Roles">ADR-055: roles an outside system holds; it gets those of their permissions an outside system may hold.</param>
+public sealed record IntegrationClientInput(string Name, string? Description, IReadOnlyList<string> Scopes, IReadOnlyList<string> Networks, string? MemberCountry = null, IReadOnlyList<string>? Roles = null, DateTimeOffset? AccessFrom = null, DateTimeOffset? AccessUntil = null);
+
+/// <summary>A role an outside system may hold, with the permissions it would get from it.</summary>
+public sealed record ClientRoleOption(string Code, string Name, IReadOnlyList<string> Permissions);
 
 /// <summary>The client with what was just generated, returned once: both at creation, one of them at a renewal. Never shown again.</summary>
 public sealed record IntegrationClientSecret(IntegrationClientView Client, string? Secret, string? TotpKey);
 
 /// <summary>What the editor offers: the members without a grant yet, and the permissions for each kind of client.</summary>
-public sealed record IntegrationClientOptions(IReadOnlyList<string> Members, IReadOnlyList<PermissionModuleDescriptor> CountryModules, IReadOnlyList<PermissionModuleDescriptor> SystemModules);
+public sealed record IntegrationClientOptions(IReadOnlyList<string> Members, IReadOnlyList<PermissionModuleDescriptor> CountryModules, IReadOnlyList<PermissionModuleDescriptor> SystemModules, IReadOnlyList<ClientRoleOption>? SystemRoles = null);
 
 public sealed record IntegrationTokenResult(string AccessToken, int ExpiresInSeconds, IReadOnlyList<string> Scopes);
 
@@ -94,7 +101,46 @@ public sealed class SvcIntegrationClients(
     public async Task<IntegrationClientOptions> OptionsAsync(CancellationToken cancellationToken)
     {
         var granted = await unitOfWork.Session.Query<IntegrationClient>().Where(c => c.MemberCountry != null).Select(c => c.MemberCountry).ToListAsync(cancellationToken);
-        return new IntegrationClientOptions(OtherMembers(directory, countryCode).Except(granted.OfType<string>(), StringComparer.Ordinal).ToList(), PermissionCatalogue.ClientModules(memberCountry: true), PermissionCatalogue.ClientModules(memberCountry: false));
+        return new IntegrationClientOptions(OtherMembers(directory, countryCode).Except(granted.OfType<string>(), StringComparer.Ordinal).ToList(), PermissionCatalogue.ClientModules(memberCountry: true), PermissionCatalogue.ClientModules(memberCountry: false), await SystemRolesAsync(cancellationToken));
+    }
+
+    /// <summary>ADR-055: active roles that give an outside system at least one permission, with those permissions.</summary>
+    public async Task<IReadOnlyList<ClientRoleOption>> SystemRolesAsync(CancellationToken cancellationToken)
+    {
+        var options = new List<ClientRoleOption>();
+        var session = unitOfWork.Session;
+        var custom = await session.Query<StaffRole>().Where(r => r.Active).Select(r => new { r.Code, r.Name }).ToListAsync(cancellationToken);
+        var codes = Roles.StaffRolesFor(platform: false).Select(c => (Code: c, Name: Roles.BuiltIn[c].En))
+            .Concat(custom.Where(r => !Roles.Exists(r.Code)).Select(r => (r.Code, r.Name)))
+            .Select(r => (r.Code, Name: custom.FirstOrDefault(c => c.Code == r.Code)?.Name ?? r.Name));
+        foreach (var (code, name) in codes)
+        {
+            var permissions = (await AccessResolver.RolePermissionsAsync(session, code, cancellationToken)).Where(PermissionCatalogue.IntegrationAssignable).ToList();
+            if (permissions.Count > 0)
+            {
+                options.Add(new ClientRoleOption(code, name, permissions));
+            }
+        }
+
+        return options;
+    }
+
+    /// <summary>
+    /// ADR-055: what a client holds: its own permissions plus, for an outside system, its roles' permissions that an
+    /// outside system may hold. Read at token time, so a role change applies from the client's next token.
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> EffectiveScopesAsync(ISession session, IntegrationClient client, CancellationToken cancellationToken)
+    {
+        var scopes = AccessResolver.Parse(client.ScopesJson).ToHashSet(StringComparer.Ordinal);
+        if (client.MemberCountry is null)
+        {
+            foreach (var role in AccessResolver.Parse(client.RolesJson))
+            {
+                scopes.UnionWith((await AccessResolver.RolePermissionsAsync(session, role, cancellationToken)).Where(PermissionCatalogue.IntegrationAssignable));
+            }
+        }
+
+        return scopes.Order(StringComparer.Ordinal).ToList();
     }
 
     /// <summary>Every other country with a deployment in the signed member list.</summary>
@@ -137,10 +183,13 @@ public sealed class SvcIntegrationClients(
 
     private async Task<IntegrationClientSecret> AddAsync(string clientId, string? member, IntegrationClientInput input, string secret, string totpKey, string actor, CancellationToken cancellationToken)
     {
-        var (scopes, networks) = Check(input, member is not null);
+        var (scopes, networks, roles) = await CheckAsync(input, member is not null, cancellationToken);
         var client = IntegrationClient.Create(Guid.CreateVersion7(), clientId, member, input.Name.Trim(), input.Description?.Trim(), Hash(secret), protector.Protect(totpKey), Json(scopes), Json(networks), actor, timeProvider.GetUtcNow());
+        client.RolesJson = Json(roles);
+        client.AccessFrom = input.AccessFrom;
+        client.AccessUntil = input.AccessUntil;
         await unitOfWork.Session.SaveAsync(client, cancellationToken);
-        await AuditAsync(actor, "integration-client.created", client, $"{(member is null ? "outside system" : $"member country {member}")}; scopes {string.Join(", ", scopes)}; networks {string.Join(", ", networks)}", cancellationToken);
+        await AuditAsync(actor, "integration-client.created", client, $"{(member is null ? "outside system" : $"member country {member}")}; roles {string.Join(", ", roles)}; scopes {string.Join(", ", scopes)}; networks {string.Join(", ", networks)}; period {input.AccessFrom:O} to {input.AccessUntil:O}", cancellationToken);
         await TellHomeAsync(client, cancellationToken);
         return new IntegrationClientSecret(ToView(client), secret, totpKey);
     }
@@ -149,12 +198,15 @@ public sealed class SvcIntegrationClients(
     public async Task<IntegrationClientView> UpdateAsync(Guid id, IntegrationClientInput input, string actor, CancellationToken cancellationToken)
     {
         var client = await GetAsync(id, cancellationToken);
-        var (scopes, networks) = Check(input, client.MemberCountry is not null);
-        var changed = client.ScopesJson != Json(scopes) || client.NetworksJson != Json(networks);
+        var (scopes, networks, roles) = await CheckAsync(input, client.MemberCountry is not null, cancellationToken);
+        var changed = client.ScopesJson != Json(scopes) || client.NetworksJson != Json(networks) || client.RolesJson != Json(roles) || client.AccessFrom != input.AccessFrom || client.AccessUntil != input.AccessUntil;
         client.Name = input.Name.Trim();
         client.Description = input.Description?.Trim();
         client.ScopesJson = Json(scopes);
         client.NetworksJson = Json(networks);
+        client.RolesJson = Json(roles);
+        client.AccessFrom = input.AccessFrom;
+        client.AccessUntil = input.AccessUntil;
         if (changed)
         {
             // A suspended client stays suspended; it passes approval again when it is reinstated.
@@ -164,7 +216,7 @@ public sealed class SvcIntegrationClients(
             client.ApprovedAt = null;
         }
 
-        await AuditAsync(actor, "integration-client.updated", client, changed ? $"needs approval: scopes {string.Join(", ", scopes)}; networks {string.Join(", ", networks)}" : "name or description", cancellationToken);
+        await AuditAsync(actor, "integration-client.updated", client, changed ? $"needs approval: roles {string.Join(", ", roles)}; scopes {string.Join(", ", scopes)}; networks {string.Join(", ", networks)}; period {input.AccessFrom:O} to {input.AccessUntil:O}" : "name or description", cancellationToken);
         if (changed)
         {
             await GrantChangedAsync(client, cancellationToken);
@@ -267,6 +319,7 @@ public sealed class SvcIntegrationClients(
         string? refusal = client is null ? "unknown client"
             : !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(client.SecretHash), Encoding.ASCII.GetBytes(Hash(secret ?? string.Empty))) ? "wrong secret"
             : client.Status != IntegrationClientStatus.Active ? $"client is {client.Status}"
+            : !client.InWindow(timeProvider.GetUtcNow()) ? "outside the client's access period"
             : !Allowed(client, from) ? $"address {address} is not in the client's networks"
             : client.TotpKeyProtected is null ? "client has no TOTP key yet"
             : null;
@@ -283,13 +336,14 @@ public sealed class SvcIntegrationClients(
             return null;
         }
 
-        var scopes = AccessResolver.Parse(client!.ScopesJson);
-        client.LastUsedAt = timeProvider.GetUtcNow();
-        client.LastUsedFrom = address;
-        await audit.AppendAsync(unitOfWork.Session, new AuditEntry($"{SubjectPrefix}{clientId}", "integration-client.token", AuditOutcomes.Succeeded, countryCode, Roles.Integration, TargetType: nameof(IntegrationClient), TargetId: clientId, Reason: $"from {address}"), cancellationToken);
-        return client.MemberCountry is { } member
-            ? new IntegrationTokenResult(grantTokens.Issue(client.ClientId, member), (int)GrantTokenService.Lifetime.TotalSeconds, scopes)
-            : new IntegrationTokenResult(tokens.Issue(SubjectPrefix + client.ClientId, countryCode, Roles.Integration, scopes), (int)tokens.Lifetime.TotalSeconds, scopes);
+        var issued = client!;
+        var scopes = await EffectiveScopesAsync(unitOfWork.Session, issued, cancellationToken);
+        issued.LastUsedAt = timeProvider.GetUtcNow();
+        issued.LastUsedFrom = address;
+        await audit.AppendAsync(unitOfWork.Session, new AuditEntry($"{SubjectPrefix}{clientId}", "integration-issued.token", AuditOutcomes.Succeeded, countryCode, Roles.Integration, TargetType: nameof(IntegrationClient), TargetId: clientId, Reason: $"from {address}"), cancellationToken);
+        return issued.MemberCountry is { } member
+            ? new IntegrationTokenResult(grantTokens.Issue(issued.ClientId, member), (int)GrantTokenService.Lifetime.TotalSeconds, scopes)
+            : new IntegrationTokenResult(tokens.Issue(SubjectPrefix + issued.ClientId, countryCode, Roles.Integration, scopes), (int)tokens.Lifetime.TotalSeconds, scopes);
     }
 
     /// <summary>Checked on every call with an integration token: still active and still calling from a listed network.</summary>
@@ -302,11 +356,16 @@ public sealed class SvcIntegrationClients(
 
         var clientId = subject[SubjectPrefix.Length..];
         var client = await unitOfWork.Session.Query<IntegrationClient>().SingleOrDefaultAsync(c => c.ClientId == clientId, cancellationToken);
-        return client is null ? "unknown client"
-            : client.Status != IntegrationClientStatus.Active ? $"client is {client.Status}"
-            : !Allowed(client, from) ? $"address {(from is null ? "unknown" : Normalise(from))} is not in the client's networks"
-            : null;
+        return Refusal(client, from, timeProvider.GetUtcNow());
     }
+
+    /// <summary>Why a call with this client's token is refused now (ADR-039, ADR-055), or null.</summary>
+    public static string? Refusal(IntegrationClient? client, IPAddress? from, DateTimeOffset now) =>
+        client is null ? "unknown client"
+        : client.Status != IntegrationClientStatus.Active ? $"client is {client.Status}"
+        : !client.InWindow(now) ? "outside the client's access period"
+        : !Allowed(client, from) ? $"address {(from is null ? "unknown" : Normalise(from))} is not in the client's networks"
+        : null;
 
     public static bool Allowed(IntegrationClient client, IPAddress? from) => Allowed(AccessResolver.Parse(client.NetworksJson), from);
 
@@ -368,7 +427,33 @@ public sealed class SvcIntegrationClients(
             new CountryGrantChangedV1(member, client.ClientId, client.Status.ToString(), AccessResolver.Parse(client.ScopesJson), AccessResolver.Parse(client.NetworksJson), client.Revision, now), now, cancellationToken);
     }
 
-    private static (List<string> Scopes, List<string> Networks) Check(IntegrationClientInput input, bool memberCountry)
+    private async Task<(List<string> Scopes, List<string> Networks, List<string> Roles)> CheckAsync(IntegrationClientInput input, bool memberCountry, CancellationToken cancellationToken)
+    {
+        var roles = (input.Roles ?? []).Select(r => r.Trim()).Where(r => r.Length > 0).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        if (roles.Count > 0 && memberCountry)
+        {
+            throw ServiceProblemException.Invalid("roles", "a member country holds the exchange permissions only; roles are for outside systems");
+        }
+
+        if (roles.Count > 0)
+        {
+            var usable = (await SystemRolesAsync(cancellationToken)).Select(r => r.Code).ToHashSet(StringComparer.Ordinal);
+            if (roles.FirstOrDefault(r => !usable.Contains(r)) is { } badRole)
+            {
+                throw ServiceProblemException.Invalid("roles", $"'{badRole}' is not an active role that gives an outside system any permission");
+            }
+        }
+
+        if (input.AccessFrom is { } from && input.AccessUntil is { } until && until <= from)
+        {
+            throw ServiceProblemException.Invalid("accessUntil", "the end must be after the start");
+        }
+
+        var (scopes, networks) = Check(input, memberCountry, roles.Count > 0);
+        return (scopes, networks, roles);
+    }
+
+    private static (List<string> Scopes, List<string> Networks) Check(IntegrationClientInput input, bool memberCountry, bool hasRoles)
     {
         if (string.IsNullOrWhiteSpace(input.Name) || input.Name.Length > 100 || input.Description is { Length: > 500 })
         {
@@ -376,9 +461,9 @@ public sealed class SvcIntegrationClients(
         }
 
         var scopes = (input.Scopes ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        if (scopes.Count == 0)
+        if (scopes.Count == 0 && !hasRoles)
         {
-            throw ServiceProblemException.Invalid("scopes", "choose at least one permission");
+            throw ServiceProblemException.Invalid("scopes", "choose at least one role or permission");
         }
 
         if (scopes.FirstOrDefault(s => !(memberCountry ? PermissionCatalogue.CountryAssignable(s) : PermissionCatalogue.IntegrationAssignable(s))) is { } bad)
@@ -412,5 +497,6 @@ public sealed class SvcIntegrationClients(
 
     private static IntegrationClientView ToView(IntegrationClient c) => new(
         c.Id, c.ClientId, c.MemberCountry, c.Name, c.Description, AccessResolver.Parse(c.ScopesJson), AccessResolver.Parse(c.NetworksJson), c.Status,
-        c.CreatedBy, c.CreatedAt, c.ChangedBy, c.ApprovedBy, c.ApprovedAt, c.SecretRotatedAt, c.TotpKeyProtected is not null, c.TotpRotatedAt, c.LastUsedAt, c.LastUsedFrom);
+        c.CreatedBy, c.CreatedAt, c.ChangedBy, c.ApprovedBy, c.ApprovedAt, c.SecretRotatedAt, c.TotpKeyProtected is not null, c.TotpRotatedAt, c.LastUsedAt, c.LastUsedFrom,
+        AccessResolver.Parse(c.RolesJson), c.AccessFrom, c.AccessUntil);
 }

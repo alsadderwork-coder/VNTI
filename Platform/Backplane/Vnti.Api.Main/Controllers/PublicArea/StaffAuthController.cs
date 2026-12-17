@@ -28,7 +28,7 @@ public sealed class StaffAuthController : ControllerBase
 
     [HttpPost("login")]
     public async Task<IResult> Login([FromBody] SignInRequest request, [FromServices] SvcAccountAuth svc, CancellationToken ct) =>
-        ApiPipeline.ToSignInResponse(await svc.SignInAsync(request.Email, request.Password, AccountKind.Officer, ct));
+        ApiPipeline.ToSignInResponse(await svc.SignInAsync(request.Email, request.Password, AccountKind.Officer, ct, HttpContext.Connection.RemoteIpAddress));
 
     [HttpPost("refresh")]
     public async Task<IResult> Refresh([FromBody] RefreshRequest request, [FromServices] SvcAccountAuth svc, CancellationToken ct) =>
