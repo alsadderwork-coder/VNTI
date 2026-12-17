@@ -158,16 +158,7 @@ public static class StayCalculator
 
     public static DateOnly LocalDate(MovementPoint e)
     {
-        var zone = TimeZoneInfo.Utc;
-        try
-        {
-            zone = TimeZoneInfo.FindSystemTimeZoneById(e.SourceTimeZone);
-        }
-        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            zone = TimeZoneInfo.Utc;
-        }
-
+        var zone = SourceTimeZones.Find(e.SourceTimeZone) ?? TimeZoneInfo.Utc;
         return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(e.EventTime, zone).DateTime);
     }
 
