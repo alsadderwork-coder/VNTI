@@ -1,6 +1,12 @@
-# RustFS (S3-compatible object storage), like AMAN. Installed for document storage (ADR-045); VNTI keeps uploaded
-# documents encrypted in its own databases until the object-storage adapter is switched on (see ADR-045).
+# RustFS (S3-compatible object storage), like AMAN (community chart rustfs 0.0.98, service rustfs-svc:9000 in-cluster).
+# Holds each deployment's encrypted documents, one bucket per home and node (ADR-058). Unlike AMAN, no console route
+# and no public S3 address: documents are encrypted by the APIs and only ever leave through them.
 fullnameOverride: rustfs
+image:
+  rustfs:
+    repository: rustfs/rustfs
+    # Same image as Docker Compose and the integration tests.
+    tag: "1.0.7"
 replicaCount: 1
 mode:
   standalone:
