@@ -21,7 +21,7 @@ namespace Vnti.Api.Common;
 
 /// <summary>
 /// Runs the home service's timed work: one reminder per authorisation that expires soon (ADR-028) and the state of
-/// card print orders (ADR-035). A
+/// card print orders (ADR-035) and scheduled PKD pulls (ADR-057). A
 /// cluster-wide lease on the vault store keeps replicas from sending the same reminders twice.
 /// </summary>
 public sealed partial class HomeJobsWorker(NHibernate.ISessionFactory vaultStore, IServiceScopeFactory scopes, TimeSpan interval, TimeProvider timeProvider, ILogger<HomeJobsWorker> logger) : BackgroundService
@@ -68,6 +68,9 @@ public sealed partial class HomeJobsWorker(NHibernate.ISessionFactory vaultStore
         // ADR-040: uploads that were never sent with an application are not kept.
         await scope.ServiceProvider.GetRequiredService<SvcAttachments>().PurgeUnsentAsync(cancellationToken);
         await scope.ServiceProvider.GetRequiredKeyedService<UnitOfWork>(Federation.MessageDispatcher.VaultStoreKey).CommitAsync(cancellationToken);
+        // ADR-057: PKD sources whose interval has passed; new certificates wait for approval in the home store.
+        await scope.ServiceProvider.GetRequiredService<Vnti.Infra.Services.Trust.SvcPkdSync>().PullDueAsync(cancellationToken);
+        await scope.ServiceProvider.GetRequiredService<UnitOfWork>().CommitAsync(cancellationToken);
         return sent;
     }
 

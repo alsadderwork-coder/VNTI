@@ -10,6 +10,7 @@ export const load: PageServerLoad = ({ locals }) => {
 	// ADR-052: citizen profile staff land on their own work.
 	if (can(account, HP.duplicates)) redirect(303, '/profiles/duplicates');
 	if (can(account, HP.trustStore)) redirect(303, '/profiles/trust-store');
+	if (can(account, HP.pkdSync)) redirect(303, '/profiles/pkd');
 	if (can(account, HP.audit)) redirect(303, '/profiles/audit');
 	redirect(303, '/applications');
 };

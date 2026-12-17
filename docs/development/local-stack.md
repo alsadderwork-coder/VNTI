@@ -50,6 +50,7 @@ Access between countries: government portal, *Integration clients*, signed in as
 | http://localhost:5300/national-console, /border-console | ADR-056: the simulated national ETA register (revoke or suspend) and the border and airline feeds (crossing, airline event, booking), each showing the node's answer |
 | http://localhost:3010, 3017 | Jordan (ADR-050): traveller portal (JOR nationals, and visitors), government portal. Home API 5109, node 5209, integration hosts 5119 and 5219 |
 | http://localhost:5300/registry/jor | Jordan's simulated civil register and PKD page (ADR-050), described below |
+| http://localhost:5300/pkd/v1/masterlist.ml, /pkd/v1/download.ldif, /pkd/v1/download.pem | ADR-057: synthetic PKD of the demo countries, for the government portal's PKD page (`/profiles/pkd`, add a source with address `http://simulators/pkd/v1/masterlist.ml`) |
 | http://localhost:3004, 3011 | Barbados: traveller portal, government portal. A full member since ADR-053, with its own BB-PRECLEARANCE service |
 | http://localhost:5101, 5102, 5103 | Home service APIs, JM, TT and BB (ADR-031: there is no Hub) |
 | http://localhost:5201, 5202, 5203 | Node JM, TT and BB APIs (main hosts) |
@@ -172,6 +173,10 @@ http://localhost:5300/registry/jor is the simulated civil register and passport 
 - Upload PKD material: a CSCA certificate (`.cer`, `.crt`, `.pem`, `.der`), a CRL (`.crl`), a CSCA Master List (`.ml`) or an ICAO PKD LDIF download (`.ldif`). Only C=JO CA certificates are kept; a CRL is matched to its CSCA by issuer name. Within a minute every home service imports the new CSCA into its trust store (approved by the pilot seed actors, shown in the government portal under Citizen profiles, Trust store) and takes the newest CRL.
 - The records are kept in the simulators' own database (`vnti_simulation` in the stack's PostgreSQL) and survive restarts; `down -v` removes them. The demo travellers who are Jordanian appear as synthetic records.
 - The page is on only in the local stack (not on a hosted demo), because it is where real data may be entered.
+
+## PKD certificates (ADR-057)
+
+In a government portal, Citizen profiles, PKD certificates (permission `profiles.pkd-sync`, profile administrators): add a source (`http://simulators/pkd/v1/masterlist.ml` in the development stack), press Pull now, or upload a master list, LDIF, PEM or DER file. New CSCAs wait under Trust store for a second administrator. A stack created before ADR-057 needs `docker compose up devsetup` (adds `TrustStore__Pkd__AllowedHosts__0=simulators` and `TrustStore__Pkd__AllowHttp=true` to the home env files), `docker compose up migrator` (Home 0013) and a restart of the home containers.
 
 ## Testing a real passport chip on your own machine
 

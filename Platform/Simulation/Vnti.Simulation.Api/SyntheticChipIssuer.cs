@@ -159,13 +159,47 @@ public sealed class SyntheticChipIssuer
         return sum % 10;
     }
 
-    private sealed record CountryPki(string Country, X509Certificate2 Csca, X509Certificate2 Signer, X509Certificate2 RevokedSigner, byte[] Crl)
+    /// <summary>
+    /// A CSCA Master List (Doc 9303 Part 12: CMS SignedData, content type 2.23.136.1.1.2) holding every synthetic CSCA,
+    /// signed by a synthetic master list signer that <paramref name="signedBy"/>'s CSCA issued (ADR-057 demo).
+    /// </summary>
+    public byte[] MasterList(string signedBy = "JOR")
+    {
+        var signer = Pki(signedBy).ListSigner;
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            writer.WriteInteger(0);
+            using (writer.PushSetOf())
+            {
+                foreach (var country in PilotIssuers)
+                {
+                    writer.WriteEncodedValue(Pki(country).Csca.RawData);
+                }
+            }
+        }
+
+        var cms = new SignedCms(new ContentInfo(new Oid("2.23.136.1.1.2"), writer.Encode()));
+        cms.ComputeSignature(new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, signer) { IncludeOption = X509IncludeOption.EndCertOnly });
+        return cms.Encode();
+    }
+
+    /// <summary>ISO 3166-1 alpha-2 of the simulator's issuing states, for the C attribute of their synthetic certificates.</summary>
+    private static readonly Dictionary<string, string> Alpha2 = new(StringComparer.Ordinal)
+    {
+        ["JOR"] = "JO", ["JAM"] = "JM", ["TTO"] = "TT", ["GBR"] = "GB", ["IND"] = "IN", ["EGY"] = "EG", ["PAK"] = "PK", ["PHL"] = "PH", ["FRA"] = "FR", ["USA"] = "US",
+        ["BRB"] = "BB", ["GUY"] = "GY", ["BHS"] = "BS", ["HTI"] = "HT", ["SUR"] = "SR", ["BLZ"] = "BZ", ["SYR"] = "SY", ["KEN"] = "KE", ["NGA"] = "NG", ["GHA"] = "GH",
+    };
+
+    private sealed record CountryPki(string Country, X509Certificate2 Csca, X509Certificate2 Signer, X509Certificate2 RevokedSigner, byte[] Crl, X509Certificate2 ListSigner)
     {
         public static CountryPki Create(string country)
         {
             var now = DateTimeOffset.UtcNow;
             using var cscaKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-            var cscaName = new X500DistinguishedName($"CN=Synthetic CSCA {country}, O=VNTI pilot simulator, C=ZZ");
+            // The subject names the issuing state (C) as a real CSCA does, so PKD imports can file it; CN and O mark it synthetic.
+            var c = Alpha2.GetValueOrDefault(country, "ZZ");
+            var cscaName = new X500DistinguishedName($"CN=Synthetic CSCA {country}, O=VNTI pilot simulator, C={c}");
             var cscaRequest = new CertificateRequest(cscaName, cscaKey, HashAlgorithmName.SHA256);
             cscaRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 0, true));
             cscaRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
@@ -174,17 +208,18 @@ public sealed class SyntheticChipIssuer
 
             var signer = IssueSigner(csca, country, "DS1", now);
             var revoked = IssueSigner(csca, country, "DS-REVOKED", now);
+            var listSigner = IssueSigner(csca, country, "Master List Signer", now);
             var crlBuilder = new CertificateRevocationListBuilder();
             crlBuilder.AddEntry(revoked, now.AddMinutes(-5), X509RevocationReason.KeyCompromise);
             var crl = crlBuilder.Build(csca, BigInteger.One, now.AddDays(30), HashAlgorithmName.SHA256);
-            return new CountryPki(country, X509CertificateLoader.LoadCertificate(csca.RawData), signer, revoked, crl);
+            return new CountryPki(country, X509CertificateLoader.LoadCertificate(csca.RawData), signer, revoked, crl, listSigner);
         }
 
         private static X509Certificate2 IssueSigner(X509Certificate2 csca, string country, string name, DateTimeOffset now)
         {
             // Not disposed: the returned certificate keeps using this key for the simulator's lifetime.
             var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-            var request = new CertificateRequest(new X500DistinguishedName($"CN=Synthetic {name} {country}, O=VNTI pilot simulator, C=ZZ"), key, HashAlgorithmName.SHA256);
+            var request = new CertificateRequest(new X500DistinguishedName($"CN=Synthetic {name} {country}, O=VNTI pilot simulator, C={Alpha2.GetValueOrDefault(country, "ZZ")}"), key, HashAlgorithmName.SHA256);
             request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
             request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(csca, true, false));
             var serial = RandomNumberGenerator.GetBytes(8);

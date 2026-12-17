@@ -31,6 +31,7 @@ export const HP = {
 	duplicates: 'profiles.duplicates',
 	dataRequests: 'profiles.data-requests',
 	trustStore: 'profiles.trust-store',
+	pkdSync: 'profiles.pkd-sync',
 	audit: 'profiles.audit',
 	integrations: 'profiles.integrations'
 } as const;

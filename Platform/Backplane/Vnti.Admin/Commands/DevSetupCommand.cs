@@ -74,6 +74,16 @@ public static class DevSetupCommand
                 Console.WriteLine("Added the demo credentials between the countries (ADR-047). Recreate the node containers so they read them.");
             }
 
+            // ADR-057 came after this layout: let the home services pull from the simulator's synthetic PKD.
+            foreach (var homeEnv in Directory.GetFiles(output, "home-*.env").Where(f => !f.EndsWith("-integration.env", StringComparison.Ordinal)))
+            {
+                if (!File.ReadAllText(homeEnv).Contains("TrustStore__Pkd__AllowedHosts", StringComparison.Ordinal))
+                {
+                    File.AppendAllText(homeEnv, "TrustStore__Pkd__AllowedHosts__0=simulators\nTrustStore__Pkd__AllowHttp=true\n");
+                    Console.WriteLine($"Added the PKD settings to {Path.GetFileName(homeEnv)} (ADR-057). Recreate the home containers so they read them.");
+                }
+            }
+
             Console.WriteLine($"Secrets already exist in {output}. Use --force to regenerate (then reset the local databases).");
             DemoData.Write(output);
             return 0;

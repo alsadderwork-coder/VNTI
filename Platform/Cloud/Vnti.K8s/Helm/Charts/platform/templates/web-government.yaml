@@ -1,5 +1,5 @@
 {{- if .Values.services.webGovernment.enabled }}
 {{- /* ADR-052: also the citizen profiles section, signed in against the home service. */}}
-{{- $config := dict "NODE_API_URL" "http://node-api-main" "HOME_API_URL" "http://home-api-main" "COUNTRY" (include "vnti.countryCode" .) "ORIGIN" (include "vnti.url" (dict "root" $ "key" "webGovernment")) "BODY_SIZE_LIMIT" "8M" "ADDRESS_HEADER" "X-Forwarded-For" "XFF_DEPTH" "1" -}}
+{{- $config := dict "NODE_API_URL" "http://node-api-main" "HOME_API_URL" "http://home-api-main" "COUNTRY" (include "vnti.countryCode" .) "ORIGIN" (include "vnti.url" (dict "root" $ "key" "webGovernment")) "BODY_SIZE_LIMIT" "70M" "ADDRESS_HEADER" "X-Forwarded-For" "XFF_DEPTH" "1" -}}
 {{ include "vnti.workload" (dict "root" $ "key" "webGovernment" "name" "web-government" "image" "government-portal" "tagKey" "webGovernment" "project" "" "port" 3000 "probe" "portal" "envSecret" "" "keysSecret" "" "trust" false "config" $config "published" true) }}
 {{- end }}

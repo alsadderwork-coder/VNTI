@@ -936,6 +936,7 @@ services:
       HOME_API_URL: http://home-jm:8080
       COUNTRY: JM
       ORIGIN: http://localhost:3001
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
       VNTI_TEST_USERS_FILE: /secrets/test-users-jm.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -957,6 +958,7 @@ services:
       HOME_API_URL: http://home-tt:8080
       COUNTRY: TT
       ORIGIN: http://localhost:3002
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
       VNTI_TEST_USERS_FILE: /secrets/test-users-tt.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -981,6 +983,7 @@ services:
       HOME_API_URL: http://home-bb:8080
       COUNTRY: BB
       ORIGIN: http://localhost:3011
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
       VNTI_TEST_USERS_FILE: /secrets/test-users-bb.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1005,6 +1008,7 @@ services:
       HOME_API_URL: http://home-gy:8080
       COUNTRY: GY
       ORIGIN: http://localhost:3012
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
       VNTI_TEST_USERS_FILE: /secrets/test-users-gy.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1029,6 +1033,7 @@ services:
       HOME_API_URL: http://home-bs:8080
       COUNTRY: BS
       ORIGIN: http://localhost:3013
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
       VNTI_TEST_USERS_FILE: /secrets/test-users-bs.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1053,6 +1058,7 @@ services:
       HOME_API_URL: http://home-ht:8080
       COUNTRY: HT
       ORIGIN: http://localhost:3014
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
       VNTI_TEST_USERS_FILE: /secrets/test-users-ht.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1077,6 +1083,7 @@ services:
       HOME_API_URL: http://home-sr:8080
       COUNTRY: SR
       ORIGIN: http://localhost:3015
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
       VNTI_TEST_USERS_FILE: /secrets/test-users-sr.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1101,6 +1108,7 @@ services:
       HOME_API_URL: http://home-bz:8080
       COUNTRY: BZ
       ORIGIN: http://localhost:3016
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
       VNTI_TEST_USERS_FILE: /secrets/test-users-bz.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1125,6 +1133,7 @@ services:
       HOME_API_URL: http://home-jo:8080
       COUNTRY: JO
       ORIGIN: http://localhost:3017
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
       VNTI_TEST_USERS_FILE: /secrets/test-users-jo.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:

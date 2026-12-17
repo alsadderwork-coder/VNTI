@@ -103,7 +103,13 @@ public sealed class PilotStack : IAsyncDisposable
             builder.UseSetting("Federation:TrustBundlePath", secrets.TrustBundlePath);
             builder.UseSetting("Kafka:Enabled", "false");
             builder.UseSetting("Providers:SimulatorBaseUrl", "http://simulators/");
-            builder.ConfigureTestServices(services => services.AddSingleton<IStartupFilter, RemoteAddressFilter>().ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router))));
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton<IStartupFilter, RemoteAddressFilter>().ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router)));
+
+                // The PKD client sets its own primary handler (no redirects), which replaces the defaults above (ADR-057).
+                services.AddHttpClient(Vnti.Infra.Services.Trust.SvcPkdSync.ClientName).ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router));
+            });
         }
 
         var homes = new Dictionary<string, WebApplicationFactory<MainApiEntryPoint>>();
