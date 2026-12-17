@@ -1,4 +1,8 @@
 <script lang="ts">
+	import { ArrowLeftRight, ClipboardCheck, FileText, Gavel, History, MessageCircleQuestion, Plane, Receipt, UserRound, Waypoints, FolderCheck } from '@lucide/svelte';
+	import FormDialog from '@vnti/ui/form-dialog.svelte';
+	import PageHeader from '@vnti/ui/page-header.svelte';
+	import Table from '@vnti/ui/table.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import CardHeader from '@vnti/ui/card-header.svelte';
 	import CardTitle from '@vnti/ui/card-title.svelte';
@@ -27,25 +31,32 @@
 	const reconsidering = $derived(s.status === 'UnderReconsideration');
 	const allows = (outcome: string) => !d.allowedOutcomes || d.allowedOutcomes.includes(outcome);
 	const decidable = $derived((s.status === 'UnderReview' || reconsidering) && s.claimedBy === data.me);
+	// Actions on the case that ask for a reason, each in a dialog.
+	let holding = $state(false);
+	let refunding = $state(false);
+	let resolving = $state<(typeof d.screeningHits)[number] | null>(null);
 	const scopes = (values: string[]) => values.map(scope).join(t('common.listSeparator'));
 </script>
 
 <div class="grid gap-6">
-	<div class="flex flex-wrap items-start justify-between gap-4">
-		<div>
-			<a href="/applications" class="text-sm text-muted-foreground underline">{t('apps.title')}</a>
-			<h1 class="font-mono text-2xl font-semibold">{s.applicationNumber}</h1>
-			<p class="text-sm text-muted-foreground">{s.productCode} v{s.productVersion}{s.expedited ? ` · ${t('case.expedited')}` : ''}{s.priority ? ` · ${t('apps.priority')}` : ''}{d.package?.renewsApplicationNumber ? ` · ${t('case.renews', { number: d.package.renewsApplicationNumber })}` : ''} · {t('case.received', { when: when(s.receivedAt) })}</p>
-		</div>
-		<div class="flex items-center gap-2">
+	<PageHeader
+		title={s.applicationNumber}
+		mono
+		icon={FileText}
+		backHref="/applications"
+		backLabel={t('apps.title')}
+		subtitle={`${s.productCode} v${s.productVersion}${d.package?.renewsApplicationNumber ? ` · ${t('case.renews', { number: d.package.renewsApplicationNumber })}` : ''} · ${t('case.received', { when: when(s.receivedAt) })}`}>
+		{#snippet badges()}
 			<Badge variant={statusVariant(s.status) as never}>{status(s.status)}</Badge>
-			{#if s.openTaskId && !s.claimedBy}
-				<form method="POST" action="?/claim"><Button type="submit" size="sm">{t('case.claim')}</Button></form>
-			{:else if s.claimedBy}
-				<span class="text-xs text-muted-foreground">{s.claimedBy === data.me ? t('case.claimedByYou') : t('case.claimedBy', { name: s.claimedBy })}</span>
-			{/if}
-		</div>
-	</div>
+			{#if s.expedited}<Badge variant="warning">{t('case.expedited')}</Badge>{/if}
+			{#if s.priority}<Badge variant="outline">{t('apps.priority')}</Badge>{/if}
+			{#if s.claimedBy}<Badge variant="secondary">{s.claimedBy === data.me ? t('case.claimedByYou') : t('case.claimedBy', { name: s.claimedBy })}</Badge>{/if}
+		{/snippet}
+		{#snippet actions()}
+			{#if data.account?.role === 'supervisor' && !d.retention?.contentRedactedAt}<Button variant="outline" onclick={() => (holding = true)}>{d.retention?.legalHold ? t('case.hold.lift') : t('case.hold.place')}</Button>{/if}
+			{#if s.openTaskId && !s.claimedBy}<form method="POST" action="?/claim"><Button type="submit" class="w-full">{t('case.claim')}</Button></form>{/if}
+		{/snippet}
+	</PageHeader>
 
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
@@ -53,9 +64,9 @@
 		<Alert title={t('case.employer.changed')}>
 			<p class="text-sm">{t('case.employer.changedText')}</p>
 			{#if d.package?.employer}<p class="mt-1 text-sm font-medium">{d.package.employer.organisation} · {d.package.employer.role} · {d.package.employer.country}</p>{:else}<p class="mt-1 text-sm">{t('case.employer.removed')}</p>{/if}
-			<form method="POST" action="?/employerReview" class="mt-2 flex flex-wrap items-end gap-2">
-				<Input name="reason" required maxlength={1000} placeholder={t('case.employer.note')} class="w-80" />
-				<Button type="submit" size="sm">{t('case.employer.complete')}</Button>
+			<form method="POST" action="?/employerReview" class="mt-3 grid items-end gap-3 sm:grid-cols-[minmax(0,28rem)_auto] sm:justify-start">
+				<Label>{t('case.employer.note')}<Input name="reason" required maxlength={1000} /></Label>
+				<Button type="submit">{t('case.employer.complete')}</Button>
 			</form>
 		</Alert>
 	{/if}
@@ -65,27 +76,20 @@
 	{#if d.retention?.legalHold}
 		<Alert title={t('case.hold.title')}>{d.retention.legalHoldReason} {t('case.hold.text')}</Alert>
 	{/if}
-	{#if data.account?.role === 'supervisor' && !d.retention?.contentRedactedAt}
-		<form method="POST" action="?/legalHold" class="flex flex-wrap items-end gap-2 text-sm">
-			<input type="hidden" name="hold" value={String(!d.retention?.legalHold)} />
-			<Input name="reason" required placeholder={d.retention?.legalHold ? t('case.hold.liftReason') : t('case.hold.placeReason')} class="w-72" />
-			<Button type="submit" size="sm" variant="outline">{d.retention?.legalHold ? t('case.hold.lift') : t('case.hold.place')}</Button>
-		</form>
-	{/if}
 
 	<div class="grid gap-6 lg:grid-cols-2">
 		<Card>
-			<CardHeader><CardTitle>{t('case.applicant')}</CardTitle><CardDescription>{t('case.applicant.description', { subject: d.package?.subjectId ?? '' })}</CardDescription></CardHeader>
-			<CardContent class="grid grid-cols-2 gap-2 text-sm">
-				<div class="text-muted-foreground">{t('case.name')}</div><div dir="auto">{d.package?.applicant.givenNames} {d.package?.applicant.surname}</div>
+			<CardHeader icon={UserRound}><CardTitle>{t('case.applicant')}</CardTitle><CardDescription>{t('case.applicant.description', { subject: d.package?.subjectId ?? '' })}</CardDescription></CardHeader>
+			<CardContent class="details-grid text-sm">
+				<div class="text-muted-foreground">{t('case.name')}</div><div><bdi>{d.package?.applicant.givenNames} {d.package?.applicant.surname}</bdi></div>
 				<div class="text-muted-foreground">{t('case.dateOfBirth')}</div><div>{d.package?.applicant.dateOfBirth}</div>
 				<div class="text-muted-foreground">{t('apps.nationality')}</div><div>{d.package?.applicant.nationality}</div>
-				<div class="text-muted-foreground">{t('case.document')}</div><div class="font-mono" dir="ltr">{d.package?.document.documentType} {d.package?.document.issuingCountry} {d.package?.document.number}</div>
+				<div class="text-muted-foreground">{t('case.document')}</div><div class="font-mono"><bdi dir="ltr">{d.package?.document.documentType} {d.package?.document.issuingCountry} {d.package?.document.number}</bdi></div>
 				<div class="text-muted-foreground">{t('case.expires')}</div><div>{d.package?.document.expiresOn}</div>
 				<div class="text-muted-foreground">{t('case.chip')}</div><div>{status(d.package?.document.chipStatus)}</div>
 				{#if d.package?.employer}
 					<div class="text-muted-foreground">{t('case.employer')}</div>
-					<div dir="auto">{d.package.employer.organisation} · {d.package.employer.role} · {d.package.employer.country}{d.package.employer.registrationNumber ? ` · ${d.package.employer.registrationNumber}` : ''} <span class="text-xs text-muted-foreground">{t('case.selfDeclared')}</span></div>
+					<div>{d.package.employer.organisation} · {d.package.employer.role} · {d.package.employer.country}{d.package.employer.registrationNumber ? ` · ${d.package.employer.registrationNumber}` : ''} <span class="text-xs text-muted-foreground">{t('case.selfDeclared')}</span></div>
 				{/if}
 				{#if d.package?.homeAttestation}
 					<div class="text-muted-foreground">{t('case.homeAttestation')}</div>
@@ -93,53 +97,49 @@
 				{/if}
 				{#each d.package?.applicant.names ?? [] as n, i (i)}
 					<div class="text-muted-foreground">{t('case.nameIn', { script: n.script, purpose: n.purpose })}</div>
-					<div dir="auto">{n.givenNames} {n.surname}{#if n.transliterationScheme}<span class="text-xs text-muted-foreground"> ({n.transliterationScheme})</span>{/if} <span class="text-xs text-muted-foreground">{t('case.selfDeclared')}</span></div>
+					<div><bdi>{n.givenNames} {n.surname}</bdi>{#if n.transliterationScheme}<span class="text-xs text-muted-foreground"> ({n.transliterationScheme})</span>{/if} <span class="text-xs text-muted-foreground">{t('case.selfDeclared')}</span></div>
 				{/each}
 				{#each d.package?.supportingDocuments ?? [] as sd, i (i)}
 					<div class="text-muted-foreground">{t('case.supportingDocument')}</div>
 					<div class="font-mono">{sd.documentType} {sd.issuingCountry} {sd.number} <span class="font-sans text-xs text-muted-foreground">{t('case.supportingDocument.note', { date: sd.expiresOn })}</span></div>
 				{/each}
 				{#each Object.entries(d.package?.answers ?? {}) as [k, v] (k)}
-					<div class="text-muted-foreground">{k}</div><div dir="auto">{v}</div>
+					<div class="text-muted-foreground">{k}</div><div><bdi>{v}</bdi></div>
 				{/each}
 			</CardContent>
 		</Card>
 
 		{#if data.trips.length}
 			<Card>
-				<CardHeader><CardTitle>{t('case.trips')}</CardTitle><CardDescription>{t('case.trips.description')}</CardDescription></CardHeader>
+				<CardHeader icon={Plane}><CardTitle>{t('case.trips')}</CardTitle><CardDescription>{t('case.trips.description')}</CardDescription></CardHeader>
 				<CardContent>
-					<table class="w-full text-sm">
-						<tbody>
+					<Table columns={[t('case.trips.service'), t('case.trips.date'), t('apps.status'), t('case.trips.reasons')]}>
 							{#each data.trips as trip (trip.id)}
-								<tr class="border-t first:border-0 align-top">
-									<td class="py-1.5">{t(`case.trips.mode.${trip.mode}`)}{trip.serviceNumber ? ` · ${trip.serviceNumber}` : ''}{trip.carrier ? ` · ${trip.carrier}` : ''}</td>
-									<td class="py-1.5" dir="ltr">{trip.arrivalDate}</td>
-									<td class="py-1.5"><Badge variant={trip.status === 'Clear' ? 'success' : trip.status === 'ActionNeeded' ? 'destructive' : 'outline'}>{t(`case.trips.status.${trip.status}`)}</Badge></td>
-									<td class="py-1.5 font-mono text-xs text-muted-foreground">{trip.reasons.join(', ')}</td>
+								<tr>
+									<td>{t(`case.trips.mode.${trip.mode}`)}{trip.serviceNumber ? ` · ${trip.serviceNumber}` : ''}{trip.carrier ? ` · ${trip.carrier}` : ''}</td>
+									<td><span dir="ltr">{trip.arrivalDate}</span></td>
+									<td><Badge variant={trip.status === 'Clear' ? 'success' : trip.status === 'ActionNeeded' ? 'destructive' : 'outline'}>{t(`case.trips.status.${trip.status}`)}</Badge></td>
+									<td class="font-mono text-xs text-muted-foreground">{trip.reasons.join(', ')}</td>
 								</tr>
 							{/each}
-						</tbody>
-					</table>
+					</Table>
 				</CardContent>
 			</Card>
 		{/if}
 
 		<Card>
-			<CardHeader><CardTitle>{t('case.evidence')}</CardTitle><CardDescription>{t('case.evidence.description')}</CardDescription></CardHeader>
+			<CardHeader icon={FolderCheck}><CardTitle>{t('case.evidence')}</CardTitle><CardDescription>{t('case.evidence.description')}</CardDescription></CardHeader>
 			<CardContent>
-				<table class="w-full text-sm">
-					<tbody>
+				<Table columns={[t('case.evidence.kind'), t('case.evidence.outcome'), { label: t('case.evidence.confidence'), end: true }, t('case.evidence.provider')]}>
 						{#each d.package?.evidence ?? [] as e (e.kind + e.observedAt)}
-							<tr class="border-t first:border-0">
-								<td class="py-1.5">{status(e.kind)}</td>
+							<tr>
+								<td>{status(e.kind)}</td>
 								<td><Badge variant={e.outcome === 'Passed' ? 'success' : e.outcome === 'Failed' ? 'destructive' : 'warning'}>{status(e.outcome)}</Badge></td>
-								<td class="text-xs">{e.confidence ?? ''}</td>
+								<td class="end text-xs">{e.confidence ?? ''}</td>
 								<td class="text-xs text-muted-foreground">{e.provider}</td>
 							</tr>
 						{/each}
-					</tbody>
-				</table>
+				</Table>
 				{#if d.attachments?.length}
 					<div class="mt-4 text-sm font-medium">{t('case.attachments')}</div>
 					<p class="text-xs text-muted-foreground">{t('case.attachments.description')}</p>
@@ -147,7 +147,7 @@
 						{#each d.attachments as a (a.id)}
 							<li class="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm">
 								<span class="font-medium">{a.label ?? a.requirementCode}</span>
-								<span class="truncate text-xs text-muted-foreground" dir="auto">{a.fileName}</span>
+								<span class="min-w-0 text-xs break-all text-muted-foreground" dir="auto">{a.fileName}</span>
 								<span class="text-xs text-muted-foreground">{Math.max(1, Math.round(a.sizeBytes / 1024))} KB</span>
 								{#if a.available}
 									<a class="ms-auto text-sm font-medium text-primary underline-offset-4 hover:underline" href={`/applications/${s.id}/attachments/${a.id}`} download>{t('case.attachments.open')}</a>
@@ -163,7 +163,7 @@
 					{@const fin = d.package?.financial}
 					<div class="mt-4 text-sm font-medium">{t('case.financial')}</div>
 					<p class="text-xs text-muted-foreground">{fin.method === 'open-banking' ? t('case.financial.bank') : t('case.financial.document')}</p>
-					<div class="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+					<div class="details-grid mt-2 text-sm">
 						{#if fin.documentClass}<div class="text-muted-foreground">{t('case.document')}</div><div>{status(fin.documentClass)}</div>{/if}
 						{#if fin.periodStart}<div class="text-muted-foreground">{t('case.financial.period')}</div><div>{t('common.range', { from: fin.periodStart, to: fin.periodEnd ?? '' })}</div>{/if}
 						{#if fin.averageBalance !== null}<div class="text-muted-foreground">{t('case.financial.average')}</div><div>{fin.averageBalance} {fin.currency}</div>{/if}
@@ -174,42 +174,31 @@
 						{#if fin.issues}<div class="text-muted-foreground">{t('case.financial.issues')}</div><div>{fin.issues.length === 0 ? t('common.none') : fin.issues.join(', ')}</div>{/if}
 					</div>
 				{/if}
-				<div class="mt-4 text-sm font-medium">{t('case.checks')}</div>
-				<table class="w-full text-sm">
-					<tbody>
+				<div class="mt-4 mb-2 text-sm font-medium">{t('case.checks')}</div>
+				<Table columns={[t('case.checks.check'), t('case.checks.result'), t('case.evidence.provider')]}>
 						{#each d.checks as c (c.checkKind + c.completedAt)}
-							<tr class="border-t">
-								<td class="py-1.5">{c.checkKind}</td>
+							<tr>
+								<td>{c.checkKind}</td>
 								<td><Badge variant={c.status === 'Unavailable' ? 'warning' : statusVariant(c.resultCode) as never}>{c.status === 'Unavailable' ? status('Unavailable') : status(c.resultCode)}</Badge></td>
 								<td class="text-xs text-muted-foreground">{c.provider} {c.reference ?? ''} {when(c.completedAt)}{#if c.detail}<div>{c.detail}</div>{/if}</td>
 							</tr>
 						{:else}
-							<tr><td class="py-1.5 text-muted-foreground">{t('case.checks.none')}</td></tr>
+							<tr><td colspan="3" class="text-muted-foreground">{t('case.checks.none')}</td></tr>
 						{/each}
-					</tbody>
-				</table>
+				</Table>
 				{#if d.screeningHits.length}
 					<div class="mt-4 text-sm font-medium">{t('case.hits')}</div>
 					<p class="text-xs text-muted-foreground">{t('case.hits.description')}</p>
 					{#each d.screeningHits as h (h.id)}
-						<div class="mt-2 rounded-md border p-2 text-sm">
+						<div class="mt-2 grid gap-1 rounded-lg border p-3 text-sm">
 							<div class="flex flex-wrap items-center justify-between gap-2">
 								<span class="font-medium">{h.source} <span class="text-xs text-muted-foreground">({h.sourceKind}, {t('case.hits.list', { version: h.listVersion })})</span></span>
 								<Badge variant={(h.status === 'Unresolved' ? 'warning' : 'outline') as never}>{status(h.status)}</Badge>
 							</div>
 							<div class="text-xs">{t('case.hits.match', { type: status(h.matchType), confidence: h.confidence.toFixed(2), when: when(h.observedAt) })}</div>
-							<div class="font-mono text-xs" dir="ltr">{h.matchAttributes}</div>
+							<div class="font-mono text-xs break-words"><bdi dir="ltr">{h.matchAttributes}</bdi></div>
 							{#if h.status === 'Unresolved'}
-								<form method="POST" action="?/resolveHit" class="mt-2 flex flex-wrap gap-2">
-									<input type="hidden" name="hitId" value={h.id} />
-									<Select name="resolution" class="w-44">
-										<option value="FalsePositive">{t('case.hits.falsePositive')}</option>
-										<option value="Confirmed">{t('case.hits.confirmed')}</option>
-										<option value="Stale">{t('case.hits.stale')}</option>
-									</Select>
-									<Input name="reason" required placeholder={t('common.reasonAudited')} class="flex-1" />
-									<Button type="submit" size="sm">{t('case.hits.resolve')}</Button>
-								</form>
+								<div class="mt-1"><Button size="sm" variant="outline" onclick={() => (resolving = h)}>{t('case.hits.resolve')}</Button></div>
 							{:else}
 								<div class="text-xs text-muted-foreground">{t('case.hits.resolvedBy', { name: h.resolvedBy ?? '', resolution: h.resolution ?? '' })}</div>
 							{/if}
@@ -221,18 +210,18 @@
 	</div>
 
 	<Card>
-		<CardHeader>
+		<CardHeader icon={ClipboardCheck}>
 			<CardTitle>{t('case.findings')}</CardTitle>
 			<CardDescription>{latestRound > 1 ? t('case.findings.descriptionRound', { version: s.productVersion, round: latestRound }) : t('case.findings.description', { version: s.productVersion })}</CardDescription>
 		</CardHeader>
 		<CardContent class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
 			{#each dimensions as dim (dim)}
 				{@const items = findings.filter((f) => f.dimension === dim)}
-				<div class="rounded-md border p-3">
+				<div class="rounded-lg border p-4">
 					<div class="mb-2 text-sm font-medium">{status(dim)}</div>
 					{#each items as f (f.ruleId)}
 						<div class="mb-2 text-sm">
-							<div class="flex items-center justify-between gap-2"><span class="font-mono text-xs">{f.ruleId}</span><Badge variant={statusVariant(f.outcome) as never}>{status(f.outcome)}</Badge></div>
+							<div class="flex items-start justify-between gap-2"><span class="min-w-0 font-mono text-xs break-words">{f.ruleId}</span><Badge variant={statusVariant(f.outcome) as never}>{status(f.outcome)}</Badge></div>
 							<div class="text-xs text-muted-foreground">{f.explanation}</div>
 						</div>
 					{:else}
@@ -249,7 +238,7 @@
 
 	{#if data.workflow && (data.workflow.returnTargets.length || data.workflow.canTerminate)}
 		<Card>
-			<CardHeader><CardTitle>{t('wfc.title')}</CardTitle><CardDescription>{t('wfc.help')}</CardDescription></CardHeader>
+			<CardHeader icon={Waypoints}><CardTitle>{t('wfc.title')}</CardTitle><CardDescription>{t('wfc.help')}</CardDescription></CardHeader>
 			<CardContent class="grid gap-6 lg:grid-cols-2">
 				{#if data.workflow.returnTargets.length}
 					<form method="POST" action="?/returnToStep" class="grid gap-3">
@@ -277,7 +266,7 @@
 		<div class="grid gap-6 lg:grid-cols-2">
 			{#if allows('grant') || allows('refuse')}
 			<Card>
-				<CardHeader><CardTitle>{t('case.decision')}</CardTitle><CardDescription>{t('case.decision.description')}</CardDescription></CardHeader>
+				<CardHeader icon={Gavel}><CardTitle>{t('case.decision')}</CardTitle><CardDescription>{t('case.decision.description')}</CardDescription></CardHeader>
 				<CardContent>
 					<form method="POST" action="?/decide" class="grid gap-3">
 						<Label>{t('case.decision.outcome')}<Select name="outcome" required>{#if allows('grant')}<option value="Grant">{t('case.decision.grant')}</option>{/if}{#if allows('refuse')}<option value="Refuse">{t('case.decision.refuse')}</option>{/if}</Select></Label>
@@ -290,7 +279,7 @@
 			{/if}
 			{#if allows('requestInformation')}
 			<Card>
-				<CardHeader><CardTitle>{t('case.rfi')}</CardTitle><CardDescription>{t('case.rfi.description')}</CardDescription></CardHeader>
+				<CardHeader icon={MessageCircleQuestion}><CardTitle>{t('case.rfi')}</CardTitle><CardDescription>{t('case.rfi.description')}</CardDescription></CardHeader>
 				<CardContent>
 					<form method="POST" action="?/rfi" class="grid gap-3">
 						<Label>{t('case.rfi.question')}<Textarea name="question" required /></Label>
@@ -307,7 +296,7 @@
 
 	{#if d.decision}
 		<Card>
-			<CardHeader><CardTitle>{d.decision.stage === 'Reconsideration' ? t('case.decision.onReconsideration') : t('case.decision')}</CardTitle></CardHeader>
+			<CardHeader icon={Gavel}><CardTitle>{d.decision.stage === 'Reconsideration' ? t('case.decision.onReconsideration') : t('case.decision')}</CardTitle></CardHeader>
 			<CardContent class="text-sm">
 				<Badge variant={d.decision.outcome === 'Grant' ? 'success' : 'destructive'}>{status(d.decision.outcome)}</Badge>
 				{t(d.decision.automated ? 'case.decision.automatedBy' : 'case.decision.officerBy', { name: d.decision.decidedBy, when: when(d.decision.decidedAt), reason: d.decision.reasonCode })}{d.decision.reasonText ? `: ${d.decision.reasonText}` : ''}. {t('case.decision.version', { version: d.decision.productVersionNumber })}
@@ -329,11 +318,11 @@
 
 	<div class="grid gap-6 lg:grid-cols-2">
 		<Card>
-			<CardHeader><CardTitle>{t('case.requestsAndPayment')}</CardTitle></CardHeader>
+			<CardHeader icon={Receipt}><CardTitle>{t('case.requestsAndPayment')}</CardTitle></CardHeader>
 			<CardContent class="grid gap-3 text-sm">
 				{#each d.informationRequests as r (r.id)}
-					<div class="rounded-md border p-2">
-						<div class="flex justify-between"><span class="font-medium" dir="auto">{r.question}</span><Badge variant="outline">{status(r.status)}</Badge></div>
+					<div class="rounded-lg border p-3">
+						<div class="flex items-start justify-between gap-2"><span class="min-w-0 font-medium" dir="auto">{r.question}</span><Badge variant="outline">{status(r.status)}</Badge></div>
 						<div class="text-xs text-muted-foreground">{t('case.rfi.asked', { asked: when(r.requestedAt), due: when(r.respondBy) })}</div>
 						{#if r.response}<div class="mt-1">{t('case.rfi.answer')} <span dir="auto">{r.response}</span></div>{/if}
 					</div>
@@ -347,18 +336,18 @@
 						<div class="text-xs text-muted-foreground">{t('case.payment.refunds', { refunded: fmt.money(pay.refundedAmount, pay.currency), pending: fmt.money(pay.refundRequestedAmount - pay.refundedAmount, pay.currency) })}</div>
 					{/if}
 					{#if data.account?.role === 'supervisor' && (pay.status === 'Paid' || pay.status === 'PartiallyRefunded') && pay.refundRequestedAmount < pay.amount}
-						<form method="POST" action="?/refund" class="flex flex-wrap items-end gap-2 border-t pt-2">
-							<Input name="amount" type="number" min="0.01" step="0.01" max={pay.amount - pay.refundRequestedAmount} required placeholder={t('case.payment.amount')} class="w-28" />
-							<Input name="reason" required placeholder={t('common.reasonAudited')} class="flex-1" />
-							<Button type="submit" size="sm" variant="outline">{t('case.payment.refund')}</Button>
-						</form>
+						<div class="border-t pt-3"><Button variant="outline" onclick={() => (refunding = true)}>{t('case.payment.refund')}</Button></div>
+						<FormDialog bind:open={refunding} title={t('case.payment.refund')} description={s.applicationNumber} action="?/refund" submitLabel={t('case.payment.refund')} cancelLabel={t('ui.cancel')}>
+							<Label>{t('case.payment.amount')}<Input name="amount" type="number" min="0.01" step="0.01" max={pay.amount - pay.refundRequestedAmount} required /></Label>
+							<Label>{t('common.reasonAudited')}<Textarea name="reason" required rows={3} /></Label>
+						</FormDialog>
 					{/if}
 				{/if}
 			</CardContent>
 		</Card>
 		<Card>
-			<CardHeader><CardTitle>{t('case.history')}</CardTitle><CardDescription>{t('case.history.description')}</CardDescription></CardHeader>
-			<CardContent class="grid gap-1 text-xs">
+			<CardHeader icon={History}><CardTitle>{t('case.history')}</CardTitle><CardDescription>{t('case.history.description')}</CardDescription></CardHeader>
+			<CardContent class="grid gap-1.5 text-xs break-words">
 				{#each d.events as e (e.occurredAt + e.to)}
 					<div><span class="text-muted-foreground">{when(e.occurredAt)}</span> {e.from ? t('case.history.change', { from: status(e.from), to: status(e.to) }) : status(e.to)} {t('case.history.by', { actor: e.actor })}{e.reason ? ` (${e.reason})` : ''}</div>
 				{/each}
@@ -384,13 +373,13 @@
 	</div>
 
 	<Card>
-		<CardHeader>
+		<CardHeader icon={ArrowLeftRight}>
 			<CardTitle>{t('case.ask')}</CardTitle>
 			<CardDescription>{t('case.ask.description')}</CardDescription>
 		</CardHeader>
 		<CardContent class="grid gap-4 text-sm">
 			{#each data.crossBorder as r (r.id)}
-				<div class="rounded-md border p-3">
+				<div class="rounded-lg border p-4">
 					<div class="flex flex-wrap items-center justify-between gap-2">
 						<span class="font-medium">{t('case.ask.to', { country: r.counterpartCountry, scopes: scopes(r.scope) })}</span>
 						<Badge variant={(r.status === 'Released' ? 'success' : r.status === 'Pending' ? 'default' : 'warning') as never}>{status(r.status)}</Badge>
@@ -422,20 +411,35 @@
 			{:else}
 				<div class="text-muted-foreground">{t('case.ask.none')}</div>
 			{/each}
-			<form method="POST" action="?/ask" class="grid gap-3 border-t pt-4">
-				<div class="grid gap-3 sm:grid-cols-[8rem_1fr]">
-					<div class="grid gap-1"><Label for="sourceCountry">{t('case.ask.country')}</Label><Input id="sourceCountry" name="sourceCountry" required maxlength={2} placeholder="JM" /></div>
-					<div class="grid gap-1"><Label for="purpose">{t('case.ask.purpose')}</Label><Input id="purpose" name="purpose" required maxlength={500} placeholder={t('case.ask.purposeHint')} /></div>
+			<form method="POST" action="?/ask" class="grid gap-4 border-t pt-4">
+				<div class="grid gap-4 sm:grid-cols-[8rem_minmax(0,1fr)]">
+					<Label>{t('case.ask.country')}<Input name="sourceCountry" required maxlength={2} placeholder="JM" /></Label>
+					<Label>{t('case.ask.purpose')}<Input name="purpose" required maxlength={500} placeholder={t('case.ask.purposeHint')} /></Label>
 				</div>
-				<div class="grid gap-1"><Label for="legalBasis">{t('case.ask.legalBasis')}</Label><Input id="legalBasis" name="legalBasis" required maxlength={500} placeholder={t('case.ask.legalBasisHint')} /></div>
-				<fieldset class="flex flex-wrap gap-4">
-					<legend class="mb-1 text-sm font-medium">{t('case.ask.data')}</legend>
+				<Label>{t('case.ask.legalBasis')}<Input name="legalBasis" required maxlength={500} placeholder={t('case.ask.legalBasisHint')} /></Label>
+				<fieldset class="flex flex-wrap gap-x-5 gap-y-3">
+					<legend class="mb-2 text-sm font-medium">{t('case.ask.data')}</legend>
 					{#each crossBorderScopes as sc (sc.value)}
 						<label class="flex items-center gap-2"><input type="checkbox" name="scope" value={sc.value} /> {scope(sc.value)}</label>
 					{/each}
 				</fieldset>
-				<div><Button type="submit" size="sm">{t('case.rfi.send')}</Button></div>
+				<div><Button type="submit" class="max-sm:w-full">{t('case.rfi.send')}</Button></div>
 			</form>
 		</CardContent>
 	</Card>
 </div>
+
+<FormDialog bind:open={holding} title={d.retention?.legalHold ? t('case.hold.lift') : t('case.hold.place')} description={s.applicationNumber} action="?/legalHold" hidden={{ hold: String(!d.retention?.legalHold) }} submitLabel={d.retention?.legalHold ? t('case.hold.lift') : t('case.hold.place')} cancelLabel={t('ui.cancel')}>
+	<Label>{d.retention?.legalHold ? t('case.hold.liftReason') : t('case.hold.placeReason')}<Textarea name="reason" required rows={3} /></Label>
+</FormDialog>
+
+<FormDialog bind:open={() => resolving !== null, (v) => !v && (resolving = null)} title={t('case.hits.resolve')} description={resolving?.source} action="?/resolveHit" hidden={{ hitId: resolving?.id }} submitLabel={t('case.hits.resolve')} cancelLabel={t('ui.cancel')}>
+	<Label>{t('case.hits.resolution')}
+		<Select name="resolution">
+			<option value="FalsePositive">{t('case.hits.falsePositive')}</option>
+			<option value="Confirmed">{t('case.hits.confirmed')}</option>
+			<option value="Stale">{t('case.hits.stale')}</option>
+		</Select>
+	</Label>
+	<Label>{t('common.reasonAudited')}<Textarea name="reason" required rows={3} /></Label>
+</FormDialog>

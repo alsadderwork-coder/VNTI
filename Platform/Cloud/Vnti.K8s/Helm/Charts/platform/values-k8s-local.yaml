@@ -12,7 +12,7 @@ imageTags:
 imagePullPolicy: IfNotPresent
 podNetwork: 10.0.0.0/8
 ingress:
-  className: ""
+  className: traefik
   tls: false
 networkPolicy:
   ingressFrom:
@@ -20,16 +20,16 @@ networkPolicy:
 infrastructure:
   postgresql: { enabled: true, version: "0.20.6" }
   redis:      { enabled: true, version: "0.35.4" }
-  kafka:      { enabled: true, version: "0.1.28" }
-  kafka-ui:   { enabled: true, version: "0.7.6" }
-  opensearch: { enabled: true, version: "3.9.0" }
+  kafka:      { enabled: false, version: "0.1.28" }
+  kafka-ui:   { enabled: false, version: "0.7.6" }
+  opensearch: { enabled: false, version: "3.9.0" }
   rustfs:     { enabled: true, version: "0.0.98" }
 redis:
   enabled: true
 kafka:
-  enabled: true
+  enabled: false
 openSearch:
-  enabled: true
+  enabled: false
 seed:
   enabled: true
 simulation:

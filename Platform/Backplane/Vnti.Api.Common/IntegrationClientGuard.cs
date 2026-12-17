@@ -63,24 +63,25 @@ public static class IntegrationTokenRequest
     private sealed record JsonBody(
         [property: System.Text.Json.Serialization.JsonPropertyName("grant_type")] string? GrantType,
         [property: System.Text.Json.Serialization.JsonPropertyName("client_id")] string? ClientId,
-        [property: System.Text.Json.Serialization.JsonPropertyName("client_secret")] string? ClientSecret);
+        [property: System.Text.Json.Serialization.JsonPropertyName("client_secret")] string? ClientSecret,
+        [property: System.Text.Json.Serialization.JsonPropertyName("totp")] string? Totp);
 
-    public static async Task<(string? GrantType, string? ClientId, string? Secret)> ReadAsync(HttpRequest request, CancellationToken cancellationToken)
+    public static async Task<(string? GrantType, string? ClientId, string? Secret, string? Totp)> ReadAsync(HttpRequest request, CancellationToken cancellationToken)
     {
         if (request.HasFormContentType)
         {
             var form = await request.ReadFormAsync(cancellationToken);
-            return (form["grant_type"], form["client_id"], form["client_secret"]);
+            return (form["grant_type"], form["client_id"], form["client_secret"], form["totp"]);
         }
 
         try
         {
             var body = await System.Text.Json.JsonSerializer.DeserializeAsync<JsonBody>(request.Body, cancellationToken: cancellationToken);
-            return (body?.GrantType, body?.ClientId, body?.ClientSecret);
+            return (body?.GrantType, body?.ClientId, body?.ClientSecret, body?.Totp);
         }
         catch (System.Text.Json.JsonException)
         {
-            return (null, null, null);
+            return (null, null, null, null);
         }
     }
 }

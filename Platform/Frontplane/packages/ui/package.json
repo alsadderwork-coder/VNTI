@@ -25,6 +25,10 @@
 			"types": "./src/potential-countries/messages.ts",
 			"default": "./src/potential-countries/messages.ts"
 		},
+		"./messages": {
+			"types": "./src/messages.ts",
+			"default": "./src/messages.ts"
+		},
 		"./theme": {
 			"types": "./src/theme.ts",
 			"default": "./src/theme.ts"

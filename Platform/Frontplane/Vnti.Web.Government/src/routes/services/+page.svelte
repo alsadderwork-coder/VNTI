@@ -45,9 +45,9 @@
 			{@const shown = s.live ?? s.latest}
 			{@const def = parse(shown.designJson ?? shown.definitionJson)}
 			{@const quote = fee(shown.id)}
-			<Card class="grid gap-4 p-5 transition hover:shadow-lift">
+			<Card class="grid content-start gap-4 p-4 sm:p-5">
 				<div class="flex items-start gap-3">
-					<span class="brand-gradient flex size-10 shrink-0 items-center justify-center rounded-xl text-white"><LayoutList class="size-5" /></span>
+					<span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><LayoutList class="size-5" /></span>
 					<div class="min-w-0 flex-1">
 						<div class="flex flex-wrap items-center gap-2">
 							<span class="font-semibold">{shown.name}</span>
@@ -64,10 +64,10 @@
 				</dl>
 				<ol class="grid gap-1.5">
 					{#each s.versions.slice(0, 3) as v (v.id)}
-						<li class="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
+						<li class="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm">
 							<span class="font-mono text-xs text-muted-foreground">v{v.versionNumber}</span>
 							<Badge variant={variant(v.status)}>{status(v.status)}</Badge>
-							<span class="truncate text-xs text-muted-foreground">{v.changeNote ?? f.dateTime(v.publishedAt ?? v.createdAt)}</span>
+							<span class="order-last w-full text-xs break-words text-muted-foreground sm:order-none sm:w-auto sm:min-w-0 sm:flex-1 sm:truncate">{v.changeNote ?? f.dateTime(v.publishedAt ?? v.createdAt)}</span>
 							<a class="{buttonClass('ghost', 'sm')} ms-auto" href={`/services/${v.id}`} aria-label={t('wfl.open')}><ArrowRight class="size-4 rtl:rotate-180" /></a>
 						</li>
 					{/each}

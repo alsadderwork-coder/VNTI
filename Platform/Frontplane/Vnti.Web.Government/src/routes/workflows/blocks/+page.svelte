@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Card from '@vnti/ui/card.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
-	import Button, { buttonClass } from '@vnti/ui/button.svelte';
+	import Button from '@vnti/ui/button.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
 	import Input from '@vnti/ui/input.svelte';
 	import Label from '@vnti/ui/label.svelte';
@@ -30,15 +30,15 @@
 			{@const versions = data.blocks.filter((b) => b.code === code).sort((a, b) => b.versionNumber - a.versionNumber)}
 			{@const latest = versions[0]}
 			{@const published = versions.find((v) => v.status === 'Published')}
-			<Card class="gap-3 p-5 transition hover:-translate-y-0.5 hover:shadow-lift">
-				<div class="flex items-center gap-2">
+			<Card class="p-4 sm:p-5">
+				<div class="flex flex-wrap items-center gap-2">
 					<span class="font-semibold">{latest.name}</span>
 					<code class="rounded bg-muted px-1.5 text-xs">{code}</code>
 				</div>
 				{#if latest.description}<p class="text-sm text-muted-foreground">{latest.description}</p>{/if}
 				<div class="grid gap-1.5">
 					{#each versions.slice(0, 3) as v (v.id)}
-						<a href={`/workflows/blocks/${v.id}`} class="flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition hover:bg-muted">
+						<a href={`/workflows/blocks/${v.id}`} class="flex items-center min-h-10 gap-2 rounded-lg border px-3 py-1.5 text-sm transition-colors hover:border-primary/50 hover:bg-muted">
 							<span class="font-mono text-xs">v{v.versionNumber}</span>
 							<Badge variant={v.status === 'Published' ? 'success' : v.status === 'Retired' ? 'secondary' : 'warning'}>{status(v.status)}</Badge>
 							<span class="truncate text-xs text-muted-foreground">{v.changeNote ?? f.dateTime(v.createdAt)}</span>
@@ -47,7 +47,7 @@
 					{/each}
 				</div>
 				{#if published && latest.status === 'Published'}
-					<form method="POST" action="?/create" class="flex justify-end"><input type="hidden" name="from" value={published.id} /><Button size="sm" variant="outline" type="submit">{t('prod.newVersion')}</Button></form>
+					<form method="POST" action="?/create" class="mt-auto flex sm:justify-end"><input type="hidden" name="from" value={published.id} /><Button size="sm" variant="outline" type="submit">{t('prod.newVersion')}</Button></form>
 				{/if}
 			</Card>
 		{/each}
@@ -55,7 +55,7 @@
 </div>
 
 <Dialog bind:open title={t('blk.new')} description={t('blk.newHelp')}>
-	<form method="POST" action="?/create" class="grid gap-3">
+	<form method="POST" action="?/create" class="grid gap-4">
 		<Label>{t('blk.code')}<Input name="code" required pattern="[a-z0-9-]{'{'}2,40{'}'}" value={form?.code ?? ''} placeholder="registry-check" /></Label>
 		<Label>{t('case.name')}<Input name="name" required value={form?.name ?? ''} /></Label>
 		<Button type="submit">{t('blk.create')}</Button>

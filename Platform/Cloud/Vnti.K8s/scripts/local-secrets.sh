@@ -11,7 +11,7 @@ upper_sites="$(echo "$sites" | tr 'a-z' 'A-Z')"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-docker run --rm -v "$work:/out" --entrypoint /bin/sh vnti/backplane:local \
+docker run --rm --user root -v "$work:/out" --entrypoint /bin/sh vnti/backplane:local \
   -c "cd /app/Vnti.Admin && dotnet Vnti.Admin.dll dev-setup /out/secrets $upper_sites && chmod -R a+rX /out/secrets"
 s="$work/secrets"
 sim_ns="vnti-$(echo "$sites" | cut -d, -f1)-$suffix"
@@ -56,7 +56,8 @@ for site in $(echo "$sites" | tr ',' ' '); do
         --from-file=home-wallet-provider.pem="$s/home-$site-wallet-provider-ec.pem"
         --from-file=home-wallet-provider-chain.pem="$s/home-$site-wallet-provider-chain.pem"
         --from-file=android-attestation-roots.pem="$s/android-attestation-roots.pem")
-  for f in $(grep -ho '/secrets/[A-Za-z0-9._-]*' "$work/home.env" | sort -u); do keys+=(--from-file="$s/${f#/secrets/}"); done
+  # android-attestation-roots.pem is both a chart key and a path in the settings: add it once.
+  for f in $(grep -ho '/secrets/[A-Za-z0-9._-]*' "$work/home.env" | sort -u | grep -v '^/secrets/android-attestation-roots\.pem$'); do keys+=(--from-file="$s/${f#/secrets/}"); done
   apply secret generic vnti-home-keys "${keys[@]}"
   keys=(--from-file=node-token.pem="$s/node-$site-token.pem"
         --from-file=node-credential.pem="$s/node-$site-credential.pem"

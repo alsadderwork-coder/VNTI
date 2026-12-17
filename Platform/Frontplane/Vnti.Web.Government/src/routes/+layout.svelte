@@ -3,6 +3,8 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import Button, { buttonClass } from '@vnti/ui/button.svelte';
 	import AppShell, { crumbsFor, viewTransition, type NavItem } from '@vnti/ui/app-shell.svelte';
+	import DestinationMap from '@vnti/ui/destination-map.svelte';
+	import LoginShell from '@vnti/ui/login-shell.svelte';
 	import Toaster from '@vnti/ui/toaster.svelte';
 	import ThemeToggle from '@vnti/ui/theme-toggle.svelte';
 	import { brandingStyle } from '@vnti/ui/branding';
@@ -31,17 +33,17 @@
 		History,
 		ShieldCheck,
 		Network,
-		Settings2, LayoutList, Receipt } from '@lucide/svelte';
+		Settings2, LayoutList, Receipt, LogOut } from '@lucide/svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
-	const { t, dir } = $derived(i18n(data.locale));
+	const { t, dir, country } = $derived(i18n(data.locale));
 	const next = $derived(page.url.pathname + page.url.search);
 	// Starts from the cookie the server read; the toggles own it afterwards.
 	let theme = $state<'light' | 'dark'>(untrack(() => (data.theme === 'dark' ? 'dark' : 'light')));
 	let collapsed = $state(untrack(() => data.rail));
 
-	// Navigation from the account's effective permissions (ADR-039), grouped like AMAN's sidebar.
+	// Navigation from the account's effective permissions (ADR-039), in groups.
 	const items = $derived.by(() => {
 		const can = permissionsOf(data.account);
 		const list: NavItem[] = [];
@@ -102,8 +104,13 @@
 	{/each}
 {/snippet}
 
+{#snippet signOut()}
+	<form method="POST" action="/logout"><Button type="submit" variant="outline" size="sm" class="w-full"><LogOut class="rtl:rotate-180" />{t('nav.signOut')}</Button></form>
+{/snippet}
+
 <Toaster {dir} {theme} />
 <div style={brandingStyle(data.branding)} class="contents">
+	<div id="overlays" class="contents"></div>
 	{#if data.account}
 		<AppShell
 			brand={(data.locale === 'ar' ? data.branding?.titleAr : data.branding?.title) || 'VNTI'}
@@ -113,24 +120,27 @@
 			breadcrumbs={crumbs}
 			bind:collapsed
 			{wide}
-			labels={{ search: t('shell.search'), searchEmpty: t('shell.searchEmpty'), collapse: t('shell.collapse'), expand: t('shell.expand'), openMenu: t('shell.openMenu'), closeMenu: t('shell.closeMenu') }}
+			labels={{ search: t('shell.search'), searchEmpty: t('shell.searchEmpty'), collapse: t('shell.collapse'), expand: t('shell.expand'), openMenu: t('shell.openMenu'), closeMenu: t('shell.closeMenu'), account: t('ui.account'), main: t('ui.mainNav') }}
 			user={{ name: data.account.displayName, detail: roleLabel }}>
 			{#snippet header()}
 				<ThemeToggle bind:theme label={t('shell.theme')} />
 				{@render languages()}
 			{/snippet}
-			{#snippet footer()}
-				<form method="POST" action="/logout"><Button type="submit" variant="outline" size="sm" class="w-full">{t('nav.signOut')}</Button></form>
-			{/snippet}
+			{#snippet footer()}{@render signOut()}{/snippet}
+			{#snippet userMenu()}{@render signOut()}{/snippet}
 			{@render children()}
-			{#if !wide}<footer class="mt-10 text-xs text-muted-foreground">{t('app.footer')}</footer>{/if}
+			{#if !wide}<footer class="mt-10 text-xs text-pretty text-muted-foreground">{t('app.footer')}</footer>{/if}
 		</AppShell>
 	{:else if page.url.pathname.startsWith('/login') || page.url.pathname.startsWith('/potential-countries')}
 		{@render children()}
 	{:else}
-		<div class="min-h-screen bg-login-sky">
-			<div class="flex justify-end px-4 py-3 text-sm">{@render languages()}</div>
-			<main class="mx-auto max-w-xl px-4 pb-16">{@render children()}</main>
-		</div>
+		<LoginShell
+			brand={(data.locale === 'ar' ? data.branding?.titleAr : data.branding?.title) || t('login.brand')}
+			tagline={(data.locale === 'ar' ? data.branding?.sloganAr : data.branding?.slogan) || t('login.tagline')}
+			badge={t('app.destination', { country: country(data.country) })}
+			header={languages}>
+			{#snippet art()}<DestinationMap countries={[{ code: data.country, name: country(data.country) }]} />{/snippet}
+			{@render children()}
+		</LoginShell>
 	{/if}
 </div>

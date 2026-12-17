@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Plug } from '@lucide/svelte';
+	import PageHeader from '@vnti/ui/page-header.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import CardHeader from '@vnti/ui/card-header.svelte';
 	import CardTitle from '@vnti/ui/card-title.svelte';
@@ -19,11 +21,8 @@
 	const when = (value: string | null | undefined) => fmt.dateTime(value);
 </script>
 
-<div class="grid gap-6">
-	<div>
-		<h1 class="text-2xl font-semibold">{t('int.title')}</h1>
-		<p class="text-sm text-muted-foreground">{t('int.description')}</p>
-	</div>
+<div class="grid gap-4">
+	<PageHeader title={t('int.title')} subtitle={t('int.description')} icon={Plug} />
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 
@@ -31,34 +30,32 @@
 		{@const h = data.health[a.declaration.id]}
 		<Card>
 			<CardHeader>
-				<div class="flex flex-wrap items-center justify-between gap-2">
-					<CardTitle>{a.declaration.name}</CardTitle>
-					<div class="flex gap-2">
-						<Badge variant={a.enabled ? 'success' : 'destructive'}>{t(a.enabled ? 'int.on' : 'int.off')}</Badge>
-						{#if h}<Badge variant={h.state === 'Up' ? 'success' : h.state === 'Down' ? 'destructive' : h.state === 'Degraded' ? 'warning' : 'secondary'}>{t(`dash.adapters.state.${h.state}`)}</Badge>{/if}
-					</div>
-				</div>
+				<CardTitle>{a.declaration.name}</CardTitle>
 				<CardDescription>{t('int.current', { timeout: a.timeoutSeconds, source: t(a.overridden ? 'int.source.portal' : 'int.source.deployment') })}</CardDescription>
+				{#snippet actions()}
+					<Badge variant={a.enabled ? 'success' : 'destructive'}>{t(a.enabled ? 'int.on' : 'int.off')}</Badge>
+					{#if h}<Badge variant={h.state === 'Up' ? 'success' : h.state === 'Down' ? 'destructive' : h.state === 'Degraded' ? 'warning' : 'secondary'}>{t(`dash.adapters.state.${h.state}`)}</Badge>{/if}
+				{/snippet}
 			</CardHeader>
 			<CardContent class="grid gap-3 text-sm">
 				{#if a.pending}
 					{@const p = a.pending}
-					<div class="rounded-md border p-3">
+					<div class="rounded-lg border p-4">
 						<div class="font-medium">{t('int.pending', { state: t(p.enabled ? 'int.on' : 'int.off'), timeout: p.timeoutSeconds, when: when(p.proposedAt) })}</div>
 						<div class="text-muted-foreground">{p.reason}</div>
 						{#if p.proposedBy === data.me}
 							<div class="mt-2 text-xs text-muted-foreground">{t('int.ownProposal')}</div>
 						{:else}
-							<form method="POST" action="?/decide" class="mt-2 flex flex-wrap items-end gap-2">
+							<form method="POST" action="?/decide" class="mt-3 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
 								<input type="hidden" name="change" value={p.id} />
-								<Label class="grow">{t('int.note')}<Input name="note" maxlength={1000} /></Label>
+								<Label>{t('int.note')}<Input name="note" maxlength={1000} /></Label>
 								<Button type="submit" name="approve" value="true">{t('int.apply')}</Button>
 								<Button type="submit" name="approve" value="false" variant="outline">{t('int.reject')}</Button>
 							</form>
 						{/if}
 					</div>
 				{:else}
-					<form method="POST" action="?/propose" class="flex flex-wrap items-end gap-2">
+					<form method="POST" action="?/propose" class="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[10rem_8rem_minmax(0,1fr)_auto]">
 						<input type="hidden" name="adapter" value={a.declaration.id} />
 						<Label>{t('int.state')}
 							<Select name="enabled" value={String(a.enabled)}>
@@ -66,8 +63,8 @@
 								<option value="false">{t('int.off')}</option>
 							</Select>
 						</Label>
-						<Label>{t('int.timeout')}<Input name="timeout" type="number" min="1" max="120" value={String(a.timeoutSeconds)} class="w-24" /></Label>
-						<Label class="grow">{t('int.reason')}<Input name="reason" required minlength={3} maxlength={1000} /></Label>
+						<Label>{t('int.timeout')}<Input name="timeout" type="number" min="1" max="120" value={String(a.timeoutSeconds)} /></Label>
+						<Label>{t('int.reason')}<Input name="reason" required minlength={3} maxlength={1000} /></Label>
 						<Button type="submit" variant="outline">{t('int.propose')}</Button>
 					</form>
 				{/if}

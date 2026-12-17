@@ -92,24 +92,24 @@
 
 	const typeLabel = (type: string) => t(`wf.type.${type}`);
 	const fill: Record<string, string> = {
-		activity: 'fill-sky-50 stroke-sky-400',
-		externalCheck: 'fill-sky-50 stroke-sky-400',
-		policy: 'fill-violet-50 stroke-violet-400',
-		branch: 'fill-amber-50 stroke-amber-400',
-		humanTask: 'fill-emerald-50 stroke-emerald-500',
-		autoGrant: 'fill-emerald-50 stroke-emerald-500',
-		timer: 'fill-slate-50 stroke-slate-400',
-		waitForEvent: 'fill-slate-50 stroke-slate-400',
-		parallel: 'fill-orange-50 stroke-orange-400',
-		end: 'fill-zinc-100 stroke-zinc-500'
+		activity: 'fill-sky-50 stroke-sky-400 dark:fill-sky-950',
+		externalCheck: 'fill-sky-50 stroke-sky-400 dark:fill-sky-950',
+		policy: 'fill-violet-50 stroke-violet-400 dark:fill-violet-950',
+		branch: 'fill-amber-50 stroke-amber-400 dark:fill-amber-950',
+		humanTask: 'fill-emerald-50 stroke-emerald-500 dark:fill-emerald-950',
+		autoGrant: 'fill-emerald-50 stroke-emerald-500 dark:fill-emerald-950',
+		timer: 'fill-slate-50 stroke-slate-400 dark:fill-slate-900',
+		waitForEvent: 'fill-slate-50 stroke-slate-400 dark:fill-slate-900',
+		parallel: 'fill-orange-50 stroke-orange-400 dark:fill-orange-950',
+		end: 'fill-zinc-100 stroke-zinc-500 dark:fill-zinc-900'
 	};
 </script>
 
 {#if !parsed}
 	<p class="text-sm text-destructive">{t('wf.invalidJson')}</p>
 {:else}
-	<div class="grid gap-4 lg:grid-cols-[1fr_20rem]">
-		<div dir="ltr" class="overflow-auto rounded-md border bg-background p-2">
+	<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+		<div dir="ltr" class="overflow-auto rounded-lg border bg-card p-2">
 			{#if steps.length === 0}
 				<p class="p-4 text-sm text-muted-foreground">{t('wf.empty')}</p>
 			{:else}

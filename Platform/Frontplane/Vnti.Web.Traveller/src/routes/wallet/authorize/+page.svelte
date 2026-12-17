@@ -22,7 +22,7 @@
 		{:else}
 			<p class="text-sm">{t('wallet.authorize.body', { destination: data.node })}</p>
 			{#if form && 'error' in form && form.error}<Alert variant="destructive">{form.error}</Alert>{/if}
-			<form method="POST" action="?/approve" class="grid gap-3">
+			<form method="POST" action="?/approve" class="grid gap-4">
 				{#if data.granted.length > 0}
 					<fieldset class="grid gap-2">
 						<legend class="text-sm font-medium">{t('wallet.authorize.choose')}</legend>
@@ -38,7 +38,7 @@
 					<Alert>{t('wallet.authorize.none', { destination: data.node })}</Alert>
 				{/if}
 			</form>
-			<form method="POST" action="?/cancel"><Button type="submit" variant="ghost">{t('wallet.authorize.cancel')}</Button></form>
+			<form method="POST" action="?/cancel"><Button type="submit" variant="outline" class="w-full">{t('wallet.authorize.cancel')}</Button></form>
 		{/if}
 	</CardContent>
 </Card>

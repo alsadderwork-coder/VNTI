@@ -1,6 +1,7 @@
 # ADR-039: Editable roles, per-user exceptions, integration clients with IP allowlists, and versioned country settings
 
 Status: Accepted for implementation (15 December 2026). Scope requested by Ahmad: "add also the integration client with ip white listing" (15:07 UTC), "read aman configuration and user roles and permissions i want to make the same here" (15:09 UTC), "check what you can take from system preferences to add it here and if its useful" (15:12 UTC). Details he did not settle are assumptions A113 to A120 in the hand-over list.
+Amended by: ADR-047 (decision 3: integration clients also cover member countries and need TOTP)
 Date: 15 December 2026
 
 ## Context

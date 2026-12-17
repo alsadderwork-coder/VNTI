@@ -28,6 +28,31 @@ public sealed class FederationOptions
     public Dictionary<string, string> Peers { get; set; } = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Whether another country needs a grant to deliver a message here (ADR-047). Turn it off only while the countries of
+    /// a running network are exchanging their credentials: messages are then accepted on their signature alone.
+    /// </summary>
+    public bool RequireCountryGrants { get; set; } = true;
+
+    /// <summary>
+    /// The peer's base URL. Environment variables cannot carry ':' portably, so "node-JM" and "node_JM" are accepted for
+    /// "node:JM" (Kubernetes envFrom needs the underscore form on clusters without relaxed variable names).
+    /// </summary>
+    public Uri? AddressOf(string deploymentId)
+    {
+        ArgumentNullException.ThrowIfNull(deploymentId);
+        return Peers.TryGetValue(deploymentId, out var url) || Peers.TryGetValue(deploymentId.Replace(':', '-'), out url) || Peers.TryGetValue(deploymentId.Replace(':', '_'), out url)
+            ? new Uri(url)
+            : null;
+    }
+
+    /// <summary>Where a country's node issues grant tokens, or null when the node has no peer address. A node needs its peers' nodes for this only.</summary>
+    public Uri? TokenEndpointFor(string country)
+    {
+        ArgumentNullException.ThrowIfNull(country);
+        return AddressOf($"node:{country.ToUpperInvariant()}") is { } address ? new Uri(address, NodeGrantTokenSource.TokenPath) : null;
+    }
+
+    /// <summary>
     /// How often the member lists of the peers are pulled and verified (ADR-032 B3). 0 turns it off. Entries are loaded
     /// only when their country's root is pinned here, so a peer cannot add a member this deployment has not accepted.
     /// </summary>

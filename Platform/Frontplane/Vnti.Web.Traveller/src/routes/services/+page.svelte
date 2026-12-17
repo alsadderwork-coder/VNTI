@@ -1,47 +1,46 @@
 <script lang="ts">
-	import Card from '@vnti/ui/card.svelte';
-	import Badge from '@vnti/ui/badge.svelte';
+	import PageHeader from '@vnti/ui/page-header.svelte';
 	import EmptyState from '@vnti/ui/empty-state.svelte';
-	import { LayoutList, ArrowRight, Paperclip } from '@lucide/svelte';
-	import { text, indicativeTotal, serviceKey } from '#lib/services.js';
+	import { LayoutList, ArrowUpRight } from '@lucide/svelte';
+	import { byDestination, text, indicativeTotal, serviceKey } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	const { t, f, locale } = $derived(i18n(data.locale));
-	const destinations = $derived([...new Set(data.catalogue.map((c) => c.destination))].sort());
+	const { t, f, n, country, locale } = $derived(i18n(data.locale));
+	const destinations = $derived(byDestination(data.catalogue, country, locale));
 </script>
 
-<div class="grid gap-6">
-	<div>
-		<h1 class="text-2xl font-semibold">{t('svc.title')}</h1>
-		<p class="text-sm text-muted-foreground">{t('svc.lead')}</p>
-	</div>
+<div class="grid gap-8 sm:gap-10">
+	<PageHeader title={t('svc.title')} subtitle={t('svc.lead')} icon={LayoutList} />
 	{#if !data.catalogue.length}<EmptyState icon={LayoutList} title={t('apply.noProducts')} />{/if}
-	{#each destinations as d (d)}
-		<section class="grid gap-3">
-			<h2 class="text-lg font-semibold">{d}</h2>
-			<div class="grid gap-3 stagger md:grid-cols-2">
-				{#each data.catalogue.filter((c) => c.destination === d) as item (serviceKey(item))}
-					<a href={`/services/${item.destination}/${item.productCode}`} class="group">
-						<Card class="grid h-full gap-3 p-5 transition group-hover:shadow-lift">
-							<div class="flex items-start gap-2">
-								<div class="flex-1">
-									<div class="font-semibold">{item.name}</div>
-									<p class="line-clamp-2 text-sm text-muted-foreground">{text(item.publication.content?.summary, locale, item.publication.defaultLanguage) || item.publication.description}</p>
-								</div>
-								<ArrowRight class="size-4 text-muted-foreground transition group-hover:translate-x-0.5 rtl:rotate-180" />
-							</div>
-							<div class="flex flex-wrap gap-2">
-								<Badge variant="outline">{t('svc.from', { amount: f.money(indicativeTotal(item, false), item.publication.currency) })}</Badge>
-								<Badge variant="outline">{item.publication.maxEntries ? t('svc.entries.count', { count: item.publication.maxEntries }) : t('svc.entries.multiple')}</Badge>
-								<Badge variant="outline">{t('apply.validDays', { days: item.publication.validityDays })}</Badge>
-								{#if item.publication.attachments?.length}<Badge variant="secondary"><Paperclip class="size-3" />{t('svc.documentsCount', { count: item.publication.attachments.length })}</Badge>{/if}
-							</div>
-						</Card>
-					</a>
-				{/each}
+	{#each destinations as d (d.code)}
+		<section id={d.code} aria-labelledby={`${d.code}-name`} class="grid scroll-mt-20 gap-x-8 gap-y-3 sm:px-2 lg:grid-cols-[13rem_minmax(0,1fr)]">
+			<div class="px-1">
+				<h2 id={`${d.code}-name`} class="text-2xl leading-tight font-medium tracking-tight">{d.name}</h2>
+				<p class="text-muted-foreground">{n('svc.count', d.services.length)}</p>
 			</div>
+			<ul class="divide-y overflow-hidden rounded-xl border bg-card">
+				{#each d.services as item (serviceKey(item))}
+					<li>
+						<a href={`/services/${item.destination}/${item.productCode}`} class="flex flex-col gap-3 p-4 transition-colors hover:bg-muted sm:flex-row sm:justify-between sm:gap-6 sm:px-6 sm:py-5">
+							<div class="min-w-0">
+								<h3 class="text-[1.0625rem] leading-snug font-semibold">{item.name}</h3>
+								<p class="mt-1 line-clamp-2 max-w-[38em] text-[0.9375rem] text-muted-foreground">{text(item.publication.content?.summary, locale, item.publication.defaultLanguage) || item.publication.description}</p>
+								<p class="mt-2.5 flex flex-wrap gap-x-4.5 gap-y-1 text-sm font-medium">
+									<span>{item.publication.maxEntries ? n('svc.entries.count', item.publication.maxEntries) : t('svc.entries.multiple')}</span>
+									<span>{t('apply.validDays', { days: item.publication.validityDays })}</span>
+									{#if item.publication.attachments?.length}<span>{n('svc.documentsCount', item.publication.attachments.length)}</span>{/if}
+								</p>
+							</div>
+							<div class="flex items-center justify-between gap-3.5 font-semibold whitespace-nowrap">
+								{t('svc.from', { amount: f.money(indicativeTotal(item, false), item.publication.currency) })}
+								<ArrowUpRight class="size-5.5 shrink-0 text-primary rtl:-scale-x-100" />
+							</div>
+						</a>
+					</li>
+				{/each}
+			</ul>
 		</section>
 	{/each}
 </div>

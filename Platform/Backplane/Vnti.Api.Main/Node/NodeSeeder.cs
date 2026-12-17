@@ -10,6 +10,7 @@ using Vnti.Infra.Services.Applications;
 using Vnti.Infra.Services.Assessments;
 using Vnti.Infra.Services.Authorisations;
 using Vnti.Infra.Services.Catalogue;
+using Vnti.Infra.Services.Exchange;
 using Vnti.Infra.Services.Identity;
 using Vnti.Infra.Services.Integrations;
 using Vnti.Infra.Services.Movement;
@@ -33,7 +34,15 @@ public sealed class SeedOptions
     /// </summary>
     public bool CountryPack { get; set; }
     public List<SeedVerifier> Verifiers { get; set; } = [];
+
+    /// <summary>ADR-047: the demo credentials this country gave the others and received from them (vnti-admin dev-setup).</summary>
+    public string CountryGrantsPath { get; set; } = string.Empty;
 }
+
+/// <summary>One demo credential between this country and <paramref name="Country"/>.</summary>
+public sealed record SeedCredential(string Country, string ClientId, string ClientSecret, string TotpKey);
+
+public sealed record SeedCountryGrants(IReadOnlyList<SeedCredential> Given, IReadOnlyList<SeedCredential> Received);
 
 public sealed class SeedAccount
 {
@@ -78,6 +87,7 @@ public sealed class NodeSeeder(IServiceScopeFactory scopes, SeedOptions options,
         }
 
         await unitOfWork.CommitAsync(cancellationToken);
+        await SeedCountryGrantsAsync(services, unitOfWork, cancellationToken);
 
         var products = services.GetRequiredService<SvcProducts>();
         var sample = Path.Combine(AppContext.BaseDirectory, "SeedData", $"{node.CountryValue}.json");
@@ -113,6 +123,36 @@ public sealed class NodeSeeder(IServiceScopeFactory scopes, SeedOptions options,
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>
+    /// ADR-047: an approved grant for every other demo country and the credential it gave back, so the countries of a demo
+    /// stack can exchange messages at once. Allowed from private and loopback addresses only. Existing ones are kept.
+    /// </summary>
+    private async Task SeedCountryGrantsAsync(IServiceProvider services, UnitOfWork unitOfWork, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(options.CountryGrantsPath))
+        {
+            return;
+        }
+
+        var grants = JsonSerializer.Deserialize<SeedCountryGrants>(await File.ReadAllTextAsync(options.CountryGrantsPath, cancellationToken), Infra.Messaging.Outbox.JsonOptions)!;
+        var clients = services.GetRequiredService<SvcIntegrationClients>();
+        foreach (var given in grants.Given)
+        {
+            await clients.SeedCountryGrantAsync(given.ClientId, given.Country, given.ClientSecret, given.TotpKey, PrivateNetworks, cancellationToken);
+        }
+
+        var partners = services.GetRequiredService<SvcPartnerAccess>();
+        var held = (await partners.ListAsync(cancellationToken)).Where(p => p.ClientId is not null).Select(p => p.Country).ToHashSet(StringComparer.Ordinal);
+        foreach (var received in grants.Received.Where(r => !held.Contains(r.Country)))
+        {
+            await partners.SaveAsync(received.Country, new PartnerCredentialInput(received.ClientId, received.ClientSecret, received.TotpKey), "seed", cancellationToken);
+        }
+
+        await unitOfWork.CommitAsync(cancellationToken);
+    }
+
+    private static readonly string[] PrivateNetworks = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.1", "::1"];
 
     /// <summary>Adds each pack product that does not exist yet (draft, request, second-person approval) and the templates once.</summary>
     private static async Task SeedPackAsync(IServiceProvider services, UnitOfWork unitOfWork, string sample, ILogger logger, CancellationToken cancellationToken)

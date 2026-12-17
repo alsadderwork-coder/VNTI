@@ -59,6 +59,11 @@ public sealed class SvcAudit(ISessionFactory sessionFactory, StoreKind store, Co
         head.LastSequence = sequence;
         head.LastHash = hash;
         await session.FlushAsync(cancellationToken);
+
+        // A unit of work keeps its session across commits. Locking a row the session already holds does not read it again,
+        // so a head kept here would miss the events another process appended after the commit. Forget it; the next append
+        // reads it under its own lock.
+        await session.EvictAsync(head, cancellationToken);
         return auditEvent;
     }
 

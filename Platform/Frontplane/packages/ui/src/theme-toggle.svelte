@@ -17,7 +17,7 @@
 	}
 </script>
 
-<button type="button" class="relative inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground" aria-label={label} title={label} onclick={toggle}>
+<button type="button" class="relative inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-card hover:text-foreground" aria-label={label} title={label} onclick={toggle}>
 	<Sun class="size-4 transition-all duration-300 dark:-rotate-90 dark:scale-0" />
 	<Moon class="absolute size-4 rotate-90 scale-0 transition-all duration-300 dark:rotate-0 dark:scale-100" />
 </button>

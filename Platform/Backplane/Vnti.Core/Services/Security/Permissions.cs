@@ -49,6 +49,18 @@ public static class Permissions
 
     /// <summary>ADR-045: send a case's run back to an earlier step, or terminate it into manual review (node).</summary>
     public const string WorkflowControl = "workflow.control";
+
+    // What another member country may send (ADR-047). Held by integration clients of member countries only, never by staff
+    // or outside systems. ExchangeRules says which message types each one covers.
+    public const string ExchangeApplications = "exchange.applications";
+    public const string ExchangeStatus = "exchange.status";
+    public const string ExchangeCards = "exchange.cards";
+    public const string ExchangeAuthorisations = "exchange.authorisations";
+    public const string ExchangeAttestations = "exchange.attestations";
+    public const string ExchangeDataRequests = "exchange.data-requests";
+    public const string ExchangeTrips = "exchange.trips";
+    public const string ExchangeCatalogue = "exchange.catalogue";
+    public const string ExchangeDisclosures = "exchange.disclosures";
 }
 
 /// <summary>Roles and the permissions they carry. A role belongs to one kind of account.</summary>
@@ -106,8 +118,10 @@ public static class Roles
     };
 }
 
-/// <summary>A permission as the role editor shows it (ADR-039, after AMAN's permission modules).</summary>
-public sealed record PermissionDescriptor(string Code, string Module, string En, string Ar, bool Node, bool Home, bool IntegrationAssignable);
+/// <summary>A permission as the role editor and the integration client editor show it (ADR-039, ADR-047).</summary>
+/// <param name="IntegrationAssignable">May be given to an outside system.</param>
+/// <param name="CountryAssignable">May be given to a member country. Never together with a staff or outside-system permission.</param>
+public sealed record PermissionDescriptor(string Code, string Module, string En, string Ar, bool Node, bool Home, bool IntegrationAssignable, bool CountryAssignable = false);
 
 public sealed record PermissionModuleDescriptor(string Code, string En, string Ar, IReadOnlyList<PermissionDescriptor> Permissions);
 
@@ -143,6 +157,15 @@ public static class PermissionCatalogue
         new(Permissions.DuplicateReview, "platform", "Review continuity cases", "مراجعة حالات الاستمرارية", false, true, false),
         new(Permissions.TrustStoreManage, "platform", "Manage the trust store", "إدارة مخزن الثقة", false, true, false),
         new(Permissions.DataRequestsDecide, "platform", "Decide data requests", "البت في طلبات البيانات", false, true, false),
+        new(Permissions.ExchangeApplications, "exchange-applications", "Send applications and applicants' replies", "إرسال الطلبات وردود مقدميها", false, false, false, true),
+        new(Permissions.ExchangeStatus, "exchange-applications", "Send status changes and first entries", "إرسال تغييرات الحالة وأول دخول", false, false, false, true),
+        new(Permissions.ExchangeCards, "exchange-applications", "Add a grant to a traveller's card", "إضافة تصريح إلى بطاقة المسافر", false, false, false, true),
+        new(Permissions.ExchangeAuthorisations, "exchange-authorisations", "Report document, employer and device changes", "الإبلاغ عن تغيّر الوثيقة أو جهة العمل أو الجهاز", false, false, false, true),
+        new(Permissions.ExchangeAttestations, "exchange-authorisations", "Ask for home attestations and send results", "طلب شهادات البلد الأم وإرسال نتائجها", false, false, false, true),
+        new(Permissions.ExchangeDataRequests, "exchange-requests", "Send and answer information requests", "إرسال طلبات المعلومات والرد عليها", false, false, false, true),
+        new(Permissions.ExchangeTrips, "exchange-trips", "Send trips, check results and issuer questions", "إرسال الرحلات ونتائج الفحص وأسئلة جهة الإصدار", false, false, false, true),
+        new(Permissions.ExchangeCatalogue, "exchange-publications", "Publish products, carrier rules and country profile", "نشر المنتجات وقواعد الناقلين وملف الدولة", false, false, false, true),
+        new(Permissions.ExchangeDisclosures, "exchange-publications", "Report who received a traveller's data", "الإبلاغ عمّن استلم بيانات المسافر", false, false, false, true),
     ];
 
     private static readonly (string Code, string En, string Ar)[] ModuleNames =
@@ -153,18 +176,31 @@ public static class PermissionCatalogue
         ("access", "Access control", "التحكم بالوصول"),
         ("oversight", "Oversight", "الرقابة"),
         ("platform", "Platform", "المنصة"),
+        ("exchange-applications", "Applications", "الطلبات"),
+        ("exchange-authorisations", "Authorisations", "التصاريح"),
+        ("exchange-requests", "Information requests", "طلبات المعلومات"),
+        ("exchange-trips", "Trips", "الرحلات"),
+        ("exchange-publications", "Publications", "المنشورات"),
     ];
 
     /// <summary>Not editable through roles: traveller self-service.</summary>
     public static readonly IReadOnlySet<string> NotAssignable = new HashSet<string>(StringComparer.Ordinal) { Permissions.ProfileSelf };
 
-    public static IReadOnlyList<PermissionModuleDescriptor> Modules(bool platform) =>
-        ModuleNames.Select(m => new PermissionModuleDescriptor(m.Code, m.En, m.Ar, All.Where(p => p.Module == m.Code && (platform ? p.Home : p.Node)).ToList()))
+    public static IReadOnlyList<PermissionModuleDescriptor> Modules(bool platform) => Grouped(p => platform ? p.Home : p.Node);
+
+    /// <summary>What an integration client may be given, by module: a member country's permissions or an outside system's (ADR-047).</summary>
+    public static IReadOnlyList<PermissionModuleDescriptor> ClientModules(bool memberCountry) => Grouped(p => memberCountry ? p.CountryAssignable : p.IntegrationAssignable);
+
+    private static List<PermissionModuleDescriptor> Grouped(Func<PermissionDescriptor, bool> include) =>
+        ModuleNames.Select(m => new PermissionModuleDescriptor(m.Code, m.En, m.Ar, All.Where(p => p.Module == m.Code && include(p)).ToList()))
             .Where(m => m.Permissions.Count > 0).ToList();
 
     public static bool AppliesTo(string permission, bool platform) => All.Any(p => p.Code == permission && (platform ? p.Home : p.Node));
 
     public static bool IntegrationAssignable(string permission) => All.Any(p => p.Code == permission && p.IntegrationAssignable);
+
+    /// <summary>ADR-047: what one member country may grant another. Never case access, so no country can read another's cases.</summary>
+    public static bool CountryAssignable(string permission) => All.Any(p => p.Code == permission && p.CountryAssignable);
 
     /// <summary>Permissions an administrator role always keeps, so nobody can lock the deployment out of its own administration.</summary>
     public static readonly IReadOnlyList<string> AdminFloor = [Permissions.UsersManage, Permissions.RolesManage];

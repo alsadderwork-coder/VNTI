@@ -36,7 +36,7 @@ public sealed class FederationController : ControllerBase
 
     [HttpPost(HttpFederationTransport.Path)]
     [AllowAnonymous]
-    public async Task<IResult> ReceiveEnvelope([FromServices] EnvelopeVerifier verifier, [FromServices] MessageDispatcher dispatcher, [FromServices] SvcAudit audit, [FromServices] FederationMtls mtls, CancellationToken cancellationToken)
+    public async Task<IResult> ReceiveEnvelope([FromServices] EnvelopeVerifier verifier, [FromServices] MessageDispatcher dispatcher, [FromServices] SvcAudit audit, [FromServices] FederationMtls mtls, [FromServices] CountryGrantCheck grants, CancellationToken cancellationToken)
     {
         var http = HttpContext;
         if (http.Request.ContentLength is > MaxEnvelopeBytes)
@@ -62,6 +62,16 @@ public sealed class FederationController : ControllerBase
                 new AuditEntry("federation", "federation.envelope.rejected", AuditOutcomes.Denied, Reason: $"mtls: {transportProblem}"),
                 cancellationToken);
             return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "client certificate rejected");
+        }
+
+        // ADR-047: what this country granted the sender's country. The sender is proven by now, so it is told the reason.
+        if (await grants.RefusalAsync(http, verified.Sender, verified.Message.MessageType, cancellationToken) is { } refusal)
+        {
+            await audit.AppendAsync(
+                new AuditEntry(verified.Sender, "federation.grant.refused", AuditOutcomes.Denied, TargetType: verified.Message.MessageType, TargetId: verified.MessageId,
+                    Reason: $"{refusal.Reason} (from {CountryGrantCheck.AddressOf(http.Connection.RemoteIpAddress)})", Purpose: verified.Message.Purpose, CorrelationId: verified.Message.CorrelationId),
+                cancellationToken);
+            return Results.Problem(statusCode: refusal.StatusCode, title: "grant refused", detail: refusal.Reason);
         }
 
         var result = await dispatcher.DispatchAsync(

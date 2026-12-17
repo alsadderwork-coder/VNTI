@@ -2,54 +2,45 @@
 @inject HomeSession Session
 @inject NavigationManager Navigation
 
-<h1>Identity continuity</h1>
-<p class="muted">A new passport on an active profile is checked against the profile's own face enrolment, the gallery and the chip. Renewals, and a single change of name or nationality on a passport whose chip passed Passive Authentication, resolve on their own. The cases below did not, and the traveller's profile is on hold until you decide. Approving applies the proposed details; rejecting asks the traveller to correct the profile. Possible matches with other profiles are listed for information; merging profiles is never done here.</p>
+<PageHead Title="Identity continuity" Icon="continuity">
+    <ChildContent>A new passport on an active profile is checked against the profile's own face enrolment, the gallery and the chip. Renewals, and a single change of name or nationality on a passport whose chip passed Passive Authentication, resolve on their own. The cases below did not, and the traveller's profile is on hold until you decide. Approving applies the proposed details; rejecting asks the traveller to correct the profile. Possible matches with other profiles are listed for information; merging profiles is never done here.</ChildContent>
+    <Actions><a class="button secondary" href="/continuity?all=@(All ? 0 : 1)">@(All ? "Show open cases only" : "Show decided cases too")</a></Actions>
+</PageHead>
 
-@if (Decided == 1)
-{
-    <div class="alert">Decision recorded.</div>
-}
-@if (!string.IsNullOrEmpty(Error))
-{
-    <div class="alert danger">@Error</div>
-}
-
-<p>
-    <a href="/continuity?all=@(All ? 0 : 1)">@(All ? "Show open cases only" : "Show decided cases too")</a>
-</p>
+<Notices Done="@(Decided == 1 ? "Decision recorded." : null)" Error="@Error" />
 
 @if (cases is { Count: 0 })
 {
-    <div class="card">No cases.</div>
+    <div class="empty">No cases.</div>
 }
 else if (cases is not null)
 {
     @foreach (var c in cases)
     {
         <div class="card">
-            <div style="display:flex;justify-content:space-between">
-                <strong>@c.Change, opened @c.CreatedAt.ToString("u")</strong>
+            <div class="card-head">
+                <h2>@c.Change, opened @c.CreatedAt.ToString("u")</h2>
                 <span class="badge @(c.Status == "Review" ? "warn" : "")">@c.Status</span>
             </div>
             @if (!string.IsNullOrEmpty(c.Reason))
             {
                 <p>Traveller's reason: @c.Reason</p>
             }
-            <table>
-                <thead><tr><th></th><th>Given names</th><th>Surname</th><th>Date of birth</th><th>Nationality</th></tr></thead>
+            <div class="table"><table>
+                <thead><tr><th>Details</th><th>Given names</th><th>Surname</th><th>Date of birth</th><th>Nationality</th></tr></thead>
                 <tbody>
-                    <tr><td>Current</td><td>@c.Current?.GivenNames</td><td>@c.Current?.Surname</td><td>@c.Current?.DateOfBirth</td><td>@c.Current?.Nationality</td></tr>
+                    <tr><td>Current</td><td data-label="Given names">@c.Current?.GivenNames</td><td data-label="Surname">@c.Current?.Surname</td><td data-label="Date of birth">@c.Current?.DateOfBirth</td><td data-label="Nationality">@c.Current?.Nationality</td></tr>
                     @if (c.Proposed is not null)
                     {
-                        <tr><td>Proposed</td><td>@c.Proposed.GivenNames</td><td>@c.Proposed.Surname</td><td>@c.Proposed.DateOfBirth</td><td>@c.Proposed.Nationality</td></tr>
+                        <tr><td>Proposed</td><td data-label="Given names">@c.Proposed.GivenNames</td><td data-label="Surname">@c.Proposed.Surname</td><td data-label="Date of birth">@c.Proposed.DateOfBirth</td><td data-label="Nationality">@c.Proposed.Nationality</td></tr>
                     }
                 </tbody>
-            </table>
+            </table></div>
             @if (c.Document is { } d)
             {
                 <p class="muted">New document: @d.DocumentType @d.IssuingCountry @d.NumberMasked, expires @d.ExpiresOn, chip @d.ChipStatus</p>
             }
-            <ul>
+            <ul class="break">
                 @foreach (var f in c.Findings)
                 {
                     <li>@f</li>
@@ -57,13 +48,13 @@ else if (cases is not null)
             </ul>
             @if (c.Status == "Review")
             {
-                <form method="post" action="/continuity/@c.Id/decide" class="inline" style="margin-top:12px">
+                <form method="post" action="/continuity/@c.Id/decide" class="form decide">
                     <AntiforgeryToken />
-                    <select name="decision">
+                    <label>Decision<select name="decision">
                         <option value="approve">Approve: same person</option>
                         <option value="reject">Reject</option>
-                    </select>
-                    <input name="note" required maxlength="1000" placeholder="Decision note (audited)" style="flex:1" />
+                    </select></label>
+                    <label>Decision note (audited)<input name="note" required maxlength="1000" /></label>
                     <button type="submit">Record</button>
                 </form>
             }

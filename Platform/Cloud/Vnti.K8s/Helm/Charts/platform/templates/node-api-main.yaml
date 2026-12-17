@@ -23,6 +23,8 @@
 {{- $_ := set $config "Wallet__RequireClientAttestation" (toString (ne $root.Values.environment "Development")) -}}
 {{- range (include "vnti.members" $root | fromJsonArray) -}}
 {{- $_ := set $config (printf "Federation__Peers__home_%s" .code) .homeIntegrationUrl -}}
+{{- /* ADR-047: the other countries' nodes, where this node gets its grant tokens. */}}
+{{- if ne .code $country.code }}{{ $_ := set $config (printf "Federation__Peers__node_%s" .code) .nodeIntegrationUrl }}{{ end -}}
 {{- $_ := set $config (printf "Wallet__HomeSignInUrls__%s" .code) (printf "%s/wallet/authorize" .webTraveller) -}}
 {{- $_ := set $config (printf "Node__PaymentReturnUrls__%s" .code) (printf "%s/applications" .webTraveller) -}}
 {{- end -}}

@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { Link2, ScrollText, ShieldCheck } from '@lucide/svelte';
 	import Card from '@vnti/ui/card.svelte';
+	import PageHeader from '@vnti/ui/page-header.svelte';
 	import CardHeader from '@vnti/ui/card-header.svelte';
 	import CardTitle from '@vnti/ui/card-title.svelte';
 	import CardDescription from '@vnti/ui/card-description.svelte';
@@ -13,14 +15,23 @@
 	const { t } = $derived(i18n(page.data.locale));
 </script>
 
+{#snippet values(record: unknown)}
+	<dl class="details-grid text-sm" dir="ltr">
+		{#each Object.entries((record ?? {}) as Record<string, unknown>) as [name, value] (name)}
+			<dt class="text-muted-foreground">{name}</dt>
+			<dd class="font-mono text-xs leading-5">{value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value ?? '-')}</dd>
+		{/each}
+	</dl>
+{/snippet}
+
 <div class="grid gap-6">
-	<h1 class="text-2xl font-semibold">{t('nav.audit')}</h1>
+	<PageHeader title={t('nav.audit')} icon={ScrollText} />
 	<Card>
-		<CardHeader><CardTitle>{t('audit.verify')}</CardTitle><CardDescription>{t('audit.verify.description')}</CardDescription></CardHeader>
-		<CardContent><pre dir="ltr" class="overflow-x-auto text-xs">{JSON.stringify(data.verify, null, 2)}</pre></CardContent>
+		<CardHeader icon={ShieldCheck}><CardTitle>{t('audit.verify')}</CardTitle><CardDescription>{t('audit.verify.description')}</CardDescription></CardHeader>
+		<CardContent>{@render values(data.verify)}</CardContent>
 	</Card>
 	<Card>
-		<CardHeader><CardTitle>{t('audit.head')}</CardTitle><CardDescription>{t('audit.head.description')}</CardDescription></CardHeader>
-		<CardContent><pre dir="ltr" class="overflow-x-auto text-xs">{JSON.stringify(data.head, null, 2)}</pre></CardContent>
+		<CardHeader icon={Link2}><CardTitle>{t('audit.head')}</CardTitle><CardDescription>{t('audit.head.description')}</CardDescription></CardHeader>
+		<CardContent>{@render values(data.head)}</CardContent>
 	</Card>
 </div>

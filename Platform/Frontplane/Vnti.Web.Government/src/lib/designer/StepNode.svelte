@@ -34,7 +34,7 @@
 
 <div
 	class={cn(
-		'group relative w-60 rounded-xl border bg-card px-3 py-2.5 text-card-foreground shadow-soft transition-[box-shadow,transform,opacity] duration-200 ease-out-expo hover:-translate-y-0.5 hover:shadow-lift',
+		'group relative w-60 rounded-xl border bg-card px-3 py-2.5 text-card-foreground shadow-soft transition-[border-color,opacity] duration-200 hover:border-primary/50',
 		selected && `ring-2 ${tone.ring}`,
 		data.issues > 0 && 'border-destructive/60',
 		data.dimmed && 'opacity-40',

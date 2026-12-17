@@ -11,9 +11,9 @@
 	}
 </script>
 
-<span class="inline-flex items-center gap-1 rounded-md border bg-muted px-1.5 py-0.5 font-mono text-xs">
-	{value}
-	<button type="button" class="rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground" aria-label={copyLabel} onclick={copy}>
+<span class="inline-flex max-w-full items-center gap-1 rounded-md border bg-muted px-1.5 py-0.5 font-mono text-xs">
+	<span class="min-w-0 break-all" dir="ltr">{value}</span>
+	<button type="button" class="-my-1 shrink-0 rounded p-1.5 text-muted-foreground transition-colors hover:text-foreground" aria-label={copyLabel} onclick={copy}>
 		{#if copied}<Check class="size-3 text-success" />{:else}<Copy class="size-3" />{/if}
 	</button>
 </span>

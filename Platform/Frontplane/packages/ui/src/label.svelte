@@ -6,4 +6,4 @@
 	let { class: className, children, ...rest }: HTMLLabelAttributes & { children?: Snippet } = $props();
 </script>
 
-<label class={cn('flex flex-col gap-1.5 text-sm leading-none font-medium select-none', className)} {...rest}>{@render children?.()}</label>
+<label class={cn('flex min-w-0 flex-col gap-1.5 text-sm leading-snug font-medium', className)} {...rest}>{@render children?.()}</label>

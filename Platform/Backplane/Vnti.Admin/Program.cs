@@ -122,6 +122,7 @@ app.MapPost("/staff/{id:guid}/unlock", (Guid id, IFormCollection form, HomeSessi
 app.MapPost("/staff/{id:guid}/reinvite", (Guid id, IFormCollection form, HomeSession session, CancellationToken ct) =>
     Act("/staff", "A new invitation code was sent.", () => session.PostAsync($"/api/platform/users/{id}/reinvite", new { }, ct)));
 
+app.MapStaticAssets();
 app.MapRazorComponents<App>();
 
 await app.RunAsync();

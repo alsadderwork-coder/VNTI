@@ -2,16 +2,21 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using NHibernate;
 using NHibernate.Linq;
+using Vnti.Contracts.Federation;
 using Vnti.Core.Domain.Common;
 using Vnti.Core.Domain.Constants;
 using Vnti.Core.Domain.Entities;
 using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services;
+using Vnti.Core.Services.Messaging;
 using Vnti.Core.Services.Security;
+using Vnti.Infra.Messaging;
 using Vnti.Infra.NHibernate;
 using Vnti.Infra.NHibernate.Mapping;
 using Vnti.Infra.NHibernate.Types;
+using Vnti.Infra.Security;
 using Vnti.Infra.Security.Tokens;
 using Vnti.Infra.Services.Audit;
 
@@ -20,6 +25,7 @@ namespace Vnti.Infra.Services.Identity;
 public sealed record IntegrationClientView(
     Guid Id,
     string ClientId,
+    string? MemberCountry,
     string Name,
     string? Description,
     IReadOnlyList<string> Scopes,
@@ -27,63 +33,143 @@ public sealed record IntegrationClientView(
     IntegrationClientStatus Status,
     string CreatedBy,
     DateTimeOffset CreatedAt,
+    string ChangedBy,
     string? ApprovedBy,
     DateTimeOffset? ApprovedAt,
     DateTimeOffset? SecretRotatedAt,
+    bool HasTotpKey,
+    DateTimeOffset? TotpRotatedAt,
     DateTimeOffset? LastUsedAt,
-    string? LastUsedFrom);
+    string? LastUsedFrom)
+{
+    /// <summary>Who created and approved it, by name. Filled in the list only; null when the account no longer exists.</summary>
+    public string? CreatedByName { get; init; }
 
-public sealed record IntegrationClientInput(string Name, string? Description, IReadOnlyList<string> Scopes, IReadOnlyList<string> Networks);
+    public string? ApprovedByName { get; init; }
+}
 
-/// <summary>The client and its secret, returned once at creation and at rotation; the secret is never stored or shown again.</summary>
-public sealed record IntegrationClientSecret(IntegrationClientView Client, string Secret);
+/// <param name="MemberCountry">The member country this client is for, or null for an outside system. Read at creation only.</param>
+public sealed record IntegrationClientInput(string Name, string? Description, IReadOnlyList<string> Scopes, IReadOnlyList<string> Networks, string? MemberCountry = null);
+
+/// <summary>The client with what was just generated, returned once: both at creation, one of them at a renewal. Never shown again.</summary>
+public sealed record IntegrationClientSecret(IntegrationClientView Client, string? Secret, string? TotpKey);
+
+/// <summary>What the editor offers: the members without a grant yet, and the permissions for each kind of client.</summary>
+public sealed record IntegrationClientOptions(IReadOnlyList<string> Members, IReadOnlyList<PermissionModuleDescriptor> CountryModules, IReadOnlyList<PermissionModuleDescriptor> SystemModules);
 
 public sealed record IntegrationTokenResult(string AccessToken, int ExpiresInSeconds, IReadOnlyList<string> Scopes);
 
 /// <summary>
-/// Integration clients of this node (ADR-039, modelled on AMAN's integration clients): the secret is
-/// random and kept as a SHA-256 hash, compared in constant time; a client works only from its listed networks; a
-/// new client, and any change to its permissions or networks, needs a second administrator's approval; tokens carry
-/// only the client's permissions. Every refusal is audited with the address it came from.
+/// Integration clients of this node: the member countries it lets send messages and the outside systems it lets call its
+/// API (ADR-039, ADR-047). A token needs the client id, the secret (kept as a SHA-256 hash, compared in constant time), a
+/// TOTP code that has not been used before, and a listed address. A new client, and any change to its permissions or
+/// networks, needs a second administrator's approval. Every refusal is audited with the address it came from. Each
+/// change to a member country's grant is sent to this country's traveller service, without secrets.
 /// </summary>
-public sealed class SvcIntegrationClients(UnitOfWork unitOfWork, SvcAudit audit, SvcAccessToken tokens, TimeProvider timeProvider, string countryCode)
+public sealed class SvcIntegrationClients(
+    UnitOfWork unitOfWork,
+    SvcAudit audit,
+    SvcAccessToken tokens,
+    GrantTokenService grantTokens,
+    FieldProtector protector,
+    IMemberDirectory directory,
+    TimeProvider timeProvider,
+    string countryCode)
 {
     public const int MaxNetworks = 20;
     public const string SubjectPrefix = "client:";
 
-    public async Task<IReadOnlyList<IntegrationClientView>> ListAsync(CancellationToken cancellationToken) =>
-        (await unitOfWork.Session.Query<IntegrationClient>().OrderBy(c => c.Name).ToListAsync(cancellationToken)).Select(ToView).ToList();
+    public async Task<IReadOnlyList<IntegrationClientView>> ListAsync(CancellationToken cancellationToken)
+    {
+        var clients = await unitOfWork.Session.Query<IntegrationClient>().OrderBy(c => c.Name).ToListAsync(cancellationToken);
+        var people = clients.SelectMany(c => new[] { c.CreatedBy, c.ApprovedBy }).Select(AccountId).OfType<Guid>().Distinct().ToList();
+        var names = people.Count == 0 ? [] : (await unitOfWork.Session.Query<UserAccount>().Where(a => people.Contains(a.Id)).Select(a => new { a.Id, a.DisplayName }).ToListAsync(cancellationToken)).ToDictionary(a => a.Id, a => a.DisplayName);
+        string? NameOf(string? actor) => AccountId(actor) is { } id ? names.GetValueOrDefault(id) : null;
+        return clients.Select(c => ToView(c) with { CreatedByName = NameOf(c.CreatedBy), ApprovedByName = NameOf(c.ApprovedBy) }).ToList();
+    }
+
+    private static Guid? AccountId(string? actor) => Guid.TryParse(actor, out var id) ? id : null;
+
+    /// <summary>Other member countries from the signed member list that have no grant yet, and the permissions per kind of client.</summary>
+    public async Task<IntegrationClientOptions> OptionsAsync(CancellationToken cancellationToken)
+    {
+        var granted = await unitOfWork.Session.Query<IntegrationClient>().Where(c => c.MemberCountry != null).Select(c => c.MemberCountry).ToListAsync(cancellationToken);
+        return new IntegrationClientOptions(OtherMembers(directory, countryCode).Except(granted.OfType<string>(), StringComparer.Ordinal).ToList(), PermissionCatalogue.ClientModules(memberCountry: true), PermissionCatalogue.ClientModules(memberCountry: false));
+    }
+
+    /// <summary>Every other country with a deployment in the signed member list.</summary>
+    public static IReadOnlyList<string> OtherMembers(IMemberDirectory directory, string countryCode) =>
+        directory.Nodes().Concat(directory.HomeServices()).Select(Deployments.CountryOf).OfType<string>()
+            .Where(c => !string.Equals(c, countryCode, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
 
     public async Task<IntegrationClientSecret> CreateAsync(IntegrationClientInput input, string actor, CancellationToken cancellationToken)
     {
-        var (scopes, networks) = Check(input);
-        var now = timeProvider.GetUtcNow();
-        var secret = SvcAccountAuth.Base64UrlToken(32);
-        var client = IntegrationClient.Create(Guid.CreateVersion7(), $"ic-{countryCode.ToLowerInvariant()}-{SvcAccountAuth.Base64UrlToken(9).ToLowerInvariant().Replace('_', 'x').Replace('-', 'y')}", input.Name.Trim(), input.Description?.Trim(), Hash(secret), Json(scopes), Json(networks), actor, now);
-        client.SecretRotatedAt = now;
+        var member = string.IsNullOrWhiteSpace(input.MemberCountry) ? null : input.MemberCountry.Trim().ToUpperInvariant();
+        if (member is not null)
+        {
+            if (!OtherMembers(directory, countryCode).Contains(member, StringComparer.Ordinal))
+            {
+                throw ServiceProblemException.Invalid("memberCountry", $"'{member}' is not another country in the member list");
+            }
+
+            if (await unitOfWork.Session.Query<IntegrationClient>().AnyAsync(c => c.MemberCountry == member, cancellationToken))
+            {
+                throw ServiceProblemException.Conflict("member-has-grant", $"{member} already has a grant; change that one");
+            }
+        }
+
+        var clientId = $"ic-{countryCode.ToLowerInvariant()}-{SvcAccountAuth.Base64UrlToken(9).ToLowerInvariant().Replace('_', 'x').Replace('-', 'y')}";
+        return await AddAsync(clientId, member, input, SvcAccountAuth.Base64UrlToken(32), Totp.NewKey(), actor, cancellationToken);
+    }
+
+    /// <summary>Demo setup only (never called in Production): an approved grant with a credential both countries already hold.</summary>
+    public async Task SeedCountryGrantAsync(string clientId, string member, string secret, string totpKey, IReadOnlyList<string> networks, CancellationToken cancellationToken)
+    {
+        if (await unitOfWork.Session.Query<IntegrationClient>().AnyAsync(c => c.MemberCountry == member, cancellationToken))
+        {
+            return;
+        }
+
+        var permissions = PermissionCatalogue.ClientModules(memberCountry: true).SelectMany(m => m.Permissions).Select(p => p.Code).ToList();
+        var issued = await AddAsync(clientId, member, new IntegrationClientInput($"Member country {member}", "Seeded by the demo setup", permissions, networks, member), secret, totpKey, "seed", cancellationToken);
+        await ApproveAsync(issued.Client.Id, "seed:approver", cancellationToken);
+    }
+
+    private async Task<IntegrationClientSecret> AddAsync(string clientId, string? member, IntegrationClientInput input, string secret, string totpKey, string actor, CancellationToken cancellationToken)
+    {
+        var (scopes, networks) = Check(input, member is not null);
+        var client = IntegrationClient.Create(Guid.CreateVersion7(), clientId, member, input.Name.Trim(), input.Description?.Trim(), Hash(secret), protector.Protect(totpKey), Json(scopes), Json(networks), actor, timeProvider.GetUtcNow());
         await unitOfWork.Session.SaveAsync(client, cancellationToken);
-        await AuditAsync(actor, "integration-client.created", client, $"scopes {string.Join(", ", scopes)}; networks {string.Join(", ", networks)}", cancellationToken);
-        return new IntegrationClientSecret(ToView(client), secret);
+        await AuditAsync(actor, "integration-client.created", client, $"{(member is null ? "outside system" : $"member country {member}")}; scopes {string.Join(", ", scopes)}; networks {string.Join(", ", networks)}", cancellationToken);
+        await TellHomeAsync(client, cancellationToken);
+        return new IntegrationClientSecret(ToView(client), secret, totpKey);
     }
 
     /// <summary>Changes name, permissions or networks. A change to permissions or networks needs approval again.</summary>
     public async Task<IntegrationClientView> UpdateAsync(Guid id, IntegrationClientInput input, string actor, CancellationToken cancellationToken)
     {
-        var (scopes, networks) = Check(input);
         var client = await GetAsync(id, cancellationToken);
-        var widened = client.ScopesJson != Json(scopes) || client.NetworksJson != Json(networks);
+        var (scopes, networks) = Check(input, client.MemberCountry is not null);
+        var changed = client.ScopesJson != Json(scopes) || client.NetworksJson != Json(networks);
         client.Name = input.Name.Trim();
         client.Description = input.Description?.Trim();
         client.ScopesJson = Json(scopes);
         client.NetworksJson = Json(networks);
-        if (widened && client.Status == IntegrationClientStatus.Active)
+        if (changed)
         {
-            client.Status = IntegrationClientStatus.Pending;
+            // A suspended client stays suspended; it passes approval again when it is reinstated.
+            client.Status = client.Status == IntegrationClientStatus.Active ? IntegrationClientStatus.Pending : client.Status;
+            client.ChangedBy = actor;
             client.ApprovedBy = null;
             client.ApprovedAt = null;
         }
 
-        await AuditAsync(actor, "integration-client.updated", client, widened ? $"needs approval: scopes {string.Join(", ", scopes)}; networks {string.Join(", ", networks)}" : "name or description", cancellationToken);
+        await AuditAsync(actor, "integration-client.updated", client, changed ? $"needs approval: scopes {string.Join(", ", scopes)}; networks {string.Join(", ", networks)}" : "name or description", cancellationToken);
+        if (changed)
+        {
+            await GrantChangedAsync(client, cancellationToken);
+        }
+
         return ToView(client);
     }
 
@@ -95,9 +181,9 @@ public sealed class SvcIntegrationClients(UnitOfWork unitOfWork, SvcAudit audit,
             throw ServiceProblemException.Conflict("not-pending", "only a pending client is approved");
         }
 
-        if (client.CreatedBy == actor)
+        if (client.ChangedBy == actor)
         {
-            await AuditAsync(actor, "integration-client.approved", client, "approver created the client", cancellationToken, AuditOutcomes.Denied);
+            await AuditAsync(actor, "integration-client.approved", client, "approver made the last change", cancellationToken, AuditOutcomes.Denied);
             throw ServiceProblemException.Forbidden("dual-control", "a second administrator must approve the client");
         }
 
@@ -105,6 +191,7 @@ public sealed class SvcIntegrationClients(UnitOfWork unitOfWork, SvcAudit audit,
         client.ApprovedBy = actor;
         client.ApprovedAt = timeProvider.GetUtcNow();
         await AuditAsync(actor, "integration-client.approved", client, null, cancellationToken);
+        await GrantChangedAsync(client, cancellationToken);
         return ToView(client);
     }
 
@@ -116,8 +203,14 @@ public sealed class SvcIntegrationClients(UnitOfWork unitOfWork, SvcAudit audit,
         }
 
         var client = await GetAsync(id, cancellationToken);
+        if (client.Status == IntegrationClientStatus.Suspended)
+        {
+            throw ServiceProblemException.Conflict("already-suspended", "the client is already suspended");
+        }
+
         client.Status = IntegrationClientStatus.Suspended;
         await AuditAsync(actor, "integration-client.suspended", client, reason, cancellationToken);
+        await GrantChangedAsync(client, cancellationToken);
         return ToView(client);
     }
 
@@ -131,9 +224,11 @@ public sealed class SvcIntegrationClients(UnitOfWork unitOfWork, SvcAudit audit,
         }
 
         client.Status = IntegrationClientStatus.Pending;
+        client.ChangedBy = actor;
         client.ApprovedBy = null;
         client.ApprovedAt = null;
         await AuditAsync(actor, "integration-client.reinstated", client, "awaits approval", cancellationToken);
+        await GrantChangedAsync(client, cancellationToken);
         return ToView(client);
     }
 
@@ -144,19 +239,44 @@ public sealed class SvcIntegrationClients(UnitOfWork unitOfWork, SvcAudit audit,
         client.SecretHash = Hash(secret);
         client.SecretRotatedAt = timeProvider.GetUtcNow();
         await AuditAsync(actor, "integration-client.secret-rotated", client, null, cancellationToken);
-        return new IntegrationClientSecret(ToView(client), secret);
+        return new IntegrationClientSecret(ToView(client), secret, null);
     }
 
-    /// <summary>Client credentials grant. The caller's address must be in the client's networks; failures say nothing about why.</summary>
-    public async Task<IntegrationTokenResult?> TokenAsync(string clientId, string secret, IPAddress? from, CancellationToken cancellationToken)
+    /// <summary>A new TOTP key; codes of the old one stop working at once. The secret stays.</summary>
+    public async Task<IntegrationClientSecret> RotateTotpAsync(Guid id, string actor, CancellationToken cancellationToken)
     {
-        var client = await unitOfWork.Session.Query<IntegrationClient>().SingleOrDefaultAsync(c => c.ClientId == clientId, cancellationToken);
+        var client = await GetAsync(id, cancellationToken);
+        var key = Totp.NewKey();
+        client.TotpKeyProtected = protector.Protect(key);
+        client.TotpLastStep = null;
+        client.TotpRotatedAt = timeProvider.GetUtcNow();
+        await AuditAsync(actor, "integration-client.totp-rotated", client, null, cancellationToken);
+        return new IntegrationClientSecret(ToView(client), null, key);
+    }
+
+    /// <summary>
+    /// Client credentials grant with a TOTP code. The row is locked while the code is checked, so a code works once even
+    /// when two requests bring it together. The caller's address must be in the client's networks. Failures say nothing
+    /// about why; the audit trail does. A member country gets a grant token, an outside system an API token.
+    /// </summary>
+    public async Task<IntegrationTokenResult?> TokenAsync(string clientId, string secret, string? totpCode, IPAddress? from, CancellationToken cancellationToken)
+    {
+        var id = await unitOfWork.Session.Query<IntegrationClient>().Where(c => c.ClientId == clientId).Select(c => (Guid?)c.Id).SingleOrDefaultAsync(cancellationToken);
+        var client = id is null ? null : await unitOfWork.Session.GetAsync<IntegrationClient>(id.Value, LockMode.Upgrade, cancellationToken);
         var address = from is null ? "unknown" : Normalise(from).ToString();
         string? refusal = client is null ? "unknown client"
             : !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(client.SecretHash), Encoding.ASCII.GetBytes(Hash(secret ?? string.Empty))) ? "wrong secret"
             : client.Status != IntegrationClientStatus.Active ? $"client is {client.Status}"
             : !Allowed(client, from) ? $"address {address} is not in the client's networks"
+            : client.TotpKeyProtected is null ? "client has no TOTP key yet"
             : null;
+        if (refusal is null)
+        {
+            var step = Totp.Match(protector.Unprotect(client!.TotpKeyProtected!), totpCode, timeProvider.GetUtcNow(), client.TotpLastStep);
+            client.TotpLastStep = step ?? client.TotpLastStep;
+            refusal = step is null ? "wrong or already used TOTP code" : null;
+        }
+
         if (refusal is not null)
         {
             await audit.AppendAsync(unitOfWork.Session, new AuditEntry($"{SubjectPrefix}{clientId}", "integration-client.token", AuditOutcomes.Denied, countryCode, Roles.Integration, TargetType: nameof(IntegrationClient), TargetId: clientId, Reason: $"{refusal} (from {address})"), cancellationToken);
@@ -167,7 +287,9 @@ public sealed class SvcIntegrationClients(UnitOfWork unitOfWork, SvcAudit audit,
         client.LastUsedAt = timeProvider.GetUtcNow();
         client.LastUsedFrom = address;
         await audit.AppendAsync(unitOfWork.Session, new AuditEntry($"{SubjectPrefix}{clientId}", "integration-client.token", AuditOutcomes.Succeeded, countryCode, Roles.Integration, TargetType: nameof(IntegrationClient), TargetId: clientId, Reason: $"from {address}"), cancellationToken);
-        return new IntegrationTokenResult(tokens.Issue(SubjectPrefix + client.ClientId, countryCode, Roles.Integration, scopes), (int)tokens.Lifetime.TotalSeconds, scopes);
+        return client.MemberCountry is { } member
+            ? new IntegrationTokenResult(grantTokens.Issue(client.ClientId, member), (int)GrantTokenService.Lifetime.TotalSeconds, scopes)
+            : new IntegrationTokenResult(tokens.Issue(SubjectPrefix + client.ClientId, countryCode, Roles.Integration, scopes), (int)tokens.Lifetime.TotalSeconds, scopes);
     }
 
     /// <summary>Checked on every call with an integration token: still active and still calling from a listed network.</summary>
@@ -186,8 +308,9 @@ public sealed class SvcIntegrationClients(UnitOfWork unitOfWork, SvcAudit audit,
             : null;
     }
 
-    public static bool Allowed(IntegrationClient client, IPAddress? from) =>
-        from is not null && AccessResolver.Parse(client.NetworksJson).Any(n => Contains(n, Normalise(from)));
+    public static bool Allowed(IntegrationClient client, IPAddress? from) => Allowed(AccessResolver.Parse(client.NetworksJson), from);
+
+    public static bool Allowed(IReadOnlyList<string> networks, IPAddress? from) => from is not null && networks.Any(n => Contains(n, Normalise(from)));
 
     public static bool Contains(string network, IPAddress address)
     {
@@ -216,9 +339,36 @@ public sealed class SvcIntegrationClients(UnitOfWork unitOfWork, SvcAudit audit,
         return range.PrefixLength < minimum ? $"'{network}' is too wide (at least /{minimum})" : null;
     }
 
-    private static IPAddress Normalise(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+    public static IPAddress Normalise(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
 
-    private static (List<string> Scopes, List<string> Networks) Check(IntegrationClientInput input)
+    /// <summary>Sends every member country's grant to the traveller service again, for a copy restored from an older backup.</summary>
+    public async Task ResendGrantsAsync(CancellationToken cancellationToken)
+    {
+        foreach (var client in await unitOfWork.Session.Query<IntegrationClient>().Where(c => c.MemberCountry != null).ToListAsync(cancellationToken))
+        {
+            await TellHomeAsync(client, cancellationToken);
+        }
+    }
+
+    private async Task GrantChangedAsync(IntegrationClient client, CancellationToken cancellationToken)
+    {
+        client.Revision++;
+        await TellHomeAsync(client, cancellationToken);
+    }
+
+    private async Task TellHomeAsync(IntegrationClient client, CancellationToken cancellationToken)
+    {
+        if (client.MemberCountry is not { } member)
+        {
+            return;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        await unitOfWork.Session.EnqueueAsync(Deployments.Home(countryCode), MessageTypes.CountryGrantChanged, MessagePurposes.CountryAccess, client.Id.ToString(),
+            new CountryGrantChangedV1(member, client.ClientId, client.Status.ToString(), AccessResolver.Parse(client.ScopesJson), AccessResolver.Parse(client.NetworksJson), client.Revision, now), now, cancellationToken);
+    }
+
+    private static (List<string> Scopes, List<string> Networks) Check(IntegrationClientInput input, bool memberCountry)
     {
         if (string.IsNullOrWhiteSpace(input.Name) || input.Name.Length > 100 || input.Description is { Length: > 500 })
         {
@@ -231,9 +381,9 @@ public sealed class SvcIntegrationClients(UnitOfWork unitOfWork, SvcAudit audit,
             throw ServiceProblemException.Invalid("scopes", "choose at least one permission");
         }
 
-        if (scopes.FirstOrDefault(s => !PermissionCatalogue.IntegrationAssignable(s)) is { } bad)
+        if (scopes.FirstOrDefault(s => !(memberCountry ? PermissionCatalogue.CountryAssignable(s) : PermissionCatalogue.IntegrationAssignable(s))) is { } bad)
         {
-            throw ServiceProblemException.Invalid("scopes", $"'{bad}' cannot be given to an integration client");
+            throw ServiceProblemException.Invalid("scopes", $"'{bad}' cannot be given to {(memberCountry ? "a member country" : "an outside system")}");
         }
 
         var networks = (input.Networks ?? []).Select(n => n.Trim()).Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).ToList();
@@ -261,6 +411,6 @@ public sealed class SvcIntegrationClients(UnitOfWork unitOfWork, SvcAudit audit,
     private static string Json(IReadOnlyList<string> values) => JsonSerializer.Serialize(values);
 
     private static IntegrationClientView ToView(IntegrationClient c) => new(
-        c.Id, c.ClientId, c.Name, c.Description, AccessResolver.Parse(c.ScopesJson), AccessResolver.Parse(c.NetworksJson), c.Status,
-        c.CreatedBy, c.CreatedAt, c.ApprovedBy, c.ApprovedAt, c.SecretRotatedAt, c.LastUsedAt, c.LastUsedFrom);
+        c.Id, c.ClientId, c.MemberCountry, c.Name, c.Description, AccessResolver.Parse(c.ScopesJson), AccessResolver.Parse(c.NetworksJson), c.Status,
+        c.CreatedBy, c.CreatedAt, c.ChangedBy, c.ApprovedBy, c.ApprovedAt, c.SecretRotatedAt, c.TotpKeyProtected is not null, c.TotpRotatedAt, c.LastUsedAt, c.LastUsedFrom);
 }

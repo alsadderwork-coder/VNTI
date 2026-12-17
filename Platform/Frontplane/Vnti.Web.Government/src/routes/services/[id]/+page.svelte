@@ -1,9 +1,15 @@
 <script lang="ts">
+	import EditorHeader from '#lib/EditorHeader.svelte';
+	import { inputClass } from '@vnti/ui/input.svelte';
+	import { selectClass } from '@vnti/ui/select.svelte';
+	import { textareaClass } from '@vnti/ui/textarea.svelte';
+	import { cn } from '@vnti/ui/utils';
+	import Label from '@vnti/ui/label.svelte';
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { ArrowLeft, Save, Send, CheckCheck, Undo2, BookOpenText, Paperclip, Receipt, Repeat, Eye, Plus, Trash2, ChevronUp, ChevronDown, Workflow, Languages, Star, X, ListChecks } from '@lucide/svelte';
+	import { LayoutList, Save, Send, CheckCheck, Undo2, BookOpenText, Paperclip, Receipt, Repeat, Eye, Plus, Trash2, ChevronUp, ChevronDown, Workflow, Languages, Star, X, ListChecks } from '@lucide/svelte';
 	import Button, { buttonClass } from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
@@ -158,8 +164,8 @@
 	const draftTotal = (when: 'always' | 'expedited') =>
 		definition.fees.filter((x) => x.appliesWhen === 'always' || when === 'expedited').reduce((sum, x) => sum + (Number(x.amount) || 0), 0);
 	const breakdown = $derived(data.fees);
-	const input = 'h-9 w-full rounded-md border bg-background px-2 text-sm disabled:opacity-70';
-	const area = 'min-h-20 w-full rounded-md border bg-background p-2 text-sm disabled:opacity-70';
+	const input = inputClass;
+	const area = textareaClass;
 </script>
 
 {#snippet field(label: string, value: LocalText, multiline: boolean, max: number)}
@@ -187,43 +193,37 @@
 		<Languages class="ms-1 size-4 text-muted-foreground" />
 		{#each languages as l (l)}
 			<span class={`inline-flex items-center rounded-lg border text-sm transition ${l === active ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-muted'}`}>
-				<button type="button" class="flex items-center gap-1 px-2.5 py-1" onclick={() => (active = l)} aria-pressed={l === active}>
+				<button type="button" class="flex min-h-9 items-center gap-1 px-2.5 py-1 md:min-h-8" onclick={() => (active = l)} aria-pressed={l === active}>
 					{#if l === main}<Star class="size-3 fill-current" aria-label={t('svc.lang.default')} />{/if}{lname(l)} <code class="text-[10px] opacity-60">{l}</code>
 				</button>
 				{#if editable && l !== main}
-					<button type="button" class="px-1 py-1 opacity-60 hover:opacity-100" title={t('svc.lang.makeDefault')} aria-label={t('svc.lang.makeDefault')} onclick={() => makeDefault(l)}><Star class="size-3" /></button>
-					<button type="button" class="pe-1.5 py-1 opacity-60 hover:opacity-100" title={t('svc.lang.remove')} aria-label={t('svc.lang.remove')} onclick={() => removeLanguage(l)}><X class="size-3" /></button>
+					<button type="button" class="p-2 opacity-60 hover:opacity-100" title={t('svc.lang.makeDefault')} aria-label={t('svc.lang.makeDefault')} onclick={() => makeDefault(l)}><Star class="size-3" /></button>
+					<button type="button" class="p-2 opacity-60 hover:opacity-100" title={t('svc.lang.remove')} aria-label={t('svc.lang.remove')} onclick={() => removeLanguage(l)}><X class="size-3" /></button>
 				{/if}
 			</span>
 		{/each}
 		{#if editable && languages.length < 12}
-			<select class="h-8 rounded-md border bg-background px-2 text-sm" bind:value={adding} onchange={() => adding !== 'other' && addLanguage(adding)} aria-label={t('svc.lang.add')}>
+			<select class={cn(selectClass, 'w-auto')} bind:value={adding} onchange={() => adding !== 'other' && addLanguage(adding)} aria-label={t('svc.lang.add')}>
 				<option value="">{t('svc.lang.add')}</option>
 				{#each COMMON_LANGUAGES.filter((l) => !languages.includes(l)) as l (l)}<option value={l}>{lname(l)} ({l})</option>{/each}
 				<option value="other">{t('svc.lang.other')}</option>
 			</select>
 			{#if adding === 'other'}
-				<input class="h-8 w-28 rounded-md border bg-background px-2 font-mono text-sm" placeholder="pt-BR" aria-label={t('svc.lang.code')} onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), addLanguage(e.currentTarget.value))} />
+				<input class={cn(inputClass, 'w-28 font-mono')} placeholder="pt-BR" aria-label={t('svc.lang.code')} onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), addLanguage(e.currentTarget.value))} />
 			{/if}
 		{/if}
-		<span class="ms-auto px-2 text-xs text-muted-foreground">{t('svc.lang.help', { language: lname(main) })}</span>
+		<span class="px-2 text-xs text-muted-foreground sm:ms-auto">{t('svc.lang.help', { language: lname(main) })}</span>
 	</div>
 {/snippet}
 
 <div class="grid gap-4">
-	<div class="flex flex-wrap items-center gap-3">
-		<a class={buttonClass('ghost', 'sm')} href="/services" aria-label={t('nav.services')}><ArrowLeft class="size-4 rtl:rotate-180" /></a>
-		<div class="grid min-w-0">
-			{#if editable}
-				<input class="w-[min(36rem,55vw)] rounded-md bg-transparent text-lg font-semibold outline-none focus:ring-2 focus:ring-ring" bind:value={name} oninput={touch} aria-label={t('case.name')} />
-			{:else}
-				<span class="text-lg font-semibold">{name}</span>
-			{/if}
-			<span class="text-xs text-muted-foreground"><code>{version.productCode}</code> v{version.versionNumber} · {f.dateTime(version.createdAt)}</span>
-		</div>
-		<Badge variant={version.status === 'Published' ? 'success' : version.status === 'Retired' ? 'secondary' : 'warning'}>{status(version.status)}</Badge>
-		{#if dirty}<Badge variant="info">{t('svc.unsaved')}</Badge>{/if}
-		<div class="ms-auto flex flex-wrap gap-2">
+	<EditorHeader backHref="/services" backLabel={t('nav.services')} icon={LayoutList} bind:name nameLabel={t('case.name')} {editable} onedit={touch}>
+		{#snippet detail()}<code>{version.productCode}</code> v{version.versionNumber} · {f.dateTime(version.createdAt)}{/snippet}
+		{#snippet badges()}
+			<Badge variant={version.status === 'Published' ? 'success' : version.status === 'Retired' ? 'secondary' : 'warning'}>{status(version.status)}</Badge>
+			{#if dirty}<Badge variant="info">{t('svc.unsaved')}</Badge>{/if}
+		{/snippet}
+		{#snippet actions()}
 			<a class={buttonClass('outline', 'sm')} href={`/workflows/${version.id}`}><Workflow class="size-4" />{t('nav.workflows')}</a>
 			{#if editable}
 				<form method="POST" action="?/save" use:enhance={() => async ({ update }) => update({ reset: false })}>
@@ -240,8 +240,8 @@
 					<Button size="sm" variant="outline" onclick={() => (returnOpen = true)}><Undo2 class="size-4" />{t('prod.return')}</Button>
 				{/if}
 			{/if}
-		</div>
-	</div>
+		{/snippet}
+	</EditorHeader>
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if version.changeNote}<Alert title={t('des.changeNote')}>{version.changeNote}</Alert>{/if}
 	{#if !editable}<Alert>{t('svc.readonly')}</Alert>{/if}
@@ -260,14 +260,14 @@
 	{#if tab !== 'entries' && tab !== 'preview'}{@render languageBar()}{/if}
 
 	{#if tab === 'content'}
-		<Card class="grid gap-5 p-5 animate-enter">
+		<Card class="grid gap-5 p-4 sm:p-5">
 			<p class="text-sm text-muted-foreground">{t('svc.content.help')}</p>
 			{@render field(t('svc.content.summary'), content.summary, true, 600)}
 			{#each richSections as key (key)}
 				{@render rich(t(`svc.content.${key}`), content[key])}
 			{/each}
 			<div class="grid gap-3">
-				<div class="flex items-center justify-between">
+				<div class="flex flex-wrap items-center justify-between gap-2">
 					<span class="text-sm font-medium">{t('svc.faq')}</span>
 					{#if editable}<Button size="sm" variant="outline" onclick={addFaq}><Plus class="size-4" />{t('svc.faq.add')}</Button>{/if}
 				</div>
@@ -291,29 +291,29 @@
 		</Card>
 	{:else if tab === 'questions'}
 		<!-- ADR-042: the questions the traveller answers, and the lookups choice questions take their answers from. -->
-		<Card class="grid gap-4 p-5 animate-enter">
-			<div class="flex flex-wrap items-center gap-2">
-				<p class="flex-1 text-sm text-muted-foreground">{t('svc.q.help')}</p>
+		<Card class="grid gap-4 p-4 sm:p-5">
+			<div class="flex flex-wrap items-center gap-3">
+				<p class="min-w-56 flex-1 text-sm text-muted-foreground">{t('svc.q.help')}</p>
 				{#if editable}<Button size="sm" variant="outline" onclick={addQuestion}><Plus class="size-4" />{t('svc.q.add')}</Button>{/if}
 			</div>
 			{#each questions as q, i (i)}
 				<div class="grid gap-3 rounded-xl border p-4">
-					<div class="flex flex-wrap items-end gap-3">
-						<label class="grid gap-1 text-xs font-medium">{t('svc.q.id')}<input class="{input} w-44 font-mono" bind:value={q.id} oninput={touch} disabled={!editable} /></label>
-						<label class="grid gap-1 text-xs font-medium">{t('svc.q.kind')}
-							<select class="{input} w-32" bind:value={q.kind} onchange={touch} disabled={!editable}>
+					<div class="grid items-end gap-3 sm:flex sm:flex-wrap">
+						<Label>{t('svc.q.id')}<input class={cn(input, 'sm:w-44 font-mono')} bind:value={q.id} oninput={touch} disabled={!editable} /></Label>
+						<Label>{t('svc.q.kind')}
+							<select class={cn(input, 'sm:w-32')} bind:value={q.kind} onchange={touch} disabled={!editable}>
 								{#each ['text', 'number', 'date', 'choice'] as k (k)}<option value={k}>{t(`svc.q.kind.${k}`)}</option>{/each}
 							</select>
-						</label>
+						</Label>
 						{#if q.kind === 'choice'}
-							<label class="grid gap-1 text-xs font-medium">{t('svc.q.lookup')}
-								<select class="{input} w-44" bind:value={q.lookup} onchange={touch} disabled={!editable}>
+							<Label>{t('svc.q.lookup')}
+								<select class={cn(input, 'sm:w-44')} bind:value={q.lookup} onchange={touch} disabled={!editable}>
 									<option value={null}>-</option>
 									{#each Object.keys(lookups) as k (k)}<option value={k}>{k}</option>{/each}
 								</select>
-							</label>
+							</Label>
 						{/if}
-						<label class="flex h-9 items-center gap-2 text-sm"><input type="checkbox" bind:checked={q.required} onchange={touch} disabled={!editable} />{t('svc.docs.required')}</label>
+						<label class="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" bind:checked={q.required} onchange={touch} disabled={!editable} />{t('svc.docs.required')}</label>
 						{#if editable}
 							<div class="ms-auto flex">
 								<Button size="sm" variant="ghost" onclick={() => move(questions, i, -1)} aria-label={t('svc.up')}><ChevronUp class="size-4" /></Button>
@@ -332,17 +332,17 @@
 				<p class="text-sm text-muted-foreground">{t('svc.q.none')}</p>
 			{/each}
 		</Card>
-		<Card class="grid gap-4 p-5 animate-enter">
+		<Card class="grid gap-4 p-4 sm:p-5">
 			<div class="flex flex-wrap items-center gap-2">
-				<div class="flex-1"><div class="font-medium">{t('svc.lk.title')}</div><p class="text-sm text-muted-foreground">{t('svc.lk.help')}</p></div>
+				<div class="min-w-56 flex-1"><div class="font-medium">{t('svc.lk.title')}</div><p class="text-sm text-muted-foreground">{t('svc.lk.help')}</p></div>
 				{#if editable}
-					<input class="{input} w-44 font-mono" placeholder="purpose" bind:value={newLookup} aria-label={t('svc.lk.name')} />
+					<input class={cn(input, 'sm:w-44 font-mono')} placeholder="purpose" bind:value={newLookup} aria-label={t('svc.lk.name')} />
 					<Button size="sm" variant="outline" onclick={() => addLookup(newLookup)}><Plus class="size-4" />{t('svc.lk.add')}</Button>
 				{/if}
 			</div>
 			{#each Object.entries(lookups) as [k, options] (k)}
 				<div class="grid gap-2 rounded-xl border p-4">
-					<div class="flex items-center gap-2">
+					<div class="flex flex-wrap items-center gap-2">
 						<code class="font-semibold">{k}</code>
 						<span class="text-xs text-muted-foreground">{t('svc.lk.count', { count: options.length })}</span>
 						{#if editable}
@@ -351,8 +351,8 @@
 						{/if}
 					</div>
 					{#each options as o, j (j)}
-						<div class="grid gap-2 sm:grid-cols-[12rem_1fr_auto]">
-							<input class="{input} font-mono" bind:value={o.code} oninput={touch} disabled={!editable} aria-label={t('svc.lk.code')} />
+						<div class="grid gap-2 max-sm:rounded-lg max-sm:bg-muted/40 max-sm:p-2 sm:grid-cols-[12rem_minmax(0,1fr)_auto]">
+							<input class={cn(input, 'font-mono')} bind:value={o.code} oninput={touch} disabled={!editable} aria-label={t('svc.lk.code')} />
 							<input class={input} dir={dirOf(active)} lang={active} maxlength="200" value={o.label[active] ?? ''} oninput={(e) => ((o.label[active] = e.currentTarget.value), touch())} disabled={!editable} placeholder={active !== main ? pick(o.label, main) : lname(active)} />
 							{#if editable}<Button size="sm" variant="ghost" onclick={() => { options.splice(j, 1); touch(); }} aria-label={t('svc.remove')}><Trash2 class="size-4" /></Button>{/if}
 						</div>
@@ -363,20 +363,20 @@
 			{/each}
 		</Card>
 	{:else if tab === 'documents'}
-		<Card class="grid gap-4 p-5 animate-enter">
-			<div class="flex flex-wrap items-center gap-2">
-				<p class="flex-1 text-sm text-muted-foreground">{t('svc.docs.help')}</p>
+		<Card class="grid gap-4 p-4 sm:p-5">
+			<div class="flex flex-wrap items-center gap-3">
+				<p class="min-w-56 flex-1 text-sm text-muted-foreground">{t('svc.docs.help')}</p>
 				{#if editable}<Button size="sm" variant="outline" onclick={addDocument} disabled={attachments.length >= 8}><Plus class="size-4" />{t('svc.docs.add')}</Button>{/if}
 			</div>
 			{#each attachments as a, i (i)}
 				<div class="grid gap-3 rounded-xl border p-4">
-					<div class="flex flex-wrap items-end gap-3">
-						<label class="grid gap-1 text-xs font-medium">{t('svc.docs.code')}<input class="{input} w-48 font-mono" bind:value={a.code} oninput={touch} disabled={!editable} pattern="[a-z][a-z0-9-]*" /></label>
-						<label class="grid gap-1 text-xs font-medium">{t('svc.docs.maxSize')}<input class="{input} w-28" type="number" min="50" max="5120" bind:value={a.maxSizeKb} oninput={touch} disabled={!editable} /></label>
-						<label class="flex h-9 items-center gap-2 text-sm"><input type="checkbox" bind:checked={a.required} onchange={touch} disabled={!editable} />{t('svc.docs.required')}</label>
-						<div class="flex h-9 items-center gap-3 text-sm">
+					<div class="grid items-end gap-3 sm:flex sm:flex-wrap">
+						<Label>{t('svc.docs.code')}<input class={cn(input, 'sm:w-48 font-mono')} bind:value={a.code} oninput={touch} disabled={!editable} pattern="[a-z][a-z0-9-]*" /></Label>
+						<Label>{t('svc.docs.maxSize')}<input class={cn(input, 'sm:w-28')} type="number" min="50" max="5120" bind:value={a.maxSizeKb} oninput={touch} disabled={!editable} /></Label>
+						<label class="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" bind:checked={a.required} onchange={touch} disabled={!editable} />{t('svc.docs.required')}</label>
+						<div class="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2 text-sm">
 							{#each MEDIA_TYPES as m (m.value)}
-								<label class="flex items-center gap-1"><input type="checkbox" checked={(a.mediaTypes ?? []).includes(m.value)} onchange={() => toggleType(a, m.value)} disabled={!editable} />{m.label}</label>
+								<label class="flex items-center gap-1.5"><input type="checkbox" checked={(a.mediaTypes ?? []).includes(m.value)} onchange={() => toggleType(a, m.value)} disabled={!editable} />{m.label}</label>
 							{/each}
 						</div>
 						{#if editable}
@@ -398,36 +398,36 @@
 		</Card>
 	{:else if tab === 'fees'}
 		<div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
-			<Card class="grid content-start gap-4 p-5 animate-enter">
+			<Card class="grid content-start gap-4 p-4 sm:p-5">
 				<div class="flex flex-wrap items-center gap-2">
-					<label class="grid gap-1 text-xs font-medium">{t('svc.currency')}<input class="{input} w-24 font-mono uppercase" bind:value={definition.currency} oninput={touch} disabled={!editable} maxlength="3" /></label>
-					<p class="flex-1 text-sm text-muted-foreground">{t('svc.fees.help')}</p>
+					<Label>{t('svc.currency')}<input class={cn(input, 'sm:w-24 font-mono uppercase')} bind:value={definition.currency} oninput={touch} disabled={!editable} maxlength="3" /></Label>
+					<p class="min-w-56 flex-1 text-sm text-muted-foreground">{t('svc.fees.help')}</p>
 					{#if editable}<Button size="sm" variant="outline" onclick={addFee}><Plus class="size-4" />{t('svc.fees.add')}</Button>{/if}
 				</div>
 				{#each definition.fees as fee, i (i)}
 					{@const line = fee as FeeLine}
 					<div class="grid gap-3 rounded-xl border p-4">
 						<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-							<label class="grid gap-1 text-xs font-medium">{t('svc.docs.code')}<input class="{input} font-mono" bind:value={line.code} oninput={touch} disabled={!editable} /></label>
-							<label class="grid gap-1 text-xs font-medium">{t('svc.fees.amount')}<input class={input} type="number" min="0" step="0.01" bind:value={line.amount} oninput={touch} disabled={!editable} /></label>
-							<label class="grid gap-1 text-xs font-medium">{t('svc.fees.when')}
+							<Label>{t('svc.docs.code')}<input class={cn(input, 'font-mono')} bind:value={line.code} oninput={touch} disabled={!editable} /></Label>
+							<Label>{t('svc.fees.amount')}<input class={input} type="number" min="0" step="0.01" bind:value={line.amount} oninput={touch} disabled={!editable} /></Label>
+							<Label>{t('svc.fees.when')}
 								<select class={input} bind:value={line.appliesWhen} onchange={touch} disabled={!editable}>
 									<option value="always">{t('svc.fees.always')}</option>
 									<option value="expedited">{t('svc.fees.expedited')}</option>
 								</select>
-							</label>
-							<label class="grid gap-1 text-xs font-medium">{t('svc.fees.tax')}<input class={input} type="number" min="0" max="100" step="0.01" bind:value={line.taxRatePercent} oninput={touch} disabled={!editable} /></label>
+							</Label>
+							<Label>{t('svc.fees.tax')}<input class={input} type="number" min="0" max="100" step="0.01" bind:value={line.taxRatePercent} oninput={touch} disabled={!editable} /></Label>
 						</div>
-						<label class="grid gap-1 text-xs font-medium">
+						<Label>
 							<span>{t('svc.fees.label')} <span class="font-normal text-muted-foreground">{lname(active)}</span></span>
 							<input class={input} dir={dirOf(active)} lang={active} maxlength="120" value={feeLabel(line, active)} placeholder={active !== main ? line.label : ''} oninput={(e) => setFeeLabel(line, active, e.currentTarget.value)} disabled={!editable} />
-						</label>
+						</Label>
 						{@render field(t('svc.fees.description'), line.description as LocalText, true, 500)}
 						<div class="flex flex-wrap items-end gap-3">
-							<label class="grid flex-1 gap-1 text-xs font-medium">{t('svc.fees.exempt')}
-								<input class="{input} font-mono uppercase" value={(line.exemptNationalities ?? []).join(', ')} disabled={!editable} placeholder="JAM, TTO"
+							<Label class="flex-1">{t('svc.fees.exempt')}
+								<input class={cn(input, 'font-mono uppercase')} value={(line.exemptNationalities ?? []).join(', ')} disabled={!editable} placeholder="JAM, TTO"
 									onchange={(e) => { line.exemptNationalities = e.currentTarget.value.split(/[\s,]+/).map((x) => x.trim().toUpperCase()).filter(Boolean); touch(); }} />
-							</label>
+							</Label>
 							{#if editable}
 								<Button size="sm" variant="ghost" onclick={() => move(definition.fees, i, -1)} aria-label={t('svc.up')}><ChevronUp class="size-4" /></Button>
 								<Button size="sm" variant="ghost" onclick={() => move(definition.fees, i, 1)} aria-label={t('svc.down')}><ChevronDown class="size-4" /></Button>
@@ -441,7 +441,7 @@
 					<span>{t('svc.fees.draftExpedited')}: <strong>{f.money(draftTotal('expedited'), definition.currency || 'USD')}</strong></span>
 				</div>
 			</Card>
-			<Card class="grid content-start gap-3 self-start p-5 animate-enter xl:sticky xl:top-20">
+			<Card class="grid content-start gap-3 self-start p-4 sm:p-5 xl:sticky xl:top-20">
 				<div class="font-semibold">{t('svc.breakdown')}</div>
 				<p class="text-xs text-muted-foreground">{t('svc.breakdown.help')}</p>
 				{#if breakdown}
@@ -452,29 +452,29 @@
 			</Card>
 		</div>
 	{:else if tab === 'entries'}
-		<Card class="grid gap-5 p-5 animate-enter">
+		<Card class="grid gap-5 p-4 sm:p-5">
 			<p class="text-sm text-muted-foreground">{t('svc.entries.help')}</p>
 			<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-				<label class="grid gap-1 text-xs font-medium">{t('svc.entries')}
+				<Label>{t('svc.entries')}
 					<select class={input} disabled={!editable} value={definition.maxEntries ? 'limited' : 'multiple'}
 						onchange={(e) => { definition.maxEntries = e.currentTarget.value === 'limited' ? 1 : null; touch(); }}>
 						<option value="multiple">{t('svc.entries.multiple')}</option>
 						<option value="limited">{t('svc.entries.limited')}</option>
 					</select>
-				</label>
+				</Label>
 				{#if definition.maxEntries}
-					<label class="grid gap-1 text-xs font-medium">{t('svc.entries.max')}<input class={input} type="number" min="1" max="999" bind:value={definition.maxEntries} oninput={touch} disabled={!editable} /></label>
+					<Label>{t('svc.entries.max')}<input class={input} type="number" min="1" max="999" bind:value={definition.maxEntries} oninput={touch} disabled={!editable} /></Label>
 				{/if}
-				<label class="grid gap-1 text-xs font-medium">{t('svc.validity')}<input class={input} type="number" min="1" bind:value={definition.validityDays} oninput={touch} disabled={!editable} /></label>
-				<label class="grid gap-1 text-xs font-medium">{t('svc.maxStay')}<input class={input} type="number" min="1" bind:value={definition.maxStayDays} oninput={touch} disabled={!editable} /></label>
+				<Label>{t('svc.validity')}<input class={input} type="number" min="1" bind:value={definition.validityDays} oninput={touch} disabled={!editable} /></Label>
+				<Label>{t('svc.maxStay')}<input class={input} type="number" min="1" bind:value={definition.maxStayDays} oninput={touch} disabled={!editable} /></Label>
 			</div>
 			<label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={definition.expediteAvailable} onchange={touch} disabled={!editable} />{t('svc.expedite')}</label>
 			<Alert>{t('svc.entries.border')}</Alert>
 		</Card>
 	{:else}
 		<div class="grid gap-3 animate-enter">
-			<div class="flex items-center gap-2">
-				<p class="flex-1 text-sm text-muted-foreground">{t('svc.preview.help')}</p>
+			<div class="flex flex-wrap items-center gap-2">
+				<p class="min-w-56 flex-1 text-sm text-muted-foreground">{t('svc.preview.help')}</p>
 				{#each languages as l (l)}
 					<Button size="sm" variant={previewLanguage === l ? 'default' : 'outline'} onclick={() => (previewLanguage = l)}>{languageName(l, l)}</Button>
 				{/each}
@@ -522,7 +522,7 @@
 	<!-- The traveller portal's labels stay in its own languages; the content is shown in the language chosen. -->
 	{@const L = i18n(lang === 'ar' || lang === 'en' ? lang : (uiLocale as 'en' | 'ar'))}
 	{@const tx = (v: LocalText | null | undefined) => pick(v, lang, main) ?? ''}
-	<Card class="grid gap-5 p-6" dir={dirOf(lang)} lang={lang}>
+	<Card class="grid gap-5 p-4 sm:p-6" dir={dirOf(lang)} lang={lang}>
 		<div>
 			<div class="text-xl font-semibold">{name}</div>
 			<p class="text-sm text-muted-foreground">{tx(content.summary) || definition.description}</p>
@@ -557,7 +557,7 @@
 			<ul class="grid gap-1 text-sm">
 				{#each definition.fees as l (l.code)}
 					<li class="border-b py-1">
-						<div class="flex justify-between gap-2"><span>{lang === main ? l.label : l.labels?.[lang] || l.label}{#if l.appliesWhen === 'expedited'} <Badge variant="secondary">{L.t('svc.fees.expedited')}</Badge>{/if}</span><span class="font-mono" dir="ltr">{L.f.money(Number(l.amount) || 0, definition.currency || 'USD')}</span></div>
+						<div class="flex justify-between gap-2"><span class="min-w-0">{lang === main ? l.label : l.labels?.[lang] || l.label}{#if l.appliesWhen === 'expedited'} <Badge variant="secondary">{L.t('svc.fees.expedited')}</Badge>{/if}</span><span class="font-mono" dir="ltr">{L.f.money(Number(l.amount) || 0, definition.currency || 'USD')}</span></div>
 						{#if tx(l.description)}<div class="text-xs text-muted-foreground">{tx(l.description)}</div>{/if}
 					</li>
 				{/each}
@@ -575,14 +575,14 @@
 {/snippet}
 
 <Dialog bind:open={submitOpen} title={t('prod.submit')}>
-	<form method="POST" action="?/submit" class="grid gap-3" use:enhance={() => async ({ update }) => { submitOpen = false; await update(); }}>
-		<textarea name="changeNote" class={area} placeholder={t('des.changeNotePlaceholder')} required></textarea>
+	<form method="POST" action="?/submit" class="grid gap-4" use:enhance={() => async ({ update }) => { submitOpen = false; await update(); }}>
+		<Label>{t('des.changeNote')}<textarea name="changeNote" class={area} placeholder={t('des.changeNotePlaceholder')} required></textarea></Label>
 		<Button type="submit"><Send class="size-4" />{t('prod.submit')}</Button>
 	</form>
 </Dialog>
 <Dialog bind:open={returnOpen} title={t('prod.return')}>
-	<form method="POST" action="?/return" class="grid gap-3" use:enhance={() => async ({ update }) => { returnOpen = false; await update(); }}>
-		<textarea name="reason" class={area} required></textarea>
+	<form method="POST" action="?/return" class="grid gap-4" use:enhance={() => async ({ update }) => { returnOpen = false; await update(); }}>
+		<Label>{t('common.reason')}<textarea name="reason" class={area} required></textarea></Label>
 		<Button type="submit" variant="outline"><Undo2 class="size-4" />{t('prod.return')}</Button>
 	</form>
 </Dialog>

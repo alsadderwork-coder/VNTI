@@ -4,7 +4,12 @@
 	import CardTitle from '@vnti/ui/card-title.svelte';
 	import CardDescription from '@vnti/ui/card-description.svelte';
 	import CardContent from '@vnti/ui/card-content.svelte';
+	import { Stamp } from '@lucide/svelte';
+	import EmptyState from '@vnti/ui/empty-state.svelte';
+	import FilterLinks from '@vnti/ui/filter-links.svelte';
 	import Input from '@vnti/ui/input.svelte';
+	import Label from '@vnti/ui/label.svelte';
+	import PageHeader from '@vnti/ui/page-header.svelte';
 	import Button from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
@@ -17,31 +22,25 @@
 	const when = (value: string | null | undefined) => fmt.dateTime(value);
 </script>
 
-<div class="grid gap-6">
-	<div>
-		<h1 class="text-2xl font-semibold">{t('ha.title')}</h1>
-		<p class="text-sm text-muted-foreground">{t('ha.description')}</p>
-	</div>
-
+<div class="grid gap-4">
+	<PageHeader title={t('ha.title')} subtitle={t('ha.description')} icon={Stamp} />
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 
-	<a class="text-sm underline" href={data.all ? '/home-attestations' : '/home-attestations?all=1'}>{data.all ? t('ha.pendingOnly') : t('ha.showDecided')}</a>
+	<FilterLinks label={t('ui.filters')} items={[{ label: t('ha.pendingOnly'), href: '/home-attestations', active: !data.all }, { label: t('ha.showDecided'), href: '/home-attestations?all=1', active: !!data.all }]} />
 
 	{#each data.cases as c (c.id)}
 		<Card>
 			<CardHeader>
-				<div class="flex flex-wrap items-center justify-between gap-2">
-					<CardTitle dir="auto">{c.applicantName}</CardTitle>
-					<Badge variant={(c.status === 'Pending' ? 'warning' : c.status === 'Issued' ? 'success' : 'outline') as never}>{status(c.status)}</Badge>
-				</div>
+				<CardTitle dir="auto">{c.applicantName}</CardTitle>
 				<CardDescription>{t('ha.received', { when: when(c.receivedAt) })}</CardDescription>
+				{#snippet actions()}<Badge variant={(c.status === 'Pending' ? 'warning' : c.status === 'Issued' ? 'success' : 'outline') as never}>{status(c.status)}</Badge>{/snippet}
 			</CardHeader>
 			<CardContent class="grid gap-3 text-sm">
-				<div class="grid grid-cols-[10rem_1fr] gap-1">
+				<div class="details-grid">
 					<div class="text-muted-foreground">{t('case.dateOfBirth')}</div><div>{c.dateOfBirth}</div>
 					<div class="text-muted-foreground">{t('apps.nationality')}</div><div>{c.nationality}</div>
-					<div class="text-muted-foreground">{t('case.document')}</div><div class="font-mono" dir="ltr">{c.documentIssuingCountry} {c.documentNumber}</div>
+					<div class="text-muted-foreground">{t('case.document')}</div><div class="font-mono"><bdi dir="ltr">{c.documentIssuingCountry} {c.documentNumber}</bdi></div>
 					<div class="text-muted-foreground">{t('case.expires')}</div><div>{c.documentExpiresOn}</div>
 					<div class="text-muted-foreground">{t('case.chip')}</div><div>{status(c.chipStatus)}</div>
 					<div class="text-muted-foreground">{t('ha.evidence')}</div>
@@ -52,29 +51,29 @@
 					{#if c.expiresAt}<div class="text-muted-foreground">{t('ha.expires')}</div><div>{when(c.expiresAt)}</div>{/if}
 				</div>
 				{#if c.status === 'Pending'}
-					<div class="grid gap-3 border-t pt-3 sm:grid-cols-2">
-						<form method="POST" action="?/issue" class="grid gap-2">
+					<div class="grid gap-6 border-t pt-4 sm:grid-cols-2">
+						<form method="POST" action="?/issue" class="grid content-start gap-3">
 							<input type="hidden" name="id" value={c.id} />
-							<Input name="validityDays" type="number" min="1" max="1826" placeholder={t('ha.validityDays')} />
-							<Input name="note" maxlength={500} placeholder={t('ha.note')} />
-							<div><Button type="submit" size="sm">{t('ha.issue')}</Button></div>
+							<Label>{t('ha.validityDays')}<Input name="validityDays" type="number" min="1" max="1826" /></Label>
+							<Label>{t('ha.note')}<Input name="note" maxlength={500} /></Label>
+							<div><Button type="submit" class="max-sm:w-full">{t('ha.issue')}</Button></div>
 						</form>
-						<form method="POST" action="?/refuse" class="grid gap-2">
+						<form method="POST" action="?/refuse" class="grid content-start gap-3">
 							<input type="hidden" name="id" value={c.id} />
-							<Input name="reason" required maxlength={1000} placeholder={t('ha.reason')} />
-							<div><Button type="submit" size="sm" variant="outline">{t('ha.refuse')}</Button></div>
+							<Label>{t('ha.reason')}<Input name="reason" required maxlength={1000} /></Label>
+							<div><Button type="submit" variant="outline" class="max-sm:w-full">{t('ha.refuse')}</Button></div>
 						</form>
 					</div>
 				{:else if c.status === 'Issued'}
-					<form method="POST" action="?/revoke" class="flex flex-wrap items-end gap-2 border-t pt-3">
+					<form method="POST" action="?/revoke" class="grid items-end gap-3 border-t pt-4 sm:grid-cols-[minmax(0,1fr)_auto]">
 						<input type="hidden" name="id" value={c.id} />
-						<Input name="reason" required maxlength={1000} placeholder={t('ha.reason')} class="w-72" />
-						<Button type="submit" size="sm" variant="destructive">{t('ha.revoke')}</Button>
+						<Label>{t('ha.reason')}<Input name="reason" required maxlength={1000} /></Label>
+						<Button type="submit" variant="destructive">{t('ha.revoke')}</Button>
 					</form>
 				{/if}
 			</CardContent>
 		</Card>
 	{:else}
-		<Alert>{t('ha.none')}</Alert>
+		<EmptyState icon={Stamp} title={t('ha.none')} />
 	{/each}
 </div>

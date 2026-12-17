@@ -17,7 +17,10 @@ using Vnti.Infra.Settings;
 
 namespace Vnti.Api.Main.Node;
 
-/// <summary>Publishes the country profile once at start, so a configuration change reaches the home service with the next deployment.</summary>
+/// <summary>
+/// Once at start: publishes the country profile, so a configuration change reaches the home services with the next
+/// deployment, and sends this country's grants to its own home service again (ADR-047), in case that one was restored.
+/// </summary>
 public sealed partial class CountryProfilePublisher(IServiceScopeFactory scopes, ILogger<CountryProfilePublisher> logger) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -26,6 +29,7 @@ public sealed partial class CountryProfilePublisher(IServiceScopeFactory scopes,
         {
             using var scope = scopes.CreateScope();
             var unitOfWork = scope.ServiceProvider.GetRequiredService<UnitOfWork>();
+            await scope.ServiceProvider.GetRequiredService<Vnti.Infra.Services.Identity.SvcIntegrationClients>().ResendGrantsAsync(cancellationToken);
             await scope.ServiceProvider.GetRequiredService<SvcCountryProfile>().PublishAsync(cancellationToken);
             await unitOfWork.CommitAsync(cancellationToken);
         }

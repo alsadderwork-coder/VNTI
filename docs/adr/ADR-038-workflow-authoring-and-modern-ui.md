@@ -1,6 +1,7 @@
 # ADR-038: Workflow authoring aligned with AMAN, and a modern UI
 
 Status: Accepted for implementation (15 December 2026). Scope requested by Ahmad ("make it a more latest modern UI, attractive with animations", 15:04 UTC; "All, following aman workflow design", 15:05 UTC). Decisions D1 to D5 below were put to him at 14:23 UTC without an answer. They are taken as the recommended answers under his standing 30-minute rule and can be overturned (hand-over A105 to A112).
+Amended by: ADR-046 (modern UI: flat look, small-screen layouts)
 Date: 15 December 2026
 
 ## Context

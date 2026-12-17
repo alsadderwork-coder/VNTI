@@ -3,10 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
+using Vnti.Infra.Security;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 
@@ -18,32 +15,10 @@ namespace Vnti.IntegrationTests.EndToEnd;
 /// </summary>
 public sealed class AccessAndAuthoringTests(PostgresFixture postgres)
 {
-    private const string TestAddressHeader = "X-Test-Remote-Address";
     private static readonly string[] ReadScope = ["applications.read"];
     private static readonly string[] DecideScope = ["applications.decide"];
     private static readonly string[] ClientNetwork = ["203.0.113.0/24"];
     private static readonly string[] Everywhere = ["0.0.0.0/0"];
-
-    /// <summary>The in-memory test server has no client address; this lets a test say where a call comes from.</summary>
-    private sealed class RemoteAddressFilter : IStartupFilter
-    {
-        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
-        {
-            app.Use(async (context, inner) =>
-            {
-                if (context.Request.Headers[TestAddressHeader] is { Count: 1 } value)
-                {
-                    context.Connection.RemoteIpAddress = IPAddress.Parse(value!);
-                }
-
-                await inner(context);
-            });
-            next(app);
-        };
-    }
-
-    private static void WithAddresses(string country, IWebHostBuilder builder) =>
-        builder.ConfigureServices(services => services.AddSingleton<IStartupFilter, RemoteAddressFilter>());
 
     private static async Task<Guid> AccountIdAsync(HttpClient admin, string email, CancellationToken ct) =>
         (await admin.GetFromJsonAsync<JsonElement>("/api/countries/JM/users", ct)).EnumerateArray().First(u => u.GetProperty("email").GetString() == email).GetProperty("id").GetGuid();
@@ -57,7 +32,7 @@ public sealed class AccessAndAuthoringTests(PostgresFixture postgres)
     private static HttpRequestMessage From(HttpMethod method, string path, string address, HttpContent? content = null, string? token = null)
     {
         var request = new HttpRequestMessage(method, path) { Content = content };
-        request.Headers.Add(TestAddressHeader, address);
+        request.Headers.Add(PilotStack.TestAddressHeader, address);
         if (token is not null)
         {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -69,7 +44,7 @@ public sealed class AccessAndAuthoringTests(PostgresFixture postgres)
     [Fact]
     public async Task Exceptions_settings_and_integration_clients_follow_dual_control_and_network_rules()
     {
-        await using var stack = await PilotStack.StartAsync(postgres, WithAddresses);
+        await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
         var admin = await TravellerFlow.SignedInAsync(stack, "JM", "admin@jm.vnti.test");
 
@@ -120,14 +95,18 @@ public sealed class AccessAndAuthoringTests(PostgresFixture postgres)
         var issued = await created.Content.ReadFromJsonAsync<JsonElement>(ct);
         var clientId = issued.GetProperty("client").GetProperty("clientId").GetString()!;
         var clientKey = issued.GetProperty("secret").GetString()!;
+        var totpKey = issued.GetProperty("totpKey").GetString()!;
         var id = issued.GetProperty("client").GetProperty("id").GetGuid();
         Assert.False((await admin.PostAsJsonAsync("/api/countries/JM/integration-clients", new { name = "Too wide", scopes = ReadScope, networks = Everywhere }, ct)).IsSuccessStatusCode);
         Assert.False((await admin.PostAsJsonAsync("/api/countries/JM/integration-clients", new { name = "Too strong", scopes = DecideScope, networks = ClientNetwork }, ct)).IsSuccessStatusCode);
 
-        FormUrlEncodedContent Credentials() => new(new Dictionary<string, string> { ["grant_type"] = "client_credentials", ["client_id"] = clientId, ["client_secret"] = clientKey });
+        FormUrlEncodedContent Credentials() => new(new Dictionary<string, string> { ["grant_type"] = "client_credentials", ["client_id"] = clientId, ["client_secret"] = clientKey, ["totp"] = Totp.CodeAt(totpKey, Totp.StepAt(DateTimeOffset.UtcNow)) });
         Assert.Equal(HttpStatusCode.Unauthorized, (await integration.SendAsync(From(HttpMethod.Post, "/integration/v1/token", "203.0.113.5", Credentials()), ct)).StatusCode);
         Assert.False((await admin.PostAsync($"/api/countries/JM/integration-clients/{id}/approve", null, ct)).IsSuccessStatusCode);
         (await second.PostAsync($"/api/countries/JM/integration-clients/{id}/approve", null, ct)).EnsureSuccessStatusCode();
+        var listed = (await admin.GetFromJsonAsync<JsonElement>("/api/countries/JM/integration-clients", ct)).EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == id);
+        Assert.Equal("Country administrator", listed.GetProperty("createdByName").GetString());
+        Assert.Equal("Supervisor", listed.GetProperty("approvedByName").GetString());
 
         // Only from its network: a token outside it is refused, and a token used from elsewhere is refused too.
         Assert.Equal(HttpStatusCode.Unauthorized, (await integration.SendAsync(From(HttpMethod.Post, "/integration/v1/token", "198.51.100.9", Credentials()), ct)).StatusCode);

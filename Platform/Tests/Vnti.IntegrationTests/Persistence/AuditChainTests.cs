@@ -42,6 +42,28 @@ public sealed class AuditChainTests(PostgresFixture db)
         Assert.Equal(20, (await trail.GetHeadAsync(TestContext.Current.CancellationToken)).LastSequence);
     }
 
+    /// <summary>A unit of work keeps its session across commits; meanwhile the deployment's other process may append (ADR-044).</summary>
+    [Fact]
+    public async Task A_unit_of_work_with_several_commits_continues_after_events_of_another_process()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var connection = await db.CreateNodeDatabaseAsync("JM");
+        var factory = SessionFactoryBuilder.Build(StoreKind.Node, connection);
+        var trail = new SvcAudit(factory, StoreKind.Node, CountryCode.Parse("JM"), TimeProvider.System);
+        using var unitOfWork = new UnitOfWork(factory);
+        await trail.AppendAsync(unitOfWork.Session, Entry with { TargetId = "first commit" }, ct);
+        await trail.AppendAsync(unitOfWork.Session, Entry with { TargetId = "same transaction" }, ct);
+        await unitOfWork.CommitAsync(ct);
+
+        await Trail(connection, "JM").AppendAsync(Entry with { TargetId = "other process" }, ct);
+
+        await trail.AppendAsync(unitOfWork.Session, Entry with { TargetId = "second commit" }, ct);
+        await unitOfWork.CommitAsync(ct);
+        var result = await trail.VerifyAsync(ct);
+        Assert.True(result.IsIntact, result.Problem);
+        Assert.Equal(4, result.EventsChecked);
+    }
+
     [Fact]
     public async Task Update_and_delete_are_refused_by_the_database()
     {

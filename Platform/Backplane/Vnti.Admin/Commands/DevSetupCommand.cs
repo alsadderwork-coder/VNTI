@@ -68,6 +68,12 @@ public static class DevSetupCommand
                 return 3;
             }
 
+            // ADR-047 came after this layout: add the demo credentials the countries gave each other, without a reset.
+            if (CountryGrantFiles.AddMissing(output))
+            {
+                Console.WriteLine("Added the demo credentials between the countries (ADR-047). Recreate the node containers so they read them.");
+            }
+
             Console.WriteLine($"Secrets already exist in {output}. Use --force to regenerate (then reset the local databases).");
             DemoData.Write(output);
             return 0;

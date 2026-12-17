@@ -63,6 +63,12 @@ public static class MessageTypes
 
     /// <summary>Home to destination node: the issuer's answer, a result and reason codes only.</summary>
     public const string IssuerConsultationResult = "Trip.IssuerConsultationResult.v1";
+
+    /// <summary>A country's node to its own home service: what it granted another member, without secrets (ADR-047).</summary>
+    public const string CountryGrantChanged = "Integration.CountryGrantChanged.v1";
+
+    /// <summary>A home service to its own country's node: the current grant token for another member (ADR-047). Answered at once, never queued.</summary>
+    public const string PeerTokenRequest = "Integration.PeerTokenRequest.v1";
 }
 
 /// <summary>Purposes carried in every envelope and checked by the receiver (FR-FED purpose binding).</summary>
@@ -79,7 +85,20 @@ public static class MessagePurposes
 
     /// <summary>ADR-041: a declared trip, its pre-travel check and the issuer consultation it may make.</summary>
     public const string PreTravelCheck = "pre-travel-check";
+
+    /// <summary>ADR-047: which member country may send what, between a country's own node and home service.</summary>
+    public const string CountryAccess = "country-access";
 }
+
+/// <summary>Node to its own home service (ADR-047). <paramref name="Revision"/> grows with every change; an older one is ignored.</summary>
+public sealed record CountryGrantChangedV1(string MemberCountry, string ClientId, string Status, IReadOnlyList<string> Permissions, IReadOnlyList<string> Networks, int Revision, DateTimeOffset ChangedAt);
+
+/// <param name="Country">The member country the token is for.</param>
+/// <param name="RejectedToken">A token that country no longer accepted, so the node asks for a new one.</param>
+public sealed record PeerTokenRequestV1(string Country, string? RejectedToken = null);
+
+/// <param name="Token">Null when the node holds no usable token; <paramref name="Problem"/> says why.</param>
+public sealed record PeerTokenV1(string? Token, DateTimeOffset? ExpiresAt, string? Problem);
 
 /// <param name="VettingBasis">ADR-030 and ADR-034: home, visited or firstVisit; what stands behind the traveller's identity verification.</param>
 public sealed record ApplicantData(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, IReadOnlyList<NameVariantV1>? Names = null, string? VettingBasis = null);
