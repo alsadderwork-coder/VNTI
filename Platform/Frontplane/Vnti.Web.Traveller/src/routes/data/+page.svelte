@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { Database, Download, History, Inbox, PenLine } from '@lucide/svelte';
+	import PageHeader from '@vnti/ui/page-header.svelte';
+	import Table from '@vnti/ui/table.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import CardHeader from '@vnti/ui/card-header.svelte';
 	import CardTitle from '@vnti/ui/card-title.svelte';
@@ -20,29 +23,22 @@
 </script>
 
 <div class="grid gap-6">
-	<div>
-		<h1 class="text-2xl font-semibold">{t('data.title')}</h1>
-		<p class="text-sm text-muted-foreground">{t('data.lead')}</p>
-	</div>
+	<PageHeader title={t('data.title')} subtitle={t('data.lead')} icon={Database} />
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 
 	<Card>
-		<CardHeader><CardTitle>{t('data.download.title')}</CardTitle><CardDescription>{t('data.download.lead')}</CardDescription></CardHeader>
+		<CardHeader icon={Download}><CardTitle>{t('data.download.title')}</CardTitle><CardDescription>{t('data.download.lead')}</CardDescription></CardHeader>
 		<CardContent><Button href="/data/export" variant="outline">{t('data.download.button')}</Button></CardContent>
 	</Card>
 
 	<Card>
-		<CardHeader><CardTitle>{t('data.log.title')}</CardTitle><CardDescription>{t('data.log.lead')}</CardDescription></CardHeader>
+		<CardHeader icon={History}><CardTitle>{t('data.log.title')}</CardTitle><CardDescription>{t('data.log.lead')}</CardDescription></CardHeader>
 		<CardContent>
-			<table class="w-full text-sm">
-				<thead class="text-start text-muted-foreground">
-					<tr><th class="py-1">{t('data.log.when')}</th><th>{t('data.log.recipient')}</th><th>{t('data.log.purpose')}</th><th>{t('data.log.fields')}</th></tr>
-				</thead>
-				<tbody>
+			<Table columns={[t('data.log.when'), t('data.log.recipient'), t('data.log.purpose'), t('data.log.fields')]}>
 					{#each data.disclosures as d, i (i)}
-						<tr class="border-t align-top">
-							<td class="py-2 whitespace-nowrap">{f.dateTime(d.at)}</td>
+						<tr>
+							<td class="md:whitespace-nowrap">{f.dateTime(d.at)}</td>
 							<td><Badge variant="outline">{t(`data.log.kind.${d.recipientKind}`)}</Badge> <span dir="auto">{d.recipient}</span>{#if d.recipientKind === 'Verifier' || d.recipientKind === 'Carrier'} <span class="text-xs text-muted-foreground">({t('data.log.via', { destination: d.destination })})</span>{/if}</td>
 							<td class="text-xs">
 								<span dir="auto">{d.purpose}</span>
@@ -52,18 +48,17 @@
 									<div class="text-muted-foreground"><span dir="auto">{d.legalBasis}</span> · {t('data.log.releasedBy', { destination: d.destination })}</div>
 								{/if}
 							</td>
-							<td class="font-mono text-xs" dir="ltr">{d.fields.join(', ')}</td>
+							<td class="font-mono text-xs"><span dir="ltr">{d.fields.join(', ')}</span></td>
 						</tr>
 					{:else}
-						<tr><td colspan="4" class="py-4 text-center text-muted-foreground">{t('data.log.none')}</td></tr>
+						<tr><td colspan="4" class="py-8 text-center text-muted-foreground">{t('data.log.none')}</td></tr>
 					{/each}
-				</tbody>
-			</table>
+			</Table>
 		</CardContent>
 	</Card>
 
 	<Card>
-		<CardHeader><CardTitle>{t('data.request.title')}</CardTitle><CardDescription>{t('data.request.lead')}</CardDescription></CardHeader>
+		<CardHeader icon={PenLine}><CardTitle>{t('data.request.title')}</CardTitle><CardDescription>{t('data.request.lead')}</CardDescription></CardHeader>
 		<CardContent>
 			<form method="POST" action="?/request" class="grid gap-4">
 				<Label>{t('data.request.kind')}<Select name="kind" bind:value={kind}>
@@ -89,11 +84,11 @@
 
 	{#if data.requests.length}
 		<Card>
-			<CardHeader><CardTitle>{t('data.requests.title')}</CardTitle></CardHeader>
+			<CardHeader icon={Inbox}><CardTitle>{t('data.requests.title')}</CardTitle></CardHeader>
 			<CardContent class="grid gap-3 text-sm">
 				{#each data.requests as r (r.id)}
-					<div class="rounded-md border p-3">
-						<div class="flex justify-between"><span class="font-medium">{t(`data.request.${r.kind}`)}</span><Badge variant={r.status === 'Approved' ? 'success' : r.status === 'Rejected' ? 'destructive' : 'secondary'}>{status(r.status)}</Badge></div>
+					<div class="grid gap-1 rounded-lg border p-3">
+						<div class="flex flex-wrap items-center justify-between gap-2"><span class="font-medium">{t(`data.request.${r.kind}`)}</span><Badge variant={r.status === 'Approved' ? 'success' : r.status === 'Rejected' ? 'destructive' : 'secondary'}>{status(r.status)}</Badge></div>
 						<div class="text-xs text-muted-foreground">{t('data.requests.sent', { when: f.dateTime(r.createdAt) })}</div>
 						<div>{r.reason}</div>
 						{#if r.proposed}<div class="text-xs">{t('data.requests.proposed')} {r.proposed.givenNames} {r.proposed.surname}, {r.proposed.dateOfBirth}, {r.proposed.nationality}</div>{/if}

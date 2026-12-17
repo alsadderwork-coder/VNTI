@@ -24,7 +24,8 @@ export function brandingStyle(branding: Branding | null | undefined): string {
 	const primary = branding.primary && colour.test(branding.primary) ? branding.primary : null;
 	const accent = branding.accent && colour.test(branding.accent) ? branding.accent : null;
 	if (primary) parts.push(`--primary:${primary}`, `--ring:${primary}`);
-	if (primary || accent) parts.push(`--brand-gradient:linear-gradient(135deg, ${primary ?? '#2563eb'} 0%, ${accent ?? '#0ea5e9'} 100%)`);
+	// ADR-046, ADR-048: the second colour shows on the signed-out map only; buttons and icons use the primary colour.
+	if (accent) parts.push(`--brand-accent:${accent}`);
 	// The sidebar background stays the theme's (light and dark); the country colour marks the active item.
 	if (branding.sidebar && colour.test(branding.sidebar)) parts.push(`--sidebar-primary:${branding.sidebar}`);
 	return parts.join(';');

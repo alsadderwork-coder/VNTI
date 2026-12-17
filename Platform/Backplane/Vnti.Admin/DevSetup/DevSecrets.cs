@@ -10,7 +10,7 @@ namespace Vnti.Admin.DevSetup;
 /// <summary>Development credentials of one synthetic verifier (carrier or border authority).</summary>
 public sealed record DevVerifier(string Country, string ClientId, string Name, string ClaimSet, string PrivateKeyPath, string PublicJwkPath);
 
-public sealed record DevNode(string Country, string TokenKeyPath, string FederationKeyPath, string CredentialKeyPath, string CredentialEcKeyPath, string CredentialChainPath, string FieldKeyId, string FieldKey, string LookupKey, string WebhookSecret, string SupervisorPassword, string OfficerPassword, string AnswerKeyPath = "", string BusinessApiKey = "");
+public sealed record DevNode(string Country, string TokenKeyPath, string FederationKeyPath, string CredentialKeyPath, string CredentialEcKeyPath, string CredentialChainPath, string FieldKeyId, string FieldKey, string LookupKey, string WebhookSecret, string SupervisorPassword, string OfficerPassword, string AnswerKeyPath = "", string BusinessApiKey = "", string CountryGrantsPath = "");
 
 /// <summary>One country's traveller home service (ADR-031): its own keys, vault keys, staff password and wallet provider certificate.</summary>
 public sealed record DevHome(string Country, string TokenKeyPath, string FederationKeyPath, string FieldKeyId, string FieldKey, string LookupKey, string ReviewerPassword, string WalletProviderKeyPath, string WalletProviderChainPath);
@@ -120,6 +120,7 @@ public static class DevSecrets
         var homes = new List<DevHome>();
         var nodes = new List<DevNode>();
         var verifiers = new List<DevVerifier>();
+        var grants = CountryGrantFiles.Write(directory, countries);
         foreach (var country in countries.Select(c => c.ToUpperInvariant()))
         {
             var lower = country.ToLowerInvariant();
@@ -147,7 +148,7 @@ public static class DevSecrets
             var answerKeyPath = Path.Combine(directory, $"node-{lower}-answers-ec.pem");
             File.WriteAllText(answerKeyPath, answerKey.ExportPkcs8PrivateKeyPem());
             entries.Add(TrustEntryIssuer.Sign(country, FederationProtocol.NodeDeploymentId(country), country, [PublicJwk(federationKey), AnswerJwk(answerKey)], now.AddMinutes(-5), notAfter, Credentials(countryRoot, countryJwk)));
-            nodes.Add(new DevNode(country, token, federation, credential, credentialEc, credentialChain, "dev1", Secret(32), Secret(32), Secret(32), Password(), Password(), answerKeyPath, Secret(32)));
+            nodes.Add(new DevNode(country, token, federation, credential, credentialEc, credentialChain, "dev1", Secret(32), Secret(32), Secret(32), Password(), Password(), answerKeyPath, Secret(32), grants[country]));
 
             // The country's traveller home service (ADR-031), in the directory under the same country root.
             var homeToken = WriteKey($"home-{lower}-token.pem", out _);

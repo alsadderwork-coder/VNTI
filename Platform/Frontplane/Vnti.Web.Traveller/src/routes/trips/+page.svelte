@@ -20,7 +20,7 @@
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
-	const { t, f } = $derived(i18n(data.locale));
+	const { t, country, f } = $derived(i18n(data.locale));
 	const today = new Date().toISOString().slice(0, 10);
 	const icons = { air: Plane, sea: Ship, land: Car } as const;
 	const checking = $derived(data.trips.some((trip) => trip.status === 'checking'));
@@ -55,9 +55,9 @@
 				<Card class="animate-enter" style={`animation-delay:${i * 40}ms`}>
 					<CardContent class="grid gap-3">
 						<div class="flex flex-wrap items-start gap-3">
-							<span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted"><Icon class="size-5" /></span>
+							<span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon class="size-5" /></span>
 							<div class="min-w-0 flex-1">
-								<p class="font-semibold">{trip.destination}{trip.serviceNumber ? ` · ${trip.serviceNumber}` : ''}{trip.carrier ? ` · ${trip.carrier}` : ''}</p>
+								<p class="font-semibold">{country(trip.destination)}{trip.serviceNumber ? ` · ${trip.serviceNumber}` : ''}{trip.carrier ? ` · ${trip.carrier}` : ''}</p>
 								<p class="text-sm text-muted-foreground">{t('trips.arriving', { when: f.date(trip.arrivalDate) })}{trip.applicationNumber ? ` · ${trip.applicationNumber}` : ''}</p>
 							</div>
 							{#if trip.status === 'clear'}
@@ -75,7 +75,7 @@
 								{#each trip.reasons.length ? trip.reasons : ['other'] as code (code)}<li class="flex gap-2"><TriangleAlert class="mt-0.5 size-4 shrink-0 text-destructive" />{reason(code)}</li>{/each}
 							</ul>
 						{/if}
-						<div class="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+						<div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
 							<span>{trip.checkedAt ? t('trips.checkedAt', { when: f.dateTime(trip.checkedAt) }) : ''}</span>
 							<form method="POST" action="?/remove" use:enhance>
 								<input type="hidden" name="id" value={trip.id} />
@@ -95,10 +95,10 @@
 				{#if data.granted.length === 0}
 					<p class="text-sm text-muted-foreground">{t('trips.noGranted')}</p>
 				{:else}
-					<form method="POST" action="?/add" use:enhance class="grid gap-3">
+					<form method="POST" action="?/add" use:enhance class="grid gap-4">
 						<Label>{t('trips.application')}
 							<Select name="draftId" required>
-								{#each data.granted as a (a.id)}<option value={a.id}>{a.destination} · {a.applicationNumber ?? a.productCode}</option>{/each}
+								{#each data.granted as a (a.id)}<option value={a.id}>{country(a.destination)} · {a.applicationNumber ?? a.productCode}</option>{/each}
 							</Select>
 						</Label>
 						<Label>{t('trips.mode')}

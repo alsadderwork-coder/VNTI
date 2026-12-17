@@ -1,4 +1,6 @@
 <script lang="ts">
+	import CodeChip from '@vnti/ui/code-chip.svelte';
+	import Table from '@vnti/ui/table.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import { buttonClass } from '@vnti/ui/button.svelte';
@@ -28,49 +30,41 @@
 	{#if !rows.length}<EmptyState icon={Receipt} title={t('svc.empty')} />{/if}
 	<div class="grid gap-4 stagger xl:grid-cols-2">
 		{#each rows as b (b.versionId)}
-			<Card class="grid content-start gap-3 p-5">
-				<div class="flex flex-wrap items-center gap-2">
+			<Card class="grid content-start gap-4 p-4 sm:p-5">
+				<div class="flex items-start gap-2">
+					<div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
 					<span class="font-semibold">{b.name}</span>
-					<code class="rounded bg-muted px-1.5 text-xs">{b.productCode}</code>
+					<CodeChip value={b.productCode} copyLabel={t('ic.copy')} />
 					<span class="font-mono text-xs text-muted-foreground">v{b.versionNumber}</span>
 					<Badge variant={variant(b.status)}>{status(b.status)}</Badge>
-					<a class="{buttonClass('ghost', 'sm')} ms-auto" href={`/services/${b.versionId}`} aria-label={t('wfl.open')}><Pencil class="size-4" /></a>
+					</div>
+					<a class="{buttonClass('ghost', 'sm')} shrink-0" href={`/services/${b.versionId}`} aria-label={t('wfl.open')}><Pencil class="size-4" /></a>
 				</div>
-				<table class="w-full text-sm">
-					<thead class="text-xs text-muted-foreground">
-						<tr class="border-b">
-							<th class="py-1.5 text-start font-medium">{t('fees.line')}</th>
-							<th class="py-1.5 text-start font-medium">{t('fees.when')}</th>
-							<th class="py-1.5 text-end font-medium">{t('fees.tax')}</th>
-							<th class="py-1.5 text-end font-medium">{t('svc.fees.amount')}</th>
-						</tr>
-					</thead>
-					<tbody>
+				<Table columns={[t('fees.line'), t('fees.when'), { label: t('fees.tax'), end: true }, { label: t('svc.fees.amount'), end: true }]}>
 						{#each b.lines as l (l.code)}
-							<tr class="border-b align-top">
-								<td class="py-1.5">
+							<tr>
+								<td>
 									<div>{l.labels?.[locale] || l.label}</div>
-									{#if pick(l.description, locale)}<div class="text-xs text-muted-foreground">{pick(l.description, locale)}</div>{/if}
-									{#if l.exemptNationalities.length}<div class="text-xs text-muted-foreground">{t('svc.fees.exemptShort', { list: l.exemptNationalities.join(', ') })}</div>{/if}
+									{#if pick(l.description, locale)}<div class="text-xs font-normal text-muted-foreground">{pick(l.description, locale)}</div>{/if}
+									{#if l.exemptNationalities.length}<div class="text-xs font-normal text-muted-foreground">{t('svc.fees.exemptShort', { list: l.exemptNationalities.join(', ') })}</div>{/if}
 									{#if l.accountCode}<div class="font-mono text-[11px] text-muted-foreground">{l.accountCode}</div>{/if}
 								</td>
-								<td class="py-1.5 text-xs">{l.appliesWhen === 'expedited' ? t('svc.fees.expedited') : t('svc.fees.always')}</td>
-								<td class="py-1.5 text-end text-xs">{l.taxRatePercent ? `${l.taxRatePercent}% · ${f.money(l.taxIncluded, b.currency)}` : '-'}</td>
-								<td class="py-1.5 text-end font-mono">{f.money(l.amount, b.currency)}</td>
+								<td class="text-xs">{l.appliesWhen === 'expedited' ? t('svc.fees.expedited') : t('svc.fees.always')}</td>
+								<td class="end text-xs">{l.taxRatePercent ? `${l.taxRatePercent}% · ${f.money(l.taxIncluded, b.currency)}` : '-'}</td>
+								<td class="end font-mono">{f.money(l.amount, b.currency)}</td>
 							</tr>
 						{/each}
 						{#if b.platformLine}
-							<tr class="border-b text-muted-foreground">
-								<td class="py-1.5">{b.platformLine.label} <Badge variant="info">{t('svc.fees.platform')}</Badge></td>
-								<td class="py-1.5 text-xs">{t('svc.fees.always')}{#if b.platformExpeditedAmount !== null}, {t('svc.fees.expedited')}: {f.money(b.platformExpeditedAmount, b.currency)}{/if}</td>
-								<td class="py-1.5 text-end text-xs">-</td>
-								<td class="py-1.5 text-end font-mono">{f.money(b.platformLine.amount, b.currency)}</td>
+							<tr class="text-muted-foreground">
+								<td>{b.platformLine.label} <Badge variant="info">{t('svc.fees.platform')}</Badge></td>
+								<td class="text-xs">{t('svc.fees.always')}{#if b.platformExpeditedAmount !== null}, {t('svc.fees.expedited')}: {f.money(b.platformExpeditedAmount, b.currency)}{/if}</td>
+								<td class="end text-xs">-</td>
+								<td class="end font-mono">{f.money(b.platformLine.amount, b.currency)}</td>
 							</tr>
 						{:else if b.platformNotApplied}
-							<tr><td colspan="4" class="py-1.5 text-xs text-muted-foreground">{t('svc.fees.platformNot', { reason: b.platformNotApplied })}</td></tr>
+							<tr><td colspan="4" class="text-xs text-muted-foreground">{t('svc.fees.platformNot', { reason: b.platformNotApplied })}</td></tr>
 						{/if}
-					</tbody>
-				</table>
+				</Table>
 				<div class="grid grid-cols-2 gap-2 text-sm">
 					<div class="rounded-lg bg-muted/50 p-3"><div class="text-xs text-muted-foreground">{t('svc.fees.standardTotal')}</div><div class="text-lg font-semibold">{f.money(b.standard.total, b.currency)}</div></div>
 					<div class="rounded-lg bg-muted/50 p-3"><div class="text-xs text-muted-foreground">{t('svc.fees.expeditedTotal')}</div><div class="text-lg font-semibold">{b.expedited ? f.money(b.expedited.total, b.currency) : t('fees.noExpedite')}</div></div>

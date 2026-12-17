@@ -18,4 +18,4 @@
 	let { variant = 'default', class: className, children }: { variant?: BadgeVariant; class?: string; children?: Snippet } = $props();
 </script>
 
-<span class={cn('inline-flex w-fit items-center justify-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap', variants[variant], className)}>{@render children?.()}</span>
+<span class={cn('inline-flex w-fit items-center justify-center gap-1 max-w-full rounded-md border px-2 py-0.5 text-xs font-medium md:whitespace-nowrap', variants[variant], className)}>{@render children?.()}</span>

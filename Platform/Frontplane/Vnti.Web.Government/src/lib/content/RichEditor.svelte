@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inputClass } from '@vnti/ui/input.svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import { Editor } from '@tiptap/core';
 	import { StarterKit } from '@tiptap/starter-kit';
@@ -80,7 +81,7 @@
 	}
 </script>
 
-<div class={cn('rounded-md border bg-background focus-within:ring-2 focus-within:ring-ring', !editable && 'opacity-80')}>
+<div class={cn('min-w-0 rounded-lg border bg-card focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50', !editable && 'opacity-80')}>
 	{#if editable && editor}
 		<div class="flex flex-wrap items-center gap-0.5 border-b p-1" role="toolbar" aria-label={label}>
 			{#each tools as tool (tool.label)}
@@ -98,7 +99,7 @@
 		</div>
 		{#if linkOpen}
 			<div class="flex items-center gap-2 border-b bg-muted/40 p-2">
-				<input class="h-8 flex-1 rounded-md border bg-background px-2 text-sm" dir="ltr" bind:value={href} placeholder="https://" aria-label={t('rte.link')} onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), applyLink())} />
+				<input class={cn(inputClass, 'flex-1')} dir="ltr" bind:value={href} placeholder="https://" aria-label={t('rte.link')} onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), applyLink())} />
 				<button type="button" class="h-8 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground disabled:opacity-50" disabled={!safeHref(href)} onclick={applyLink}>{t('rte.apply')}</button>
 				<button type="button" class="h-8 rounded-md px-2 text-xs" onclick={() => (linkOpen = false)}>{t('rte.cancel')}</button>
 			</div>

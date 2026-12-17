@@ -11,7 +11,7 @@
 		<Tooltip.Trigger>
 			{#snippet child({ props })}{@render children(props)}{/snippet}
 		</Tooltip.Trigger>
-		<Tooltip.Portal>
+		<Tooltip.Portal to="#overlays">
 			<Tooltip.Content {side} sideOffset={6} class="z-50 rounded-md bg-foreground px-2 py-1 text-xs text-background shadow-soft animate-pop">{text}</Tooltip.Content>
 		</Tooltip.Portal>
 	</Tooltip.Root>

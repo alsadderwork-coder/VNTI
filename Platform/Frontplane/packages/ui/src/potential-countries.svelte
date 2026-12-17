@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+	import Table from './table.svelte';
 	import { ChevronDown, ExternalLink, Info } from '@lucide/svelte';
 	import { translator, type Locale } from './i18n.js';
 	import { ar, en } from './potential-countries/messages.js';
@@ -83,7 +84,7 @@
 	};
 
 	const chip = (active: boolean) =>
-		`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${active ? 'border-primary bg-primary text-primary-foreground' : 'bg-white/70 hover:bg-muted'}`;
+		`inline-flex min-h-9 items-center rounded-md border px-3 py-1 text-start text-xs font-medium transition-colors ${active ? 'border-primary bg-primary/10 text-primary' : 'bg-card hover:bg-muted'}`;
 
 	const nav = $derived([
 		{ id: 'overview', label: t('pc.nav.overview') },
@@ -128,35 +129,35 @@
 
 <div class="grid gap-10">
 	<header class="grid gap-4">
-		<div>
-			<h1 class="text-3xl font-semibold tracking-tight text-brand-navy">{t('pc.title')}</h1>
+		<div class="brand-panel rounded-panel px-5 py-6 sm:px-10 sm:py-9">
+			<h1 class="text-2xl font-medium tracking-tight sm:text-4xl">{t('pc.title')}</h1>
 			<p class="mt-2 max-w-3xl text-sm text-muted-foreground">{t('pc.subtitle', { date: asOf })}</p>
 			<p class="mt-1 text-xs text-muted-foreground">{t('pc.version', { version: data.meta.version })}{locale !== 'en' ? ` · ${t('pc.contentLanguage')}` : ''}</p>
 		</div>
-		<div role="note" class="flex items-start gap-3 rounded-2xl border border-warning/40 bg-warning-subtle px-4 py-3 text-sm">
+		<div role="note" class="flex items-start gap-3 rounded-xl border border-warning/40 bg-warning-subtle px-4 py-3 text-sm">
 			<Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
 			<p><strong lang="en">{data.meta.status}</strong> {t('pc.banner')}</p>
 		</div>
-		<nav aria-label={t('pc.title')} class="sticky top-0 z-20 -mx-1 flex flex-wrap gap-1 rounded-xl bg-white/80 p-1 backdrop-blur print:hidden">
+		<nav aria-label={t('pc.title')} class="sticky top-2 z-10 flex gap-1 overflow-x-auto rounded-lg border bg-card p-1 shadow-soft [scrollbar-width:thin] md:top-18 print:hidden">
 			{#each nav as item (item.id)}
-				<a class="rounded-lg px-3 py-1.5 text-sm font-medium hover:bg-muted" href={`#${item.id}`}>{item.label}</a>
+				<a class="inline-flex min-h-9 shrink-0 items-center rounded-md px-3 text-sm font-medium hover:bg-muted" href={`#${item.id}`}>{item.label}</a>
 			{/each}
 		</nav>
 	</header>
 
 	<!-- 1. Overview -->
-	<section id="overview" aria-labelledby="pc-overview" class="grid scroll-mt-16 gap-6">
+	<section id="overview" aria-labelledby="pc-overview" class="grid scroll-mt-32 gap-6">
 		<h2 id="pc-overview" class="text-xl font-semibold">{t('pc.nav.overview')}</h2>
 		<div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
 			{#each [{ label: t('pc.kpi.countries'), value: data.countries.length }, { label: t('pc.kpi.tier1'), value: data.countries.filter((c) => c.tier === tier1).length }, { label: t('pc.kpi.agreements'), value: data.agreements.length }, { label: t('pc.kpi.programmes'), value: programmeCount }] as kpi (kpi.label)}
-				<div class="rounded-2xl border bg-card p-4 shadow-sm">
+				<div class="rounded-xl border bg-card p-4 shadow-soft">
 					<p class="text-xs font-medium text-muted-foreground">{kpi.label}</p>
-					<p class="mt-1 text-3xl font-semibold tabular-nums text-brand-navy">{kpi.value}</p>
+					<p class="mt-1 text-3xl font-semibold tabular-nums">{kpi.value}</p>
 				</div>
 			{/each}
 		</div>
 
-		<div class="rounded-2xl border bg-card p-5 shadow-sm">
+		<div class="rounded-xl border bg-card p-4 shadow-soft sm:p-5">
 			<div class="flex flex-wrap items-end justify-between gap-3">
 				<div>
 					<h3 class="font-semibold">{t('pc.chart.title')}</h3>
@@ -181,9 +182,9 @@
 						<span class="flex items-center gap-2 text-sm tabular-nums">
 							<span class="w-6 text-end font-medium">{country.score.total}</span>
 							{#if country.researchDepth === 'screening'}
-								<span class="rounded-full border border-dashed px-2 py-0.5 text-[10px] font-medium text-muted-foreground" title={data.meta.researchDepth.screening}>{t('pc.screening')}</span>
+								<span class="rounded-md border border-dashed px-2 py-0.5 text-[10px] max-sm:hidden font-medium text-muted-foreground" title={data.meta.researchDepth.screening}>{t('pc.screening')}</span>
 							{:else}
-								<span class="invisible px-2 text-[10px]" aria-hidden="true">{t('pc.screening')}</span>
+								<span class="invisible px-2 text-[10px] max-sm:hidden" aria-hidden="true">{t('pc.screening')}</span>
 							{/if}
 						</span>
 					</li>
@@ -195,7 +196,7 @@
 			<h3 class="mb-3 font-semibold">{t('pc.regions')}</h3>
 			<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
 				{#each regionCards as region (region.name)}
-					<div class="rounded-2xl border bg-card p-4 shadow-sm" style:border-top-color={colourOf(region.name)} style:border-top-width="4px">
+					<div class="rounded-xl border bg-card p-4 shadow-soft" style:border-top-color={colourOf(region.name)} style:border-top-width="4px">
 						<p class="font-semibold" lang="en">{region.name}</p>
 						<p class="text-xs text-muted-foreground">{t('pc.region.count', { count: region.count })}</p>
 						<dl class="mt-3 grid gap-2 text-sm">
@@ -213,7 +214,7 @@
 			</div>
 		</div>
 
-		<div class="rounded-2xl border bg-card p-5 shadow-sm">
+		<div class="rounded-xl border bg-card p-4 shadow-soft sm:p-5">
 			<h3 class="font-semibold">{t('pc.findings')}</h3>
 			<ul class="mt-3 grid list-disc gap-2 ps-5 text-sm" lang="en" dir="auto">
 				{#each data.keyFindings as finding, i (i)}<li>{@render rich(finding)}</li>{/each}
@@ -222,12 +223,12 @@
 	</section>
 
 	<!-- 2. Countries -->
-	<section id="countries" aria-labelledby="pc-countries" class="grid scroll-mt-16 gap-4">
+	<section id="countries" aria-labelledby="pc-countries" class="grid scroll-mt-32 gap-4">
 		<h2 id="pc-countries" class="text-xl font-semibold">{t('pc.nav.countries')}</h2>
 		<div class="grid gap-2">
 			{#each [{ label: t('pc.filter.group'), values: groups, get: () => group, set: (v: string) => (group = v) }, { label: t('pc.filter.tier'), values: tiers, get: () => tier, set: (v: string) => (tier = v) }, { label: t('pc.filter.proposition'), values: propositions, get: () => proposition, set: (v: string) => (proposition = v) }] as filter (filter.label)}
 				<div class="flex flex-wrap items-center gap-1.5" role="group" aria-label={filter.label}>
-					<span class="w-24 text-xs font-medium text-muted-foreground">{filter.label}</span>
+					<span class="w-full text-xs font-medium text-muted-foreground sm:w-24">{filter.label}</span>
 					<button type="button" class={chip(filter.get() === '')} aria-pressed={filter.get() === ''} onclick={() => filter.set('')}>{t('pc.filter.all')}</button>
 					{#each filter.values as value (value)}
 						<button type="button" class={chip(filter.get() === value)} aria-pressed={filter.get() === value} onclick={() => filter.set(value)} lang="en">{value}</button>
@@ -237,27 +238,23 @@
 			<p class="text-xs text-muted-foreground" aria-live="polite">{t('pc.filter.shown', { count: shown.length, total: data.countries.length })}</p>
 		</div>
 
-		<div class="overflow-x-auto rounded-2xl border bg-card shadow-sm">
-			<table class="w-full min-w-[56rem] text-sm">
-				<thead class="bg-muted/60 text-xs text-muted-foreground">
-					<tr>
-						<th class="px-3 py-2 text-start font-medium">{t('pc.col.country')}</th>
-						<th class="px-3 py-2 text-start font-medium">{t('pc.col.subRegion')}</th>
-						<th class="px-3 py-2 text-start font-medium">{t('pc.col.blocs')}</th>
-						<th class="px-3 py-2 text-end font-medium">{t('pc.col.score')}</th>
-						<th class="px-3 py-2 text-end font-medium">{t('pc.col.withoutD2')}</th>
-						<th class="px-3 py-2 text-start font-medium">{t('pc.col.proposition')}</th>
-						<th class="px-3 py-2 text-start font-medium">{t('pc.col.tier')}</th>
-						<th class="px-3 py-2 text-start font-medium">{t('pc.col.depth')}</th>
-					</tr>
-				</thead>
-				<tbody lang="en">
+		<Table
+			columns={[
+				t('pc.col.country'),
+				t('pc.col.subRegion'),
+				t('pc.col.blocs'),
+				{ label: t('pc.col.score'), end: true },
+				{ label: t('pc.col.withoutD2'), end: true },
+				t('pc.col.proposition'),
+				t('pc.col.tier'),
+				t('pc.col.depth')
+			]}>
 					{#each shown as country (country.iso2)}
-						<tr class="border-t align-top hover:bg-muted/40">
-							<td class="px-3 py-2">
+						<tr lang="en">
+							<td>
 								<button
 									type="button"
-									class="flex items-center gap-2 text-start font-medium"
+									class="flex min-h-9 items-center gap-2 text-start font-medium"
 									aria-expanded={!!open[country.iso2]}
 									aria-controls={`pc-detail-${country.iso2}`}
 									aria-label={t('pc.details.show', { name: country.name })}
@@ -267,18 +264,18 @@
 									{country.name}
 								</button>
 							</td>
-							<td class="px-3 py-2">{country.subRegion}</td>
-							<td class="px-3 py-2 text-xs">{country.blocs.join(', ')}</td>
-							<td class="px-3 py-2 text-end font-semibold tabular-nums">{country.score.total}</td>
-							<td class="px-3 py-2 text-end tabular-nums">{country.score.totalWithoutD2}</td>
-							<td class="px-3 py-2"><abbr class="no-underline" title={data.meta.propositionTypes[country.score.propositionType] ?? ''}>{country.score.propositionType}</abbr></td>
-							<td class="px-3 py-2"><span class={`rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${tierClass(country.tier)}`}>{country.tier}</span></td>
-							<td class="px-3 py-2 text-xs"><span lang={locale}>{country.researchDepth === 'screening' ? t('pc.screening') : country.researchDepth === 'full' ? t('pc.full') : country.researchDepth}</span></td>
+							<td>{country.subRegion}</td>
+							<td class="text-xs">{country.blocs.join(', ')}</td>
+							<td class="end font-semibold">{country.score.total}</td>
+							<td class="end">{country.score.totalWithoutD2}</td>
+							<td><abbr class="no-underline" title={data.meta.propositionTypes[country.score.propositionType] ?? ''}>{country.score.propositionType}</abbr></td>
+							<td><span class={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium md:whitespace-nowrap ${tierClass(country.tier)}`}>{country.tier}</span></td>
+							<td class="text-xs"><span lang={locale}>{country.researchDepth === 'screening' ? t('pc.screening') : country.researchDepth === 'full' ? t('pc.full') : country.researchDepth}</span></td>
 						</tr>
 						{#if open[country.iso2]}
-							<tr id={`pc-detail-${country.iso2}`} class="border-t bg-muted/20">
-								<td colspan="8" class="px-4 py-4">
-									<div class="grid gap-6 lg:grid-cols-[22rem_1fr]">
+							<tr id={`pc-detail-${country.iso2}`} class="bg-muted/20" lang="en">
+								<td colspan="8" class="whitespace-normal">
+									<div class="grid gap-6 py-2 text-start font-normal xl:grid-cols-[22rem_minmax(0,1fr)]">
 										<div>
 											<h4 class="mb-2 text-sm font-semibold">{t('pc.details.scores')}</h4>
 											<ul class="grid gap-2">
@@ -338,17 +335,15 @@
 							</tr>
 						{/if}
 					{/each}
-				</tbody>
-			</table>
-		</div>
+		</Table>
 
-		<details class="rounded-2xl border bg-card p-4 text-sm shadow-sm">
+		<details class="rounded-xl border bg-card p-4 text-sm shadow-soft">
 			<summary class="cursor-pointer font-semibold">{t('pc.legend')}</summary>
 			<div class="mt-3 grid gap-4 md:grid-cols-2" lang="en">
 				{#each [{ title: t('pc.legend.labels'), entries: data.meta.evidenceLabels }, { title: t('pc.legend.confidence'), entries: data.meta.confidence }, { title: t('pc.legend.propositions'), entries: data.meta.propositionTypes }, { title: t('pc.legend.tiers'), entries: data.meta.tiers }, { title: t('pc.legend.depth'), entries: data.meta.researchDepth }] as block (block.title)}
 					<div>
 						<h4 class="mb-1 text-xs font-semibold text-muted-foreground">{block.title}</h4>
-						<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+						<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
 							{#each Object.entries(block.entries) as [code, text] (code)}<dt class="font-mono text-xs">{code}</dt><dd class="text-xs">{text}</dd>{/each}
 						</dl>
 					</div>
@@ -369,7 +364,7 @@
 	</section>
 
 	<!-- 3. Agreements -->
-	<section id="agreements" aria-labelledby="pc-agreements" class="grid scroll-mt-16 gap-4">
+	<section id="agreements" aria-labelledby="pc-agreements" class="grid scroll-mt-32 gap-4">
 		<div>
 			<h2 id="pc-agreements" class="text-xl font-semibold">{t('pc.nav.agreements')}</h2>
 			<p class="text-sm text-muted-foreground">{t('pc.agreements.lead')}</p>
@@ -377,25 +372,12 @@
 		{#each categories as category (category)}
 			<div class="grid gap-2">
 				<h3 class="font-semibold" lang="en">{category}</h3>
-				<div class="overflow-x-auto rounded-2xl border bg-card shadow-sm">
-					<table class="w-full min-w-[64rem] text-sm" lang="en">
-						<thead class="bg-muted/60 text-xs text-muted-foreground">
-							<tr>
-								<th class="min-w-[14rem] px-3 py-2 text-start font-medium">{t('pc.ag.name')}</th>
-								<th class="px-3 py-2 text-start font-medium">{t('pc.ag.region')}</th>
-								<th class="px-3 py-2 text-start font-medium">{t('pc.ag.participants')}</th>
-								<th class="px-3 py-2 text-start font-medium">{t('pc.ag.status')}</th>
-								<th class="px-3 py-2 text-start font-medium">{t('pc.ag.relevance')}</th>
-								<th class="px-3 py-2 text-start font-medium">{t('pc.ag.how')}</th>
-								<th class="px-3 py-2 text-start font-medium">{t('pc.ag.confidence')}</th>
-							</tr>
-						</thead>
-						<tbody>
+				<Table columns={['name', 'region', 'participants', 'status', 'relevance', 'how', 'confidence'].map((k) => t(`pc.ag.${k}`))}>
 							{#each data.agreements.filter((a) => a.category === category) as agreement, i (i)}
-								<tr class="border-t align-top">
-									<td class="px-3 py-2">
+								<tr lang="en">
+									<td class="md:min-w-56">
 										<p class="font-medium">{agreement.name}</p>
-										<details class="mt-1 text-xs">
+										<details class="mt-1 text-xs font-normal">
 											<summary class="cursor-pointer text-muted-foreground">{t('pc.ag.more')}</summary>
 											<dl class="mt-1 grid gap-1">
 												<dt class="font-medium">{t('pc.ag.institution')}</dt><dd>{@render rich(agreement.institution)}</dd>
@@ -405,23 +387,21 @@
 										</details>
 										{@render sources(agreement.sources)}
 									</td>
-									<td class="px-3 py-2 text-xs">{agreement.region}</td>
-									<td class="px-3 py-2 text-xs">{@render rich(agreement.participants)}</td>
-									<td class="px-3 py-2 text-xs">{@render rich(agreement.status)}</td>
-									<td class="px-3 py-2"><span class={`rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${relevanceClass[agreement.relevanceToVnti] ?? 'bg-muted text-foreground'}`}>{agreement.relevanceToVnti}</span></td>
-									<td class="px-3 py-2 text-xs">{@render rich(agreement.howItSupportsVnti)}</td>
-									<td class="px-3 py-2 font-mono text-xs">{agreement.confidence}</td>
+									<td class="text-xs">{agreement.region}</td>
+									<td class="text-xs md:min-w-48"><span>{@render rich(agreement.participants)}</span></td>
+									<td class="text-xs md:min-w-40"><span>{@render rich(agreement.status)}</span></td>
+									<td><span class={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium md:whitespace-nowrap ${relevanceClass[agreement.relevanceToVnti] ?? 'bg-muted text-foreground'}`}>{agreement.relevanceToVnti}</span></td>
+									<td class="text-xs md:min-w-56"><span>{@render rich(agreement.howItSupportsVnti)}</span></td>
+									<td class="font-mono text-xs">{agreement.confidence}</td>
 								</tr>
 							{/each}
-						</tbody>
-					</table>
-				</div>
+				</Table>
 			</div>
 		{/each}
 	</section>
 
 	<!-- 4. Benchmark -->
-	<section id="benchmark" aria-labelledby="pc-benchmark" class="grid scroll-mt-16 gap-4">
+	<section id="benchmark" aria-labelledby="pc-benchmark" class="grid scroll-mt-32 gap-4">
 		<div>
 			<h2 id="pc-benchmark" class="text-xl font-semibold">{t('pc.nav.benchmark')}</h2>
 			<p class="text-sm text-muted-foreground">{t('pc.benchmark.lead')}</p>
@@ -429,19 +409,19 @@
 		<div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
 			{#each data.benchmark.programmes as programme (programme.id)}
 				{@const ours = programme.id === 'vnti'}
-				<article class={`rounded-2xl border bg-card p-4 shadow-sm ${ours ? 'border-2 border-dashed border-primary' : ''}`} lang="en">
+				<article class={`rounded-xl border bg-card p-4 shadow-soft ${ours ? 'border-2 border-dashed border-primary' : ''}`} lang="en">
 					<div class="flex items-start justify-between gap-2">
 						<h3 class="font-semibold">{programme.name}</h3>
-						{#if ours}<span class="shrink-0 rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground" lang={locale}>{t('pc.benchmark.proposed')}</span>{/if}
+						{#if ours}<span class="shrink-0 rounded-md bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground" lang={locale}>{t('pc.benchmark.proposed')}</span>{/if}
 					</div>
 					<dl class="mt-3 grid gap-1.5 text-xs">
 						{#each programmeFields as key (key)}
-							<div class="grid grid-cols-[6.5rem_1fr] gap-2">
+							<div class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2">
 								<dt class="text-muted-foreground" lang={locale}>{t(`pc.pg.${key}`)}</dt>
 								<dd>{@render rich(programme[key])}</dd>
 							</div>
 						{/each}
-						<div class="grid grid-cols-[6.5rem_1fr] gap-2">
+						<div class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2">
 							<dt class="text-muted-foreground" lang={locale}>{t('pc.pg.confidence')}</dt>
 							<dd class="font-mono">{programme.confidence}</dd>
 						</div>
@@ -453,7 +433,8 @@
 
 		<div class="grid gap-2">
 			<h3 class="font-semibold">{t('pc.matrix')}</h3>
-			<div class="overflow-x-auto rounded-2xl border bg-card shadow-sm">
+			<!-- A matrix only reads as a grid, so it scrolls in its own frame with the feature names kept in view. -->
+			<div class="overflow-x-auto rounded-xl border bg-card shadow-soft">
 				<table class="w-full min-w-[60rem] text-xs" lang="en">
 					<thead class="bg-muted/60 text-muted-foreground">
 						<tr>
@@ -481,50 +462,38 @@
 	{#if data.pricing}
 		{@const pricing = data.pricing}
 		<!-- 5. Pricing -->
-		<section id="pricing" aria-labelledby="pc-pricing" class="grid scroll-mt-16 gap-4">
+		<section id="pricing" aria-labelledby="pc-pricing" class="grid scroll-mt-32 gap-4">
 			<div>
 				<h2 id="pc-pricing" class="text-xl font-semibold">{t('pc.nav.pricing')}</h2>
 				<p class="text-sm text-muted-foreground">{t('pc.pricing.lead')}</p>
 			</div>
-			<div role="note" class="flex items-start gap-3 rounded-2xl border border-warning/40 bg-warning-subtle px-4 py-3 text-sm" lang="en" dir="auto">
+			<div role="note" class="flex items-start gap-3 rounded-xl border border-warning/40 bg-warning-subtle px-4 py-3 text-sm" lang="en" dir="auto">
 				<Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
 				<p>{@render rich(pricing.status)}</p>
 			</div>
 
 			<div class="grid gap-2">
 				<h3 class="font-semibold">{t('pc.pricing.feeModel')}</h3>
-				<div class="overflow-x-auto rounded-2xl border bg-card shadow-sm">
-					<table class="w-full min-w-[48rem] text-sm">
-						<thead class="bg-muted/60 text-xs text-muted-foreground">
-							<tr>
-								<th class="px-3 py-2 text-start font-medium">{t('pc.pricing.line')}</th>
-								<th class="px-3 py-2 text-start font-medium">{t('pc.pricing.setBy')}</th>
-								<th class="px-3 py-2 text-start font-medium">{t('pc.pricing.paidTo')}</th>
-								<th class="px-3 py-2 text-start font-medium">{t('pc.pricing.notes')}</th>
-							</tr>
-						</thead>
-						<tbody lang="en">
-							{#each pricing.feeModel as row (row.line)}
-								<tr class="border-t align-top">
-									<th scope="row" class="px-3 py-2 text-start font-medium" dir="auto">{row.line}</th>
-									<td class="px-3 py-2 text-xs" dir="auto">{@render rich(row.setBy)}</td>
-									<td class="px-3 py-2 text-xs" dir="auto">{@render rich(row.paidTo)}</td>
-									<td class="px-3 py-2 text-xs" dir="auto">{@render rich(row.notes)}</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
+				<Table columns={[t('pc.pricing.line'), t('pc.pricing.setBy'), t('pc.pricing.paidTo'), t('pc.pricing.notes')]}>
+					{#each pricing.feeModel as row (row.line)}
+						<tr class="align-top" lang="en">
+							<td class="font-medium" dir="auto">{row.line}</td>
+							<td class="text-xs" dir="auto">{@render rich(row.setBy)}</td>
+							<td class="text-xs" dir="auto">{@render rich(row.paidTo)}</td>
+							<td class="text-xs" dir="auto">{@render rich(row.notes)}</td>
+						</tr>
+					{/each}
+				</Table>
 			</div>
 
 			<div class="grid gap-3 md:grid-cols-2">
-				<div class="rounded-2xl border bg-card p-5 shadow-sm">
+				<div class="rounded-xl border bg-card p-4 shadow-soft sm:p-5">
 					<h3 class="font-semibold">{t('pc.pricing.revenue')}</h3>
 					<ul class="mt-3 grid list-disc gap-2 ps-5 text-sm" lang="en" dir="auto">
 						{#each pricing.governmentRevenue as item, i (i)}<li>{@render rich(item)}</li>{/each}
 					</ul>
 				</div>
-				<div class="rounded-2xl border bg-card p-5 shadow-sm">
+				<div class="rounded-xl border bg-card p-4 shadow-soft sm:p-5">
 					<h3 class="font-semibold">{t('pc.pricing.principles')}</h3>
 					<ul class="mt-3 grid list-disc gap-2 ps-5 text-sm" lang="en" dir="auto">
 						{#each pricing.principles as item, i (i)}<li>{@render rich(item)}</li>{/each}
@@ -534,39 +503,25 @@
 
 			<div class="grid gap-2">
 				<h3 class="font-semibold">{t('pc.pricing.benchmark')}</h3>
-				<div class="overflow-x-auto rounded-2xl border bg-card shadow-sm">
-					<table class="w-full min-w-[48rem] text-sm">
-						<thead class="bg-muted/60 text-xs text-muted-foreground">
-							<tr>
-								<th class="px-3 py-2 text-start font-medium">{t('pc.pricing.programme')}</th>
-								<th class="px-3 py-2 text-start font-medium">{t('pc.pricing.fee')}</th>
-								<th class="px-3 py-2 text-end font-medium">{t('pc.pricing.validity')}</th>
-								<th class="px-3 py-2 text-start font-medium">{t('pc.pricing.perYear')}</th>
-								<th class="px-3 py-2 text-start font-medium">{t('pc.pricing.source')}</th>
-								<th class="px-3 py-2 text-start font-medium">{t('pc.pg.confidence')}</th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each pricing.benchmarkFees as row (row.programme)}
-								<tr class="border-t align-top">
-									<th scope="row" class="px-3 py-2 text-start font-medium" lang="en" dir="auto">{row.programme}</th>
-									<td class="px-3 py-2 text-xs" lang="en" dir="auto">{@render rich(row.fee)}</td>
-									<td class="px-3 py-2 text-end text-xs tabular-nums">{row.validityYears ? t('pc.pricing.years', { count: row.validityYears }) : '–'}</td>
-									<td class="px-3 py-2 text-xs" lang="en" dir="auto">{@render rich(row.perYear)}</td>
-									<td class="px-3 py-2 text-xs">
-										{#if row.source}<a class="inline-flex items-center gap-1 text-primary hover:underline" href={row.source} target="_blank" rel="noopener noreferrer"
-												>{t('pc.pricing.open')}<ExternalLink class="size-3" aria-hidden="true" /></a>{/if}
-									</td>
-									<td class="px-3 py-2 font-mono text-xs"><abbr class="no-underline" title={data.meta.confidence[row.confidence] ?? ''}>{row.confidence}</abbr></td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
+				<Table columns={[t('pc.pricing.programme'), t('pc.pricing.fee'), { label: t('pc.pricing.validity'), end: true }, t('pc.pricing.perYear'), t('pc.pricing.source'), t('pc.pg.confidence')]}>
+					{#each pricing.benchmarkFees as row (row.programme)}
+						<tr class="align-top">
+							<td class="font-medium" lang="en" dir="auto">{row.programme}</td>
+							<td class="text-xs" lang="en" dir="auto">{@render rich(row.fee)}</td>
+							<td class="end text-xs tabular-nums">{row.validityYears ? t('pc.pricing.years', { count: row.validityYears }) : '–'}</td>
+							<td class="text-xs" lang="en" dir="auto">{@render rich(row.perYear)}</td>
+							<td class="text-xs">
+								{#if row.source}<a class="inline-flex items-center gap-1 text-primary hover:underline" href={row.source} target="_blank" rel="noopener noreferrer"
+										>{t('pc.pricing.open')}<ExternalLink class="size-3" aria-hidden="true" /></a>{/if}
+							</td>
+							<td class="font-mono text-xs"><abbr class="no-underline" title={data.meta.confidence[row.confidence] ?? ''}>{row.confidence}</abbr></td>
+						</tr>
+					{/each}
+				</Table>
 			</div>
 
 			{#if feeBars.length}
-				<div class="rounded-2xl border bg-card p-5 shadow-sm">
+				<div class="rounded-xl border bg-card p-4 shadow-soft sm:p-5">
 					<h3 class="font-semibold">{t('pc.pricing.chart')}</h3>
 					<p class="text-xs text-muted-foreground">{t('pc.pricing.chartNote')}</p>
 					<ol class="mt-4 grid gap-1">
@@ -589,7 +544,7 @@
 		</section>
 	{/if}
 
-	<footer class="grid gap-2 rounded-2xl border bg-card p-5 text-sm shadow-sm">
+	<footer class="grid gap-2 rounded-xl border bg-card p-4 text-sm shadow-soft sm:p-5">
 		<h2 class="font-semibold">{t('pc.caveats')}</h2>
 		<ul class="grid list-disc gap-1 ps-5 text-xs" lang="en" dir="auto">
 			{#each data.meta.caveats as caveat, i (i)}<li>{@render rich(caveat)}</li>{/each}

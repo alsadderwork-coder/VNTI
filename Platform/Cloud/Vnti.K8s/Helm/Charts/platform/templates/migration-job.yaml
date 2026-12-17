@@ -45,8 +45,10 @@ spec:
           args:
             - |
               cd /app/Vnti.Admin
+              # Retried for about a minute: a new pod can start before the network policy controller admits it
+              # (seen on k3s: connection refused to Postgres for the first seconds). A rerun applies only the migrations not yet recorded.
               {{- range $stores }}
-              VNTI_MIGRATOR_CONNECTION="${{ printf "MIGRATE_%s" (upper .store) }}" dotnet Vnti.Admin.dll migrate {{ .store }}{{ if eq .store "node" }} {{ include "vnti.countryCode" $ }}{{ end }} --create-database
+              n=0; until VNTI_MIGRATOR_CONNECTION="${{ printf "MIGRATE_%s" (upper .store) }}" dotnet Vnti.Admin.dll migrate {{ .store }}{{ if eq .store "node" }} {{ include "vnti.countryCode" $ }}{{ end }} --create-database; do n=$((n+1)); [ "$n" -lt 12 ] || exit 1; echo "migrate {{ .store }}: attempt $n failed, retrying in 5 s"; sleep 5; done
               {{- end }}
           env:
             {{- range $stores }}

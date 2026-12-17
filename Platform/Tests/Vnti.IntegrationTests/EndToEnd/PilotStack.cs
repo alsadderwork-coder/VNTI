@@ -1,7 +1,10 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,6 +27,9 @@ namespace Vnti.IntegrationTests.EndToEnd;
 public sealed class PilotStack : IAsyncDisposable
 {
     public const string Password = "synthetic-pilot-password-1";
+
+    /// <summary>Names the address a test call comes from; without it every call comes from this computer.</summary>
+    public const string TestAddressHeader = "X-Test-Remote-Address";
 
     /// <summary>The JM traveller portal page the nodes send the browser to for wallet sign-in (not served in tests; the test plays the portal).</summary>
     public const string PortalSignInUrl = "http://portal.test/wallet/authorize";
@@ -96,7 +102,7 @@ public sealed class PilotStack : IAsyncDisposable
             builder.UseSetting("Federation:TrustBundlePath", secrets.TrustBundlePath);
             builder.UseSetting("Kafka:Enabled", "false");
             builder.UseSetting("Providers:SimulatorBaseUrl", "http://simulators/");
-            builder.ConfigureTestServices(services => services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router))));
+            builder.ConfigureTestServices(services => services.AddSingleton<IStartupFilter, RemoteAddressFilter>().ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router))));
         }
 
         var homes = new Dictionary<string, WebApplicationFactory<MainApiEntryPoint>>();
@@ -178,6 +184,10 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting("Federation:AnswerKeyPemPath", node.AnswerKeyPath);
                 builder.UseSetting("Federation:Peers:home-JM", "http://home-jm-integration");
                 builder.UseSetting("Federation:Peers:home-TT", "http://home-tt-integration");
+                // ADR-047: the other node, for grant tokens, and the credentials the two countries gave each other.
+                var other = node.Country == "JM" ? "TT" : "JM";
+                builder.UseSetting($"Federation:Peers:node-{other}", $"http://node-{other.ToLowerInvariant()}-integration");
+                builder.UseSetting("Seed:CountryGrantsPath", node.CountryGrantsPath);
                 // ADR-028, ADR-033 R3 and R5: the demo programme and the synthetic legal-basis register.
                 foreach (var (key, value) in DemoCountries.ProgrammeSettings(node.Country, Nationalities.Keys).Concat(DemoCountries.LegalBasisSettings(node.Country, Nationalities.Keys)))
                 {
@@ -392,6 +402,20 @@ public sealed class PilotStack : IAsyncDisposable
             builder.UseSetting("Providers:SimulatorBaseUrl", "http://simulators/");
             builder.ConfigureTestServices(services => services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router))));
         });
+
+    /// <summary>The in-memory test server has no client address, but grants are checked against one (ADR-047).</summary>
+    private sealed class RemoteAddressFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use(async (context, inner) =>
+            {
+                context.Connection.RemoteIpAddress = context.Request.Headers[TestAddressHeader] is { Count: 1 } value ? IPAddress.Parse(value!) : context.Connection.RemoteIpAddress ?? IPAddress.Loopback;
+                await inner(context);
+            });
+            next(app);
+        };
+    }
 
     private sealed class Configured<T>(Action<IWebHostBuilder> configure) : WebApplicationFactory<T>
         where T : class

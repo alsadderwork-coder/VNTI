@@ -115,6 +115,9 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
         var ct = TestContext.Current.CancellationToken;
         var home = stack.Client("home");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        // JM's products reach TT's home service once TT's grant to JM is in place (ADR-047); the application below needs them there.
+        var ttHome = stack.Client("home-tt");
+        await PilotStack.WaitForAsync(() => ttHome.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror at TT");
 
         var admin = await TravellerFlow.SignedInAsync(stack, "JM", "admin@jm.vnti.test");
         var register = await admin.GetFromJsonAsync<JsonElement>("/api/countries/JM/legal-basis", ct);
@@ -144,7 +147,6 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
         Assert.Contains("legal-basis-incomplete", await blocked.Content.ReadAsStringAsync(ct));
 
         // No application from TT's home service; JM's own home service still applies.
-        var ttHome = stack.Client("home-tt");
         var sim = stack.Client("simulators");
         PilotStack.UseToken(ttHome, await TravellerFlow.RegisterAndSignInAsync(ttHome, sim, $"no-basis-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(ttHome, "Omar", $"Basis{Guid.NewGuid():N}"[..12], $"LB{Random.Shared.Next(1000000, 9999999)}", ct);

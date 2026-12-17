@@ -1280,6 +1280,9 @@
     <property name="ClientId">
       <column name="client_id" not-null="true" unique="false" sql-type="text" />
     </property>
+    <property name="MemberCountry">
+      <column name="member_country" unique="false" sql-type="text" />
+    </property>
     <property name="Name">
       <column name="name" not-null="true" unique="false" sql-type="text" />
     </property>
@@ -1289,12 +1292,18 @@
     <property name="SecretHash">
       <column name="secret_hash" not-null="true" unique="false" sql-type="text" />
     </property>
+    <property name="TotpKeyProtected">
+      <column name="totp_key_protected" unique="false" sql-type="text" />
+    </property>
+    <property name="TotpLastStep" column="totp_last_step" />
+    <property name="TotpRotatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="totp_rotated_at" />
     <property name="ScopesJson">
       <column name="scopes_json" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="NetworksJson">
       <column name="networks_json" not-null="true" unique="false" sql-type="text" />
     </property>
+    <property name="Revision" column="revision" not-null="true" />
     <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.IntegrationClientStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
@@ -1302,6 +1311,9 @@
       <column name="created_by" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="ChangedBy">
+      <column name="changed_by" not-null="true" unique="false" sql-type="text" />
+    </property>
     <property name="ApprovedBy">
       <column name="approved_by" unique="false" sql-type="text" />
     </property>
@@ -1311,6 +1323,38 @@
     <property name="LastUsedFrom">
       <column name="last_used_from" unique="false" sql-type="text" />
     </property>
+  </class>
+  <class name="PartnerCredential" table="partner_credential">
+    <id name="Id" type="String">
+      <column name="id" sql-type="text" />
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="ClientId">
+      <column name="client_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SecretProtected">
+      <column name="secret_protected" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="TotpKeyProtected">
+      <column name="totp_key_protected" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SavedBy">
+      <column name="saved_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SavedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="saved_at" not-null="true" />
+    <property name="TokenProtected">
+      <column name="token_protected" unique="false" sql-type="text" />
+    </property>
+    <property name="TokenExpiresAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="token_expires_at" />
+    <property name="TotpLastStep" column="totp_last_step" />
+    <property name="LastTokenAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="last_token_at" />
+    <property name="LastProblem">
+      <column name="last_problem" unique="false" sql-type="text" />
+    </property>
+    <property name="LastProblemAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="last_problem_at" />
+    <property name="Failures" column="failures" not-null="true" />
+    <property name="RetryAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="retry_at" />
   </class>
   <class name="CountrySettingsVersion" table="country_settings_version">
     <id name="Id" column="id" type="Guid">

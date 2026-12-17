@@ -3,34 +3,32 @@
 @inject IWebHostEnvironment Environment
 @inject IConfiguration Configuration
 
-<div class="card" style="max-width:@(TestUsers.Count > 0 ? "680px" : "420px");margin:40px auto">
-    <h2>Platform staff sign-in</h2>
-    @if (Accepted == 1)
-    {
-        <div class="alert">Invitation accepted. Sign in with your new password.</div>
-    }
-    @if (!string.IsNullOrEmpty(Error))
-    {
-        <div class="alert danger">@Error</div>
-    }
-    <form method="post" action="/login" style="display:grid;gap:10px">
+<PageTitle>Sign in · VNTI operations console</PageTitle>
+<div class="card @(TestUsers.Count > 0 ? "wide" : "")">
+    <h1>Platform staff sign-in</h1>
+    <Notices Done="@(Accepted == 1 ? "Invitation accepted. Sign in with your new password." : null)" Error="@Error" />
+    <form method="post" action="/login" class="form">
         <AntiforgeryToken />
-        <label>Email<br /><input name="email" type="email" required autocomplete="username" style="width:100%" /></label>
-        <label>Password<br /><input name="password" type="password" required autocomplete="current-password" style="width:100%" /></label>
-        <button type="submit">Sign in</button>
+        <label>Email<input name="email" type="email" required autocomplete="username" /></label>
+        <label>Password<input name="password" type="password" required autocomplete="current-password" /></label>
+        <div class="full"><button type="submit" style="width:100%">Sign in</button></div>
     </form>
     <p><a href="/accept-invitation">I have an invitation code</a></p>
     @if (TestUsers.Count > 0)
     {
-        <h3>Test users</h3>
-        <p>Development only: synthetic accounts of the local stack (ADR-029).</p>
-        <table style="font-size:13px">
-            <tr><th>Name</th><th>Email</th><th>Password</th></tr>
+        <div>
+            <h2>Test users</h2>
+            <p class="muted">Development only: synthetic accounts of the local stack (ADR-029).</p>
+        </div>
+        <div class="table"><table>
+            <thead><tr><th>Name</th><th>Email</th><th>Password</th></tr></thead>
+            <tbody>
             @foreach (var user in TestUsers)
             {
-                <tr><td>@user.Name</td><td>@user.Email</td><td><code>@user.Password</code></td></tr>
+                <tr><td>@user.Name</td><td data-label="Email" class="break">@user.Email</td><td data-label="Password"><code>@user.Password</code></td></tr>
             }
-        </table>
+            </tbody>
+        </table></div>
     }
 </div>
 

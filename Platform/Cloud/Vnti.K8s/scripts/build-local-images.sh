@@ -4,6 +4,6 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../../../.." && pwd)"
 tag="${1:-local}"
-docker build -f "$root/Platform/Cloud/docker/backplane.Dockerfile" -t "vnti/backplane:$tag" "$root/Platform/Backplane"
+docker build -f "$root/Platform/Cloud/docker/backplane.Dockerfile" -t "vnti/backplane:$tag" "$root"
 docker build -f "$root/Platform/Cloud/docker/portal.Dockerfile" --build-arg APP=Vnti.Web.Traveller -t "vnti/traveller-portal:$tag" "$root/Platform/Frontplane"
 docker build -f "$root/Platform/Cloud/docker/portal.Dockerfile" --build-arg APP=Vnti.Web.Government -t "vnti/government-portal:$tag" "$root/Platform/Frontplane"

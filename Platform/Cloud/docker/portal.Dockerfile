@@ -8,5 +8,6 @@ COPY ${APP} ${APP}
 RUN npm install --no-audit --no-fund && npm run build -w "${APP}"
 ENV NODE_ENV=production PORT=3000 APP=${APP}
 EXPOSE 3000
-USER node
+# Numeric (the image's node user), so Kubernetes runAsNonRoot can verify it.
+USER 1000
 CMD ["sh", "-c", "node $APP/build"]

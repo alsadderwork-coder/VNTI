@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Table from '@vnti/ui/table.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Button, { buttonClass } from '@vnti/ui/button.svelte';
@@ -73,7 +74,7 @@
 			<p class="font-semibold">{t('wfl.imported')}</p>
 			<ul class="grid gap-1 text-sm">
 				{#each form.imported as item (item.kind + item.sourceCode)}
-					<li class="flex items-center gap-2">
+					<li class="flex flex-wrap items-center gap-2">
 						<Badge variant={item.draftId ? 'success' : 'secondary'}>{t(`wfl.result.${item.result}`)}</Badge>
 						<code class="rounded bg-muted px-1.5 text-xs">{item.code}</code>
 						{#if item.draftId && item.kind === 'product'}<a class="text-primary underline-offset-4 hover:underline" href={`/workflows/${item.draftId}`}>v{item.versionNumber}</a>{/if}
@@ -92,35 +93,28 @@
 			</div>
 			<form method="POST" action="?/import" class="grid gap-3">
 				<input type="hidden" name="packageText" value={form.packageText} />
-				<div class="overflow-x-auto">
-					<table class="w-full text-sm">
-						<thead class="text-start text-xs text-muted-foreground">
-							<tr><th class="p-2 text-start">{t('wfl.kind')}</th><th class="p-2 text-start">{t('blk.code')}</th><th class="p-2 text-start">{t('wfl.state')}</th><th class="p-2 text-start">{t('wfl.action')}</th></tr>
-						</thead>
-						<tbody>
+				<Table columns={[t('wfl.kind'), t('blk.code'), t('wfl.state'), { label: t('wfl.action'), actions: true }]}>
 							{#each form.preview.items as item (item.kind + item.code)}
 								{@const key = `${item.kind}|${item.code}`}
-								<tr class="border-t align-top">
-									<td class="p-2">{t(`wfl.kind.${item.kind}`)}</td>
-									<td class="p-2"><code class="rounded bg-muted px-1.5 text-xs">{item.code}</code> <span class="text-xs text-muted-foreground">v{item.sourceVersion} · {item.name}</span></td>
-									<td class="p-2">
+								<tr>
+									<td>{t(`wfl.kind.${item.kind}`)}</td>
+									<td><code class="rounded bg-muted px-1.5 text-xs">{item.code}</code> <span class="text-xs text-muted-foreground">v{item.sourceVersion} · {item.name}</span></td>
+									<td>
 										<Badge variant={itemVariant(item.status)}>{t(`wfl.item.${item.status}`)}</Badge>
 										{#each item.details as detail, i (i)}<p class="mt-1 text-xs text-muted-foreground">{detail}</p>{/each}
 									</td>
-									<td class="grid gap-2 p-2">
+									<td class="actions"><div class="grid gap-2">
 										<input type="hidden" name="item" value={key} />
 										<Select name={`action:${key}`} value={item.defaultResolution} disabled={item.status === 'MissingDependency'}>
 											<option value="skip">{t('wfl.result.skip')}</option>
 											<option value="import">{item.status === 'New' ? t('wfl.result.import') : t('wfl.result.newVersion')}</option>
 											<option value="rename">{t('wfl.result.rename')}</option>
 										</Select>
-										<Input name={`newCode:${key}`} placeholder={t('wfl.newCode')} />
-									</td>
+										<Input name={`newCode:${key}`} placeholder={t('wfl.newCode')} aria-label={t('wfl.newCode')} />
+									</div></td>
 								</tr>
 							{/each}
-						</tbody>
-					</table>
-				</div>
+				</Table>
 				<p class="text-xs text-muted-foreground">{t('wfl.importNote')}</p>
 				<div class="flex justify-end"><Button type="submit"><Upload class="size-4" />{t('wfl.importDrafts')}</Button></div>
 			</form>
@@ -145,9 +139,9 @@
 		{#each data.library as entry (entry.code)}
 			{@const versions = versionsOf(entry.code)}
 			{@const latest = versions[0]}
-			<Card class="grid gap-4 p-5 transition hover:shadow-lift {entry.archived ? 'opacity-70' : ''}">
+			<Card class="grid content-start gap-4 p-4 sm:p-5 {entry.archived ? 'opacity-70' : ''}">
 				<div class="flex items-start gap-3">
-					<span class="brand-gradient flex size-10 shrink-0 items-center justify-center rounded-xl text-white"><GitBranch class="size-5" /></span>
+					<span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><GitBranch class="size-5" /></span>
 					<div class="min-w-0 flex-1">
 						<div class="flex flex-wrap items-center gap-2">
 							<span class="font-semibold">{entry.name}</span>
@@ -164,17 +158,17 @@
 				</div>
 				<ol class="grid gap-1.5">
 					{#each versions.slice(0, 4) as v (v.id)}
-						<li class="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
+						<li class="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm">
 							<input type="checkbox" class="size-4 accent-primary" checked={selected.includes(v.id)} onchange={() => toggle(v.id)} aria-label={t('wfl.select')} />
 							<span class="font-mono text-xs text-muted-foreground">v{v.versionNumber}</span>
 							<Badge variant={variant(v.status)}>{status(v.status)}</Badge>
-							<span class="truncate text-xs text-muted-foreground">{v.changeNote ?? f.dateTime(v.publishedAt ?? v.createdAt)}</span>
+							<span class="order-last w-full text-xs break-words text-muted-foreground sm:order-none sm:w-auto sm:min-w-0 sm:flex-1 sm:truncate">{v.changeNote ?? f.dateTime(v.publishedAt ?? v.createdAt)}</span>
 							<span class="ms-auto text-xs text-muted-foreground">{t('wfl.steps', { count: steps(v.designJson ?? v.definitionJson) })}</span>
 							<a class={buttonClass('ghost', 'sm')} href={`/workflows/${v.id}`} aria-label={t('wfl.open')}><ArrowRight class="size-4 rtl:rotate-180" /></a>
 						</li>
 					{/each}
 				</ol>
-				<div class="flex flex-wrap justify-end gap-2">
+				<div class="flex flex-wrap gap-2 sm:justify-end">
 					{#if !entry.archived && latest}
 						<form method="POST" action="?/newVersion"><input type="hidden" name="id" value={latest.id} /><Button size="sm" type="submit">{t('prod.newVersion')}</Button></form>
 						<Button size="sm" variant="outline" onclick={() => show('clone', entry)}><Copy class="size-4" />{t('wfl.clone')}</Button>

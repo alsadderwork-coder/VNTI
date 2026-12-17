@@ -10,6 +10,7 @@ integration node GET /federation/v1/members anonymous
 integration node GET /federation/v1/members/status anonymous
 integration node GET /health anonymous
 integration node POST /federation/v1/messages anonymous
+integration node POST /federation/v1/peer-token anonymous
 integration node POST /identity/v1/sessions/result anonymous
 integration node POST /integration/v1/token anonymous limit:sign-in
 integration node POST /movement/v1/airline-events anonymous
@@ -117,6 +118,7 @@ main home PUT /api/traveller/profile/employer profile.self
 main home PUT /api/traveller/profile/names profile.self
 main home PUT /api/traveller/profile/personal profile.self
 main node ANY /health/ready anonymous
+main node DELETE /api/countries/{countryCode}/partner-credentials/{member} integration-clients.manage country
 main node GET /.well-known/credential-jwks.json anonymous
 main node GET /.well-known/jwks.json anonymous
 main node GET /.well-known/jwt-vc-issuer anonymous
@@ -137,6 +139,7 @@ main node GET /api/countries/{countryCode}/country-profile applications.read cou
 main node GET /api/countries/{countryCode}/cross-border-requests/incoming cross-border.decide country
 main node GET /api/countries/{countryCode}/home-attestations home-attestation.decide country
 main node GET /api/countries/{countryCode}/integration-clients integration-clients.manage country
+main node GET /api/countries/{countryCode}/integration-clients/options integration-clients.manage country
 main node GET /api/countries/{countryCode}/integrations reports.read country
 main node GET /api/countries/{countryCode}/integrations/health reports.read country
 main node GET /api/countries/{countryCode}/integrations/settings integrations.manage country
@@ -146,6 +149,7 @@ main node GET /api/countries/{countryCode}/movement/authorisations/{number} appl
 main node GET /api/countries/{countryCode}/movement/discrepancies applications.read country
 main node GET /api/countries/{countryCode}/notification-templates notifications.manage country
 main node GET /api/countries/{countryCode}/notification-templates/history notifications.manage country
+main node GET /api/countries/{countryCode}/partner-credentials integration-clients.manage country
 main node GET /api/countries/{countryCode}/presentations/{id:guid} authorisations.verify country
 main node GET /api/countries/{countryCode}/products products.manage country
 main node GET /api/countries/{countryCode}/products/fees products.manage country
@@ -203,6 +207,7 @@ main node POST /api/countries/{countryCode}/integration-clients integration-clie
 main node POST /api/countries/{countryCode}/integration-clients/{id:guid}/approve integration-clients.manage country
 main node POST /api/countries/{countryCode}/integration-clients/{id:guid}/reinstate integration-clients.manage country
 main node POST /api/countries/{countryCode}/integration-clients/{id:guid}/rotate-secret integration-clients.manage country
+main node POST /api/countries/{countryCode}/integration-clients/{id:guid}/rotate-totp integration-clients.manage country
 main node POST /api/countries/{countryCode}/integration-clients/{id:guid}/suspend integration-clients.manage country
 main node POST /api/countries/{countryCode}/integrations/settings/{changeId:guid}/decide integrations.manage country
 main node POST /api/countries/{countryCode}/integrations/{adapterId}/settings integrations.manage country
@@ -255,6 +260,7 @@ main node POST /oid4vci/par anonymous limit:sign-in
 main node POST /oid4vci/token anonymous limit:sign-in
 main node POST /oid4vp/response anonymous limit:sign-in
 main node PUT /api/countries/{countryCode}/integration-clients/{id:guid} integration-clients.manage country
+main node PUT /api/countries/{countryCode}/partner-credentials/{member} integration-clients.manage country
 main node PUT /api/countries/{countryCode}/products/{id:guid} products.manage country
 main node PUT /api/countries/{countryCode}/roles/{code} roles.manage country
 main node PUT /api/countries/{countryCode}/settings/{id:guid} settings.manage country

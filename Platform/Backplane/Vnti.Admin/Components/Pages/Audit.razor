@@ -2,16 +2,12 @@
 @inject HomeSession Session
 @inject NavigationManager Navigation
 
-<h1>Audit chains</h1>
-<p class="muted">Recomputes the hash chains of the home and vault audit logs.</p>
+<PageHead Title="Audit chains" Icon="audit">Recomputes the hash chains of the home and vault audit logs.</PageHead>
 
-@if (!string.IsNullOrEmpty(error))
-{
-    <div class="alert danger">@error</div>
-}
+<Notices Error="@error" />
 @if (result is not null)
 {
-    <div class="card">
+    <div class="table">
         <table>
             <thead><tr><th>Store</th><th>Intact</th><th>Events checked</th><th>Problem</th></tr></thead>
             <tbody>
@@ -19,9 +15,9 @@
                 {
                     <tr>
                         <td>@store</td>
-                        <td class="@(chain.IsIntact ? "ok" : "danger")">@(chain.IsIntact ? "Yes" : $"No, from event {chain.FirstBrokenSequence}")</td>
-                        <td>@chain.EventsChecked</td>
-                        <td>@chain.Problem</td>
+                        <td data-label="Intact"><span class="badge @(chain.IsIntact ? "ok" : "danger")">@(chain.IsIntact ? "Yes" : $"No, from event {chain.FirstBrokenSequence}")</span></td>
+                        <td data-label="Events checked">@chain.EventsChecked</td>
+                        <td data-label="Problem">@chain.Problem</td>
                     </tr>
                 }
             </tbody>

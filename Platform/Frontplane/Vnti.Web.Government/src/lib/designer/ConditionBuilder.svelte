@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { inputClass } from '@vnti/ui/input.svelte';
+	import { selectClass } from '@vnti/ui/select.svelte';
 	import Self from './ConditionBuilder.svelte';
 	import { Plus, X, Layers } from '@lucide/svelte';
 	import type { ConditionGroup, ConditionRule } from '#lib/workflow.js';
@@ -72,34 +74,34 @@
 		{@const f = fact(rule.field)}
 		<div class="grid grid-cols-[1fr_auto] items-start gap-1.5 animate-pop">
 			<div class="grid gap-1.5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
-				<select class="h-8 rounded-md border bg-background px-2 text-xs" aria-label={t('cond.field')} disabled={readonly} value={rule.field} onchange={(e) => changeField(i, e.currentTarget.value)}>
+				<select class={selectClass} aria-label={t('cond.field')} disabled={readonly} value={rule.field} onchange={(e) => changeField(i, e.currentTarget.value)}>
 					{#if !f}<option value={rule.field}>{rule.field}</option>{/if}
 					{#each facts as option (option.field)}
 						<option value={option.field}>{option.name[locale]}</option>
 					{/each}
 				</select>
-				<select class="h-8 rounded-md border bg-background px-2 text-xs" aria-label={t('cond.operator')} disabled={readonly} value={rule.operator} onchange={(e) => setRule(i, { ...rule, operator: e.currentTarget.value })}>
+				<select class={selectClass} aria-label={t('cond.operator')} disabled={readonly} value={rule.operator} onchange={(e) => setRule(i, { ...rule, operator: e.currentTarget.value })}>
 					{#each opsFor(rule.field) as op (op)}<option value={op}>{t(`cond.op.${op}`)}</option>{/each}
 				</select>
 				{#if needsValue(rule.operator)}
 					{#if needsList(rule.operator)}
 						<input
-							class="h-8 rounded-md border bg-background px-2 text-xs"
+							class={inputClass}
 							aria-label={t('cond.values')}
 							placeholder={f?.values?.join(', ') ?? t('cond.commaSeparated')}
 							disabled={readonly}
 							value={(rule.values ?? []).join(', ')}
 							onchange={(e) => setRule(i, { ...rule, value: null, values: e.currentTarget.value.split(',').map((v) => v.trim()).filter(Boolean) })} />
 					{:else if f?.type === 'boolean'}
-						<select class="h-8 rounded-md border bg-background px-2 text-xs" aria-label={t('cond.value')} disabled={readonly} value={rule.value ?? 'true'} onchange={(e) => setRule(i, { ...rule, value: e.currentTarget.value })}>
+						<select class={selectClass} aria-label={t('cond.value')} disabled={readonly} value={rule.value ?? 'true'} onchange={(e) => setRule(i, { ...rule, value: e.currentTarget.value })}>
 							<option value="true">{t('cond.yes')}</option><option value="false">{t('cond.no')}</option>
 						</select>
 					{:else if f?.values?.length}
-						<select class="h-8 rounded-md border bg-background px-2 text-xs" aria-label={t('cond.value')} disabled={readonly} value={rule.value ?? ''} onchange={(e) => setRule(i, { ...rule, value: e.currentTarget.value })}>
+						<select class={selectClass} aria-label={t('cond.value')} disabled={readonly} value={rule.value ?? ''} onchange={(e) => setRule(i, { ...rule, value: e.currentTarget.value })}>
 							{#each f.values as v (v)}<option value={v}>{v}</option>{/each}
 						</select>
 					{:else}
-						<input class="h-8 rounded-md border bg-background px-2 text-xs" aria-label={t('cond.value')} inputmode={f?.type === 'number' ? 'decimal' : 'text'} disabled={readonly} value={rule.value ?? ''} onchange={(e) => setRule(i, { ...rule, value: e.currentTarget.value })} />
+						<input class={inputClass} aria-label={t('cond.value')} inputmode={f?.type === 'number' ? 'decimal' : 'text'} disabled={readonly} value={rule.value ?? ''} onchange={(e) => setRule(i, { ...rule, value: e.currentTarget.value })} />
 					{/if}
 				{/if}
 			</div>

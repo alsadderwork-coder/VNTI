@@ -2,45 +2,35 @@
 @inject HomeSession Session
 @inject NavigationManager Navigation
 
-<h1>CSCA trust store</h1>
-<p class="muted">Country Signing CA certificates used by VNTI's own Passive Authentication. Each certificate comes from the issuing government; one administrator imports it with its source and a second administrator approves it before it is used. A CRL is accepted only when its signature verifies against the CSCA.</p>
+<PageHead Title="CSCA trust store" Icon="trust">Country Signing CA certificates used by VNTI's own Passive Authentication. Each certificate comes from the issuing government; one administrator imports it with its source and a second administrator approves it before it is used. A CRL is accepted only when its signature verifies against the CSCA.</PageHead>
 
-@if (!string.IsNullOrEmpty(Done))
-{
-    <div class="alert">@Done</div>
-}
-@if (!string.IsNullOrEmpty(Error))
-{
-    <div class="alert danger">@Error</div>
-}
+<Notices Done="@Done" Error="@Error" />
 
 <div class="card">
     <h2>Import a CSCA certificate</h2>
-    <form method="post" action="/trust-store/import" style="display:grid;gap:10px">
+    <form method="post" action="/trust-store/import" class="form two">
         <AntiforgeryToken />
-        <div class="inline">
-            <label>Issuing state (alpha-3)<br /><input name="issuingCountry" required maxlength="3" pattern="[A-Za-z]{3}" style="width:90px;text-transform:uppercase" /></label>
-            <label style="flex:1">Source (who supplied it, how it was verified)<br /><input name="source" required maxlength="300" style="width:100%" /></label>
-        </div>
-        <label>Certificate (PEM or base64 DER)<br /><textarea name="certificate" required rows="5" style="width:100%;font-family:monospace"></textarea></label>
+        <label>Issuing state (alpha-3)<input name="issuingCountry" required maxlength="3" pattern="[A-Za-z]{3}" style="text-transform:uppercase" /></label>
+        <label>Source (who supplied it, how it was verified)<input name="source" required maxlength="300" /></label>
+        <label class="full">Certificate (PEM or base64 DER)<textarea name="certificate" required rows="5" class="mono"></textarea></label>
         <button type="submit">Import for approval</button>
     </form>
 </div>
 
 @if (anchors is { Count: 0 })
 {
-    <div class="card">No trust anchors.</div>
+    <div class="empty">No trust anchors.</div>
 }
 else if (anchors is not null)
 {
     @foreach (var a in anchors)
     {
         <div class="card">
-            <div style="display:flex;justify-content:space-between">
-                <strong>@a.IssuingCountry: @a.Subject</strong>
+            <div class="card-head">
+                <h2>@a.IssuingCountry: @a.Subject</h2>
                 <span class="badge @(a.Status == "PendingApproval" ? "warn" : "")">@a.Status</span>
             </div>
-            <p class="muted">SHA-256 @a.Thumbprint<br />Valid @a.NotBefore.ToString("yyyy-MM-dd") to @a.NotAfter.ToString("yyyy-MM-dd"). Source: @a.Source</p>
+            <p class="muted break">SHA-256 @a.Thumbprint<br />Valid @a.NotBefore.ToString("yyyy-MM-dd") to @a.NotAfter.ToString("yyyy-MM-dd"). Source: @a.Source</p>
             <p class="muted">
                 Imported by @a.ImportedBy on @a.ImportedAt.ToString("u")
                 @if (a.ApprovedBy is not null)
@@ -57,29 +47,24 @@ else if (anchors is not null)
                     <span>No CRL yet: Passive Authentication stays inconclusive for this issuer until one is imported.</span>
                 }
             </p>
-            @if (a.Status == "PendingApproval")
+            @if (a.Status == "PendingApproval" && a.ImportedBy == me)
             {
-                @if (a.ImportedBy == me)
-                {
-                    <p class="muted">A second administrator must approve this import.</p>
-                }
-                else
-                {
-                    <form method="post" action="/trust-store/@a.Id/approve" class="inline"><AntiforgeryToken /><button type="submit">Approve</button></form>
-                }
+                <p class="muted">A second administrator must approve this import.</p>
             }
             @if (a.Status != "Withdrawn")
             {
-                <form method="post" action="/trust-store/@a.Id/crl" class="inline" style="margin-top:8px">
-                    <AntiforgeryToken />
-                    <input name="crl" required placeholder="CRL (PEM or base64 DER)" style="flex:1;font-family:monospace" />
-                    <button class="secondary" type="submit">Import CRL</button>
-                </form>
-                <form method="post" action="/trust-store/@a.Id/withdraw" class="inline" style="margin-top:8px">
-                    <AntiforgeryToken />
-                    <input name="reason" required placeholder="Reason for withdrawal (audited)" style="flex:1" />
-                    <button class="secondary" type="submit">Withdraw</button>
-                </form>
+                <div class="actions small">
+                    @if (a.Status == "PendingApproval" && a.ImportedBy != me)
+                    {
+                        <form method="post" action="/trust-store/@a.Id/approve"><AntiforgeryToken /><button type="submit">Approve</button></form>
+                    }
+                    <ActionDialog Id="@($"crl-{a.Id}")" Label="Import CRL" Title="Import a revocation list" Description="It is accepted only when its signature verifies against this certificate." Action="@($"/trust-store/{a.Id}/crl")">
+                        <label>CRL (PEM or base64 DER)<textarea name="crl" required rows="6" class="mono"></textarea></label>
+                    </ActionDialog>
+                    <ActionDialog Id="@($"withdraw-{a.Id}")" Label="Withdraw" Title="Withdraw this certificate" Description="@a.Subject" Action="@($"/trust-store/{a.Id}/withdraw")" Danger>
+                        <label>Reason (audited)<input name="reason" required /></label>
+                    </ActionDialog>
+                </div>
             }
         </div>
     }

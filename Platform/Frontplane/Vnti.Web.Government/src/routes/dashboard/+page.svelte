@@ -4,10 +4,15 @@
 	import CardTitle from '@vnti/ui/card-title.svelte';
 	import CardDescription from '@vnti/ui/card-description.svelte';
 	import CardContent from '@vnti/ui/card-content.svelte';
+	import { Activity, Download, FileText, Gauge, Inbox, LayoutDashboard, Plug, Target, Timer } from '@lucide/svelte';
+	import FilterCard from '@vnti/ui/filter-card.svelte';
 	import Input from '@vnti/ui/input.svelte';
 	import Label from '@vnti/ui/label.svelte';
 	import Button from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
+	import PageHeader from '@vnti/ui/page-header.svelte';
+	import StatCard from '@vnti/ui/stat-card.svelte';
+	import Table from '@vnti/ui/table.svelte';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
 	import type { CountRow } from '#lib/types.js';
@@ -23,9 +28,9 @@
 {#snippet counts(title: string, rows: CountRow[])}
 	<Card>
 		<CardHeader><CardTitle>{title}</CardTitle></CardHeader>
-		<CardContent class="grid gap-1 text-sm">
+		<CardContent class="grid gap-2 text-sm">
 			{#each rows as row (row.key)}
-				<div class="flex justify-between"><span>{status(row.key)}</span><span class="font-medium tabular-nums">{row.count}</span></div>
+				<div class="flex justify-between gap-3"><span class="min-w-0 break-words">{status(row.key)}</span><span class="font-medium tabular-nums">{row.count}</span></div>
 			{:else}
 				<div class="text-muted-foreground">{t('dash.noneInPeriod')}</div>
 			{/each}
@@ -34,24 +39,19 @@
 {/snippet}
 
 <div class="grid gap-6">
-	<div class="flex flex-wrap items-end justify-between gap-4">
-		<div>
-			<h1 class="text-2xl font-semibold">{t('dash.title')}</h1>
-			<p class="text-sm text-muted-foreground">{t('dash.description', { from: when(r.from), to: when(r.to) })}</p>
-		</div>
-		<form method="GET" class="flex flex-wrap items-end gap-2">
-			<Label>{t('common.from')}<Input name="from" type="date" value={data.from} /></Label>
-			<Label>{t('common.to')}<Input name="to" type="date" value={data.to} /></Label>
-			<Button type="submit" variant="outline">{t('common.apply')}</Button>
-			<Button href={`/dashboard/export${data.query ? `?from=${data.from}&to=${data.to}` : ''}`} variant="outline">{t('dash.csv')}</Button>
-		</form>
-	</div>
+	<PageHeader title={t('dash.title')} subtitle={t('dash.description', { from: when(r.from), to: when(r.to) })} icon={LayoutDashboard}>
+		{#snippet actions()}<Button href={`/dashboard/export${data.query ? `?from=${data.from}&to=${data.to}` : ''}`} variant="outline"><Download />{t('dash.csv')}</Button>{/snippet}
+	</PageHeader>
+	<FilterCard submitLabel={t('common.apply')} resetLabel={t('ui.reset')} resetHref="/dashboard">
+		<Label>{t('common.from')}<Input name="from" type="date" value={data.from} /></Label>
+		<Label>{t('common.to')}<Input name="to" type="date" value={data.to} /></Label>
+	</FilterCard>
 
 	<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-		<Card><CardContent class="pt-5"><div class="text-sm text-muted-foreground">{t('dash.received')}</div><div class="text-3xl font-semibold">{r.applicationsReceived}</div></CardContent></Card>
-		<Card><CardContent class="pt-5"><div class="text-sm text-muted-foreground">{t('dash.median')}</div><div class="text-3xl font-semibold">{hours(r.processingTime.medianHours)}</div><div class="text-xs text-muted-foreground">{t('dash.p90', { p90: hours(r.processingTime.p90Hours), decided: r.processingTime.decided })}</div></CardContent></Card>
-		<Card><CardContent class="pt-5"><div class="text-sm text-muted-foreground">{t('dash.queue')}</div><div class="text-3xl font-semibold">{r.queue.openTasks}</div><div class="text-xs text-muted-foreground">{t('dash.queueDetail', { unclaimed: r.queue.unclaimed, oldest: hours(r.queue.oldestAgeHours) })}</div></CardContent></Card>
-		<Card><CardContent class="pt-5"><div class="text-sm text-muted-foreground">{t('dash.automated')}</div><div class="text-3xl font-semibold">{r.pendingExternalChecks}</div></CardContent></Card>
+		<StatCard label={t('dash.received')} value={r.applicationsReceived} icon={FileText} />
+		<StatCard label={t('dash.median')} value={hours(r.processingTime.medianHours)} hint={t('dash.p90', { p90: hours(r.processingTime.p90Hours), decided: r.processingTime.decided })} icon={Timer} tone="info" />
+		<StatCard label={t('dash.queue')} value={r.queue.openTasks} hint={t('dash.queueDetail', { unclaimed: r.queue.unclaimed, oldest: hours(r.queue.oldestAgeHours) })} icon={Inbox} tone="warning" />
+		<StatCard label={t('dash.automated')} value={r.pendingExternalChecks} icon={Gauge} />
 	</div>
 
 	<div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -62,7 +62,7 @@
 		{@render counts(t('dash.credentials'), r.credentials)}
 		{#if r.targets?.length}
 			<Card>
-				<CardHeader><CardTitle>{t('dash.targets')}</CardTitle><CardDescription>{t('dash.targets.description')}</CardDescription></CardHeader>
+				<CardHeader icon={Target}><CardTitle>{t('dash.targets')}</CardTitle><CardDescription>{t('dash.targets.description')}</CardDescription></CardHeader>
 				<CardContent class="grid gap-1 text-sm">
 					{#each r.targets as row (row.tier)}
 						<div class="flex justify-between gap-2"><span>{status(row.tier)}</span><span class="text-end">{t('dash.targets.row', { within: row.withinTarget, decided: row.decided, overdue: row.openOverdue })}</span></div>
@@ -71,7 +71,7 @@
 			</Card>
 		{/if}
 		<Card>
-			<CardHeader><CardTitle>{t('dash.integrations')}</CardTitle><CardDescription>{t('dash.integrations.description')}</CardDescription></CardHeader>
+			<CardHeader icon={Activity}><CardTitle>{t('dash.integrations')}</CardTitle><CardDescription>{t('dash.integrations.description')}</CardDescription></CardHeader>
 			<CardContent class="grid gap-1 text-sm">
 				{#each r.integrations as i (i.checkKind)}
 					<div class="flex justify-between gap-2">
@@ -88,28 +88,17 @@
 		</Card>
 	</div>
 	<Card>
-		<CardHeader><CardTitle>{t('dash.adapters')}</CardTitle><CardDescription>{t('dash.adapters.description')}</CardDescription></CardHeader>
-		<CardContent class="overflow-x-auto">
-			<table class="w-full text-sm">
-				<thead class="text-muted-foreground">
-					<tr class="text-start">
-						<th class="p-2 text-start">{t('dash.adapters.name')}</th>
-						<th class="p-2 text-start">{t('dash.adapters.data')}</th>
-						<th class="p-2 text-start">{t('dash.adapters.where')}</th>
-						<th class="p-2 text-start">{t('dash.adapters.timeout')}</th>
-						<th class="p-2 text-start">{t('dash.adapters.retention')}</th>
-						<th class="p-2 text-start">{t('dash.adapters.health')}</th>
-					</tr>
-				</thead>
-				<tbody>
+		<CardHeader icon={Plug}><CardTitle>{t('dash.adapters')}</CardTitle><CardDescription>{t('dash.adapters.description')}</CardDescription></CardHeader>
+		<CardContent>
+			<Table columns={[t('dash.adapters.name'), t('dash.adapters.data'), t('dash.adapters.where'), t('dash.adapters.timeout'), t('dash.adapters.retention'), t('dash.adapters.health')]}>
 					{#each data.adapters as a (a.id)}
-						<tr class="border-t align-top">
-							<td class="p-2"><div class="font-medium">{a.name}</div><div class="text-xs text-muted-foreground" dir="ltr">{a.direction} · {a.operations.join(', ')}</div></td>
-							<td class="p-2" dir="ltr">{a.dataCategories.join(', ')}</td>
-							<td class="p-2">{a.processingLocations.join(', ')}</td>
-							<td class="p-2">{t('dash.adapters.seconds', { n: a.timeoutSeconds })}</td>
-							<td class="p-2 text-xs">{a.retention}</td>
-							<td class="p-2">
+						<tr>
+							<td><div class="font-medium">{a.name}</div><div class="text-xs font-normal text-muted-foreground"><bdi dir="ltr">{a.direction} · {a.operations.join(', ')}</bdi></div></td>
+							<td><bdi dir="ltr">{a.dataCategories.join(', ')}</bdi></td>
+							<td>{a.processingLocations.join(', ')}</td>
+							<td>{t('dash.adapters.seconds', { n: a.timeoutSeconds })}</td>
+							<td class="text-xs">{a.retention}</td>
+							<td>
 								{#if data.health[a.id]}
 									{@const h = data.health[a.id]}
 									<Badge variant={h.state === 'Up' ? 'success' : h.state === 'Down' ? 'destructive' : h.state === 'Degraded' ? 'warning' : 'secondary'}>{t(`dash.adapters.state.${h.state}`)}</Badge>
@@ -121,8 +110,7 @@
 							</td>
 						</tr>
 					{/each}
-				</tbody>
-			</table>
+			</Table>
 		</CardContent>
 	</Card>
 </div>

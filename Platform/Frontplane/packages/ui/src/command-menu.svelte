@@ -39,14 +39,14 @@
 <svelte:window {onkeydown} />
 
 <Dialog.Root bind:open>
-	<Dialog.Portal>
+	<Dialog.Portal to="#overlays">
 		<Dialog.Overlay class="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] animate-fade" />
-		<Dialog.Content class="fixed start-1/2 top-[15vh] z-50 w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-lift animate-pop ltr:-translate-x-1/2 rtl:translate-x-1/2">
+		<Dialog.Content class="fixed start-1/2 top-[15vh] z-50 w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lift animate-pop ltr:-translate-x-1/2 rtl:translate-x-1/2">
 			<Dialog.Title class="sr-only">{placeholder}</Dialog.Title>
 			<Command.Root>
 				<div class="flex items-center gap-2 border-b px-4">
 					<Search class="size-4 text-muted-foreground" />
-					<Command.Input class="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground" {placeholder} />
+					<Command.Input class="h-12 w-full bg-transparent text-base md:text-sm outline-none placeholder:text-muted-foreground" {placeholder} />
 					<kbd class="rounded border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">Esc</kbd>
 				</div>
 				<Command.List class="max-h-80 overflow-y-auto p-2">

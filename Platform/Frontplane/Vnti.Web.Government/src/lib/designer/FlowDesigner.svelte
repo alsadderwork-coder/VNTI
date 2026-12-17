@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { SvelteFlow, Background, Controls, MiniMap, MarkerType, type NodeTypes, type EdgeTypes, type Connection as FlowConnection } from '@xyflow/svelte';
 	import '@xyflow/svelte/dist/style.css';
-	import { Search, X } from '@lucide/svelte';
+	import { Plus, Search, X } from '@lucide/svelte';
+	import { buttonClass } from '@vnti/ui/button.svelte';
 	import Dialog from '@vnti/ui/dialog.svelte';
 	import EmptyState from '@vnti/ui/empty-state.svelte';
 	import { cn } from '@vnti/ui/utils';
@@ -157,9 +158,10 @@
 	const selectedIndex = $derived(steps.findIndex((s) => s.id === selected));
 </script>
 
-<div class="grid h-full min-h-[34rem] grid-cols-1 overflow-hidden rounded-xl border bg-card lg:grid-cols-[13rem_minmax(0,1fr)_21rem]">
+<!-- Below lg the canvas and the step settings stack and the page scrolls; steps are added from a button. -->
+<div class="grid grid-cols-1 overflow-hidden rounded-xl border bg-card lg:h-full lg:min-h-[34rem] lg:grid-cols-[13rem_minmax(0,1fr)_21rem]">
 	<!-- Palette -->
-	<aside class="hidden border-e bg-muted/30 p-3 lg:block">
+	<aside class="hidden min-h-0 overflow-y-auto border-e bg-muted/30 p-3 lg:block">
 		<div class="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t('des.palette')}</div>
 		{#if readonly}
 			<p class="text-xs text-muted-foreground">{t('des.readonly')}</p>
@@ -191,7 +193,10 @@
 	</aside>
 
 	<!-- Canvas -->
-	<div class="relative min-h-[30rem]">
+	<div class="relative h-[60dvh] min-h-[22rem] lg:h-auto lg:min-h-0">
+		{#if !readonly && steps.length}
+			<button type="button" class="{buttonClass('outline', 'sm')} absolute start-3 top-3 z-10 shadow-soft lg:hidden" onclick={() => (picker = { after: selected })}><Plus />{t('wf.add')}</button>
+		{/if}
 		{#if steps.length === 0}
 			<div class="absolute inset-0 z-10 flex items-center justify-center p-6">
 				<EmptyState title={t('wf.empty')}>
@@ -227,7 +232,7 @@
 	</div>
 
 	<!-- Settings of the selected step -->
-	<aside class="max-h-[calc(100vh-10rem)] overflow-y-auto border-s p-4">
+	<aside class="min-h-0 border-t p-4 lg:overflow-y-auto lg:border-s lg:border-t-0">
 		{#if selectedIndex >= 0}
 			{#key selected}
 				<StepPanel
@@ -261,9 +266,9 @@
 
 <Dialog bind:open={() => picker !== null, (v) => !v && (picker = null)} title={t('des.pickStep')}>
 	<div class="grid gap-3">
-		<label class="flex items-center gap-2 rounded-md border px-2">
+		<label class="flex min-w-0 items-center gap-2 rounded-lg border px-3">
 			<Search class="size-4 text-muted-foreground" />
-			<input class="h-9 flex-1 bg-transparent text-sm outline-none" placeholder={t('des.searchSteps')} bind:value={filter} />
+			<input class="h-10 min-w-0 flex-1 bg-transparent text-base outline-none md:h-9 md:text-sm" placeholder={t('des.searchSteps')} bind:value={filter} />
 			{#if filter}<button type="button" aria-label="x" onclick={() => (filter = '')}><X class="size-3.5" /></button>{/if}
 		</label>
 		{#each categories as category (category)}
@@ -272,7 +277,7 @@
 				<div class="grid gap-1.5 sm:grid-cols-2">
 					{#each available.filter((d) => d!.category === category) as d (d!.code)}
 						{@const Icon = icons[d!.icon] ?? icons.activity}
-						<button type="button" class={cn('flex items-start gap-2.5 rounded-lg border p-2.5 text-start transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-soft')} onclick={() => choose(d!.code as StepType)}>
+						<button type="button" class={cn('flex items-start gap-2.5 rounded-lg border p-2.5 text-start transition-colors hover:border-primary/50 hover:bg-primary/5')} onclick={() => choose(d!.code as StepType)}>
 							<span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon class="size-4" /></span>
 							<span class="grid">
 								<span class="text-sm font-medium">{d!.name[locale]}</span>

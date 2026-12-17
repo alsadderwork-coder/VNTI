@@ -1,7 +1,8 @@
 <script lang="ts">
+	import EditorHeader from '#lib/EditorHeader.svelte';
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
-	import { ArrowLeft, History } from '@lucide/svelte';
+	import { History } from '@lucide/svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import { buttonClass } from '@vnti/ui/button.svelte';
@@ -33,21 +34,16 @@
 </script>
 
 <div class="grid gap-4">
-	<div class="flex flex-wrap items-center gap-3 animate-enter">
-		<a class={buttonClass('ghost', 'sm')} href="/workflows/runs" aria-label={t('common.back')}><ArrowLeft class="size-4 rtl:rotate-180" /></a>
-		<span class="brand-gradient flex size-9 items-center justify-center rounded-lg text-white"><History class="size-4" /></span>
-		<div class="grid">
-			<span class="font-mono text-lg font-semibold">{d.run.applicationNumber}</span>
-			<span class="text-xs text-muted-foreground"><code>{d.run.productCode}</code> v{d.run.productVersion} · {f.dateTime(d.run.startedAt)}</span>
-		</div>
-		<Badge variant={d.run.status === 'Completed' ? 'success' : d.run.status === 'Failed' ? 'destructive' : 'warning'}>{status(d.run.status)}</Badge>
-		<a class="{buttonClass('outline', 'sm')} ms-auto" href={`/applications/${d.run.applicationId}`}>{t('runs.openCase')}</a>
-	</div>
-	<div class="h-[28rem]">
+	<EditorHeader backHref="/workflows/runs" backLabel={t('common.back')} icon={History} name={d.run.applicationNumber} mono>
+		{#snippet detail()}<code>{d.run.productCode}</code> v{d.run.productVersion} · {f.dateTime(d.run.startedAt)}{/snippet}
+		{#snippet badges()}<Badge variant={d.run.status === 'Completed' ? 'success' : d.run.status === 'Failed' ? 'destructive' : 'warning'}>{status(d.run.status)}</Badge>{/snippet}
+		{#snippet actions()}<a class={buttonClass('outline')} href={`/applications/${d.run.applicationId}`}>{t('runs.openCase')}</a>{/snippet}
+	</EditorHeader>
+	<div class="lg:h-[34rem]">
 		<FlowDesigner bind:steps {catalogue} {run} readonly {locale} {t} />
 	</div>
 	<div class="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-		<Card class="p-4">
+		<Card class="p-4 sm:p-5">
 			<h2 class="font-semibold">{t('runs.history')}</h2>
 			<ol class="relative grid gap-2 border-s ps-5 stagger">
 				{#each d.history as h, i (i)}
@@ -60,17 +56,17 @@
 			</ol>
 		</Card>
 		<div class="grid content-start gap-4">
-			<Card class="p-4">
+			<Card class="p-4 sm:p-5">
 				<h2 class="font-semibold">{t('runs.waits')}</h2>
 				{#each d.waits as w (w.stepId + w.createdAt)}
 					<div class="flex flex-wrap items-center gap-2 text-sm"><code class="text-xs">{w.stepId}</code><Badge variant="secondary">{w.kind}</Badge>{#if w.eventName}<span>{w.eventName}</span>{/if}<Badge variant={w.status === 'Pending' ? 'warning' : 'secondary'}>{status(w.status)}</Badge>{#if w.dueAt}<span class="text-xs text-muted-foreground">{f.dateTime(w.dueAt)}</span>{/if}</div>
 				{:else}<p class="text-sm text-muted-foreground">{t('runs.noWaits')}</p>{/each}
 			</Card>
-			<Card class="p-4">
+			<Card class="p-4 sm:p-5">
 				<h2 class="font-semibold">{t('runs.facts')}</h2>
 				<p class="text-xs text-muted-foreground">{t('runs.factsHelp')}</p>
-				<dl class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
-					{#each Object.entries(d.facts) as [k, v] (k)}<dt class="truncate font-mono text-muted-foreground">{k}</dt><dd class="truncate font-mono">{v}</dd>{:else}<dd class="text-muted-foreground">-</dd>{/each}
+				<dl class="details-grid text-xs">
+					{#each Object.entries(d.facts) as [k, v] (k)}<dt class="font-mono text-muted-foreground">{k}</dt><dd class="font-mono">{v}</dd>{:else}<dd class="text-muted-foreground">-</dd>{/each}
 				</dl>
 			</Card>
 		</div>

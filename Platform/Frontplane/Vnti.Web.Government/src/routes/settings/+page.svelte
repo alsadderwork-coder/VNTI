@@ -1,4 +1,8 @@
 <script lang="ts">
+	import { inputClass } from '@vnti/ui/input.svelte';
+	import FormDialog from '@vnti/ui/form-dialog.svelte';
+	import Textarea from '@vnti/ui/textarea.svelte';
+	import Label from '@vnti/ui/label.svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
@@ -18,6 +22,7 @@
 
 	let selectedId = $state<string | null>(null);
 	let fresh = $state(false);
+	let returning = $state(false);
 	const active = $derived(data.versions.find((v) => v.status === 'Active'));
 	const selected = $derived(data.versions.find((v) => v.id === selectedId) ?? (fresh ? null : active ?? data.versions[0] ?? null));
 	const editable = $derived(fresh || selected?.status === 'Draft');
@@ -49,7 +54,7 @@
 		reader.readAsDataURL(file);
 	}
 	const variant = (s: SettingsVersion['status']) => (s === 'Active' ? 'success' : s === 'Draft' || s === 'AwaitingActivation' ? 'warning' : 'secondary');
-	const field = 'h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-70';
+	const field = inputClass;
 </script>
 
 <div class="grid gap-6">
@@ -60,8 +65,8 @@
 	<div class="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
 		<div class="grid content-start gap-2 stagger">
 			{#each data.versions as v (v.id)}
-				<button type="button" class={cn('grid gap-1 rounded-xl border bg-card p-3 text-start shadow-soft transition hover:shadow-lift', selected?.id === v.id && !fresh && 'ring-2 ring-primary/60')} onclick={() => ((selectedId = v.id), (fresh = false))}>
-					<div class="flex items-center gap-2"><span class="font-medium">v{v.versionNumber} {v.name}</span><Badge variant={variant(v.status)}>{status(v.status)}</Badge></div>
+				<button type="button" class={cn('grid gap-1 rounded-xl border bg-card p-3 text-start shadow-soft transition-colors hover:border-primary/50', selected?.id === v.id && !fresh && 'border-primary bg-primary/5')} onclick={() => ((selectedId = v.id), (fresh = false))}>
+					<div class="flex flex-wrap items-center gap-2"><span class="font-medium">v{v.versionNumber} {v.name}</span><Badge variant={variant(v.status)}>{status(v.status)}</Badge></div>
 					<span class="text-xs text-muted-foreground">{f.dateTime(v.activatedAt ?? v.createdAt)}</span>
 				</button>
 			{:else}
@@ -73,37 +78,37 @@
 			{#if selected || fresh}
 				<form method="POST" action="?/save" use:enhance={() => async ({ update }) => update({ reset: false })} class="grid gap-4">
 					<input type="hidden" name="id" value={fresh ? '' : selected?.id} />
-					<Card class="gap-3 p-5">
+					<Card class="p-4 sm:p-5">
 						<div class="flex flex-wrap items-center gap-3">
-							<input name="name" required maxlength="100" class="{field} flex-1 text-base font-semibold" placeholder={t('set.name')} value={fresh ? '' : selected?.name} disabled={!editable} />
+							<input name="name" required maxlength="100" class={cn(field, 'w-auto min-w-48 flex-1 font-semibold')} aria-label={t('set.name')} placeholder={t('set.name')} value={fresh ? '' : selected?.name} disabled={!editable} />
 							{#if selected && !fresh}<Badge variant={variant(selected.status)}>{status(selected.status)}</Badge>{/if}
 						</div>
-						<input name="description" maxlength="500" class={field} placeholder={t('des.description')} value={fresh ? '' : (selected?.description ?? '')} disabled={!editable} />
+						<input name="description" maxlength="500" class={field} aria-label={t('des.description')} placeholder={t('des.description')} value={fresh ? '' : (selected?.description ?? '')} disabled={!editable} />
 						{#if selected?.status === 'Active'}<Alert>{t('set.activeHelp', { who: selected.activatedBy ?? '', when: f.dateTime(selected.activatedAt) })}</Alert>{/if}
 					</Card>
 
-					<Card class="gap-4 p-5">
-						<h2 class="flex items-center gap-2 font-semibold"><Palette class="size-4" />{t('set.branding')}</h2>
+					<Card class="p-4 sm:p-5">
+						<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Palette class="size-4" /></span>{t('set.branding')}</h2>
 						<div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
-							<div class="grid gap-3 sm:grid-cols-2">
-								<label class="grid gap-1 text-xs font-medium">{t('set.title')}<input name="title" maxlength="60" class={field} bind:value={b.title} disabled={!editable} /></label>
-								<label class="grid gap-1 text-xs font-medium">{t('set.titleAr')}<input name="titleAr" dir="rtl" maxlength="60" class={field} bind:value={b.titleAr} disabled={!editable} /></label>
-								<label class="grid gap-1 text-xs font-medium">{t('set.slogan')}<input name="slogan" maxlength="140" class={field} bind:value={b.slogan} disabled={!editable} /></label>
-								<label class="grid gap-1 text-xs font-medium">{t('set.sloganAr')}<input name="sloganAr" dir="rtl" maxlength="140" class={field} bind:value={b.sloganAr} disabled={!editable} /></label>
+							<div class="grid content-start gap-4 sm:grid-cols-2">
+								<Label>{t('set.title')}<input name="title" maxlength="60" class={field} bind:value={b.title} disabled={!editable} /></Label>
+								<Label>{t('set.titleAr')}<input name="titleAr" dir="rtl" maxlength="60" class={field} bind:value={b.titleAr} disabled={!editable} /></Label>
+								<Label>{t('set.slogan')}<input name="slogan" maxlength="140" class={field} bind:value={b.slogan} disabled={!editable} /></Label>
+								<Label>{t('set.sloganAr')}<input name="sloganAr" dir="rtl" maxlength="140" class={field} bind:value={b.sloganAr} disabled={!editable} /></Label>
 								{#each [['primary', 'set.primary'], ['accent', 'set.accent'], ['sidebar', 'set.sidebar']] as [key, label] (key)}
-									<label class="grid gap-1 text-xs font-medium">{t(label)}
-										<span class="flex items-center gap-2"><input type="color" class="h-9 w-12 rounded border" bind:value={b[key as 'primary']} disabled={!editable} /><input name={key} class="{field} flex-1 font-mono" bind:value={b[key as 'primary']} disabled={!editable} /></span>
-									</label>
+									<Label>{t(label)}
+										<span class="flex items-center gap-2"><input type="color" class="h-10 w-12 shrink-0 rounded-lg border bg-card p-1 md:h-9" bind:value={b[key as 'primary']} disabled={!editable} /><input name={key} class={cn(field, 'flex-1 font-mono')} bind:value={b[key as 'primary']} disabled={!editable} /></span>
+									</Label>
 								{/each}
-								<label class="grid gap-1 text-xs font-medium">{t('set.backdrop')}
+								<Label>{t('set.backdrop')}
 									<select name="loginBackdrop" class={field} bind:value={b.loginBackdrop} disabled={!editable}>
 										{#each ['aurora', 'globe', 'plain'] as k (k)}<option value={k}>{t(`set.backdrop.${k}`)}</option>{/each}
 									</select>
-								</label>
-								<label class="grid gap-1 text-xs font-medium">{t('set.logo')}
-									<input type="file" accept="image/png,image/webp,image/svg+xml" class="text-xs" onchange={readLogo} disabled={!editable} />
+								</Label>
+								<Label>{t('set.logo')}
+									<input type="file" accept="image/png,image/webp,image/svg+xml" class={inputClass} onchange={readLogo} disabled={!editable} />
 									<input type="hidden" name="logo" value={b.logo} />
-								</label>
+								</Label>
 							</div>
 							<!-- Preview of the sign-in header with these colours. -->
 							<div class="overflow-hidden rounded-xl border shadow-soft">
@@ -121,16 +126,16 @@
 					</Card>
 
 					<div class="grid gap-4 md:grid-cols-2">
-						<Card class="gap-3 p-5">
-							<h2 class="flex items-center gap-2 font-semibold"><Timer class="size-4" />{t('set.caseHandling')}</h2>
-							<label class="grid gap-1 text-xs font-medium">{t('set.dueHours')}<input name="defaultDueHours" type="number" min="1" max="8760" class={field} value={fresh ? '' : (selected?.body.caseHandling?.defaultDueHours ?? '')} disabled={!editable} /></label>
-							<label class="grid gap-1 text-xs font-medium">{t('set.rfiDays')}<input name="rfiDefaultDays" type="number" min="1" max="30" class={field} value={fresh ? 14 : (selected?.body.caseHandling?.rfiDefaultDays ?? 14)} disabled={!editable} /></label>
+						<Card class="p-4 sm:p-5">
+							<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Timer class="size-4" /></span>{t('set.caseHandling')}</h2>
+							<Label>{t('set.dueHours')}<input name="defaultDueHours" type="number" min="1" max="8760" class={field} value={fresh ? '' : (selected?.body.caseHandling?.defaultDueHours ?? '')} disabled={!editable} /></Label>
+							<Label>{t('set.rfiDays')}<input name="rfiDefaultDays" type="number" min="1" max="30" class={field} value={fresh ? 14 : (selected?.body.caseHandling?.rfiDefaultDays ?? 14)} disabled={!editable} /></Label>
 						</Card>
-						<Card class="gap-3 p-5">
-							<h2 class="flex items-center gap-2 font-semibold"><ScanFace class="size-4" />{t('set.evidence')}</h2>
-							<label class="grid gap-1 text-xs font-medium">{t('set.minFace')}<input name="minFaceMatchConfidence" type="number" min="0" max="1" step="0.01" class={field} value={fresh ? '' : (selected?.body.evidence?.minFaceMatchConfidence ?? '')} disabled={!editable} />
+						<Card class="p-4 sm:p-5">
+							<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><ScanFace class="size-4" /></span>{t('set.evidence')}</h2>
+							<Label>{t('set.minFace')}<input name="minFaceMatchConfidence" type="number" min="0" max="1" step="0.01" class={field} value={fresh ? '' : (selected?.body.evidence?.minFaceMatchConfidence ?? '')} disabled={!editable} />
 								<span class="font-normal text-muted-foreground">{t('set.minFaceHelp')}</span>
-							</label>
+							</Label>
 						</Card>
 					</div>
 					{#if editable}<Button type="submit" class="justify-self-start">{t('prod.save')}</Button>{/if}
@@ -143,25 +148,29 @@
 						{:else if selected.status === 'AwaitingActivation'}
 							{#if selected.submittedBy === data.me}<span class="self-center text-sm text-muted-foreground">{t('set.waiting')}</span>{:else}
 								<form method="POST" action="?/activate" use:enhance><input type="hidden" name="id" value={selected.id} /><Button type="submit"><CheckCheck class="size-4" />{t('set.activate')}</Button></form>
-								<form method="POST" action="?/return" use:enhance class="flex gap-2"><input type="hidden" name="id" value={selected.id} /><input name="reason" required class={field} placeholder={t('common.reason')} /><Button type="submit" variant="outline"><Undo2 class="size-4" />{t('prod.return')}</Button></form>
+								<Button variant="outline" onclick={() => (returning = true)}><Undo2 />{t('prod.return')}</Button>
 							{/if}
 						{/if}
-						<form method="POST" action="?/duplicate" use:enhance><input type="hidden" name="id" value={selected.id} /><Button type="submit" variant="ghost"><Copy class="size-4" />{t('set.duplicate')}</Button></form>
+						<form method="POST" action="?/duplicate" use:enhance><input type="hidden" name="id" value={selected.id} /><Button type="submit" variant="outline"><Copy class="size-4" />{t('set.duplicate')}</Button></form>
 					</div>
 				{/if}
 			{:else}
 				<div class="grid place-items-center rounded-xl border border-dashed p-10 text-sm text-muted-foreground">{t('set.none')}</div>
 			{/if}
 
-			<Card class="gap-2 p-5">
-				<h2 class="flex items-center gap-2 font-semibold"><Landmark class="size-4" />{t('set.governance')}</h2>
+			<Card class="p-4 sm:p-5">
+				<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Landmark class="size-4" /></span>{t('set.governance')}</h2>
 				<p class="text-sm text-muted-foreground">{t('set.governanceHelp')}</p>
 				{#if data.retention}
-					<dl class="grid grid-cols-[minmax(0,14rem)_1fr] gap-x-3 gap-y-1 text-xs">
-						{#each Object.entries(data.retention) as [k, v] (k)}<dt class="text-muted-foreground">{k}</dt><dd class="font-mono">{typeof v === 'object' ? JSON.stringify(v) : String(v)}</dd>{/each}
+					<dl class="details-grid text-sm">
+						{#each Object.entries(data.retention) as [k, v] (k)}<dt class="text-muted-foreground">{k}</dt><dd class="font-mono text-xs leading-5">{typeof v === 'object' ? JSON.stringify(v) : String(v)}</dd>{/each}
 					</dl>
 				{/if}
 			</Card>
 		</div>
 	</div>
 </div>
+
+<FormDialog bind:open={returning} title={t('prod.return')} description={selected ? `v${selected.versionNumber} ${selected.name}` : ''} action="?/return" hidden={{ id: selected?.id }} submitLabel={t('prod.return')} cancelLabel={t('ui.cancel')}>
+	<Label>{t('common.reason')}<Textarea name="reason" required rows={3} /></Label>
+</FormDialog>

@@ -1,8 +1,8 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 2.4, choice questions with lookups, notification templates in any language and the country seed packs (supersedes 2.3; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
-**Date:** 15 December 2026\
+**Version:** 2.5, access between countries by client credentials, TOTP, permissions and IP allowlist (supersedes 2.4; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Date:** 16 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
 security team, government stakeholders, and Claude Code\
@@ -31,6 +31,7 @@ security team, government stakeholders, and Claude Code\
 | 2.2 | 15 December 2026 | Ahmad (16:22 UTC "service setup fees page for each country with fees breakdown and a cms page that will be reflected on the client ... attachments required, fees, number of usage"; 16:23 UTC decision card "Upload with the application") | ADR-040: new FR-DST-007 to FR-DST-010 (service content, fee breakdown, documents uploaded with the application, entry limit) and AT-046 to AT-049. Assumptions A121 to A128, open item O14 |
 | 2.3 | 15 December 2026 | Ahmad (16:52 UTC "for the content we could use an html editor and make sure that would not be only for two language it could be more"; 16:59 UTC "we will add it but as an extra step in the workflow we will consult the issuer of that card / record to revalidate the risk assessment"; 17:02 UTC "you can implement this in the same PR") | ADR-040 amendment: FR-DST-007 amended (rich text, any number of languages). ADR-041: new FR-APP-017 to FR-APP-020 (declared trips, trip path, consultIssuer, pre-travel answer) and AT-050 to AT-053. Assumptions A129 to A137, open item O15 |
 | 2.4 | 15 December 2026 | Ahmad (17:39 UTC "Go" on the buildable leftovers, production branding, "proper seed data taking in consideration the visa process for each country ... workflow, http request, lookups, messages, translations", emulator and iOS build in one PR) | ADR-042: new FR-DST-011 (choice questions and lookups), FR-NOT-002 amended (any language), FR-APP-021 (trip reminder) and AT-054 to AT-056. O13 and O14 closed, O15 narrowed. Assumptions A138 to A147 |
+| 2.5 | 16 December 2026 | Ahmad (16 December 2026: "the integration client ehre should not be like this , it should be like aman , each country give the permession to the other country based on totp credntioal , and can list the integration permession/s based on that but also it will include the white list ip"; design approved with "Yes, build it") | ADR-047: FR-ADM-008 amended (a client is a member country or an outside system, TOTP for both, approval by somebody other than the last editor), new FR-ADM-010 (access between countries), AT-041 amended, new AT-057. ADR-046 (portal design, small screens) changes no requirement. Assumptions A171 to A180, open items O22 and O23 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -1614,17 +1615,30 @@ management. Effective permissions MUST be issued at sign-in (ADR-039).
 deny one permission to one account for a period, with a reason. A deny
 MUST win over every grant. Nobody MAY change their own permissions.
 
-**FR-ADM-008 (P1) (v2.1):** A node MUST support integration clients:
-a secret shown once and stored hashed, scopes limited to permissions
-assignable to integrations, and an allowlist of IP addresses or
-networks. Calls from other addresses MUST be refused and audited.
-Creation, widening and reinstatement MUST need a second administrator.
+**FR-ADM-008 (P1) (v2.1, amended v2.5):** A node MUST support
+integration clients, each for another member country or for an outside
+system: a secret shown once and stored hashed, a TOTP key shown once and
+stored encrypted, scopes limited to the permissions assignable to that
+kind of client, and an allowlist of IP addresses or networks. A token
+MUST need the secret and a TOTP code that was not used before. Calls
+from other addresses MUST be refused and audited. Creation, every change
+of scopes or networks, and reinstatement MUST need an administrator
+other than the one who made the change (ADR-039, ADR-047).
 
 **FR-ADM-009 (P1) (v2.1):** A country MUST be able to keep versioned
 settings (branding, case-handling defaults, evidence thresholds) with
 one active version activated by a second person. Retention, programme
 switches, legal bases and connections MUST stay in deployment
 configuration. Secrets MUST NOT be part of settings.
+
+**FR-ADM-010 (P1) (v2.5):** A country MUST accept a message from another
+member country only under a grant it gave that country: valid client
+credentials with TOTP, an active grant, a listed address and the
+permission for that message type, in addition to the message signature.
+A grant MUST NOT give access to case data of the granting country. A
+suspension or a narrower grant MUST take effect without waiting for a
+token to expire. Every refusal MUST be audited with the address and the
+reason (ADR-047).
 
 ## 6.17 Trusted-traveller programme features (v1.4)
 
@@ -3021,7 +3035,8 @@ step records "skipped" and the traveller has no card.
 one administrator cannot get a token until another approves it; a token
 request from an address outside its networks is refused and audited; a
 call outside its scopes is refused; after suspension its existing token
-is refused.
+is refused. (v2.5) A request without a TOTP code, with a wrong one or
+with one already used gets no token.
 
 **AT-042 --- Country settings dual control (v2.1):** A settings version
 activated by its own author is refused; activated by a second person it
@@ -3091,6 +3106,15 @@ it, and one whose language has no template receives English.
 node publishes the pack's products under dual control with their lookups
 and templates, and skips a product whose workflow names a connection the
 node does not have.
+
+**AT-057 --- Access between countries (v2.5):** Jamaica grants Trinidad
+and Tobago access. A correctly signed message from Trinidad and Tobago
+is refused without a grant token, from an address that is not listed,
+for a permission that was not granted, while a change waits for
+approval, and after suspension, at Jamaica's node and at its traveller
+service. Each refusal is in Jamaica's audit trail with the address and
+the reason. Neither the secret nor the TOTP key can be read back in
+either country.
 
 ## 16.3 Definition of done
 

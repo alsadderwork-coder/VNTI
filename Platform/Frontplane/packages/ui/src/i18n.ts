@@ -29,25 +29,44 @@ export const direction = (locale: Locale): 'ltr' | 'rtl' => (locale === 'ar' ? '
 export type Dictionary = Record<string, string>;
 
 /** Returns t(key, params): {name} placeholders are replaced; a missing key falls back to English, then to the key. */
+// A value in the other script, such as a name in Latin letters inside an Arabic sentence, is isolated. Otherwise it
+// pulls the numbers and punctuation after it along: a name before a date would split the date.
+function isolated(value: string | number, locale: Locale): string {
+	const text = String(value);
+	return (locale === 'ar' ? /\p{Script=Latin}/u : /[\p{Script=Arabic}\p{Script=Hebrew}]/u).test(text) ? `\u2068${text}\u2069` : text;
+}
+
 export function translator<D extends Dictionary>(dictionaries: { en: D } & Record<Locale, Partial<D>>, locale: Locale) {
 	const primary: Partial<Dictionary> = dictionaries[locale] ?? dictionaries.en;
 	const fallback: Dictionary = dictionaries.en;
 	return (key: string, params?: Record<string, string | number>) => {
 		const text = primary[key] ?? fallback[key] ?? key;
-		return params ? text.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`)) : text;
+		return params ? text.replace(/\{(\w+)\}/g, (_, name: string) => (params[name] === undefined || params[name] === null ? `{${name}}` : isolated(params[name], locale))) : text;
 	};
+}
+
+/** A country's name from its ISO code, in the reader's language; anything else is returned as it is. */
+export function countryName(locale: Locale) {
+	const names = new Intl.DisplayNames([locale === 'en' ? 'en-GB' : locale], { type: 'region' });
+	return (code: string) => (/^[A-Z]{2}$/.test(code) ? (names.of(code) ?? code).replace(' & ', ' and ') : code);
 }
 
 // Western digits in Arabic too, so that document numbers, amounts and dates read the same as on the
 // travel document and the payment page (a pilot choice; a deployment can change it here).
 const intlLocale = (locale: Locale) => (locale === 'ar' ? 'ar-u-nu-latn' : 'en-GB');
 
+// A date stays on one line; in a narrow column only the time may move to the next one.
+const together = (date: string) => date.replace(/ (?=[^,،]*[,،])/g, '\u00a0');
+
 export function formatters(locale: Locale, timeZone?: string) {
 	const tag = intlLocale(locale);
+	// An Arabic date holds direction marks between its numbers. Inside left-to-right text, such as the travel card,
+	// they would put the year next to the day, so the date is isolated as right-to-left wherever it stands.
+	const own = (date: string) => (locale === 'ar' ? `\u2067${date}\u2069` : date);
 	return {
-		date: (value: string | Date | null | undefined) => (value ? new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeZone }).format(new Date(value)) : ''),
+		date: (value: string | Date | null | undefined) => (value ? own(new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeZone }).format(new Date(value)).replaceAll(' ', '\u00a0')) : ''),
 		dateTime: (value: string | Date | null | undefined) =>
-			value ? new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value)) : '',
+			value ? own(together(new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value)))) : '',
 		number: (value: number | null | undefined) => (value === null || value === undefined ? '' : new Intl.NumberFormat(tag).format(value)),
 		money: (value: number, currency: string) => new Intl.NumberFormat(tag, { style: 'currency', currency, currencyDisplay: 'code' }).format(value)
 	};

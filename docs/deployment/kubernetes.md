@@ -105,6 +105,10 @@ k3d and kind do not see the machine's Docker images: import them (`k3d image imp
 - Trust bundle: the hosts re-read it every `Federation__TrustBundleReloadSeconds` (default 60). Rotation and revocation need no restart.
 - Client addresses: the APIs read `X-Forwarded-For` only from the pod network (`podNetwork`).
 - Member lists (ADR-032): every integration host serves `GET /federation/v1/members` and `/status`; each pulls its peers' lists every `Federation__MemberListSyncSeconds` and keeps only entries signed by a root it pinned.
+- Access between countries (ADR-047): a message from another country needs a grant. In the government portal, *Integration clients*, each country gives every other member access (permissions and the addresses that member calls from), a second administrator approves it, and the client ID, secret and TOTP key go to the other country by two separate routes. That country enters them under *Access we received*, which also shows whether they work.
+  - Upgrading a running network: set `Federation__RequireCountryGrants=false` on every integration host first, exchange the credentials for every pair in both directions, check that each country shows *Working*, then remove the setting. While it is `false`, messages are accepted on their signature alone.
+  - The address that counts is the one the integration host sees. Behind a proxy or load balancer set `ForwardedHeaders__TrustedNetworks__0` to the proxy's network, otherwise every caller has the proxy's address. A country needs a fixed outgoing address (NAT gateway) that the others can list.
+  - Refusals are in the audit trail as `federation.grant.refused`, with the address and the reason.
 - Pods run as non-root with a read-only root filesystem. NetworkPolicy admits traffic only from the same namespace and the ingress controller's namespace.
 
 ## Open items

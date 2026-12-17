@@ -1,6 +1,7 @@
 # ADR-023: Federation envelope v1 and trust entries
 
 Status: Proposed (M0b-1 spike result, 14 December 2026; implemented in the P0 pilot)
+Amended by: ADR-047 (a message from another country also needs that country's grant)
 Date: 14 December 2026
 Deciders: Ahmad (product owner and architect)
 

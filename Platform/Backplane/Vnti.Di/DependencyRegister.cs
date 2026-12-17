@@ -176,7 +176,10 @@ public static class DependencyRegister
 
         // ADR-039: roles, exceptions, integration clients and settings of this node.
         services.AddScoped(sp => new SvcRoles(sp.GetRequiredService<UnitOfWork>(), sp.GetRequiredService<SvcAudit>(), sp.GetRequiredService<TimeProvider>(), country.Value));
-        services.AddScoped(sp => new SvcIntegrationClients(sp.GetRequiredService<UnitOfWork>(), sp.GetRequiredService<SvcAudit>(), sp.GetRequiredService<SvcAccessToken>(), sp.GetRequiredService<TimeProvider>(), country.Value));
+        services.AddScoped(sp => new SvcIntegrationClients(sp.GetRequiredService<UnitOfWork>(), sp.GetRequiredService<SvcAudit>(), sp.GetRequiredService<SvcAccessToken>(), sp.GetRequiredService<GrantTokenService>(), sp.GetRequiredService<FieldProtector>(), sp.GetRequiredService<IMemberDirectory>(), sp.GetRequiredService<TimeProvider>(), country.Value));
+        // ADR-047: the credentials other countries gave this one; only the node asks for their tokens.
+        services.AddScoped(sp => new SvcPartnerAccess(sp.GetRequiredService<UnitOfWork>(), sp.GetRequiredService<SvcAudit>(), sp.GetRequiredService<FieldProtector>(), sp.GetRequiredService<IMemberDirectory>(), sp.GetRequiredService<TimeProvider>(), country.Value));
+        services.AddSingleton<IGrantTokenSource, NodeGrantTokenSource>();
         AddCountrySettings(services, country.Value);
 
         // ADR-038: workflow design and runs. HTTP steps call only connections named in configuration, without redirects.
@@ -353,6 +356,8 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, DataAccessRequestHandler>();
         services.AddScoped<IMessageHandler, DataAccessResponseRouteHandler>();
         services.AddScoped<IMessageHandler, CountryProfileHandler>();
+        services.AddScoped<IMessageHandler, CountryGrantChangedHandler>();
+        services.AddSingleton<IGrantTokenSource, HomeGrantTokenSource>();
         services.AddScoped<IMessageHandler, HomeAttestationResultHandler>();
         services.AddScoped<IMessageHandler>(sp => ActivatorUtilities.CreateInstance<NotifyTravellerHandler>(sp, sp.GetRequiredKeyedService<UnitOfWork>(VaultStoreKey)));
         return builder;
@@ -375,6 +380,12 @@ public static class DependencyRegister
         services.AddSingleton(sp => new EnvelopeSigner(deploymentId, sp.GetRequiredService<FederationSigningKey>().Credentials, sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(sp => new AttestationService(deploymentId, sp.GetRequiredService<FederationSigningKey>().Credentials, sp.GetRequiredService<TrustRegistry>(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<ISourceAttestations, SourceAttestations>();
+
+        // ADR-047: what this country grants the other members, checked on every message from them.
+        services.AddSingleton(new OwnCountry(Deployments.CountryOf(deploymentId) ?? string.Empty));
+        services.AddSingleton(sp => new GrantTokenService(deploymentId, sp.GetRequiredService<FederationSigningKey>().Credentials, sp.GetRequiredService<TrustRegistry>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddScoped(sp => new SvcCountryGrants(sp.GetRequiredService<UnitOfWork>(), sp.GetRequiredService<SvcAudit>(), primaryStore));
+        services.AddScoped<CountryGrantCheck>();
         services.AddSingleton<IMemberDirectory, TrustRegistryMemberDirectory>();
         services.AddSingleton(sp => new MemberListPublisher(deploymentId, sp.GetRequiredService<FederationSigningKey>().Credentials, sp.GetRequiredService<TrustRegistry>(), sp.GetRequiredService<TimeProvider>()));
         services.AddHttpClient(MemberListSync.ClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
@@ -388,12 +399,16 @@ public static class DependencyRegister
         services.AddSingleton(sp => new FederationMtls(federation.Mtls, sp.GetRequiredService<TimeProvider>()));
         var clientCertificate = FederationMtls.LoadClientCertificate(federation.Mtls);
         var transport = services.AddHttpClient<IFederationTransport, HttpFederationTransport>(client => client.Timeout = TimeSpan.FromSeconds(30));
+        var grantClient = services.AddHttpClient(NodeGrantTokenSource.ClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
         if (clientCertificate is not null)
         {
-            transport.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            foreach (var peerClient in new[] { transport, grantClient })
             {
-                SslOptions = new System.Net.Security.SslClientAuthenticationOptions { ClientCertificates = [clientCertificate] },
-            });
+                peerClient.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+                {
+                    SslOptions = new System.Net.Security.SslClientAuthenticationOptions { ClientCertificates = [clientCertificate] },
+                });
+            }
         }
 
         if (federation.Mtls.Required)

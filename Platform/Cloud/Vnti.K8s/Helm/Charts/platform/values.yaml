@@ -146,6 +146,8 @@ networkPolicy:
 
 podSecurityContext:
   runAsNonRoot: true
+  # The backplane image's app group (1654): key Secrets are mounted 0440, so the group must own them.
+  fsGroup: 1654
   seccompProfile: { type: RuntimeDefault }
 securityContext:
   allowPrivilegeEscalation: false

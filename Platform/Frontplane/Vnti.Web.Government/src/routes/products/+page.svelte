@@ -1,4 +1,8 @@
 <script lang="ts">
+	import { FileCheck2, FlaskConical, PenLine, Scale } from '@lucide/svelte';
+	import FormDialog from '@vnti/ui/form-dialog.svelte';
+	import PageHeader from '@vnti/ui/page-header.svelte';
+	import Table from '@vnti/ui/table.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import CardHeader from '@vnti/ui/card-header.svelte';
 	import CardTitle from '@vnti/ui/card-title.svelte';
@@ -26,6 +30,11 @@
 		if (form?.definition) definition = form.definition;
 	});
 
+	// Submit a draft, or return one to its author: the note is asked for in a dialog.
+	let submitting = $state<ProductVersionView | null>(null);
+	let returning = $state<ProductVersionView | null>(null);
+	const versionOf = (p: ProductVersionView | null) => (p ? `${p.productCode} v${p.versionNumber}` : '');
+
 	const pretty = (json: string) => JSON.stringify(JSON.parse(json), null, 2);
 	function edit(p: ProductVersionView) {
 		editing = { id: p.status === 'Draft' ? p.id : '', productCode: p.productCode, name: p.name };
@@ -34,15 +43,12 @@
 </script>
 
 <div class="grid gap-6">
-	<div>
-		<h1 class="text-2xl font-semibold">{t('nav.products')}</h1>
-		<p class="text-sm text-muted-foreground">{t('prod.description')}</p>
-	</div>
+	<PageHeader title={t('nav.products')} subtitle={t('prod.description')} icon={FileCheck2} />
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 	{#if data.legalBasis}
 		<Card>
-			<CardHeader>
+			<CardHeader icon={Scale}>
 				<CardTitle>{t('prod.legal.title')}</CardTitle>
 				<CardDescription>{t('prod.legal.lead')}</CardDescription>
 			</CardHeader>
@@ -54,7 +60,7 @@
 				{:else}
 					<Badge variant="success">{t('prod.legal.complete')}</Badge>
 				{/if}
-				<dl class="grid gap-1 sm:grid-cols-[12rem_1fr]">
+				<dl class="details-grid">
 					<dt class="text-muted-foreground">{t('prod.legal.enrolment')}</dt><dd>{data.legalBasis.enrolment ?? '-'}</dd>
 					<dt class="text-muted-foreground">{t('prod.legal.retention')}</dt><dd>{data.legalBasis.retention ?? '-'}</dd>
 					<dt class="text-muted-foreground">{t('prod.legal.transfer')}</dt><dd>{data.legalBasis.crossBorderTransfer ?? '-'}</dd>
@@ -66,48 +72,39 @@
 		</Card>
 	{/if}
 
-	<Card>
-		<CardContent class="pt-5">
-			<table class="w-full text-sm">
-				<thead class="text-start text-muted-foreground">
-					<tr><th class="py-1">{t('apps.product')}</th><th>{t('prod.version')}</th><th>{t('case.name')}</th><th>{t('apps.status')}</th><th>{t('prod.published')}</th><th></th></tr>
-				</thead>
-				<tbody>
+	<Table columns={[t('apps.product'), t('prod.version'), t('case.name'), t('apps.status'), t('prod.published'), { label: t('ui.actions'), actions: true }]}>
 					{#each data.products as p (p.id)}
-						<tr class="border-t">
-							<td class="py-2 font-mono">{p.productCode}</td>
+						<tr>
+							<td class="font-mono">{p.productCode}</td>
 							<td>{p.versionNumber}</td>
 							<td>{p.name}</td>
 							<td><Badge variant={p.status === 'Published' ? 'success' : p.status === 'Draft' || p.status === 'AwaitingApproval' ? 'warning' : 'secondary'}>{status(p.status)}</Badge></td>
-							<td class="text-xs">{when(p.publishedAt)} {p.publishedBy ?? ''}</td>
-							<td class="flex justify-end gap-2 py-2">
+							<td class="text-xs">{#if p.publishedAt}{when(p.publishedAt)} {p.publishedBy ?? ''}{/if}</td>
+							<td class="actions"><div class="flex flex-wrap items-center gap-2">
 								{#if p.status !== 'Retired'}
-									<form method="POST" action="?/simulate"><input type="hidden" name="id" value={p.id} /><Button size="sm" variant="ghost" type="submit">{t('prod.simulate')}</Button></form>
+									<form method="POST" action="?/simulate"><input type="hidden" name="id" value={p.id} /><Button size="sm" variant="outline" type="submit">{t('prod.simulate')}</Button></form>
 								{/if}
 								<Button size="sm" variant="outline" onclick={() => edit(p)}>{p.status === 'Draft' ? t('prod.editDraft') : t('prod.newVersion')}</Button>
 								{#if p.status === 'Draft'}
-									<Button size="sm" variant="ghost" href={`/workflows/${p.id}`}>{t('nav.workflows')}</Button>
-									<form method="POST" action="?/publish" class="flex gap-1"><input type="hidden" name="id" value={p.id} /><Input name="changeNote" required minlength={3} maxlength={1000} placeholder={t('des.changeNote')} class="h-8 w-44" /><Button size="sm" type="submit">{t('prod.submit')}</Button></form>
+									<Button size="sm" variant="outline" href={`/workflows/${p.id}`}>{t('nav.workflows')}</Button>
+									<Button size="sm" onclick={() => (submitting = p)}>{t('prod.submit')}</Button>
 								{:else if p.status === 'AwaitingApproval'}
 									{#if p.submittedBy === data.me}
 										<span class="text-xs text-muted-foreground">{t('prod.waiting')}</span>
 									{:else}
 										<form method="POST" action="?/approve"><input type="hidden" name="id" value={p.id} /><Button size="sm" type="submit">{t('prod.approve')}</Button></form>
-										<form method="POST" action="?/return" class="flex gap-1"><input type="hidden" name="id" value={p.id} /><Input name="reason" required placeholder={t('common.reason')} class="h-8 w-36" /><Button size="sm" variant="outline" type="submit">{t('prod.return')}</Button></form>
+										<Button size="sm" variant="outline" onclick={() => (returning = p)}>{t('prod.return')}</Button>
 									{/if}
 								{/if}
-							</td>
+							</div></td>
 						</tr>
 					{/each}
-				</tbody>
-			</table>
-		</CardContent>
-	</Card>
+	</Table>
 
 	{#if form?.simulation}
 		{@const sim = form.simulation}
 		<Card>
-			<CardHeader>
+			<CardHeader icon={FlaskConical}>
 				<CardTitle>{t('prod.sim.title', { product: sim.productCode, version: sim.versionNumber })}</CardTitle>
 				<CardDescription>
 					{t('prod.sim.synthetic')} {sim.comparedWithVersion ? t('prod.sim.compared', { version: sim.comparedWithVersion }) : t('prod.sim.noCompare')}
@@ -115,14 +112,10 @@
 				</CardDescription>
 			</CardHeader>
 			<CardContent>
-				<table class="w-full text-sm">
-					<thead class="text-start text-muted-foreground">
-						<tr><th class="py-1">{t('prod.sim.case')}</th><th>{t('prod.sim.thisVersion')}</th>{#if sim.comparedWithVersion}<th>{t('prod.published')}</th>{/if}<th>{t('prod.sim.notMet')}</th></tr>
-					</thead>
-					<tbody>
+				<Table columns={[t('prod.sim.case'), t('prod.sim.thisVersion'), ...(sim.comparedWithVersion ? [t('prod.published')] : []), t('prod.sim.notMet')]}>
 						{#each sim.results as r (r.caseId)}
-							<tr class="border-t align-top {r.changed ? 'bg-warning/10' : ''}">
-								<td class="py-2">{r.description}{#if r.changed}<Badge variant="warning" class="ms-2">{t('prod.sim.changed')}</Badge>{/if}</td>
+							<tr class={r.changed ? 'bg-warning/10' : ''}>
+								<td><span>{r.description}</span>{#if r.changed}<Badge variant="warning" class="ms-2">{t('prod.sim.changed')}</Badge>{/if}</td>
 								<td><Badge variant={r.route === 'AutoGrantEligible' ? 'success' : 'secondary'}>{status(r.route)}</Badge></td>
 								{#if sim.comparedWithVersion}<td>{#if r.currentRoute}<Badge variant={r.currentRoute === 'AutoGrantEligible' ? 'success' : 'secondary'}>{status(r.currentRoute)}</Badge>{/if}</td>{/if}
 								<td class="text-xs">
@@ -132,22 +125,21 @@
 								</td>
 							</tr>
 						{/each}
-					</tbody>
-				</table>
+				</Table>
 			</CardContent>
 		</Card>
 	{/if}
 
 	{#if editing || form?.definition}
 		<Card>
-			<CardHeader>
+			<CardHeader icon={PenLine}>
 				<CardTitle>{editing?.id ? t('prod.editDraft') : t('prod.newDraft')}</CardTitle>
 				<CardDescription>{t('prod.editor.help')}</CardDescription>
 			</CardHeader>
 			<CardContent>
-				<form method="POST" action="?/save" class="grid gap-3">
+				<form method="POST" action="?/save" class="grid gap-4">
 					<input type="hidden" name="id" value={editing?.id ?? ''} />
-					<div class="grid gap-3 sm:grid-cols-2">
+					<div class="grid gap-4 sm:grid-cols-2">
 						<Label>{t('prod.code')}<Input name="productCode" required readonly={!!editing?.id} value={editing?.productCode ?? form?.productCode ?? ''} /></Label>
 						<Label>{t('case.name')}<Input name="name" required value={editing?.name ?? form?.name ?? ''} /></Label>
 					</div>
@@ -159,9 +151,17 @@
 						<summary class="cursor-pointer text-sm font-medium">{t('prod.definition')}</summary>
 						<Textarea name="definition" class="mt-2 h-96 font-mono text-xs" required bind:value={definition} />
 					</details>
-					<div class="flex gap-2"><Button type="submit">{t('prod.save')}</Button><Button type="button" variant="ghost" onclick={() => (editing = null)}>{t('common.cancel')}</Button></div>
+					<div class="flex flex-wrap gap-2"><Button type="submit">{t('prod.save')}</Button><Button type="button" variant="outline" onclick={() => (editing = null)}>{t('common.cancel')}</Button></div>
 				</form>
 			</CardContent>
 		</Card>
 	{/if}
 </div>
+
+<FormDialog bind:open={() => submitting !== null, (v) => !v && (submitting = null)} title={t('prod.submit')} description={versionOf(submitting)} action="?/publish" hidden={{ id: submitting?.id }} submitLabel={t('prod.submit')} cancelLabel={t('ui.cancel')}>
+	<Label>{t('des.changeNote')}<Textarea name="changeNote" required minlength={3} maxlength={1000} rows={3} placeholder={t('des.changeNotePlaceholder')} /></Label>
+</FormDialog>
+
+<FormDialog bind:open={() => returning !== null, (v) => !v && (returning = null)} title={t('prod.return')} description={versionOf(returning)} action="?/return" hidden={{ id: returning?.id }} submitLabel={t('prod.return')} cancelLabel={t('ui.cancel')}>
+	<Label>{t('common.reason')}<Textarea name="reason" required rows={3} /></Label>
+</FormDialog>

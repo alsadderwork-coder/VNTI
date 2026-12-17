@@ -35,6 +35,10 @@ Demo data: about four minutes after start the simulators have created 12 demo tr
 
 Upgrading from an earlier version of the stack: run `docker compose -f Platform/Cloud/docker-compose.yml down -v`, delete `Platform/Cloud/secrets/`, then start again. All local data is synthetic. `devsetup` stops with this instruction when the secrets folder was written for an older layout (file `secrets/stack-version`), because old secrets lack the settings of newer services and their database password belongs to the old volume. The migrator creates any store database that is missing (for example a country added later), so PostgreSQL no longer depends on a fresh volume.
 
+A stack from before ADR-047 (access between countries) needs no reset: `up --build -d` is enough. `devsetup` adds one `country-grants-<cc>.json` per country and a few lines to each `node-<cc>.env` (among them a second country administrator, `admin2@<cc>.vnti.test`, who can approve what the first one creates), `migrator` applies Node 0032 and Home 0010, and each node then seeds the grants it gave and the credentials it received. If the stack runs under another project name, pass the same `-p <name>`.
+
+Access between countries: government portal, *Integration clients*, signed in as a country administrator. The demo countries have granted each other everything from private addresses. On the very first start of an empty stack the first messages wait for these grants: another country's products appear after about 10 seconds, its profile within 30. To see a refusal, suspend a grant in one country and look for `federation.grant.refused` in its audit trail; after reinstating and approving it the waiting messages arrive on their own.
+
 | Address | What |
 |---|---|
 | http://localhost:3000 | Traveller portal of the JM home service (JAM nationals, and non-member nationals who last visited JM) |

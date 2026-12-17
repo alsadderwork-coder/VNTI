@@ -207,6 +207,11 @@ public static class EnvFiles
                 .AppendLine($"Seed__Accounts__3__Password={node.SupervisorPassword}")
                 .AppendLine("Seed__Accounts__3__Role=country-admin")
                 .AppendLine($"Seed__Accounts__3__DisplayName=Country administrator {node.Country}");
+            foreach (var (key, value) in CountryGrantFiles.SecondAdministrator(node.Country, node.SupervisorPassword).Concat(CountryGrantFiles.Settings(node.Country, countries)))
+            {
+                env.AppendLine($"{key}={value}");
+            }
+
             // ADR-031: every member's home service may send applications here and receives status and publications.
             foreach (var home in set.Homes)
             {
@@ -291,7 +296,7 @@ public static class EnvFiles
                 .AppendLine($"Home {node.Country} traveller portal: {urls.Portal(node.Country)}");
             notes.AppendLine($"Node {node.Country} supervisors (government portal): supervisor@{lower}.vnti.test and supervisor2@{lower}.vnti.test / {node.SupervisorPassword}")
                 .AppendLine($"Node {node.Country} officer (government portal):    officer@{lower}.vnti.test / {node.OfficerPassword}")
-                .AppendLine($"Node {node.Country} country administrator (government portal: users, products): admin@{lower}.vnti.test / {node.SupervisorPassword}");
+                .AppendLine($"Node {node.Country} country administrators (government portal: users, products, integration clients): admin@{lower}.vnti.test and admin2@{lower}.vnti.test / {node.SupervisorPassword}");
         }
 
         notes.AppendLine().AppendLine("Travellers register themselves in their own country's traveller portal (a non-member national: the member country they visited last); verification codes appear in the simulator mailbox ({urls.Simulator}/mailbox).");

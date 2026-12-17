@@ -35,7 +35,7 @@ Create `vnti_node_<cc>` on PostgreSQL 17 with a migration role and an applicatio
 
 ## 6. Release (country or operator)
 
-Add the country to the environment file (`countries:` with `code`, `nodeHost`, `portalHost`, `replicas`), then `helmfile -e <env> apply`. Add the node to the hub's `Federation__Peers__node_<CC>`.
+Add the country to the environment file (`countries:` with `code`, `nodeHost`, `portalHost`, `replicas`), then `helmfile -e <env> apply`. Add the node to the hub's `Federation__Peers__node_<CC>`, and to `Federation__Peers__node_<CC>` of every other country's node, which asks it for grant tokens (ADR-047). The platform chart does both from `members`.
 
 ## 7. Country configuration (country administrator, government portal)
 

@@ -27,6 +27,18 @@ export const accepts = (r: AttachmentRequirement) => (r.mediaTypes?.length ? r.m
 
 export const typeNames = (r: AttachmentRequirement) => accepts(r).map((t) => (t === 'application/pdf' ? 'PDF' : t === 'image/png' ? 'PNG' : 'JPEG')).join(', ');
 
+/** The destinations of a catalogue with their services and the lowest indicative total, in the order of their names. */
+export function byDestination(catalogue: CatalogueItem[], country: (code: string) => string, locale: string) {
+	const codes = [...new Set(catalogue.map((c) => c.destination))];
+	return codes
+		.map((code) => {
+			const services = catalogue.filter((c) => c.destination === code);
+			const cheapest = services.reduce((a, b) => (indicativeTotal(b, false) < indicativeTotal(a, false) ? b : a));
+			return { code, name: country(code), services, from: { amount: indicativeTotal(cheapest, false), currency: cheapest.publication.currency } };
+		})
+		.sort((a, b) => a.name.localeCompare(b.name, locale));
+}
+
 /** Every language a service's content is written in, its default first. */
 export function contentLanguagesOf(item: CatalogueItem): string[] {
 	const found = new Set<string>([defaultLanguageOf(item)]);

@@ -1,4 +1,8 @@
 <script lang="ts">
+	import FormDialog from '@vnti/ui/form-dialog.svelte';
+	import { FileText, IdCard, Plus } from '@lucide/svelte';
+	import EmptyState from '@vnti/ui/empty-state.svelte';
+	import PageHeader from '@vnti/ui/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import Card from '@vnti/ui/card.svelte';
 	import CardHeader from '@vnti/ui/card-header.svelte';
@@ -15,12 +19,14 @@
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
-	const { t, f, status } = $derived(i18n(data.locale));
+	const { t, country, f, status } = $derived(i18n(data.locale));
 	const terminal = new Set(['Granted', 'Refused', 'Withdrawn', 'Revoked', 'NotAccepted']);
 	const closedRenewal = new Set(['NotAccepted', 'Withdrawn', 'Refused']);
 	const renewing = $derived(new Set(data.drafts.filter((d) => d.renewsDraftId && !closedRenewal.has(d.status)).map((d) => d.renewsDraftId)));
 	const anyGranted = $derived(data.drafts.some((d) => d.status === 'Granted'));
 	const pending = $derived(data.drafts.some((d) => ['Submitting', 'Submitted', 'InAssessment', 'UnderReconsideration'].includes(d.status)));
+
+	let walletReset = $state(false);
 
 	// Applications move on the destination's side; refresh while any is in progress.
 	$effect(() => {
@@ -31,69 +37,57 @@
 </script>
 
 <div class="grid gap-6">
-	<div class="flex items-center justify-between">
-		<div>
-			<h1 class="text-2xl font-semibold">{t('applications.title')}</h1>
-			<p class="text-sm text-muted-foreground">{t('applications.lead')}</p>
-		</div>
-		<Button href="/apply">{t('applications.new')}</Button>
-	</div>
+	<PageHeader title={t('applications.title')} subtitle={t('applications.lead')} icon={FileText}>
+		{#snippet actions()}<Button href="/apply"><Plus />{t('applications.new')}</Button>{/snippet}
+	</PageHeader>
 
 	{#if data.submitted}<Alert>{t('applications.submitted')}</Alert>{/if}
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if form && 'walletReset' in form}<Alert>{t('applications.walletReset.done')}</Alert>{/if}
 
 	{#if anyGranted}
-		<div class="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-background p-3 text-sm">
-			<div class="flex flex-wrap gap-2"><Button href="/card" variant="outline" size="sm">{t('applications.card')}</Button></div>
-			<details>
-				<summary class="cursor-pointer text-muted-foreground">{t('applications.walletReset.title')}</summary>
-				<form method="POST" action="?/walletReset" class="mt-2 grid gap-2">
-					<p class="max-w-md text-xs text-muted-foreground">{t('applications.walletReset.body')}</p>
-					<div><Button type="submit" variant="destructive" size="sm">{t('applications.walletReset.button')}</Button></div>
-				</form>
-			</details>
+		<div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 text-sm">
+			<Button href="/card" variant="outline" size="sm"><IdCard />{t('applications.card')}</Button>
+			<Button type="button" variant="ghost" size="sm" onclick={() => (walletReset = true)}>{t('applications.walletReset.title')}</Button>
 		</div>
 	{/if}
+
+	<FormDialog bind:open={walletReset} title={t('applications.walletReset.title')} description={t('applications.walletReset.body')} action="?/walletReset" submitLabel={t('applications.walletReset.button')} cancelLabel={t('ui.cancel')} variant="destructive" />
 
 	{#each data.drafts as d (d.id)}
 		{@const claims = credentialClaims(d.credentialJws)}
 		{@const authz = (claims?.vnti_authz ?? null) as Record<string, unknown> | null}
 		<Card>
 			<CardHeader>
-				<div class="flex items-start justify-between gap-4">
-					<div>
-						<CardTitle>{d.destination}: {d.productCode} <span class="text-sm font-normal text-muted-foreground">v{d.productVersion}</span></CardTitle>
+						<CardTitle>{country(d.destination)}: {d.productCode} <span class="text-sm font-normal text-muted-foreground">v{d.productVersion}</span></CardTitle>
 						<CardDescription>
 							<span dir="ltr">{d.applicationNumber ?? t('applications.numberPending')}</span>{d.expedited ? ` · ${t('applications.expedited')}` : ''}{d.priority ? ` · ${t('applications.priority')}` : ''}{d.renewsDraftId ? ` · ${t('applications.renewal')}` : ''} · {t('applications.updated', { when: f.dateTime(d.updatedAt) })}
 						</CardDescription>
-					</div>
-					<Badge variant={statusVariant(d.status) as never}>{status(d.status)}</Badge>
-				</div>
+				{#snippet actions()}<Badge variant={statusVariant(d.status) as never}>{status(d.status)}</Badge>{/snippet}
 			</CardHeader>
 			<CardContent class="grid gap-4">
 				{#if d.nextAction}<p class="text-sm">{d.nextAction}</p>{/if}
 
 				{#if d.quote}
-					<div class="rounded-md border p-3 text-sm">
+					<div class="rounded-lg border p-3 text-sm">
 						{#each d.quote.lines as line (line.code)}
-							<div class="flex justify-between"><span>{line.label}{#if line.exempted} ({t('quote.exempt')}){/if}</span><span>{f.money(line.amount, d.quote.currency)}</span></div>
+							<div class="flex justify-between gap-3"><span class="min-w-0">{line.label}{#if line.exempted} ({t('quote.exempt')}){/if}</span><span>{f.money(line.amount, d.quote.currency)}</span></div>
 						{/each}
 						<div class="mt-1 flex justify-between border-t pt-1 font-medium"><span>{t('applications.total')}</span><span>{f.money(d.quote.total, d.quote.currency)}</span></div>
 					</div>
 				{/if}
 
 				{#if data.sent.some((x) => x.draftId === d.id)}
-					<div class="rounded-md border p-3 text-sm">
+					<div class="rounded-lg border p-3 text-sm">
 						<div class="mb-1 font-medium">{t('applications.documents')}</div>
 						{#each data.sent.filter((x) => x.draftId === d.id) as doc (doc.id)}
-							<div class="flex justify-between gap-2 text-xs"><span dir="auto" class="truncate">{doc.fileName}</span><span class="text-muted-foreground">{doc.sentAt ? f.dateTime(doc.sentAt) : ''}</span></div>
+							<div class="flex flex-wrap justify-between gap-x-3 text-xs"><span dir="auto" class="min-w-0 break-all">{doc.fileName}</span><span class="text-muted-foreground">{doc.sentAt ? f.dateTime(doc.sentAt) : ''}</span></div>
 						{/each}
 					</div>
 				{/if}
 
 				{#if d.identityCheckUrl}
-					<div class="grid gap-2 rounded-md border border-primary/40 bg-primary/5 p-3 text-sm">
+					<div class="grid gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">
 						<span>{t('applications.identityCheck', { destination: d.destination })}</span>
 						<div><Button href={d.identityCheckUrl} target="_blank">{t('applications.identityCheck.open')}</Button></div>
 					</div>
@@ -104,7 +98,7 @@
 				{/if}
 
 				{#if d.status === 'InformationRequested' && d.informationRequest}
-					<form method="POST" action="?/respond" class="grid gap-3 rounded-md border p-3">
+					<form method="POST" action="?/respond" class="grid gap-3 rounded-lg border p-3">
 						<input type="hidden" name="id" value={d.id} />
 						<input type="hidden" name="requestId" value={d.informationRequest.id} />
 						<div class="text-sm"><span class="font-medium">{t('applications.asks')}</span> {d.informationRequest.question}</div>
@@ -115,8 +109,8 @@
 				{/if}
 
 				{#if d.status === 'Refused' && data.reconsideration[`${d.destination}:${d.productCode}`]}
-					<details class="rounded-md border p-3">
-						<summary class="cursor-pointer text-sm font-medium">{t('applications.reconsider', { destination: d.destination, days: data.reconsideration[`${d.destination}:${d.productCode}`] ?? 0 })}</summary>
+					<details class="rounded-lg border p-3">
+						<summary class="cursor-pointer text-sm font-medium">{t('applications.reconsider', { destination: country(d.destination), days: data.reconsideration[`${d.destination}:${d.productCode}`] ?? 0 })}</summary>
 						<form method="POST" action="?/reconsider" class="mt-3 grid gap-3">
 							<input type="hidden" name="id" value={d.id} />
 							<Label>{t('applications.grounds')}<Textarea name="grounds" required maxlength={4000} /></Label>
@@ -131,13 +125,13 @@
 				{/if}
 
 				{#if claims}
-					<div class="rounded-md border border-success/40 bg-success/5 p-3 text-sm">
+					<div class="rounded-lg border border-success/40 bg-success/5 p-3 text-sm">
 						<div class="mb-1 font-medium">{t('applications.authorisation', { number: String(authz?.number ?? '') })}</div>
 						<div>{t('applications.validUntil', { when: d.validUntil ? f.date(d.validUntil) : 'n/a' })}</div>
 						<details class="mt-2">
 							<summary class="cursor-pointer text-xs text-muted-foreground">{t('applications.credential')}</summary>
 							<pre class="mt-2 overflow-x-auto text-xs" dir="ltr">{JSON.stringify(claims, null, 2)}</pre>
-							<textarea readonly dir="ltr" aria-label={t('applications.credential')} class="mt-2 h-20 w-full rounded border bg-background p-2 font-mono text-xs">{d.credentialJws}</textarea>
+							<textarea readonly dir="ltr" aria-label={t('applications.credential')} class="mt-2 h-20 w-full rounded-lg border bg-card p-2 font-mono text-xs">{d.credentialJws}</textarea>
 						</details>
 						{#if d.walletOffer}
 							<div class="mt-3 grid gap-2 border-t pt-3">
@@ -151,7 +145,7 @@
 								</form>
 								<details>
 									<summary class="cursor-pointer text-xs text-muted-foreground">{t('applications.wallet.copy')}</summary>
-									<textarea readonly dir="ltr" aria-label={t('applications.wallet.copy')} class="mt-2 h-16 w-full rounded border bg-background p-2 font-mono text-xs">{d.walletOffer}</textarea>
+									<textarea readonly dir="ltr" aria-label={t('applications.wallet.copy')} class="mt-2 h-16 w-full rounded-lg border bg-card p-2 font-mono text-xs">{d.walletOffer}</textarea>
 								</details>
 							</div>
 						{/if}
@@ -159,7 +153,7 @@
 				{/if}
 
 				{#if (d.status === 'Granted' || d.status === 'Expired') && !renewing.has(d.id)}
-					<details class="rounded-md border p-3">
+					<details class="rounded-lg border p-3">
 						<summary class="cursor-pointer text-sm font-medium">{t('applications.renew.title')}</summary>
 						<form method="POST" action="?/renew" class="mt-3 grid gap-3">
 							<input type="hidden" name="id" value={d.id} />
@@ -176,6 +170,6 @@
 			</CardContent>
 		</Card>
 	{:else}
-		<Alert>{t('applications.none')} <a class="underline" href="/apply">{t('applications.noneLink')}</a></Alert>
+		<EmptyState icon={FileText} title={t('applications.none')}><Button href="/apply">{t('applications.noneLink')}</Button></EmptyState>
 	{/each}
 </div>

@@ -1,5 +1,5 @@
-{{- /* Operations console (Vnti.Admin) of the home service. */}}
+{{- /* Operations console (Vnti.Admin) of the home service. It has no /health endpoint, so its probes are TCP. */}}
 {{- if .Values.services.admin.enabled }}
 {{- $config := dict "ASPNETCORE_ENVIRONMENT" .Values.environment "Home__BaseUrl" "http://home-api-main" "ForwardedHeaders__TrustedNetworks__0" .Values.podNetwork -}}
-{{ include "vnti.workload" (dict "root" $ "key" "admin" "name" "admin" "image" "backplane" "tagKey" "backplane" "project" "Vnti.Admin" "port" 8080 "probe" "http" "envSecret" "" "keysSecret" "" "trust" false "config" $config "published" true) }}
+{{ include "vnti.workload" (dict "root" $ "key" "admin" "name" "admin" "image" "backplane" "tagKey" "backplane" "project" "Vnti.Admin" "port" 8080 "probe" "tcp" "envSecret" "" "keysSecret" "" "trust" false "config" $config "published" true) }}
 {{- end }}

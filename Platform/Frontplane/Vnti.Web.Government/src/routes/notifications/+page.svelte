@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { Bell, PenLine } from '@lucide/svelte';
+	import PageHeader from '@vnti/ui/page-header.svelte';
+	import Table from '@vnti/ui/table.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import CardHeader from '@vnti/ui/card-header.svelte';
 	import CardTitle from '@vnti/ui/card-title.svelte';
@@ -32,45 +35,33 @@
 </script>
 
 <div class="grid gap-6">
-	<div>
-		<h1 class="text-2xl font-semibold">{t('nav.notifications')}</h1>
-		<p class="text-sm text-muted-foreground">{t('notif.description')}</p>
-	</div>
+	<PageHeader title={t('nav.notifications')} subtitle={t('notif.description')} icon={Bell} />
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 
-	<Card>
-		<CardContent class="pt-5">
-			<table class="w-full text-sm">
-				<thead class="text-start text-muted-foreground">
-					<tr><th class="py-1">{t('notif.event')}</th><th>{t('nav.language')}</th><th>{t('notif.channel')}</th><th>{t('prod.version')}</th><th>{t('notif.text')}</th><th></th></tr>
-				</thead>
-				<tbody>
+	<Table columns={[t('notif.event'), t('nav.language'), t('notif.channel'), t('prod.version'), t('notif.text'), { label: t('ui.actions'), actions: true }]}>
 					{#each c.current as v (v.id)}
-						<tr class="border-t align-top">
-							<td class="py-2">{eventName(v.eventKey)}</td>
+						<tr>
+							<td>{eventName(v.eventKey)}</td>
 							<td>{languageName(v.language)}</td>
 							<td><Badge variant="outline">{v.channel}</Badge></td>
-							<td>{v.templateVersion}<div class="text-xs text-muted-foreground">{v.createdBy}, {fmt.dateTime(v.createdAt)}</div></td>
-							<td class="max-w-md" dir="auto"><div class="font-medium">{v.subject}</div><div class="whitespace-pre-line text-xs">{v.body}</div></td>
-							<td><Button size="sm" variant="outline" onclick={() => edit(v)}>{t('notif.newVersion')}</Button></td>
+							<td><span>{v.templateVersion}</span><div class="text-xs text-muted-foreground">{v.createdBy}, {fmt.dateTime(v.createdAt)}</div></td>
+							<td class="md:min-w-72"><div class="font-medium"><bdi>{v.subject}</bdi></div><div class="text-xs whitespace-pre-line"><bdi>{v.body}</bdi></div></td>
+							<td class="actions"><div class="flex"><Button size="sm" variant="outline" onclick={() => edit(v)}>{t('notif.newVersion')}</Button></div></td>
 						</tr>
 					{:else}
-						<tr><td colspan="6" class="py-6 text-center text-muted-foreground">{t('notif.none')}</td></tr>
+						<tr><td colspan="6" class="py-10 text-center text-muted-foreground">{t('notif.none')}</td></tr>
 					{/each}
-				</tbody>
-			</table>
-		</CardContent>
-	</Card>
+	</Table>
 
 	<Card>
-		<CardHeader>
+		<CardHeader icon={PenLine}>
 			<CardTitle>{t('notif.save.title')}</CardTitle>
 			<CardDescription>{t('notif.save.description', { placeholders: c.placeholders.map((p) => `{${p}}`).join(' ') })}</CardDescription>
 		</CardHeader>
 		<CardContent>
-			<form method="POST" action="?/save" class="grid gap-3">
-				<div class="grid gap-3 sm:grid-cols-3">
+			<form method="POST" action="?/save" class="grid gap-4">
+				<div class="grid gap-4 sm:grid-cols-3">
 					<Label>{t('notif.event')}<Select name="eventKey" bind:value={draft.eventKey}>{#each c.events as e (e)}<option value={e}>{eventName(e)}</option>{/each}</Select></Label>
 					<Label>{t('nav.language')}<Select name="language" bind:value={draft.language}>{#each c.languages as l (l)}<option value={l}>{languageName(l)}</option>{/each}</Select></Label>
 					<Label>{t('notif.channel')}<Select name="channel" bind:value={draft.channel}>{#each c.channels as ch (ch)}<option value={ch}>{ch}</option>{/each}</Select></Label>

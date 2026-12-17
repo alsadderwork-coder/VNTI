@@ -1,0 +1,13 @@
+@if (!string.IsNullOrEmpty(Done))
+{
+    <div class="alert" role="status">@Done</div>
+}
+@if (!string.IsNullOrEmpty(Error))
+{
+    <div class="alert danger" role="alert">@Error</div>
+}
+
+@code {
+    [Parameter] public string? Done { get; set; }
+    [Parameter] public string? Error { get; set; }
+}

@@ -198,6 +198,21 @@ public sealed class HomeAttestationResultHandler(SvcHomeAttestationRequests requ
         requests.ApplyResultAsync(message.Sender, message.Read<HomeAttestationResultV1>(), cancellationToken);
 }
 
+/// <summary>ADR-047: this country's own node says what it now grants another member. No other sender may.</summary>
+public sealed class CountryGrantChangedHandler(SvcCountryGrants grants, HomeSettings home) : IMessageHandler
+{
+    public string MessageType => MessageTypes.CountryGrantChanged;
+
+    public string Purpose => MessagePurposes.CountryAccess;
+
+    public StoreKind Store => StoreKind.Home;
+
+    public bool AcceptsFrom(string sender) => sender == Deployments.Node(home.Country);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        grants.MirrorAsync(message.Read<CountryGrantChangedV1>(), cancellationToken);
+}
+
 /// <summary>ADR-035: a destination's workflow asks this home service to put a grant on the traveller's card.</summary>
 public sealed class CardIssuanceRequestedHandler(SvcCards cards) : IMessageHandler
 {

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import PageHeader from '@vnti/ui/page-header.svelte';
+	import { selectClass } from '@vnti/ui/select.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import CardHeader from '@vnti/ui/card-header.svelte';
 	import CardTitle from '@vnti/ui/card-title.svelte';
@@ -11,7 +13,7 @@
 	import Alert from '@vnti/ui/alert.svelte';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { Paperclip, Upload, Trash2, Info } from '@lucide/svelte';
+	import { Paperclip, Upload, Trash2, Info, SquarePen } from '@lucide/svelte';
 	import type { AttachmentRequirement, CatalogueItem, TravellerAttachment } from '#lib/types.js';
 	import { accepts, feeLabel, indicativeTotal, text, typeNames } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
@@ -20,7 +22,7 @@
 	let { data, form }: PageProps = $props();
 	let chosen = $state<string[]>([]);
 	let expedite = $state<Record<string, boolean>>({});
-	const { t, f, locale } = $derived(i18n(data.locale));
+	const { t, f, n, country, locale } = $derived(i18n(data.locale));
 
 	const key = (item: CatalogueItem) => `${item.destination}:${item.productCode}`;
 	const total = (item: CatalogueItem) => indicativeTotal(item, !!expedite[key(item)], data.nationality);
@@ -80,10 +82,7 @@
 </script>
 
 <div class="grid gap-6">
-	<div>
-		<h1 class="text-2xl font-semibold">{t('apply.title')}</h1>
-		<p class="text-sm text-muted-foreground">{t('apply.lead')}</p>
-	</div>
+	<PageHeader title={t('apply.title')} subtitle={t('apply.lead')} icon={SquarePen} />
 
 	{#if data.profileStatus !== 'Active'}
 		<Alert variant="destructive" title={t('apply.notReady.title')}>{t('apply.notReady.before')} <a class="underline" href="/profile">{t('apply.notReady.link')}</a> {t('apply.notReady.after')}</Alert>
@@ -108,16 +107,16 @@
 		{#each data.catalogue as item (key(item))}
 			<Card>
 				<CardHeader>
-					<label class="flex items-start gap-3">
-						<input type="checkbox" name="product" value={key(item)} bind:group={chosen} class="mt-1 size-4" aria-label={`${item.destination}: ${item.name}`} />
-						<div class="grid gap-1">
-							<CardTitle>{item.destination}: {item.name}</CardTitle>
+					<label class="flex min-w-0 items-start gap-3">
+						<input type="checkbox" name="product" value={key(item)} bind:group={chosen} class="mt-0.5" aria-label={`${country(item.destination)}: ${item.name}`} />
+						<div class="grid min-w-0 gap-1">
+							<CardTitle>{country(item.destination)}: {item.name}</CardTitle>
 							<CardDescription>{text(item.publication.content?.summary, locale, item.publication.defaultLanguage) || item.publication.description} <a class="font-medium text-primary underline-offset-4 hover:underline" href={`/services/${item.destination}/${item.productCode}`}>{t('apply.details')}</a></CardDescription>
 							<div class="flex flex-wrap gap-2 pt-1">
 								<Badge variant="outline">{t('apply.validDays', { days: item.publication.validityDays })}</Badge>
 								<Badge variant="outline">{t('apply.stayDays', { days: item.publication.maxStayDays })}</Badge>
-								<Badge variant="outline">{item.publication.maxEntries ? t('svc.entries.count', { count: item.publication.maxEntries }) : t('svc.entries.multiple')}</Badge>
-								{#if item.publication.attachments?.length}<Badge variant="secondary"><Paperclip class="size-3" />{t('svc.documentsCount', { count: item.publication.attachments.length })}</Badge>{/if}
+								<Badge variant="outline">{item.publication.maxEntries ? n('svc.entries.count', item.publication.maxEntries) : t('svc.entries.multiple')}</Badge>
+								{#if item.publication.attachments?.length}<Badge variant="secondary"><Paperclip class="size-3" />{n('svc.documentsCount', item.publication.attachments.length)}</Badge>{/if}
 								<Badge variant="outline">{t('apply.version', { version: item.version })}</Badge>
 								{#if item.publication.benefits?.fastTrackLanes}<Badge variant="success">{t('apply.fastTrack')}</Badge>{/if}
 								{#if item.publication.kind === 'laneEnrolment'}<Badge variant="outline">{t('apply.laneEnrolment')}</Badge>{/if}
@@ -133,7 +132,7 @@
 					<CardContent class="grid gap-4">
 						{#if documentChoices(item).length > 1}
 							<Label>{t('apply.travelDocument')}
-								<select name={`${key(item)}:travelDocument`} class="h-9 rounded-md border bg-background px-3 text-sm">
+								<select name={`${key(item)}:travelDocument`} class={selectClass}>
 									{#each documentChoices(item) as d (d)}<option value={d}>{d === 'ID' ? t('apply.travelDocument.id') : t('apply.travelDocument.passport')}</option>{/each}
 								</select>
 							</Label>
@@ -146,7 +145,7 @@
 								<Label>{text(q.labels, locale, lang) || q.label}{q.required ? '' : ` ${t('apply.optional')}`}
 									{#if q.kind === 'choice'}
 										<!-- ADR-042: the answer is the option's code; the label is shown in the traveller's language. -->
-										<select name={`${key(item)}:${q.id}`} required={q.required} class="h-9 rounded-md border bg-background px-2 text-sm font-normal">
+										<select name={`${key(item)}:${q.id}`} required={q.required} class={selectClass}>
 											<option value="">{t('apply.choose')}</option>
 											{#each item.publication.lookups?.[q.lookup ?? ''] ?? [] as o (o.code)}<option value={o.code}>{text(o.label, locale, lang)}</option>{/each}
 										</select>
@@ -158,14 +157,14 @@
 							{/each}
 						</div>
 						{#if item.publication.attachments?.length}
-							<div class="grid gap-2 rounded-md border p-3 text-sm">
+							<div class="grid gap-2 rounded-lg border p-3 text-sm sm:p-4">
 								<div class="font-medium">{t('svc.documents')}</div>
 								{#each item.publication.attachments as r (r.code)}
 									{@const u = uploadFor(item, r)}
 									{@const id = `${key(item)}:${r.code}`}
-									<div class="flex flex-wrap items-center gap-2 rounded-md bg-muted/30 p-2">
+									<div class="flex flex-wrap items-center gap-2 rounded-lg bg-muted/50 p-3">
 										<Paperclip class="size-4 shrink-0 text-muted-foreground" />
-										<div class="min-w-0 flex-1">
+										<div class="min-w-48 flex-1">
 											<div>{text(r.label, locale, item.publication.defaultLanguage) || r.code} <Badge variant={r.required ? 'warning' : 'secondary'}>{r.required ? t('svc.required') : t('svc.optional')}</Badge></div>
 											<div class="text-xs text-muted-foreground">{text(r.hint, locale, item.publication.defaultLanguage) ? `${text(r.hint, locale, item.publication.defaultLanguage)} · ` : ''}{t('svc.fileRule', { types: typeNames(r), size: Math.round((r.maxSizeKb / 1024) * 10) / 10 })}</div>
 										</div>
@@ -173,7 +172,7 @@
 											<span class="max-w-48 truncate text-xs" dir="auto" title={u.fileName}>{u.fileName}</span>
 											<Button type="button" size="sm" variant="ghost" onclick={() => remove(u)} aria-label={t('apply.docs.remove')}><Trash2 class="size-4" /></Button>
 										{/if}
-										<label class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border bg-background px-3 text-xs font-medium hover:bg-muted" class:opacity-50={busy[id]}>
+										<label class="inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary/40 bg-card px-3 text-[0.8125rem] font-medium text-primary focus-within:ring-[3px] focus-within:ring-ring/50 hover:bg-primary/5 max-sm:w-full md:min-h-8" class:opacity-50={busy[id]}>
 											<Upload class="size-3.5" />{busy[id] ? t('apply.docs.uploading') : u ? t('apply.docs.replace') : t('apply.docs.choose')}
 											<input type="file" class="sr-only" accept={accepts(r).join(',')} disabled={busy[id]} onchange={(e) => upload(item, r, e.currentTarget)} />
 										</label>
@@ -182,27 +181,27 @@
 								<p class="flex items-start gap-1.5 text-xs text-muted-foreground"><Info class="mt-0.5 size-3.5 shrink-0" />{t('svc.documentsPrivacy', { country: item.destination })}</p>
 							</div>
 						{/if}
-						<div class="rounded-md border bg-muted/30 p-3 text-sm">
+						<div class="rounded-lg border bg-muted/50 p-3 text-sm sm:p-4">
 							<div class="mb-2 font-medium">{t('apply.fees', { currency: item.publication.currency })}</div>
 							{#each item.publication.fees as fee (fee.code)}
-								<div class="flex justify-between" class:text-muted-foreground={(fee.appliesWhen === 'expedited' && !expedite[key(item)]) || exempt(fee)}>
+								<div class="flex justify-between gap-3" class:text-muted-foreground={(fee.appliesWhen === 'expedited' && !expedite[key(item)]) || exempt(fee)}>
 									<span>{feeLabel(fee, locale)}{fee.appliesWhen === 'expedited' ? ` ${t('apply.ifExpedited')}` : ''}{exempt(fee) ? ` ${t('apply.exempt')}` : ''}</span><span class:line-through={exempt(fee)}>{f.number(fee.amount)}</span>
 								</div>
 							{/each}
 							{#if item.publication.platformFee}
 								{@const pf = item.publication.platformFee}
-								<div class="flex justify-between text-muted-foreground"><span>{pf.label}</span><span>{f.number(expedite[key(item)] && pf.expeditedAmount !== null ? pf.expeditedAmount : pf.amount)}</span></div>
+								<div class="flex justify-between gap-3 text-muted-foreground"><span class="min-w-0">{pf.label}</span><span>{f.number(expedite[key(item)] && pf.expeditedAmount !== null ? pf.expeditedAmount : pf.amount)}</span></div>
 							{/if}
 							<div class="mt-2 flex justify-between border-t pt-2 font-medium"><span>{t('apply.total')}</span><span>{f.money(total(item), item.publication.currency)}</span></div>
 							<p class="mt-2 text-xs text-muted-foreground">{t('apply.quoteNote')}</p>
 						</div>
 						{#if item.publication.expediteAvailable}
 							<label class="flex items-center gap-2 text-sm">
-								<input type="checkbox" name={`${key(item)}:expedite`} bind:checked={expedite[key(item)]} class="size-4" /> {t('apply.expedite')}
+								<input type="checkbox" name={`${key(item)}:expedite`} bind:checked={expedite[key(item)]} /> {t('apply.expedite')}
 							</label>
 						{/if}
 						<label class="flex items-center gap-2 text-sm">
-							<input type="checkbox" name={`${key(item)}:priority`} class="size-4" /> {t('apply.priority')}
+							<input type="checkbox" name={`${key(item)}:priority`} /> {t('apply.priority')}
 						</label>
 						{#if item.publication.targets?.standardHours || item.publication.targets?.expeditedHours}
 							{@const target = expedite[key(item)] ? item.publication.targets?.expeditedHours : item.publication.targets?.standardHours}
@@ -217,17 +216,17 @@
 
 		{#if data.catalogue.length}
 			<Card>
-				<CardContent class="grid gap-4 pt-5">
+				<CardContent class="grid gap-4">
 					<label class="flex items-start gap-2 text-sm">
-						<input type="checkbox" name="consent" required class="mt-0.5 size-4" />
+						<input type="checkbox" name="consent" required class="mt-0.5" />
 						<span>{t('apply.consent')}</span>
 					</label>
 					{#if blocked.length}
 						<Alert variant="destructive" title={t('apply.docs.missing')}>
-							{#each blocked as i (key(i))}<div>{i.destination}: {missing(i).map((r) => text(r.label, locale, i.publication.defaultLanguage) || r.code).join(', ')}</div>{/each}
+							{#each blocked as i (key(i))}<div>{country(i.destination)}: {missing(i).map((r) => text(r.label, locale, i.publication.defaultLanguage) || r.code).join(', ')}</div>{/each}
 						</Alert>
 					{/if}
-					<div><Button type="submit" disabled={chosen.length === 0 || data.profileStatus !== 'Active' || blocked.length > 0}>{chosen.length === 0 ? t('apply.submitNone') : chosen.length === 1 ? t('apply.submitOne') : t('apply.submitMany', { count: chosen.length })}</Button></div>
+					<div><Button type="submit" size="lg" class="max-sm:w-full" disabled={chosen.length === 0 || data.profileStatus !== 'Active' || blocked.length > 0}>{chosen.length === 0 ? t('apply.submitNone') : chosen.length === 1 ? t('apply.submitOne') : t('apply.submitMany', { count: chosen.length })}</Button></div>
 				</CardContent>
 			</Card>
 		{/if}

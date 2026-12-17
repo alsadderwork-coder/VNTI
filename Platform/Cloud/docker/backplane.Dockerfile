@@ -26,5 +26,6 @@ COPY --from=build /out /app
 COPY Platform/Cloud/docker/run.sh Platform/Cloud/docker/migrate.sh /app/
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
-USER app
+# Numeric (the image's app user, 1654), so Kubernetes runAsNonRoot can verify it.
+USER $APP_UID
 ENTRYPOINT ["/bin/sh", "/app/run.sh"]
