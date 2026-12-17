@@ -84,6 +84,22 @@ public static class DevSetupCommand
                 }
             }
 
+            // ADR-058 came after this layout: documents go to the local RustFS, one bucket per deployment.
+            if (!File.Exists(Path.Combine(output, EnvFiles.RustFsSecretFile)))
+            {
+                var rustFsSecret = DevSecrets.Password();
+                EnvFiles.WriteRustFs(output, rustFsSecret);
+                foreach (var env in Directory.GetFiles(output, "home-*.env").Concat(Directory.GetFiles(output, "node-*.env")).Where(f => !f.EndsWith("-integration.env", StringComparison.Ordinal)))
+                {
+                    if (!File.ReadAllText(env).Contains("ObjectStorage__", StringComparison.Ordinal))
+                    {
+                        File.AppendAllText(env, EnvFiles.ObjectStorageLines(rustFsSecret));
+                    }
+                }
+
+                Console.WriteLine("Added RustFS object storage (ADR-058) to the home and node settings. Run docker compose up -d so rustfs starts and the services read them.");
+            }
+
             Console.WriteLine($"Secrets already exist in {output}. Use --force to regenerate (then reset the local databases).");
             DemoData.Write(output);
             return 0;

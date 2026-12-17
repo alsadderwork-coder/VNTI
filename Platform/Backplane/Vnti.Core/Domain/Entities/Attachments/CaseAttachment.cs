@@ -1,7 +1,7 @@
 namespace Vnti.Core.Domain.Entities;
 
 /// <summary>A document received with an application (ADR-040), encrypted with the node's field key, apart from the package.</summary>
-public class CaseAttachment
+public class CaseAttachment : Vnti.Core.Domain.Common.IStoredDocument
 {
     public virtual Guid Id { get; protected set; }
     public virtual Guid ApplicationId { get; protected set; }
@@ -13,6 +13,9 @@ public class CaseAttachment
 
     /// <summary>Null once retention removed the case content (FR-AUD-004).</summary>
     public virtual string? ContentProtected { get; set; }
+
+    /// <summary>ADR-058: object key of the encrypted content in the country's bucket, when object storage is on.</summary>
+    public virtual string? ContentKey { get; set; }
     public virtual DateTimeOffset ReceivedAt { get; protected set; }
 
     protected CaseAttachment()

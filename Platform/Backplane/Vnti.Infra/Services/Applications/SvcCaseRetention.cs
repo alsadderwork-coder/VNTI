@@ -20,6 +20,7 @@ using Vnti.Infra.Services.Scheduling;
 using Vnti.Infra.Services.Trips;
 using Vnti.Infra.Services.Wallet;
 using Vnti.Infra.Settings;
+using Vnti.Infra.Storage;
 
 namespace Vnti.Infra.Services.Applications;
 
@@ -47,7 +48,7 @@ public sealed record RetentionCategoryView(string Category, int Days, string Sta
 /// legal hold is skipped until a supervisor lifts the hold. Signed screening hits are kept as they
 /// are, because changing them would break their signature; they hold list match attributes only.
 /// </summary>
-public sealed class SvcCaseRetention(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, NodeSettings node, CaseRetentionOptions options, TimeProvider timeProvider)
+public sealed class SvcCaseRetention(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, NodeSettings node, CaseRetentionOptions options, TimeProvider timeProvider, DocumentContent documents)
 {
     public const string Actor = "retention";
     private const int Batch = 50;
@@ -102,9 +103,9 @@ public sealed class SvcCaseRetention(UnitOfWork unitOfWork, SvcAudit audit, SvcC
         }
 
         // ADR-040: the documents go with the rest of the content; the list of what was received stays.
-        foreach (var attachment in await session.Query<CaseAttachment>().Where(a => a.ApplicationId == applicationId && a.ContentProtected != null).ToListAsync(cancellationToken))
+        foreach (var attachment in await session.Query<CaseAttachment>().Where(a => a.ApplicationId == applicationId && (a.ContentProtected != null || a.ContentKey != null)).ToListAsync(cancellationToken))
         {
-            attachment.ContentProtected = null;
+            await documents.RemoveAsync(attachment, cancellationToken);
         }
 
         await audit.AppendAsync(session, new AuditEntry(Actor, "retention.case-content-redacted", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(DestinationApplication), TargetId: applicationId.ToString(), Reason: $"case-content after {options.CaseContentDays} days"), cancellationToken);

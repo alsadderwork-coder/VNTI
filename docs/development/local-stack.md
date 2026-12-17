@@ -178,6 +178,10 @@ http://localhost:5300/registry/jor is the simulated civil register and passport 
 
 In a government portal, Citizen profiles, PKD certificates (permission `profiles.pkd-sync`, profile administrators): add a source (`http://simulators/pkd/v1/masterlist.ml` in the development stack), press Pull now, or upload a master list, LDIF, PEM or DER file. New CSCAs wait under Trust store for a second administrator. A stack created before ADR-057 needs `docker compose up devsetup` (adds `TrustStore__Pkd__AllowedHosts__0=simulators` and `TrustStore__Pkd__AllowHttp=true` to the home env files), `docker compose up migrator` (Home 0013) and a restart of the home containers.
 
+## Documents in RustFS (ADR-058)
+
+Uploaded documents (traveller uploads, case attachments, financial documents) are encrypted by the home or node, then stored in the local RustFS (`rustfs` service, S3 API on http://localhost:9000, console off), one bucket per deployment: `vnti-home-jm`, `vnti-node-jm`, and so on. PostgreSQL keeps the file name, type, size, hash and the object key. The key is in `Platform/Cloud/secrets/rustfs-access-key` and `rustfs-secret-key`. A stack created before ADR-058: run `docker compose up devsetup` (adds the RustFS key and the `ObjectStorage__*` settings), `docker compose up migrator` (Vault 0027, Node 0036), then `docker compose up -d`. Documents uploaded before the switch stay in PostgreSQL and still open.
+
 ## Testing a real passport chip on your own machine
 
 The repository and the shared environments hold synthetic data only. A real passport and its country's CSCA stay on your machine: do not commit them, send them to anyone, or paste them into an issue or chat.
@@ -204,7 +208,7 @@ Known limits: Chip Authentication and Active Authentication are not implemented,
 docker compose -f Platform/Cloud/docker-compose.yml down -v   # stops and deletes the databases
 ```
 
-Keep `Platform/Cloud/secrets/` unless you also delete the databases: new field keys make stored data unreadable. To regenerate everything, run `down -v` and delete `Platform/Cloud/secrets/`.
+Keep `Platform/Cloud/secrets/` unless you also delete the databases: new field keys make stored data unreadable. `down -v` also deletes the RustFS volume with the documents (ADR-058). To regenerate everything, run `down -v` and delete `Platform/Cloud/secrets/`.
 
 ## Notes
 

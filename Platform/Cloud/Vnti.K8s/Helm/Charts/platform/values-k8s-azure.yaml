@@ -36,5 +36,7 @@ kafka:
   replicationFactor: 3
 openSearch:
   enabled: true
+objectStorage:
+  enabled: true
 hpa:
   enabled: true

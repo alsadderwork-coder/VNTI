@@ -30,6 +30,8 @@ kafka:
   enabled: false
 openSearch:
   enabled: false
+objectStorage:
+  enabled: true
 seed:
   enabled: true
 simulation:

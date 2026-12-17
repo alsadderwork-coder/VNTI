@@ -25,6 +25,7 @@ using Vnti.Infra.Services.Travellers;
 using Vnti.Infra.Services.Trust;
 using Vnti.Infra.Services.Wallet;
 using Vnti.Infra.Settings;
+using Vnti.Infra.Storage;
 
 namespace Vnti.Infra.Services.Financial;
 
@@ -54,7 +55,8 @@ public sealed class SvcFinancialEvidence(
     SvcProfile profiles,
     FieldProtector protector,
     IFinancialEvidenceProvider provider,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    DocumentContent documents)
 {
     public const int MaxBytes = 5 * 1024 * 1024;
 
@@ -104,7 +106,7 @@ public sealed class SvcFinancialEvidence(
         var duplicate = await session.Query<FinancialDocument>().AnyAsync(f => f.ContentHash == hash && f.TravellerId != traveller.Id, cancellationToken);
 
         var document = FinancialDocument.Create(Guid.CreateVersion7(), traveller.Id, FinancialMethods.Ocr, fileName, upload.MediaType!.ToLowerInvariant(), content.Length, hash, timeProvider.GetUtcNow());
-        document.ContentProtected = protector.Protect(Convert.ToBase64String(content));
+        await documents.SetAsync(document, DocumentContent.FinancialDocuments, protector.Protect(Convert.ToBase64String(content)), cancellationToken);
         document.Provider = SimulatorName;
         FinancialExtraction extraction;
         try
@@ -156,7 +158,7 @@ public sealed class SvcFinancialEvidence(
         }
 
         document.Status = FinancialDocumentStatus.Deleted;
-        document.ContentProtected = null;
+        await documents.RemoveAsync(document, cancellationToken);
         document.ExtractionProtected = null;
         document.AssertionsProtected = null;
         await vaultAudit.AppendAsync(vault.Session, new AuditEntry(accountId.ToString(), "financial.deleted", AuditOutcomes.Succeeded, TargetType: nameof(FinancialDocument), TargetId: id.ToString()), cancellationToken);

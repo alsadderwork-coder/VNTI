@@ -25,6 +25,8 @@ kafka:
   replicationFactor: 3
 openSearch:
   enabled: true
+objectStorage:
+  enabled: true
 members:
   - { code: JM }
   - { code: TT }

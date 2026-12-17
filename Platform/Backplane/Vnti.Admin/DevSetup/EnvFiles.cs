@@ -91,8 +91,25 @@ public static class EnvFiles
     /// <summary>The nationality code of a generated country: the demo table, else a synthetic code (X + the alpha-2 code).</summary>
     public static string Nationality(string country) => DemoCountries.Find(country)?.Nationality ?? $"X{country.ToUpperInvariant()}";
 
+    /// <summary>ADR-058: the local RustFS root key and the settings every home and node gets (one bucket per deployment).</summary>
+    public const string RustFsAccessKey = "vnti-local";
+
+    public static string ObjectStorageLines(string rustFsSecret) =>
+        $"ObjectStorage__Enabled=true\nObjectStorage__ServiceUrl=http://rustfs:9000\nObjectStorage__AccessKey={RustFsAccessKey}\nObjectStorage__SecretKey={rustFsSecret}\n";
+
+    /// <summary>Read by the rustfs container through RUSTFS_ACCESS_KEY_FILE and RUSTFS_SECRET_KEY_FILE.</summary>
+    public const string RustFsSecretFile = "rustfs-secret-key";
+
+    public static void WriteRustFs(string directory, string rustFsSecret)
+    {
+        File.WriteAllText(Path.Combine(directory, "rustfs-access-key"), RustFsAccessKey);
+        File.WriteAllText(Path.Combine(directory, RustFsSecretFile), rustFsSecret);
+    }
+
     public static void Write(DevSecretSet set, string postgresPassword, PublicUrls? urls = null)
     {
+        var rustFsSecret = DevSecrets.Password();
+        WriteRustFs(set.Directory, rustFsSecret);
         var countries = set.Nodes.Select(n => n.Country).ToList();
         urls ??= PublicUrls.Default(countries);
         string InContainer(string path) => $"{ContainerSecretsDirectory}/{Path.GetFileName(path)}";
@@ -149,6 +166,7 @@ public static class EnvFiles
                 // ADR-057: the simulator's synthetic PKD download point is the one PKD host of the local and demo stacks.
                 .AppendLine("TrustStore__Pkd__AllowedHosts__0=simulators")
                 .AppendLine("TrustStore__Pkd__AllowHttp=true")
+                .Append(ObjectStorageLines(rustFsSecret))
                 .AppendLine($"WalletProvider__Issuer={urls.Home(home.Country)}")
                 .AppendLine($"WalletProvider__SigningKeyPemPath={InContainer(home.WalletProviderKeyPath)}")
                 .AppendLine($"WalletProvider__CertificateChainPemPath={InContainer(home.WalletProviderChainPath)}")
@@ -198,6 +216,7 @@ public static class EnvFiles
                 .AppendLine($"Crypto__Node__KeyId={node.FieldKeyId}")
                 .AppendLine($"Crypto__Node__FieldKey={node.FieldKey}")
                 .AppendLine($"Crypto__Node__LookupKey={node.LookupKey}")
+                .Append(ObjectStorageLines(rustFsSecret))
                 .AppendLine($"Payments__WebhookSecret={node.WebhookSecret}")
                 .AppendLine($"Payments__PlatformFeeSchedulePath={(set.PlatformFees.TryGetValue(node.Country, out var fee) ? InContainer(fee) : string.Empty)}")
                 .AppendLine("Providers__SimulatorBaseUrl=http://simulators:8080/")

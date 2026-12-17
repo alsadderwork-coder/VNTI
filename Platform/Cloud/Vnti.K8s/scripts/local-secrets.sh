@@ -25,7 +25,7 @@ rewrite() {
     -e "s#http://(home|node)-([a-z]{2})-integration:8080#http://\1-api-integration.vnti-\2-$suffix.svc.cluster.local#g" \
     -e "s#http://(home|node)-([a-z]{2}):8080#http://\1-api-main.vnti-\2-$suffix.svc.cluster.local#g" \
     -e "s#http://business-[a-z]{2}:8080#http://business#g" \
-    "$file" | grep -vE '^(Federation__Peers__(home|node)-|ASPNETCORE_ENVIRONMENT=)' > "$out"
+    "$file" | grep -vE '^(Federation__Peers__(home|node)-|ASPNETCORE_ENVIRONMENT=|ObjectStorage__)' > "$out"
 }
 
 for site in $(echo "$sites" | tr ',' ' '); do
@@ -40,14 +40,17 @@ for site in $(echo "$sites" | tr ',' ' '); do
   redis_password="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)"
   echo "Redis__Password=$redis_password" >> "$work/home.env"
   echo "Redis__Password=$redis_password" >> "$work/node.env"
+  # ADR-058: the site's RustFS root key; the chart sets ObjectStorage__Enabled and __ServiceUrl.
+  rustfs_key="vnti-$site"
+  rustfs_secret="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)"
+  printf 'ObjectStorage__AccessKey=%s\nObjectStorage__SecretKey=%s\n' "$rustfs_key" "$rustfs_secret" | tee -a "$work/home.env" >> "$work/node.env"
 
   apply secret generic vnti-home-env --from-env-file="$work/home.env"
   apply secret generic vnti-node-env --from-env-file="$work/node.env"
   apply secret generic vnti-business-env --from-env-file="$work/business.env"
   apply secret generic vnti-postgres-auth --from-file=postgres-password="$s/postgres-password"
   apply secret generic vnti-redis-auth --from-literal=redis-password="$redis_password"
-  apply secret generic vnti-rustfs-auth --from-literal=RUSTFS_ACCESS_KEY="vnti-$site" \
-    --from-literal=RUSTFS_SECRET_KEY="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)"
+  apply secret generic vnti-rustfs-auth --from-literal=RUSTFS_ACCESS_KEY="$rustfs_key" --from-literal=RUSTFS_SECRET_KEY="$rustfs_secret"
   apply configmap vnti-trust-bundle --from-file=trust-bundle.json="$s/trust-bundle.json"
 
   # Key files under the names the platform chart reads, plus every file the settings name by path.

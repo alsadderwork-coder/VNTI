@@ -4,7 +4,7 @@ namespace Vnti.Core.Domain.Entities;
 /// A document a traveller uploaded for one destination's service (ADR-040), held encrypted in the home vault.
 /// It is bound to the application it was sent with; an unbound upload expires after a week.
 /// </summary>
-public class TravellerAttachment
+public class TravellerAttachment : Vnti.Core.Domain.Common.IStoredDocument
 {
     public virtual Guid Id { get; protected set; }
     public virtual Guid TravellerId { get; protected set; }
@@ -18,6 +18,9 @@ public class TravellerAttachment
     /// <summary>SHA-256 of the file, hex.</summary>
     public virtual string Sha256 { get; protected set; } = string.Empty;
     public virtual string? ContentProtected { get; set; }
+
+    /// <summary>ADR-058: object key of the encrypted content in the country's bucket, when object storage is on.</summary>
+    public virtual string? ContentKey { get; set; }
 
     /// <summary>The application (home draft) the file was sent with; null until submission.</summary>
     public virtual Guid? DraftId { get; set; }

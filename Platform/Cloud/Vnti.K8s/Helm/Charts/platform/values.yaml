@@ -87,6 +87,14 @@ openSearch:
   enabled: false
   url: "http://opensearch:9200"
   indexPrefix: vnti
+# ADR-058: encrypted documents in the site's RustFS (S3 API), one bucket per deployment (vnti-home-<cc>, vnti-node-<cc>).
+# Keys come from the env Secrets (ObjectStorage__AccessKey, ObjectStorage__SecretKey). Off: documents stay in PostgreSQL.
+objectStorage:
+  enabled: false
+  # The rustfs chart (fullnameOverride rustfs) names its service "<fullname>-svc" (its main-branch template).
+  serviceUrl: "http://rustfs-svc:9000"
+  # Production may create the buckets out of band with a key that cannot create buckets; then set false.
+  createBucket: true
 
 # Pod network of the cluster: the APIs trust X-Forwarded-For only from here (ingress controller, portal pods).
 podNetwork: 10.42.0.0/16

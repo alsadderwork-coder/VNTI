@@ -6,7 +6,7 @@ namespace Vnti.Core.Domain.Entities;
 /// open-banking connection. The file is encrypted; extraction, validation issues and derived
 /// assertions are kept so destinations receive only assertions, never the document.
 /// </summary>
-public class FinancialDocument
+public class FinancialDocument : Vnti.Core.Domain.Common.IStoredDocument
 {
     public virtual Guid Id { get; protected set; }
     public virtual Guid TravellerId { get; protected set; }
@@ -18,6 +18,9 @@ public class FinancialDocument
     /// <summary>SHA-256 of the file, hex; used to detect the same file on several profiles (FR-FIN-011).</summary>
     public virtual string ContentHash { get; protected set; } = string.Empty;
     public virtual string? ContentProtected { get; set; }
+
+    /// <summary>ADR-058: object key of the encrypted content in the country's bucket, when object storage is on.</summary>
+    public virtual string? ContentKey { get; set; }
     public virtual FinancialDocumentStatus Status { get; set; }
     public virtual string Provider { get; set; } = string.Empty;
     public virtual string? DocumentClass { get; set; }

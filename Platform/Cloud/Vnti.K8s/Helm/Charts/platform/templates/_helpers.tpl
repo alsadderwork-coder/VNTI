@@ -85,7 +85,7 @@ http://{{ . }}
 {{- end -}}
 
 {{/*
-Environment shared by the home and node hosts (ADR-043, ADR-045): Redis, Kafka, OpenSearch switches, forwarded
+Environment shared by the home and node hosts (ADR-043, ADR-045, ADR-058): Redis, Kafka, OpenSearch, object storage switches, forwarded
 headers, business address. Arg: root.
 */}}
 {{- define "vnti.commonEnv" -}}
@@ -104,6 +104,9 @@ Kafka__ConcurrencyLimit: {{ $root.Values.kafka.concurrencyLimit | quote }}
 OpenSearch__IsEnabled: {{ $root.Values.openSearch.enabled | quote }}
 OpenSearch__Url: {{ $root.Values.openSearch.url | quote }}
 OpenSearch__IndexPrefix: {{ $root.Values.openSearch.indexPrefix | quote }}
+ObjectStorage__Enabled: {{ $root.Values.objectStorage.enabled | quote }}
+ObjectStorage__ServiceUrl: {{ $root.Values.objectStorage.serviceUrl | quote }}
+ObjectStorage__CreateBucket: {{ $root.Values.objectStorage.createBucket | quote }}
 ForwardedHeaders__TrustedNetworks__0: {{ $root.Values.podNetwork | quote }}
 Federation__TrustBundlePath: /trust/trust-bundle.json
 {{- if $root.Values.secrets.pinnedRoots }}

@@ -19,6 +19,7 @@ using Vnti.Infra.Services.Trips;
 using Vnti.Infra.Services.Wallet;
 using Vnti.Infra.Services.Workflow;
 using Vnti.Infra.Settings;
+using Vnti.Infra.Storage;
 
 namespace Vnti.Infra.Services.Applications;
 
@@ -35,7 +36,8 @@ public sealed class SvcIntake(
     SvcRiskAssessment risk,
     NodeSettings node,
     NodeAnswerKey answerKey,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    DocumentContent documents)
 {
     private const string Actor = "intake";
     private const string NumberAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -202,7 +204,7 @@ public sealed class SvcIntake(
         foreach (var file in received)
         {
             var attachment = CaseAttachment.Create(Guid.CreateVersion7(), application.Id, file.Code, file.FileName, file.MediaType, file.SizeBytes, file.Sha256, now);
-            attachment.ContentProtected = protector.Protect(file.ContentBase64!);
+            await documents.SetAsync(attachment, DocumentContent.CaseAttachments, protector.Protect(file.ContentBase64!), cancellationToken);
             await session.SaveAsync(attachment, cancellationToken);
         }
 

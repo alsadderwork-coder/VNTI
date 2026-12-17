@@ -1,5 +1,5 @@
 #!/bin/sh
-# Restores a hosted demo from one folder written by backup.sh: the secrets folder and every database in it.
+# Restores a hosted demo from one folder written by backup.sh: the secrets folder, every database and the RustFS documents.
 #   Platform/Cloud/hosting/restore.sh /var/backups/vnti/<timestamp>
 # Replaces the current data. The application services are stopped first and started again at the end.
 set -eu
@@ -11,7 +11,7 @@ source="${1:?backup folder required}"
 compose() { docker compose --project-directory "$cloud" -f "$cloud/docker-compose.yml" -f "$cloud/docker-compose.hosted.yml" "$@"; }
 
 # Everything except the database and the proxy stops, so nothing writes during the restore.
-apps=$(compose ps --services --status running | grep -v -x -e postgres -e proxy || true)
+apps=$(compose ps --services --status running | grep -v -x -e postgres -e proxy -e rustfs || true)
 [ -z "$apps" ] || compose stop $apps
 
 rm -rf "$cloud/secrets.restoring" && mkdir "$cloud/secrets.restoring"
@@ -25,6 +25,13 @@ for dump in "$source"/vnti_*.dump; do
     -c "drop database if exists \"$db\"" -c "create database \"$db\""
   compose exec -T postgres pg_restore -U vnti -d "$db" --no-owner --no-privileges --exit-on-error < "$dump"
 done
+
+# ADR-058: replace the RustFS data folder (older backups have none: documents were in the databases then).
+if [ -f "$source/objects.tar.gz" ]; then
+  compose stop rustfs
+  compose run --rm --no-deps -T --entrypoint sh rustfs -c 'find /data -mindepth 1 -delete && tar -C /data -xzf -' < "$source/objects.tar.gz"
+  compose start rustfs
+fi
 
 [ -z "$apps" ] || compose start $apps
 echo "Restored from $source. The secrets in use before are in $cloud/secrets.previous; delete them once the demo works."

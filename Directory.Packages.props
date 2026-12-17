@@ -8,6 +8,8 @@
     <!-- Persistence (ADR-010) -->
     <PackageVersion Include="NHibernate" Version="5.7.1" />
     <PackageVersion Include="Npgsql" Version="10.0.4" />
+    <!-- ADR-058: S3 client for RustFS, as AMAN uses -->
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.100" />
     <!-- Structured logging in Infra services without referencing ASP.NET Core -->
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <!-- Tokens and JWS (ADR-020, federation envelope) -->

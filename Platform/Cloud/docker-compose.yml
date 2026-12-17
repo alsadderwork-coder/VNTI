@@ -120,6 +120,30 @@ services:
       retries: 30
     restart: unless-stopped
 
+  # ADR-058: RustFS (S3 API), like AMAN. Each home and node keeps its encrypted documents in its own bucket
+  # (vnti-home-<cc>, vnti-node-<cc>). One server and one root key locally; production runs one per country (helm values).
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_ACCESS_KEY_FILE: /secrets/rustfs-access-key
+      RUSTFS_SECRET_KEY_FILE: /secrets/rustfs-secret-key
+    volumes:
+      - ./secrets:/secrets:ro
+      - objectdata:/data
+    ports:
+      - "9000:9000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://127.0.0.1:9000/health || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
   migrator:
     image: vnti-backplane:local
     pull_policy: never
@@ -128,6 +152,8 @@ services:
       - ./secrets:/secrets:ro
     depends_on:
       postgres:
+        condition: service_healthy
+      rustfs:
         condition: service_healthy
 
   simulators:
@@ -1151,5 +1177,6 @@ services:
 
 volumes:
   pgdata:
+  objectdata:
   kafkadata:
   searchdata:
