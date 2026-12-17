@@ -91,7 +91,7 @@ openSearch:
 # Keys come from the env Secrets (ObjectStorage__AccessKey, ObjectStorage__SecretKey). Off: documents stay in PostgreSQL.
 objectStorage:
   enabled: false
-  # The rustfs chart (fullnameOverride rustfs) names its service "<fullname>-svc" (its main-branch template).
+  # The rustfs chart names its service "<fullname>-svc"; AMAN reaches the same chart version at rustfs-svc:9000.
   serviceUrl: "http://rustfs-svc:9000"
   # Production may create the buckets out of band with a key that cannot create buckets; then set false.
   createBucket: true
