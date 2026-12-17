@@ -13,6 +13,8 @@ public sealed class OpenSearchFixture : IAsyncLifetime
         .WithEnvironment("discovery.type", "single-node")
         .WithEnvironment("DISABLE_SECURITY_PLUGIN", "true")
         .WithEnvironment("DISABLE_INSTALL_DEMO_CONFIG", "true")
+        // OpenSearch refuses new indexes (403) while the disk of its host is over 90% full, as a CI runner can be.
+        .WithEnvironment("cluster.routing.allocation.disk.threshold_enabled", "false")
         .WithEnvironment("OPENSEARCH_JAVA_OPTS", "-Xms512m -Xmx512m")
         .WithPortBinding(9200, true)
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(9200).ForPath("/_cluster/health")))
