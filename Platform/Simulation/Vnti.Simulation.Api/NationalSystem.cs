@@ -11,12 +11,19 @@ public static class NationalSystem
     public static string Reference(string country, string number) => $"NAT-{country.ToUpperInvariant()}-{number}";
 
     /// <summary>Revokes (or suspends) a national record and tells the destination's node with a signed callback.</summary>
-    public static async Task<IResult> RevokeAsync(string country, string number, NationalRevokeRequest request, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json)
+    public static async Task<IResult> RevokeAsync(string country, string number, NationalRevokeRequest request, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json) =>
+        (await RevokeDeliveryAsync(country, number, request, state, settings, clients, json)).ToResult();
+
+    /// <summary>
+    /// Sends the signed revocation and, once the node accepts it, marks the national system's own copy of the record, as the
+    /// national system is the one that revoked it.
+    /// </summary>
+    public static async Task<Delivery> RevokeDeliveryAsync(string country, string number, NationalRevokeRequest request, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json)
     {
         var code = country.ToUpperInvariant();
         if (!settings.TryGetIntegration(code, out var baseUrl) || !settings.WebhookSecrets.TryGetValue(code, out var secret))
         {
-            return Results.NotFound();
+            return Delivery.UnknownCountry;
         }
 
         var body = JsonSerializer.Serialize(new { reference = Reference(code, number), status = request.Status ?? "revoked", reason = request.Reason }, json);
@@ -25,8 +32,13 @@ public static class NationalSystem
         using var message = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(baseUrl), "national/v1/revocations")) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
         message.Headers.Add("X-Vnti-Signature", $"t={timestamp},v1={signature}");
         using var response = await clients.CreateClient("nodes").SendAsync(message);
-        var text = await response.Content.ReadAsStringAsync();
-        return Results.Content(text, "application/json", statusCode: (int)response.StatusCode);
+        var delivery = new Delivery((int)response.StatusCode, await response.Content.ReadAsStringAsync());
+        if (delivery.Accepted && state.NationalAuthorisations.TryGetValue($"{code}/{number}", out var record))
+        {
+            state.NationalAuthorisations[$"{code}/{number}"] = record with { Status = request.Status ?? "revoked" };
+        }
+
+        return delivery;
     }
 }
 

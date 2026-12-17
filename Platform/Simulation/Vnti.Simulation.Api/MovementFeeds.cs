@@ -18,7 +18,16 @@ public sealed record BookingRequest(string DocumentNumber, string IssuingCountry
 /// </summary>
 public static class MovementFeeds
 {
-    public static Task<IResult> CrossingAsync(string country, CrossingRequest request, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json) =>
+    public static async Task<IResult> CrossingAsync(string country, CrossingRequest request, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json) =>
+        (await CrossingDeliveryAsync(country, request, settings, clients, json)).ToResult();
+
+    public static async Task<IResult> AirlineAsync(string country, AirlineRequest request, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json) =>
+        (await AirlineDeliveryAsync(country, request, settings, clients, json)).ToResult();
+
+    public static async Task<IResult> BookingAsync(string country, BookingRequest request, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json) =>
+        (await BookingDeliveryAsync(country, request, settings, clients, json)).ToResult();
+
+    public static Task<Delivery> CrossingDeliveryAsync(string country, CrossingRequest request, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json) =>
         SendAsync(country, "movement/v1/border-events", new
         {
             source = $"border-system-{country.ToLowerInvariant()}",
@@ -34,7 +43,7 @@ public static class MovementFeeds
             reversal = request.Reversal,
         }, settings, clients, json);
 
-    public static Task<IResult> AirlineAsync(string country, AirlineRequest request, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json) =>
+    public static Task<Delivery> AirlineDeliveryAsync(string country, AirlineRequest request, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json) =>
         SendAsync(country, "movement/v1/airline-events", new
         {
             source = "carrier-api-synthetic",
@@ -46,7 +55,7 @@ public static class MovementFeeds
             issuingCountry = request.IssuingCountry,
         }, settings, clients, json);
 
-    public static Task<IResult> BookingAsync(string country, BookingRequest request, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json) =>
+    public static Task<Delivery> BookingDeliveryAsync(string country, BookingRequest request, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json) =>
         SendAsync(country, "movement/v1/bookings", new
         {
             source = "pnr-synthetic",
@@ -59,11 +68,11 @@ public static class MovementFeeds
             inboundFlight = request.Flight,
         }, settings, clients, json);
 
-    private static async Task<IResult> SendAsync(string country, string path, object item, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json)
+    private static async Task<Delivery> SendAsync(string country, string path, object item, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json)
     {
         if (!settings.TryGetIntegration(country, out var baseUrl) || !settings.WebhookSecrets.TryGetValue(country, out var secret))
         {
-            return Results.NotFound();
+            return Delivery.UnknownCountry;
         }
 
         var body = JsonSerializer.Serialize(new { items = new[] { item } }, json);
@@ -72,7 +81,16 @@ public static class MovementFeeds
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(baseUrl), path)) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
         request.Headers.Add("X-Vnti-Signature", $"t={timestamp},v1={signature}");
         using var response = await clients.CreateClient("nodes").SendAsync(request);
-        var text = await response.Content.ReadAsStringAsync();
-        return Results.Content(text, "application/json", statusCode: (int)response.StatusCode);
+        return new Delivery((int)response.StatusCode, await response.Content.ReadAsStringAsync());
     }
+}
+
+/// <summary>What the node answered to a signed callback or feed: its HTTP status and body (0 = no node configured for the country).</summary>
+public sealed record Delivery(int Status, string Body)
+{
+    public static readonly Delivery UnknownCountry = new(0, string.Empty);
+
+    public bool Accepted => Status is >= 200 and < 300;
+
+    public IResult ToResult() => Status == 0 ? Results.NotFound() : Results.Content(Body, "application/json", statusCode: Status);
 }

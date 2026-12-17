@@ -51,18 +51,29 @@ if (register.Enabled)
 app.MapCivilRegister();
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
-app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", $$"""
-    <p>Synthetic providers for the local pilot stack. No real data, no real providers.</p>
-    <ul>
-      <li><a href="/mailbox">Notification mailbox</a></li>
-      <li><a href="/verifier">Carrier and border verification</a></li>
-      <li><a href="/outages">Provider outages</a></li>
-      <li><a href="/seed">Demo data</a></li>
-      <li><a href="/print">Card bureau orders</a></li>
-      {{(register.Enabled ? $"<li><a href=\"/registry/{register.Country.ToLowerInvariant()}\">{register.Country} civil register and PKD</a></li>" : string.Empty)}}
-    </ul>
-    <h2>Triggers</h2>
-    <ul>
+app.MapProviderConsoles(json);
+
+app.MapGet("/", () => Results.Content(SimUi.Page("VNTI simulators", "VNTI simulators", "#0f172a", $$"""
+    <style>.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; margin-bottom: 26px; }
+      .tile { display: block; text-decoration: none; color: inherit; transition: transform .15s, box-shadow .15s; } .tile:hover { transform: translateY(-2px); box-shadow: 0 14px 30px -14px rgba(15,23,42,.3); }
+      .tile .k { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 6px; } .tile h3 { font-size: 17px; } .tile p { color: var(--muted); font-size: 14px; margin: 0; }
+      details.trg li { margin-bottom: 8px; font-size: 14px; }</style>
+    <h1>Provider simulators</h1>
+    <p class="lead">Fictional providers and government systems for the local and demo stacks. Every page uses synthetic data; each result reaches the nodes through the same signed callback a real provider would send.</p>
+    <div class="tiles">
+      <a class="card tile" href="/payments"><div class="k">Payment provider</div><h3>SimPay checkouts</h3><p>Hosted checkout with test cards and a 3-D Secure step. Opens from "Pay" in the traveller portal.</p></a>
+      <a class="card tile" href="/identity"><div class="k">Identity provider</div><h3>SimID Verify sessions</h3><p>Consent, passport chip read and selfie liveness for first-time visitors.</p></a>
+      <a class="card tile" href="/national-console"><div class="k">Government system</div><h3>National ETA console</h3><p>Linked ETA and eVisa records; revoke or suspend one and see the node's answer.</p></a>
+      <a class="card tile" href="/border-console"><div class="k">Government system</div><h3>Border and airline feeds</h3><p>Record a crossing, an airline event or a booking for a granted traveller.</p></a>
+      <a class="card tile" href="/print"><div class="k">Card bureau</div><h3>Card orders</h3><p>Physical pre-clearance cards ordered by the home services.</p></a>
+      <a class="card tile" href="/verifier"><div class="k">Verifier</div><h3>Carrier and border check</h3><p>Ask a node whether a passport holds a valid authorisation.</p></a>
+      <a class="card tile" href="/mailbox"><div class="k">Notifications</div><h3>Mailbox</h3><p>Every email and SMS the platform sent.</p></a>
+      <a class="card tile" href="/outages"><div class="k">Resilience</div><h3>Provider outages</h3><p>Switch a provider off to show degraded operation.</p></a>
+      <a class="card tile" href="/seed"><div class="k">Demo data</div><h3>Seed travellers</h3><p>Create the synthetic demo travellers and applications.</p></a>
+      {{(register.Enabled ? $"<a class=\"card tile\" href=\"/registry/{register.Country.ToLowerInvariant()}\"><div class=\"k\">Civil register</div><h3>{register.Country} register and PKD</h3><p>Synthetic citizens and the CSCA material for chip checks.</p></a>" : string.Empty)}}
+    </div>
+    <details class="card trg"><summary><strong>Deterministic triggers and API routes</strong></summary>
+    <ul style="margin-top:14px">
       <li>Passport number starting FAKE: document authenticity fails. NOCHIP: no chip. BADCHIP: chip data altered (Passive Authentication fails). REVOKED: Document Signer revoked. FOREIGN: CSCA not in the trust store (unverifiable). LOST: SLTD match.</li>
       <li>Surname containing WATCH: possible match on the national watchlist. SANCTION: match on the sanctions list. PEP: commercial PEP match (supplemental: never more than a possible match). POST /screening/v1/watchlist {"surname": "..."} adds a surname for re-screening tests.</li>
       <li>Face capture reference containing spoof: liveness fails; lowmatch: face match 0.82; nomatch: face match fails; lowquality: capture quality 0.35; inject: injection attack detected; noinject: the provider returns no injection outcome (recorded as not checked). otherperson: on a renewed passport, the home country does not link it to the previous holder. Duplicate profiles are found by identical name, date of birth and nationality at the same home service.</li>
@@ -73,6 +84,7 @@ app.MapGet("/", () => Results.Content(Html.Page("VNTI simulators", $$"""
       <li>Border and carrier feeds: POST /border/v1/{country}/crossings {"documentNumber","issuingCountry","direction":"Entry|Exit","at","eventId","correctsEventId","reversal"}, POST /carrier/v1/{country}/events and /carrier/v1/{country}/bookings. Repeating an eventId shows idempotent ingestion.</li>
       <li>Financial document file name containing payslip, unknown, badmath, dup, gap, fx, edited, stale or lowfunds: the matching extraction or validation issue. Open banking returns bank-verified data.</li>
     </ul>
+    </details>
     """), "text/html"));
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
@@ -258,28 +270,18 @@ app.MapPost("/payments/v1/checkouts", (CheckoutRequest request, SimulatorState s
     return Results.Ok(new { checkoutId = id, checkoutUrl = $"{settings.PublicBaseUrl.TrimEnd('/')}/pay/{id}" });
 });
 
+app.MapGet("/payments", (SimulatorState state) => Results.Content(CheckoutPage.List(state), "text/html"));
 app.MapGet("/pay/{id}", (string id, SimulatorState state) =>
-{
-    if (!state.Checkouts.TryGetValue(id, out var checkout))
-    {
-        return Results.NotFound();
-    }
-
-    var amount = checkout.Amount.ToString("0.00", CultureInfo.InvariantCulture);
-    return Results.Content(Html.Page("Simulated checkout", $"""
-        <p><strong>{WebUtility.HtmlEncode(checkout.Description)}</strong></p>
-        <p class="amount">{WebUtility.HtmlEncode(checkout.Currency)} {amount}</p>
-        <p>Status: {WebUtility.HtmlEncode(checkout.Status)}</p>
-        <form method="post" action="/pay/{id}">
-          <button name="outcome" value="paid">Pay (simulated)</button>
-          <button name="outcome" value="declined" class="secondary">Decline</button>
-        </form>
-        <p class="note">No card data is collected. This page only simulates a payment provider.</p>
-        """), "text/html");
-});
+    state.Checkouts.TryGetValue(id, out var checkout) ? Results.Content(CheckoutPage.Render(checkout), "text/html") : Results.NotFound());
 
 app.MapPost("/pay/{id}", async (string id, HttpRequest http, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients) =>
 {
+    // A second post (back button, double click) does not complete the checkout twice.
+    if (state.Checkouts.TryGetValue(id, out var existing) && existing.Status != "open")
+    {
+        return Results.Redirect(existing.ReturnUrl);
+    }
+
     var form = await http.ReadFormAsync();
     var result = await Payments.CompleteAsync(id, form["outcome"] == "paid", state, settings, clients, json);
     return result.Checkout is null ? Results.NotFound() : Results.Redirect(result.Checkout.ReturnUrl);
@@ -324,8 +326,8 @@ app.MapPut("/national/v1/{country}/authorisations/{number}", (string country, st
 });
 app.MapGet("/national/v1/{country}/authorisations/{number}", (string country, string number, SimulatorState state) =>
     state.NationalAuthorisations.TryGetValue($"{country.ToUpperInvariant()}/{number}", out var record) ? Results.Ok(record) : Results.NotFound());
-app.MapPost("/national/v1/{country}/authorisations/{number}/revoke", (string country, string number, NationalRevokeRequest request, SimulatorOptions settings, IHttpClientFactory clients) =>
-    NationalSystem.RevokeAsync(country, number, request, settings, clients, json));
+app.MapPost("/national/v1/{country}/authorisations/{number}/revoke", (string country, string number, NationalRevokeRequest request, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients) =>
+    NationalSystem.RevokeAsync(country, number, request, state, settings, clients, json));
 
 // Simulated national register lookups for the country seed packs' HTTP steps (ADR-042). Synthetic answers.
 app.MapPost("/national/v1/{country}/history", (string country, NationalCaseRequest request, SimulatorState state) =>
@@ -340,14 +342,21 @@ app.MapPost("/national/v1/{country}/arrival-card", (string country, NationalCase
 // Destination identity provider (ADR-034): sessions for first-time visitors, results signed to the node.
 app.MapPost("/identity/v1/{country}/sessions", (string country, IdentitySessionStart request, SimulatorState state, SimulatorOptions settings) =>
     IdentitySessions.Start(country, request, state, settings));
+app.MapGet("/identity", () => Results.Content(IdentitySessions.List(), "text/html"));
 app.MapGet("/identity/{id}", (string id) => IdentitySessions.Page(id));
 app.MapPost("/identity/{id}", async (string id, HttpRequest http, SimulatorOptions settings, IHttpClientFactory clients) =>
 {
     var form = await http.ReadFormAsync();
     var (session, status) = await IdentitySessions.CompleteAsync(id, form["outcome"].ToString(), settings, clients, json);
+    if (session is null && IdentitySessions.Sessions.TryGetValue(id, out var done))
+    {
+        // Already completed (second click, back button): show the result again, send nothing.
+        return Results.Content(IdentitySessions.ResultPage(done, null), "text/html");
+    }
+
     return session is null
         ? Results.NotFound()
-        : Results.Content(Html.Page("Identity verification", $"<p>Done ({WebUtility.HtmlEncode(session.Status)}). The destination received the result (HTTP {status}). You can close this page and return to your application.</p>"), "text/html");
+        : Results.Content(IdentitySessions.ResultPage(session, status), "text/html");
 }).DisableAntiforgery();
 app.MapPost("/identity/v1/sessions/{id}/complete", async (string id, string outcome, SimulatorOptions settings, IHttpClientFactory clients) =>
 {
