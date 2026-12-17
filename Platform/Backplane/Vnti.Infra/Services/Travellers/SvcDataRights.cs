@@ -20,6 +20,7 @@ using Vnti.Infra.Services.Trips;
 using Vnti.Infra.Services.Trust;
 using Vnti.Infra.Services.Wallet;
 using Vnti.Infra.Settings;
+using Vnti.Infra.Storage;
 
 namespace Vnti.Infra.Services.Travellers;
 
@@ -65,7 +66,7 @@ public sealed class RetentionOptions
 /// a platform reviewer decides. Destination copies are governed by each destination's law and are
 /// not changed from here; the export says so.
 /// </summary>
-public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, SvcSubmissions submissions, SvcFinancialEvidence financialEvidence, SvcDisclosureLog disclosureLog, FieldProtector protector, RetentionOptions retention, TimeProvider timeProvider)
+public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, SvcSubmissions submissions, SvcFinancialEvidence financialEvidence, SvcDisclosureLog disclosureLog, FieldProtector protector, RetentionOptions retention, TimeProvider timeProvider, DocumentContent documents)
 {
     private const string Purpose = "data-subject-rights";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -236,10 +237,16 @@ public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProf
 
             foreach (var financial in await session.Query<FinancialDocument>().Where(f => f.TravellerId == traveller.Id).ToListAsync(cancellationToken))
             {
-                financial.ContentProtected = null;
+                await documents.RemoveAsync(financial, cancellationToken);
                 financial.ExtractionProtected = null;
                 financial.AssertionsProtected = null;
                 financial.Status = FinancialDocumentStatus.Deleted;
+            }
+
+            // ADR-058: the traveller's uploaded documents go too; copies already sent stay with each destination's case.
+            foreach (var attachment in await session.Query<TravellerAttachment>().Where(a => a.TravellerId == traveller.Id).ToListAsync(cancellationToken))
+            {
+                await documents.RemoveAsync(attachment, cancellationToken);
             }
 
             foreach (var other in await session.Query<DataSubjectRequest>().Where(r => r.TravellerId == traveller.Id).ToListAsync(cancellationToken))

@@ -532,6 +532,9 @@
     <property name="ContentProtected">
       <column name="content_protected" unique="false" sql-type="text" />
     </property>
+    <property name="ContentKey">
+      <column name="content_key" unique="false" sql-type="text" />
+    </property>
     <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.FinancialDocumentStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="status" not-null="true" unique="false" sql-type="text" />
     </property>
@@ -674,6 +677,9 @@
     </property>
     <property name="ContentProtected">
       <column name="content_protected" unique="false" sql-type="text" />
+    </property>
+    <property name="ContentKey">
+      <column name="content_key" unique="false" sql-type="text" />
     </property>
     <property name="DraftId" column="draft_id" />
     <property name="UploadedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="uploaded_at" not-null="true" />

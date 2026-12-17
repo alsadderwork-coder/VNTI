@@ -1,6 +1,6 @@
 #!/bin/sh
 # Nightly backup of a hosted demo (deployment/hostinger.md): every VNTI database of the running stack, in pg_dump
-# custom format, plus the secrets folder (field keys, signing keys, trust bundle). Without the secrets the vault
+# custom format, the RustFS documents volume (ADR-058: encrypted documents live there, not in PostgreSQL), plus the secrets folder (field keys, signing keys, trust bundle). Without the secrets the vault
 # backups cannot be read, so the two are kept together.
 #   Platform/Cloud/hosting/backup.sh [output directory]      default /var/backups/vnti
 # Cron (as root, 02:30 server time):  30 2 * * * /opt/vnti/Platform/Cloud/hosting/backup.sh >> /var/log/vnti-backup.log 2>&1
@@ -23,6 +23,10 @@ for db in $databases; do
   compose exec -T postgres pg_restore --list < "$target/$db.dump" > /dev/null
 done
 
+# ADR-058: the documents (encrypted objects) are only in RustFS; copy its data folder after the databases, so every
+# object a backed-up row points to is in the archive (an object written after the dump is harmless).
+compose exec -T rustfs tar -C /data -czf - . > "$target/objects.tar.gz"
+gzip -t "$target/objects.tar.gz"
 tar -C "$cloud" -czf "$target/secrets.tar.gz" secrets
 (cd "$target" && sha256sum ./* > SHA256SUMS)
 echo "$(date -u +%FT%TZ) backup written to $target ($(echo "$databases" | wc -w) databases)"

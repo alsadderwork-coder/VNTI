@@ -26,7 +26,7 @@ Infrastructure chart sources: PostgreSQL and Redis from `cloudpirates` (OCI on D
 | Kafka | Yes when on: transport for local outbox messages (MassTransit 8 rider, ADR-043); cross-country traffic stays signed HTTPS | `kafka.enabled` |
 | kafka-ui | Operator view of the site's Kafka | `infrastructure.kafka-ui.enabled` |
 | OpenSearch | Yes when on: case, authorisation and profile search indices, per country (ADR-045) | `openSearch.enabled` |
-| RustFS | **Installed but not used yet.** Documents are still stored encrypted in PostgreSQL; moving them to object storage is an open item | `infrastructure.rustfs.enabled` |
+| RustFS | Encrypted documents (traveller uploads, case attachments, financial documents), one bucket per deployment (`vnti-home-<cc>`, `vnti-node-<cc>`), ADR-058. The rows in PostgreSQL keep the metadata and the object key | `infrastructure.rustfs.enabled`, `objectStorage.enabled` |
 
 ## Install with Argo CD (as AMAN)
 
@@ -57,8 +57,8 @@ The country's key custodians create these in `vnti-<site>-<suffix>` before the f
 
 | Object | Contents |
 | --- | --- |
-| Secret `vnti-home-env` | `ConnectionStrings__Home`, `ConnectionStrings__Vault`, `Crypto__Vault__KeyId`, `Crypto__Vault__FieldKey`, `Crypto__Vault__LookupKey`, `Business__ApiKey`, `Redis__Password` when Redis is on |
-| Secret `vnti-node-env` | `ConnectionStrings__Node`, `Crypto__Node__KeyId`, `Crypto__Node__FieldKey`, `Crypto__Node__LookupKey`, `Business__ApiKey`, `Payments__WebhookSecret`, legal-basis citations (`Node__LegalBasis__*`), `Redis__Password` when Redis is on |
+| Secret `vnti-home-env` | `ConnectionStrings__Home`, `ConnectionStrings__Vault`, `Crypto__Vault__KeyId`, `Crypto__Vault__FieldKey`, `Crypto__Vault__LookupKey`, `Business__ApiKey`, `Redis__Password` when Redis is on, `ObjectStorage__AccessKey` and `ObjectStorage__SecretKey` when object storage is on |
+| Secret `vnti-node-env` | `ConnectionStrings__Node`, `Crypto__Node__KeyId`, `Crypto__Node__FieldKey`, `Crypto__Node__LookupKey`, `Business__ApiKey`, `Payments__WebhookSecret`, legal-basis citations (`Node__LegalBasis__*`), `Redis__Password` when Redis is on, `ObjectStorage__AccessKey` and `ObjectStorage__SecretKey` when object storage is on |
 | Secret `vnti-business-env` | `Business__ApiKey` and the credentials of the country's outside systems |
 | Secret `vnti-home-keys` (files at `/secrets`) | `home-token.pem`, `home-federation.pem`, `home-wallet-provider.pem`, `home-wallet-provider-chain.pem` |
 | Secret `vnti-node-keys` (files at `/secrets`) | `node-token.pem`, `node-credential.pem`, `node-federation.pem`, `node-answers-ec.pem`, `platform-fee.jwt` (operator-signed fee schedule, ADR-032) |
@@ -115,5 +115,5 @@ k3d and kind do not see the machine's Docker images: import them (`k3d image imp
 - First install on a real cluster (pilot, AKS or local) and the readiness of each community chart version listed in `values-<env>.yaml`.
 - Kafka is plaintext inside the namespace; SASL/TLS for in-cluster Kafka is not configured (Event Hubs uses SASL over TLS).
 - OpenSearch runs with its security plugin off in every environment, as AMAN does, reachable only from pods of its namespace (NetworkPolicy). Turn the plugin on with an admin password Secret and TLS before real data.
-- RustFS is deployed but not used for documents yet.
+- RustFS: the service address `rustfs-svc` is taken from the rustfs chart's main-branch template, not checked against chart 0.0.98 on a cluster. The local secrets script gives the apps the RustFS root key; production should give each home and node a RustFS user limited to its own bucket. Back up the RustFS volume with the databases: documents are no longer in PostgreSQL.
 - No Prometheus ServiceMonitor or OpenTelemetry exporter; logs go to standard output.

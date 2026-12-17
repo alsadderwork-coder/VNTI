@@ -27,6 +27,7 @@ using Vnti.Infra.Services.Trips;
 using Vnti.Infra.Services.Wallet;
 using Vnti.Infra.Services.Workflow;
 using Vnti.Infra.Settings;
+using Vnti.Infra.Storage;
 
 namespace Vnti.Infra.Services.Applications;
 
@@ -96,7 +97,8 @@ public sealed class SvcCaseReview(
     SvcCaseStatus caseStatus,
     SvcWorkflowRuntime workflow,
     SvcAuthorisations authorisations,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    DocumentContent documents)
 {
     public const int MaxRfiDays = 30;
 
@@ -194,7 +196,7 @@ public sealed class SvcCaseReview(
 
         var product = await unitOfWork.Session.GetAsync<ProductVersion>(application.ProductVersionId, cancellationToken);
         var requirements = product is null ? [] : ProductDefinition.Parse(product.DefinitionJson).Attachments ?? [];
-        return rows.Select(a => new CaseAttachmentView(a.Id, a.RequirementCode, requirements.FirstOrDefault(r => r.Code == a.RequirementCode)?.Label.For(null), a.FileName, a.MediaType, a.SizeBytes, a.Sha256, a.ReceivedAt, a.ContentProtected is not null)).ToList();
+        return rows.Select(a => new CaseAttachmentView(a.Id, a.RequirementCode, requirements.FirstOrDefault(r => r.Code == a.RequirementCode)?.Label.For(null), a.FileName, a.MediaType, a.SizeBytes, a.Sha256, a.ReceivedAt, DocumentContent.Has(a))).ToList();
     }
 
     /// <summary>ADR-040: one received document, for an officer of this destination. Every opening is audited.</summary>
@@ -207,13 +209,16 @@ public sealed class SvcCaseReview(
             throw ServiceProblemException.NotFound("attachment");
         }
 
-        if (attachment.ContentProtected is null)
+        if (!DocumentContent.Has(attachment))
         {
             throw ServiceProblemException.Conflict("attachment-removed", "the document was removed under the retention policy");
         }
 
+        var stored = await documents.GetAsync(attachment, cancellationToken)
+            ?? throw ServiceProblemException.Conflict("attachment-missing", "the stored copy of this document cannot be read");
+
         await audit.AppendAsync(session, new AuditEntry(actor, "application.attachment-opened", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: applicationId.ToString(), Reason: $"{attachment.RequirementCode}: {attachment.FileName}", Purpose: MessagePurposes.ApplicationProcessing), cancellationToken);
-        return (attachment.FileName, attachment.MediaType, Convert.FromBase64String(caseStatus.Protector.Unprotect(attachment.ContentProtected)));
+        return (attachment.FileName, attachment.MediaType, Convert.FromBase64String(caseStatus.Protector.Unprotect(stored)));
     }
 
     public async Task ClaimAsync(Guid applicationId, string actor, string role, CancellationToken cancellationToken)

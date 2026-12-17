@@ -97,6 +97,19 @@ public static class DependencyRegister
         services.AddSingleton(new PasswordHasher(configuration.GetValue("Security:PasswordIterations", PasswordHasher.DefaultIterations)));
         services.AddSingleton(_ => CreateFieldProtector(configuration, environment, primaryStore == StoreKind.Home ? "Vault" : "Node"));
 
+        // ADR-058: encrypted documents in the country's object storage (RustFS) when ObjectStorage:Enabled; one bucket per deployment.
+        var objectStorage = configuration.GetSection(Vnti.Infra.Storage.ObjectStorageOptions.Section).Get<Vnti.Infra.Storage.ObjectStorageOptions>() ?? new();
+        if (objectStorage.Enabled)
+        {
+            objectStorage.Bucket ??= "vnti-" + deploymentId.Replace(':', '-').ToLowerInvariant();
+            services.AddSingleton<Vnti.Infra.Storage.IObjectStore>(_ => new Vnti.Infra.Storage.S3ObjectStore(objectStorage));
+            services.AddSingleton(sp => new Vnti.Infra.Storage.DocumentContent(sp.GetRequiredService<Vnti.Infra.Storage.IObjectStore>()));
+        }
+        else
+        {
+            services.AddSingleton(new Vnti.Infra.Storage.DocumentContent(null));
+        }
+
         // Persistence: one session factory per store this host owns; one unit of work per request or message.
         var primaryConnection = configuration.GetConnectionString(primaryStore.ToString())
             ?? throw new InvalidOperationException($"Missing ConnectionStrings:{primaryStore}.");

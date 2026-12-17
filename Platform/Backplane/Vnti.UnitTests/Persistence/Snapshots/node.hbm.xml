@@ -1177,6 +1177,9 @@
     <property name="ContentProtected">
       <column name="content_protected" unique="false" sql-type="text" />
     </property>
+    <property name="ContentKey">
+      <column name="content_key" unique="false" sql-type="text" />
+    </property>
     <property name="ReceivedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
   </class>
   <class name="WorkflowBlock" table="workflow_block">

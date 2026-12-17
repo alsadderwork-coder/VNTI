@@ -95,13 +95,13 @@ The sign-in pages list no demo users on a hosted stack. To list them (for a guid
 
 ## Backups
 
-- `Platform/Cloud/hosting/backup.sh` dumps every VNTI database and the secrets folder into `/var/backups/vnti/<timestamp>`, with checksums, and keeps 7 days. The secrets are needed to read the vault backups.
+- `Platform/Cloud/hosting/backup.sh` dumps every VNTI database, the RustFS documents volume (ADR-058) and the secrets folder into `/var/backups/vnti/<timestamp>`, with checksums, and keeps 7 days. The secrets are needed to read the vault backups.
 - Schedule it with `crontab -e`:
   ```
   30 2 * * * /opt/vnti/Platform/Cloud/hosting/backup.sh >> /var/log/vnti-backup.log 2>&1
   ```
 - Hostinger's weekly backups and snapshots copy the whole server, but they stay on Hostinger. For an off-site copy, fetch the backup folder, for example with `scp -r root@<vps ip>:/var/backups/vnti .`.
-- Restore with `Platform/Cloud/hosting/restore.sh /var/backups/vnti/<timestamp>`. It stops the services, puts back the secrets and databases, and starts them again. The secrets that were in use are kept in `secrets.previous/`.
+- Restore with `Platform/Cloud/hosting/restore.sh /var/backups/vnti/<timestamp>`. It stops the services, puts back the secrets, databases and documents, and starts them again. The secrets that were in use are kept in `secrets.previous/`.
 
 ## Updates and reset
 

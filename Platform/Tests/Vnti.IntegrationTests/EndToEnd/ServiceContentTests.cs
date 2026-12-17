@@ -13,13 +13,18 @@ namespace Vnti.IntegrationTests.EndToEnd;
 /// </summary>
 public sealed class ServiceContentTests(PostgresFixture postgres)
 {
-    private static readonly byte[] Ticket = [.. "%PDF-1.7 synthetic return ticket"u8];
+    internal static readonly byte[] Ticket = [.. "%PDF-1.7 synthetic return ticket"u8];
 
     [Fact]
     public async Task Content_documents_and_entries_reach_the_traveller_and_the_officer_opens_the_document()
     {
         await using var stack = await PilotStack.StartAsync(postgres);
-        var ct = TestContext.Current.CancellationToken;
+        await RunAsync(stack, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>The whole flow; returns the traveller's signed-in home client. Also run with object storage on (ADR-058).</summary>
+    internal static async Task<HttpClient> RunAsync(PilotStack stack, CancellationToken ct)
+    {
         var home = stack.Client("home");
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
@@ -88,5 +93,6 @@ public sealed class ServiceContentTests(PostgresFixture postgres)
         file.EnsureSuccessStatusCode();
         Assert.Equal("application/pdf", file.Content.Headers.ContentType?.MediaType);
         Assert.Equal(Ticket, await file.Content.ReadAsByteArrayAsync(ct));
+        return home;
     }
 }

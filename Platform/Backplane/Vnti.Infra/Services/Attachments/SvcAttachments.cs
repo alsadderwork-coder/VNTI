@@ -8,6 +8,7 @@ using Vnti.Core.Services.Messaging;
 using Vnti.Core.Services.Providers;
 using Vnti.Infra.EventHandlers;
 using Vnti.Infra.Integration;
+using Vnti.Infra.Storage;
 using Vnti.Infra.NHibernate;
 using Vnti.Infra.NHibernate.Mapping;
 using Vnti.Infra.NHibernate.Types;
@@ -65,7 +66,8 @@ public sealed class SvcAttachments(
     FieldProtector protector,
     TimeProvider timeProvider,
     IDocumentScanner scanner,
-    AttachmentScanOptions scanOptions)
+    AttachmentScanOptions scanOptions,
+    DocumentContent documents)
 {
     /// <summary>Everything one application may carry, after decoding.</summary>
     public const int MaxBytesPerApplication = 10 * 1024 * 1024;
@@ -199,7 +201,7 @@ public sealed class SvcAttachments(
         var name = Path.GetFileName(upload.FileName ?? "document");
         name = string.IsNullOrWhiteSpace(name) ? "document" : name.Length > 120 ? name[..120] : name;
         var attachment = TravellerAttachment.Create(Guid.CreateVersion7(), traveller.Id, destination, productCode, requirementCode, name, mediaType, content.Length, Convert.ToHexStringLower(SHA256.HashData(content)), now);
-        attachment.ContentProtected = protector.Protect(Convert.ToBase64String(content));
+        await documents.SetAsync(attachment, DocumentContent.TravellerAttachments, protector.Protect(Convert.ToBase64String(content)), cancellationToken);
         attachment.ScanVerdict = scan.Verdict;
         attachment.ScanEngine = scan.Engine;
 
@@ -209,11 +211,12 @@ public sealed class SvcAttachments(
             .Where(a => a.TravellerId == traveller.Id && a.Destination == destination && a.ProductCode == productCode && a.RequirementCode == requirementCode && a.DraftId == null)
             .ToListAsync(cancellationToken))
         {
+            await documents.RemoveAsync(previous, cancellationToken);
             await session.DeleteAsync(previous, cancellationToken);
         }
 
         await session.SaveAsync(attachment, cancellationToken);
-        await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "attachment.uploaded", AuditOutcomes.Succeeded, destination, TargetType: nameof(TravellerAttachment), TargetId: attachment.Id.ToString(), Reason: $"{productCode}/{requirementCode}, {content.Length} bytes"), cancellationToken);
+        await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "attachment.uploaded", AuditOutcomes.Succeeded, destination == Shared ? null : destination, TargetType: nameof(TravellerAttachment), TargetId: attachment.Id.ToString(), Reason: $"{productCode}/{requirementCode}, {content.Length} bytes"), cancellationToken);
         return ToView(attachment);
     }
 
@@ -241,8 +244,9 @@ public sealed class SvcAttachments(
             throw ServiceProblemException.Conflict("attachment-sent", "this document was sent with an application and stays with it");
         }
 
+        await documents.RemoveAsync(attachment, cancellationToken);
         await vault.Session.DeleteAsync(attachment, cancellationToken);
-        await vaultAudit.AppendAsync(vault.Session, new AuditEntry(accountId.ToString(), "attachment.deleted", AuditOutcomes.Succeeded, attachment.Destination, TargetType: nameof(TravellerAttachment), TargetId: id.ToString()), cancellationToken);
+        await vaultAudit.AppendAsync(vault.Session, new AuditEntry(accountId.ToString(), "attachment.deleted", AuditOutcomes.Succeeded, attachment.Destination == Shared ? null : attachment.Destination, TargetType: nameof(TravellerAttachment), TargetId: id.ToString()), cancellationToken);
     }
 
     /// <summary>
@@ -269,7 +273,7 @@ public sealed class SvcAttachments(
             .Where(a => a.TravellerId == traveller.Id && a.Destination == Shared && a.DraftId == null && codes.Contains(a.RequirementCode))
             .OrderByDescending(a => a.UploadedAt)
             .ToListAsync(cancellationToken);
-        foreach (var file in shared.Where(f => !files.Any(x => x.RequirementCode == f.RequirementCode) && f.ContentProtected is not null))
+        foreach (var file in shared.Where(f => !files.Any(x => x.RequirementCode == f.RequirementCode) && DocumentContent.Has(f)))
         {
             var requirement = requirements.First(r => r.Code == file.RequirementCode);
             if (!requirement.AcceptedMediaTypes.Contains(file.MediaType) || file.SizeBytes > requirement.MaxSizeKb * 1024)
@@ -278,7 +282,7 @@ public sealed class SvcAttachments(
             }
 
             var copy = TravellerAttachment.Create(Guid.CreateVersion7(), traveller.Id, destination, productCode, file.RequirementCode, file.FileName, file.MediaType, file.SizeBytes, file.Sha256, now);
-            copy.ContentProtected = file.ContentProtected;
+            await documents.CopyAsync(file, copy, DocumentContent.TravellerAttachments, cancellationToken);
             copy.ScanVerdict = file.ScanVerdict;
             copy.ScanEngine = file.ScanEngine;
             await session.SaveAsync(copy, cancellationToken);
@@ -288,10 +292,10 @@ public sealed class SvcAttachments(
         if (renewedDraftId is { } renewed)
         {
             var previous = await session.Query<TravellerAttachment>().Where(a => a.DraftId == renewed && codes.Contains(a.RequirementCode)).ToListAsync(cancellationToken);
-            foreach (var old in previous.Where(p => !files.Any(f => f.RequirementCode == p.RequirementCode) && p.ContentProtected is not null))
+            foreach (var old in previous.Where(p => !files.Any(f => f.RequirementCode == p.RequirementCode) && DocumentContent.Has(p)))
             {
                 var copy = TravellerAttachment.Create(Guid.CreateVersion7(), traveller.Id, destination, productCode, old.RequirementCode, old.FileName, old.MediaType, old.SizeBytes, old.Sha256, now);
-                copy.ContentProtected = old.ContentProtected;
+                await documents.CopyAsync(old, copy, DocumentContent.TravellerAttachments, cancellationToken);
                 await session.SaveAsync(copy, cancellationToken);
                 files.Add(copy);
             }
@@ -313,10 +317,10 @@ public sealed class SvcAttachments(
         {
             // ADR-051 decision 6: a document uploaded for one service also becomes a profile document of its type,
             // reused by later applications, amendments and renewals, unless the profile already holds one.
-            if (file.ContentProtected is not null && !shared.Any(f => f.RequirementCode == file.RequirementCode))
+            if (DocumentContent.Has(file) && !shared.Any(f => f.RequirementCode == file.RequirementCode))
             {
                 var kept = TravellerAttachment.Create(Guid.CreateVersion7(), traveller.Id, Shared, Shared, file.RequirementCode, file.FileName, file.MediaType, file.SizeBytes, file.Sha256, now);
-                kept.ContentProtected = file.ContentProtected;
+                await documents.CopyAsync(file, kept, DocumentContent.TravellerAttachments, cancellationToken);
                 kept.ScanVerdict = file.ScanVerdict;
                 kept.ScanEngine = file.ScanEngine;
                 await session.SaveAsync(kept, cancellationToken);
@@ -325,7 +329,7 @@ public sealed class SvcAttachments(
 
             file.DraftId = draft.Id;
             file.SentAt = now;
-            sent.Add(new AttachmentV1(file.RequirementCode, file.FileName, file.MediaType, file.SizeBytes, file.Sha256, protector.Unprotect(file.ContentProtected!)));
+            sent.Add(new AttachmentV1(file.RequirementCode, file.FileName, file.MediaType, file.SizeBytes, file.Sha256, protector.Unprotect(await ContentOfAsync(file, cancellationToken))));
         }
 
         return sent.Count == 0 ? null : sent;
@@ -334,9 +338,19 @@ public sealed class SvcAttachments(
     /// <summary>The files bound to an application, with their content, for its package (ADR-049: also when it is sent after a first approval).</summary>
     public async Task<IReadOnlyList<AttachmentV1>?> SentWithAsync(Guid draftId, CancellationToken cancellationToken)
     {
-        var files = await vault.Session.Query<TravellerAttachment>().Where(a => a.DraftId == draftId && a.ContentProtected != null).ToListAsync(cancellationToken);
-        return files.Count == 0 ? null : files.OrderBy(f => f.RequirementCode, StringComparer.Ordinal)
-            .Select(f => new AttachmentV1(f.RequirementCode, f.FileName, f.MediaType, f.SizeBytes, f.Sha256, protector.Unprotect(f.ContentProtected!))).ToList();
+        var files = await vault.Session.Query<TravellerAttachment>().Where(a => a.DraftId == draftId && (a.ContentProtected != null || a.ContentKey != null)).ToListAsync(cancellationToken);
+        if (files.Count == 0)
+        {
+            return null;
+        }
+
+        var sent = new List<AttachmentV1>();
+        foreach (var f in files.OrderBy(f => f.RequirementCode, StringComparer.Ordinal))
+        {
+            sent.Add(new AttachmentV1(f.RequirementCode, f.FileName, f.MediaType, f.SizeBytes, f.Sha256, protector.Unprotect(await ContentOfAsync(f, cancellationToken))));
+        }
+
+        return sent;
     }
 
     /// <summary>
@@ -349,11 +363,16 @@ public sealed class SvcAttachments(
         var stale = await vault.Session.Query<TravellerAttachment>().Where(a => a.DraftId == null && a.Destination != Shared && a.UploadedAt < cutoff).ToListAsync(cancellationToken);
         foreach (var attachment in stale)
         {
+            await documents.RemoveAsync(attachment, cancellationToken);
             await vault.Session.DeleteAsync(attachment, cancellationToken);
         }
 
         return stale.Count;
     }
+
+    private async Task<string> ContentOfAsync(TravellerAttachment file, CancellationToken cancellationToken) =>
+        await documents.GetAsync(file, cancellationToken)
+        ?? throw ServiceProblemException.Conflict("attachment-missing", $"the stored copy of '{file.FileName}' cannot be read; upload it again");
 
     private static string Short(string mediaType) => mediaType switch
     {

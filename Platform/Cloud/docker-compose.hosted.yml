@@ -84,6 +84,9 @@ services:
   postgres:
     ports: !reset []
 
+  rustfs:
+    ports: !reset []
+
   simulators:
     ports: !reset []
 
