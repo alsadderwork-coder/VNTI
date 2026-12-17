@@ -38,7 +38,7 @@ public sealed class OpenSearchSyncTests(PostgresFixture postgres, OpenSearchFixt
         var run = Guid.NewGuid().ToString("N")[..8];
         await using var stack = await PilotStack.StartAsync(postgres, (_, node) => On(node), (_, home) => On(home));
         var ct = TestContext.Current.CancellationToken;
-        var home = stack.Client("home");
+        var home = stack.Client("home-tt"); // ADR-051: a visitor applying to TT is hosted by TT
         var sim = stack.Client("simulators");
 
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");

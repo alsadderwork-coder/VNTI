@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 2.7, Jordan as a simulated member country with a civil register and PKD page, seed files with history (supersedes 2.6; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 2.8, country first, one renewable application with amendments, address and phone, profile documents (supersedes 2.7; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 17 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -34,6 +34,7 @@ security team, government stakeholders, and Claude Code\
 | 2.5 | 16 December 2026 | Ahmad (16 December 2026: "the integration client ehre should not be like this , it should be like aman , each country give the permession to the other country based on totp credntioal , and can list the integration permession/s based on that but also it will include the white list ip"; design approved with "Yes, build it") | ADR-047: FR-ADM-008 amended (a client is a member country or an outside system, TOTP for both, approval by somebody other than the last editor), new FR-ADM-010 (access between countries), AT-041 amended, new AT-057. ADR-046 (portal design, small screens) changes no requirement. Assumptions A171 to A180, open items O22 and O23 |
 | 2.6 | 17 December 2026 | Ahmad (07:34 UTC flow description; 08:39 UTC "let make the attachment merged ... single payment or seperate payment per country ... go to home country for approval first if the home country is registerd if not , let the person chose what is the primary country ... risk rules just like aman should be run on application submit ( and workflow can be assigned from each country ...) ... card should not be printed unless all the countries take discion ... tow status , internal and external"; decision card 08:43 UTC "First approving country collects") | ADR-049: ADR-028 decision 2 superseded for the order of processing. New FR-APP-022 to FR-APP-027 and AT-058 to AT-061. Assumptions A181 to A190, open items O24 and O25 |
 | 2.7 | 17 December 2026 | Ahmad (10:07 UTC: the simulation should hold a person's profile with a country and send requests to that country, Jordan suggested; 10:11 UTC: "Jordan as a member country , how ever i need an extra page for jordan only to add person on the database ... and upload the pkd to it to verify the cycle , we can also Syria as a non member for integration") | ADR-050: FR-MKT-006 amended (Jordan as a simulated member, real data only on the owner's local stack). Assumptions A191 to A198, open item O26 |
+| 2.8 | 17 December 2026 | Ahmad (10:45 UTC: choose your country first, one profile there; 10:47 UTC: "we will have only one application, and that application could be renewed"; 10:49 UTC agreed to amendments and the rejection rule; 11:05 UTC: "first selection will be choose your nationality ... if user choose another the system will ask the user to select the country he will submit the application to") | ADR-051: FR-APP-028 to FR-APP-031 added (nationality first, one application per traveller, amendments, renewal inside the application, approved-until date); FR-ID-019 added (address and phone, profile documents). Assumptions A199 to A207, open item O27 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -852,6 +853,13 @@ issued for a destination MUST use a destination-specific pseudonymous
 subject identifier. The mapping to the VNTI Traveller ID MUST exist only
 in the traveller's home service (v1.6).
 
+**FR-ID-019 (P0) (v2.8):** The profile MUST hold a postal address and a
+phone, encrypted, sent only to a country whose service asks for them.
+Documents the traveller uploads MUST be kept in the profile by type and
+reused by later applications, amendments and renewals; each country
+MUST receive its own copy, and the traveller MUST be able to delete a
+profile document (ADR-051 decision 6).
+
 ## 6.2 Biometric assurance
 
 **FR-BIO-001 (P1):** The system MUST expose a provider-agnostic
@@ -1287,6 +1295,31 @@ be issued or printed until every application of the submission has a
 final status, and MUST carry the granted countries only; it is issued
 automatically or on the traveller's request, by the home country's
 preference (ADR-049 decisions 7 and 8).
+
+**FR-APP-028 (P0) (v2.8):** Sign-up MUST start with the traveller's
+nationality. A citizen of a member country MUST build the profile in
+their own country. A citizen of any other country MUST choose the member
+country they apply to, among those that accept citizens of non-members;
+that country holds the profile, is part of every application and
+decides first (ADR-051 decision 1).
+
+**FR-APP-029 (P0) (v2.8):** A traveller MUST NOT hold more than one open
+application. An application is closed when the first approval refused
+or did not accept it, when it was withdrawn, or when every country in it
+ended without an authorisation. Only then MAY a new application be made
+(ADR-051 decision 2).
+
+**FR-APP-030 (P0) (v2.8):** A traveller MUST be able to add countries to
+the open application. Only the added countries decide; earlier decisions
+MUST NOT change. A country that refused MAY be added again only after its
+published waiting period (ADR-051 decision 3).
+
+**FR-APP-031 (P0) (v2.8):** Renewal MUST happen inside the application,
+per country or for every granted or expired country at once. The first
+approval MUST be asked again only when its validity has passed. The
+application MUST show the first approval's validity, never past the
+expiry of the travel document it was given for; it MUST NOT change any
+document's own expiry (ADR-051 decisions 4 and 5).
 
 ## 6.8 Destination-specific fees and payments
 

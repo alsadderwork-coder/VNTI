@@ -6,6 +6,9 @@ public sealed record ConsentRequest(bool ConsentGiven);
 
 public sealed record EmployerRequest(EmployerV1? Employer);
 
+/// <summary>ADR-051 decision 6: null removes the address and phone.</summary>
+public sealed record ContactRequest(ContactDetailsV1? Contact);
+
 public sealed record RegisterRequest(string Email, string Password, string? DisplayName, string? Language = null);
 
 public sealed record LanguageRequest(string Language);

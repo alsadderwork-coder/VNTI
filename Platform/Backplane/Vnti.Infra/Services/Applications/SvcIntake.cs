@@ -149,6 +149,12 @@ public sealed class SvcIntake(
             return;
         }
 
+        if (definition.Identity?.AddressRequired == true && package.Contact is null)
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "contact-missing", "This product needs your address and phone. Add them to your profile, then apply again.", cancellationToken);
+            return;
+        }
+
         // ADR-040: every required document is there, in a format and size the requirement accepts, and matches its hash.
         if (AttachmentProblem(definition.Attachments, package.Attachments) is { } attachmentProblem)
         {

@@ -52,6 +52,24 @@ public sealed class TravellerApplicationsController : ControllerBase
         return Results.Ok(await svc.SubmitAsync(user.AccountId(), input, ct));
     }
 
+    // ADR-051 decision 3: add countries to the open application.
+    [HttpPost("submissions/{id:guid}/countries")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> Amend([FromRoute] Guid id, [FromBody] SubmissionInput input, [FromServices] SvcSubmissions svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.AmendAsync(user.AccountId(), id, input, ct));
+    }
+
+    // ADR-051 decision 4: renew every granted or expired country of the application.
+    [HttpPost("submissions/{id:guid}/renew")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> RenewApplication([FromRoute] Guid id, [FromBody] ConsentRequest input, [FromServices] SvcSubmissions svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.RenewApplicationAsync(user.AccountId(), id, input.ConsentGiven, ct));
+    }
+
     [HttpPost("applications/{id:guid}/response")]
     [RequiredPermission(Permissions.ProfileSelf)]
     public async Task<IResult> Respond([FromRoute] Guid id, [FromBody] RespondRequest input, [FromServices] SvcSubmissions svc, CancellationToken ct)

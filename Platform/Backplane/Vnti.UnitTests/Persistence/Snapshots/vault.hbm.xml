@@ -169,6 +169,9 @@
       <column name="employer_protected" unique="false" sql-type="text" />
     </property>
     <property name="EmployerUpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="employer_updated_at" />
+    <property name="ContactProtected">
+      <column name="contact_protected" unique="false" sql-type="text" />
+    </property>
     <property name="PreferredLanguage">
       <column name="preferred_language" not-null="true" unique="false" sql-type="text" />
     </property>

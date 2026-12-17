@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BookUser, Briefcase, Landmark, Languages, ScanFace, Stamp, UserRound } from '@lucide/svelte';
+	import { BookUser, Briefcase, FolderOpen, Landmark, Languages, MapPin, ScanFace, Stamp, UserRound } from '@lucide/svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import Table from '@vnti/ui/table.svelte';
 	import Card from '@vnti/ui/card.svelte';
@@ -214,6 +214,50 @@
 			{#if data.employer}
 				<form method="POST" action="?/employer"><input type="hidden" name="remove" value="1" /><Button type="submit" variant="outline" size="sm">{t('profile.employer.remove')}</Button></form>
 			{/if}
+		</CardContent>
+	</Card>
+
+	<!-- ADR-051 decision 6: address and phone, sent only to a country whose service asks for them. -->
+	<Card>
+		<CardHeader icon={MapPin}>
+			<CardTitle>{t('profile.contact.title')}</CardTitle>
+			<CardDescription>{t('profile.contact.lead')}</CardDescription>
+		</CardHeader>
+		<CardContent class="grid gap-4">
+			{#if form?.section === 'contact' && form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+			{#if form?.section === 'contact' && form?.saved}<Alert>{t('profile.saved')}</Alert>{/if}
+			<form method="POST" action="?/contact" class="grid gap-4 sm:grid-cols-2">
+				<Label class="sm:col-span-2">{t('profile.contact.line1')}<Input name="addressLine1" required maxlength={120} autocomplete="address-line1" value={profile.contact?.addressLine1 ?? ''} /></Label>
+				<Label class="sm:col-span-2">{t('profile.contact.line2')}<Input name="addressLine2" maxlength={120} autocomplete="address-line2" value={profile.contact?.addressLine2 ?? ''} /></Label>
+				<Label>{t('profile.contact.city')}<Input name="city" required maxlength={80} autocomplete="address-level2" value={profile.contact?.city ?? ''} /></Label>
+				<Label>{t('profile.contact.region')}<Input name="region" maxlength={80} autocomplete="address-level1" value={profile.contact?.region ?? ''} /></Label>
+				<Label>{t('profile.contact.postalCode')}<Input name="postalCode" maxlength={20} dir="ltr" autocomplete="postal-code" value={profile.contact?.postalCode ?? ''} /></Label>
+				<Label>{t('profile.contact.country')}<Input name="country" required minlength={3} maxlength={3} dir="ltr" value={profile.contact?.country ?? ''} /></Label>
+				<Label class="sm:col-span-2">{t('profile.contact.phone')}<Input name="phone" required type="tel" maxlength={20} dir="ltr" autocomplete="tel" placeholder="+1 876 555 0100" value={profile.contact?.phone ?? ''} /></Label>
+				<div class="sm:col-span-2"><Button type="submit">{t('profile.contact.save')}</Button></div>
+			</form>
+			{#if profile.contact}
+				<form method="POST" action="?/contact"><input type="hidden" name="remove" value="1" /><Button type="submit" variant="outline" size="sm">{t('profile.contact.remove')}</Button></form>
+			{/if}
+		</CardContent>
+	</Card>
+
+	<!-- ADR-051 decision 6: documents kept in the profile by type and reused by later applications; each country gets its own copy. -->
+	<Card>
+		<CardHeader icon={FolderOpen}>
+			<CardTitle>{t('profile.files.title')}</CardTitle>
+			<CardDescription>{t('profile.files.lead')}</CardDescription>
+		</CardHeader>
+		<CardContent class="grid gap-3">
+			{#if form?.section === 'files' && form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+			{#each data.profileDocuments as doc (doc.id)}
+				<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
+					<span class="min-w-0"><span class="font-medium">{doc.requirementCode}</span> · <span dir="auto" class="break-all">{doc.fileName}</span> <span class="text-xs text-muted-foreground">{f.dateTime(doc.uploadedAt)}</span></span>
+					<form method="POST" action="?/fileDelete"><input type="hidden" name="id" value={doc.id} /><Button type="submit" variant="ghost" size="sm">{t('profile.files.delete')}</Button></form>
+				</div>
+			{:else}
+				<p class="text-sm text-muted-foreground">{t('profile.files.none')}</p>
+			{/each}
 		</CardContent>
 	</Card>
 

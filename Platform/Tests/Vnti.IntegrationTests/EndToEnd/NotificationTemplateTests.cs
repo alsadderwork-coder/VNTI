@@ -15,7 +15,7 @@ public sealed class NotificationTemplateTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var home = stack.Client("home");
+        var home = stack.Client("home-tt"); // ADR-051: a visitor applying to TT is hosted by TT
         var sim = stack.Client("simulators");
         var tt = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");
 

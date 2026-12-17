@@ -18,6 +18,32 @@ public static class SubmissionStatusRules
     /// <summary>The first approval did not approve: the waiting applications are not sent.</summary>
     public static bool StopsForwarding(DraftStatus status) => status is DraftStatus.Refused or DraftStatus.NotAccepted or DraftStatus.Withdrawn;
 
+    /// <summary>A destination line that ended without an authorisation.</summary>
+    public static bool EndedNegatively(DraftStatus status) =>
+        status is DraftStatus.Refused or DraftStatus.NotAccepted or DraftStatus.NotForwarded or DraftStatus.Withdrawn or DraftStatus.Revoked;
+
+    /// <summary>
+    /// ADR-051 decision 2: an application is closed, and a new one may be made, when its first approval refused or did
+    /// not accept it, when it was withdrawn, or when every destination line ended without an authorisation.
+    /// </summary>
+    public static bool IsClosed(SubmissionInternalStatus status, IReadOnlyList<SubmissionPart> parts)
+    {
+        ArgumentNullException.ThrowIfNull(parts);
+        if (status is SubmissionInternalStatus.FirstApprovalRefused or SubmissionInternalStatus.Withdrawn)
+        {
+            return true;
+        }
+
+        var destinations = parts.Where(p => p.Role != DraftRole.HomeApproval).ToList();
+        return destinations.Count > 0 && destinations.All(p => EndedNegatively(p.Status));
+    }
+
+    /// <summary>
+    /// ADR-051 decision 3: a country may be added to an application unless a line for it is waiting, in progress or
+    /// granted. A refused or not accepted line may be asked again once the country's waiting period has passed.
+    /// </summary>
+    public static bool BlocksAmendment(DraftStatus status) => !EndedNegatively(status) && status != DraftStatus.Expired;
+
     public static (SubmissionInternalStatus Internal, SubmissionExternalStatus External) Compute(IReadOnlyList<SubmissionPart> parts)
     {
         ArgumentNullException.ThrowIfNull(parts);

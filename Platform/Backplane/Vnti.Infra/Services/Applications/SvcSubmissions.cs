@@ -61,7 +61,9 @@ public sealed record DraftView(
 public sealed record FirstApprovalPreview(string Kind, string? Country, string? ProductCode, string? ProductName, ProductPublication? Publication, string? PaymentMode, IReadOnlyDictionary<string, decimal>? ExchangeRates);
 
 /// <summary>ADR-049: one submission as the traveller sees it, with its external status only.</summary>
-public sealed record SubmissionView(Guid Id, FirstApprovalKind FirstApproval, string FirstApprover, string PaymentMode, SubmissionExternalStatus Status, DateTimeOffset? CompletedAt, DateTimeOffset? CardReleasedAt, DateTimeOffset CreatedAt, IReadOnlyList<DraftView> Applications);
+/// <param name="Open">ADR-051 decision 2: the traveller's one open application, to which countries can be added.</param>
+/// <param name="ApprovedUntil">ADR-051 decision 5: the first approval's validity, never past the expiry of the document it was given for.</param>
+public sealed record SubmissionView(Guid Id, FirstApprovalKind FirstApproval, string FirstApprover, string PaymentMode, SubmissionExternalStatus Status, DateTimeOffset? CompletedAt, DateTimeOffset? CardReleasedAt, DateTimeOffset CreatedAt, IReadOnlyList<DraftView> Applications, bool Open = false, DateTimeOffset? ApprovedUntil = null);
 
 /// <summary>One valid destination on the combined card (ADR-028): each signed by its own destination.</summary>
 public sealed record CardDestination(string Destination, string ProductCode, string? AuthorisationReference, DateTimeOffset? ValidUntil, bool FastTrack, string? FastTrackLanes, string? CredentialJws);
@@ -116,24 +118,16 @@ public sealed class SvcSubmissions(
     public Task<IReadOnlyList<DraftView>> SubmitAsync(Guid accountId, SubmissionInput input, CancellationToken cancellationToken) =>
         SubmitAsync(accountId, input, renewing: null, cancellationToken);
 
-    private async Task<IReadOnlyList<DraftView>> SubmitAsync(Guid accountId, SubmissionInput input, DestinationDraft? renewing, CancellationToken cancellationToken)
+    /// <summary>What every new line of an application is built from: the profile as it is now.</summary>
+    private sealed record ApplyContext(Traveller Traveller, PersonalDetails Personal, TravelDocument Document, FinancialAssertionsV1? Financial, IReadOnlyList<NameView> Names, EmployerV1? Employer, ContactDetailsV1? Contact, HomeAttestationRecord? HomeAttestation, DateTimeOffset Now);
+
+    private async Task<ApplyContext> ContextAsync(Guid accountId, bool consentGiven, CancellationToken cancellationToken)
     {
-        if (!input.ConsentGiven)
+        if (!consentGiven)
         {
             throw ServiceProblemException.Invalid("consent", "consent to disclose your data to each destination is required");
         }
 
-        if (input.Items is not { Count: > 0 and <= MaxDestinationsPerSubmission })
-        {
-            throw ServiceProblemException.Invalid("items", $"choose 1 to {MaxDestinationsPerSubmission} destinations");
-        }
-
-        if (input.Items.Select(i => i.Destination.ToUpperInvariant()).Distinct().Count() != input.Items.Count)
-        {
-            throw ServiceProblemException.Invalid("items", "one application per destination in a submission");
-        }
-
-        var session = vault.Session;
         var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
         if (traveller.Status != ProfileStatus.Active)
         {
@@ -151,88 +145,62 @@ public sealed class SvcSubmissions(
 
         var financial = await financialEvidence.LatestAssertionsAsync(traveller.Id, cancellationToken);
         var names = await profiles.ReadNamesAsync(traveller.Id, cancellationToken);
-        var employer = ReadEmployer(traveller);
         var homeAttestation = await LatestAttestationAsync(traveller.Id, document.Id, now, cancellationToken);
+        return new ApplyContext(traveller, personal, document, financial, names, ReadEmployer(traveller), profiles.ReadContact(traveller), homeAttestation, now);
+    }
 
-        // ADR-049 decision 1: who approves first. A citizen's own country, through its home approval product; for a
-        // citizen of a country that is not a member, the destination they name as primary.
-        var (firstApproval, approver, homeProduct, primary) = await FirstApproverAsync(traveller, personal.Nationality, input.Items, cancellationToken);
-        var approverProfile = await catalogue.ProfileAsync(approver, cancellationToken);
-        var paymentMode = approverProfile?.PaymentMode is { } mode && PaymentModes.IsKnown(mode) ? mode : PaymentModes.PerCountry;
-        var submission = homeProduct is null && firstApproval == FirstApprovalKind.Home
-            ? null
-            : Submission.Create(Guid.CreateVersion7(), traveller.Id, firstApproval, approver, paymentMode, now);
-        var submissionId = submission?.Id ?? Guid.CreateVersion7();
-        if (submission is not null)
+    private static void CheckItems(IReadOnlyList<SubmissionItem>? items)
+    {
+        if (items is not { Count: > 0 and <= MaxDestinationsPerSubmission })
         {
-            await session.SaveAsync(submission, cancellationToken);
+            throw ServiceProblemException.Invalid("items", $"choose 1 to {MaxDestinationsPerSubmission} destinations");
         }
 
-        var drafts = new List<DestinationDraft>();
+        if (items.Select(i => i.Destination.ToUpperInvariant()).Distinct().Count() != items.Count)
+        {
+            throw ServiceProblemException.Invalid("items", "one application per destination in a submission");
+        }
+    }
+
+    private async Task<IReadOnlyList<DraftView>> SubmitAsync(Guid accountId, SubmissionInput input, DestinationDraft? renewing, CancellationToken cancellationToken)
+    {
+        CheckItems(input.Items);
+        var context = await ContextAsync(accountId, input.ConsentGiven, cancellationToken);
+        var traveller = context.Traveller;
+        var session = vault.Session;
+
+        // ADR-051 decision 2: one application per traveller; a new one only once the last is closed.
+        if (await OpenApplicationAsync(traveller.Id, cancellationToken) is not null)
+        {
+            throw ServiceProblemException.Conflict("application-open", "you already have an application: add countries to it or renew it instead");
+        }
+
         foreach (var item in input.Items)
         {
-            var destination = item.Destination.ToUpperInvariant();
-            var product = await catalogue.FindCurrentAsync(destination, item.ProductCode, cancellationToken)
-                ?? throw ServiceProblemException.Invalid("product", $"{destination} does not offer {item.ProductCode}");
+            await ProductForAsync(item, cancellationToken);
+        }
 
-            // ADR-028, ADR-033 R4: a lanes-only country takes applications for lane enrolment only.
-            if (!product.Publication.IsLaneEnrolment && !await catalogue.TakesApplicationsAsync(destination, cancellationToken))
-            {
-                throw ServiceProblemException.Invalid("lanes-only", $"{destination} provides fast-track lanes only and does not take applications");
-            }
-            if (item.Expedited && !product.Publication.ExpediteAvailable)
-            {
-                throw ServiceProblemException.Invalid("expedite", $"{destination} does not offer expedited processing for {item.ProductCode}");
-            }
+        // ADR-049 decision 1, ADR-051 decision 1: who approves first. A citizen's own country, through its home
+        // approval product; for a citizen of a country that is not a member, the member country that holds the profile.
+        var (firstApproval, approver, homeProduct, primary) = await FirstApproverAsync(traveller, context.Personal.Nationality, input.Items, cancellationToken);
+        var approverProfile = await catalogue.ProfileAsync(approver, cancellationToken);
+        var paymentMode = approverProfile?.PaymentMode is { } mode && PaymentModes.IsKnown(mode) ? mode : PaymentModes.PerCountry;
+        var submission = Submission.Create(Guid.CreateVersion7(), traveller.Id, firstApproval, approver, paymentMode, context.Now);
+        await session.SaveAsync(submission, cancellationToken);
 
-            // ADR-033 R1: the traveller chooses, per destination, the travel document that carries the application.
-            var travelType = string.IsNullOrWhiteSpace(item.TravelDocument) ? Core.Services.Identity.DocumentTypes.Passport : item.TravelDocument.Trim().ToUpperInvariant();
-            if (!product.Publication.AcceptedTravelDocuments.Contains(travelType))
-            {
-                throw ServiceProblemException.Invalid("travel-document", $"{destination} does not accept {travelType} for {item.ProductCode}: it accepts {string.Join(", ", product.Publication.AcceptedTravelDocuments)}");
-            }
-
-            var carrying = document;
-            if (travelType != Core.Services.Identity.DocumentTypes.Passport)
-            {
-                carrying = await profiles.ActiveDocumentOfTypeAsync(traveller.Id, travelType, cancellationToken)
-                    ?? throw ServiceProblemException.Conflict("no-document", $"add your {travelType} document to your profile first");
-                if (carrying.ExpiresOn <= DateOnly.FromDateTime(now.UtcDateTime))
-                {
-                    throw ServiceProblemException.Conflict("document-expired", $"your {travelType} document has expired");
-                }
-            }
-
-            var (answers, sealedAnswers) = AnswersFor(destination, product.ProductCode, product.Publication.Questions, product.Publication.Lookups, item);
-            var disclosed = await DisclosureForAsync(traveller.Id, destination, product.Publication, financial, names, homeAttestation, employer, cancellationToken);
-
-            var draft = DestinationDraft.Create(Guid.CreateVersion7(), submissionId, traveller.Id, carrying.Id, destination, product.ProductCode, product.Version, item.Expedited, JsonSerializer.Serialize(answers, Outbox.JsonOptions), now);
-            draft.SealedAnswers = sealedAnswers;
-            draft.Priority = item.Priority;
-            draft.RenewsDraftId = renewing?.Id;
+        var gated = homeProduct is not null || primary is not null;
+        var drafts = await CreateLinesAsync(context, submission.Id, input.Items, _ => renewing, cancellationToken);
+        foreach (var (draft, item) in drafts.Zip(input.Items))
+        {
             var isPrimary = primary is not null && ReferenceEquals(item, primary);
             draft.Role = isPrimary ? DraftRole.Primary : DraftRole.Destination;
-            draft.Status = submission is null || isPrimary ? DraftStatus.Submitting : DraftStatus.WaitingForApproval;
+            draft.Status = !gated || isPrimary ? DraftStatus.Submitting : DraftStatus.WaitingForApproval;
             draft.NextAction = draft.Status == DraftStatus.WaitingForApproval
                 ? firstApproval == FirstApprovalKind.Home ? $"Waiting for your home country ({approver}) to approve" : $"Waiting for {approver}, your first country, to decide"
                 : "Waiting for the destination to acknowledge";
-            await session.SaveAsync(draft, cancellationToken);
-
-            // ADR-040: the documents this service asks for, sent to this destination only (ADR-049: one upload may serve several).
-            var sentAttachments = await attachments.TakeForAsync(traveller, destination, product.ProductCode, product.Publication.Attachments, draft, renewing?.Id, cancellationToken);
-            if (sentAttachments is not null)
-            {
-                disclosed = [.. disclosed, "attachments"];
-            }
-
-            var consent = ConsentRecord.Create(Guid.CreateVersion7(), traveller.Id, destination, draft.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), now, ConsentNotices.SubmissionHomeVisibility);
-            await session.SaveAsync(consent, cancellationToken);
-            await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "application.submitted", AuditOutcomes.Succeeded, destination, TargetType: nameof(DestinationDraft), TargetId: draft.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: draft.Id.ToString()), cancellationToken);
-            drafts.Add(draft);
         }
 
-        await attachments.DropSharedAsync(traveller.Id, cancellationToken);
-        if (submission is null)
+        if (!gated)
         {
             // No home approval published by the traveller's own country: each destination receives its application at once.
             foreach (var draft in drafts)
@@ -240,22 +208,15 @@ public sealed class SvcSubmissions(
                 await SendAsync(traveller, draft, null, null, cancellationToken);
             }
 
-            return drafts.Select(d => ToView(d, null)).ToList();
+            Refresh(submission, drafts);
+            return drafts.Select(d => ToView(d, submission)).ToList();
         }
 
         DestinationDraft gate;
         if (homeProduct is not null)
         {
             var (homeAnswers, homeSealed) = AnswersFor(approver, homeProduct.ProductCode, homeProduct.Publication.Questions, homeProduct.Publication.Lookups, new SubmissionItem(approver, homeProduct.ProductCode, false, input.HomeAnswers ?? []));
-            gate = DestinationDraft.Create(Guid.CreateVersion7(), submissionId, traveller.Id, document.Id, approver, homeProduct.ProductCode, homeProduct.Version, false, JsonSerializer.Serialize(homeAnswers, Outbox.JsonOptions), now);
-            gate.SealedAnswers = homeSealed;
-            gate.Role = DraftRole.HomeApproval;
-            gate.Status = DraftStatus.Submitting;
-            gate.NextAction = "Waiting for your home country to acknowledge";
-            await session.SaveAsync(gate, cancellationToken);
-            var consent = ConsentRecord.Create(Guid.CreateVersion7(), traveller.Id, approver, gate.Id, MessagePurposes.ApplicationProcessing, string.Join(',', DisclosedFields.Append("destinations")), now, ConsentNotices.SubmissionHomeVisibility);
-            await session.SaveAsync(consent, cancellationToken);
-            await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "application.home-approval-requested", AuditOutcomes.Succeeded, approver, TargetType: nameof(DestinationDraft), TargetId: gate.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: gate.Id.ToString()), cancellationToken);
+            gate = await CreateHomeGateAsync(accountId, context, submission.Id, homeProduct, JsonSerializer.Serialize(homeAnswers, Outbox.JsonOptions), homeSealed, cancellationToken);
         }
         else
         {
@@ -273,7 +234,7 @@ public sealed class SvcSubmissions(
             foreach (var draft in waiting)
             {
                 var publication = await catalogue.PublicationAsync(draft.Destination, draft.ProductCode, draft.ProductVersion, cancellationToken);
-                var quote = publication is null ? null : FeeCalculator.Quote(publication, draft.Expedited, personal.Nationality);
+                var quote = publication is null ? null : FeeCalculator.Quote(publication, draft.Expedited, context.Personal.Nationality);
                 if (quote is null || quote.Total <= 0)
                 {
                     continue;
@@ -298,6 +259,303 @@ public sealed class SvcSubmissions(
     }
 
     /// <summary>
+    /// The item's current product, checked on its own: offered, not lanes-only, expedite and travel document accepted.
+    /// Runs before the first-approval rule so the traveller hears about the item itself first.
+    /// </summary>
+    private async Task<(CatalogueItem Product, string TravelType)> ProductForAsync(SubmissionItem item, CancellationToken cancellationToken)
+    {
+        var destination = item.Destination.ToUpperInvariant();
+        var product = await catalogue.FindCurrentAsync(destination, item.ProductCode, cancellationToken)
+            ?? throw ServiceProblemException.Invalid("product", $"{destination} does not offer {item.ProductCode}");
+
+        // ADR-028, ADR-033 R4: a lanes-only country takes applications for lane enrolment only.
+        if (!product.Publication.IsLaneEnrolment && !await catalogue.TakesApplicationsAsync(destination, cancellationToken))
+        {
+            throw ServiceProblemException.Invalid("lanes-only", $"{destination} provides fast-track lanes only and does not take applications");
+        }
+
+        if (item.Expedited && !product.Publication.ExpediteAvailable)
+        {
+            throw ServiceProblemException.Invalid("expedite", $"{destination} does not offer expedited processing for {item.ProductCode}");
+        }
+
+        // ADR-033 R1: the traveller chooses, per destination, the travel document that carries the application.
+        var travelType = string.IsNullOrWhiteSpace(item.TravelDocument) ? Core.Services.Identity.DocumentTypes.Passport : item.TravelDocument.Trim().ToUpperInvariant();
+        if (!product.Publication.AcceptedTravelDocuments.Contains(travelType))
+        {
+            throw ServiceProblemException.Invalid("travel-document", $"{destination} does not accept {travelType} for {item.ProductCode}: it accepts {string.Join(", ", product.Publication.AcceptedTravelDocuments)}");
+        }
+
+        return (product, travelType);
+    }
+
+    /// <summary>
+    /// One line per chosen country, with its own consent, disclosure and documents (ADR-021, ADR-040). The caller sets
+    /// each line's role and status; <paramref name="renewingFor"/> names the line an item renews, for its documents.
+    /// </summary>
+    private async Task<List<DestinationDraft>> CreateLinesAsync(ApplyContext context, Guid submissionId, IReadOnlyList<SubmissionItem> items, Func<SubmissionItem, DestinationDraft?> renewingFor, CancellationToken cancellationToken)
+    {
+        var session = vault.Session;
+        var traveller = context.Traveller;
+        var drafts = new List<DestinationDraft>();
+        foreach (var item in items)
+        {
+            var destination = item.Destination.ToUpperInvariant();
+            var (product, travelType) = await ProductForAsync(item, cancellationToken);
+
+            var carrying = context.Document;
+            if (travelType != Core.Services.Identity.DocumentTypes.Passport)
+            {
+                carrying = await profiles.ActiveDocumentOfTypeAsync(traveller.Id, travelType, cancellationToken)
+                    ?? throw ServiceProblemException.Conflict("no-document", $"add your {travelType} document to your profile first");
+                if (carrying.ExpiresOn <= DateOnly.FromDateTime(context.Now.UtcDateTime))
+                {
+                    throw ServiceProblemException.Conflict("document-expired", $"your {travelType} document has expired");
+                }
+            }
+
+            var (answers, sealedAnswers) = AnswersFor(destination, product.ProductCode, product.Publication.Questions, product.Publication.Lookups, item);
+            var disclosed = await DisclosureForAsync(traveller.Id, destination, product.Publication, context, cancellationToken);
+            var renewing = renewingFor(item);
+
+            var draft = DestinationDraft.Create(Guid.CreateVersion7(), submissionId, traveller.Id, carrying.Id, destination, product.ProductCode, product.Version, item.Expedited, JsonSerializer.Serialize(answers, Outbox.JsonOptions), context.Now);
+            draft.SealedAnswers = sealedAnswers;
+            draft.Priority = item.Priority;
+            draft.RenewsDraftId = renewing?.Id;
+            draft.Role = DraftRole.Destination;
+            await session.SaveAsync(draft, cancellationToken);
+
+            // ADR-040, ADR-049, ADR-051: the documents this service asks for, copied from the profile and sent to this destination only.
+            var sentAttachments = await attachments.TakeForAsync(traveller, destination, product.ProductCode, product.Publication.Attachments, draft, renewing?.Id, cancellationToken);
+            if (sentAttachments is not null)
+            {
+                disclosed = [.. disclosed, "attachments"];
+            }
+
+            var consent = ConsentRecord.Create(Guid.CreateVersion7(), traveller.Id, destination, draft.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), context.Now, ConsentNotices.SubmissionHomeVisibility);
+            await session.SaveAsync(consent, cancellationToken);
+            await vaultAudit.AppendAsync(session, new AuditEntry(traveller.AccountId.ToString(), renewing is null ? "application.submitted" : "application.renewal-submitted", AuditOutcomes.Succeeded, destination, TargetType: nameof(DestinationDraft), TargetId: draft.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: draft.Id.ToString()), cancellationToken);
+            drafts.Add(draft);
+        }
+
+        return drafts;
+    }
+
+    /// <summary>ADR-049: the home approval line in the traveller's own country, sent with the list of waiting destinations by the caller.</summary>
+    private async Task<DestinationDraft> CreateHomeGateAsync(Guid accountId, ApplyContext context, Guid submissionId, CatalogueItem homeProduct, string answersJson, string? sealedAnswers, CancellationToken cancellationToken)
+    {
+        var session = vault.Session;
+        var approver = settings.Country;
+        var gate = DestinationDraft.Create(Guid.CreateVersion7(), submissionId, context.Traveller.Id, context.Document.Id, approver, homeProduct.ProductCode, homeProduct.Version, false, answersJson, context.Now);
+        gate.SealedAnswers = sealedAnswers;
+        gate.Role = DraftRole.HomeApproval;
+        gate.Status = DraftStatus.Submitting;
+        gate.NextAction = "Waiting for your home country to acknowledge";
+        await session.SaveAsync(gate, cancellationToken);
+        var consent = ConsentRecord.Create(Guid.CreateVersion7(), context.Traveller.Id, approver, gate.Id, MessagePurposes.ApplicationProcessing, string.Join(',', DisclosedFields.Append("destinations")), context.Now, ConsentNotices.SubmissionHomeVisibility);
+        await session.SaveAsync(consent, cancellationToken);
+        await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "application.home-approval-requested", AuditOutcomes.Succeeded, approver, TargetType: nameof(DestinationDraft), TargetId: gate.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: gate.Id.ToString()), cancellationToken);
+        return gate;
+    }
+
+    /// <summary>ADR-051 decision 2: the traveller's open application, if any (also one made before ADR-051).</summary>
+    public async Task<Submission?> OpenApplicationAsync(Guid travellerId, CancellationToken cancellationToken)
+    {
+        var session = vault.Session;
+        var candidates = await session.Query<Submission>()
+            .Where(s => s.TravellerId == travellerId && s.InternalStatus != SubmissionInternalStatus.FirstApprovalRefused && s.InternalStatus != SubmissionInternalStatus.Withdrawn)
+            .OrderByDescending(s => s.CreatedAt)
+            .ToListAsync(cancellationToken);
+        if (candidates.Count == 0)
+        {
+            return null;
+        }
+
+        var ids = candidates.Select(s => s.Id).ToList();
+        var lines = (await session.Query<DestinationDraft>().Where(d => ids.Contains(d.SubmissionId)).ToListAsync(cancellationToken)).ToLookup(d => d.SubmissionId);
+        return candidates.FirstOrDefault(s => !SubmissionStatusRules.IsClosed(s.InternalStatus, Parts(s, [.. lines[s.Id]])));
+    }
+
+    private static List<SubmissionPart> Parts(Submission submission, IReadOnlyList<DestinationDraft> drafts) =>
+        drafts.Select(d => new SubmissionPart(d.Role, d.Status, d.Id == submission.FirstApprovalDraftId, d.IdentityCheckUrl is not null)).ToList();
+
+    /// <summary>The first approval is in force: granted and its validity has not passed (none when there is no first approval).</summary>
+    private static bool FirstApprovalInForce(DestinationDraft? gate, DateTimeOffset now) =>
+        gate is null || (gate.Status == DraftStatus.Granted && (gate.ValidUntil is null || gate.ValidUntil > now));
+
+    /// <summary>
+    /// ADR-051 decision 3: adds countries to the open application. Only the new countries decide. They go at once when
+    /// the first approval is in force, or wait for it while it is pending. Each is paid to its own country.
+    /// </summary>
+    public async Task<IReadOnlyList<DraftView>> AmendAsync(Guid accountId, Guid submissionId, SubmissionInput input, CancellationToken cancellationToken)
+    {
+        CheckItems(input.Items);
+        var context = await ContextAsync(accountId, input.ConsentGiven, cancellationToken);
+        var session = vault.Session;
+        var submission = await session.GetAsync<Submission>(submissionId, global::NHibernate.LockMode.Upgrade, cancellationToken);
+        if (submission is null || submission.TravellerId != context.Traveller.Id)
+        {
+            throw ServiceProblemException.NotFound("application");
+        }
+
+        var existing = await session.Query<DestinationDraft>().Where(d => d.SubmissionId == submission.Id).ToListAsync(cancellationToken);
+        if (SubmissionStatusRules.IsClosed(submission.InternalStatus, Parts(submission, existing)))
+        {
+            throw ServiceProblemException.Conflict("application-closed", "this application is closed: make a new application instead");
+        }
+
+        foreach (var item in input.Items)
+        {
+            var destination = item.Destination.ToUpperInvariant();
+            var lines = existing.Where(d => d.Destination == destination && d.Role != DraftRole.HomeApproval).OrderByDescending(d => d.CreatedAt).ToList();
+            if (lines.Any(d => SubmissionStatusRules.BlocksAmendment(d.Status)))
+            {
+                throw ServiceProblemException.Invalid("items", $"{destination} is already in your application");
+            }
+
+            if (lines.Count > 0 && lines[0].Status is DraftStatus.Refused or DraftStatus.NotAccepted)
+            {
+                var wait = (await catalogue.ProfileAsync(destination, cancellationToken))?.ReapplyAfterDays ?? 0;
+                var from = lines[0].UpdatedAt.AddDays(wait);
+                if (from > context.Now)
+                {
+                    throw ServiceProblemException.Conflict("reapply-wait", $"{destination} accepts a new request from {from:yyyy-MM-dd}");
+                }
+            }
+
+            if (lines.Any(d => d.Status == DraftStatus.Expired))
+            {
+                throw ServiceProblemException.Invalid("items", $"{destination} was granted before: renew it instead");
+            }
+        }
+
+        var gate = submission.FirstApprovalDraftId is { } gateId ? existing.SingleOrDefault(d => d.Id == gateId) : null;
+        if (gate is not null && gate.Status == DraftStatus.Granted && !FirstApprovalInForce(gate, context.Now))
+        {
+            throw ServiceProblemException.Conflict("approval-expired", $"the approval of {submission.FirstApprover} has expired: renew your application first");
+        }
+
+        var drafts = await CreateLinesAsync(context, submission.Id, input.Items, _ => null, cancellationToken);
+        foreach (var draft in drafts)
+        {
+            if (FirstApprovalInForce(gate, context.Now))
+            {
+                draft.NextAction = "Added to your application; waiting for the destination to acknowledge";
+                await SendAsync(context.Traveller, draft, null, null, cancellationToken);
+            }
+            else
+            {
+                draft.Status = DraftStatus.WaitingForApproval;
+                draft.NextAction = submission.FirstApproval == FirstApprovalKind.Home ? $"Waiting for your home country ({submission.FirstApprover}) to approve" : $"Waiting for {submission.FirstApprover}, your first country, to decide";
+            }
+
+            await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "application.amended", AuditOutcomes.Succeeded, draft.Destination, TargetType: nameof(Submission), TargetId: submission.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: draft.Id.ToString()), cancellationToken);
+        }
+
+        var all = existing.Concat(drafts).ToList();
+        Refresh(submission, all);
+        return all.Select(d => ToView(d, submission)).ToList();
+    }
+
+    /// <summary>
+    /// ADR-051 decision 4: renews every granted or expired destination line of an application at once, inside it.
+    /// </summary>
+    public async Task<IReadOnlyList<DraftView>> RenewApplicationAsync(Guid accountId, Guid submissionId, bool consentGiven, CancellationToken cancellationToken)
+    {
+        var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
+        var submission = await vault.Session.GetAsync<Submission>(submissionId, global::NHibernate.LockMode.Upgrade, cancellationToken);
+        if (submission is null || submission.TravellerId != traveller.Id)
+        {
+            throw ServiceProblemException.NotFound("application");
+        }
+
+        var drafts = await vault.Session.Query<DestinationDraft>().Where(d => d.SubmissionId == submission.Id).ToListAsync(cancellationToken);
+        var renewed = drafts.Select(d => d.RenewsDraftId).OfType<Guid>().ToHashSet();
+        var due = drafts.Where(d => d.Role != DraftRole.HomeApproval && d.Status is DraftStatus.Granted or DraftStatus.Expired && !renewed.Contains(d.Id)).ToList();
+        if (due.Count == 0)
+        {
+            throw ServiceProblemException.Conflict("not-renewable", "nothing in this application can be renewed");
+        }
+
+        return await RenewLinesAsync(accountId, submission, drafts, due, consentGiven, cancellationToken);
+    }
+
+    /// <summary>
+    /// ADR-028 one-step renewal inside the application (ADR-051 decision 4): a new line to the same destination and
+    /// product, with the earlier answers. When the first approval has expired, the home country (or the primary country,
+    /// which must be among the renewed lines) approves again first.
+    /// </summary>
+    private async Task<IReadOnlyList<DraftView>> RenewLinesAsync(Guid accountId, Submission submission, List<DestinationDraft> existing, IReadOnlyList<DestinationDraft> renewing, bool consentGiven, CancellationToken cancellationToken)
+    {
+        var context = await ContextAsync(accountId, consentGiven, cancellationToken);
+        var session = vault.Session;
+        foreach (var draft in renewing)
+        {
+            if (await session.Query<DestinationDraft>().AnyAsync(d => d.RenewsDraftId == draft.Id && d.Status != DraftStatus.NotAccepted && d.Status != DraftStatus.Withdrawn && d.Status != DraftStatus.Refused && d.Status != DraftStatus.NotForwarded, cancellationToken))
+            {
+                throw ServiceProblemException.Conflict("renewal-open", $"a renewal for {draft.Destination} is already under way");
+            }
+        }
+
+        // ADR-037: sealed answers are sent again as they are; this service cannot read them.
+        var items = renewing.Select(d => new SubmissionItem(d.Destination, d.ProductCode, false, d.SealedAnswers is null ? JsonSerializer.Deserialize<Dictionary<string, string>>(d.AnswersJson, Outbox.JsonOptions) ?? [] : [], d.Priority, SealedAnswers: d.SealedAnswers)).ToList();
+        var byItem = items.Zip(renewing).ToDictionary(p => p.First, p => p.Second);
+        var gate = submission.FirstApprovalDraftId is { } gateId ? existing.SingleOrDefault(d => d.Id == gateId) : null;
+        var inForce = FirstApprovalInForce(gate, context.Now);
+        SubmissionItem? primaryItem = null;
+        if (!inForce && submission.FirstApproval == FirstApprovalKind.Primary)
+        {
+            primaryItem = items.FirstOrDefault(i => i.Destination == submission.FirstApprover)
+                ?? throw ServiceProblemException.Conflict("renew-primary-first", $"the approval of {submission.FirstApprover} has expired: renew {submission.FirstApprover} first or together");
+        }
+
+        CatalogueItem? homeProduct = null;
+        if (!inForce && submission.FirstApproval == FirstApprovalKind.Home)
+        {
+            homeProduct = await catalogue.HomeApprovalProductAsync(settings.Country, cancellationToken);
+        }
+
+        var drafts = await CreateLinesAsync(context, submission.Id, items, i => byItem[i], cancellationToken);
+        var lines = drafts.Zip(items).ToList();
+        if (inForce || (homeProduct is null && primaryItem is null))
+        {
+            foreach (var (draft, _) in lines)
+            {
+                await SendAsync(context.Traveller, draft, null, null, cancellationToken);
+            }
+        }
+        else
+        {
+            DestinationDraft newGate;
+            if (homeProduct is not null)
+            {
+                newGate = await CreateHomeGateAsync(accountId, context, submission.Id, homeProduct, gate?.AnswersJson ?? "{}", gate?.SealedAnswers, cancellationToken);
+                drafts.Insert(0, newGate);
+            }
+            else
+            {
+                newGate = lines.Single(l => ReferenceEquals(l.Second, primaryItem)).First;
+                newGate.Role = DraftRole.Primary;
+            }
+
+            submission.FirstApprovalDraftId = newGate.Id;
+            var waiting = lines.Select(l => l.First).Where(d => d.Id != newGate.Id).ToList();
+            foreach (var draft in waiting)
+            {
+                draft.Status = DraftStatus.WaitingForApproval;
+                draft.NextAction = submission.FirstApproval == FirstApprovalKind.Home ? $"Waiting for your home country ({submission.FirstApprover}) to approve again" : $"Waiting for {submission.FirstApprover}, your first country, to decide again";
+            }
+
+            var first = new FirstApprovalV1(submission.FirstApproval == FirstApprovalKind.Home ? "home" : "primary", waiting.Select(d => new WaitingDestinationV1(d.Destination, d.ProductCode)).ToList(), null);
+            await SendAsync(context.Traveller, newGate, first, null, cancellationToken);
+        }
+
+        var all = existing.Concat(drafts).ToList();
+        Refresh(submission, all);
+        return drafts.Select(d => ToView(d, submission)).ToList();
+    }
+
+    /// <summary>
     /// ADR-049: what the apply page shows before submission: whether the traveller's home country approves first (and
     /// what its home approval asks), or that they pick a primary country; and how the home country is paid.
     /// </summary>
@@ -308,7 +566,9 @@ public sealed class SvcSubmissions(
         var national = traveller.VettingBasis == VettingBases.Home || (traveller.VettingBasis is null && personal is not null && string.Equals(personal.Nationality, settings.NationalityCode, StringComparison.Ordinal));
         if (!national)
         {
-            return new FirstApprovalPreview("primary", null, null, null, null, null, null);
+            // ADR-051 decision 1: this country holds the profile, is part of the application and decides first.
+            var host = await catalogue.ProfileAsync(settings.Country, cancellationToken);
+            return new FirstApprovalPreview("primary", settings.Country, null, null, null, host?.PaymentMode ?? PaymentModes.PerCountry, host?.ExchangeRates);
         }
 
         var product = await catalogue.HomeApprovalProductAsync(settings.Country, cancellationToken);
@@ -322,9 +582,9 @@ public sealed class SvcSubmissions(
     }
 
     /// <summary>
-    /// ADR-049 decision 1: the first approver. A national of this home service's country goes to its home approval
-    /// product (none published: no home stage, as before ADR-049). Anyone else names a primary destination that
-    /// accepts citizens of non-members; the first destination when none is named.
+    /// ADR-049 decision 1, ADR-051 decision 1: the first approver. A national of this home service's country goes to its
+    /// home approval product (none published: no home stage, as before ADR-049). A citizen of a country that is not a
+    /// member is hosted by this country, which must be in the application and decides first.
     /// </summary>
     private async Task<(FirstApprovalKind Kind, string Approver, CatalogueItem? HomeProduct, SubmissionItem? Primary)> FirstApproverAsync(Traveller traveller, string nationality, IReadOnlyList<SubmissionItem> items, CancellationToken cancellationToken)
     {
@@ -339,25 +599,27 @@ public sealed class SvcSubmissions(
             return (FirstApprovalKind.Home, settings.Country, await catalogue.HomeApprovalProductAsync(settings.Country, cancellationToken), null);
         }
 
-        var named = items.Where(i => i.Primary).ToList();
-        if (named.Count > 1)
+        // ADR-051 decision 1: the member country that holds the profile decides first and is part of every application.
+        var country = settings.Country;
+        if (items.Any(i => i.Primary && !string.Equals(i.Destination, country, StringComparison.OrdinalIgnoreCase)))
         {
-            throw ServiceProblemException.Invalid("primary", "name one primary country");
+            throw ServiceProblemException.Invalid("primary", $"{country}, the member country that holds your profile, decides first");
         }
 
-        var primary = named.Count == 1 ? named[0] : items[0];
-        var country = primary.Destination.ToUpperInvariant();
+        var primary = items.FirstOrDefault(i => string.Equals(i.Destination, country, StringComparison.OrdinalIgnoreCase))
+            ?? throw ServiceProblemException.Invalid("primary", $"your application must include {country}, the member country that holds your profile");
         if (await catalogue.ProfileAsync(country, cancellationToken) is { AcceptsNonMemberNationals: false })
         {
-            throw ServiceProblemException.Invalid("primary", $"{country} does not decide first for citizens of countries that are not members: choose another primary country");
+            throw ServiceProblemException.Invalid("primary", $"{country} does not take applications from citizens of countries that are not members");
         }
 
         return (FirstApprovalKind.Primary, country, null, primary);
     }
 
     /// <summary>The fields a destination receives (and the consent records), from what its product asks for. Throws when the profile lacks something required.</summary>
-    private async Task<List<string>> DisclosureForAsync(Guid travellerId, string destination, ProductPublication publication, FinancialAssertionsV1? financial, IReadOnlyList<NameView> names, HomeAttestationRecord? homeAttestation, EmployerV1? employer, CancellationToken cancellationToken)
+    private async Task<List<string>> DisclosureForAsync(Guid travellerId, string destination, ProductPublication publication, ApplyContext context, CancellationToken cancellationToken)
     {
+        var (financial, names, homeAttestation, employer) = (context.Financial, context.Names, context.HomeAttestation, context.Employer);
         // FR-FIN-002, 015: a product may require financial evidence; it receives only its authorised assertion groups.
         if (publication.FinancialEvidence == FinancialEvidenceModes.Required && financial is null)
         {
@@ -413,6 +675,17 @@ public sealed class SvcSubmissions(
         if (identity?.Employer == true && employer is not null)
         {
             disclosed.Add("employer");
+        }
+
+        // ADR-051 decision 6: the address and phone go only where the service asks for them.
+        if (identity?.AddressRequired == true && context.Contact is null)
+        {
+            throw ServiceProblemException.Invalid("contact", $"{destination} needs your address and phone: add them to your profile first");
+        }
+
+        if (identity?.Address == true && context.Contact is not null)
+        {
+            disclosed.Add("contact");
         }
 
         return disclosed;
@@ -473,6 +746,7 @@ public sealed class SvcSubmissions(
         }
 
         var employer = disclosed.Contains("employer") ? ReadEmployer(traveller) : null;
+        var contact = disclosed.Contains("contact") ? profiles.ReadContact(traveller) : null;
         var sentAttachments = disclosed.Contains("attachments") ? await attachments.SentWithAsync(draft.Id, cancellationToken) : null;
         var answers = draft.SealedAnswers is null ? JsonSerializer.Deserialize<Dictionary<string, string>>(draft.AnswersJson, Outbox.JsonOptions) ?? [] : [];
         var renews = draft.RenewsDraftId is { } renewed ? (await session.GetAsync<DestinationDraft>(renewed, cancellationToken))?.ApplicationNumber : null;
@@ -480,7 +754,7 @@ public sealed class SvcSubmissions(
         var applicant = new ApplicantData(personal.GivenNames, personal.Surname, personal.DateOfBirth, personal.Nationality, sentNames is { Count: > 0 } ? sentNames : null, traveller.VettingBasis);
         var mapping = await SubjectForAsync(traveller.Id, draft.Destination, cancellationToken);
         var package = new SubmissionPackageV1(draft.Id, draft.SubmissionId, mapping.SubjectId, draft.ProductCode, draft.ProductVersion, draft.Expedited, applicant, await DocumentDataAsync(carrying, cancellationToken), evidence, answers, consent.Id, disclosed, financial, supportingData,
-            draft.Priority, attestation, employer, renews, draft.SealedAnswers, sentAttachments, firstApproval, prepaid);
+            draft.Priority, attestation, employer, renews, draft.SealedAnswers, sentAttachments, firstApproval, prepaid, contact);
         draft.Status = DraftStatus.Submitting;
         draft.UpdatedAt = now;
         await session.EnqueueAsync(Deployments.Node(draft.Destination), MessageTypes.SubmissionPackage, MessagePurposes.ApplicationProcessing, draft.Id.ToString(), package, now, cancellationToken);
@@ -507,8 +781,22 @@ public sealed class SvcSubmissions(
         var submissions = await vault.Session.Query<Submission>().Where(s => s.TravellerId == traveller.Id).OrderByDescending(s => s.CreatedAt).Take(100).ToListAsync(cancellationToken);
         var ids = submissions.Select(s => s.Id).ToList();
         var drafts = (await vault.Session.Query<DestinationDraft>().Where(d => ids.Contains(d.SubmissionId)).ToListAsync(cancellationToken)).ToLookup(d => d.SubmissionId);
-        return submissions.Select(s => new SubmissionView(s.Id, s.FirstApproval, s.FirstApprover, s.PaymentMode, s.ExternalStatus, s.CompletedAt, s.CardReleasedAt, s.CreatedAt,
-            drafts[s.Id].OrderBy(d => d.Role == DraftRole.Destination ? 1 : 0).ThenBy(d => d.Destination, StringComparer.Ordinal).Select(d => ToView(d, s)).ToList())).ToList();
+        var gateDocuments = drafts.SelectMany(g => g).Where(d => submissions.Any(s => s.FirstApprovalDraftId == d.Id)).Select(d => d.DocumentId).Distinct().ToList();
+        var expiries = (await vault.Session.Query<TravelDocument>().Where(d => gateDocuments.Contains(d.Id)).ToListAsync(cancellationToken)).ToDictionary(d => d.Id, d => d.ExpiresOn);
+        var open = submissions.FirstOrDefault(s => !SubmissionStatusRules.IsClosed(s.InternalStatus, Parts(s, [.. drafts[s.Id]])));
+        return submissions.Select(s =>
+        {
+            var gate = drafts[s.Id].FirstOrDefault(d => d.Id == s.FirstApprovalDraftId);
+            DateTimeOffset? approvedUntil = null;
+            if (gate is { Status: DraftStatus.Granted or DraftStatus.Expired, ValidUntil: { } until })
+            {
+                approvedUntil = expiries.TryGetValue(gate.DocumentId, out var expires) && new DateTimeOffset(expires.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) is var end && end < until ? end : until;
+            }
+
+            return new SubmissionView(s.Id, s.FirstApproval, s.FirstApprover, s.PaymentMode, s.ExternalStatus, s.CompletedAt, s.CardReleasedAt, s.CreatedAt,
+                drafts[s.Id].OrderBy(d => d.Role == DraftRole.Destination ? 1 : 0).ThenBy(d => d.Destination, StringComparer.Ordinal).ThenBy(d => d.CreatedAt).Select(d => ToView(d, s)).ToList(),
+                ReferenceEquals(s, open), approvedUntil);
+        }).ToList();
     }
 
     public async Task RespondAsync(Guid accountId, Guid draftId, Guid requestId, string response, CancellationToken cancellationToken)
@@ -732,7 +1020,8 @@ public sealed class SvcSubmissions(
 
         var wasCompleted = submission.InternalStatus == SubmissionInternalStatus.Completed;
         Refresh(submission, drafts);
-        if (!wasCompleted && submission.InternalStatus == SubmissionInternalStatus.Completed && submission.CardReleasedAt is null)
+        // ADR-051: an application completed again after an amendment or renewal adds the new countries to the card.
+        if (!wasCompleted && submission.InternalStatus == SubmissionInternalStatus.Completed)
         {
             var own = await catalogue.ProfileAsync(settings.Country, cancellationToken);
             await cards.ReleaseAsync(submission, drafts, print: own?.CardIssue != CardIssueModes.OnRequest, cancellationToken);
@@ -747,7 +1036,7 @@ public sealed class SvcSubmissions(
             var drafts = await vault.Session.Query<DestinationDraft>().Where(d => d.SubmissionId == submissionId).ToListAsync(cancellationToken);
             var wasCompleted = submission.InternalStatus == SubmissionInternalStatus.Completed;
             Refresh(submission, drafts);
-            if (!wasCompleted && submission.InternalStatus == SubmissionInternalStatus.Completed && submission.CardReleasedAt is null)
+            if (!wasCompleted && submission.InternalStatus == SubmissionInternalStatus.Completed)
             {
                 var own = await catalogue.ProfileAsync(settings.Country, cancellationToken);
                 await cards.ReleaseAsync(submission, drafts, print: own?.CardIssue != CardIssueModes.OnRequest, cancellationToken);
@@ -757,7 +1046,7 @@ public sealed class SvcSubmissions(
 
     private void Refresh(Submission submission, IReadOnlyList<DestinationDraft> drafts)
     {
-        var (internalStatus, externalStatus) = SubmissionStatusRules.Compute(drafts.Select(d => new SubmissionPart(d.Role, d.Status, d.Id == submission.FirstApprovalDraftId, d.IdentityCheckUrl is not null)).ToList());
+        var (internalStatus, externalStatus) = SubmissionStatusRules.Compute(Parts(submission, drafts));
         var now = timeProvider.GetUtcNow();
         if (internalStatus != submission.InternalStatus || externalStatus != submission.ExternalStatus)
         {
@@ -773,8 +1062,9 @@ public sealed class SvcSubmissions(
     }
 
     /// <summary>
-    /// One-step renewal (ADR-028): a new application to the same destination and product, at its current
-    /// version, with the earlier answers and the current profile. Not a extension: the destination decides again.
+    /// One-step renewal (ADR-028) of one country, inside its application (ADR-051 decision 4): a new line to the same
+    /// destination and product, at its current version, with the earlier answers and the current profile. Not an
+    /// extension: the destination decides again.
     /// </summary>
     public async Task<IReadOnlyList<DraftView>> RenewAsync(Guid accountId, Guid draftId, bool consentGiven, CancellationToken cancellationToken)
     {
@@ -784,14 +1074,21 @@ public sealed class SvcSubmissions(
             throw ServiceProblemException.Conflict("not-renewable", "only a granted or expired authorisation can be renewed");
         }
 
-        if (await vault.Session.Query<DestinationDraft>().AnyAsync(d => d.RenewsDraftId == draft.Id && d.Status != DraftStatus.NotAccepted && d.Status != DraftStatus.Withdrawn && d.Status != DraftStatus.Refused, cancellationToken))
+        var submission = await vault.Session.GetAsync<Submission>(draft.SubmissionId, global::NHibernate.LockMode.Upgrade, cancellationToken);
+        if (submission is null)
         {
-            throw ServiceProblemException.Conflict("renewal-open", "a renewal of this authorisation is already under way");
+            // Made before ADR-049: no application record, so the renewal starts a new application.
+            if (await vault.Session.Query<DestinationDraft>().AnyAsync(d => d.RenewsDraftId == draft.Id && d.Status != DraftStatus.NotAccepted && d.Status != DraftStatus.Withdrawn && d.Status != DraftStatus.Refused, cancellationToken))
+            {
+                throw ServiceProblemException.Conflict("renewal-open", "a renewal of this authorisation is already under way");
+            }
+
+            var answers = draft.SealedAnswers is null ? JsonSerializer.Deserialize<Dictionary<string, string>>(draft.AnswersJson, Outbox.JsonOptions) ?? [] : [];
+            return await SubmitAsync(accountId, new SubmissionInput([new SubmissionItem(draft.Destination, draft.ProductCode, false, answers, draft.Priority, SealedAnswers: draft.SealedAnswers)], consentGiven), draft, cancellationToken);
         }
 
-        // ADR-037: sealed answers are sent again as they are; this service cannot read them.
-        var answers = draft.SealedAnswers is null ? JsonSerializer.Deserialize<Dictionary<string, string>>(draft.AnswersJson, Outbox.JsonOptions) ?? [] : [];
-        return await SubmitAsync(accountId, new SubmissionInput([new SubmissionItem(draft.Destination, draft.ProductCode, false, answers, draft.Priority, SealedAnswers: draft.SealedAnswers)], consentGiven), draft, cancellationToken);
+        var existing = await vault.Session.Query<DestinationDraft>().Where(d => d.SubmissionId == submission.Id).ToListAsync(cancellationToken);
+        return await RenewLinesAsync(accountId, submission, existing, [draft], consentGiven, cancellationToken);
     }
 
     /// <summary>

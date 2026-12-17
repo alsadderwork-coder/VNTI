@@ -38,7 +38,8 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var home = stack.Client("home");
+        // ADR-051: a visitor applying to TT is hosted by TT.
+        var home = stack.Client("home-tt");
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
 
@@ -150,7 +151,18 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
         var sim = stack.Client("simulators");
         PilotStack.UseToken(ttHome, await TravellerFlow.RegisterAndSignInAsync(ttHome, sim, $"no-basis-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(ttHome, "Omar", $"Basis{Guid.NewGuid():N}"[..12], $"LB{Random.Shared.Next(1000000, 9999999)}", ct);
-        (await SubmitAsync(ttHome, "JM", "JM-VISIT-MULTI", null, ct)).EnsureSuccessStatusCode();
+        // ADR-051: TT holds this visitor's profile, so TT is in the application and decides first; JM's line follows.
+        var both = await ttHome.PostAsJsonAsync("/api/traveller/submissions", new
+        {
+            consentGiven = true,
+            items = new[]
+            {
+                new { destination = "TT", productCode = "TT-VISIT-30", expedited = false, priority = false, answers = TravellerFlow.Answers, travelDocument = (string?)null },
+                new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = false, priority = false, answers = TravellerFlow.Answers, travelDocument = (string?)null },
+            },
+        }, ct);
+        Assert.True(both.IsSuccessStatusCode, await both.Content.ReadAsStringAsync(ct));
+        await PayAsync(ttHome, sim, "TT", ct);
         var notAccepted = await TravellerFlow.WaitForStatusAsync(ttHome, "JM", "NotAccepted", ct);
         Assert.Contains("no data exchange agreement", notAccepted.Single(d => d.GetProperty("destination").GetString() == "JM").GetRawText());
     }
@@ -166,7 +178,8 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
             }
         });
         var ct = TestContext.Current.CancellationToken;
-        var home = stack.Client("home");
+        // ADR-051: a visitor applying to TT is hosted by TT.
+        var home = stack.Client("home-tt");
         var sim = stack.Client("simulators");
         var tt = stack.Client("TT");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
@@ -283,8 +296,11 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
         Assert.True(requested.IsSuccessStatusCode, await requested.Content.ReadAsStringAsync(ct));
         var second = await TravellerFlow.SignedInAsync(stack, country, $"supervisor2@{lower}.vnti.test");
         (await second.PostAsync($"/api/countries/{country}/products/{draftId}/approve", null, ct)).EnsureSuccessStatusCode();
-        var home = stack.Client("home");
-        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.EnumerateArray().Any(p => p.GetProperty("name").GetString() == name), $"{name} in catalogue");
+        foreach (var client in new[] { "home", "home-tt" })
+        {
+            var home = stack.Client(client);
+            await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.EnumerateArray().Any(p => p.GetProperty("name").GetString() == name), $"{name} in {client} catalogue");
+        }
     }
 
     private static Task<HttpResponseMessage> SubmitAsync(HttpClient home, string destination, string product, string? travelDocument, CancellationToken ct) =>

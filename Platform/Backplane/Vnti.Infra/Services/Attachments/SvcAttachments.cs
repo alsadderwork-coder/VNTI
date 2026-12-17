@@ -226,7 +226,7 @@ public sealed class SvcAttachments(
         return (await query.OrderBy(a => a.Destination).ThenBy(a => a.ProductCode).ThenBy(a => a.RequirementCode).ToListAsync(cancellationToken)).Select(ToView).ToList();
     }
 
-    /// <summary>An unsent upload can be removed; a sent one stays with its application.</summary>
+    /// <summary>An unsent upload or a profile document can be removed; a sent copy stays with its application.</summary>
     public async Task DeleteAsync(Guid accountId, Guid id, CancellationToken cancellationToken)
     {
         var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
@@ -267,6 +267,7 @@ public sealed class SvcAttachments(
         // ADR-049 decision 3: a document uploaded once for several services is copied to each application that asks for it.
         var shared = await session.Query<TravellerAttachment>()
             .Where(a => a.TravellerId == traveller.Id && a.Destination == Shared && a.DraftId == null && codes.Contains(a.RequirementCode))
+            .OrderByDescending(a => a.UploadedAt)
             .ToListAsync(cancellationToken);
         foreach (var file in shared.Where(f => !files.Any(x => x.RequirementCode == f.RequirementCode) && f.ContentProtected is not null))
         {
@@ -310,6 +311,18 @@ public sealed class SvcAttachments(
         var sent = new List<AttachmentV1>();
         foreach (var file in files.OrderBy(f => f.RequirementCode, StringComparer.Ordinal))
         {
+            // ADR-051 decision 6: a document uploaded for one service also becomes a profile document of its type,
+            // reused by later applications, amendments and renewals, unless the profile already holds one.
+            if (file.ContentProtected is not null && !shared.Any(f => f.RequirementCode == file.RequirementCode))
+            {
+                var kept = TravellerAttachment.Create(Guid.CreateVersion7(), traveller.Id, Shared, Shared, file.RequirementCode, file.FileName, file.MediaType, file.SizeBytes, file.Sha256, now);
+                kept.ContentProtected = file.ContentProtected;
+                kept.ScanVerdict = file.ScanVerdict;
+                kept.ScanEngine = file.ScanEngine;
+                await session.SaveAsync(kept, cancellationToken);
+                shared.Add(kept);
+            }
+
             file.DraftId = draft.Id;
             file.SentAt = now;
             sent.Add(new AttachmentV1(file.RequirementCode, file.FileName, file.MediaType, file.SizeBytes, file.Sha256, protector.Unprotect(file.ContentProtected!)));
@@ -326,20 +339,14 @@ public sealed class SvcAttachments(
             .Select(f => new AttachmentV1(f.RequirementCode, f.FileName, f.MediaType, f.SizeBytes, f.Sha256, protector.Unprotect(f.ContentProtected!))).ToList();
     }
 
-    /// <summary>Removes the shared uploads a submission has copied to its applications (ADR-049).</summary>
-    public async Task DropSharedAsync(Guid travellerId, CancellationToken cancellationToken)
-    {
-        foreach (var file in await vault.Session.Query<TravellerAttachment>().Where(a => a.TravellerId == travellerId && a.Destination == Shared && a.DraftId == null).ToListAsync(cancellationToken))
-        {
-            await vault.Session.DeleteAsync(file, cancellationToken);
-        }
-    }
-
-    /// <summary>Removes uploads that were never sent within <see cref="UnsentLifetime"/>. Run by the home jobs worker.</summary>
+    /// <summary>
+    /// Removes uploads for one service that were never sent within <see cref="UnsentLifetime"/>. Run by the home jobs
+    /// worker. Profile documents (ADR-051 decision 6, the shared uploads) stay until the traveller deletes them.
+    /// </summary>
     public async Task<int> PurgeUnsentAsync(CancellationToken cancellationToken)
     {
         var cutoff = timeProvider.GetUtcNow() - UnsentLifetime;
-        var stale = await vault.Session.Query<TravellerAttachment>().Where(a => a.DraftId == null && a.UploadedAt < cutoff).ToListAsync(cancellationToken);
+        var stale = await vault.Session.Query<TravellerAttachment>().Where(a => a.DraftId == null && a.Destination != Shared && a.UploadedAt < cutoff).ToListAsync(cancellationToken);
         foreach (var attachment in stale)
         {
             await vault.Session.DeleteAsync(attachment, cancellationToken);

@@ -159,7 +159,8 @@ public sealed record SubmissionPackageV1(
     string? SealedAnswers = null,
     IReadOnlyList<AttachmentV1>? Attachments = null,
     FirstApprovalV1? FirstApproval = null,
-    PrepaidV1? Prepaid = null);
+    PrepaidV1? Prepaid = null,
+    ContactDetailsV1? Contact = null);
 
 /// <summary>
 /// ADR-049: this application is the submission's first approval. It lists the destinations that wait for it and,
@@ -180,6 +181,9 @@ public sealed record PrepaidV1(string Collector, string Reference, decimal Amoun
 
 /// <summary>The traveller's employer or sponsoring organisation (ADR-028), sent only where the product asks for it.</summary>
 public sealed record EmployerV1(string Organisation, string Role, string Country, string? RegistrationNumber);
+
+/// <summary>ADR-051 decision 6: the traveller's postal address and phone, sent only where a service asks for them.</summary>
+public sealed record ContactDetailsV1(string AddressLine1, string? AddressLine2, string City, string? Region, string? PostalCode, string Country, string Phone);
 
 /// <summary>A home-country attestation as the home node signed it, forwarded unchanged (ADR-028).</summary>
 public sealed record HomeAttestationV1(string IssuingCountry, string Attestation);
@@ -444,7 +448,9 @@ public sealed record IdentityRequirements(
     IReadOnlyList<string>? SupportingDocuments = null,
     bool SupportingDocumentsRequired = false,
     bool Employer = false,
-    bool EmployerRequired = false);
+    bool EmployerRequired = false,
+    bool Address = false,
+    bool AddressRequired = false);
 
 /// <summary>
 /// A question the destination asks (FR-CAT). Kinds: text, number, date, choice. A choice question takes one code from the
@@ -604,8 +610,11 @@ public static class ParticipationTiers
 /// <param name="Currency">The currency of this country's fees and of its exchange rates.</param>
 /// <param name="ExchangeRates">Units of <paramref name="Currency"/> for one unit of each other currency, set by the country.</param>
 /// <param name="CardIssue">ADR-049 decision 8: <c>automatic</c> or <c>onRequest</c>.</param>
+/// <param name="ReapplyAfterDays">ADR-051 decision 3: days after a refusal before the country can be asked again in an amendment.</param>
+/// <param name="TravellerPortalUrl">ADR-051 decision 1: the country's traveller portal, where its citizens and the non-member citizens it hosts sign up.</param>
 public sealed record CountryProfileV1(string Country, string Participation, bool HomeAttestation, string? NationalityCode, string? FastTrackLanes, DateTimeOffset PublishedAt, IReadOnlyList<string>? LaneRecognition = null,
-    bool AcceptsNonMemberNationals = true, string? PaymentMode = null, string? Currency = null, IReadOnlyDictionary<string, decimal>? ExchangeRates = null, string? CardIssue = null);
+    bool AcceptsNonMemberNationals = true, string? PaymentMode = null, string? Currency = null, IReadOnlyDictionary<string, decimal>? ExchangeRates = null, string? CardIssue = null,
+    int ReapplyAfterDays = 0, string? TravellerPortalUrl = null);
 
 /// <summary>Home to home node: the consented data a citizen sends to ask for a home-country attestation.</summary>
 public sealed record HomeAttestationRequestV1(Guid RequestId, string SubjectId, ApplicantData Applicant, DocumentData Document, IReadOnlyList<EvidenceSummary> Evidence, Guid ConsentId, DateTimeOffset RequestedAt);

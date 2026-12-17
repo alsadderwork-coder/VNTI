@@ -17,7 +17,8 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	]);
 	// Reconsideration windows per destination product, as published (FR-APP-014).
 	const reconsideration = Object.fromEntries(catalogue.map((c) => [`${c.destination}:${c.productCode}`, c.publication.reconsiderationDays ?? null]));
-	return { drafts, reconsideration, sent, submissions: submissions.filter((x) => x.applications.length > 1), submitted: url.searchParams.has('submitted') };
+	// ADR-051: one application per traveller, shown with its countries; older closed ones stay listed.
+	return { drafts, reconsideration, sent, submissions, open: submissions.find((x) => x.open) ?? null, submitted: url.searchParams.has('submitted') };
 };
 
 async function post(cookies: Parameters<typeof api.call>[0], path: string, body?: unknown) {
@@ -58,6 +59,11 @@ export const actions: Actions = {
 	renew: async ({ request, cookies }) => {
 		const form = await request.formData();
 		return post(cookies, `/api/traveller/applications/${form.get('id')}/renew`, { consentGiven: form.get('consent') === 'on' });
+	},
+	// ADR-051 decision 4: renew every granted or expired country of the application at once.
+	renewApplication: async ({ request, cookies }) => {
+		const form = await request.formData();
+		return post(cookies, `/api/traveller/submissions/${form.get('id')}/renew`, { consentGiven: form.get('consent') === 'on' });
 	},
 	// ADR-028: lost or replaced phone; every destination cancels its wallet copies and sends a new offer.
 	walletReset: async ({ cookies }) => {

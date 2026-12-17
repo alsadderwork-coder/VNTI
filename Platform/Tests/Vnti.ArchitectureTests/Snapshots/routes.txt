@@ -100,6 +100,8 @@ main home POST /api/traveller/profile/continuity/withdraw profile.self
 main home POST /api/traveller/profile/documents profile.self
 main home POST /api/traveller/profile/verify-identity profile.self
 main home POST /api/traveller/submissions profile.self
+main home POST /api/traveller/submissions/{id:guid}/countries profile.self
+main home POST /api/traveller/submissions/{id:guid}/renew profile.self
 main home POST /api/traveller/trips profile.self
 main home POST /api/traveller/wallet/approve profile.self
 main home POST /api/traveller/wallet/reset profile.self
@@ -117,6 +119,7 @@ main home POST /wallet/provider/challenge anonymous limit:sign-in
 main home PUT /api/platform/roles/{code} roles.manage
 main home PUT /api/platform/settings/{id:guid} settings.manage
 main home PUT /api/traveller/language profile.self
+main home PUT /api/traveller/profile/contact profile.self
 main home PUT /api/traveller/profile/employer profile.self
 main home PUT /api/traveller/profile/names profile.self
 main home PUT /api/traveller/profile/personal profile.self

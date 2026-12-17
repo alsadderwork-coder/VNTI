@@ -311,6 +311,8 @@ export const adminAr: Record<keyof typeof adminEn, string> = {
 	'set.paymentMode': 'الدفع عندما توافق هذه الدولة أولاً',
 	'set.paymentMode.perCountry': 'كل دولة تتقاضى رسومها بنفسها',
 	'set.paymentMode.single': 'دفعة واحدة تُحصَّل هنا عن جميع الدول المختارة',
+	'set.reapplyAfterDays': 'مدة الانتظار بعد الرفض (بالأيام)',
+	'set.reapplyAfterDaysHelp': 'لا يمكن للمسافر الذي رفضت هذه الدولة طلبه أن يضيفها إلى طلبه من جديد إلا بعد هذا العدد من الأيام. القيمة 0 تعني فوراً.',
 	'set.cardIssue': 'بطاقة التخليص المسبق (بصفتها دولة المواطن)',
 	'set.cardIssue.automatic': 'إصدار وطباعة تلقائياً بعد أن تبت جميع الدول',
 	'set.cardIssue.onRequest': 'إصدار بعد أن تبت جميع الدول، والطباعة عند طلب المسافر',

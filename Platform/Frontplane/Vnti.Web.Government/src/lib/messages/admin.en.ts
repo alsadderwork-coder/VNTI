@@ -309,6 +309,8 @@ export const adminEn = {
 	'set.paymentMode': 'Payment when this country approves first',
 	'set.paymentMode.perCountry': 'Each country takes its own payment',
 	'set.paymentMode.single': 'One payment, collected here for every chosen country',
+	'set.reapplyAfterDays': 'Waiting period after a refusal (days)',
+	'set.reapplyAfterDaysHelp': 'A traveller whose application this country refused can add it to their application again only after this many days. 0 means at once.',
 	'set.cardIssue': 'Pre-clearance card (as home country)',
 	'set.cardIssue.automatic': 'Issue and print automatically once every country has decided',
 	'set.cardIssue.onRequest': 'Issue once every country has decided; print when the traveller asks',

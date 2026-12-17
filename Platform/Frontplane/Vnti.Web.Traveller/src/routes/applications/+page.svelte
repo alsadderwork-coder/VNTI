@@ -38,7 +38,7 @@
 
 <div class="grid gap-6">
 	<PageHeader title={t('applications.title')} subtitle={t('applications.lead')} icon={FileText}>
-		{#snippet actions()}<Button href="/apply"><Plus />{t('applications.new')}</Button>{/snippet}
+		{#snippet actions()}<Button href="/apply"><Plus />{data.open ? t('applications.addCountries') : t('applications.new')}</Button>{/snippet}
 	</PageHeader>
 
 	{#if data.submitted}<Alert>{t('applications.submitted')}</Alert>{/if}
@@ -57,6 +57,7 @@
 	{#if data.submissions.length}
 		<div class="grid gap-3">
 			<h2 class="font-semibold">{t('applications.submissions')}</h2>
+			<p class="text-xs text-muted-foreground">{t('applications.oneRule')}</p>
 			{#each data.submissions as sub (sub.id)}
 				<div class="grid gap-2 rounded-xl border bg-card p-4 text-sm">
 					<div class="flex flex-wrap items-center gap-2">
@@ -71,6 +72,24 @@
 						{/each}
 					</div>
 					<p class="text-xs text-muted-foreground">{sub.cardReleasedAt ? t('applications.sub.card') : t('applications.sub.cardWaiting')}</p>
+					{#if sub.approvedUntil}<p class="text-xs">{t('applications.sub.approvedUntil', { country: country(sub.firstApprover), when: f.date(sub.approvedUntil) })}</p>{/if}
+					{#if sub.open}
+						{@const renewable = sub.applications.filter((a) => a.role !== 'HomeApproval' && (a.status === 'Granted' || a.status === 'Expired') && !renewing.has(a.id))}
+						<div class="flex flex-wrap items-start gap-2 border-t pt-2">
+							<Button href="/apply" variant="outline" size="sm"><Plus />{t('applications.addCountries')}</Button>
+							{#if renewable.length}
+								<details class="min-w-0 flex-1 rounded-lg border p-2">
+									<summary class="cursor-pointer text-sm font-medium">{t('applications.renewAll.title')}</summary>
+									<form method="POST" action="?/renewApplication" class="mt-2 grid gap-2">
+										<input type="hidden" name="id" value={sub.id} />
+										<p class="text-xs text-muted-foreground">{t('applications.renewAll.body', { countries: renewable.map((a) => country(a.destination)).join(', ') })}</p>
+										<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="consent" required class="mt-0.5 size-4" /><span>{t('apply.consent')}</span></label>
+										<div><Button type="submit" variant="outline" size="sm">{t('applications.renewAll.button')}</Button></div>
+									</form>
+								</details>
+							{/if}
+						</div>
+					{/if}
 				</div>
 			{/each}
 		</div>
