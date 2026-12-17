@@ -6,7 +6,7 @@ import type { ContinuityCase } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
-	requireProfiles(locals, HP.duplicateReview);
+	requireProfiles(locals, HP.duplicates);
 	const all = url.searchParams.get('all') === '1';
 	const cases = await homeApi.call<ContinuityCase[]>(cookies, `/api/platform/continuity?openOnly=${!all}`).catch(onProfileSessionEnd);
 	return { cases, all };
@@ -14,7 +14,7 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 
 export const actions: Actions = {
 	default: async ({ request, cookies, locals }) => {
-		requireProfiles(locals, HP.duplicateReview);
+		requireProfiles(locals, HP.duplicates);
 		const f = await request.formData();
 		return homePost(cookies, `/api/platform/continuity/${f.get('id')}/decide`, { approve: f.get('decision') === 'approve', note: String(f.get('note') ?? '').trim() }, i18n(locals.locale).t('prof.done.decided'));
 	}

@@ -112,7 +112,7 @@ services:
     environment:
       ORIGIN: https://gov-jm.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
-      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-jm.json,${VNTI_TEST_USERS_DIR:-/none}/test-users-home-jm.json
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-jm.json
 
   home-tt:
     ports: !reset []
@@ -139,7 +139,7 @@ services:
     environment:
       ORIGIN: https://gov-tt.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
-      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-tt.json,${VNTI_TEST_USERS_DIR:-/none}/test-users-home-tt.json
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-tt.json
 
   home-bb:
     ports: !reset []
@@ -166,7 +166,7 @@ services:
     environment:
       ORIGIN: https://gov-bb.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
-      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-bb.json,${VNTI_TEST_USERS_DIR:-/none}/test-users-home-bb.json
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-bb.json
 
   home-gy:
     ports: !reset []
@@ -193,7 +193,7 @@ services:
     environment:
       ORIGIN: https://gov-gy.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
-      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-gy.json,${VNTI_TEST_USERS_DIR:-/none}/test-users-home-gy.json
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-gy.json
 
   home-bs:
     ports: !reset []
@@ -220,7 +220,7 @@ services:
     environment:
       ORIGIN: https://gov-bs.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
-      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-bs.json,${VNTI_TEST_USERS_DIR:-/none}/test-users-home-bs.json
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-bs.json
 
   home-ht:
     ports: !reset []
@@ -247,7 +247,7 @@ services:
     environment:
       ORIGIN: https://gov-ht.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
-      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-ht.json,${VNTI_TEST_USERS_DIR:-/none}/test-users-home-ht.json
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-ht.json
 
   home-sr:
     ports: !reset []
@@ -274,7 +274,7 @@ services:
     environment:
       ORIGIN: https://gov-sr.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
-      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-sr.json,${VNTI_TEST_USERS_DIR:-/none}/test-users-home-sr.json
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-sr.json
 
   home-bz:
     ports: !reset []
@@ -301,7 +301,7 @@ services:
     environment:
       ORIGIN: https://gov-bz.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
-      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-bz.json,${VNTI_TEST_USERS_DIR:-/none}/test-users-home-bz.json
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-bz.json
 
   home-jo:
     ports: !reset []
@@ -328,7 +328,7 @@ services:
     environment:
       ORIGIN: https://gov-jo.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
-      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-jo.json,${VNTI_TEST_USERS_DIR:-/none}/test-users-home-jo.json
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-jo.json
 
 volumes:
   caddy-data:

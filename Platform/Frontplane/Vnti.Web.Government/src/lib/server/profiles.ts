@@ -5,17 +5,18 @@ import { homeApi } from '#lib/server/api.js';
 import { can } from '#lib/permissions.js';
 
 /**
- * ADR-052: a citizen profile page needs the home session and one of its permissions. The home service enforces the
- * same permission; this only keeps the page from rendering for someone who cannot use it.
+ * ADR-052: a citizen profile page needs a signed-in staff account with one of the profile permissions. The home
+ * service checks the same permission on the node's token; this only keeps the page from rendering for someone who
+ * cannot use it.
  */
 export function requireProfiles(locals: App.Locals, ...permissions: string[]) {
-	const account = locals.profileAccount;
+	const account = locals.account;
 	if (!account) redirect(303, '/login');
 	if (permissions.length && !permissions.some((p) => can(account, p))) error(403, 'Not allowed');
 	return account;
 }
 
-/** A 401 from the home service after a failed refresh ends the citizen profile session. */
+/** A 401 from the home service after a failed refresh ends the session. */
 export function onProfileSessionEnd(e: unknown): never {
 	if (e instanceof ApiError && e.status === 401) redirect(303, '/login');
 	throw e;

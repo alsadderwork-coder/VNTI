@@ -6,6 +6,10 @@
 {{- $config := include "vnti.commonEnv" $root | fromYaml -}}
 {{- $_ := set $config "Deployment__Role" "Home" -}}
 {{- $_ := set $config "Deployment__Issuer" (printf "%s://%s" $root.Values.publicScheme $homeApi) -}}
+{{- /* ADR-052: the country's staff sign in at the node; the home service accepts their tokens for citizen profile work. */}}
+{{- $_ := set $config "Home__CountryStaff__Issuer" (printf "%s://%s" $root.Values.publicScheme (include "vnti.host" (dict "root" $root "key" "nodeApi"))) -}}
+{{- $_ := set $config "Home__CountryStaff__Audience" "vnti" -}}
+{{- $_ := set $config "Home__CountryStaff__JwksUrl" "http://node-api-main/.well-known/jwks.json" -}}
 {{- $_ := set $config "Home__NationalityCode" (required "country.nationalityCode is required, e.g. JAM" $country.nationalityCode) -}}
 {{- $_ := set $config "Home__TravellerPortalUrl" (include "vnti.url" (dict "root" $root "key" "webTraveller")) -}}
 {{- $_ := set $config "Programme__PhysicalCard__Enabled" (toString (default false $country.physicalCard)) -}}

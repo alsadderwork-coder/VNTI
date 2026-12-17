@@ -132,8 +132,7 @@ public sealed class SvcStaffAccounts(UnitOfWork unitOfWork, SvcAudit audit, Pass
     {
         var code = RandomNumberGenerator.GetString(CodeAlphabet, 10);
         account.EmailVerificationCodeHash = $"{SvcAccountAuth.Hash($"{account.Id}:{code}")}|{(now + InvitationLifetime).ToUnixTimeSeconds()}";
-        // ADR-052: both kinds of staff use the government portal; the person picks this section when accepting.
-        var where = Platform ? "the Citizen profiles section of the VNTI government portal" : $"the Case work section of the VNTI {countryCode} government portal";
+        var where = Platform ? "the VNTI operations console" : $"the VNTI {countryCode} officer portal";
         await notifications.SendAsync(account.Email, "Your VNTI staff invitation", $"You have been invited to {where}. Your invitation code is {code}. It expires in {(int)InvitationLifetime.TotalHours} hours. Choose your password when you accept it.", cancellationToken);
     }
 

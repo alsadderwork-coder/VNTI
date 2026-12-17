@@ -5,7 +5,7 @@ import type { ChainVerification } from '#lib/types.js';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
-	requireProfiles(locals, HP.auditRead);
+	requireProfiles(locals, HP.audit);
 	const result = await homeApi.call<{ home: ChainVerification; vault: ChainVerification }>(cookies, '/api/platform/audit/verify').catch(onProfileSessionEnd);
 	return { result };
 };

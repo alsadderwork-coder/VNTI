@@ -43,7 +43,7 @@ Access between countries: government portal, *Integration clients*, signed in as
 |---|---|
 | http://localhost:3000 | Traveller portal of the JM home service (JAM nationals, and non-member nationals who last visited JM) |
 | http://localhost:3003 | Traveller portal of the TT home service (TTO nationals, and non-member nationals who last visited TT) |
-| http://localhost:3001 | Government portal of JM: case work as destination (every case goes to an officer) and, ADR-052, the Citizen profiles section of the JM home service (reviewer: possible duplicates, identity continuity, data subject requests, audit; administrator: profile staff and trust store). One sign-in form for both; accounts `officer@jm.vnti.test`, `reviewer@home-jm.vnti.test` and so on, listed on the sign-in page |
+| http://localhost:3001 | Government portal of JM: case work as destination (every case goes to an officer) and, ADR-052, the Citizen profiles section of the JM home service (profile reviewer: possible duplicates, identity continuity, data subject requests, audit; profile administrator: trust store). One staff account per person; accounts `officer@jm.vnti.test`, `reviewer@jm.vnti.test`, `profiles-admin@jm.vnti.test` and so on, listed on the sign-in page |
 | http://localhost:3002 | Government portal of TT (auto-grant when every finding is satisfied), with the TT Citizen profiles section |
 | http://localhost:5300 | Simulators: mailbox, payment pages, outage switches, verifier |
 | http://localhost:3010, 3017 | Jordan (ADR-050): traveller portal (JOR nationals, and visitors), government portal. Home API 5109, node 5209, integration hosts 5119 and 5219 |
@@ -91,7 +91,7 @@ VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO node Platform/Cloud/ops/smoke.mjs   # 
 ```
 
 It checks the health of each home service, node and the simulators, each node's member list, the sign-in pages of
-the portals, the potential countries page, an officer sign-in and a citizen profile reviewer sign-in per country. Then a new
+the portals, the potential countries page, an officer sign-in per country and a citizen profile reviewer's node token read at that country's home service. Then a new
 synthetic traveller registers at the first country's home service, verifies the e-mail, completes the profile, applies
 to the second country and pays; the destination's case history must show that the payment moved the case into
 assessment; the case is granted there (by the workflow's auto-grant or by the officer) and the traveller sees the
@@ -114,7 +114,7 @@ real deployment.
 11. Arabic: use the language link in either portal's header. Both portals are fully translated, right to left; the traveller's choice also sets the language of their notifications.
 12. Wallet: a granted application shows "Add to a wallet" with an `openid-credential-offer://` link. The issuer metadata is at http://localhost:5202/.well-known/openid-credential-issuer and the status list at http://localhost:5202/statuslists/1. `Platform/Tests/Vnti.IntegrationTests/EndToEnd/WalletAppFlowTests.cs` runs the mobile wallet's code against a node. To try the app on an Android device or emulator: build it with `scripts/build-mobile.sh` (needs the `maui-android` workload and the Android SDK), set `Node__PublicBaseUrl=http://<your computer's LAN address>:5202` in `node-tt.env` so the offer names an address the phone and the other containers can both reach, restart `node-tt`, and deploy a Debug build (`dotnet build -t:Run -f net10.0-android` in `Platform/Mobile/Vnti.Wallet.App`). Open the offer link on the phone, or paste it into the app; Debug builds accept plain http, Release builds refuse it.
 13. Policy simulation: on a supervisor's Products page, Simulate runs synthetic cases against that version and the published one and marks what changed.
-14. Staff: sign in as the country administrator (admin@jm.vnti.test) to invite, change roles of, deactivate and unlock officer accounts; invitations arrive in the simulator mailbox. In the government portal's Citizen profiles section, home administrators (admin@home-jm.vnti.test) manage profile staff and the CSCA trust store.
+14. Staff: sign in as the country administrator (admin@jm.vnti.test) to invite, change roles of, deactivate and unlock officer accounts; invitations arrive in the simulator mailbox. In the government portal's Citizen profiles section, profile administrators (profiles-admin@jm.vnti.test) manage the CSCA trust store; the country administrator gives the profile roles on the Staff page.
 15. Movements: TT and JM officers see border feed discrepancies under Movements; post synthetic crossings to the simulator (`POST http://localhost:5300/border/v1/{country}/crossings`, described on the simulator home page), which signs and forwards them to the node.
 16. Notification templates: a supervisor opens Notifications in the government portal and saves a template for an event and language; the next status change of that event uses it (simulator mailbox).
 17. Refunds and disputes: on a paid case a supervisor requests a full or partial refund with a reason; the simulator confirms it by webhook a moment later. `POST http://localhost:5300/payments/v1/checkouts/{id}/dispute?outcome=opened|won|lost` raises a dispute.
@@ -178,7 +178,7 @@ The repository and the shared environments hold synthetic data only. A real pass
 For a Jordanian passport (the simulated member country Jordan):
 
 1. On http://localhost:5300/registry/jor, upload Jordan's CSCA certificate and its current CRL (or a master list or LDIF file that holds them), and add yourself as a person with the passport's number, names, date of birth and expiry, and a photo.
-2. Wait a minute and check the government portal of Jordan (http://localhost:3017, home administrator `admin@home-jo.vnti.test`), Citizen profiles, Trust store: the CSCA is listed as Active with its CRL.
+2. Wait a minute and check the government portal of Jordan (http://localhost:3017, profile administrator `profiles-admin@jo.vnti.test`), Citizen profiles, Trust store: the CSCA is listed as Active with its CRL.
 3. Register at the Jordan traveller portal (http://localhost:3010) or in the app with the Jordan home service (`http://<this computer>:5109`), nationality JOR, and add the passport exactly as on the data page.
 4. In the app, Verify identity, Read chip, and hold the passport against the back of the phone until the read finishes. The app sends only EF.SOD and DG1 to its home service; the face image (DG2) stays on the phone. The profile shows document authenticity from the register and the chip status: Verified when the signature chains to the uploaded CSCA, the CRL is current and DG1 matches the passport entered. On the web portal (no chip reader) the simulators issue a synthetic chip instead, so only the register check is real there.
 5. When finished, remove the person and the certificate on the register page, withdraw the anchor in each trust store, or reset the stack (`down -v`) so nothing remains in the local databases.

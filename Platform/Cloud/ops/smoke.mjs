@@ -109,11 +109,12 @@ for (const cc of countries) {
 		if (!officer) throw new Error('no officer test user');
 		await signIn(u.node, officer.email, officer.password);
 	});
-	// ADR-052: the government portal also signs citizen profile staff in to the home service.
-	await check(`citizen profile reviewer sign-in at home ${cc}`, async () => {
-		const reviewer = testUsers(`test-users-home-${cc.toLowerCase()}.json`).find((u) => u.role === 'platform-reviewer');
-		if (!reviewer) throw new Error('no home reviewer test user');
-		await call(`${u.home}/auth/v1/platform/login`, { method: 'POST', body: { email: reviewer.email, password: reviewer.password } });
+	// ADR-052: one staff account per country; the home service accepts the node's token for citizen profile work.
+	await check(`citizen profile reviewer of ${cc} reads the home duplicate queue`, async () => {
+		const reviewer = testUsers(`test-users-${cc.toLowerCase()}.json`).find((u) => u.role === 'profile-reviewer');
+		if (!reviewer) throw new Error('no profile reviewer test user');
+		const token = await signIn(u.node, reviewer.email, reviewer.password);
+		await call(`${u.home}/api/platform/duplicates`, { token });
 	});
 }
 
