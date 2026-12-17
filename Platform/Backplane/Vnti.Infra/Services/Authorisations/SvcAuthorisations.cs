@@ -58,9 +58,20 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
 {
     private const string NumberAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-    public async Task<Authorisation> GrantAsync(DestinationApplication application, ProductDefinition definition, SubmissionPackageV1 package, string actor, string reason, CancellationToken cancellationToken)
+    /// <summary>
+    /// Grants the application. A home approval (ADR-049) issues no authorisation: the home country approves its citizen's
+    /// submission, which then goes to the destinations; returns null for it.
+    /// </summary>
+    public async Task<Authorisation?> GrantAsync(DestinationApplication application, ProductDefinition definition, SubmissionPackageV1 package, string actor, string reason, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
+        if (definition.Kind == ProductKinds.HomeApproval)
+        {
+            await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "home-approval.approved", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
+            await caseStatus.MoveAsync(application, ApplicationStatus.Granted, actor, reason, cancellationToken, new StatusExtras(NextAction: "Approved by your home country; sent to the destinations"));
+            return null;
+        }
+
         var documentEnd = new DateTimeOffset(package.Document.ExpiresOn.ToDateTime(new TimeOnly(23, 59, 59)), TimeSpan.Zero);
         var validUntil = now.AddDays(definition.ValidityDays) < documentEnd ? now.AddDays(definition.ValidityDays) : documentEnd;
         var authorisation = Authorisation.Create(

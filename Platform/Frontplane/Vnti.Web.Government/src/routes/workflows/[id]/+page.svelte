@@ -9,7 +9,7 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { Save, Send, CheckCheck, Undo2, FlaskConical, Braces, Workflow, Play, ShieldCheck, TriangleAlert, Luggage } from '@lucide/svelte';
+	import { Save, Send, CheckCheck, Undo2, FlaskConical, Braces, Workflow, Play, ShieldCheck, TriangleAlert, Luggage, Flag, Plus, Trash2 } from '@lucide/svelte';
 	import Button from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
@@ -28,11 +28,47 @@
 	const version = $derived(data.version);
 	const editable = $derived(version.status === 'Draft');
 	// The designer edits the definition as designed: block steps stay blocks until the version is submitted.
-	const initial = untrack(() => JSON.parse(data.version.designJson ?? data.version.definitionJson) as Record<string, unknown> & { workflow?: { steps: Step[]; tripEntry?: string | null } });
+	type Flow = { steps: Step[]; tripEntry?: string | null };
+	type Variant = { name: string; nationalities: string[]; workflow: Flow };
+	const initial = untrack(() => JSON.parse(data.version.designJson ?? data.version.definitionJson) as Record<string, unknown> & { workflow?: Flow; nationalityWorkflows?: Variant[] | null });
 	let definition = $state(initial);
+	// ADR-049 decision 6: workflows for applicants of named nationalities; the product's own workflow applies to everyone else.
+	let mainFlow = $state<Flow>(untrack(() => initial.workflow ?? { steps: [] }));
+	let variants = $state<Variant[]>(untrack(() => initial.nationalityWorkflows ?? []));
+	let activeFlow = $state(-1);
 	let steps = $state<Step[]>(initial.workflow?.steps ?? []);
 	// ADR-041: where a declared trip reopens the run; none means the destination answers from its record alone.
 	let tripEntry = $state<string | null>(initial.workflow?.tripEntry ?? null);
+	let nationalitiesText = $state('');
+
+	function live(): Flow {
+		return { ...$state.snapshot(activeFlow < 0 ? mainFlow : variants[activeFlow].workflow), steps: $state.snapshot(steps), tripEntry: tripEntry || null };
+	}
+	function selectFlow(index: number) {
+		const now = live();
+		if (activeFlow < 0) mainFlow = now;
+		else variants[activeFlow].workflow = now;
+		activeFlow = index;
+		const next = index < 0 ? mainFlow : variants[index].workflow;
+		steps = next.steps ?? [];
+		tripEntry = next.tripEntry ?? null;
+		nationalitiesText = index < 0 ? '' : variants[index].nationalities.join(', ');
+	}
+	function addVariant() {
+		variants = [...variants, { name: t('des.variant.newName', { n: variants.length + 1 }), nationalities: [], workflow: { ...$state.snapshot(mainFlow), ...(activeFlow < 0 ? live() : {}) } }];
+		selectFlow(variants.length - 1);
+	}
+	function removeVariant() {
+		const index = activeFlow;
+		selectFlow(-1);
+		variants = variants.filter((_, i) => i !== index);
+		dirty = true;
+	}
+	function setNationalities(text: string) {
+		nationalitiesText = text;
+		variants[activeFlow].nationalities = text.split(/[\s,]+/).map((c) => c.trim().toUpperCase()).filter(Boolean);
+		dirty = true;
+	}
 	let name = $state(untrack(() => data.version.name));
 	let tab = $state('design');
 	let validation = $state<Validation>({ issues: [], productProblems: [] });
@@ -43,7 +79,9 @@
 	let jsonText = $state('');
 
 	function current() {
-		return { ...$state.snapshot(definition), workflow: { ...(definition.workflow ?? {}), steps: $state.snapshot(steps), tripEntry: tripEntry || null } };
+		const now = live();
+		const others = $state.snapshot(variants).map((v, i) => (i === activeFlow ? { ...v, workflow: now } : v));
+		return { ...$state.snapshot(definition), workflow: activeFlow < 0 ? now : $state.snapshot(mainFlow), nationalityWorkflows: others.length ? others : null };
 	}
 
 	async function op<T>(body: Record<string, unknown>): Promise<T> {
@@ -58,6 +96,7 @@
 	let first = true;
 	$effect(() => {
 		JSON.stringify(steps);
+		JSON.stringify(variants.map((v) => [v.name, v.nationalities]));
 		void tripEntry;
 		if (first) first = false;
 		else dirty = true;
@@ -113,6 +152,10 @@
 		try {
 			const parsed = JSON.parse(jsonText);
 			definition = parsed;
+			mainFlow = parsed.workflow ?? { steps: [] };
+			variants = parsed.nationalityWorkflows ?? [];
+			activeFlow = -1;
+			nationalitiesText = '';
 			steps = parsed.workflow?.steps ?? [];
 			tripEntry = parsed.workflow?.tripEntry ?? null;
 			toast.success(t('des.jsonApplied'));
@@ -163,6 +206,24 @@
 		]} />
 
 	{#if tab === 'design'}
+		<div class="grid gap-2 rounded-xl border bg-card px-4 py-2.5 text-sm animate-enter">
+			<div class="flex flex-wrap items-center gap-2">
+				<span class="flex items-center gap-2 font-medium"><Flag class="size-4" />{t('des.variant.label')}</span>
+				<Button size="sm" variant={activeFlow < 0 ? 'default' : 'outline'} onclick={() => selectFlow(-1)}>{t('des.variant.default')}</Button>
+				{#each variants as v, i (i)}
+					<Button size="sm" variant={activeFlow === i ? 'default' : 'outline'} onclick={() => selectFlow(i)}>{v.name}{#if v.nationalities.length}<span class="font-mono text-xs opacity-80">{v.nationalities.join(' ')}</span>{/if}</Button>
+				{/each}
+				{#if editable && variants.length < 10}<Button size="sm" variant="ghost" onclick={addVariant}><Plus class="size-4" />{t('des.variant.add')}</Button>{/if}
+			</div>
+			{#if activeFlow >= 0}
+				<div class="flex flex-wrap items-end gap-3">
+					<Label>{t('des.variant.name')}<input class={cn(inputClass, 'sm:w-56')} maxlength="60" bind:value={variants[activeFlow].name} oninput={() => (dirty = true)} disabled={!editable} /></Label>
+					<Label>{t('des.variant.nationalities')}<input class={cn(inputClass, 'font-mono sm:w-72')} placeholder="JAM, GUY" value={nationalitiesText} oninput={(e) => setNationalities(e.currentTarget.value)} disabled={!editable} /></Label>
+					{#if editable}<Button size="sm" variant="outline" onclick={removeVariant}><Trash2 class="size-4" />{t('des.variant.remove')}</Button>{/if}
+				</div>
+				<p class="text-xs text-muted-foreground">{t('des.variant.help')}</p>
+			{/if}
+		</div>
 		<div class="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-2.5 text-sm animate-enter">
 			<label class="flex items-center gap-2 font-medium" for="trip-entry"><Luggage class="size-4" />{t('des.trip.entry')}</label>
 			<select id="trip-entry" class={cn(selectClass, 'sm:w-64')} bind:value={tripEntry} disabled={!editable}>

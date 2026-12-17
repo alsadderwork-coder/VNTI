@@ -227,6 +227,7 @@ public static class DependencyRegister
         services.AddScoped<SvcCountryProfile>();
         services.AddScoped<SvcHomeAttestations>();
         services.AddScoped<SvcScreening>();
+        services.AddScoped<SvcRiskAssessment>();
         services.AddScoped<SvcScheduledJobs>();
         services.AddScoped<SvcMovement>();
         services.AddScoped<SvcTripChecks>();

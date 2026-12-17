@@ -23,6 +23,12 @@ public sealed class TravellerAttachmentsController : ControllerBase
         return Results.Ok(await svc.ListAsync(user.AccountId(), draftId, ct, sent == true));
     }
 
+    // ADR-049: the documents the chosen services ask for, merged by requirement; one upload may serve several.
+    [HttpPost("attachments/requirements")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> Requirements([FromBody] IReadOnlyList<ServiceRef> services, [FromServices] SvcAttachments svc, CancellationToken ct) =>
+        Results.Ok(await svc.MergedRequirementsAsync(services, ct));
+
     [HttpPost("attachments")]
     [RequiredPermission(Permissions.ProfileSelf)]
     public async Task<IResult> Upload([FromBody] AttachmentUpload upload, [FromServices] SvcAttachments svc, CancellationToken ct)

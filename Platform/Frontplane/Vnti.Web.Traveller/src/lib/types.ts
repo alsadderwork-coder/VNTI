@@ -201,6 +201,34 @@ export interface DraftView {
 	priority?: boolean;
 	/** ADR-028: the earlier application this one renews. */
 	renewsDraftId?: string | null;
+	/** ADR-049: Destination, HomeApproval (the home country approves first) or Primary (the country chosen to decide first). */
+	role?: 'Destination' | 'HomeApproval' | 'Primary';
+	/** ADR-049: the fee was paid with the first approval. */
+	prepaid?: boolean;
+}
+
+/** ADR-049: one submission to several countries, with its external status only. */
+export interface SubmissionView {
+	id: string;
+	firstApproval: 'Home' | 'Primary';
+	firstApprover: string;
+	paymentMode: 'perCountry' | 'single';
+	status: 'PaymentRequired' | 'InProgress' | 'ActionRequired' | 'Completed' | 'NotApproved' | 'Withdrawn';
+	completedAt: string | null;
+	cardReleasedAt: string | null;
+	createdAt: string;
+	applications: DraftView[];
+}
+
+/** ADR-049: who approves first, before submitting. */
+export interface FirstApprovalPreview {
+	kind: 'home' | 'primary' | 'none';
+	country: string | null;
+	productCode: string | null;
+	productName: string | null;
+	publication: CatalogueItem['publication'] | null;
+	paymentMode: 'perCountry' | 'single' | null;
+	exchangeRates: Record<string, number> | null;
 }
 
 /** ADR-028: what each participating country offers. */
@@ -211,6 +239,10 @@ export interface CountryProfile {
 	nationalityCode: string | null;
 	fastTrackLanes: string | null;
 	publishedAt: string;
+	/** ADR-049: may decide first for citizens of countries that are not members; how it is paid when it does. */
+	acceptsNonMemberNationals?: boolean;
+	paymentMode?: 'perCountry' | 'single' | null;
+	exchangeRates?: Record<string, number> | null;
 }
 
 export interface Employer {

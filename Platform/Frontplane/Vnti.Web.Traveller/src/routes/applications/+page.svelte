@@ -24,7 +24,7 @@
 	const closedRenewal = new Set(['NotAccepted', 'Withdrawn', 'Refused']);
 	const renewing = $derived(new Set(data.drafts.filter((d) => d.renewsDraftId && !closedRenewal.has(d.status)).map((d) => d.renewsDraftId)));
 	const anyGranted = $derived(data.drafts.some((d) => d.status === 'Granted'));
-	const pending = $derived(data.drafts.some((d) => ['Submitting', 'Submitted', 'InAssessment', 'UnderReconsideration'].includes(d.status)));
+	const pending = $derived(data.drafts.some((d) => ['Submitting', 'Submitted', 'InAssessment', 'UnderReconsideration', 'WaitingForApproval'].includes(d.status)));
 
 	let walletReset = $state(false);
 
@@ -54,12 +54,34 @@
 
 	<FormDialog bind:open={walletReset} title={t('applications.walletReset.title')} description={t('applications.walletReset.body')} action="?/walletReset" submitLabel={t('applications.walletReset.button')} cancelLabel={t('ui.cancel')} variant="destructive" />
 
+	{#if data.submissions.length}
+		<div class="grid gap-3">
+			<h2 class="font-semibold">{t('applications.submissions')}</h2>
+			{#each data.submissions as sub (sub.id)}
+				<div class="grid gap-2 rounded-xl border bg-card p-4 text-sm">
+					<div class="flex flex-wrap items-center gap-2">
+						<Badge variant={statusVariant(sub.status) as never}>{status(sub.status)}</Badge>
+						<span>{t(sub.firstApproval === 'Home' ? 'applications.sub.home' : 'applications.sub.primary', { country: country(sub.firstApprover) })}</span>
+						{#if sub.paymentMode === 'single'}<span class="text-muted-foreground">· {t('applications.sub.single', { country: country(sub.firstApprover) })}</span>{/if}
+						<span class="ms-auto text-xs text-muted-foreground">{f.dateTime(sub.createdAt)}</span>
+					</div>
+					<div class="flex flex-wrap gap-2">
+						{#each sub.applications as a (a.id)}
+							<span class="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs">{a.role === 'HomeApproval' ? t('applications.homeApproval') : country(a.destination)} <Badge variant={statusVariant(a.status) as never}>{status(a.status)}</Badge></span>
+						{/each}
+					</div>
+					<p class="text-xs text-muted-foreground">{sub.cardReleasedAt ? t('applications.sub.card') : t('applications.sub.cardWaiting')}</p>
+				</div>
+			{/each}
+		</div>
+	{/if}
+
 	{#each data.drafts as d (d.id)}
 		{@const claims = credentialClaims(d.credentialJws)}
 		{@const authz = (claims?.vnti_authz ?? null) as Record<string, unknown> | null}
 		<Card>
 			<CardHeader>
-						<CardTitle>{country(d.destination)}: {d.productCode} <span class="text-sm font-normal text-muted-foreground">v{d.productVersion}</span></CardTitle>
+						<CardTitle>{d.role === 'HomeApproval' ? `${t('applications.homeApproval')} (${country(d.destination)})` : `${country(d.destination)}: ${d.productCode}`} <span class="text-sm font-normal text-muted-foreground">v{d.productVersion}</span></CardTitle>
 						<CardDescription>
 							<span dir="ltr">{d.applicationNumber ?? t('applications.numberPending')}</span>{d.expedited ? ` · ${t('applications.expedited')}` : ''}{d.priority ? ` · ${t('applications.priority')}` : ''}{d.renewsDraftId ? ` · ${t('applications.renewal')}` : ''} · {t('applications.updated', { when: f.dateTime(d.updatedAt) })}
 						</CardDescription>
@@ -152,7 +174,7 @@
 					</div>
 				{/if}
 
-				{#if (d.status === 'Granted' || d.status === 'Expired') && !renewing.has(d.id)}
+				{#if (d.status === 'Granted' || d.status === 'Expired') && d.role !== 'HomeApproval' && !renewing.has(d.id)}
 					<details class="rounded-lg border p-3">
 						<summary class="cursor-pointer text-sm font-medium">{t('applications.renew.title')}</summary>
 						<form method="POST" action="?/renew" class="mt-3 grid gap-3">

@@ -62,8 +62,20 @@ public sealed class SvcWorkflowFacts(UnitOfWork unitOfWork)
 
     /// <summary>Facts that come from the package alone; used by dry runs too.</summary>
     /// <summary>Facts that come from the package alone.</summary>
-    public static Dictionary<string, string?> Static(DestinationApplication application, SubmissionPackageV1 package) =>
-        WorkflowFacts.FromPackage(package, application.ApplicationNumber, application.ProductCode, application.ProductVersionNumber, application.Expedited, application.Priority);
+    public static Dictionary<string, string?> Static(DestinationApplication application, SubmissionPackageV1 package)
+    {
+        var facts = WorkflowFacts.FromPackage(package, application.ApplicationNumber, application.ProductCode, application.ProductVersionNumber, application.Expedited, application.Priority);
+
+        // ADR-049 decision 5: this country's risk level, once assessed.
+        if (application.RiskLevel is { } level)
+        {
+            facts[WorkflowFacts.RiskLevel] = level;
+            facts[WorkflowFacts.RiskLikelihood] = application.RiskLikelihood?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            facts[WorkflowFacts.RiskSeverity] = application.RiskSeverity?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return facts;
+    }
 
     public static IReadOnlyDictionary<string, string> Saved(WorkflowInstance? instance) =>
         string.IsNullOrEmpty(instance?.FactsJson)

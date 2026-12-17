@@ -25,7 +25,18 @@ using Vnti.Infra.Settings;
 
 namespace Vnti.Infra.Services.Attachments;
 
-public sealed record AttachmentUpload(string Destination, string ProductCode, string RequirementCode, string FileName, string MediaType, string ContentBase64);
+/// <param name="Services">ADR-049: for one upload that serves several chosen services, those services; Destination and ProductCode are then ignored.</param>
+public sealed record AttachmentUpload(string Destination, string ProductCode, string RequirementCode, string FileName, string MediaType, string ContentBase64, IReadOnlyList<ServiceRef>? Services = null);
+
+/// <summary>A destination's service, as the traveller chose it.</summary>
+public sealed record ServiceRef(string Destination, string ProductCode);
+
+/// <summary>
+/// ADR-049 decision 3: one document the chosen services ask for, merged by requirement code. Required when any asks
+/// for it as required; formats every asking service accepts; the smallest size limit. A document whose services
+/// accept no common format is listed once per service instead (<see cref="Shared"/> false).
+/// </summary>
+public sealed record MergedRequirement(string Code, LocalText Label, LocalText? Hint, bool Required, IReadOnlyList<string> MediaTypes, int MaxSizeKb, IReadOnlyList<ServiceRef> Services, bool Shared);
 
 public sealed record TravellerAttachmentView(Guid Id, string Destination, string ProductCode, string RequirementCode, string FileName, string MediaType, int SizeBytes, Guid? DraftId, DateTimeOffset UploadedAt, DateTimeOffset? SentAt, string? ScanVerdict = null);
 
@@ -69,13 +80,74 @@ public sealed class SvcAttachments(
         ["image/png"] = [[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]],
     };
 
+    /// <summary>The '*' destination and product of an upload that serves several services (ADR-049).</summary>
+    public const string Shared = "*";
+
+    /// <summary>ADR-049 decision 3: the documents the chosen services ask for, merged by requirement code.</summary>
+    public async Task<IReadOnlyList<MergedRequirement>> MergedRequirementsAsync(IReadOnlyList<ServiceRef> services, CancellationToken cancellationToken)
+    {
+        if (services is not { Count: > 0 and <= SvcSubmissions.MaxDestinationsPerSubmission })
+        {
+            throw ServiceProblemException.Invalid("services", $"choose 1 to {SvcSubmissions.MaxDestinationsPerSubmission} services");
+        }
+
+        var asked = new List<(ServiceRef Service, AttachmentRequirement Requirement)>();
+        foreach (var service in services)
+        {
+            var destination = (service.Destination ?? string.Empty).Trim().ToUpperInvariant();
+            var product = await catalogue.FindCurrentAsync(destination, service.ProductCode ?? string.Empty, cancellationToken)
+                ?? throw ServiceProblemException.Invalid("product", $"{destination} does not offer {service.ProductCode}");
+            foreach (var requirement in product.Publication.Attachments ?? [])
+            {
+                asked.Add((new ServiceRef(destination, product.ProductCode), requirement));
+            }
+        }
+
+        return Merge(asked);
+    }
+
+    public static IReadOnlyList<MergedRequirement> Merge(IReadOnlyList<(ServiceRef Service, AttachmentRequirement Requirement)> asked)
+    {
+        var merged = new List<MergedRequirement>();
+        foreach (var group in asked.GroupBy(a => a.Requirement.Code, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            var items = group.ToList();
+            var formats = items.Select(i => (IEnumerable<string>)i.Requirement.AcceptedMediaTypes).Aggregate((a, b) => a.Intersect(b, StringComparer.Ordinal)).ToList();
+            if (formats.Count == 0)
+            {
+                merged.AddRange(items.Select(i => new MergedRequirement(i.Requirement.Code, i.Requirement.Label, i.Requirement.Hint, i.Requirement.Required, i.Requirement.AcceptedMediaTypes, i.Requirement.MaxSizeKb, [i.Service], false)));
+                continue;
+            }
+
+            var first = items[0].Requirement;
+            merged.Add(new MergedRequirement(first.Code, first.Label, first.Hint, items.Any(i => i.Requirement.Required), formats, items.Min(i => i.Requirement.MaxSizeKb), items.Select(i => i.Service).ToList(), items.Count > 1));
+        }
+
+        return merged;
+    }
+
     public async Task<TravellerAttachmentView> UploadAsync(Guid accountId, AttachmentUpload upload, CancellationToken cancellationToken)
     {
-        var destination = (upload.Destination ?? string.Empty).Trim().ToUpperInvariant();
-        var product = await catalogue.FindCurrentAsync(destination, upload.ProductCode ?? string.Empty, cancellationToken)
-            ?? throw ServiceProblemException.Invalid("product", $"{destination} does not offer {upload.ProductCode}");
-        var requirement = product.Publication.Attachments?.FirstOrDefault(a => a.Code == upload.RequirementCode)
-            ?? throw ServiceProblemException.Invalid("requirement", $"{destination} does not ask for '{upload.RequirementCode}' for {product.ProductCode}");
+        string destination;
+        string productCode;
+        int maxSizeKb;
+        IReadOnlyList<string> acceptedMediaTypes;
+        string requirementCode;
+        if (upload.Services is { Count: > 0 } services)
+        {
+            var merged = (await MergedRequirementsAsync(services, cancellationToken)).FirstOrDefault(m => m.Code == upload.RequirementCode && m.Shared)
+                ?? throw ServiceProblemException.Invalid("requirement", $"'{upload.RequirementCode}' is not a document several of the chosen services ask for in a common format: upload it per service");
+            (destination, productCode, maxSizeKb, acceptedMediaTypes, requirementCode) = (Shared, Shared, merged.MaxSizeKb, merged.MediaTypes, merged.Code);
+        }
+        else
+        {
+            destination = (upload.Destination ?? string.Empty).Trim().ToUpperInvariant();
+            var product = await catalogue.FindCurrentAsync(destination, upload.ProductCode ?? string.Empty, cancellationToken)
+                ?? throw ServiceProblemException.Invalid("product", $"{destination} does not offer {upload.ProductCode}");
+            var requirement = product.Publication.Attachments?.FirstOrDefault(a => a.Code == upload.RequirementCode)
+                ?? throw ServiceProblemException.Invalid("requirement", $"{destination} does not ask for '{upload.RequirementCode}' for {product.ProductCode}");
+            (productCode, maxSizeKb, acceptedMediaTypes, requirementCode) = (product.ProductCode, requirement.MaxSizeKb, requirement.AcceptedMediaTypes, requirement.Code);
+        }
 
         byte[] content;
         try
@@ -88,15 +160,15 @@ public sealed class SvcAttachments(
         }
 
         var mediaType = (upload.MediaType ?? string.Empty).Trim().ToLowerInvariant();
-        if (content.Length == 0 || content.Length > requirement.MaxSizeKb * 1024)
+        if (content.Length == 0 || content.Length > maxSizeKb * 1024)
         {
-            throw ServiceProblemException.Invalid("content", $"the file must be at most {requirement.MaxSizeKb} KB");
+            throw ServiceProblemException.Invalid("content", $"the file must be at most {maxSizeKb} KB");
         }
 
         // Checked by content, not by name or the declared type alone.
-        if (!requirement.AcceptedMediaTypes.Contains(mediaType) || !Signatures.TryGetValue(mediaType, out var signatures) || !signatures.Any(sig => content.AsSpan().StartsWith(sig)))
+        if (!acceptedMediaTypes.Contains(mediaType) || !Signatures.TryGetValue(mediaType, out var signatures) || !signatures.Any(sig => content.AsSpan().StartsWith(sig)))
         {
-            throw ServiceProblemException.Invalid("mediaType", $"upload {string.Join(", ", requirement.AcceptedMediaTypes.Select(Short))}");
+            throw ServiceProblemException.Invalid("mediaType", $"upload {string.Join(", ", acceptedMediaTypes.Select(Short))}");
         }
 
         var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
@@ -126,7 +198,7 @@ public sealed class SvcAttachments(
         var now = timeProvider.GetUtcNow();
         var name = Path.GetFileName(upload.FileName ?? "document");
         name = string.IsNullOrWhiteSpace(name) ? "document" : name.Length > 120 ? name[..120] : name;
-        var attachment = TravellerAttachment.Create(Guid.CreateVersion7(), traveller.Id, destination, product.ProductCode, requirement.Code, name, mediaType, content.Length, Convert.ToHexStringLower(SHA256.HashData(content)), now);
+        var attachment = TravellerAttachment.Create(Guid.CreateVersion7(), traveller.Id, destination, productCode, requirementCode, name, mediaType, content.Length, Convert.ToHexStringLower(SHA256.HashData(content)), now);
         attachment.ContentProtected = protector.Protect(Convert.ToBase64String(content));
         attachment.ScanVerdict = scan.Verdict;
         attachment.ScanEngine = scan.Engine;
@@ -134,14 +206,14 @@ public sealed class SvcAttachments(
         // One unsent file per requirement: a new upload replaces the previous one.
         var session = vault.Session;
         foreach (var previous in await session.Query<TravellerAttachment>()
-            .Where(a => a.TravellerId == traveller.Id && a.Destination == destination && a.ProductCode == product.ProductCode && a.RequirementCode == requirement.Code && a.DraftId == null)
+            .Where(a => a.TravellerId == traveller.Id && a.Destination == destination && a.ProductCode == productCode && a.RequirementCode == requirementCode && a.DraftId == null)
             .ToListAsync(cancellationToken))
         {
             await session.DeleteAsync(previous, cancellationToken);
         }
 
         await session.SaveAsync(attachment, cancellationToken);
-        await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "attachment.uploaded", AuditOutcomes.Succeeded, destination, TargetType: nameof(TravellerAttachment), TargetId: attachment.Id.ToString(), Reason: $"{product.ProductCode}/{requirement.Code}, {content.Length} bytes"), cancellationToken);
+        await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "attachment.uploaded", AuditOutcomes.Succeeded, destination, TargetType: nameof(TravellerAttachment), TargetId: attachment.Id.ToString(), Reason: $"{productCode}/{requirementCode}, {content.Length} bytes"), cancellationToken);
         return ToView(attachment);
     }
 
@@ -191,6 +263,27 @@ public sealed class SvcAttachments(
             .Where(a => a.TravellerId == traveller.Id && a.Destination == destination && a.ProductCode == productCode && a.DraftId == null && codes.Contains(a.RequirementCode))
             .ToListAsync(cancellationToken);
         var now = timeProvider.GetUtcNow();
+
+        // ADR-049 decision 3: a document uploaded once for several services is copied to each application that asks for it.
+        var shared = await session.Query<TravellerAttachment>()
+            .Where(a => a.TravellerId == traveller.Id && a.Destination == Shared && a.DraftId == null && codes.Contains(a.RequirementCode))
+            .ToListAsync(cancellationToken);
+        foreach (var file in shared.Where(f => !files.Any(x => x.RequirementCode == f.RequirementCode) && f.ContentProtected is not null))
+        {
+            var requirement = requirements.First(r => r.Code == file.RequirementCode);
+            if (!requirement.AcceptedMediaTypes.Contains(file.MediaType) || file.SizeBytes > requirement.MaxSizeKb * 1024)
+            {
+                throw ServiceProblemException.Invalid("attachments", $"{destination} needs '{requirement.Label.For(null)}' as {string.Join(", ", requirement.AcceptedMediaTypes.Select(Short))} of at most {requirement.MaxSizeKb} KB: upload it for {destination} separately");
+            }
+
+            var copy = TravellerAttachment.Create(Guid.CreateVersion7(), traveller.Id, destination, productCode, file.RequirementCode, file.FileName, file.MediaType, file.SizeBytes, file.Sha256, now);
+            copy.ContentProtected = file.ContentProtected;
+            copy.ScanVerdict = file.ScanVerdict;
+            copy.ScanEngine = file.ScanEngine;
+            await session.SaveAsync(copy, cancellationToken);
+            files.Add(copy);
+        }
+
         if (renewedDraftId is { } renewed)
         {
             var previous = await session.Query<TravellerAttachment>().Where(a => a.DraftId == renewed && codes.Contains(a.RequirementCode)).ToListAsync(cancellationToken);
@@ -223,6 +316,23 @@ public sealed class SvcAttachments(
         }
 
         return sent.Count == 0 ? null : sent;
+    }
+
+    /// <summary>The files bound to an application, with their content, for its package (ADR-049: also when it is sent after a first approval).</summary>
+    public async Task<IReadOnlyList<AttachmentV1>?> SentWithAsync(Guid draftId, CancellationToken cancellationToken)
+    {
+        var files = await vault.Session.Query<TravellerAttachment>().Where(a => a.DraftId == draftId && a.ContentProtected != null).ToListAsync(cancellationToken);
+        return files.Count == 0 ? null : files.OrderBy(f => f.RequirementCode, StringComparer.Ordinal)
+            .Select(f => new AttachmentV1(f.RequirementCode, f.FileName, f.MediaType, f.SizeBytes, f.Sha256, protector.Unprotect(f.ContentProtected!))).ToList();
+    }
+
+    /// <summary>Removes the shared uploads a submission has copied to its applications (ADR-049).</summary>
+    public async Task DropSharedAsync(Guid travellerId, CancellationToken cancellationToken)
+    {
+        foreach (var file in await vault.Session.Query<TravellerAttachment>().Where(a => a.TravellerId == travellerId && a.Destination == Shared && a.DraftId == null).ToListAsync(cancellationToken))
+        {
+            await vault.Session.DeleteAsync(file, cancellationToken);
+        }
     }
 
     /// <summary>Removes uploads that were never sent within <see cref="UnsentLifetime"/>. Run by the home jobs worker.</summary>

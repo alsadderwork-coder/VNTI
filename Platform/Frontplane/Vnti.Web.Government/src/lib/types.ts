@@ -15,6 +15,8 @@ export interface CaseSummary {
 	priority?: boolean;
 	/** The step of the open task, for example employer-change (ADR-028). */
 	openTaskStep?: string | null;
+	/** ADR-049: this country's risk level of the case. */
+	riskLevel?: 'low' | 'medium' | 'high' | 'critical' | null;
 }
 
 /** ADR-028: this country, as home country, is asked to attest one of its citizens. */
@@ -78,6 +80,10 @@ export interface CaseDetail {
 	taskDueAt?: string | null;
 	/** ADR-040: documents the traveller uploaded; opening one is audited. */
 	attachments?: { id: string; requirementCode: string; label: string | null; fileName: string; mediaType: string; sizeBytes: number; sha256: string; receivedAt: string; available: boolean }[] | null;
+	/** ADR-049: this country's risk rules; never sent to another country. */
+	risk?: { level: 'low' | 'medium' | 'high' | 'critical'; likelihood: number; severity: number; matched: { id: string; name: string; axis: string; score: number; explanation: string }[]; assessedAt: string } | null;
+	/** ADR-049: the case's part in a submission to several countries. */
+	submission?: { stage: 'firstApproval' | 'destination'; firstApprovalKind: 'home' | 'primary' | null; waitingDestinations: { country: string; productCode: string }[]; collectedForOthers: number | null; paidTo: string | null; collectedShareRefunded: boolean } | null;
 }
 
 export interface AuthorisationView {

@@ -26,6 +26,7 @@
 					<a class="font-mono whitespace-nowrap text-primary hover:underline" href={`/applications/${c.id}`}>{c.applicationNumber}</a>
 					{#if c.expedited}<Badge variant="warning">{t('apps.expedited')}</Badge>{/if}
 					{#if c.priority}<Badge variant="outline">{t('apps.priority')}</Badge>{/if}
+					{#if c.riskLevel && c.riskLevel !== 'low'}<Badge variant={c.riskLevel === 'medium' ? 'warning' : 'destructive'}>{t(`risk.level.${c.riskLevel}`)}</Badge>{/if}
 					{#if c.openTaskStep === 'employer-change'}<Badge variant="warning">{t('apps.employerChange')}</Badge>{/if}
 				</td>
 				<td><bdi>{c.applicantName}</bdi></td>

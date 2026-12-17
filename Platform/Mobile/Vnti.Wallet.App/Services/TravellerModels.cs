@@ -89,7 +89,9 @@ public sealed record DraftView(
     string? WalletOffer,
     bool Priority = false,
     Guid? RenewsDraftId = null,
-    string? IdentityCheckUrl = null);
+    string? IdentityCheckUrl = null,
+    string Role = "Destination",
+    bool Prepaid = false);
 
 /// <summary>ADR-028: one destination on the combined card; its authorisation stays signed by that destination.</summary>
 public sealed record CardDestination(string Destination, string ProductCode, string? AuthorisationReference, DateTimeOffset? ValidUntil, bool FastTrack, string? FastTrackLanes);
@@ -116,7 +118,13 @@ public sealed record CardPrintOrder(Guid Id, int CardVersion, string Reason, str
 public sealed record IssuedCard(string CardNumber, int CardVersion, string HomeCountry, string Status, DateTimeOffset IssuedAt, DateTimeOffset ValidUntil, bool PhysicalCards, bool CanReprint, IReadOnlyList<CardPrintOrder> PrintOrders);
 
 /// <param name="SealedAnswers">ADR-037: the answers sealed in the app to the destination node's key, in place of <paramref name="Answers"/>.</param>
-public sealed record SubmissionItem(string Destination, string ProductCode, bool Expedited, Dictionary<string, string> Answers, bool Priority = false, string? SealedAnswers = null);
+public sealed record SubmissionItem(string Destination, string ProductCode, bool Expedited, Dictionary<string, string> Answers, bool Priority = false, string? SealedAnswers = null, bool Primary = false);
+
+/// <summary>
+/// ADR-049: who decides first. "home": the traveller's own country approves first (one payment to it when its
+/// payment mode is "single"); "primary": the traveller names one of the chosen countries; "none": every country at once.
+/// </summary>
+public sealed record FirstApprovalPreview(string Kind, string? Country, string? ProductCode, string? ProductName, string? PaymentMode);
 
 /// <summary>ADR-037: one destination node's key for sealed answers, with its root-signed trust entry.</summary>
 public sealed record AnswerKeyView(string Country, string KeyId, System.Text.Json.Nodes.JsonObject Jwk, string SignedEntry);

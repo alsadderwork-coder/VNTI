@@ -1679,6 +1679,150 @@
           ],
           "defaultLanguage": "en"
         }
+      },
+      {
+        "productCode": "GY-HOME-APPROVAL",
+        "name": "Home country approval",
+        "definition": {
+          "kind": "homeApproval",
+          "description": "Approval by Guyana of its own citizens' multi-country submissions before they go to the chosen countries (ADR-049; demo seed, synthetic).",
+          "currency": "GYD",
+          "fees": [],
+          "questions": [],
+          "validityDays": 365,
+          "maxStayDays": 1,
+          "targets": {
+            "standardHours": 48,
+            "expeditedHours": 24
+          },
+          "rules": [
+            {
+              "id": "doc-authentic",
+              "dimension": "Identity",
+              "kind": "evidencePassed",
+              "evidence": "DocumentAuthenticity"
+            },
+            {
+              "id": "chip-pa",
+              "dimension": "Identity",
+              "kind": "chipVerified"
+            },
+            {
+              "id": "liveness",
+              "dimension": "Biometric",
+              "kind": "evidencePassed",
+              "evidence": "Liveness"
+            },
+            {
+              "id": "face-match",
+              "dimension": "Biometric",
+              "kind": "evidencePassed",
+              "evidence": "FaceMatch",
+              "minConfidence": 0.9,
+              "minQuality": 0.5,
+              "maxAgeDays": 365
+            },
+            {
+              "id": "screening",
+              "dimension": "SecurityCompliance",
+              "kind": "checkClear",
+              "check": "screening"
+            },
+            {
+              "id": "sltd",
+              "dimension": "SecurityCompliance",
+              "kind": "checkClear",
+              "check": "sltd"
+            }
+          ],
+          "workflow": {
+            "steps": [
+              {
+                "id": "screen",
+                "type": "activity",
+                "activity": "screening",
+                "next": "risk",
+                "name": "National screening"
+              },
+              {
+                "id": "risk",
+                "type": "activity",
+                "activity": "riskAssessment",
+                "next": "assess",
+                "name": "Risk rules"
+              },
+              {
+                "id": "assess",
+                "type": "policy",
+                "next": "route"
+              },
+              {
+                "id": "route",
+                "type": "branch",
+                "name": "Risk and evidence",
+                "cases": [
+                  {
+                    "label": "High or critical risk",
+                    "condition": {
+                      "combine": "and",
+                      "rules": [
+                        {
+                          "field": "risk.level",
+                          "operator": "in",
+                          "values": [
+                            "high",
+                            "critical"
+                          ]
+                        }
+                      ]
+                    },
+                    "next": "review"
+                  },
+                  {
+                    "label": "All rules satisfied",
+                    "condition": {
+                      "combine": "and",
+                      "rules": [
+                        {
+                          "field": "assessment.allSatisfied",
+                          "operator": "equals",
+                          "value": "true"
+                        }
+                      ]
+                    },
+                    "next": "grant"
+                  }
+                ],
+                "else": "review"
+              },
+              {
+                "id": "grant",
+                "type": "autoGrant",
+                "next": "end"
+              },
+              {
+                "id": "review",
+                "type": "humanTask",
+                "role": "officer",
+                "next": "end",
+                "dueHours": 48,
+                "outcomes": [
+                  {
+                    "outcome": "grant"
+                  },
+                  {
+                    "outcome": "refuse"
+                  }
+                ]
+              },
+              {
+                "id": "end",
+                "type": "end"
+              }
+            ]
+          },
+          "defaultLanguage": "en"
+        }
       }
     ],
     "notifications": [
@@ -1808,6 +1952,72 @@
         "subject": "تمت الموافقة على الطلب {applicationNumber}",
         "body": "وافقت {destination} على الطلب {applicationNumber}. يتخذ ضابط الحدود القرار النهائي عند الوصول. {nextAction}"
       }
-    ]
+    ],
+    "settings": {
+      "name": "Demo preferences (synthetic)",
+      "description": "ADR-049 demo seed: payment, card and non-member preferences and example risk rules. All values synthetic.",
+      "body": {
+        "applications": {
+          "acceptNonMemberNationals": true,
+          "paymentMode": "perCountry",
+          "cardIssue": "automatic"
+        },
+        "risk": {
+          "criteria": [
+            {
+              "id": "first-visit",
+              "name": "First visit, identity checked at the destination",
+              "axis": "likelihood",
+              "score": 3,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "applicant.firstVisit",
+                    "operator": "equals",
+                    "value": "true"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "no-home-attestation",
+              "name": "No home country attestation",
+              "axis": "severity",
+              "score": 2,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "application.homeAttestation",
+                    "operator": "equals",
+                    "value": "false"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "expedited",
+              "name": "Expedited request",
+              "axis": "likelihood",
+              "score": 2,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "application.expedited",
+                    "operator": "equals",
+                    "value": "true"
+                  }
+                ]
+              }
+            }
+          ],
+          "mediumFrom": 5,
+          "highFrom": 10,
+          "criticalFrom": 17
+        }
+      }
+    }
   }
 }

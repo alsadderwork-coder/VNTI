@@ -42,11 +42,21 @@ public sealed class SvcFeeLedger(UnitOfWork unitOfWork, TimeProvider timeProvide
         }
     }
 
+    /// <summary>ADR-049 decision 4: another member collected this application's fee; it owes it to this country under its periodic statement.</summary>
+    public async Task CollectedByMemberAsync(DestinationApplication application, ProductDefinition definition, FeeQuote quote, PrepaidV1 prepaid, CancellationToken cancellationToken)
+    {
+        foreach (var (code, amount) in Spread(quote.Lines, quote.Total))
+        {
+            await SaveAsync(null, application.Id, LedgerEntryKind.CollectedByMember, LineDefinition(definition, quote, code), amount, quote.Currency, $"member:{prepaid.Collector} {prepaid.Reference}", cancellationToken);
+        }
+    }
+
     public Task CollectedAsync(PaymentOrder order, ProductDefinition definition, string reference, CancellationToken cancellationToken) =>
         SpreadAsync(order, definition, order.Amount, LedgerEntryKind.Collected, reference, cancellationToken);
 
-    public Task RefundedAsync(PaymentOrder order, ProductDefinition definition, decimal amount, string reference, CancellationToken cancellationToken) =>
-        SpreadAsync(order, definition, -amount, LedgerEntryKind.Refunded, reference, cancellationToken);
+    /// <param name="only">The lines the refund comes off (ADR-049: the share collected for other countries); all charged lines when null.</param>
+    public Task RefundedAsync(PaymentOrder order, ProductDefinition definition, decimal amount, string reference, CancellationToken cancellationToken, Func<FeeLineQuote, bool>? only = null) =>
+        SpreadAsync(order, definition, -amount, LedgerEntryKind.Refunded, reference, cancellationToken, only);
 
     public Task ChargedBackAsync(PaymentOrder order, ProductDefinition definition, decimal amount, string reference, CancellationToken cancellationToken) =>
         SpreadAsync(order, definition, -amount, LedgerEntryKind.ChargedBack, reference, cancellationToken);
@@ -72,10 +82,11 @@ public sealed class SvcFeeLedger(UnitOfWork unitOfWork, TimeProvider timeProvide
     public static decimal IncludedTax(decimal amount, decimal? ratePercent) =>
         ratePercent is > 0 ? decimal.Round(amount * ratePercent.Value / (100 + ratePercent.Value), 2, MidpointRounding.ToEven) : 0;
 
-    private async Task SpreadAsync(PaymentOrder order, ProductDefinition definition, decimal total, LedgerEntryKind kind, string reference, CancellationToken cancellationToken)
+    private async Task SpreadAsync(PaymentOrder order, ProductDefinition definition, decimal total, LedgerEntryKind kind, string reference, CancellationToken cancellationToken, Func<FeeLineQuote, bool>? only = null)
     {
         var quote = JsonSerializer.Deserialize<FeeQuote>(order.QuoteJson, Outbox.JsonOptions)!;
-        foreach (var (code, amount) in Spread(quote.Lines, total))
+        var lines = only is null ? quote.Lines : quote.Lines.Where(only).ToList();
+        foreach (var (code, amount) in Spread(lines.Count > 0 ? lines : quote.Lines, total))
         {
             await SaveAsync(order.Id, order.ApplicationId, kind, LineDefinition(definition, quote, code), amount, order.Currency, reference, cancellationToken);
         }

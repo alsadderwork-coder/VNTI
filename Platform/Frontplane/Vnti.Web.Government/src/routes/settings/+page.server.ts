@@ -5,10 +5,19 @@ import { onSessionEnd } from '#lib/server/guard.js';
 import { requirePermission } from '#lib/server/supervisor.js';
 import { P, can } from '#lib/permissions.js';
 import { i18n } from '#lib/i18n.js';
+import type { Catalogue } from '#lib/designer/types.js';
+import type { RiskMatrix } from '#lib/settings/RiskMatrixEditor.svelte';
 import type { Actions, PageServerLoad } from './$types';
 
 export type Branding = { title?: string | null; titleAr?: string | null; slogan?: string | null; sloganAr?: string | null; primary?: string | null; accent?: string | null; sidebar?: string | null; loginBackdrop?: string | null; logo?: string | null };
-export type SettingsBody = { branding?: Branding | null; caseHandling?: { defaultDueHours?: number | null; rfiDefaultDays: number } | null; evidence?: { minFaceMatchConfidence?: number | null } | null };
+export type Applications = { acceptNonMemberNationals: boolean; paymentMode: 'perCountry' | 'single'; cardIssue: 'automatic' | 'onRequest'; exchangeRates?: Record<string, number> | null };
+export type SettingsBody = {
+	branding?: Branding | null;
+	caseHandling?: { defaultDueHours?: number | null; rfiDefaultDays: number } | null;
+	evidence?: { minFaceMatchConfidence?: number | null } | null;
+	applications?: Applications | null;
+	risk?: RiskMatrix | null;
+};
 export type SettingsVersion = {
 	id: string;
 	versionNumber: number;
@@ -26,12 +35,14 @@ export type SettingsVersion = {
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const account = requirePermission(locals, P.settingsManage);
-	const [versions, retention] = await Promise.all([
+	const [versions, retention, catalogue] = await Promise.all([
 		api.call<SettingsVersion[]>(cookies, countryPath('/settings')).catch(onSessionEnd),
 		// Governance settings stay in deployment configuration (agreed between countries); shown, not edited.
-		can(account, P.reportsRead) ? api.call<Record<string, unknown>>(cookies, countryPath('/retention')).catch(() => null) : null
+		can(account, P.reportsRead) ? api.call<Record<string, unknown>>(cookies, countryPath('/retention')).catch(() => null) : null,
+		// ADR-049: the facts risk criteria can read are the workflow's condition facts.
+		api.call<Catalogue>(cookies, countryPath('/workflow/catalogue')).catch(() => null)
 	]);
-	return { versions, retention, me: account.id };
+	return { versions, retention, catalogue, me: account.id };
 };
 
 const num = (v: FormDataEntryValue | null) => (v === null || String(v).trim() === '' ? null : Number(v));
@@ -51,8 +62,34 @@ function body(f: FormData): SettingsBody {
 			logo: text(f.get('logo'))
 		},
 		caseHandling: { defaultDueHours: num(f.get('defaultDueHours')), rfiDefaultDays: num(f.get('rfiDefaultDays')) ?? 14 },
-		evidence: { minFaceMatchConfidence: num(f.get('minFaceMatchConfidence')) }
+		evidence: { minFaceMatchConfidence: num(f.get('minFaceMatchConfidence')) },
+		applications: {
+			acceptNonMemberNationals: f.get('acceptNonMemberNationals') === 'on',
+			paymentMode: f.get('paymentMode') === 'single' ? 'single' : 'perCountry',
+			cardIssue: f.get('cardIssue') === 'onRequest' ? 'onRequest' : 'automatic',
+			exchangeRates: rates(String(f.get('exchangeRates') ?? ''))
+		},
+		risk: risk(String(f.get('riskJson') ?? ''))
 	};
+}
+
+/** "JMD=0.0064" per line; the node validates codes and ranges. */
+function rates(text: string): Record<string, number> | null {
+	const pairs = text
+		.split(/\r?\n/)
+		.map((l) => l.trim())
+		.filter(Boolean)
+		.map((l) => l.split('=').map((x) => x.trim()));
+	return pairs.length === 0 ? null : Object.fromEntries(pairs.map(([code, rate]) => [code.toUpperCase(), Number(rate)]));
+}
+
+function risk(json: string): RiskMatrix | null {
+	if (!json) return null;
+	try {
+		return JSON.parse(json) as RiskMatrix;
+	} catch {
+		return null;
+	}
 }
 
 async function call(cookies: Parameters<typeof api.call>[0], path: string, init: RequestInit, done: string) {

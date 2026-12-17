@@ -137,7 +137,9 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
                 }
 
                 await AuditAsync(session, "payment.refunded", AuditOutcomes.Succeeded, order, correlation, $"{webhook.Amount} {order.Currency}", cancellationToken);
-                await ledger.RefundedAsync(order, definition, webhook.Amount, webhook.EventId, cancellationToken);
+                // ADR-049: the refund of the share collected for other countries comes off their lines only.
+                var memberRefund = application.MemberShareRefundedAt is not null && application.MemberShare == webhook.Amount;
+                await ledger.RefundedAsync(order, definition, webhook.Amount, webhook.EventId, cancellationToken, memberRefund ? l => l.Recipient?.StartsWith("member:", StringComparison.Ordinal) == true : null);
                 break;
             case PaymentEvents.RefundSucceeded:
                 await AuditAsync(session, "payment.refund-mismatch", AuditOutcomes.Failed, order, correlation, "refund amount or currency does not fit the order", cancellationToken);
@@ -199,6 +201,45 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
         var reference = await payments.RefundAsync(new RefundRequest(order.ProviderCheckoutId, amount, order.Currency, $"{order.Id:N}-{Guid.CreateVersion7():N}"), cancellationToken);
         await audit.AppendAsync(session, new AuditEntry(actor, "payment.refund-requested", AuditOutcomes.Succeeded, TargetType: nameof(PaymentOrder), TargetId: order.Id.ToString(), Reason: $"{amount} {order.Currency}, {reference}: {reason.Trim()}"), cancellationToken);
         return order;
+    }
+
+    /// <summary>ADR-049 decision 4: cases this country approved first and did not approve, whose collected share for other countries is not refunded yet.</summary>
+    public async Task<IReadOnlyList<Guid>> DueMemberShareRefundsAsync(CancellationToken cancellationToken) =>
+        await unitOfWork.Session.Query<DestinationApplication>()
+            .Where(a => a.MemberShare > 0 && a.MemberShareRefundedAt == null && (a.Status == ApplicationStatus.Refused || a.Status == ApplicationStatus.Withdrawn || a.Status == ApplicationStatus.UnderReconsideration))
+            .OrderBy(a => a.UpdatedAt)
+            .Select(a => a.Id)
+            .Take(100)
+            .ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// Refunds the share collected for the destinations that were never sent the application (ADR-049). A refusal under
+    /// reconsideration is refunded too: if it is granted later, the destinations then ask for their own payment.
+    /// </summary>
+    public async Task RefundMemberShareAsync(Guid applicationId, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var application = await session.GetAsync<DestinationApplication>(applicationId, global::NHibernate.LockMode.Upgrade, cancellationToken);
+        if (application is not { MemberShare: > 0, MemberShareRefundedAt: null })
+        {
+            return;
+        }
+
+        var order = await ForApplicationAsync(applicationId, cancellationToken);
+        application.MemberShareRefundedAt = timeProvider.GetUtcNow();
+        if (order is null || !PaymentLifecycle.CanRefund(order.Status) || order.ProviderCheckoutId is null)
+        {
+            // Never paid (or already refunded in full): nothing was collected for the other countries.
+            await audit.AppendAsync(session, new AuditEntry(Actor, "payment.member-share-not-refunded", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), Reason: order is null ? "no payment" : $"payment {order.Status}"), cancellationToken);
+            return;
+        }
+
+        var amount = Math.Min(application.MemberShare!.Value, PaymentLifecycle.Refundable(order.Amount, order.RefundRequestedAmount));
+        if (amount > 0)
+        {
+            application.MemberShare = amount;
+            await RequestRefundAsync(applicationId, amount, "not approved: the fees collected for the other countries are returned", Actor, cancellationToken);
+        }
     }
 
     private Task AuditAsync(global::NHibernate.ISession session, string action, string outcome, PaymentOrder order, string correlation, string? reason, CancellationToken cancellationToken) =>

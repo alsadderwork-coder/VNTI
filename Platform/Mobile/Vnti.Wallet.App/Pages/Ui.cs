@@ -102,7 +102,7 @@ internal static class Ui
     {
         "Granted" or "clear" or "Active" => "Success",
         "PaymentRequired" or "InformationRequested" or "RequiresRelink" or "actionNeeded" or "Incomplete" => "Warning",
-        "Refused" or "Revoked" or "NotAccepted" => "Danger",
+        "Refused" or "Revoked" or "NotAccepted" or "NotForwarded" => "Danger",
         _ => "Chip",
     };
 

@@ -86,7 +86,8 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
             },
         }, ct);
         Assert.True(submitted.IsSuccessStatusCode, await submitted.Content.ReadAsStringAsync(ct));
-        await TravellerFlow.WaitForStatusAsync(home, "TT", "PaymentRequired", ct);
+        // ADR-049: TT (the first item, so the primary country) decides first; JM receives its application after TT approves.
+        await TravellerFlow.PayInOrderAsync(home, sim, 1, ct);
         await TravellerFlow.WaitForStatusAsync(home, "JM", "NotAccepted", ct);
 
         // A key the destination does not publish is refused at home before anything is sent.

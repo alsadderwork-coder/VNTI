@@ -94,7 +94,15 @@ public abstract class AccessAdministrationControllerBase : ControllerBase
     public async Task<IResult> Activate([FromRoute] Guid id, [FromServices] SvcCountrySettings svc, CancellationToken ct)
     {
         var user = User;
-        return Results.Ok(await svc.ActivateAsync(id, user.Subject(), ct));
+        var activated = await svc.ActivateAsync(id, user.Subject(), ct);
+
+        // ADR-049 decision 9: a node publishes its submission preferences to the home services in its country profile.
+        if (HttpContext.RequestServices.GetService(typeof(Vnti.Infra.Services.Exchange.SvcCountryProfile)) is Vnti.Infra.Services.Exchange.SvcCountryProfile profile)
+        {
+            await profile.PublishAsync(ct, activated.Body);
+        }
+
+        return Results.Ok(activated);
     }
 
     [HttpPost("settings/{id:guid}/return")]

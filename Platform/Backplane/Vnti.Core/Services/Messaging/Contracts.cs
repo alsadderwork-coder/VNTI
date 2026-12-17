@@ -157,7 +157,26 @@ public sealed record SubmissionPackageV1(
     EmployerV1? Employer = null,
     string? RenewsApplicationNumber = null,
     string? SealedAnswers = null,
-    IReadOnlyList<AttachmentV1>? Attachments = null);
+    IReadOnlyList<AttachmentV1>? Attachments = null,
+    FirstApprovalV1? FirstApproval = null,
+    PrepaidV1? Prepaid = null);
+
+/// <summary>
+/// ADR-049: this application is the submission's first approval. It lists the destinations that wait for it and,
+/// with a single payment, the fees of those destinations this country collects (each in the destination's currency).
+/// </summary>
+public sealed record FirstApprovalV1(string Kind, IReadOnlyList<WaitingDestinationV1> Destinations, IReadOnlyList<CollectV1>? Collect = null);
+
+public sealed record WaitingDestinationV1(string Country, string ProductCode);
+
+/// <summary>
+/// ADR-049 decision 4: a destination's fee to collect, as that destination quotes it, and the amount the first approver
+/// charges for it in its own currency (converted at the rates the first approver publishes).
+/// </summary>
+public sealed record CollectV1(Guid DraftId, string Destination, string ProductCode, FeeQuote Quote, decimal Charged, string ChargedCurrency);
+
+/// <summary>ADR-049 decision 4: the first approver collected this destination's fee; the destination opens no checkout.</summary>
+public sealed record PrepaidV1(string Collector, string Reference, decimal Amount, string Currency);
 
 /// <summary>The traveller's employer or sponsoring organisation (ADR-028), sent only where the product asks for it.</summary>
 public sealed record EmployerV1(string Organisation, string Role, string Country, string? RegistrationNumber);
@@ -390,6 +409,9 @@ public static class ProductKinds
 {
     public const string Authorisation = "authorisation";
     public const string LaneEnrolment = "laneEnrolment";
+
+    /// <summary>ADR-049: the traveller's own country approves the submission before any destination receives it.</summary>
+    public const string HomeApproval = "homeApproval";
 }
 
 /// <summary>Whether a grant is registered in the destination's national ETA or eVisa system (ADR-033 R2).</summary>
@@ -577,7 +599,13 @@ public static class ParticipationTiers
 /// Node to home: the country profile, public by design. Only that country's node may publish it. The
 /// nationality code is the ICAO code on the country's passports, so the home service can find a citizen's home node.
 /// </summary>
-public sealed record CountryProfileV1(string Country, string Participation, bool HomeAttestation, string? NationalityCode, string? FastTrackLanes, DateTimeOffset PublishedAt, IReadOnlyList<string>? LaneRecognition = null);
+/// <param name="AcceptsNonMemberNationals">ADR-049: the country can be the primary (first approving) country for citizens of non-members.</param>
+/// <param name="PaymentMode">ADR-049: <c>perCountry</c> or <c>single</c> when this country approves first.</param>
+/// <param name="Currency">The currency of this country's fees and of its exchange rates.</param>
+/// <param name="ExchangeRates">Units of <paramref name="Currency"/> for one unit of each other currency, set by the country.</param>
+/// <param name="CardIssue">ADR-049 decision 8: <c>automatic</c> or <c>onRequest</c>.</param>
+public sealed record CountryProfileV1(string Country, string Participation, bool HomeAttestation, string? NationalityCode, string? FastTrackLanes, DateTimeOffset PublishedAt, IReadOnlyList<string>? LaneRecognition = null,
+    bool AcceptsNonMemberNationals = true, string? PaymentMode = null, string? Currency = null, IReadOnlyDictionary<string, decimal>? ExchangeRates = null, string? CardIssue = null);
 
 /// <summary>Home to home node: the consented data a citizen sends to ask for a home-country attestation.</summary>
 public sealed record HomeAttestationRequestV1(Guid RequestId, string SubjectId, ApplicantData Applicant, DocumentData Document, IReadOnlyList<EvidenceSummary> Evidence, Guid ConsentId, DateTimeOffset RequestedAt);

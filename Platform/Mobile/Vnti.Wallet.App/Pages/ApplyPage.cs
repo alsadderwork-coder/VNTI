@@ -62,7 +62,7 @@ public sealed class ApplyPage : ContentPage
 
         // ADR-040: the home refuses a submission without the required documents; say which first.
         var missing = chosen.SelectMany(r => (r.Item.Publication.Attachments ?? [])
-            .Where(a => a.Required && !_uploads.Any(u => u.Destination == r.Item.Destination && u.ProductCode == r.Item.ProductCode && u.RequirementCode == a.Code))
+            .Where(a => a.Required && !_uploads.Any(u => ((u.Destination == r.Item.Destination && u.ProductCode == r.Item.ProductCode) || u.Destination == "*") && u.RequirementCode == a.Code))
             .Select(a => $"{r.Item.Name}: {RichContent.Text(a.Label, r.Item.Publication.DefaultLanguage, a.Code)}")).ToList();
         if (missing.Count > 0)
         {
@@ -76,12 +76,26 @@ public sealed class ApplyPage : ContentPage
             return;
         }
 
+        // ADR-049: a traveller whose own country does not approve first names the country that decides first; the
+        // others receive the application only after it approves.
+        var first = await _home.FirstApprovalAsync(CancellationToken.None);
+        string? primary = null;
+        if (first.Kind == "primary" && chosen.Count > 1)
+        {
+            primary = await DisplayActionSheetAsync("Which country decides first?", "Cancel", null, chosen.Select(r => r.Item.Destination).Distinct().ToArray());
+            if (primary is null or "Cancel")
+            {
+                return;
+            }
+        }
+
         var items = chosen.Select(r => new SubmissionItem(
             r.Item.Destination,
             r.Item.ProductCode,
             r.Expedite.IsToggled,
             r.Answers.ToDictionary(a => a.Key, a => a.Value()),
-            r.Priority.IsToggled)).ToList();
+            r.Priority.IsToggled,
+            Primary: r.Item.Destination == primary)).ToList();
 
         // ADR-037: where the home country seals answers, the app seals them here, so they leave the phone readable
         // only by the destination. Each key is checked against the country roots built into the app (O13).
@@ -98,7 +112,13 @@ public sealed class ApplyPage : ContentPage
         }
 
         await _home.SubmitAsync(items, CancellationToken.None);
-        await DisplayAlertAsync("Submitted", "Each destination now handles its own application. Pay the fees from Applications.", "OK");
+        var next = first.Kind switch
+        {
+            "home" => $"{Countries.Name(first.Country ?? "")} approves first; the other countries receive your application after it approves.",
+            "primary" when primary is not null => $"{Countries.Name(primary)} decides first; the other countries receive your application after it approves.",
+            _ => "Each destination now handles its own application.",
+        };
+        await DisplayAlertAsync("Submitted", $"{next} Pay the fees from Applications.", "OK");
         _uploads = [];
         await Shell.Current.GoToAsync("//applications-tab/applications");
     }
