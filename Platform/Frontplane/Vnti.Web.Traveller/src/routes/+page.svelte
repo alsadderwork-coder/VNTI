@@ -1,5 +1,7 @@
 <script lang="ts">
 	import Button from '@vnti/ui/button.svelte';
+	import { selectClass } from '@vnti/ui/select.svelte';
+	import { countryName } from '@vnti/ui/i18n';
 	import DestinationMap from '@vnti/ui/destination-map.svelte';
 	import { ArrowUpRight } from '@lucide/svelte';
 	import { byDestination } from '#lib/services.js';
@@ -9,17 +11,30 @@
 	let { data }: PageProps = $props();
 	const { t, f, n, country, locale } = $derived(i18n(data.locale));
 	const destinations = $derived(byDestination(data.catalogue, country, locale));
-	const steps = ['verify', 'choose', 'decide'] as const;
+	const name = $derived(countryName(data.locale));
+	// ADR-051 decision 1: the first step is always choosing a nationality.
+	const steps = ['nationality', 'profile', 'apply', 'decide'] as const;
 </script>
 
 <section class={['brand-panel grid items-center gap-7 rounded-panel px-5 pt-8 sm:px-10 sm:pt-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] lg:gap-8 lg:ps-13', destinations.length ? 'pb-21 sm:pb-33' : 'pb-8 sm:pb-12']}>
 	<div>
 		<h1 class="text-[2.125rem] leading-[1.2] font-medium tracking-tight text-balance whitespace-pre-line sm:text-5xl rtl:leading-[1.45]">{t('home.title')}</h1>
 		<p class="mt-5 max-w-[31em] text-pretty text-muted-foreground sm:text-[1.0625rem]">{t('home.lead')}</p>
-		<div class="mt-7 grid grid-cols-2 gap-3 sm:flex">
-			<Button href="/start" size="lg" class="px-3 sm:px-6">{t('nav.register')}</Button>
-			<Button href="/services" variant="outline" size="lg" class="px-3 sm:px-6">{t('home.services')}</Button>
-		</div>
+		<form method="GET" action="/start" class="mt-7 max-w-md rounded-xl border bg-card p-4 sm:p-5">
+			<label for="citizen" class="text-base font-semibold">{t('start.title')}</label>
+			<p class="mt-1 text-sm text-pretty text-muted-foreground">{t('home.start.lead')}</p>
+			<div class="mt-3 flex flex-col gap-2.5 sm:flex-row">
+				<select id="citizen" name="citizen" required class={selectClass}>
+					<option value="" disabled selected>{t('home.start.placeholder')}</option>
+					{#each data.members as m (m.country)}
+						<option value={m.country}>{name(m.country)}</option>
+					{/each}
+					<option value="other">{t('start.other')}</option>
+				</select>
+				<Button type="submit" class="shrink-0">{t('home.start.continue')}</Button>
+			</div>
+		</form>
+		<p class="mt-4 text-sm"><a href="/services" class="underline underline-offset-4">{t('home.services')}</a></p>
 	</div>
 	<DestinationMap countries={destinations} origin={{ title: t('home.profile'), detail: t('home.profileVerified') }} />
 </section>
@@ -43,7 +58,7 @@
 
 <section class="px-2 pt-11 sm:px-7 sm:pt-18">
 	<h2 class="text-2xl font-medium tracking-tight sm:text-3xl">{t('home.how')}</h2>
-	<ol class="mt-7 grid gap-6 md:grid-cols-3 md:gap-10">
+	<ol class="mt-7 grid gap-6 md:grid-cols-2 md:gap-10 xl:grid-cols-4">
 		{#each steps as step, i (step)}
 			<li class="border-t-2 border-panel pt-4 dark:border-primary">
 				<span class="font-semibold text-primary">{i + 1}</span>
