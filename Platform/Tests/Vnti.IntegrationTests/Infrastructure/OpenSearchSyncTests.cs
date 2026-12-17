@@ -14,6 +14,9 @@ public sealed class OpenSearchFixture : IAsyncLifetime
         .WithEnvironment("DISABLE_SECURITY_PLUGIN", "true")
         .WithEnvironment("DISABLE_INSTALL_DEMO_CONFIG", "true")
         .WithEnvironment("OPENSEARCH_JAVA_OPTS", "-Xms512m -Xmx512m")
+        // A throwaway test node: a nearly full CI runner disk must not trip the flood-stage blocks
+        // (seen on GitHub runners as "cluster create-index blocked").
+        .WithEnvironment("cluster.routing.allocation.disk.threshold_enabled", "false")
         .WithPortBinding(9200, true)
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(9200).ForPath("/_cluster/health")))
         .Build();
