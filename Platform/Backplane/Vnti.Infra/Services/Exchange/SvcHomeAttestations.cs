@@ -232,7 +232,7 @@ public sealed class SvcCountryProfile(UnitOfWork unitOfWork, NodeSettings node, 
         var programme = node.Programme;
         var applications = (body ?? (await settings.GetAsync(cancellationToken)).Body).Applications ?? new Settings.ApplicationPreferences();
         return new CountryProfileV1(node.CountryValue, programme.Participation, programme.HomeAttestation, programme.NationalityCode, programme.FastTrackLanes, timeProvider.GetUtcNow(), [.. programme.LaneRecognition.Select(c => c.ToUpperInvariant()).Order(StringComparer.Ordinal)],
-            applications.AcceptNonMemberNationals, applications.PaymentMode, null, applications.ExchangeRates, applications.CardIssue);
+            applications.AcceptNonMemberNationals, applications.PaymentMode, null, applications.ExchangeRates, applications.CardIssue, applications.ReapplyAfterDays, programme.TravellerPortalUrl);
     }
 
     /// <summary>Sends the profile to every home service; <paramref name="body"/> is a settings version activated in this transaction.</summary>

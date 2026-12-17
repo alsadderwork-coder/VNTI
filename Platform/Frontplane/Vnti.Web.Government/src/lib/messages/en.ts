@@ -631,6 +631,7 @@ export const en = {
 	'apps.employerChange': "Employer changed",
 	'case.renews': "renews {number}",
 	'case.fastTrack': "Fast track",
+	'case.contact': "Address and phone",
 	'case.employer': "Employer",
 	'case.homeAttestation': "Home-country attestation",
 	'case.homeAttestation.from': "Issued by {country}; see the homeAttestation check for the signature and passport binding.",

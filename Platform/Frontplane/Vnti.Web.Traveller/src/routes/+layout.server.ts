@@ -8,7 +8,7 @@ export const load: LayoutServerLoad = async ({ locals, url }) => ({
 	theme: locals.theme,
 	rail: locals.rail,
 	// For the map beside the signed-out forms (ADR-048).
-	destinations: !locals.account && /^\/(login|register|verify-email)\/?$/.test(url.pathname) ? [...new Set((await catalogue()).map((c) => c.destination))] : [],
+	destinations: !locals.account && /^\/(login|register|verify-email|start)\/?$/.test(url.pathname) ? [...new Set((await catalogue()).map((c) => c.destination))] : [],
 	// Home country's active branding (ADR-039), cached for a minute; null keeps the VNTI look.
 	branding: await loadBranding(process.env.HOME_API_URL ?? 'http://localhost:5101')
 });

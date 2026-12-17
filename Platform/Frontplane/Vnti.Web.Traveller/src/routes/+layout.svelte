@@ -76,7 +76,7 @@
 		<div class="mx-auto max-w-6xl">{@render children()}</div>
 		<footer class="mx-auto mt-10 max-w-6xl text-xs text-pretty text-muted-foreground print:hidden">{t('app.footer')}</footer>
 	</AppShell>
-{:else if ['/login', '/register', '/verify-email'].includes(path)}
+{:else if ['/login', '/register', '/verify-email', '/start'].includes(path)}
 	<LoginShell
 		brand={(data.locale === 'ar' ? data.branding?.titleAr : data.branding?.title) || t('home.title')}
 		tagline={t('home.lead')}
@@ -106,7 +106,7 @@
 				<Button variant="ghost" size="sm" href="/services" class="max-sm:hidden">{t('nav.services')}</Button>
 				<Button variant="ghost" size="sm" href="/login">{t('nav.signIn')}</Button>
 				{@render languages()}
-				<Button href="/register" class="ms-2 max-sm:hidden">{t('nav.register')}</Button>
+				<Button href="/start" class="ms-2 max-sm:hidden">{t('nav.register')}</Button>
 			</nav>
 		</header>
 		<main>{@render children()}</main>

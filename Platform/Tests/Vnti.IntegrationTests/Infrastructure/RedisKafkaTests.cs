@@ -37,7 +37,7 @@ public sealed class RedisKafkaTests(PostgresFixture postgres, RedisKafkaFixture 
         var run = Guid.NewGuid().ToString("N")[..8];
         await using var stack = await PilotStack.StartAsync(postgres, (_, node) => On(node), (_, home) => On(home));
         var ct = TestContext.Current.CancellationToken;
-        var home = stack.Client("home");
+        var home = stack.Client("home-tt"); // ADR-051: a visitor applying to TT is hosted by TT
         var sim = stack.Client("simulators");
 
         foreach (var host in new[] { "home", "JM", "TT" })
@@ -56,7 +56,7 @@ public sealed class RedisKafkaTests(PostgresFixture postgres, RedisKafkaFixture 
         // The node's and the home's local messages went through their Kafka topics.
         using (var probe = new Confluent.Kafka.ConsumerBuilder<Confluent.Kafka.Ignore, Confluent.Kafka.Ignore>(new Confluent.Kafka.ConsumerConfig { BootstrapServers = infrastructure.Kafka.GetBootstrapAddress(), GroupId = $"probe-{run}" }).Build())
         {
-            foreach (var deployment in new[] { "node-TT", "home-JM" })
+            foreach (var deployment in new[] { "node-TT", "home-TT" })
             {
                 var produced = Enumerable.Range(0, 3).Sum(p => probe.QueryWatermarkOffsets(new Confluent.Kafka.TopicPartition($"vnti-{run}.{deployment}.local", p), TimeSpan.FromSeconds(10)).High.Value);
                 Assert.True(produced > 0, $"no local messages on the {deployment} topic");

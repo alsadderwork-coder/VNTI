@@ -633,6 +633,7 @@ export const ar = {
 	'apps.employerChange': "تغيرت جهة العمل",
 	'case.renews': "تجديد لـ {number}",
 	'case.fastTrack': "مسار سريع",
+	'case.contact': "العنوان والهاتف",
 	'case.employer': "جهة العمل",
 	'case.homeAttestation': "شهادة بلد الجنسية",
 	'case.homeAttestation.from': "صادرة من {country}؛ راجع فحص homeAttestation للتوقيع والربط بالجواز.",

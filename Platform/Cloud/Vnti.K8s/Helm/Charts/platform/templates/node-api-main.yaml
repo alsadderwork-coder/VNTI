@@ -9,6 +9,7 @@
 {{- $_ := set $config "Node__PublicBaseUrl" (printf "%s://%s" $root.Values.publicScheme $nodeApi) -}}
 {{- $_ := set $config "Node__IntegrationBaseUrl" (include "vnti.url" (dict "root" $root "key" "nodeIntegration")) -}}
 {{- $_ := set $config "Node__PaymentReturnUrl" (printf "%s/applications" (include "vnti.url" (dict "root" $root "key" "webTraveller"))) -}}
+{{- $_ := set $config "Node__Programme__TravellerPortalUrl" (include "vnti.url" (dict "root" $root "key" "webTraveller")) -}}
 {{- $_ := set $config "Node__Programme__NationalityCode" (required "country.nationalityCode is required, e.g. JAM" $country.nationalityCode) -}}
 {{- $_ := set $config "Node__Programme__Participation" ($country.participation | default "full") -}}
 {{- range $i, $cc := ($country.laneRecognition | default list) }}{{ $_ := set $config (printf "Node__Programme__LaneRecognition__%d" $i) $cc }}{{ end -}}

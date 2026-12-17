@@ -14,6 +14,9 @@ public sealed class OpenSearchFixture : IAsyncLifetime
         .WithEnvironment("DISABLE_SECURITY_PLUGIN", "true")
         .WithEnvironment("DISABLE_INSTALL_DEMO_CONFIG", "true")
         .WithEnvironment("OPENSEARCH_JAVA_OPTS", "-Xms512m -Xmx512m")
+        // A throwaway test node: a nearly full CI runner disk must not trip the flood-stage blocks
+        // (seen on GitHub runners as "cluster create-index blocked").
+        .WithEnvironment("cluster.routing.allocation.disk.threshold_enabled", "false")
         .WithPortBinding(9200, true)
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(9200).ForPath("/_cluster/health")))
         .Build();
@@ -38,7 +41,7 @@ public sealed class OpenSearchSyncTests(PostgresFixture postgres, OpenSearchFixt
         var run = Guid.NewGuid().ToString("N")[..8];
         await using var stack = await PilotStack.StartAsync(postgres, (_, node) => On(node), (_, home) => On(home));
         var ct = TestContext.Current.CancellationToken;
-        var home = stack.Client("home");
+        var home = stack.Client("home-tt"); // ADR-051: a visitor applying to TT is hosted by TT
         var sim = stack.Client("simulators");
 
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");

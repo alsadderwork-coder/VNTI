@@ -21,7 +21,7 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var home = stack.Client("home");
+        var home = stack.Client("home-tt");
         var sim = stack.Client("simulators");
 
         // Catalogue: both nodes published their sample product to the home.
@@ -50,7 +50,7 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
             consentGiven = true,
             items = new[]
             {
-                new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = true, answers, primary = false },
+                new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = true, answers, primary = false }, // ADR-051: hosted by TT, which decides first
                 new { destination = "TT", productCode = "TT-VISIT-30", expedited = false, answers, primary = true },
             },
         }, ct);
@@ -137,7 +137,7 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         PilotStack.UseToken(supervisor, await PilotStack.SignInAsync(supervisor, "/auth/v1/login", "supervisor@jm.vnti.test", PilotStack.Password));
         var chain = await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/audit/verify", ct);
         Assert.True(chain.GetProperty("isIntact").GetBoolean());
-        var platform = stack.Client("home");
+        var platform = stack.Client("home-tt");
         PilotStack.UseToken(platform, await PilotStack.SignInAsync(platform, "/auth/v1/platform/login", "reviewer@platform.vnti.test", PilotStack.Password));
         var homeChains = await platform.GetFromJsonAsync<JsonElement>("/api/platform/audit/verify", ct);
         Assert.True(homeChains.GetProperty("home").GetProperty("isIntact").GetBoolean());
@@ -149,7 +149,7 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var home = stack.Client("home");
+        var home = stack.Client("home-tt");
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
 
@@ -181,7 +181,7 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         await WaitForDraftsAsync(home, d => Status(d, "TT") == "Refused", "TT refused", ct);
 
         // Second account with the same name, date of birth and nationality: exact identity lookup, reviewer decides (ADR-030, no face gallery).
-        var second = stack.Client("home");
+        var second = stack.Client("home-tt");
         PilotStack.UseToken(second, await RegisterAndSignInAsync(second, sim, $"twin-{Guid.NewGuid():N}@example.test", ct));
         (await second.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames = "Omar", surname = "Watchlisted", dateOfBirth = "1985-01-01", nationality = "EGY" }, ct)).EnsureSuccessStatusCode();
         (await second.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "EGY", number = "TWIN0002", expiresOn = "2033-01-01" }, ct)).EnsureSuccessStatusCode();
@@ -192,7 +192,7 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         var taken = await second.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "EGY", number = "WATCH0001", expiresOn = "2033-01-01" }, ct);
         Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
 
-        var platform = stack.Client("home");
+        var platform = stack.Client("home-tt");
         PilotStack.UseToken(platform, await PilotStack.SignInAsync(platform, "/auth/v1/platform/login", "reviewer@platform.vnti.test", PilotStack.Password));
         var reviews = await platform.GetFromJsonAsync<JsonElement>("/api/platform/duplicates", ct);
         Assert.Equal(1, reviews.GetArrayLength());

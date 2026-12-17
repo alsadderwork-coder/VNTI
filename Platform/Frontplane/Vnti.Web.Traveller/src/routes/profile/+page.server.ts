@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { api } from '#lib/server/api.js';
 import { message } from '@vnti/bff';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
-import type { DocumentTypeView, Employer, FinancialDocumentView, HomeAttestationState, NameView, ProfileView } from '#lib/types.js';
+import type { DocumentTypeView, Employer, FinancialDocumentView, HomeAttestationState, NameView, ProfileView, TravellerAttachment } from '#lib/types.js';
 import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -11,12 +11,15 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const profile = await api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd);
 	const financial = await api.call<FinancialDocumentView[]>(cookies, '/api/traveller/financial').catch(() => []);
 	const documentTypes = await api.call<DocumentTypeView[]>(cookies, '/api/traveller/document-types').catch(() => [{ code: 'P', label: 'Passport', travelDocument: true }]);
-	const [employer, attestations] = await Promise.all([
+	const [employer, attestations, unsent] = await Promise.all([
 		api.call<{ employer: Employer | null }>(cookies, '/api/traveller/profile/employer').then((r) => r.employer).catch(() => null),
-		api.call<HomeAttestationState>(cookies, '/api/traveller/home-attestations').catch(() => null)
+		api.call<HomeAttestationState>(cookies, '/api/traveller/home-attestations').catch(() => null),
+		api.call<TravellerAttachment[]>(cookies, '/api/traveller/attachments').catch(() => [] as TravellerAttachment[])
 	]);
+	// ADR-051 decision 6: profile documents are the uploads kept by type ('*'), not those for one service.
+	const profileDocuments = unsent.filter((a) => a.destination === '*');
 	// ADR-031: this portal belongs to one member country's traveller service.
-	return { profile, financial, documentTypes, employer, attestations, homeCountry: process.env.HOME_COUNTRY ?? '' };
+	return { profile, financial, documentTypes, employer, attestations, profileDocuments, homeCountry: process.env.HOME_COUNTRY ?? '' };
 };
 
 export const actions: Actions = {
@@ -127,6 +130,29 @@ export const actions: Actions = {
 			return { section: 'employer', saved: true, informed: result.informed };
 		} catch (error) {
 			return fail(400, { section: 'employer', error: message(error) });
+		}
+	},
+	// ADR-051 decision 6: address and phone; removing them sends nothing to anyone.
+	contact: async ({ request, cookies }) => {
+		const form = await request.formData();
+		const value = (name: string) => String(form.get(name) ?? '').trim() || null;
+		const contact = form.get('remove') === '1'
+			? null
+			: { addressLine1: value('addressLine1'), addressLine2: value('addressLine2'), city: value('city'), region: value('region'), postalCode: value('postalCode'), country: (value('country') ?? '').toUpperCase(), phone: value('phone') };
+		try {
+			await api.call(cookies, '/api/traveller/profile/contact', { method: 'PUT', body: JSON.stringify({ contact }) });
+			return { section: 'contact', saved: true };
+		} catch (error) {
+			return fail(400, { section: 'contact', error: message(error) });
+		}
+	},
+	fileDelete: async ({ request, cookies }) => {
+		const id = String((await request.formData()).get('id') ?? '');
+		try {
+			await api.call(cookies, `/api/traveller/attachments/${encodeURIComponent(id)}`, { method: 'DELETE' });
+			return { section: 'files', saved: true };
+		} catch (error) {
+			return fail(400, { section: 'files', error: message(error) });
 		}
 	},
 	// ADR-028: ask the home country (the country of nationality) to attest the traveller; optional.

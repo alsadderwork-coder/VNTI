@@ -17,9 +17,10 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
     [Fact]
     public async Task Answers_sealed_at_home_reach_the_destination_and_are_never_stored_readable_at_home()
     {
-        await using var stack = await PilotStack.StartAsync(postgres, configureHome: (country, builder) => builder.UseSetting("Home:SealedAnswers", country == "JM" ? "true" : "false"));
+        // ADR-051: the visitor is hosted by TT, which decides first, so TT's home seals here.
+        await using var stack = await PilotStack.StartAsync(postgres, configureHome: (country, builder) => builder.UseSetting("Home:SealedAnswers", country == "TT" ? "true" : "false"));
         var ct = TestContext.Current.CancellationToken;
-        var home = stack.Client("home");
+        var home = stack.Client("home-tt");
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
 
@@ -34,7 +35,7 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
         await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM", "TT"], ct, answers);
 
         // The home service holds only the sealed form: no table or queued message carries the answer.
-        await using (var vault = new NpgsqlConnection(stack.VaultDatabases["JM"]))
+        await using (var vault = new NpgsqlConnection(stack.VaultDatabases["TT"]))
         {
             await vault.OpenAsync(ct);
             Assert.Equal(0L, await ScalarAsync<long>(vault, $"SELECT count(*) FROM destination_draft WHERE answers_json <> '{{}}' OR sealed_answers IS NULL", ct));
@@ -57,7 +58,7 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var home = stack.Client("home");
+        var home = stack.Client("home-tt"); // ADR-051: hosted by TT, which decides first
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
         var keys = await home.GetFromJsonAsync<JsonElement>("/answer-keys", ct);
@@ -90,8 +91,10 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
         await TravellerFlow.PayInOrderAsync(home, sim, 1, ct);
         await TravellerFlow.WaitForStatusAsync(home, "JM", "NotAccepted", ct);
 
-        // A key the destination does not publish is refused at home before anything is sent.
-        var stale = await home.PostAsJsonAsync("/api/traveller/submissions", new
+        // A key the destination does not publish is refused at home before anything is sent (ADR-051: JM is asked
+        // again by an amendment of the one application).
+        var application = (await home.GetFromJsonAsync<JsonElement>("/api/traveller/submissions", ct)).EnumerateArray().Single(a => a.GetProperty("open").GetBoolean()).GetProperty("id").GetGuid();
+        var stale = await home.PostAsJsonAsync($"/api/traveller/submissions/{application}/countries", new
         {
             consentGiven = true,
             items = new[] { new { destination = "JM", productCode = "JM-VISIT-MULTI", expedited = false, answers = new Dictionary<string, string>(), sealedAnswers = SealedAnswers.Seal("JM-VISIT-MULTI", TravellerFlow.Answers, KeyOf("TT")) } },

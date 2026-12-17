@@ -18,7 +18,7 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
-        var home = stack.Client("home");
+        var home = stack.Client("home-tt"); // ADR-051: a visitor applying to TT is hosted by TT
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
         var email = $"app-{Guid.NewGuid():N}@example.test";
@@ -33,8 +33,8 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
         var keys = new SimulatedAndroidKeyStore(stack.Secrets.Android.TestRootKeyPath, stack.Secrets.Android.TestRootPath);
         var store = new InMemoryCredentialStore();
         var anchors = new StaticTrustAnchors(new Dictionary<string, IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> { ["http://node-tt"] = stack.CredentialRoots("TT") });
-        var provider = new HomeWalletProvider(phone, new Uri("http://home-jm"));
-        var wallet = new WalletClient(phone, keys, store, anchors, TimeProvider.System, new WalletOptions { AllowHttp = true, HomeCountry = () => "JM" }, provider);
+        var provider = new HomeWalletProvider(phone, new Uri("http://home-tt"));
+        var wallet = new WalletClient(phone, keys, store, anchors, TimeProvider.System, new WalletOptions { AllowHttp = true, HomeCountry = () => "TT" }, provider);
 
         // ADR-027: the offer carries both grants; the app uses the authorisation code flow with sign-in at the home service.
         var offerLink = draft.GetProperty("walletOffer").GetString()!;
@@ -123,7 +123,7 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
         using var toPortal = await browser.GetAsync(session.AuthorizationUrl, ct);
         Assert.Equal(System.Net.HttpStatusCode.Redirect, toPortal.StatusCode);
         var portal = toPortal.Headers.Location!.ToString();
-        Assert.StartsWith(PilotStack.PortalSignInUrl, portal);
+        Assert.StartsWith("http://portal-tt.test/wallet/authorize", portal); // ADR-051: TT holds this visitor's profile
         var query = portal[(portal.IndexOf('?') + 1)..].Split('&').Select(p => p.Split('=', 2)).ToDictionary(p => p[0], p => Uri.UnescapeDataString(p[1]));
         var approval = await (await signedInHome.PostAsJsonAsync("/api/traveller/wallet/approve", new { node = query["node"], request = Guid.ParseExact(query["request"], "N"), state = query["state"], draftId }, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
         using var back = await browser.GetAsync(approval.GetProperty("redirect").GetString(), ct);

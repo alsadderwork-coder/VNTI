@@ -3,6 +3,7 @@
 	import FormDialog from '@vnti/ui/form-dialog.svelte';
 	import Textarea from '@vnti/ui/textarea.svelte';
 	import Label from '@vnti/ui/label.svelte';
+	import Input from '@vnti/ui/input.svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
@@ -164,6 +165,9 @@
 									<option value="automatic">{t('set.cardIssue.automatic')}</option>
 									<option value="onRequest">{t('set.cardIssue.onRequest')}</option>
 								</select>
+							</Label>
+							<Label>{t('set.reapplyAfterDays')}<Input name="reapplyAfterDays" type="number" min={0} max={3650} value={appPrefs?.reapplyAfterDays ?? 0} disabled={!editable} />
+								<span class="font-normal text-muted-foreground">{t('set.reapplyAfterDaysHelp')}</span>
 							</Label>
 						</div>
 						<Label>{t('set.rates')}<Textarea name="exchangeRates" rows={3} class="font-mono" value={ratesText} disabled={!editable} />

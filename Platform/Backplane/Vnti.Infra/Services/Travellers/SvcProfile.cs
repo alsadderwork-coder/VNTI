@@ -50,7 +50,8 @@ public sealed record NameInput(string Script, string Purpose, string GivenNames,
 public sealed record NameView(Guid Id, string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme, DateTimeOffset AddedAt);
 
 /// <param name="VettingBasis">home, visited or firstVisit (ADR-030, ADR-034).</param>
-public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names, string? VettingBasis = null);
+/// <param name="Contact">ADR-051 decision 6: postal address and phone.</param>
+public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names, string? VettingBasis = null, ContactDetailsV1? Contact = null);
 
 /// <summary>
 /// The traveller's reusable profile (SRS 7.1, FR-ID) at the traveller's home service (ADR-031): personal details
@@ -90,7 +91,59 @@ public sealed class SvcProfile(
             documents.Select(ToView).ToList(),
             evidence.Select(e => new EvidenceView(e.Id, e.DocumentId, e.Kind, e.Outcome, e.Confidence, e.Provider, e.ObservedAt, e.Modality)).ToList(),
             await ReadNamesAsync(traveller.Id, cancellationToken),
-            traveller.VettingBasis);
+            traveller.VettingBasis,
+            ReadContact(traveller));
+    }
+
+    /// <summary>ADR-051 decision 6: the traveller's address and phone, encrypted in the vault.</summary>
+    public ContactDetailsV1? ReadContact(Traveller traveller) =>
+        traveller.ContactProtected is null ? null : System.Text.Json.JsonSerializer.Deserialize<ContactDetailsV1>(protector.Unprotect(traveller.ContactProtected), Outbox.JsonOptions);
+
+    /// <summary>
+    /// ADR-051 decision 6: sets or removes the address and phone. A destination receives them only with a later
+    /// application whose service asks for them; applications already sent keep what they received.
+    /// </summary>
+    public async Task<ContactDetailsV1?> SetContactAsync(Guid accountId, ContactDetailsV1? contact, CancellationToken cancellationToken)
+    {
+        var traveller = await GetTravellerAsync(accountId, cancellationToken);
+        if (contact is not null)
+        {
+            contact = ValidContact(contact);
+        }
+
+        traveller.ContactProtected = contact is null ? null : protector.Protect(System.Text.Json.JsonSerializer.Serialize(contact, Outbox.JsonOptions));
+        traveller.UpdatedAt = timeProvider.GetUtcNow();
+        await vaultAudit.AppendAsync(vault.Session, new AuditEntry(accountId.ToString(), contact is null ? "profile.contact-removed" : "profile.contact-updated", AuditOutcomes.Succeeded, home.Country, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString()), cancellationToken);
+        return contact;
+    }
+
+    public static ContactDetailsV1 ValidContact(ContactDetailsV1 contact)
+    {
+        static string? Clean(string? value, int max, string field, bool required)
+        {
+            var v = value?.Trim();
+            if (string.IsNullOrEmpty(v))
+            {
+                return required ? throw ServiceProblemException.Invalid(field, $"{field} is required") : null;
+            }
+
+            return v.Length > max || v.Any(char.IsControl) ? throw ServiceProblemException.Invalid(field, $"{field}: up to {max} characters") : v;
+        }
+
+        var country = (contact.Country ?? string.Empty).Trim().ToUpperInvariant();
+        if (country.Length != 3 || !country.All(char.IsAsciiLetterUpper))
+        {
+            throw ServiceProblemException.Invalid("country", "country is an ICAO alpha-3 code");
+        }
+
+        var phone = Clean(contact.Phone, 20, "phone", true)!;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(phone, @"^\+[1-9][0-9 ]{6,18}$", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromMilliseconds(100)))
+        {
+            throw ServiceProblemException.Invalid("phone", "phone in international form, for example +1 876 555 0100");
+        }
+
+        return new ContactDetailsV1(Clean(contact.AddressLine1, 120, "addressLine1", true)!, Clean(contact.AddressLine2, 120, "addressLine2", false), Clean(contact.City, 80, "city", true)!,
+            Clean(contact.Region, 80, "region", false), Clean(contact.PostalCode, 20, "postalCode", false), country, phone);
     }
 
     public async Task<IReadOnlyList<NameView>> ReadNamesAsync(Guid travellerId, CancellationToken cancellationToken) =>

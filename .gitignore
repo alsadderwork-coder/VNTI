@@ -78,6 +78,7 @@ Platform/Frontplane/node_modules/
 **/node_modules/
 Platform/Frontplane/Vnti.Web.*/build/
 Platform/Frontplane/Vnti.Web.*/.svelte-kit/
+Platform/Frontplane/.svelte-kit/
 # Public trust anchors that ship with the repository (not secrets).
 !Platform/Cloud/trust/*.pem
 Platform/Cloud/secrets.previous/

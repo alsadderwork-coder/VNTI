@@ -66,7 +66,12 @@ public sealed class ServiceContentTests(PostgresFixture postgres)
         Assert.True(upload.IsSuccessStatusCode, await upload.Content.ReadAsStringAsync(ct));
         Assert.Single((await home.GetFromJsonAsync<JsonElement>("/api/traveller/attachments", ct)).EnumerateArray());
         (await home.PostAsJsonAsync("/api/traveller/submissions", submission, ct)).EnsureSuccessStatusCode();
-        Assert.Empty((await home.GetFromJsonAsync<JsonElement>("/api/traveller/attachments", ct)).EnumerateArray());
+
+        // ADR-051 decision 6: the upload was sent with the application and is kept in the profile by its type, for reuse.
+        var kept = Assert.Single((await home.GetFromJsonAsync<JsonElement>("/api/traveller/attachments", ct)).EnumerateArray());
+        Assert.Equal("*", kept.GetProperty("destination").GetString());
+        Assert.Equal("return-ticket", kept.GetProperty("requirementCode").GetString());
+        Assert.Single((await home.GetFromJsonAsync<JsonElement>("/api/traveller/attachments?sent=true", ct)).EnumerateArray());
 
         // The JM officer lists and opens the same file; the stored package keeps no file content.
         var drafts = await TravellerFlow.WaitForStatusAsync(home, "JM", "PaymentRequired", ct);

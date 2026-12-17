@@ -106,6 +106,15 @@ public sealed class TravellerProfileController : ControllerBase
         return Results.Ok(new EmployerRequest(svc.GetEmployer(await profiles.GetTravellerAsync(user.AccountId(), ct))));
     }
 
+    // ADR-051 decision 6: address and phone, sent only where a service asks for them.
+    [HttpPut("profile/contact")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> UpdateContact([FromBody] ContactRequest input, [FromServices] SvcProfile profiles, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(new ContactRequest(await profiles.SetContactAsync(user.AccountId(), input.Contact, ct)));
+    }
+
     [HttpPut("profile/employer")]
     [RequiredPermission(Permissions.ProfileSelf)]
     public async Task<IResult> UpdateEmployer([FromBody] EmployerRequest input, [FromServices] SvcSubmissions svc, CancellationToken ct)

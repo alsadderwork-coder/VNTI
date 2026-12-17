@@ -76,6 +76,9 @@ public sealed class CountryProgramme
     /// <summary>ICAO alpha-3 code on the country's passports, for example JAM.</summary>
     public string? NationalityCode { get; set; }
 
+    /// <summary>ADR-051 decision 1: this country's traveller portal, published so other members' portals can send people there.</summary>
+    public string? TravellerPortalUrl { get; set; }
+
     /// <summary>Public description of the fast-track lanes the country provides (airports, entry and exit).</summary>
     public string? FastTrackLanes { get; set; }
 
