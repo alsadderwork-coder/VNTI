@@ -30,7 +30,7 @@ public sealed class ServiceContentTests
 
     private static ProductDefinition Seed(string country = "JM")
     {
-        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SeedData", $"{country}.json")));
+        using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack(country)));
         return ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
     }
 

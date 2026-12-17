@@ -23,7 +23,7 @@ public sealed class AbtcAlignmentRulesTests
 {
     private static ProductDefinition Seed()
     {
-        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SeedData", "JM.json")));
+        using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack("JM")));
         return ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
     }
 

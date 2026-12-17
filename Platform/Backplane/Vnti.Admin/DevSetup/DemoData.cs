@@ -12,6 +12,23 @@ public static class DemoData
 {
     public const int Travellers = 12;
 
+    /// <summary>
+    /// The demo travellers' nationalities, in the order of the simulators' DemoSeeder people list (an integration test
+    /// keeps the two equal). Only the home each one belongs to is derived from it.
+    /// </summary>
+    public static readonly IReadOnlyList<string> TravellerNationalities = ["JAM", "EGY", "IND", "PAK", "PHL", "JOR", "NGA", "TTO", "KEN", "SYR", "IDN", "TUR"];
+
+    /// <summary>
+    /// The home service of demo traveller <paramref name="index"/>: a national of a member in the stack belongs to that
+    /// member's home (ADR-031); everyone else takes the countries in turn. Same rule as the simulators' DemoSeedOptions.HomeOf.
+    /// </summary>
+    public static string HomeOf(int index, IReadOnlyList<string> countries)
+    {
+        var nationality = TravellerNationalities[(index - 1) % TravellerNationalities.Count];
+        var own = DemoCountries.All.FirstOrDefault(c => c.Nationality == nationality)?.Code;
+        return own is not null && countries.Contains(own, StringComparer.OrdinalIgnoreCase) ? own : countries[(index - 1) % countries.Count];
+    }
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     public static void Write(string directory)
@@ -60,7 +77,7 @@ public static class DemoData
         for (var c = 0; c < countries.Length; c++)
         {
             var travellers = Enumerable.Range(1, Travellers)
-                .Where(i => (i - 1) % countries.Length == c)
+                .Where(i => string.Equals(HomeOf(i, countries), countries[c], StringComparison.OrdinalIgnoreCase))
                 .Select(i => new TestUser($"Demo traveller {i:D2}", $"demo{i:D2}@travellers.vnti.test", travellerPassword, "traveller"))
                 .ToList();
             WriteUsers(Path.Combine(directory, $"test-users-traveller-{countries[c].ToLowerInvariant()}.json"), travellers);
@@ -69,7 +86,7 @@ public static class DemoData
         var credentials = Path.Combine(directory, "credentials.txt");
         if (File.Exists(credentials) && !File.ReadAllText(credentials).Contains("Demo travellers", StringComparison.Ordinal))
         {
-            File.AppendAllText(credentials, $"{Environment.NewLine}Demo travellers (created by the simulators at start-up): demo01@travellers.vnti.test to demo{Travellers:D2}@travellers.vnti.test / {travellerPassword}; odd numbers sign in at the {countries[0]} traveller portal, even numbers at the {countries.ElementAtOrDefault(1) ?? countries[0]} one.{Environment.NewLine}Each sign-in page lists its own accounts (development only).{Environment.NewLine}");
+            File.AppendAllText(credentials, $"{Environment.NewLine}Demo travellers (created by the simulators at start-up): demo01@travellers.vnti.test to demo{Travellers:D2}@travellers.vnti.test / {travellerPassword}; each signs in at the traveller portal of the home service it belongs to (nationals of a member at their own country's).{Environment.NewLine}Each sign-in page lists its own accounts (development only).{Environment.NewLine}");
         }
     }
 

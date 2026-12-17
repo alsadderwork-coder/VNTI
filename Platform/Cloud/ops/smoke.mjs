@@ -3,8 +3,8 @@
 // Checks every service of every country in VNTI_COUNTRIES, then runs one synthetic traveller end to end:
 // register at the first country's home service, verify the e-mail, complete the profile, apply to the second
 // country, pay at the payment simulator, and have that country's officer grant the case.
-//   node Platform/Cloud/ops/smoke.mjs                 (JM,TT,BB, the default stack)
-//   VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ node Platform/Cloud/ops/smoke.mjs
+//   node Platform/Cloud/ops/smoke.mjs                 (JM,TT,BB,JO, the default stack)
+//   VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO node Platform/Cloud/ops/smoke.mjs
 // Hosted demo (deployment/hostinger.md): VNTI_SMOKE_DOMAIN=<domain> uses https://<service>-<country>.<domain>; with the
 // demo gate on, VNTI_SMOKE_AUTH=user:password is sent to the portals, consoles and simulators. VNTI_SECRETS points at
 // a copy of the server's secrets folder (the test reads the demo users from it).
@@ -17,12 +17,12 @@ const secrets = process.env.VNTI_SECRETS ?? join(dirname(fileURLToPath(import.me
 const host = process.env.VNTI_SMOKE_HOST ?? 'localhost';
 const domain = process.env.VNTI_SMOKE_DOMAIN;
 const gate = process.env.VNTI_SMOKE_AUTH ? `Basic ${Buffer.from(process.env.VNTI_SMOKE_AUTH).toString('base64')}` : null;
-const countries = (process.env.VNTI_COUNTRIES ?? 'JM,TT,BB').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean);
+const countries = (process.env.VNTI_COUNTRIES ?? 'JM,TT,BB,JO').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean);
 
 // Port plan of docker-compose.yml, in the order of Vnti.Admin/DevSetup/DemoCountries.cs.
-const order = ['JM', 'TT', 'BB', 'GY', 'BS', 'HT', 'SR', 'BZ'];
-const travellerPorts = [3000, 3003, 3004, 3005, 3006, 3007, 3008, 3009];
-const governmentPorts = [3001, 3002, 3011, 3012, 3013, 3014, 3015, 3016];
+const order = ['JM', 'TT', 'BB', 'GY', 'BS', 'HT', 'SR', 'BZ', 'JO'];
+const travellerPorts = [3000, 3003, 3004, 3005, 3006, 3007, 3008, 3009, 3010];
+const governmentPorts = [3001, 3002, 3011, 3012, 3013, 3014, 3015, 3016, 3017];
 const ports = (cc) => {
 	const i = order.indexOf(cc);
 	if (i < 0) throw new Error(`Unknown demo country ${cc}`);
@@ -39,7 +39,7 @@ const urls = (cc) => {
 };
 const gated = (url) => gate && domain && /^https:\/\/(sim|travel-|gov-|ops-)/.test(url);
 const products = { JM: 'JM-VISIT-MULTI', TT: 'TT-VISIT-30' };
-const nationalities = { JM: 'JAM', TT: 'TTO', BB: 'BRB', GY: 'GUY', BS: 'BHS', HT: 'HTI', SR: 'SUR', BZ: 'BLZ' };
+const nationalities = { JM: 'JAM', TT: 'TTO', BB: 'BRB', GY: 'GUY', BS: 'BHS', HT: 'HTI', SR: 'SUR', BZ: 'BLZ', JO: 'JOR' };
 const simulators = domain ? `https://sim.${domain}` : `http://${host}:5300`;
 
 let failures = 0;
@@ -148,6 +148,21 @@ if (homeCc && destinationCc) {
 		const drafts = await waitFor('payment required', () => call(`${home}/api/traveller/applications`, { token }), (d) => d.some((x) => x.status === 'PaymentRequired'));
 		const checkout = drafts.find((x) => x.status === 'PaymentRequired').checkoutUrl.split('/').pop();
 		await call(`${simulators}/payments/v1/checkouts/${checkout}/complete?outcome=paid`, { method: 'POST', expect: [200, 204] });
+		// ADR-049: a member's national is approved by the home country first. Its officer grants the home approval case
+		// when the home workflow sends it to review; the application then goes to the destination.
+		const waiting = await waitFor('payment taken', () => call(`${home}/api/traveller/applications`, { token }), (d) => d.some((x) => x.destination === destinationCc && x.status !== 'PaymentRequired'));
+		if (waiting.some((x) => x.destination === destinationCc && x.status === 'WaitingForApproval')) {
+			const homeNode = urls(homeCc).node;
+			const homeOfficer = testUsers(`test-users-${homeCc.toLowerCase()}.json`).find((u) => u.role === 'officer');
+			const homeToken = await signIn(homeNode, homeOfficer.email, homeOfficer.password);
+			const approval = (q) => q.find((c) => JSON.stringify(c).toUpperCase().includes(surname) && String(c.productCode).endsWith('-HOME-APPROVAL'));
+			const queue = await waitFor('home approval case', () => call(`${homeNode}/api/countries/${homeCc}/applications`, { token: homeToken }), (q) => !!approval(q) && ['UnderReview', 'Granted'].includes(approval(q).status));
+			const homeCase = approval(queue);
+			if (homeCase.status === 'UnderReview') {
+				await call(`${homeNode}/api/countries/${homeCc}/applications/${homeCase.id}/claim`, { method: 'POST', token: homeToken, expect: [200, 204] });
+				await call(`${homeNode}/api/countries/${homeCc}/applications/${homeCase.id}/decision`, { method: 'POST', token: homeToken, body: { outcome: 'Grant', reasonCode: 'criteria-met' }, expect: [200, 204] });
+			}
+		}
 		// A destination that grants clean cases automatically leaves InAssessment within about a second, so this poll may first
 		// see Granted. The next check proves from the case history that the payment moved the case into assessment.
 		await waitFor('in assessment', () => call(`${home}/api/traveller/applications`, { token }), (d) => d.some((x) => x.destination === destinationCc && ['InAssessment', 'Granted'].includes(x.status)));
@@ -160,8 +175,14 @@ if (homeCc && destinationCc) {
 		const cases = await waitFor('case at the destination', () => call(`${node}/api/countries/${destinationCc}/applications`, { token: officerToken }), (q) => !!mine(q));
 		const found = mine(cases);
 		const { events, payment } = await call(`${node}/api/countries/${destinationCc}/applications/${found.id}`, { token: officerToken });
-		if (payment?.status !== 'Paid') throw new Error(`payment status at the destination: ${payment?.status}`);
-		if (!events.some((e) => e.from === 'AwaitingPayment' && e.to === 'InAssessment')) throw new Error(`the payment did not move the case into assessment: ${JSON.stringify(events).slice(0, 300)}`);
+		// ADR-049 single payment: when the first approving country collected for every destination, the destination
+		// receives the case already paid (no payment of its own, straight from Received into assessment).
+		if (payment === null || payment === undefined) {
+			if (!events.some((e) => e.from === 'Received' && e.to === 'InAssessment')) throw new Error(`no payment at the destination and the case did not go into assessment: ${JSON.stringify(events).slice(0, 300)}`);
+		} else {
+			if (payment.status !== 'Paid') throw new Error(`payment status at the destination: ${payment.status}`);
+			if (!events.some((e) => e.from === 'AwaitingPayment' && e.to === 'InAssessment')) throw new Error(`the payment did not move the case into assessment: ${JSON.stringify(events).slice(0, 300)}`);
+		}
 		if (found.status === 'UnderReview') {
 			await call(`${node}/api/countries/${destinationCc}/applications/${found.id}/claim`, { method: 'POST', token: officerToken, expect: [200, 204] });
 			await call(`${node}/api/countries/${destinationCc}/applications/${found.id}/decision`, { method: 'POST', token: officerToken, body: { outcome: 'Grant', reasonCode: 'criteria-met' }, expect: [200, 204] });

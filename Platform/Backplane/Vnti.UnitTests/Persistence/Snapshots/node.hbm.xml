@@ -1436,4 +1436,22 @@
     <property name="StartedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="started_at" />
     <property name="CompletedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" />
   </class>
+  <class name="SeedHistory" table="seed_history">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="FileName">
+      <column name="file_name" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Part">
+      <column name="part" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Checksum">
+      <column name="checksum" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="AppliedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="applied_at" not-null="true" />
+    <property name="AppliedBy">
+      <column name="applied_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+  </class>
 </hibernate-mapping>

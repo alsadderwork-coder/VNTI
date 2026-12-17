@@ -18,10 +18,12 @@ public static class AppSettings
         ("JM", "Jamaica (synthetic pilot)", new Uri("http://10.0.2.2:5101")),
         ("TT", "Trinidad and Tobago (synthetic pilot)", new Uri("http://10.0.2.2:5102")),
         ("BB", "Barbados (synthetic pilot)", new Uri("http://10.0.2.2:5103")),
+        ("JO", "Jordan (simulated member, ADR-050)", new Uri("http://10.0.2.2:5109")),
 #else
         ("JM", "Jamaica", new Uri("https://home-jm.vnti.example")),
         ("TT", "Trinidad and Tobago", new Uri("https://home-tt.vnti.example")),
         ("BB", "Barbados", new Uri("https://home-bb.vnti.example")),
+        ("JO", "Jordan", new Uri("https://home-jo.vnti.example")),
 #endif
     ];
 

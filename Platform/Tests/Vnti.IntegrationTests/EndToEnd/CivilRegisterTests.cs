@@ -1,0 +1,175 @@
+using System.Formats.Asn1;
+using System.Net;
+using System.Net.Http.Json;
+using System.Numerics;
+using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Vnti.Simulation.Api;
+
+namespace Vnti.IntegrationTests.EndToEnd;
+
+/// <summary>
+/// ADR-050: Jordan's simulated civil register and PKD page. A JOR passport passes document authenticity only when it
+/// matches a person on the register; CSCA certificates and CRLs uploaded to the PKD page (certificate, CRL or CSCA
+/// Master List) reach the home service's trust store through the periodic refresh, and other countries' certificates
+/// in a master list are skipped. The register lives in its own PostgreSQL database.
+/// </summary>
+public sealed class CivilRegisterTests(PostgresFixture postgres)
+{
+    [Fact]
+    public async Task Register_decides_document_authenticity_and_uploaded_pkd_reaches_the_trust_store()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var registerDb = new Npgsql.NpgsqlConnectionStringBuilder(await postgres.CreateEmptyDatabaseAsync($"e2e_sim_{Guid.NewGuid():N}"[..20])).ConnectionString;
+        await using var stack = await PilotStack.StartAsync(
+            postgres,
+            configureHome: (_, builder) => builder.UseSetting("Seed:TrustMaterialRefreshSeconds", "1"),
+            configureSimulators: builder =>
+            {
+                builder.UseSetting("Simulator:CivilRegister:Enabled", "true");
+                builder.UseSetting("Simulator:CivilRegister:Enforce", "true");
+                builder.UseSetting("Simulator:CivilRegister:Country", "JOR");
+                builder.UseSetting("Simulator:CivilRegister:ConnectionString", registerDb);
+            });
+        var sim = stack.Client("simulators");
+
+        // The page renders, and a post from another site is refused.
+        Assert.Contains("civil register", await sim.GetStringAsync("/registry/jor", ct), StringComparison.OrdinalIgnoreCase);
+        using (var foreign = new HttpRequestMessage(HttpMethod.Post, "/registry/jor/people") { Content = new FormUrlEncodedContent([]) })
+        {
+            foreign.Headers.Add("Origin", "https://elsewhere.example");
+            Assert.Equal(HttpStatusCode.Forbidden, (await sim.SendAsync(foreign, ct)).StatusCode);
+        }
+
+        // A person with a photo (synthetic test data).
+        var passport = $"T{Random.Shared.Next(1000000, 9999999)}";
+        var surname = $"Reg{Guid.NewGuid():N}"[..10];
+        using (var form = new MultipartFormDataContent
+        {
+            { new StringContent("Noor Ali"), "givenNames" },
+            { new StringContent(surname), "surname" },
+            { new StringContent("1991-03-03"), "dateOfBirth" },
+            { new StringContent("F"), "sex" },
+            { new StringContent("9911000000"), "nationalNumber" },
+            { new StringContent(passport), "passportNumber" },
+            { new StringContent("2034-01-01"), "passportExpiry" },
+            { new ByteArrayContent([0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10]), "photo", "face.jpg" },
+        })
+        {
+            // The simulators' client follows the redirect back to the page, which shows the outcome.
+            Assert.Contains("Person added.", await (await sim.PostAsync("/registry/jor/people", form, ct)).Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        }
+
+        var people = await sim.GetFromJsonAsync<JsonElement>("/registry/jor/people", ct);
+        var person = people.EnumerateArray().Single(p => p.GetProperty("passportNumber").GetString() == passport);
+        Assert.True(person.GetProperty("hasPhoto").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, (await sim.GetAsync($"/registry/jor/people/{person.GetProperty("id").GetGuid()}/photo", ct)).StatusCode);
+
+        // Matching names and date of birth pass against the register; a passport not on it fails (no
+        // simulator trigger is in these numbers, so only the register decides).
+        Assert.Equal("Passed", Find(await VerifyAsync(stack, "Noor Ali", surname, passport, ct), "DocumentAuthenticity"));
+        Assert.Equal("Failed", Find(await VerifyAsync(stack, "Noor Ali", surname, $"U{Random.Shared.Next(1000000, 9999999)}", ct), "DocumentAuthenticity"));
+
+        // PKD: a Master List with a JO CSCA and a foreign one; then the JO CSCA's CRL.
+        using var joKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var jo = Csca("CN=Synthetic test CSCA, O=Test, C=JO", joKey);
+        using var otherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var other = Csca("CN=Synthetic test CSCA, C=ZZ", otherKey);
+        var upload = await UploadAsync(sim, MasterList(jo, other), "list.ml", ct);
+        Assert.Contains("1 new CSCA", upload, StringComparison.Ordinal);
+        Assert.Contains("1 certificate(s) of other countries skipped", upload, StringComparison.Ordinal);
+        var crl = new CertificateRevocationListBuilder().Build(jo, BigInteger.One, DateTimeOffset.UtcNow.AddDays(30), HashAlgorithmName.SHA256);
+        Assert.Contains("1 CRL(s) taken", await UploadAsync(sim, crl, "jo.crl", ct), StringComparison.Ordinal);
+
+        var material = await sim.GetFromJsonAsync<JsonElement>("/chip/v1/trust-material", ct);
+        Assert.Contains(material.EnumerateArray(), m => m.GetProperty("certificate").GetString() == Convert.ToBase64String(jo.RawData) && m.GetProperty("crl").ValueKind == JsonValueKind.String);
+
+        // The home service imports it within the refresh interval, with its CRL.
+        var admin = stack.Client("home");
+        PilotStack.UseToken(admin, await PilotStack.SignInAsync(admin, "/auth/v1/platform/login", "admin@platform.vnti.test", PilotStack.Password));
+        var thumbprint = Convert.ToHexString(SHA256.HashData(jo.RawData));
+        var anchors = await PilotStack.WaitForAsync(
+            () => admin.GetFromJsonAsync<JsonElement>("/api/platform/trust-anchors", ct),
+            a => a.EnumerateArray().Any(x => string.Equals(x.GetProperty("thumbprint").GetString(), thumbprint, StringComparison.OrdinalIgnoreCase) && x.GetProperty("crlNextUpdate").ValueKind != JsonValueKind.Null),
+            "uploaded CSCA in the home trust store");
+        var anchor = anchors.EnumerateArray().Single(x => string.Equals(x.GetProperty("thumbprint").GetString(), thumbprint, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("JOR", anchor.GetProperty("issuingCountry").GetString());
+        Assert.Equal("Active", anchor.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public void Demo_travellers_belong_to_the_same_home_in_the_simulators_and_the_sign_in_lists()
+    {
+        Assert.Equal(Vnti.Admin.DevSetup.DemoData.TravellerNationalities, DemoSeeder.Nationalities);
+        Assert.Equal(
+            Vnti.Admin.DevSetup.DemoCountries.All.ToDictionary(c => c.Nationality, c => c.Code).OrderBy(p => p.Key),
+            DemoSeeder.MemberOf.OrderBy(p => p.Key));
+        foreach (var countries in new[] { new[] { "JM", "TT", "BB", "JO" }, ["JM", "TT", "BB"], ["JM", "TT", "BB", "GY", "BS", "HT", "SR", "BZ", "JO"] })
+        {
+            var options = new DemoSeedOptions { Countries = string.Join(',', countries) };
+            for (var i = 1; i <= Vnti.Admin.DevSetup.DemoData.Travellers; i++)
+            {
+                Assert.Equal(Vnti.Admin.DevSetup.DemoData.HomeOf(i, countries), options.HomeOf(i));
+            }
+        }
+
+        // Jordanian and Jamaican demo travellers sit at their own country's home when it runs.
+        Assert.Equal("JO", Vnti.Admin.DevSetup.DemoData.HomeOf(6, ["JM", "TT", "BB", "JO"]));
+        Assert.Equal("JM", Vnti.Admin.DevSetup.DemoData.HomeOf(1, ["JM", "TT", "BB", "JO"]));
+    }
+
+    private static async Task<JsonElement> VerifyAsync(PilotStack stack, string givenNames, string surname, string passport, CancellationToken ct)
+    {
+        var home = stack.Client("home");
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, stack.Client("simulators"), $"reg-{Guid.NewGuid():N}@example.test", ct));
+        (await home.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames, surname, dateOfBirth = "1991-03-03", nationality = "JOR" }, ct)).EnsureSuccessStatusCode();
+        (await home.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "JOR", number = passport, expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
+        var response = await home.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(ct));
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("evidence");
+    }
+
+    private static string Find(JsonElement evidence, string kind) =>
+        evidence.EnumerateArray().Single(e => e.GetProperty("kind").GetString() == kind).GetProperty("outcome").GetString()!;
+
+    private static async Task<string> UploadAsync(HttpClient sim, byte[] file, string name, CancellationToken ct)
+    {
+        using var form = new MultipartFormDataContent { { new ByteArrayContent(file), "file", name } };
+        var response = await sim.PostAsync("/registry/jor/pkd", form, ct);
+        return System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct));
+    }
+
+    private static X509Certificate2 Csca(string subject, ECDsa key)
+    {
+        var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 0, true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10));
+    }
+
+    /// <summary>A CSCA Master List (Doc 9303 Part 12): CMS SignedData over CscaMasterList, signed by a throwaway signer.</summary>
+    private static byte[] MasterList(params X509Certificate2[] certificates)
+    {
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            writer.WriteInteger(0);
+            using (writer.PushSetOf())
+            {
+                foreach (var certificate in certificates)
+                {
+                    writer.WriteEncodedValue(certificate.RawData);
+                }
+            }
+        }
+
+        using var signerKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var signer = new CertificateRequest("CN=Synthetic master list signer, C=JO", signerKey, HashAlgorithmName.SHA256).CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+        var cms = new SignedCms(new ContentInfo(new Oid("2.23.136.1.1.2"), writer.Encode()));
+        cms.ComputeSignature(new CmsSigner(signer));
+        return cms.Encode();
+    }
+}

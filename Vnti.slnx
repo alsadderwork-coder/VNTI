@@ -17,6 +17,7 @@
     <Project Path="Platform/Business/Vnti.Business.Bahamas/Vnti.Business.Bahamas.csproj" />
     <Project Path="Platform/Business/Vnti.Business.Barbados/Vnti.Business.Barbados.csproj" />
     <Project Path="Platform/Business/Vnti.Business.Belize/Vnti.Business.Belize.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.Jordan/Vnti.Business.Jordan.csproj" />
     <Project Path="Platform/Business/Vnti.Business.Guyana/Vnti.Business.Guyana.csproj" />
     <Project Path="Platform/Business/Vnti.Business.Haiti/Vnti.Business.Haiti.csproj" />
     <Project Path="Platform/Business/Vnti.Business.Jamaica/Vnti.Business.Jamaica.csproj" />

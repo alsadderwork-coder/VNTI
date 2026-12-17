@@ -8,7 +8,8 @@ using System.Text;
 
 namespace Vnti.Simulation.Api;
 
-public sealed record SyntheticTrustMaterial(string IssuingCountry, string Certificate, string Crl);
+/// <param name="Crl">The CSCA's CRL; null for an uploaded CSCA whose CRL was not supplied (Passive Authentication is then inconclusive).</param>
+public sealed record SyntheticTrustMaterial(string IssuingCountry, string Certificate, string? Crl);
 
 public sealed record SyntheticChip(string Sod, IReadOnlyDictionary<int, string> DataGroups);
 

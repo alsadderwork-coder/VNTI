@@ -24,7 +24,7 @@ public sealed class MarketEntryRulesTests
 {
     private static ProductDefinition Seed()
     {
-        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SeedData", "JM.json")));
+        using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack("JM")));
         return ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
     }
 
@@ -101,9 +101,10 @@ public sealed class DemoCountrySeedTests
     [InlineData("HT", "HTG")]
     [InlineData("SR", "SRD")]
     [InlineData("BZ", "BZD")]
+    [InlineData("JO", "JOD")]
     public void Seed_product_is_valid(string country, string currency)
     {
-        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SeedData", $"{country}.json")));
+        using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack(country)));
         var definition = ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
         Assert.Empty(definition.Validate());
         Assert.Equal(currency, definition.Currency);
@@ -114,8 +115,8 @@ public sealed class DemoCountrySeedTests
     [Fact]
     public void Demo_countries_have_a_platform_fee_in_their_currency_and_a_business_project()
     {
-        Assert.Equal(8, Vnti.Admin.DevSetup.DemoCountries.All.Count);
-        Assert.Equal(["JM", "TT", "BB"], Vnti.Admin.DevSetup.DemoCountries.DefaultCodes);
+        Assert.Equal(9, Vnti.Admin.DevSetup.DemoCountries.All.Count);
+        Assert.Equal(["JM", "TT", "BB", "JO"], Vnti.Admin.DevSetup.DemoCountries.DefaultCodes);
         foreach (var country in Vnti.Admin.DevSetup.DemoCountries.All)
         {
             Assert.Equal(country.Currency, Vnti.Admin.DevSetup.DemoCountries.PlatformFees[country.Code].Currency);

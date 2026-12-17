@@ -1,0 +1,1506 @@
+{
+  "productCode": "JO-VISIT-30",
+  "name": "30-day visit authorisation (synthetic pilot product)",
+  "carrierPolicy": {
+    "availabilityTargetPercent": 99.5,
+    "fallback": "standard-document-checks",
+    "instructions": "Synthetic pilot: when the JO check does not answer, board on your usual document checks; the JO border decides on arrival.",
+    "contact": ""
+  },
+  "definition": {
+    "description": "Synthetic pilot product for Destination JO. Granted automatically when every finding is Satisfied; anything else goes to an officer.",
+    "currency": "JOD",
+    "fees": [
+      {
+        "code": "base",
+        "label": "Authorisation fee",
+        "amount": 20,
+        "appliesWhen": "always",
+        "recipient": "government",
+        "accountCode": "JO-GOV-VISA-01",
+        "description": {
+          "en": "Covers assessment of one application by the destination.",
+          "ar": "تغطي دراسة طلب واحد من قبل دولة الوجهة."
+        },
+        "labels": {
+          "ar": "رسوم التصريح"
+        }
+      }
+    ],
+    "questions": [
+      {
+        "id": "purpose",
+        "label": "Purpose of travel",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "id": "arrivalDate",
+        "label": "Intended arrival date",
+        "kind": "date",
+        "required": true
+      },
+      {
+        "id": "stayDays",
+        "label": "Length of stay (days)",
+        "kind": "number",
+        "required": true
+      },
+      {
+        "id": "funds",
+        "label": "Funds available for the stay (USD)",
+        "kind": "number",
+        "required": true
+      }
+    ],
+    "validityDays": 60,
+    "identity": {
+      "supportingDocuments": [
+        "RP"
+      ],
+      "supportingDocumentsRequired": false
+    },
+    "maxStayDays": 30,
+    "stay": {
+      "countingRule": "calendarDays",
+      "graceDays": 0,
+      "maxDaysInWindow": 90,
+      "windowDays": 180
+    },
+    "reconsiderationDays": 14,
+    "expediteAvailable": false,
+    "targets": {
+      "standardHours": 72
+    },
+    "rules": [
+      {
+        "id": "doc-authentic",
+        "dimension": "Identity",
+        "kind": "evidencePassed",
+        "evidence": "DocumentAuthenticity"
+      },
+      {
+        "id": "chip-pa",
+        "dimension": "Identity",
+        "kind": "chipVerified"
+      },
+      {
+        "id": "kyc-provider",
+        "dimension": "Identity",
+        "kind": "providerAccepted",
+        "values": [
+          "EU",
+          "JO"
+        ],
+        "minAssurance": 1
+      },
+      {
+        "id": "liveness",
+        "dimension": "Biometric",
+        "kind": "evidencePassed",
+        "evidence": "Liveness"
+      },
+      {
+        "id": "face-match",
+        "dimension": "Biometric",
+        "kind": "evidencePassed",
+        "evidence": "FaceMatch",
+        "minConfidence": 0.9,
+        "minQuality": 0.5,
+        "maxAgeDays": 365
+      },
+      {
+        "id": "screening",
+        "dimension": "SecurityCompliance",
+        "kind": "checkClear",
+        "check": "screening"
+      },
+      {
+        "id": "sltd",
+        "dimension": "SecurityCompliance",
+        "kind": "checkClear",
+        "check": "sltd"
+      },
+      {
+        "id": "funds",
+        "dimension": "Financial",
+        "kind": "fundsPerDay",
+        "answer": "funds",
+        "stayAnswer": "stayDays",
+        "minPerDay": 150
+      },
+      {
+        "id": "doc-validity",
+        "dimension": "ImmigrationTravel",
+        "kind": "documentValidity",
+        "answer": "arrivalDate",
+        "minMonths": 6
+      },
+      {
+        "id": "stay-length",
+        "dimension": "ImmigrationTravel",
+        "kind": "maxStay",
+        "answer": "stayDays"
+      }
+    ],
+    "workflow": {
+      "steps": [
+        {
+          "id": "screen",
+          "type": "externalCheck",
+          "check": "screening",
+          "next": "sltd"
+        },
+        {
+          "id": "sltd",
+          "type": "externalCheck",
+          "check": "sltd",
+          "next": "assess"
+        },
+        {
+          "id": "assess",
+          "type": "policy",
+          "next": "route"
+        },
+        {
+          "id": "route",
+          "type": "branch",
+          "when": "allSatisfied",
+          "then": "grant",
+          "else": "review"
+        },
+        {
+          "id": "grant",
+          "type": "autoGrant",
+          "next": "card"
+        },
+        {
+          "id": "review",
+          "type": "humanTask",
+          "role": "officer",
+          "next": "card"
+        },
+        {
+          "id": "card",
+          "type": "activity",
+          "activity": "cardIssuance",
+          "next": "end"
+        },
+        {
+          "id": "trip-issuer",
+          "type": "activity",
+          "activity": "consultIssuer",
+          "next": "trip-screen",
+          "name": "Consult issuer",
+          "description": "Before a declared trip, the traveller's home country re-confirms profile, passport, identity evidence and card (ADR-041)."
+        },
+        {
+          "id": "trip-screen",
+          "type": "activity",
+          "activity": "screening",
+          "next": "trip-assess",
+          "name": "Re-screen before travel"
+        },
+        {
+          "id": "trip-assess",
+          "type": "policy",
+          "next": "end",
+          "name": "Re-assess risk"
+        },
+        {
+          "id": "end",
+          "type": "end"
+        }
+      ],
+      "tripEntry": "trip-issuer"
+    },
+    "content": {
+      "summary": {
+        "en": "A visit authorisation for Jordan under the VNTI programme (synthetic demo content). It is not a guarantee of entry; the border officer decides on arrival.",
+        "ar": "تصريح زيارة إلى الأردن ضمن برنامج VNTI (محتوى تجريبي). لا يضمن الدخول؛ يقرر ضابط الحدود عند الوصول."
+      },
+      "eligibility": {
+        "en": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "You need a valid passport with a chip, a verified VNTI profile and a passport valid for at least six months after arrival."
+                }
+              ]
+            }
+          ]
+        },
+        "ar": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "تحتاج إلى جواز سفر إلكتروني (بشريحة) صالح وملف VNTI موثق، على أن يكون الجواز صالحاً لستة أشهر على الأقل بعد الوصول."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "howToApply": {
+        "en": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Choose this service on the Apply page, answer the questions, attach the documents listed below and pay the fee. You can follow the decision under Applications."
+                }
+              ]
+            }
+          ]
+        },
+        "ar": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "اختر هذه الخدمة من صفحة التقديم، وأجب عن الأسئلة، وأرفق المستندات المذكورة أدناه وادفع الرسوم. يمكنك متابعة القرار في قسم الطلبات."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "processing": {
+        "en": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Most applications are decided within five working days. Expedited processing, where offered, is faster."
+                }
+              ]
+            }
+          ]
+        },
+        "ar": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "يُبتّ في معظم الطلبات خلال خمسة أيام عمل. المعالجة المستعجلة، إن توفرت، أسرع."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "faq": [
+        {
+          "question": {
+            "en": "Can I enter more than once?",
+            "ar": "هل يمكنني الدخول أكثر من مرة؟"
+          },
+          "answer": {
+            "en": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "See \"Entries\" on this page. Each entry is recorded by the border."
+                    }
+                  ]
+                }
+              ]
+            },
+            "ar": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "راجع بند \"عدد مرات الدخول\" في هذه الصفحة. تُسجّل الحدود كل دخول."
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "question": {
+            "en": "Is the fee refunded if I am refused?",
+            "ar": "هل تُسترد الرسوم في حال الرفض؟"
+          },
+          "answer": {
+            "en": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "No. The fee pays for the assessment of the application."
+                    }
+                  ]
+                }
+              ]
+            },
+            "ar": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "لا. الرسوم مقابل دراسة الطلب."
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "maxEntries": 1
+  },
+  "pack": {
+    "about": "ADR-050 country seed pack for Jordan, a simulated member country of the demo. Products, fees, documents, processing times, ports list completeness and all translations are synthetic demo data and need review; nothing here is an official statement of Jordan's rules.",
+    "verifiedOn": "2026-12-17",
+    "products": [
+      {
+        "productCode": "JO-VISIT-30",
+        "name": "Visit visa (simulated)",
+        "definition": {
+          "description": "Visit visa for Jordan, a simulated member country (ADR-050; demo seed, amounts, documents and rules synthetic).",
+          "currency": "JOD",
+          "fees": [
+            {
+              "code": "base",
+              "label": "Registration fee",
+              "amount": 25,
+              "appliesWhen": "always",
+              "recipient": "government",
+              "accountCode": "JO-GOV-SEED-01",
+              "labels": {
+                "en": "Registration fee",
+                "ar": "رسوم التسجيل"
+              },
+              "description": {
+                "en": "Synthetic demo amount, not the official fee.",
+                "ar": "مبلغ تجريبي افتراضي، وليس الرسم الرسمي."
+              }
+            },
+            {
+              "code": "expedite",
+              "label": "Expedited processing",
+              "amount": 15,
+              "appliesWhen": "expedited",
+              "recipient": "government",
+              "accountCode": "JO-GOV-SEED-EXP",
+              "labels": {
+                "en": "Expedited processing",
+                "ar": "المعالجة المستعجلة"
+              },
+              "description": {
+                "en": "Decision within the expedited target instead of the standard one (synthetic).",
+                "ar": "يصدر القرار خلال المدة المستعجلة بدلاً من المدة العادية (افتراضي)."
+              }
+            }
+          ],
+          "questions": [
+            {
+              "id": "purpose",
+              "label": "Purpose of travel",
+              "kind": "choice",
+              "required": true,
+              "labels": {
+                "en": "Purpose of travel",
+                "ar": "الغرض من السفر"
+              },
+              "lookup": "purpose"
+            },
+            {
+              "id": "arrivalDate",
+              "label": "Intended arrival date",
+              "kind": "date",
+              "required": true,
+              "labels": {
+                "en": "Intended arrival date",
+                "ar": "تاريخ الوصول المتوقع"
+              }
+            },
+            {
+              "id": "stayDays",
+              "label": "Length of stay (days)",
+              "kind": "number",
+              "required": true,
+              "labels": {
+                "en": "Length of stay (days)",
+                "ar": "مدة الإقامة (بالأيام)"
+              }
+            },
+            {
+              "id": "funds",
+              "label": "Funds available for the stay (USD)",
+              "kind": "number",
+              "required": true,
+              "labels": {
+                "en": "Funds available for the stay (USD)",
+                "ar": "المبالغ المتوفرة للإقامة (بالدولار الأمريكي)"
+              }
+            },
+            {
+              "id": "portOfEntry",
+              "label": "Port of entry",
+              "kind": "choice",
+              "required": true,
+              "labels": {
+                "en": "Port of entry",
+                "ar": "منفذ الدخول"
+              },
+              "hint": {
+                "en": "Where you expect to arrive. The officer there makes the final entry decision.",
+                "ar": "المكان الذي تتوقع الوصول إليه. يتخذ الضابط هناك القرار النهائي بالدخول."
+              },
+              "lookup": "ports"
+            },
+            {
+              "id": "accommodation",
+              "label": "Where you will stay",
+              "kind": "choice",
+              "required": false,
+              "labels": {
+                "en": "Where you will stay",
+                "ar": "مكان الإقامة"
+              },
+              "lookup": "accommodation"
+            },
+            {
+              "id": "occupation",
+              "label": "Occupation",
+              "kind": "choice",
+              "required": false,
+              "labels": {
+                "en": "Occupation",
+                "ar": "المهنة"
+              },
+              "lookup": "occupation"
+            }
+          ],
+          "validityDays": 90,
+          "identity": {
+            "supportingDocuments": [
+              "RP"
+            ],
+            "supportingDocumentsRequired": false
+          },
+          "maxStayDays": 30,
+          "stay": {
+            "countingRule": "calendarDays",
+            "graceDays": 0,
+            "maxDaysInWindow": 30,
+            "windowDays": 180
+          },
+          "reconsiderationDays": 14,
+          "expediteAvailable": true,
+          "targets": {
+            "standardHours": 72,
+            "expeditedHours": 24
+          },
+          "rules": [
+            {
+              "id": "doc-authentic",
+              "dimension": "Identity",
+              "kind": "evidencePassed",
+              "evidence": "DocumentAuthenticity"
+            },
+            {
+              "id": "chip-pa",
+              "dimension": "Identity",
+              "kind": "chipVerified"
+            },
+            {
+              "id": "kyc-provider",
+              "dimension": "Identity",
+              "kind": "providerAccepted",
+              "values": [
+                "EU",
+                "JO"
+              ],
+              "minAssurance": 1
+            },
+            {
+              "id": "liveness",
+              "dimension": "Biometric",
+              "kind": "evidencePassed",
+              "evidence": "Liveness"
+            },
+            {
+              "id": "face-match",
+              "dimension": "Biometric",
+              "kind": "evidencePassed",
+              "evidence": "FaceMatch",
+              "minConfidence": 0.9,
+              "minQuality": 0.5,
+              "maxAgeDays": 365
+            },
+            {
+              "id": "screening",
+              "dimension": "SecurityCompliance",
+              "kind": "checkClear",
+              "check": "screening"
+            },
+            {
+              "id": "sltd",
+              "dimension": "SecurityCompliance",
+              "kind": "checkClear",
+              "check": "sltd"
+            },
+            {
+              "id": "funds",
+              "dimension": "Financial",
+              "kind": "fundsPerDay",
+              "answer": "funds",
+              "stayAnswer": "stayDays",
+              "minPerDay": 150
+            },
+            {
+              "id": "doc-validity",
+              "dimension": "ImmigrationTravel",
+              "kind": "documentValidity",
+              "answer": "arrivalDate",
+              "minMonths": 6
+            },
+            {
+              "id": "stay-length",
+              "dimension": "ImmigrationTravel",
+              "kind": "maxStay",
+              "answer": "stayDays"
+            }
+          ],
+          "workflow": {
+            "steps": [
+              {
+                "id": "checks",
+                "type": "parallel",
+                "name": "Screening and SLTD together",
+                "branches": [
+                  "screen",
+                  "sltd"
+                ],
+                "join": "history"
+              },
+              {
+                "id": "screen",
+                "type": "activity",
+                "activity": "screening",
+                "next": "history"
+              },
+              {
+                "id": "sltd",
+                "type": "activity",
+                "activity": "sltd",
+                "next": "history"
+              },
+              {
+                "id": "history",
+                "type": "http",
+                "name": "National travel history",
+                "next": "route-history",
+                "http": {
+                  "connection": "national-register",
+                  "method": "POST",
+                  "path": "/history",
+                  "body": [
+                    {
+                      "name": "applicationNumber",
+                      "fact": "application.number"
+                    },
+                    {
+                      "name": "nationality",
+                      "fact": "applicant.nationality"
+                    }
+                  ],
+                  "outputs": [
+                    {
+                      "name": "band",
+                      "path": "/band"
+                    },
+                    {
+                      "name": "previousEntries",
+                      "path": "/previousEntries"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "route-history",
+                "type": "branch",
+                "name": "Earlier overstay?",
+                "cases": [
+                  {
+                    "label": "Earlier overstay on record",
+                    "condition": {
+                      "combine": "and",
+                      "rules": [
+                        {
+                          "field": "http.history.band",
+                          "operator": "equals",
+                          "value": "review"
+                        }
+                      ]
+                    },
+                    "next": "review"
+                  }
+                ],
+                "else": "assess"
+              },
+              {
+                "id": "assess",
+                "type": "policy",
+                "next": "route"
+              },
+              {
+                "id": "route",
+                "type": "branch",
+                "when": "allSatisfied",
+                "then": "grant",
+                "else": "review"
+              },
+              {
+                "id": "grant",
+                "type": "autoGrant",
+                "next": "card"
+              },
+              {
+                "id": "review",
+                "type": "humanTask",
+                "role": "officer",
+                "next": "card",
+                "dueHours": 72,
+                "outcomes": [
+                  {
+                    "outcome": "grant"
+                  },
+                  {
+                    "outcome": "refuse"
+                  },
+                  {
+                    "outcome": "requestInformation"
+                  }
+                ]
+              },
+              {
+                "id": "card",
+                "type": "activity",
+                "activity": "cardIssuance",
+                "next": "end"
+              },
+              {
+                "id": "trip-issuer",
+                "type": "activity",
+                "activity": "consultIssuer",
+                "next": "trip-screen",
+                "name": "Consult issuer",
+                "description": "Before a declared trip, the traveller's home country re-confirms profile, passport, identity evidence and card (ADR-041)."
+              },
+              {
+                "id": "trip-screen",
+                "type": "activity",
+                "activity": "screening",
+                "next": "trip-assess",
+                "name": "Re-screen before travel"
+              },
+              {
+                "id": "trip-assess",
+                "type": "policy",
+                "next": "end",
+                "name": "Re-assess risk"
+              },
+              {
+                "id": "end",
+                "type": "end"
+              }
+            ],
+            "tripEntry": "trip-issuer"
+          },
+          "content": {
+            "summary": {
+              "en": "Visit authorisation for Jordan, a simulated member country of the VNTI demo. Real entry rules were not verified. Demo content, not official.",
+              "ar": "تصريح زيارة إلى الأردن، وهو دولة عضو محاكاة في النسخة التجريبية من VNTI. لم يتم التحقق من قواعد الدخول الفعلية. محتوى تجريبي وغير رسمي."
+            },
+            "eligibility": {
+              "en": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Jordan is a simulated member of this demo (ADR-050): Jordanian citizens register at the Jordan home service, and its simulated civil register checks their passports."
+                      }
+                    ]
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "You also need a passport with a chip, valid for at least six months after arrival, and a verified VNTI profile."
+                      }
+                    ]
+                  }
+                ]
+              },
+              "ar": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "الأردن عضو محاكاة في هذه النسخة التجريبية (ADR-050): يسجل المواطنون الأردنيون في خدمة الموطن الأردنية، ويتحقق السجل المدني المحاكى من جوازات سفرهم."
+                      }
+                    ]
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "تحتاج أيضاً إلى جواز سفر إلكتروني (بشريحة) صالح لمدة ستة أشهر على الأقل بعد الوصول، وملف VNTI موثق."
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "howToApply": {
+              "en": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "bulletList",
+                    "content": [
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Choose this service in the VNTI app or on the Services page and answer the questions."
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Attach the documents listed for this service, then review your answers and pay the fee shown."
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Follow the decision under Applications. You get an e-mail when the status changes."
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "ar": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "bulletList",
+                    "content": [
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "اختر هذه الخدمة في تطبيق VNTI أو في صفحة الخدمات وأجب عن الأسئلة."
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "أرفق المستندات المطلوبة لهذه الخدمة، ثم راجع إجاباتك وادفع الرسوم الظاهرة."
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "تابع القرار في قسم الطلبات. ستصلك رسالة بريد إلكتروني عند تغير الحالة."
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "processing": {
+              "en": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Most applications are decided automatically within minutes when every check is clear; the rest go to an officer of Jordan. Automatic decisions are only ever grants, never refusals."
+                      }
+                    ]
+                  },
+                  {
+                    "type": "heading",
+                    "attrs": {
+                      "level": 3
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Official sources"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Demo content, not official. Fees, documents and processing times are synthetic. Check the official sources below before travelling."
+                      }
+                    ]
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "No official source was checked for this simulated product."
+                      }
+                    ]
+                  }
+                ]
+              },
+              "ar": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "يُبتّ في معظم الطلبات تلقائياً خلال دقائق عندما تكون جميع الفحوصات سليمة؛ وتُحال البقية إلى ضابط أردني. القرارات التلقائية تكون بالموافقة فقط ولا تكون بالرفض أبداً."
+                      }
+                    ]
+                  },
+                  {
+                    "type": "heading",
+                    "attrs": {
+                      "level": 3
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "المصادر الرسمية"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "محتوى تجريبي وغير رسمي. الرسوم والمستندات ومدد المعالجة افتراضية. راجع المصادر الرسمية قبل السفر."
+                      }
+                    ]
+                  },
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "لم يتم الرجوع إلى أي مصدر رسمي لهذه الخدمة المحاكاة."
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "faq": [
+              {
+                "question": {
+                  "en": "Does this guarantee entry?",
+                  "ar": "هل يضمن هذا الدخول؟"
+                },
+                "answer": {
+                  "en": {
+                    "type": "doc",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "No. It is a pre-clearance decision by Jordan. The border officer decides on arrival."
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "ar": {
+                    "type": "doc",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "لا. هذا قرار موافقة مسبقة من الأردن، ويتخذ ضابط الحدود القرار عند الوصول."
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "maxEntries": 1,
+          "lookups": {
+            "purpose": [
+              {
+                "code": "tourism",
+                "label": {
+                  "en": "Tourism or holiday",
+                  "ar": "سياحة أو عطلة"
+                }
+              },
+              {
+                "code": "business",
+                "label": {
+                  "en": "Business meetings",
+                  "ar": "اجتماعات عمل"
+                }
+              },
+              {
+                "code": "family",
+                "label": {
+                  "en": "Visiting family or friends",
+                  "ar": "زيارة الأهل أو الأصدقاء"
+                }
+              },
+              {
+                "code": "event",
+                "label": {
+                  "en": "Conference, sport or cultural event",
+                  "ar": "مؤتمر أو فعالية رياضية أو ثقافية"
+                }
+              },
+              {
+                "code": "medical",
+                "label": {
+                  "en": "Medical treatment",
+                  "ar": "علاج طبي"
+                }
+              },
+              {
+                "code": "transit",
+                "label": {
+                  "en": "Transit to another country",
+                  "ar": "عبور إلى دولة أخرى"
+                }
+              }
+            ],
+            "ports": [
+              {
+                "code": "amm",
+                "label": {
+                  "en": "Queen Alia International Airport, Amman (AMM)",
+                  "ar": "مطار الملكة علياء الدولي، عمّان (AMM)"
+                }
+              },
+              {
+                "code": "aqj",
+                "label": {
+                  "en": "King Hussein International Airport, Aqaba (AQJ)",
+                  "ar": "مطار الملك الحسين الدولي، العقبة (AQJ)"
+                }
+              },
+              {
+                "code": "kh-bridge",
+                "label": {
+                  "en": "King Hussein Bridge",
+                  "ar": "جسر الملك حسين"
+                }
+              },
+              {
+                "code": "sh-bridge",
+                "label": {
+                  "en": "Sheikh Hussein Bridge",
+                  "ar": "جسر الشيخ حسين"
+                }
+              },
+              {
+                "code": "jaber",
+                "label": {
+                  "en": "Jaber land border",
+                  "ar": "مركز حدود جابر"
+                }
+              },
+              {
+                "code": "aqaba-port",
+                "label": {
+                  "en": "Port of Aqaba",
+                  "ar": "ميناء العقبة"
+                }
+              }
+            ],
+            "accommodation": [
+              {
+                "code": "hotel",
+                "label": {
+                  "en": "Hotel or guest house",
+                  "ar": "فندق أو دار ضيافة"
+                }
+              },
+              {
+                "code": "private",
+                "label": {
+                  "en": "With family or friends",
+                  "ar": "لدى الأهل أو الأصدقاء"
+                }
+              },
+              {
+                "code": "rental",
+                "label": {
+                  "en": "Short-term rental",
+                  "ar": "إيجار قصير الأجل"
+                }
+              },
+              {
+                "code": "cruise",
+                "label": {
+                  "en": "On board a cruise ship",
+                  "ar": "على متن سفينة سياحية"
+                }
+              },
+              {
+                "code": "other",
+                "label": {
+                  "en": "Other",
+                  "ar": "أخرى"
+                }
+              }
+            ],
+            "occupation": [
+              {
+                "code": "employed",
+                "label": {
+                  "en": "Employed",
+                  "ar": "موظف"
+                }
+              },
+              {
+                "code": "self-employed",
+                "label": {
+                  "en": "Self-employed or business owner",
+                  "ar": "أعمال حرة أو صاحب عمل"
+                }
+              },
+              {
+                "code": "student",
+                "label": {
+                  "en": "Student",
+                  "ar": "طالب"
+                }
+              },
+              {
+                "code": "retired",
+                "label": {
+                  "en": "Retired",
+                  "ar": "متقاعد"
+                }
+              },
+              {
+                "code": "other",
+                "label": {
+                  "en": "Other",
+                  "ar": "أخرى"
+                }
+              }
+            ]
+          },
+          "attachments": [
+            {
+              "code": "itinerary",
+              "label": {
+                "en": "Return or onward ticket",
+                "ar": "تذكرة عودة أو متابعة السفر"
+              },
+              "required": true,
+              "mediaTypes": [
+                "application/pdf",
+                "image/jpeg",
+                "image/png"
+              ],
+              "maxSizeKb": 2048
+            },
+            {
+              "code": "accommodation",
+              "label": {
+                "en": "Proof of accommodation",
+                "ar": "إثبات مكان الإقامة"
+              },
+              "required": false,
+              "mediaTypes": [
+                "application/pdf",
+                "image/jpeg",
+                "image/png"
+              ],
+              "maxSizeKb": 2048
+            }
+          ],
+          "defaultLanguage": "en"
+        }
+      },
+      {
+        "productCode": "JO-HOME-APPROVAL",
+        "name": "Home country approval",
+        "definition": {
+          "kind": "homeApproval",
+          "description": "Approval by Jordan of its own citizens' multi-country submissions before they go to the chosen countries (ADR-049, ADR-050; demo seed, synthetic).",
+          "currency": "JOD",
+          "fees": [],
+          "questions": [],
+          "validityDays": 365,
+          "maxStayDays": 1,
+          "targets": {
+            "standardHours": 48,
+            "expeditedHours": 24
+          },
+          "rules": [
+            {
+              "id": "doc-authentic",
+              "dimension": "Identity",
+              "kind": "evidencePassed",
+              "evidence": "DocumentAuthenticity"
+            },
+            {
+              "id": "chip-pa",
+              "dimension": "Identity",
+              "kind": "chipVerified"
+            },
+            {
+              "id": "liveness",
+              "dimension": "Biometric",
+              "kind": "evidencePassed",
+              "evidence": "Liveness"
+            },
+            {
+              "id": "face-match",
+              "dimension": "Biometric",
+              "kind": "evidencePassed",
+              "evidence": "FaceMatch",
+              "minConfidence": 0.9,
+              "minQuality": 0.5,
+              "maxAgeDays": 365
+            },
+            {
+              "id": "screening",
+              "dimension": "SecurityCompliance",
+              "kind": "checkClear",
+              "check": "screening"
+            },
+            {
+              "id": "sltd",
+              "dimension": "SecurityCompliance",
+              "kind": "checkClear",
+              "check": "sltd"
+            }
+          ],
+          "workflow": {
+            "steps": [
+              {
+                "id": "screen",
+                "type": "activity",
+                "activity": "screening",
+                "next": "risk",
+                "name": "National screening"
+              },
+              {
+                "id": "risk",
+                "type": "activity",
+                "activity": "riskAssessment",
+                "next": "assess",
+                "name": "Risk rules"
+              },
+              {
+                "id": "assess",
+                "type": "policy",
+                "next": "route"
+              },
+              {
+                "id": "route",
+                "type": "branch",
+                "name": "Risk and evidence",
+                "cases": [
+                  {
+                    "label": "High or critical risk",
+                    "condition": {
+                      "combine": "and",
+                      "rules": [
+                        {
+                          "field": "risk.level",
+                          "operator": "in",
+                          "values": [
+                            "high",
+                            "critical"
+                          ]
+                        }
+                      ]
+                    },
+                    "next": "review"
+                  },
+                  {
+                    "label": "All rules satisfied",
+                    "condition": {
+                      "combine": "and",
+                      "rules": [
+                        {
+                          "field": "assessment.allSatisfied",
+                          "operator": "equals",
+                          "value": "true"
+                        }
+                      ]
+                    },
+                    "next": "grant"
+                  }
+                ],
+                "else": "review"
+              },
+              {
+                "id": "grant",
+                "type": "autoGrant",
+                "next": "end"
+              },
+              {
+                "id": "review",
+                "type": "humanTask",
+                "role": "officer",
+                "next": "end",
+                "dueHours": 48,
+                "outcomes": [
+                  {
+                    "outcome": "grant"
+                  },
+                  {
+                    "outcome": "refuse"
+                  }
+                ]
+              },
+              {
+                "id": "end",
+                "type": "end"
+              }
+            ]
+          },
+          "defaultLanguage": "en"
+        }
+      }
+    ],
+    "notifications": [
+      {
+        "eventKey": "default",
+        "language": "en",
+        "channel": "email",
+        "subject": "Application {applicationNumber}: {status}",
+        "body": "Your application to {destination} is now {status}. {nextAction}"
+      },
+      {
+        "eventKey": "Granted",
+        "language": "en",
+        "channel": "email",
+        "subject": "Application {applicationNumber} granted",
+        "body": "Good news: {destination} has granted application {applicationNumber}. The border officer still makes the final decision on arrival. {nextAction}"
+      },
+      {
+        "eventKey": "InformationRequested",
+        "language": "en",
+        "channel": "email",
+        "subject": "More information needed for {applicationNumber}",
+        "body": "{destination} needs more information to decide application {applicationNumber}. {nextAction}"
+      },
+      {
+        "eventKey": "Refused",
+        "language": "en",
+        "channel": "email",
+        "subject": "Decision on application {applicationNumber}",
+        "body": "{destination} has refused application {applicationNumber}. You can see the reason and your options in the app. {nextAction}"
+      },
+      {
+        "eventKey": "default",
+        "language": "ar",
+        "channel": "email",
+        "subject": "الطلب {applicationNumber}: {status}",
+        "body": "أصبحت حالة طلبك إلى {destination}: {status}. {nextAction}"
+      },
+      {
+        "eventKey": "Granted",
+        "language": "ar",
+        "channel": "email",
+        "subject": "تمت الموافقة على الطلب {applicationNumber}",
+        "body": "خبر سار: وافقت {destination} على الطلب {applicationNumber}. يبقى القرار النهائي لضابط الحدود عند الوصول. {nextAction}"
+      },
+      {
+        "eventKey": "InformationRequested",
+        "language": "ar",
+        "channel": "email",
+        "subject": "مطلوب معلومات إضافية للطلب {applicationNumber}",
+        "body": "تحتاج {destination} إلى معلومات إضافية للبت في الطلب {applicationNumber}. {nextAction}"
+      },
+      {
+        "eventKey": "Refused",
+        "language": "ar",
+        "channel": "email",
+        "subject": "القرار بشأن الطلب {applicationNumber}",
+        "body": "رفضت {destination} الطلب {applicationNumber}. يمكنك الاطلاع على السبب وخياراتك في التطبيق. {nextAction}"
+      }
+    ],
+    "settings": {
+      "name": "Demo preferences (synthetic)",
+      "description": "ADR-049 demo seed: payment, card and non-member preferences and example risk rules. All values synthetic.",
+      "body": {
+        "applications": {
+          "acceptNonMemberNationals": true,
+          "paymentMode": "perCountry",
+          "cardIssue": "automatic"
+        },
+        "risk": {
+          "criteria": [
+            {
+              "id": "first-visit",
+              "name": "First visit, identity checked at the destination",
+              "axis": "likelihood",
+              "score": 3,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "applicant.firstVisit",
+                    "operator": "equals",
+                    "value": "true"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "no-home-attestation",
+              "name": "No home country attestation",
+              "axis": "severity",
+              "score": 2,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "application.homeAttestation",
+                    "operator": "equals",
+                    "value": "false"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "expedited",
+              "name": "Expedited request",
+              "axis": "likelihood",
+              "score": 2,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "application.expedited",
+                    "operator": "equals",
+                    "value": "true"
+                  }
+                ]
+              }
+            }
+          ],
+          "mediumFrom": 5,
+          "highFrom": 10,
+          "criticalFrom": 17
+        }
+      }
+    }
+  }
+}

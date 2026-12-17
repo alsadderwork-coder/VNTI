@@ -16,7 +16,7 @@
     <ProjectReference Include="..\Vnti.Admin\Vnti.Admin.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="..\Vnti.Api.Main\SeedData\*.json" Link="SeedData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Vnti.Admin\Data\Seeds\*.json" Link="Data\Seeds\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Persistence\Snapshots\*.hbm.xml" CopyToOutputDirectory="PreserveNewest" />

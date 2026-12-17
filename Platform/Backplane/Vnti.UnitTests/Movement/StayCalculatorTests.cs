@@ -117,6 +117,8 @@ public sealed class StayCalculatorTests
     [InlineData("America/Nassau", "2026-01-02T05:00:00Z")] // standard time, UTC-5
     [InlineData("America/Port-au-Prince", "2026-07-02T04:00:00Z")]
     [InlineData("Asia/Dubai", "2026-07-01T20:00:00Z")]
+    [InlineData("Asia/Amman", "2026-07-01T21:00:00Z")] // UTC+3 all year since 2022
+    [InlineData("Asia/Amman", "2026-01-01T21:00:00Z")]
     public void Local_date_changes_at_local_midnight_of_the_named_zone(string zone, string localMidnight)
     {
         var midnight = DateTimeOffset.Parse(localMidnight, System.Globalization.CultureInfo.InvariantCulture);

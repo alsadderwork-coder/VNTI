@@ -14,7 +14,7 @@ namespace Vnti.Admin.DevSetup;
 public sealed record DemoCountry(string Code, string Name, string Nationality, string Currency, string Participation, IReadOnlyList<string> LaneRecognition, string TimeZone, bool DefaultStack);
 
 /// <summary>
-/// The demo member countries (Ahmad 15 Dec 2026: start with the Caribbean). Only the names, the codes and the
+/// The demo member countries (Ahmad 15 Dec 2026: start with the Caribbean; 17 Dec: add Jordan). Only the names, the codes and the
 /// currencies are real. Participation, lane recognition, fees, legal instruments, authorities and products are
 /// synthetic and say so: no statement here describes any government's actual position or law.
 /// </summary>
@@ -30,6 +30,9 @@ public static class DemoCountries
         new("HT", "Haiti", "HTI", "HTG", "full", [], "America/Port-au-Prince", DefaultStack: false),
         new("SR", "Suriname", "SUR", "SRD", "full", [], "America/Paramaribo", DefaultStack: false),
         new("BZ", "Belize", "BLZ", "BZD", "full", [], "America/Belize", DefaultStack: false),
+        // Ahmad 17 Dec 2026: Jordan joins as a simulated member country (ADR-050), with a civil register page in the
+        // simulators so a real Jordanian passport can be checked end to end on his own stack. Synthetic like the rest.
+        new("JO", "Jordan", "JOR", "JOD", "full", [], "Asia/Amman", DefaultStack: true),
     ];
 
     public static IReadOnlyList<string> DefaultCodes => [.. All.Where(c => c.DefaultStack).Select(c => c.Code)];
@@ -52,6 +55,7 @@ public static class DemoCountries
         ["HT"] = new("HT", "HTG", 20, null, "VNTI service fee", "VNTI-PLT-HT", 0, "pilot-1"),
         ["SR"] = new("SR", "SRD", 20, null, "VNTI service fee", "VNTI-PLT-SR", 0, "pilot-1"),
         ["BZ"] = new("BZ", "BZD", 10, null, "VNTI service fee", "VNTI-PLT-BZ", 0, "pilot-1"),
+        ["JO"] = new("JO", "JOD", 5, null, "VNTI service fee", "VNTI-PLT-JO", 0, "pilot-1"),
     };
 
     /// <summary>
