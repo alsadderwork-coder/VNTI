@@ -215,6 +215,9 @@
     <property name="DocumentNumberLookup">
       <column name="document_number_lookup" not-null="true" unique="false" sql-type="text" />
     </property>
+    <property name="IdentityLookup">
+      <column name="identity_lookup" unique="false" sql-type="text" />
+    </property>
     <property name="ApplicantNameProtected">
       <column name="applicant_name_protected" not-null="true" unique="false" sql-type="text" />
     </property>

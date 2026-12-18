@@ -96,6 +96,8 @@ export interface CaseDetail {
 	/** ADR-063: the country's decision reasons (outcome grant or refuse) and whether a note to the traveller is allowed. */
 	decisionReasons?: DecisionReason[] | null;
 	travellerNoteAllowed?: boolean;
+	/** ADR-063 (walkthrough item 5): this country's own earlier decisions on the person, by document or identity. */
+	previousDecisions?: PreviousDecision[] | null;
 }
 
 export interface AuthorisationView {
@@ -525,3 +527,6 @@ export interface HomeAdapterHealth { adapterId: string; state: string; succeeded
 
 /** ADR-063 (walkthrough item 13): one reason in the country's decision reason list. */
 export type DecisionReason = { code: string; outcome: 'grant' | 'refuse'; label: Record<string, string> };
+
+/** ADR-063 (walkthrough item 5): one of this country's earlier decisions on the same person. */
+export type PreviousDecision = { applicationNumber: string; productCode: string; outcome: 'Grant' | 'Refuse'; stage: string; decidedAt: string; matchedOn: 'document' | 'identity' | 'both'; revoked: boolean };

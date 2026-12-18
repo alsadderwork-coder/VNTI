@@ -39,3 +39,25 @@ public sealed class DecisionReasonTests
         Assert.Equal(DecisionReason.Defaults.Count, body.CaseHandling!.DecisionReasons!.Count);
     }
 }
+
+/// <summary>ADR-063 (walkthrough item 5): this country's own history as condition facts.</summary>
+public sealed class OwnHistoryFactTests
+{
+    [Fact]
+    public void History_facts_are_offered_to_conditions_and_counted_from_decisions()
+    {
+        var offered = Vnti.Core.Services.Catalogue.WorkflowCatalogue.FactsFor(null, null).Select(f => f.Field).ToList();
+        Assert.Contains(Vnti.Core.Services.Catalogue.WorkflowFacts.PreviouslyRefused, offered);
+        Assert.Contains(Vnti.Core.Services.Catalogue.WorkflowFacts.PreviousRefusals, offered);
+
+        var now = DateTimeOffset.UnixEpoch;
+        var facts = Vnti.Infra.Services.Applications.SvcOwnHistory.Facts(
+        [
+            new("JMA-1", "JM-PRECLEARANCE", Vnti.Core.Domain.Enums.DecisionOutcome.Refuse, Vnti.Core.Domain.Enums.DecisionStage.Initial, now, "document", false),
+            new("JMA-2", "JM-PRECLEARANCE", Vnti.Core.Domain.Enums.DecisionOutcome.Refuse, Vnti.Core.Domain.Enums.DecisionStage.Initial, now, "identity", false),
+        ]).ToDictionary();
+        Assert.Equal("true", facts[Vnti.Core.Services.Catalogue.WorkflowFacts.PreviouslyRefused]);
+        Assert.Equal("false", facts[Vnti.Core.Services.Catalogue.WorkflowFacts.PreviouslyGranted]);
+        Assert.Equal("2", facts[Vnti.Core.Services.Catalogue.WorkflowFacts.PreviousRefusals]);
+    }
+}

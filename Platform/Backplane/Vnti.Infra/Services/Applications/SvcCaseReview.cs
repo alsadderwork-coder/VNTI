@@ -68,7 +68,8 @@ public sealed record CaseDetail(
     CaseSubmissionView? Submission = null,
     IReadOnlyList<CaseAnswerView>? Answers = null,
     IReadOnlyList<Settings.DecisionReason>? DecisionReasons = null,
-    bool TravellerNoteAllowed = false);
+    bool TravellerNoteAllowed = false,
+    IReadOnlyList<PreviousDecisionView>? PreviousDecisions = null);
 
 /// <summary>ADR-059: an answer with the label it was asked with; Form names the applicant form the field came from.</summary>
 public sealed record CaseAnswerView(string Id, string Label, string Value, string? Form);
@@ -108,7 +109,8 @@ public sealed class SvcCaseReview(
     SvcAuthorisations authorisations,
     TimeProvider timeProvider,
     DocumentContent documents,
-    Settings.CountrySettingsCache settings)
+    Settings.CountrySettingsCache settings,
+    SvcOwnHistory history)
 {
     public const int MaxRfiDays = 30;
     public const int MaxTravellerNote = 1000;
@@ -185,7 +187,9 @@ public sealed class SvcCaseReview(
             application.ContentRedactedAt is null ? await AnswersAsync(application, caseStatus.ReadPackage(application), cancellationToken) : null,
             // ADR-063 (walkthrough item 13): the reasons the officer picks from and whether a note to the traveller is allowed.
             (countrySettings.CaseHandling ?? new Settings.CaseHandlingSettings()).Reasons,
-            (countrySettings.Applications ?? new Settings.ApplicationPreferences()).TravellerNoteFreeText);
+            (countrySettings.Applications ?? new Settings.ApplicationPreferences()).TravellerNoteFreeText,
+            // ADR-063 (walkthrough item 5): this country's own earlier decisions on the person.
+            await history.ForAsync(application, cancellationToken));
     }
 
     /// <summary>ADR-059: the answers labelled from the pinned version: its questions, then the applicant's form fields.</summary>

@@ -851,5 +851,14 @@ export const en = {
 	'set.reason.labelEn': "Label (English)",
 	'set.reason.labelAr': "Label (Arabic)",
 	'set.reason.add': "Add reason",
-	'set.reason.remove': "Remove"
+	'set.reason.remove': "Remove",
+	'case.previous.title': "This country's earlier decisions on this person",
+	'case.previous.help': "Found in this country's own records by passport number or by name, date of birth and nationality. No other country was asked.",
+	'case.previous.granted': "Granted on {when}",
+	'case.previous.refused': "Refused on {when}",
+	'case.previous.matched.document': "same passport number",
+	'case.previous.matched.identity': "same name, date of birth and nationality",
+	'case.previous.matched.both': "same passport and identity",
+	'case.previous.reconsidered': "on reconsideration",
+	'case.previous.revoked': "Authorisation revoked"
 };

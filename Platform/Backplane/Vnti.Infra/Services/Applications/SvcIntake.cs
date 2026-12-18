@@ -39,7 +39,8 @@ public sealed class SvcIntake(
     NodeAnswerKey answerKey,
     Settings.CountrySettingsCache settings,
     TimeProvider timeProvider,
-    DocumentContent documents)
+    DocumentContent documents,
+    SvcOwnHistory history)
 {
     private const string Actor = "intake";
     private const string NumberAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -197,6 +198,7 @@ public sealed class SvcIntake(
             now);
         application.Priority = package.Priority;
         application.HomeDeployment = home;
+        application.IdentityLookup = SvcOwnHistory.IdentityLookupOf(protector, package.Applicant);
 
         // ADR-049 decision 4: who pays. Another member may have collected this fee; as the first approver, this country may collect others'.
         if (package.Prepaid is { } prepaid)
@@ -210,7 +212,14 @@ public sealed class SvcIntake(
         }
 
         // ADR-049 decision 5: this country's risk rules run on submission.
-        await risk.AssessAsync(application, Workflow.SvcWorkflowFacts.Static(application, package), cancellationToken);
+        // ADR-063 (walkthrough item 5): with this country's own earlier decisions on the person.
+        var intakeFacts = Workflow.SvcWorkflowFacts.Static(application, package);
+        foreach (var (key, value) in SvcOwnHistory.Facts(await history.ForAsync(application, cancellationToken)))
+        {
+            intakeFacts[key] = value;
+        }
+
+        await risk.AssessAsync(application, intakeFacts, cancellationToken);
         await session.SaveAsync(application, cancellationToken);
         foreach (var file in received)
         {

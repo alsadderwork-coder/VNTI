@@ -87,6 +87,10 @@ public static class WorkflowCatalogue
             new(WorkflowFacts.TripPurpose, FactTypes.Text, "trip", new("Trip: purpose code", "الرحلة: رمز الغرض")),
             new(WorkflowFacts.TripStayDays, FactTypes.Number, "trip", new("Trip: days of stay", "الرحلة: أيام الإقامة")),
             new(WorkflowFacts.TripIdentityRechecked, FactTypes.Boolean, "trip", new("Trip: identity re-checked", "الرحلة: أُعيد التحقق من الهوية")),
+            new(WorkflowFacts.PreviouslyRefused, FactTypes.Boolean, "history", new("Refused by this country before", "رفضته هذه الدولة سابقاً")),
+            new(WorkflowFacts.PreviouslyGranted, FactTypes.Boolean, "history", new("Granted by this country before", "منحته هذه الدولة سابقاً")),
+            new(WorkflowFacts.PreviousRefusals, FactTypes.Number, "history", new("Number of earlier refusals by this country", "عدد مرات الرفض السابقة من هذه الدولة")),
+            new(WorkflowFacts.PreviouslyRevoked, FactTypes.Boolean, "history", new("An earlier authorisation of this country was revoked", "أُلغي تفويض سابق من هذه الدولة")),
         };
 
         facts.AddRange(Activities.Select(a => new FactDescriptor(WorkflowFacts.ActivityPrefix + a.Code, FactTypes.Choice, "activity", a.Name, a.Results)));

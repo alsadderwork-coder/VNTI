@@ -69,6 +69,23 @@
 		{/snippet}
 	</PageHeader>
 
+	{#if d.previousDecisions?.length}
+		<Card class="p-4 sm:p-5">
+			<h2 class="flex items-center gap-2 font-semibold"><History class="size-4" />{t('case.previous.title')}</h2>
+			<p class="text-sm text-muted-foreground">{t('case.previous.help')}</p>
+			<ul class="mt-2 grid gap-1 text-sm">
+				{#each d.previousDecisions as p (p.applicationNumber)}
+					<li class="flex flex-wrap items-center gap-2">
+						<Badge variant={p.outcome === 'Grant' ? 'success' : 'destructive'}>{t(p.outcome === 'Grant' ? 'case.previous.granted' : 'case.previous.refused', { when: fmt.date(p.decidedAt) })}</Badge>
+						<span class="font-mono text-xs">{p.applicationNumber}</span>
+						<span class="text-muted-foreground">{p.productCode} · {t(`case.previous.matched.${p.matchedOn}` as never)}{p.stage === 'Reconsideration' ? ` · ${t('case.previous.reconsidered')}` : ''}</span>
+						{#if p.revoked}<Badge variant="warning">{t('case.previous.revoked')}</Badge>{/if}
+					</li>
+				{/each}
+			</ul>
+		</Card>
+	{/if}
+
 	{#if d.submission || d.risk}
 		<div class="grid gap-4 md:grid-cols-2">
 			{#if d.submission}

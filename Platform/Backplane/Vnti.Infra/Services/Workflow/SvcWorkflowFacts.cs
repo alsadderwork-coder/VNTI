@@ -28,7 +28,7 @@ namespace Vnti.Infra.Services.Workflow;
 /// Gathers the facts a condition reads (ADR-038 C5) from this node's own case: the package, the latest result of
 /// each activity, the latest assessment round and what HTTP steps saved on the run. Read once per decision point.
 /// </summary>
-public sealed class SvcWorkflowFacts(UnitOfWork unitOfWork, NodeSettings node, Settings.CountrySettingsCache settings)
+public sealed class SvcWorkflowFacts(UnitOfWork unitOfWork, NodeSettings node, Settings.CountrySettingsCache settings, SvcOwnHistory history)
 {
     public async Task<Dictionary<string, string?>> ForAsync(DestinationApplication application, SubmissionPackageV1 package, WorkflowInstance? instance, CancellationToken cancellationToken)
     {
@@ -55,6 +55,11 @@ public sealed class SvcWorkflowFacts(UnitOfWork unitOfWork, NodeSettings node, S
         }
 
         facts[WorkflowFacts.AllSatisfied] = round is null ? null : Bool(findings.All(f => f.Outcome == FindingOutcome.Satisfied));
+        foreach (var (key, value) in SvcOwnHistory.Facts(await history.ForAsync(application, cancellationToken)))
+        {
+            facts[key] = value;
+        }
+
         foreach (var (key, value) in Saved(instance))
         {
             facts[key] = value;

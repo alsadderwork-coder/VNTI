@@ -26,6 +26,9 @@ public class DestinationApplication : ISearchable
     public virtual ApplicationStatus Status { get; set; }
     public virtual string PackageProtected { get; set; } = string.Empty;
     public virtual string DocumentNumberLookup { get; set; } = string.Empty;
+
+    /// <summary>ADR-063 (walkthrough item 5): keyed HMAC of name, date of birth and nationality, to find this country's own earlier decisions on the person.</summary>
+    public virtual string? IdentityLookup { get; set; }
     public virtual string ApplicantNameProtected { get; set; } = string.Empty;
     public virtual string Nationality { get; protected set; } = string.Empty;
     public virtual DateTimeOffset ReceivedAt { get; protected set; }

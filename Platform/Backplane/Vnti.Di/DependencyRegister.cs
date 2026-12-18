@@ -260,6 +260,7 @@ public static class DependencyRegister
         services.AddHttpClient(SvcWorkflowHttp.ClientName).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddScoped(sp => new SvcWorkflowHttp(sp.GetRequiredService<IHttpClientFactory>().CreateClient(SvcWorkflowHttp.ClientName), sp.GetRequiredService<WorkflowConnectionOptions>()));
         services.AddScoped<SvcWorkflowFacts>();
+        services.AddScoped<SvcOwnHistory>();
         services.AddScoped<SvcWorkflowBlocks>();
         services.AddScoped<SvcCountryForms>();
         services.AddScoped<SvcWorkflowRuns>();

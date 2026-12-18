@@ -853,5 +853,14 @@ export const ar = {
 	'set.reason.labelEn': "العنوان (بالإنجليزية)",
 	'set.reason.labelAr': "العنوان (بالعربية)",
 	'set.reason.add': "إضافة سبب",
-	'set.reason.remove': "حذف"
+	'set.reason.remove': "حذف",
+	'case.previous.title': "قرارات سابقة لهذه الدولة بشأن هذا الشخص",
+	'case.previous.help': "عُثر عليها في سجلات هذه الدولة فقط برقم الجواز أو بالاسم وتاريخ الميلاد والجنسية. لم تُسأل أي دولة أخرى.",
+	'case.previous.granted': "مُنح في {when}",
+	'case.previous.refused': "رُفض في {when}",
+	'case.previous.matched.document': "رقم الجواز نفسه",
+	'case.previous.matched.identity': "الاسم وتاريخ الميلاد والجنسية نفسها",
+	'case.previous.matched.both': "الجواز والهوية نفسهما",
+	'case.previous.reconsidered': "عند إعادة النظر",
+	'case.previous.revoked': "أُلغي التفويض"
 } satisfies Record<keyof typeof en, string>;
