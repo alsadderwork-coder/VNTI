@@ -11,7 +11,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	const { members, home } = await loadMembers();
 	const citizen = url.searchParams.get('citizen')?.toUpperCase() ?? null;
 	const own = members.find((m) => m.country === citizen);
-	// A member's citizen goes straight to their own country's sign-up page.
-	if (own && own.portal !== null) redirect(303, `${own.portal}/register`);
+	// A member's citizen goes straight to their own country's sign-up page, nationality set (ADR-063, walkthrough item 2).
+	if (own && own.portal !== null) redirect(303, `${own.portal}/register?nationality=${own.nationality}`);
 	return { members, citizen: citizen === 'OTHER' ? 'OTHER' : own ? citizen : null, home };
 };

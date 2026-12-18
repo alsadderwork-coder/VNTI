@@ -19,6 +19,7 @@
 	import { crossBorderScopes } from '#lib/types.js';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
+	import { pick } from '@vnti/ui/content-languages';
 	import type { PageProps } from './$types';
 
 	const riskVariant = (level: string) => (level === 'low' ? 'success' : level === 'medium' ? 'warning' : 'destructive');
@@ -32,6 +33,17 @@
 	const findings = $derived(d.findings.filter((f) => f.round === latestRound));
 	const reconsidering = $derived(s.status === 'UnderReconsideration');
 	const allows = (outcome: string) => !d.allowedOutcomes || d.allowedOutcomes.includes(outcome);
+	// ADR-063 (walkthrough item 13): the officer picks a reason from the country's list for the chosen outcome.
+	let outcome = $state<'Grant' | 'Refuse'>('Grant');
+	$effect(() => {
+		if (!allows('grant')) outcome = 'Refuse';
+	});
+	const reasons = $derived((d.decisionReasons ?? []).filter((r) => r.outcome === (outcome === 'Grant' ? 'grant' : 'refuse')));
+	const chipVariant = (value: string | undefined) => (value === 'Verified' ? 'success' : value === 'Failed' ? 'destructive' : 'warning') as never;
+	const dataMatch = $derived(d.package?.evidence.find((e) => e.kind === 'DocumentDataMatch'));
+	// ADR-063 (walkthrough items 7 and 9): the home service's clone check, and whether the data match came from a printed MRZ only.
+	const authenticity = $derived(d.package?.evidence.find((e) => e.kind === 'ChipAuthenticity'));
+	const printedOnly = $derived(!!dataMatch?.method?.startsWith('printed MRZ'));
 	const decidable = $derived((s.status === 'UnderReview' || reconsidering) && s.claimedBy === data.me);
 	// Actions on the case that ask for a reason, each in a dialog.
 	let holding = $state(false);
@@ -61,6 +73,23 @@
 			{#if s.openTaskId && !s.claimedBy}<form method="POST" action="?/claim"><Button type="submit" class="w-full">{t('case.claim')}</Button></form>{/if}
 		{/snippet}
 	</PageHeader>
+
+	{#if d.previousDecisions?.length}
+		<Card class="p-4 sm:p-5">
+			<h2 class="flex items-center gap-2 font-semibold"><History class="size-4" />{t('case.previous.title')}</h2>
+			<p class="text-sm text-muted-foreground">{t('case.previous.help')}</p>
+			<ul class="mt-2 grid gap-1 text-sm">
+				{#each d.previousDecisions as p (p.applicationNumber)}
+					<li class="flex flex-wrap items-center gap-2">
+						<Badge variant={p.outcome === 'Grant' ? 'success' : 'destructive'}>{t(p.outcome === 'Grant' ? 'case.previous.granted' : 'case.previous.refused', { when: fmt.date(p.decidedAt) })}</Badge>
+						<span class="font-mono text-xs">{p.applicationNumber}</span>
+						<span class="text-muted-foreground">{p.productCode} · {t(`case.previous.matched.${p.matchedOn}` as never)}{p.stage === 'Reconsideration' ? ` · ${t('case.previous.reconsidered')}` : ''}</span>
+						{#if p.revoked}<Badge variant="warning">{t('case.previous.revoked')}</Badge>{/if}
+					</li>
+				{/each}
+			</ul>
+		</Card>
+	{/if}
 
 	{#if d.submission || d.risk}
 		<div class="grid gap-4 md:grid-cols-2">
@@ -137,7 +166,22 @@
 				{/if}
 				<div class="text-muted-foreground">{t('case.document')}</div><div class="font-mono"><bdi dir="ltr">{d.package?.document.documentType} {d.package?.document.issuingCountry} {d.package?.document.number}</bdi></div>
 				<div class="text-muted-foreground">{t('case.expires')}</div><div>{d.package?.document.expiresOn}</div>
-				<div class="text-muted-foreground">{t('case.chip')}</div><div>{status(d.package?.document.chipStatus)}</div>
+				<div class="text-muted-foreground">{t('case.chip')}</div>
+				<div>
+					<!-- ADR-063 (walkthrough item 8): chip status for the officer, with whether the typed details match the chip. -->
+					<Badge variant={chipVariant(d.package?.document.chipStatus)}>{status(d.package?.document.chipStatus)}</Badge>
+					<span class="ms-1 text-xs text-muted-foreground">{t(`case.chip.help.${d.package?.document.chipStatus ?? 'NotPresent'}` as never)}</span>
+					{#if authenticity}
+						<div class="text-xs" title={authenticity.method ?? ''}>
+							<Badge variant={authenticity.outcome === 'Passed' ? 'success' : authenticity.outcome === 'Failed' ? 'destructive' : 'warning'}>{t(`case.chip.authenticity.${authenticity.outcome}` as never)}</Badge>
+						</div>
+					{/if}
+					{#if dataMatch}
+						<div class="text-xs">
+							<Badge variant={dataMatch.outcome === 'Passed' ? (printedOnly ? 'warning' : 'success') : 'destructive'}>{t(printedOnly ? (dataMatch.outcome === 'Passed' ? 'case.chip.printedMatch' : 'case.chip.printedMismatch') : dataMatch.outcome === 'Passed' ? 'case.chip.dataMatch' : 'case.chip.dataMismatch')}</Badge>
+						</div>
+					{/if}
+				</div>
 				{#if d.package?.employer}
 					<div class="text-muted-foreground">{t('case.employer')}</div>
 					<div>{d.package.employer.organisation} · {d.package.employer.role} · {d.package.employer.country}{d.package.employer.registrationNumber ? ` · ${d.package.employer.registrationNumber}` : ''} <span class="text-xs text-muted-foreground">{t('case.selfDeclared')}</span></div>
@@ -174,16 +218,32 @@
 			<Card>
 				<CardHeader icon={Plane}><CardTitle>{t('case.trips')}</CardTitle><CardDescription>{t('case.trips.description')}</CardDescription></CardHeader>
 				<CardContent>
-					<Table columns={[t('case.trips.service'), t('case.trips.date'), t('apps.status'), t('case.trips.reasons')]}>
+					<Table columns={[t('case.trips.service'), t('case.trips.date'), t('case.trips.declared'), t('apps.status'), t('case.trips.reasons')]}>
 							{#each data.trips as trip (trip.id)}
 								<tr>
-									<td>{t(`case.trips.mode.${trip.mode}`)}{trip.serviceNumber ? ` · ${trip.serviceNumber}` : ''}{trip.carrier ? ` · ${trip.carrier}` : ''}</td>
+									<td>{t(`case.trips.mode.${trip.mode}`)}{trip.serviceNumber ? ` · ${trip.serviceNumber}` : ''}{trip.carrier ? ` · ${trip.carrier}` : ''}{#if trip.departureAt}<div class="text-xs text-muted-foreground">{t('case.trips.departs', { when: when(trip.departureAt) })}</div>{/if}</td>
 									<td><span dir="ltr">{trip.arrivalDate}</span></td>
-									<td><Badge variant={trip.status === 'Clear' ? 'success' : trip.status === 'ActionNeeded' ? 'destructive' : 'outline'}>{t(`case.trips.status.${trip.status}`)}</Badge></td>
+									<td class="text-xs">
+										{#if trip.purpose}<div>{t('case.trips.purpose', { code: trip.purpose })}</div>{/if}
+										{#if trip.stayDays}<div>{t('case.trips.stay', { days: trip.stayDays })}</div>{/if}
+										<div class="text-muted-foreground">{trip.identityRechecked ? t('case.trips.identityRechecked') : t('case.trips.identityNotRechecked')}</div>
+									</td>
+									<td>
+										<Badge variant={trip.status === 'Clear' ? 'success' : trip.status === 'ActionNeeded' ? 'destructive' : trip.status === 'AwaitingOfficer' ? 'warning' : 'outline'}>{t(`case.trips.status.${trip.status}`)}</Badge>
+										{#if trip.decidedBy}<div class="mt-1 text-xs text-muted-foreground">{t('case.trips.decidedBy', { name: trip.decidedBy })}</div>{/if}
+										{#if trip.status === 'AwaitingOfficer' && data.canDecideTrips}
+											<form method="POST" action="?/tripDecision" class="mt-2 flex flex-wrap gap-2">
+												<input type="hidden" name="checkId" value={trip.id} />
+												<Button size="sm" type="submit" name="clear" value="true">{t('case.trips.clear')}</Button>
+												<Button size="sm" variant="outline" type="submit" name="clear" value="false">{t('case.trips.actionNeeded')}</Button>
+											</form>
+										{/if}
+									</td>
 									<td class="font-mono text-xs text-muted-foreground">{trip.reasons.join(', ')}</td>
 								</tr>
 							{/each}
 					</Table>
+					<p class="mt-3 text-xs text-muted-foreground">{t('case.trips.noAnswer')}</p>
 				</CardContent>
 			</Card>
 		{/if}
@@ -219,6 +279,10 @@
 							</li>
 						{/each}
 					</ul>
+				{/if}
+				{#if d.package?.withheldAttachments?.length}
+					<!-- ADR-063 (walkthrough item 12): types this country asks for that the traveller's hosting country does not send here. -->
+					<Alert class="mt-3">{t('case.attachments.withheld', { types: d.package.withheldAttachments.join(', ') })}</Alert>
 				{/if}
 				{#if d.package?.financial}
 					{@const fin = d.package?.financial}
@@ -257,6 +321,7 @@
 								<Badge variant={(h.status === 'Unresolved' ? 'warning' : 'outline') as never}>{status(h.status)}</Badge>
 							</div>
 							<div class="text-xs">{t('case.hits.match', { type: status(h.matchType), confidence: h.confidence.toFixed(2), when: when(h.observedAt) })}</div>
+							{#if h.matchedName}<div class="text-xs"><Badge variant="outline">{t('case.hit.matchedName', { name: h.matchedName === 'passport' ? t('case.hit.passportName') : `${t(`case.hit.purpose.${h.matchedName.split(':')[0]}` as never)} (${h.matchedName.split(':')[1] ?? ''})` })}</Badge></div>{/if}
 							<div class="font-mono text-xs break-words"><bdi dir="ltr">{h.matchAttributes}</bdi></div>
 							{#if h.status === 'Unresolved'}
 								<div class="mt-1"><Button size="sm" variant="outline" onclick={() => (resolving = h)}>{t('case.hits.resolve')}</Button></div>
@@ -330,9 +395,15 @@
 				<CardHeader icon={Gavel}><CardTitle>{t('case.decision')}</CardTitle><CardDescription>{t('case.decision.description')}</CardDescription></CardHeader>
 				<CardContent>
 					<form method="POST" action="?/decide" class="grid gap-3">
-						<Label>{t('case.decision.outcome')}<Select name="outcome" required>{#if allows('grant')}<option value="Grant">{t('case.decision.grant')}</option>{/if}{#if allows('refuse')}<option value="Refuse">{t('case.decision.refuse')}</option>{/if}</Select></Label>
-						<Label>{t('case.decision.reasonCode')}<Input name="reasonCode" required placeholder={t('case.decision.reasonCodeHint')} /></Label>
-						<Label>{t('case.decision.explanation')}<Textarea name="reasonText" /></Label>
+						<Label>{t('case.decision.outcome')}<Select name="outcome" required bind:value={outcome}>{#if allows('grant')}<option value="Grant">{t('case.decision.grant')}</option>{/if}{#if allows('refuse')}<option value="Refuse">{t('case.decision.refuse')}</option>{/if}</Select></Label>
+						<Label>{t('case.decision.reason')}<Select name="reasonCode" required>
+							<option value="" disabled selected>{t('case.decision.reasonPick')}</option>
+							{#each reasons as r (r.code)}<option value={r.code}>{pick(r.label, page.data.locale)}</option>{/each}
+						</Select></Label>
+						<Label>{t('case.decision.internalNote')}<Textarea name="reasonText" required={outcome === 'Refuse'} /><span class="font-normal text-muted-foreground">{t('case.decision.internalNoteHelp')}</span></Label>
+						{#if d.travellerNoteAllowed}
+							<Label>{t('case.decision.travellerNote')}<Textarea name="travellerNote" maxlength={1000} /><span class="font-normal text-muted-foreground">{t('case.decision.travellerNoteHelp')}</span></Label>
+						{/if}
 						<div><Button type="submit">{t('case.decision.record')}</Button></div>
 					</form>
 				</CardContent>
@@ -361,6 +432,7 @@
 			<CardContent class="text-sm">
 				<Badge variant={d.decision.outcome === 'Grant' ? 'success' : 'destructive'}>{status(d.decision.outcome)}</Badge>
 				{t(d.decision.automated ? 'case.decision.automatedBy' : 'case.decision.officerBy', { name: d.decision.decidedBy, when: when(d.decision.decidedAt), reason: d.decision.reasonCode })}{d.decision.reasonText ? `: ${d.decision.reasonText}` : ''}. {t('case.decision.version', { version: d.decision.productVersionNumber })}
+				{#if d.decision.travellerNote}<div class="mt-1 text-muted-foreground">{t('case.decision.travellerNoteSent', { note: d.decision.travellerNote })}</div>{/if}
 				{#if d.authorisation}
 					<div class="mt-2">{t('case.decision.authorisation', { number: d.authorisation.authorisationNumber, status: status(d.authorisation.status), from: when(d.authorisation.validFrom), to: when(d.authorisation.validUntil) })}{#if d.authorisation.fastTrack} <Badge variant="success">{t('case.fastTrack')}</Badge>{/if}</div>
 					{#if d.authorisation.border}

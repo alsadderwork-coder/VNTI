@@ -21,6 +21,22 @@ public static class LdsFiles
 public static class Lds
 {
     /// <summary>DG1: 61 { 5F1F MRZ }.</summary>
+    /// <summary>The data group tags EF.COM lists (DO'5C): 61 DG1, 75 DG2, 6E DG14, 6F DG15, ...</summary>
+    public static IReadOnlySet<byte> ComTags(ReadOnlySpan<byte> com)
+    {
+        try
+        {
+            return (Tlv.Find(Tlv.Unwrap(com, 0x60), 0x5C) ?? []).ToHashSet();
+        }
+        catch (ChipException)
+        {
+            return new HashSet<byte>();
+        }
+    }
+
+    /// <summary>EF.COM for LDS 1.7 listing the given data group tags (simulated chips and tests).</summary>
+    public static byte[] EncodeCom(params byte[] tags) => Tlv.Wrap(0x60, [.. Tlv.Wrap(0x5F01, "0107"u8), .. Tlv.Wrap(0x5C, tags)]);
+
     public static string Dg1Mrz(ReadOnlySpan<byte> dg1)
     {
         var inner = Tlv.Unwrap(dg1, 0x61);

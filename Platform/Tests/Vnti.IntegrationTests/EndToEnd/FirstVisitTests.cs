@@ -39,9 +39,8 @@ public sealed class FirstVisitTests(PostgresFixture postgres)
         // A Kenyan national who has never visited a member registers with Jamaica, the member they will visit first.
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"first-{Guid.NewGuid():N}@example.test", ct));
         var passport = $"FV{Random.Shared.Next(1000000, 9999999)}";
-        var neither = await home.PutAsJsonAsync("/api/traveller/profile/personal", new { givenNames = "Wanjiru", surname = "Firstvisit", dateOfBirth = "1993-04-04", nationality = "KEN" }, ct);
-        Assert.Equal(HttpStatusCode.BadRequest, neither.StatusCode);
-        (await home.PutAsJsonAsync("/api/traveller/profile/personal", new { firstVisit = true, givenNames = "Wanjiru", surname = "Firstvisit", dateOfBirth = "1993-04-04", nationality = "KEN" }, ct)).EnsureSuccessStatusCode();
+        // ADR-063 (walkthrough item 15): no visit question; without a residence permit or an in-person confirmation the basis is a first visit.
+        (await home.PutAsJsonAsync("/api/traveller/profile/personal", new { givenNames = "Wanjiru", surname = "Firstvisit", dateOfBirth = "1993-04-04", nationality = "KEN" }, ct)).EnsureSuccessStatusCode();
         (await home.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "KEN", number = passport, expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
         (await home.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).EnsureSuccessStatusCode();
         Assert.Equal("firstVisit", (await home.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct)).GetProperty("vettingBasis").GetString());

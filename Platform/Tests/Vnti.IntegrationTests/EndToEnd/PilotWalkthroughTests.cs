@@ -44,7 +44,7 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         Assert.Empty(bank.GetProperty("issues").EnumerateArray());
 
         // One submission, two destinations; JM expedited.
-        var answers = new Dictionary<string, string> { ["purpose"] = "Tourism", ["arrivalDate"] = "2027-03-01", ["stayDays"] = "10", ["funds"] = "5000" };
+        var answers = new Dictionary<string, string>();
         var submit = await home.PostAsJsonAsync("/api/traveller/submissions", new
         {
             consentGiven = true,
@@ -86,8 +86,10 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         var caseId = queue[0].GetProperty("id").GetGuid();
         var detail = await jmNode.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct);
         var findings = detail.GetProperty("findings").EnumerateArray().ToList();
-        Assert.Equal(12, findings.Count);
-        Assert.Equal(5, findings.Select(f => f.GetProperty("dimension").GetString()).Distinct().Count());
+        // ADR-063 (walkthrough item 14): the pre-clearance no longer asks stay, funds or dates, so the rules on those
+        // answers moved to trip clearance (stay) or the country rules (passport validity at submission).
+        Assert.Equal(8, findings.Count);
+        Assert.Equal(3, findings.Select(f => f.GetProperty("dimension").GetString()).Distinct().Count());
         Assert.All(findings, f => Assert.Equal("Satisfied", f.GetProperty("outcome").GetString()));
         Assert.False(detail.GetProperty("summary").TryGetProperty("score", out _));
         Assert.True(detail.GetProperty("package").GetProperty("financial").GetProperty("sourceVerified").GetBoolean());
@@ -159,7 +161,7 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         (await home.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames = "Omar", surname = "Watchlisted", dateOfBirth = "1985-01-01", nationality = "EGY" }, ct)).EnsureSuccessStatusCode();
         (await home.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "EGY", number = "WATCH0001", expiresOn = "2033-01-01" }, ct)).EnsureSuccessStatusCode();
         (await home.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = face }, ct)).EnsureSuccessStatusCode();
-        var answers = new Dictionary<string, string> { ["purpose"] = "Business", ["arrivalDate"] = "2027-02-01", ["stayDays"] = "5", ["funds"] = "3000" };
+        var answers = new Dictionary<string, string>();
         (await home.PostAsJsonAsync("/api/traveller/submissions", new { consentGiven = true, items = new[] { new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers } } }, ct)).EnsureSuccessStatusCode();
         var drafts = await WaitForDraftsAsync(home, d => Status(d, "TT") == "PaymentRequired", "payment", ct);
         var checkoutId = drafts[0].GetProperty("checkoutUrl").GetString()!.Split('/').Last();
@@ -175,9 +177,9 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
 
         // Refusal needs a human with an explanation.
         var caseId = queue[0].GetProperty("id").GetGuid();
-        var noReason = await ttNode.PostAsJsonAsync($"/api/countries/TT/applications/{caseId}/decision", new { outcome = "Refuse", reasonCode = "screening-confirmed", reasonText = "" }, ct);
+        var noReason = await ttNode.PostAsJsonAsync($"/api/countries/TT/applications/{caseId}/decision", new { outcome = "Refuse", reasonCode = "entry-rules", reasonText = "" }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, noReason.StatusCode);
-        (await ttNode.PostAsJsonAsync($"/api/countries/TT/applications/{caseId}/decision", new { outcome = "Refuse", reasonCode = "screening-confirmed", reasonText = "Possible match confirmed by the officer." }, ct)).EnsureSuccessStatusCode();
+        (await ttNode.PostAsJsonAsync($"/api/countries/TT/applications/{caseId}/decision", new { outcome = "Refuse", reasonCode = "entry-rules", reasonText = "Possible match confirmed by the officer." }, ct)).EnsureSuccessStatusCode();
         await WaitForDraftsAsync(home, d => Status(d, "TT") == "Refused", "TT refused", ct);
 
         // Second account with the same name, date of birth and nationality: exact identity lookup, reviewer decides (ADR-030, no face gallery).

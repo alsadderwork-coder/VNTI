@@ -29,7 +29,7 @@ public sealed class TravellerAuthController : ControllerBase
     [HttpPost("register")]
     public async Task<IResult> Register([FromBody] RegisterRequest request, [FromServices] SvcTravellerAccounts svc, CancellationToken ct)
     {
-        await svc.RegisterAsync(request.Email, request.Password, request.DisplayName ?? string.Empty, request.Language, ct);
+        await svc.RegisterAsync(request.Email, request.Password, request.DisplayName ?? string.Empty, request.Language, ct, request.Nationality);
         return Results.Accepted(value: new { next = "verify-email" });
     }
 
@@ -43,6 +43,20 @@ public sealed class TravellerAuthController : ControllerBase
         await svc.ResendCodeAsync(request.Email, ct);
         return Results.Accepted();
     }
+
+    // ADR-063 (walkthrough item 1): the same answer whether or not the address has an account.
+    [HttpPost("forgot-password")]
+    public async Task<IResult> ForgotPassword([FromBody] ForgotPasswordRequest request, [FromServices] SvcTravellerAccounts svc, CancellationToken ct)
+    {
+        await svc.ForgotPasswordAsync(request.Email, ct);
+        return Results.Accepted();
+    }
+
+    [HttpPost("reset-password")]
+    public async Task<IResult> ResetPassword([FromBody] ResetPasswordRequest request, [FromServices] SvcTravellerAccounts svc, CancellationToken ct) =>
+        await svc.ResetPasswordAsync(request.Email, request.Code, request.Password, ct)
+            ? Results.NoContent()
+            : Results.Json(new { error = "the code is wrong or expired" }, statusCode: StatusCodes.Status400BadRequest);
 
     [HttpPost("login")]
     public async Task<IResult> Login([FromBody] SignInRequest request, [FromKeyedServices(DependencyRegister.VaultStoreKey)] SvcAccountAuth svc, CancellationToken ct) =>

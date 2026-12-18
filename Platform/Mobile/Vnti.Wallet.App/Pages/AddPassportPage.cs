@@ -13,9 +13,13 @@ public sealed class AddPassportPage : ContentPage
         var number = Ui.Field("Passport number");
         var expiry = new DatePicker { Date = DateTime.Today.AddYears(5), MinimumDate = DateTime.Today };
         var scan = new Button { Text = "Scan the data page", IsVisible = scanner.IsAvailable };
-        scan.Clicked += async (_, _) => await Ui.RunAsync(this, scan, async () =>
+        var pick = new Button { Text = "Use a picture of the data page", IsVisible = scanner.IsAvailable };
+        scan.Clicked += async (_, _) => await Ui.RunAsync(this, scan, () => FillAsync(fromGallery: false));
+        pick.Clicked += async (_, _) => await Ui.RunAsync(this, pick, () => FillAsync(fromGallery: true));
+
+        async Task FillAsync(bool fromGallery)
         {
-            if (await scanner.ScanAsync(CancellationToken.None) is not { } mrz)
+            if ((await scanner.ScanAsync(fromGallery, CancellationToken.None))?.Data is not { } mrz)
             {
                 await DisplayAlertAsync("Not read", "The machine readable zone was not found. Take the photo flat, in good light, with both lines of characters at the bottom of the page visible, or type the details.", "OK");
                 return;
@@ -28,7 +32,7 @@ public sealed class AddPassportPage : ContentPage
             {
                 await DisplayAlertAsync("Check your details", "The date of birth in the passport differs from your profile.", "OK");
             }
-        });
+        }
 
         var save = new Button { Text = "Add passport" };
         save.Clicked += async (_, _) => await Ui.RunAsync(this, save, async () =>
@@ -38,7 +42,7 @@ public sealed class AddPassportPage : ContentPage
             await ChipKeys.RememberAsync(number.Text!.Trim().ToUpperInvariant(), expiresOn);
             await Navigation.PopAsync();
         });
-        Content = Ui.Page(Ui.Note("Use the passport you will travel with."), scan, country, number, new Label { Text = "Date of expiry" }, expiry, save);
+        Content = Ui.Page(Ui.Note("Use the passport you will travel with. The data page is read on this phone; the picture is not sent."), scan, pick, country, number, new Label { Text = "Date of expiry" }, expiry, save);
     }
 }
 

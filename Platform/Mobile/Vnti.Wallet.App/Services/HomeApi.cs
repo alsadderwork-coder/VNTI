@@ -72,8 +72,13 @@ public sealed class HomeApi(HttpClient http)
     public Task<ProfileView> AddPassportAsync(string issuingCountry, string number, DateOnly expiresOn, CancellationToken ct) =>
         SendAsync<ProfileView>(HttpMethod.Post, "/api/traveller/profile/documents", new { documentType = "P", issuingCountry, number, expiresOn = expiresOn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) }, ct);
 
-    public Task<ProfileView> VerifyIdentityAsync(string faceToken, ChipDataInput? chip, CancellationToken ct) =>
-        SendAsync<ProfileView>(HttpMethod.Post, "/api/traveller/profile/verify-identity", new { faceToken, chip }, ct);
+    /// <summary>ADR-063: the home service's Active/Chip Authentication challenge, asked while the passport is still on the phone.</summary>
+    public Task<ChipChallengeView> ChipChallengeAsync(byte[]? dg14, byte[]? dg15, CancellationToken ct) =>
+        SendAsync<ChipChallengeView>(HttpMethod.Post, "/api/traveller/profile/chip/challenge", new { dg14 = dg14 is null ? null : Convert.ToBase64String(dg14), dg15 = dg15 is null ? null : Convert.ToBase64String(dg15) }, ct);
+
+    /// <param name="mrz">ADR-063: the printed MRZ read on the phone, sent only when the chip was not read.</param>
+    public Task<ProfileView> VerifyIdentityAsync(string faceToken, ChipDataInput? chip, CancellationToken ct, string? mrz = null) =>
+        SendAsync<ProfileView>(HttpMethod.Post, "/api/traveller/profile/verify-identity", new { faceToken, chip, mrz = chip is null ? mrz : null }, ct);
 
     public async Task<IReadOnlyList<CatalogueItem>> CatalogueAsync(CancellationToken ct)
     {
@@ -138,8 +143,16 @@ public sealed class HomeApi(HttpClient http)
     /// <summary>ADR-041: the traveller's declared trips and the destinations' pre-travel answers.</summary>
     public Task<List<TripView>> TripsAsync(CancellationToken ct) => GetAsync<List<TripView>>("/api/traveller/trips", ct);
 
-    public Task<TripView> AddTripAsync(Guid draftId, string mode, string? carrier, string? serviceNumber, DateOnly arrivalDate, string? bookingReference, CancellationToken ct) =>
-        SendAsync<TripView>(HttpMethod.Post, "/api/traveller/trips", new { draftId, mode, carrier, serviceNumber, arrivalDate = arrivalDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), bookingReference }, ct);
+    public Task<List<TripClearanceOption>> TripOptionsAsync(CancellationToken ct) => GetAsync<List<TripClearanceOption>>("/api/traveller/trips/options", ct);
+
+    /// <summary>ADR-063: "Get clearance" for a trip, with a new selfie for the identity re-check.</summary>
+    public Task<TripView> AddTripAsync(Guid draftId, string mode, string? carrier, string? serviceNumber, DateOnly arrivalDate, string? bookingReference,
+        DateTimeOffset departureAt, string purpose, int stayDays, string faceToken, CancellationToken ct) =>
+        SendAsync<TripView>(HttpMethod.Post, "/api/traveller/trips", new
+        {
+            draftId, mode, carrier, serviceNumber, arrivalDate = arrivalDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), bookingReference,
+            departureAt, purpose, stayDays, faceToken,
+        }, ct);
 
     public Task RemoveTripAsync(Guid id, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Delete, $"/api/traveller/trips/{id}", null, ct);
 

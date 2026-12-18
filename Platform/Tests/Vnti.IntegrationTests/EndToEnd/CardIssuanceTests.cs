@@ -122,7 +122,7 @@ public sealed class CardIssuanceTests(PostgresFixture postgres)
         var cases = await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM case under review");
         var caseId = cases[0].GetProperty("id").GetGuid();
         (await officer.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
-        (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/decision", new { outcome = "Refuse", reasonCode = "insufficient-evidence", reasonText = "Purpose of travel not supported (synthetic)." }, ct)).EnsureSuccessStatusCode();
+        (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/decision", new { outcome = "Refuse", reasonCode = "documents-insufficient", reasonText = "Purpose of travel not supported (synthetic)." }, ct)).EnsureSuccessStatusCode();
         await TravellerFlow.WaitForStatusAsync(home, "JM", "Refused", ct);
 
         await PilotStack.WaitForAsync(

@@ -38,7 +38,9 @@ public sealed record StatusExtras(
     DraftStatus? TravellerStatus = null,
     string? WalletOffer = null,
     string? WalletTxCode = null,
-    string? IdentityCheckUrl = null);
+    string? IdentityCheckUrl = null,
+    LocalText? ReasonLabel = null,
+    string? TravellerNote = null);
 
 /// <summary>
 /// Moves applications through their lifecycle (only allowed transitions), keeps the status history
@@ -99,7 +101,9 @@ public sealed class SvcCaseStatus(UnitOfWork unitOfWork, SvcAudit audit, FieldPr
                 ["nextAction"] = extras.NextAction,
             }, cancellationToken),
             extras.WalletTxCode,
-            extras.IdentityCheckUrl);
+            extras.IdentityCheckUrl,
+            extras.ReasonLabel,
+            extras.TravellerNote);
         await unitOfWork.Session.EnqueueAsync(application.HomeDeployment, MessageTypes.StatusChanged, MessagePurposes.StatusNotification, application.HomeDraftId.ToString(), payload, timeProvider.GetUtcNow(), cancellationToken);
     }
 

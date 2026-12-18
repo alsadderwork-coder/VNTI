@@ -24,6 +24,8 @@ export interface EvidenceView {
 	confidence: number | null;
 	provider: string;
 	observedAt: string;
+	/** ADR-063 (walkthrough item 6): the typed details the passport does not show (surname, givenNames, dateOfBirth, nationality). */
+	mismatches?: string[] | null;
 }
 
 export interface ProfileView {
@@ -34,6 +36,8 @@ export interface ProfileView {
 	evidence: EvidenceView[];
 	names: NameView[];
 	vettingBasis?: string | null;
+	/** ADR-063: the nationality chosen when the account was created; the profile keeps it. */
+	registeredNationality?: string | null;
 	/** ADR-051: postal address and phone. */
 	contact?: ContactDetails | null;
 	/** ADR-061: the residence permit this country's register confirmed (number masked). */
@@ -164,6 +168,8 @@ export interface CatalogueItem {
 		maxStayDays: number;
 		expediteAvailable: boolean;
 		reconsiderationDays?: number | null;
+		/** none, optional or required; ADR-063 (walkthrough item 12): where it is taken, the financial documents go as files. */
+		financialEvidence?: string | null;
 		targets?: { standardHours: number | null; expeditedHours: number | null } | null;
 		/** ADR-028: none, accepted or required. */
 		homeAttestation?: string | null;
@@ -224,6 +230,10 @@ export interface DraftView {
 	role?: 'Destination' | 'HomeApproval' | 'Primary';
 	/** ADR-049: the fee was paid with the first approval. */
 	prepaid?: boolean;
+	/** ADR-063 (walkthrough item 13): the destination's decision reason code, its label in the destination's languages, and its note to the traveller. */
+	decisionReason?: string | null;
+	decisionReasonLabel?: Record<string, string> | null;
+	decisionNote?: string | null;
 }
 
 /** ADR-049: one submission to several countries, with its external status only. */
@@ -259,6 +269,8 @@ export interface FirstApprovalPreview {
 /** ADR-028: what each participating country offers. */
 export interface CountryProfile {
 	country: string;
+	/** ADR-063 (walkthrough item 12): as the hosting country, document types it does not send to a destination, "CC:type". */
+	withheldDocuments?: string[] | null;
 	participation: 'full' | 'lanesOnly';
 	homeAttestation: boolean;
 	nationalityCode: string | null;
@@ -361,4 +373,18 @@ export interface TripView {
 	reasons: string[];
 	checkedAt: string | null;
 	createdAt: string;
+	departureAt?: string | null;
+	purpose?: string | null;
+	stayDays?: number | null;
+	identityRechecked?: boolean;
+}
+
+/** ADR-063: one granted authorisation a trip clearance can be asked under, with the destination's window and purposes. */
+export interface TripClearanceOption {
+	draftId: string;
+	destination: string;
+	applicationNumber: string | null;
+	windowHours: number;
+	maxStayDays: number;
+	purposes: { code: string; label: LocalText }[];
 }

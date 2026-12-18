@@ -56,7 +56,10 @@ public sealed record DraftView(
     Guid? RenewsDraftId = null,
     string? IdentityCheckUrl = null,
     DraftRole Role = DraftRole.Destination,
-    bool Prepaid = false);
+    bool Prepaid = false,
+    string? DecisionReason = null,
+    LocalText? DecisionReasonLabel = null,
+    string? DecisionNote = null);
 
 /// <param name="Kind">home: the home country approves first; primary: the traveller picks a primary country; none: no home approval is published, each country receives its application at once.</param>
 /// <param name="NeedsInPersonCheck">
@@ -187,6 +190,7 @@ public sealed class SvcSubmissions(
         }
 
         await CheckInPersonRequirementAsync(traveller, input.Items.Select(i => i.Destination).ToList(), cancellationToken);
+        await CheckCountryRulesAsync(context, [settings.Country, .. input.Items.Select(i => i.Destination)], cancellationToken);
 
         // ADR-049 decision 1, ADR-051 decision 1: who approves first. A citizen's own country, through its home
         // approval product; for a citizen of a country that is not a member, the member country that holds the profile.
@@ -334,7 +338,10 @@ public sealed class SvcSubmissions(
             await session.SaveAsync(draft, cancellationToken);
 
             // ADR-040, ADR-049, ADR-051: the documents this service asks for, copied from the profile and sent to this destination only.
-            var sentAttachments = await attachments.TakeForAsync(traveller, destination, product.ProductCode, product.Publication.Attachments, draft, renewing?.Id, cancellationToken);
+            // ADR-063 (walkthrough item 12): minus the types this hosting country withholds from the destination; financial
+            // documents go as files where the service takes financial evidence.
+            var sentAttachments = await attachments.TakeForAsync(traveller, destination, product.ProductCode, product.Publication.Attachments, draft, renewing?.Id, cancellationToken,
+                await WithheldForAsync(destination, cancellationToken), product.Publication.FinancialEvidence is FinancialEvidenceModes.Optional or FinancialEvidenceModes.Required);
             if (sentAttachments is not null)
             {
                 disclosed = [.. disclosed, "attachments"];
@@ -413,6 +420,12 @@ public sealed class SvcSubmissions(
         }
 
         await CheckInPersonRequirementAsync(context.Traveller, input.Items.Select(i => i.Destination).ToList(), cancellationToken);
+        if (IsNational(context.Traveller, context.Personal.Nationality))
+        {
+            RefuseOwnCountry(input.Items);
+        }
+
+        await CheckCountryRulesAsync(context, input.Items.Select(i => i.Destination).ToList(), cancellationToken);
 
         foreach (var item in input.Items)
         {
@@ -620,6 +633,51 @@ public sealed class SvcSubmissions(
         return refusing;
     }
 
+    /// <summary>ADR-063 (walkthrough item 12): the document types this hosting country does not send to <paramref name="destination"/>.</summary>
+    public async Task<IReadOnlySet<string>> WithheldForAsync(string destination, CancellationToken cancellationToken)
+    {
+        var prefix = $"{destination.ToUpperInvariant()}:";
+        var host = await catalogue.ProfileAsync(settings.Country, cancellationToken);
+        return (host?.WithheldDocuments ?? []).Where(w => w.StartsWith(prefix, StringComparison.Ordinal)).Select(w => w[prefix.Length..]).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// ADR-063 (walkthrough items 8 and 15): each country's own rules, checked before any payment: the youngest age it
+    /// takes, how long the passport must still be valid, and whether it accepts only a passport whose chip VNTI verified.
+    /// </summary>
+    private async Task CheckCountryRulesAsync(ApplyContext context, IReadOnlyList<string> countries, CancellationToken cancellationToken)
+    {
+        var today = DateOnly.FromDateTime(context.Now.UtcDateTime);
+        var problems = new List<string>();
+        foreach (var country in countries.Select(c => c.ToUpperInvariant()).Distinct(StringComparer.Ordinal))
+        {
+            if (await catalogue.ProfileAsync(country, cancellationToken) is not { } profile)
+            {
+                continue;
+            }
+
+            if (CountryRules.AgeOn(context.Personal.DateOfBirth, today) < profile.MinimumAge)
+            {
+                problems.Add($"{country} takes applications from the age of {profile.MinimumAge}");
+            }
+
+            if (context.Document.ExpiresOn < today.AddMonths(profile.MinimumPassportValidityMonths))
+            {
+                problems.Add($"{country} needs your passport to be valid for at least {profile.MinimumPassportValidityMonths} more months");
+            }
+
+            if (profile.ChipPassportRequired && context.Document.ChipStatus != ChipStatus.Verified)
+            {
+                problems.Add($"{country} accepts only a passport whose chip was read and verified: read your passport chip with the VNTI app");
+            }
+        }
+
+        if (problems.Count > 0)
+        {
+            throw ServiceProblemException.Invalid("country-rules", string.Join("; ", problems) + ". Nothing has been charged.");
+        }
+    }
+
     /// <summary>
     /// ADR-061 decision 7: refuses, before any payment, a submission or amendment that names a country which would not
     /// take the application yet. When every chosen country refuses, the message says so (the deadlock).
@@ -639,6 +697,22 @@ public sealed class SvcSubmissions(
                 : $"{string.Join(", ", refusing)} take applications only after a member country's border has confirmed you in person at an entry. Remove them for now; nothing has been charged.");
     }
 
+    /// <summary>A citizen of this home service's country (vetting basis home, or nationality before the basis is set).</summary>
+    private bool IsNational(Traveller traveller, string nationality) =>
+        traveller.VettingBasis == VettingBases.Home || (traveller.VettingBasis is null && string.Equals(nationality, settings.NationalityCode, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Walkthrough item 16 (ADR-063): a member country's citizen never names their own country as a destination. That
+    /// country takes part through its home approval, which runs first by itself.
+    /// </summary>
+    private void RefuseOwnCountry(IReadOnlyList<SubmissionItem> items)
+    {
+        if (items.Any(i => string.Equals(i.Destination, settings.Country, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw ServiceProblemException.Invalid("items", $"{settings.Country} is your own country: it approves your application first by itself, so do not choose it as a destination");
+        }
+    }
+
     /// <summary>
     /// ADR-049 decision 1, ADR-051 decision 1: the first approver. A national of this home service's country goes to its
     /// home approval product (none published: no home stage, as before ADR-049). A citizen of a country that is not a
@@ -646,9 +720,9 @@ public sealed class SvcSubmissions(
     /// </summary>
     private async Task<(FirstApprovalKind Kind, string Approver, CatalogueItem? HomeProduct, SubmissionItem? Primary)> FirstApproverAsync(Traveller traveller, string nationality, IReadOnlyList<SubmissionItem> items, CancellationToken cancellationToken)
     {
-        var national = traveller.VettingBasis == VettingBases.Home || (traveller.VettingBasis is null && string.Equals(nationality, settings.NationalityCode, StringComparison.Ordinal));
-        if (national)
+        if (IsNational(traveller, nationality))
         {
+            RefuseOwnCountry(items);
             if (items.Any(i => i.Primary))
             {
                 throw ServiceProblemException.Invalid("primary", "your home country approves first; a primary country is only for citizens of countries that are not members");
@@ -818,7 +892,8 @@ public sealed class SvcSubmissions(
             PartialVerification.LevelOf(traveller.VettingBasis), await profiles.ConfirmationsAsync(traveller.Id, cancellationToken), residence);
         var mapping = await SubjectForAsync(traveller.Id, draft.Destination, cancellationToken);
         var package = new SubmissionPackageV1(draft.Id, draft.SubmissionId, mapping.SubjectId, draft.ProductCode, draft.ProductVersion, draft.Expedited, applicant, await DocumentDataAsync(carrying, cancellationToken), evidence, answers, consent.Id, disclosed, financial, supportingData,
-            draft.Priority, attestation, employer, renews, draft.SealedAnswers, sentAttachments, firstApproval, prepaid, contact);
+            draft.Priority, attestation, employer, renews, draft.SealedAnswers, sentAttachments, firstApproval, prepaid, contact,
+            draft.WithheldAttachments?.Split(',', StringSplitOptions.RemoveEmptyEntries));
         draft.Status = DraftStatus.Submitting;
         draft.UpdatedAt = now;
         await session.EnqueueAsync(Deployments.Node(draft.Destination), MessageTypes.SubmissionPackage, MessagePurposes.ApplicationProcessing, draft.Id.ToString(), package, now, cancellationToken);
@@ -1010,6 +1085,15 @@ public sealed class SvcSubmissions(
         {
             draft.WalletOffer = null;
             draft.WalletTxCodeProtected = null;
+        }
+
+        // ADR-063 (walkthrough item 13): the destination's reason and note for the traveller; this country's staff see
+        // only the code (the note is stored encrypted and shown to the traveller alone).
+        if (status.ReasonCode is not null && newStatus is DraftStatus.Granted or DraftStatus.Refused)
+        {
+            draft.DecisionReasonCode = status.ReasonCode;
+            draft.DecisionReasonLabelJson = status.ReasonLabel is null ? null : JsonSerializer.Serialize(status.ReasonLabel, Outbox.JsonOptions);
+            draft.DecisionNoteProtected = protector.ProtectOptional(status.TravellerNote);
         }
 
         draft.ValidUntil = status.ValidUntil ?? draft.ValidUntil;
@@ -1404,7 +1488,7 @@ public sealed class SvcSubmissions(
     }
 
     /// <summary>ADR-049 decision 8: in a submission, the wallet offer shows once every country has decided.</summary>
-    private static DraftView ToView(DestinationDraft d, Submission? submission) => new(
+    private DraftView ToView(DestinationDraft d, Submission? submission) => new(
         d.Id,
         d.SubmissionId,
         d.Destination,
@@ -1426,5 +1510,8 @@ public sealed class SvcSubmissions(
         d.RenewsDraftId,
         d.IdentityCheckUrl,
         d.Role,
-        d.PrepaidJson is not null);
+        d.PrepaidJson is not null,
+        d.DecisionReasonCode,
+        d.DecisionReasonLabelJson is null ? null : JsonSerializer.Deserialize<LocalText>(d.DecisionReasonLabelJson, Outbox.JsonOptions),
+        protector.UnprotectOptional(d.DecisionNoteProtected));
 }

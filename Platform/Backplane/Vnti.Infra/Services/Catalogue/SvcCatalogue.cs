@@ -162,13 +162,20 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
         entry.TravellerPortalUrl = Uri.TryCreate(profile.TravellerPortalUrl, UriKind.Absolute, out var portal) && portal.Scheme is "https" or "http" ? portal.GetLeftPart(UriPartial.Authority) : null;
         entry.AcceptsPartiallyVerified = profile.AcceptsPartiallyVerified;
         entry.TrustsOtherConfirmations = profile.TrustsOtherConfirmations;
+        entry.MinimumAge = Math.Clamp(profile.MinimumAge, 0, 30);
+        entry.MinimumPassportValidityMonths = Math.Clamp(profile.MinimumPassportValidityMonths, 0, 24);
+        entry.ChipPassportRequired = profile.ChipPassportRequired;
+        entry.ClearanceWindowHours = Math.Clamp(profile.ClearanceWindowHours, 1, 168);
+        var withheld = (profile.WithheldDocuments ?? []).Where(w => w.Length is > 3 and <= 43 && w[2] == ':' && !w.Contains(',', StringComparison.Ordinal)).Take(200).ToList();
+        entry.WithheldDocuments = withheld.Count == 0 ? null : string.Join(',', withheld);
     }
 
     internal static CountryProfileV1 ToProfile(CountryProfileEntry e) =>
         new(e.Id, e.Participation, e.HomeAttestation, e.NationalityCode, e.FastTrackLanes, e.PublishedAt, e.LaneRecognition.Split(',', StringSplitOptions.RemoveEmptyEntries),
             e.AcceptsNonMemberNationals, e.PaymentMode, null,
             e.ExchangeRatesJson is null ? null : JsonSerializer.Deserialize<Dictionary<string, decimal>>(e.ExchangeRatesJson, Outbox.JsonOptions), e.CardIssue, e.ReapplyAfterDays, e.TravellerPortalUrl,
-            e.AcceptsPartiallyVerified, e.TrustsOtherConfirmations);
+            e.AcceptsPartiallyVerified, e.TrustsOtherConfirmations, e.MinimumAge, e.MinimumPassportValidityMonths, e.ChipPassportRequired, e.ClearanceWindowHours,
+            e.WithheldDocuments?.Split(',', StringSplitOptions.RemoveEmptyEntries));
 
     /// <summary>A country's published profile, or null when it has not published one.</summary>
     public async Task<CountryProfileV1?> ProfileAsync(string country, CancellationToken cancellationToken) =>

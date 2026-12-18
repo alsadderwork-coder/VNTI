@@ -60,6 +60,8 @@ export interface CaseDetail {
 			residence?: { country: string; validUntil: string } | null;
 		};
 		document: { documentType: string; issuingCountry: string; number: string; expiresOn: string; chipStatus: string };
+		/** ADR-063 (walkthrough item 12): document types withheld by the traveller's hosting country. */
+		withheldAttachments?: string[] | null;
 		supportingDocuments?: { documentType: string; issuingCountry: string; number: string; expiresOn: string }[] | null;
 		evidence: { kind: string; outcome: string; confidence: number | null; provider: string; observedAt: string; modality?: string | null; method?: string | null; quality?: number | null; processingLocation?: string | null; assuranceLevel?: number | null }[];
 		answers: Record<string, string>;
@@ -78,7 +80,7 @@ export interface CaseDetail {
 	events: { from: string | null; to: string; actor: string; reason: string | null; occurredAt: string }[];
 	workflowLog: { stepId: string; stepType: string; outcome: string; detail: string | null; occurredAt: string }[];
 	informationRequests: { id: string; question: string; status: string; requestedAt: string; respondBy: string; response: string | null; respondedAt: string | null }[];
-	decision: { stage: string; outcome: string; automated: boolean; decidedBy: string; reasonCode: string; reasonText: string | null; productVersionNumber: number; decidedAt: string } | null;
+	decision: { stage: string; outcome: string; automated: boolean; decidedBy: string; reasonCode: string; reasonText: string | null; productVersionNumber: number; decidedAt: string; travellerNote?: string | null } | null;
 	payment: { amount: number; currency: string; status: string; completedAt: string | null; refundedAmount: number; refundRequestedAmount: number } | null;
 	authorisation: AuthorisationView | null;
 	waits?: { stepId: string; kind: 'Timer' | 'Event'; eventName: string | null; dueAt: string | null; createdAt: string }[] | null;
@@ -93,6 +95,11 @@ export interface CaseDetail {
 	submission?: { stage: 'firstApproval' | 'destination'; firstApprovalKind: 'home' | 'primary' | null; waitingDestinations: { country: string; productCode: string }[]; collectedForOthers: number | null; paidTo: string | null; collectedShareRefunded: boolean } | null;
 	/** ADR-059: the answers with the label they were asked with; form names the applicant form a field came from. */
 	answers?: { id: string; label: string; value: string; form: string | null }[] | null;
+	/** ADR-063: the country's decision reasons (outcome grant or refuse) and whether a note to the traveller is allowed. */
+	decisionReasons?: DecisionReason[] | null;
+	travellerNoteAllowed?: boolean;
+	/** ADR-063 (walkthrough item 5): this country's own earlier decisions on the person, by document or identity. */
+	previousDecisions?: PreviousDecision[] | null;
 }
 
 export interface AuthorisationView {
@@ -232,6 +239,8 @@ export const scopeLabel = (value: string) => crossBorderScopes.find((s) => s.val
 
 export interface ScreeningHit {
 	id: string;
+	/** ADR-063 (walkthrough item 11): the name that matched: "passport", or "purpose:script" such as "native:Arab". */
+	matchedName?: string | null;
 	source: string;
 	sourceKind: 'Official' | 'Commercial';
 	listVersion: string;
@@ -425,10 +434,16 @@ export interface TripCheckView {
 	carrier: string | null;
 	serviceNumber: string | null;
 	arrivalDate: string;
-	status: 'Queued' | 'Running' | 'Clear' | 'ActionNeeded';
+	status: 'Queued' | 'Running' | 'AwaitingOfficer' | 'Clear' | 'ActionNeeded';
 	reasons: string[];
 	requestedAt: string;
 	completedAt: string | null;
+	/** ADR-063: what the traveller declared when asking for trip clearance. */
+	departureAt: string | null;
+	purpose: string | null;
+	stayDays: number | null;
+	identityRechecked: boolean;
+	decidedBy: string | null;
 }
 
 /** ADR-045: a product or block with its versions, as AMAN's grouped workflow list. */
@@ -513,3 +528,9 @@ export interface PkdOverview { sources: PkdSource[]; runs: PkdRun[]; allowedHost
 export interface ChainVerification { isIntact: boolean; eventsChecked: number; firstBrokenSequence: number | null; problem: string | null }
 export interface HomeAdapter { id: string; name: string; direction: string; operations: string[]; processingLocations: string[]; timeoutSeconds: number }
 export interface HomeAdapterHealth { adapterId: string; state: string; succeeded24h: number; failed24h: number; availabilityPercent24h: number | null; lastFailureAt: string | null; lastError: string | null }
+
+/** ADR-063 (walkthrough item 13): one reason in the country's decision reason list. */
+export type DecisionReason = { code: string; outcome: 'grant' | 'refuse'; label: Record<string, string> };
+
+/** ADR-063 (walkthrough item 5): one of this country's earlier decisions on the same person. */
+export type PreviousDecision = { applicationNumber: string; productCode: string; outcome: 'Grant' | 'Refuse'; stage: string; decidedAt: string; matchedOn: 'document' | 'identity' | 'both'; revoked: boolean };

@@ -8,6 +8,7 @@ import type { Actions, PageServerLoad } from './$types';
 // Test users: local development only (see loadTestUsers); the seeded synthetic travellers.
 export const load: PageServerLoad = async ({ url }) => ({
 	verified: url.searchParams.has('verified'),
+	reset: url.searchParams.has('reset'),
 	email: url.searchParams.get('email') ?? '',
 	next: safeNext(url.searchParams.get('next')),
 	testUsers: await loadTestUsers(process.env)

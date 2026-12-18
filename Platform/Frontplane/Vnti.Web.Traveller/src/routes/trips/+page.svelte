@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import Card from '@vnti/ui/card.svelte';
 	import CardHeader from '@vnti/ui/card-header.svelte';
@@ -16,23 +16,29 @@
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import EmptyState from '@vnti/ui/empty-state.svelte';
 	import { Plane, Ship, Car, Luggage, CircleCheck, TriangleAlert, LoaderCircle } from '@lucide/svelte';
+	import { pick } from '@vnti/ui/content-languages';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	const { t, country, f } = $derived(i18n(data.locale));
 	const today = new Date().toISOString().slice(0, 10);
+	// ADR-063: the form follows the chosen authorisation: its destination's purposes, window and longest stay.
+	let draftId = $state(untrack(() => data.options[0]?.draftId ?? ''));
+	const option = $derived(data.options.find((o) => o.draftId === draftId) ?? data.options[0]);
+	let tzOffset = $state('0');
 	const icons = { air: Plane, sea: Ship, land: Car } as const;
 	const checking = $derived(data.trips.some((trip) => trip.status === 'checking'));
 	const known = new Set([
 		'not-authorised', 'requires-relink', 'not-yet-valid', 'expires-before-arrival', 'entries-used', 'profile-not-active', 'document-replaced',
 		'document-expired', 'identity-evidence-expired', 'card-cancelled', 'issuer-unavailable', 'issuer-failed', 'issuer-review',
-		'assessment-not-satisfied', 'check-not-passed', 'check-unavailable'
+		'assessment-not-satisfied', 'check-not-passed', 'check-unavailable', 'stay-too-long', 'officer-action-needed'
 	]);
 	const reason = (code: string) => t((known.has(code) ? `trips.reason.${code}` : 'trips.reason.other') as Parameters<typeof t>[0]);
 
 	// While a destination is still checking, look again every few seconds.
 	onMount(() => {
+		tzOffset = String(new Date().getTimezoneOffset());
 		const timer = setInterval(() => checking && invalidateAll(), 5000);
 		return () => clearInterval(timer);
 	});
@@ -58,7 +64,8 @@
 							<span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon class="size-5" /></span>
 							<div class="min-w-0 flex-1">
 								<p class="font-semibold">{country(trip.destination)}{trip.serviceNumber ? ` · ${trip.serviceNumber}` : ''}{trip.carrier ? ` · ${trip.carrier}` : ''}</p>
-								<p class="text-sm text-muted-foreground">{t('trips.arriving', { when: f.date(trip.arrivalDate) })}{trip.applicationNumber ? ` · ${trip.applicationNumber}` : ''}</p>
+								<p class="text-sm text-muted-foreground">{trip.departureAt ? `${t('trips.departing', { when: f.dateTime(trip.departureAt) })} · ` : ''}{t('trips.arriving', { when: f.date(trip.arrivalDate) })}{trip.applicationNumber ? ` · ${trip.applicationNumber}` : ''}</p>
+								{#if trip.stayDays}<p class="text-xs text-muted-foreground">{t('trips.stayFor', { days: trip.stayDays })}</p>{/if}
 							</div>
 							{#if trip.status === 'clear'}
 								<Badge variant="success"><CircleCheck class="size-3.5" />{t('trips.status.clear')}</Badge>
@@ -91,14 +98,22 @@
 
 		<Card class="self-start">
 			<CardHeader><CardTitle>{t('trips.add')}</CardTitle></CardHeader>
-			<CardContent>
-				{#if data.granted.length === 0}
+			<CardContent class="grid gap-4">
+				{#if data.options.length === 0}
 					<p class="text-sm text-muted-foreground">{t('trips.noGranted')}</p>
 				{:else}
+					<p class="text-sm text-muted-foreground">{t('trips.window', { hours: option?.windowHours ?? 24 })}</p>
 					<form method="POST" action="?/add" use:enhance class="grid gap-4">
+						<input type="hidden" name="tzOffset" value={tzOffset} />
 						<Label>{t('trips.application')}
-							<Select name="draftId" required>
-								{#each data.granted as a (a.id)}<option value={a.id}>{country(a.destination)} · {a.applicationNumber ?? a.productCode}</option>{/each}
+							<Select name="draftId" required bind:value={draftId}>
+								{#each data.options as o (o.draftId)}<option value={o.draftId}>{country(o.destination)} · {o.applicationNumber ?? ''}</option>{/each}
+							</Select>
+						</Label>
+						<Label>{t('trips.purpose')}
+							<Select name="purpose" required>
+								<option value="" disabled selected>{t('trips.purposeChoose')}</option>
+								{#each option?.purposes ?? [] as p (p.code)}<option value={p.code}>{pick(p.label, data.locale) ?? p.code}</option>{/each}
 							</Select>
 						</Label>
 						<Label>{t('trips.mode')}
@@ -108,11 +123,16 @@
 								<option value="land">{t('trips.mode.land')}</option>
 							</Select>
 						</Label>
+						<Label>{t('trips.departure')}<Input type="datetime-local" name="departureAt" required /></Label>
 						<Label>{t('trips.arrival')}<Input type="date" name="arrivalDate" min={today} required /></Label>
+						<Label>{t('trips.stay')}<Input type="number" name="stayDays" min={1} max={option?.maxStayDays || 365} required inputmode="numeric" /></Label>
 						<Label>{t('trips.carrier')}<Input name="carrier" maxlength={40} autocomplete="off" /></Label>
 						<Label>{t('trips.service')}<Input name="serviceNumber" maxlength={12} autocomplete="off" dir="ltr" /></Label>
 						<Label>{t('trips.booking')}<Input name="bookingReference" maxlength={12} autocomplete="off" dir="ltr" /></Label>
+						<Label>{t('trips.faceToken')}<Input name="faceToken" required placeholder={t('profile.identity.faceTokenPlaceholder')} /></Label>
+						<p class="text-xs text-muted-foreground">{t('trips.identityNote')}</p>
 						<Button type="submit">{t('trips.submit')}</Button>
+						<p class="text-xs text-muted-foreground">{t('trips.noAnswerNote')}</p>
 					</form>
 				{/if}
 			</CardContent>

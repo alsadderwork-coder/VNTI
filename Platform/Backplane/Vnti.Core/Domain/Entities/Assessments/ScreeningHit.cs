@@ -25,6 +25,9 @@ public class ScreeningHit
     public virtual string? Resolution { get; set; }
     public virtual DateTimeOffset? ResolvedAt { get; set; }
 
+    /// <summary>ADR-063 (walkthrough item 11): the name that matched: "passport", or a variant as "purpose:script" (for example "native:Arab").</summary>
+    public virtual string? MatchedName { get; set; }
+
     protected ScreeningHit()
     {
     }

@@ -170,7 +170,8 @@ public sealed record SubmissionPackageV1(
     IReadOnlyList<AttachmentV1>? Attachments = null,
     FirstApprovalV1? FirstApproval = null,
     PrepaidV1? Prepaid = null,
-    ContactDetailsV1? Contact = null);
+    ContactDetailsV1? Contact = null,
+    IReadOnlyList<string>? WithheldAttachments = null);
 
 /// <summary>
 /// ADR-049: this application is the submission's first approval. It lists the destinations that wait for it and,
@@ -264,6 +265,8 @@ public sealed record FeeQuote(string Currency, IReadOnlyList<FeeLineQuote> Lines
 public sealed record InformationRequestView(Guid Id, string Question, DateTimeOffset RespondBy);
 
 /// <summary>Node to home: the traveller-visible state of one application. Internal findings never travel.</summary>
+/// <param name="ReasonLabel">ADR-063 (walkthrough item 13): the label of the decision reason, from the destination's list.</param>
+/// <param name="TravellerNote">ADR-063: the officer's optional note to the traveller; the internal note never travels.</param>
 public sealed record StatusChangedV1(
     Guid DraftId,
     string ApplicationNumber,
@@ -279,7 +282,9 @@ public sealed record StatusChangedV1(
     string? WalletOffer = null,
     IReadOnlyList<RenderedNotice>? Notices = null,
     string? WalletTxCode = null,
-    string? IdentityCheckUrl = null);
+    string? IdentityCheckUrl = null,
+    LocalText? ReasonLabel = null,
+    string? TravellerNote = null);
 
 /// <summary>
 /// Node to the traveller's service (ADR-034 decision 5): the destination's border recorded the first entry of a
@@ -288,7 +293,12 @@ public sealed record StatusChangedV1(
 public sealed record FirstEntryRecordedV1(Guid DraftId, string Country, DateTimeOffset EnteredAt);
 
 /// <summary>Home to destination node (ADR-041 decision 2): a trip the traveller declared; no booking data beyond this.</summary>
-public sealed record TripDeclaredV1(Guid DraftId, Guid TripId, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate);
+/// <param name="DepartureAt">ADR-063 (walkthrough item 14): when the traveller leaves; clearance opens within the destination's window.</param>
+/// <param name="Purpose">ADR-063: the purpose code from the destination's purpose lookup, asked per trip, not at pre-clearance.</param>
+/// <param name="StayDays">ADR-063: the stay the traveller declares for this trip.</param>
+/// <param name="IdentityRechecked">ADR-063: the home service re-checked liveness and face match against the profile for this trip.</param>
+public sealed record TripDeclaredV1(Guid DraftId, Guid TripId, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate,
+    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false);
 
 /// <summary>Destination node to home (ADR-041 decision 6): clear or actionNeeded, with reason codes. Never a guarantee of entry.</summary>
 public sealed record TripCheckResultV1(Guid DraftId, Guid TripId, string Result, IReadOnlyList<string> Reasons, DateTimeOffset CheckedAt);
@@ -310,6 +320,12 @@ public static class TripChecks
     public const string NotYetValid = "not-yet-valid";
     public const string ExpiresBeforeArrival = "expires-before-arrival";
     public const string EntriesUsed = "entries-used";
+
+    /// <summary>ADR-063: the declared stay is longer than the authorisation allows.</summary>
+    public const string StayTooLong = "stay-too-long";
+
+    /// <summary>ADR-063: an officer looked at the trip and asks the traveller to act (auto-clear off).</summary>
+    public const string OfficerRefused = "officer-action-needed";
     public const string ProfileNotActive = "profile-not-active";
     public const string DocumentReplaced = "document-replaced";
     public const string DocumentExpired = "document-expired";
@@ -638,9 +654,16 @@ public static class ParticipationTiers
 /// <param name="TravellerPortalUrl">ADR-051 decision 1: the country's traveller portal, where its citizens and the non-member citizens it hosts sign up.</param>
 /// <param name="AcceptsPartiallyVerified">ADR-061 decision 6: the country takes applications from travellers not yet confirmed in person.</param>
 /// <param name="TrustsOtherConfirmations">ADR-061 decision 6: another member's in-person confirmation counts here (false: only its own border's).</param>
+/// <param name="MinimumAge">ADR-063: the youngest age at which the country takes an application.</param>
+/// <param name="MinimumPassportValidityMonths">ADR-063: months the passport must still be valid when the application is made.</param>
+/// <param name="ChipPassportRequired">ADR-063: only a passport whose chip VNTI verified is accepted.</param>
+/// <param name="ClearanceWindowHours">ADR-063: how many hours before departure trip clearance opens.</param>
+/// <param name="WithheldDocuments">ADR-063 (walkthrough item 12): as the hosting country, document types it does not send to a destination, as "CC:type".</param>
 public sealed record CountryProfileV1(string Country, string Participation, bool HomeAttestation, string? NationalityCode, string? FastTrackLanes, DateTimeOffset PublishedAt, IReadOnlyList<string>? LaneRecognition = null,
     bool AcceptsNonMemberNationals = true, string? PaymentMode = null, string? Currency = null, IReadOnlyDictionary<string, decimal>? ExchangeRates = null, string? CardIssue = null,
-    int ReapplyAfterDays = 0, string? TravellerPortalUrl = null, bool AcceptsPartiallyVerified = true, bool TrustsOtherConfirmations = true);
+    int ReapplyAfterDays = 0, string? TravellerPortalUrl = null, bool AcceptsPartiallyVerified = true, bool TrustsOtherConfirmations = true,
+    int MinimumAge = 18, int MinimumPassportValidityMonths = 6, bool ChipPassportRequired = false, int ClearanceWindowHours = 24,
+    IReadOnlyList<string>? WithheldDocuments = null);
 
 /// <summary>Home to home node: the consented data a citizen sends to ask for a home-country attestation.</summary>
 public sealed record HomeAttestationRequestV1(Guid RequestId, string SubjectId, ApplicantData Applicant, DocumentData Document, IReadOnlyList<EvidenceSummary> Evidence, Guid ConsentId, DateTimeOffset RequestedAt);

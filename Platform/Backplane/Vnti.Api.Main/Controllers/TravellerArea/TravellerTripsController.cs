@@ -23,6 +23,15 @@ public sealed class TravellerTripsController : ControllerBase
         return Results.Ok(await svc.ListAsync(user.AccountId(), ct));
     }
 
+    // ADR-063: the granted authorisations a trip clearance can be asked under, with each destination's window and purposes.
+    [HttpGet("trips/options")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> Options([FromServices] SvcTrips svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.OptionsAsync(user.AccountId(), ct));
+    }
+
     [HttpPost("trips")]
     [RequiredPermission(Permissions.ProfileSelf)]
     public async Task<IResult> Declare([FromBody] TripInput input, [FromServices] SvcTrips svc, CancellationToken ct)

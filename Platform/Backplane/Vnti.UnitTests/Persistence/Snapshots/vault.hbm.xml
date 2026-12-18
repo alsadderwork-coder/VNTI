@@ -116,6 +116,9 @@
     <property name="EmailVerificationCodeHash">
       <column name="email_verification_code_hash" unique="false" sql-type="text" />
     </property>
+    <property name="PasswordResetHash">
+      <column name="password_reset_hash" unique="false" sql-type="text" />
+    </property>
     <property name="FailedSignIns" column="failed_sign_ins" not-null="true" />
     <property name="LockedUntil" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="locked_until" />
     <property name="SecondFactor">
@@ -158,6 +161,9 @@
     </property>
     <property name="Nationality">
       <column name="nationality" unique="false" sql-type="text" />
+    </property>
+    <property name="RegisteredNationality">
+      <column name="registered_nationality" unique="false" sql-type="text" />
     </property>
     <property name="IdentityLookup">
       <column name="identity_lookup" unique="false" sql-type="text" />
@@ -391,6 +397,18 @@
     </property>
     <property name="InformationRequest">
       <column name="information_request" unique="false" sql-type="text" />
+    </property>
+    <property name="DecisionReasonCode">
+      <column name="decision_reason_code" unique="false" sql-type="text" />
+    </property>
+    <property name="DecisionReasonLabelJson">
+      <column name="decision_reason_label_json" unique="false" sql-type="text" />
+    </property>
+    <property name="DecisionNoteProtected">
+      <column name="decision_note_protected" unique="false" sql-type="text" />
+    </property>
+    <property name="WithheldAttachments">
+      <column name="withheld_attachments" unique="false" sql-type="text" />
     </property>
     <property name="RespondBy" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="respond_by" />
     <property name="CredentialJws">
@@ -726,6 +744,12 @@
     </property>
     <property name="CheckedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="checked_at" />
     <property name="ReminderSentAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="reminder_sent_at" />
+    <property name="DepartureAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="departure_at" />
+    <property name="Purpose">
+      <column name="purpose" unique="false" sql-type="text" />
+    </property>
+    <property name="StayDays" column="stay_days" />
+    <property name="IdentityRechecked" column="identity_rechecked" not-null="true" />
     <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
   </class>

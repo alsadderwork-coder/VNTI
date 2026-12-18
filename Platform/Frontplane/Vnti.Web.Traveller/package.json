@@ -28,9 +28,10 @@
 		"vite": "^8.4.3"
 	},
 	"dependencies": {
-		"@vnti/ui": "*",
+		"@lucide/svelte": "^1.92.0",
 		"@vnti/bff": "*",
-		"@lucide/svelte": "^1.92.0"
+		"@vnti/ui": "*",
+		"libphonenumber-js": "^1.13.19"
 	},
 	"engines": {
 		"node": ">=22.17"

@@ -27,6 +27,12 @@ public class TravellerTrip
 
     /// <summary>When the traveller was reminded before arrival (O15); one reminder per trip.</summary>
     public virtual DateTimeOffset? ReminderSentAt { get; set; }
+
+    /// <summary>ADR-063 (walkthrough item 14): departure time, purpose code and stay of a "Get clearance" request, and whether the identity re-check passed.</summary>
+    public virtual DateTimeOffset? DepartureAt { get; set; }
+    public virtual string? Purpose { get; set; }
+    public virtual int? StayDays { get; set; }
+    public virtual bool IdentityRechecked { get; set; }
     public virtual DateTimeOffset CreatedAt { get; protected set; }
     public virtual DateTimeOffset UpdatedAt { get; set; }
 

@@ -260,6 +260,7 @@ public static class DependencyRegister
         services.AddHttpClient(SvcWorkflowHttp.ClientName).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddScoped(sp => new SvcWorkflowHttp(sp.GetRequiredService<IHttpClientFactory>().CreateClient(SvcWorkflowHttp.ClientName), sp.GetRequiredService<WorkflowConnectionOptions>()));
         services.AddScoped<SvcWorkflowFacts>();
+        services.AddScoped<SvcOwnHistory>();
         services.AddScoped<SvcWorkflowBlocks>();
         services.AddScoped<SvcCountryForms>();
         services.AddScoped<SvcWorkflowRuns>();
@@ -363,6 +364,7 @@ public static class DependencyRegister
         services.AddSingleton(new DocumentTypeCatalogue(configuration.GetSection("Profile:DocumentTypes").Get<List<DocumentTypeDefinition>>()));
         services.AddSingleton(new KycProviderRegistry(configuration.GetSection("Providers:Kyc").Get<List<Vnti.Core.Services.Providers.ProviderRegistration>>() ?? []));
         services.AddScoped(sp => Vault<SvcIdentityContinuity>(sp));
+        services.AddSingleton<Vnti.Infra.Security.Chip.ChipAuthenticityTerminal>();
         services.AddScoped(sp => Vault<SvcProfile>(sp));
         services.AddScoped(sp => Vault<SvcDuplicateReview>(sp));
         services.AddSingleton<CatalogueCache>();
@@ -555,7 +557,8 @@ public static class DependencyRegister
         sp.GetRequiredService<PasswordHasher>(),
         sp.GetRequiredService<INotificationProvider>(),
         sp.GetRequiredService<TimeProvider>(),
-        countryCode);
+        countryCode,
+        sp.GetRequiredService<SvcAccountAuth>());
 
     /// <summary>
     /// The provider ports (ADR-044): every adapter to an outside system runs in the country's Business host

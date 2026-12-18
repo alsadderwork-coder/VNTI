@@ -1,12 +1,14 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>Shared traveller and officer steps for end-to-end tests. Synthetic data only.</summary>
 internal static class TravellerFlow
 {
-    public static readonly Dictionary<string, string> Answers = new() { ["purpose"] = "Tourism", ["arrivalDate"] = "2027-05-01", ["stayDays"] = "10", ["funds"] = "5000" };
+    // ADR-063 (walkthrough item 14): the pre-clearance asks no trip questions; purpose, dates and stay belong to trip clearance.
+    public static readonly Dictionary<string, string> Answers = new();
 
     private static readonly Dictionary<string, string> Products = new() { ["JM"] = "JM-PRECLEARANCE", ["TT"] = "TT-PRECLEARANCE" };
 
@@ -69,6 +71,42 @@ internal static class TravellerFlow
             async () => (await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().ToList(),
             d => d.Any(x => x.GetProperty("destination").GetString() == destination && x.GetProperty("status").GetString() == status),
             $"{destination} {status}");
+
+    /// <summary>A trip-style question (ADR-063 removed these from the seeded pre-clearances; tests of answer handling add them back).</summary>
+    public static readonly JsonObject PurposeQuestion = new() { ["id"] = "purpose", ["label"] = "Purpose of travel", ["kind"] = "text", ["required"] = true };
+
+    /// <summary>
+    /// Publishes version 2 of a country's seeded product with <paramref name="change"/> applied to its definition (two
+    /// supervisors), and waits until each given home service mirrors it.
+    /// </summary>
+    public static async Task PublishVersionAsync(PilotStack stack, string country, Action<JsonNode> change, CancellationToken ct, params HttpClient[] homes)
+    {
+        var seed = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Data", "Seeds"), $"{country}-*.CountryPack.json").Single();
+        var pack = JsonNode.Parse(await File.ReadAllTextAsync(seed, ct))!;
+        var definition = pack["definition"]!;
+        change(definition);
+        var code = pack["productCode"]!.GetValue<string>();
+        var lower = country.ToLowerInvariant();
+        var first = await SignedInAsync(stack, country, $"supervisor@{lower}.vnti.test");
+        var created = await first.PostAsJsonAsync($"/api/countries/{country}/products", new { productCode = code, name = pack["name"]!.GetValue<string>(), definition }, ct);
+        if (!created.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(await created.Content.ReadAsStringAsync(ct));
+        }
+
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+        (await first.PostAsJsonAsync($"/api/countries/{country}/products/{id}/publish", new { changeNote = "Integration test version" }, ct)).EnsureSuccessStatusCode();
+        var second = await SignedInAsync(stack, country, $"supervisor2@{lower}.vnti.test");
+        (await second.PostAsync($"/api/countries/{country}/products/{id}/approve", null, ct)).EnsureSuccessStatusCode();
+        foreach (var home in homes)
+        {
+            await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct),
+                c => c.EnumerateArray().Any(p => p.GetProperty("productCode").GetString() == code && p.GetProperty("version").GetInt32() == 2), $"{code} version 2 mirrored");
+        }
+    }
+
+    /// <summary>Adds the purpose question to the definition.</summary>
+    public static void AddPurpose(JsonNode definition) => definition["questions"]!.AsArray().Add(PurposeQuestion.DeepClone());
 
     public static async Task<HttpClient> SignedInAsync(PilotStack stack, string node, string email)
     {

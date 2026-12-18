@@ -116,6 +116,18 @@ ingress:
   # TLS Secret per host: <release>-<service>-tls; with clusterIssuer set, cert-manager creates them.
   tls: true
   clusterIssuer: ""
+# BR-CORE-04 (ADR-063): staff-only services are published only on the country's internal network, never on the
+# public ingress. Their Ingress uses an ingress class whose load balancer has a private address (or their HTTPRoute
+# attaches to an internal Gateway); sourceRanges further limits callers (nginx whitelist-source-range).
+# The node API stays public: travellers' wallets fetch credentials from it. Empty services = everything public
+# (local clusters and the hosted demo only).
+internalIngress:
+  services: [webGovernment]
+  className: nginx-internal
+  annotations: {}
+  sourceRanges: []
+  gatewayName: internal
+  gatewayNamespace: envoy-gateway-system
 # Gateway API instead of Ingress (AMAN uses Envoy Gateway). HTTPRoutes attach to this Gateway.
 gatewayApi:
   enabled: false

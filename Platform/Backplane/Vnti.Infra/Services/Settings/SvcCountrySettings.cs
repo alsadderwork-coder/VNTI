@@ -7,6 +7,7 @@ using Vnti.Core.Domain.Constants;
 using Vnti.Core.Domain.Entities;
 using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services;
+using Vnti.Core.Services.Messaging;
 using Vnti.Infra.Caching;
 using Vnti.Infra.NHibernate;
 using Vnti.Infra.NHibernate.Mapping;
@@ -32,7 +33,77 @@ public sealed record BrandingSettings(
 /// Defaults for officer work that a country may tune without a release: the review due time when a human task sets
 /// none, and the reply time of an information request when the officer gives none.
 /// </summary>
-public sealed record CaseHandlingSettings(int? DefaultDueHours = null, int RfiDefaultDays = 14);
+/// <param name="DecisionReasons">ADR-063 (walkthrough item 13): the reasons an officer picks from when deciding; null keeps <see cref="DecisionReason.Defaults"/>.</param>
+public sealed record CaseHandlingSettings(int? DefaultDueHours = null, int RfiDefaultDays = 14, IReadOnlyList<DecisionReason>? DecisionReasons = null)
+{
+    public IReadOnlyList<DecisionReason> Reasons => DecisionReasons is { Count: > 0 } list ? list : DecisionReason.Defaults;
+}
+
+/// <summary>
+/// ADR-063 (walkthrough item 13): one reason in the country's decision reason list. <paramref name="Outcome"/> is grant or
+/// refuse. The label is what the traveller reads (through the hosting country); the hosting country sees only the code.
+/// </summary>
+public sealed record DecisionReason(string Code, string Outcome, LocalText Label)
+{
+    public const string Grant = "grant";
+    public const string Refuse = "refuse";
+    public const int MaxReasons = 50;
+
+    public static readonly IReadOnlyList<DecisionReason> Defaults =
+    [
+        new("criteria-met", Grant, LocalText.Of(("en", "All requirements are met"), ("ar", "استُوفيت جميع المتطلبات"))),
+        new("identity-not-established", Refuse, LocalText.Of(("en", "Your identity could not be confirmed"), ("ar", "تعذّر تأكيد هويتك"))),
+        new("documents-insufficient", Refuse, LocalText.Of(("en", "Documents were missing or not sufficient"), ("ar", "المستندات ناقصة أو غير كافية"))),
+        new("eligibility-not-met", Refuse, LocalText.Of(("en", "The eligibility requirements were not met"), ("ar", "لم تُستوفَ شروط الأهلية"))),
+        new("previous-violation", Refuse, LocalText.Of(("en", "A previous breach of entry or stay conditions"), ("ar", "مخالفة سابقة لشروط الدخول أو الإقامة"))),
+        new("entry-rules", Refuse, LocalText.Of(("en", "Refused under the destination's entry rules"), ("ar", "رُفض وفق قواعد الدخول في بلد الوجهة"))),
+    ];
+
+    public static IEnumerable<string> Validate(IReadOnlyList<DecisionReason>? reasons)
+    {
+        if (reasons is null || reasons.Count == 0)
+        {
+            yield break;
+        }
+
+        if (reasons.Count > MaxReasons)
+        {
+            yield return $"at most {MaxReasons} decision reasons";
+        }
+
+        if (reasons.Select(r => r.Code).Distinct(StringComparer.Ordinal).Count() != reasons.Count)
+        {
+            yield return "decision reason codes must be unique";
+        }
+
+        foreach (var outcome in new[] { Grant, Refuse })
+        {
+            if (!reasons.Any(r => r.Outcome == outcome))
+            {
+                yield return $"at least one decision reason for {outcome}";
+            }
+        }
+
+        foreach (var reason in reasons)
+        {
+            if (string.IsNullOrWhiteSpace(reason.Code) || reason.Code.Length > 40 || !reason.Code.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-'))
+            {
+                yield return $"decision reason '{reason.Code}': code is 1 to 40 lowercase letters, digits or '-'";
+            }
+
+            if (reason.Outcome is not (Grant or Refuse))
+            {
+                yield return $"decision reason '{reason.Code}': outcome is grant or refuse";
+            }
+
+            if (reason.Label is null || !reason.Label.TryGetValue("en", out var en) || string.IsNullOrWhiteSpace(en)
+                || reason.Label.Count > 10 || reason.Label.Values.Any(v => v is null || v.Length > 200))
+            {
+                yield return $"decision reason '{reason.Code}': an English label and at most 10 languages of 200 characters";
+            }
+        }
+    }
+}
 
 /// <summary>Evidence thresholds (ADR-039, in place of AMAN's ABIS thresholds): a reported check below them goes to an officer.</summary>
 public sealed record EvidenceSettings(decimal? MinFaceMatchConfidence = null);
@@ -45,6 +116,11 @@ public sealed record EvidenceSettings(decimal? MinFaceMatchConfidence = null);
 /// </summary>
 /// <param name="AcceptPartiallyVerified">ADR-061 decision 6: take applications from travellers not yet confirmed in person by a member.</param>
 /// <param name="TrustOtherConfirmations">ADR-061 decision 6: another member's in-person confirmation counts here (false: only this country's border).</param>
+/// <param name="MinimumAge">ADR-063 (walkthrough item 15): the youngest age, in years, at which this country takes an application.</param>
+/// <param name="MinimumPassportValidityMonths">ADR-063 (walkthrough item 15): months the passport must still be valid on the day of the application.</param>
+/// <param name="ChipPassportRequired">ADR-063 (walkthrough item 8): only a passport whose chip VNTI verified is accepted; checked before payment.</param>
+/// <param name="ClearanceWindowHours">ADR-063 (walkthrough item 14): how many hours before departure a traveller may ask for trip clearance.</param>
+/// <param name="TravellerNoteFreeText">ADR-063 (walkthrough item 13): an officer may add free text to the note the traveller sees.</param>
 public sealed record ApplicationPreferences(
     bool AcceptNonMemberNationals = true,
     string PaymentMode = PaymentModes.PerCountry,
@@ -52,7 +128,46 @@ public sealed record ApplicationPreferences(
     IReadOnlyDictionary<string, decimal>? ExchangeRates = null,
     int ReapplyAfterDays = 0,
     bool AcceptPartiallyVerified = true,
-    bool TrustOtherConfirmations = true);
+    bool TrustOtherConfirmations = true,
+    int MinimumAge = 18,
+    int MinimumPassportValidityMonths = 6,
+    bool ChipPassportRequired = false,
+    int ClearanceWindowHours = 24,
+    bool TravellerNoteFreeText = true,
+    IReadOnlyList<DocumentBlock>? WithheldDocuments = null);
+
+/// <summary>
+/// ADR-063 (walkthrough item 12): an exception to the default of sending a document a destination asks for: this
+/// country, as the hosting country, does not send documents of <paramref name="DocumentType"/> to <paramref name="Destination"/>.
+/// </summary>
+public sealed record DocumentBlock(string Destination, string DocumentType)
+{
+    public const int MaxBlocks = 200;
+
+    public string Encoded => $"{Destination.ToUpperInvariant()}:{DocumentType}";
+
+    public static IEnumerable<string> Validate(IReadOnlyList<DocumentBlock>? blocks)
+    {
+        if (blocks is null)
+        {
+            yield break;
+        }
+
+        if (blocks.Count > MaxBlocks)
+        {
+            yield return $"at most {MaxBlocks} withheld document rules";
+        }
+
+        foreach (var b in blocks)
+        {
+            if (b.Destination is not { Length: 2 } || !b.Destination.All(char.IsAsciiLetter)
+                || b.DocumentType is not { Length: > 0 and <= 40 } || !b.DocumentType.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-'))
+            {
+                yield return $"withheld document rule '{b.Destination}:{b.DocumentType}': a two-letter country and a document type code";
+            }
+        }
+    }
+}
 
 public sealed record CountrySettingsBody(BrandingSettings? Branding = null, CaseHandlingSettings? CaseHandling = null, EvidenceSettings? Evidence = null, ApplicationPreferences? Applications = null, Vnti.Core.Services.Assessments.RiskMatrixSettings? Risk = null)
 {
@@ -223,10 +338,13 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
 
     public static CountrySettingsBody WithDefaults(CountrySettingsBody body) => new(
         body.Branding ?? new BrandingSettings(),
-        body.CaseHandling ?? new CaseHandlingSettings(),
+        WithReasons(body.CaseHandling ?? new CaseHandlingSettings()),
         body.Evidence ?? new EvidenceSettings(),
         body.Applications ?? new ApplicationPreferences(),
         body.Risk ?? Vnti.Core.Services.Assessments.RiskMatrixSettings.Empty);
+
+    // ADR-063: the reason list in force is always written out, so an editor starts from it.
+    private static CaseHandlingSettings WithReasons(CaseHandlingSettings handling) => handling with { DecisionReasons = handling.Reasons };
 
     public static CountrySettingsBody Parse(string json) => JsonSerializer.Deserialize<CountrySettingsBody>(json, Json) ?? CountrySettingsBody.Defaults;
 
@@ -267,6 +385,9 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
             problems.Add("default due hours 1 to 8760, information request 1 to 30 days");
         }
 
+        problems.AddRange(DecisionReason.Validate(c.DecisionReasons));
+        problems.AddRange(DocumentBlock.Validate(body.Applications?.WithheldDocuments));
+
         if (body.Evidence?.MinFaceMatchConfidence is < 0 or > 1)
         {
             problems.Add("minimum face match confidence is between 0 and 1");
@@ -286,6 +407,21 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
         if (a.ReapplyAfterDays is < 0 or > 3650)
         {
             problems.Add("waiting period after a refusal is 0 to 3650 days");
+        }
+
+        if (a.MinimumAge is < 0 or > 30)
+        {
+            problems.Add("minimum age is 0 to 30 years");
+        }
+
+        if (a.MinimumPassportValidityMonths is < 0 or > 24)
+        {
+            problems.Add("minimum passport validity is 0 to 24 months");
+        }
+
+        if (a.ClearanceWindowHours is < 1 or > 168)
+        {
+            problems.Add("trip clearance window is 1 to 168 hours");
         }
 
         foreach (var (currency, rate) in a.ExchangeRates ?? new Dictionary<string, decimal>())

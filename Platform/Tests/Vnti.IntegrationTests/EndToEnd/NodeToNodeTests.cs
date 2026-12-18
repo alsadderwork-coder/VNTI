@@ -31,10 +31,11 @@ public sealed class NodeToNodeTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.BadRequest, wrongHome.StatusCode);
         Assert.Contains("own country", await wrongHome.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
 
-        // A non-member national must declare that this member is the one they visited last; no proof is asked.
+        // ADR-063 (walkthrough item 15): a non-member national is no longer asked about visits; without a residence permit
+        // the basis is derived (first visit, partially verified, until a border confirms them in person).
         var undeclared = await jmHome.PutAsJsonAsync("/api/traveller/profile/personal", new { givenNames = "Rana", surname = "Synthetic", dateOfBirth = "1990-01-01", nationality = "JOR" }, ct);
-        Assert.Equal(HttpStatusCode.BadRequest, undeclared.StatusCode);
-        Assert.Contains("visited last", await undeclared.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NoContent, undeclared.StatusCode);
+        Assert.Equal("firstVisit", (await jmHome.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct)).GetProperty("vettingBasis").GetString());
 
         // An TT national at the TT home service applies to JM; JM's status reaches the TT home, not JM's.
         PilotStack.UseToken(ttHome, await TravellerFlow.RegisterAndSignInAsync(ttHome, sim, $"n2n-tt-{Guid.NewGuid():N}@example.test", ct));

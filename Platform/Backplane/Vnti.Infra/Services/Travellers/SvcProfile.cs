@@ -50,7 +50,8 @@ public sealed record DocumentInput(string DocumentType, string IssuingCountry, s
 
 public sealed record DocumentView(Guid Id, string DocumentType, string IssuingCountry, string NumberMasked, DateOnly ExpiresOn, DocumentStatus Status, ChipStatus ChipStatus, DateTimeOffset AddedAt);
 
-public sealed record EvidenceView(Guid Id, Guid? DocumentId, EvidenceKind Kind, EvidenceOutcome Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt, string? Modality = null);
+/// <param name="Mismatches">ADR-063 (walkthrough item 6): for a failed document data match, the typed details the document does not show (surname, givenNames, dateOfBirth, nationality).</param>
+public sealed record EvidenceView(Guid Id, Guid? DocumentId, EvidenceKind Kind, EvidenceOutcome Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt, string? Modality = null, IReadOnlyList<string>? Mismatches = null);
 
 public sealed record NameInput(string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme);
 
@@ -59,7 +60,7 @@ public sealed record NameView(Guid Id, string Script, string Purpose, string Giv
 /// <param name="VettingBasis">home, visited, firstVisit or resident (ADR-030, ADR-034, ADR-061).</param>
 /// <param name="Contact">ADR-051 decision 6: postal address and phone.</param>
 /// <param name="Residence">ADR-061: the confirmed residence permit of a resident.</param>
-public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names, string? VettingBasis = null, ContactDetailsV1? Contact = null, ResidenceView? Residence = null);
+public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names, string? VettingBasis = null, ContactDetailsV1? Contact = null, ResidenceView? Residence = null, string? RegisteredNationality = null);
 
 /// <summary>
 /// The traveller's reusable profile (SRS 7.1, FR-ID) at the traveller's home service (ADR-031): personal details
@@ -71,6 +72,7 @@ public sealed class SvcProfile(
     UnitOfWork vault,
     SvcAudit vaultAudit,
     FieldProtector protector,
+    ChipAuthenticityTerminal chipAuthenticity,
     IIdentityVerificationProvider kyc,
     KycProviderRegistry kycProviders,
     HomeSettings home,
@@ -98,11 +100,13 @@ public sealed class SvcProfile(
             traveller.Status,
             ReadPersonal(traveller),
             documents.Select(ToView).ToList(),
-            evidence.Select(e => new EvidenceView(e.Id, e.DocumentId, e.Kind, e.Outcome, e.Confidence, e.Provider, e.ObservedAt, e.Modality)).ToList(),
+            evidence.Select(e => new EvidenceView(e.Id, e.DocumentId, e.Kind, e.Outcome, e.Confidence, e.Provider, e.ObservedAt, e.Modality,
+                e.Kind == EvidenceKind.DocumentDataMatch && e.ProviderReference.Contains(":mismatch:", StringComparison.Ordinal) ? e.ProviderReference[(e.ProviderReference.LastIndexOf(':') + 1)..].Split(',') : null)).ToList(),
             await ReadNamesAsync(traveller.Id, cancellationToken),
             traveller.VettingBasis,
             ReadContact(traveller),
-            ReadResidence(traveller));
+            ReadResidence(traveller),
+            traveller.RegisteredNationality);
     }
 
     /// <summary>ADR-061: the confirmed residence permit, with the number masked.</summary>
@@ -322,6 +326,109 @@ public sealed class SvcProfile(
         }
     }
 
+    private static (Vnti.Mrtd.MrzData Data, string Text)? ParsePrintedMrz(string printedMrz, DateTimeOffset now)
+    {
+        var lines = printedMrz.ToUpperInvariant().Replace("\r", string.Empty, StringComparison.Ordinal)
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var text = string.Concat(lines);
+        if (printedMrz.Length > 200 || lines.Length is not (2 or 3) || !text.All(Vnti.Mrtd.Mrz.IsMrzCharacter))
+        {
+            throw ServiceProblemException.Invalid("mrz", "the machine readable zone is two lines of 44 or three lines of 30 characters");
+        }
+
+        var data = Vnti.Mrtd.Mrz.Parse(string.Join('\n', lines), DateOnly.FromDateTime(now.UtcDateTime));
+        if (data is null || !data.CheckDigitsValid)
+        {
+            throw ServiceProblemException.Invalid("mrz", "the machine readable zone was not read correctly (check digits): scan it again");
+        }
+
+        return (data, text);
+    }
+
+    /// <summary>ADR-063 (walkthrough item 9): the printed MRZ against the passport record and the typed details. Low assurance.</summary>
+    private EvidenceRecord PrintedMrzMatch((Vnti.Mrtd.MrzData Data, string Text) printed, TravelDocument document, PersonalDetails typed, Guid travellerId, DateTimeOffset now)
+    {
+        var mismatches = new List<string>();
+        if (!string.Equals(printed.Data.DocumentNumber.Replace("<", string.Empty, StringComparison.Ordinal), DecryptNumber(document), StringComparison.OrdinalIgnoreCase))
+        {
+            mismatches.Add("documentNumber");
+        }
+
+        if (!string.Equals(MrzHolderCheck.Country(printed.Data.IssuingState.Replace("<", string.Empty, StringComparison.Ordinal)), document.IssuingCountry, StringComparison.Ordinal))
+        {
+            mismatches.Add("issuingCountry");
+        }
+
+        if (printed.Data.DateOfExpiry != document.ExpiresOn)
+        {
+            mismatches.Add("dateOfExpiry");
+        }
+
+        if (MrzHolderCheck.Read(printed.Text) is { } holder)
+        {
+            mismatches.AddRange(MrzHolderCheck.Mismatches(holder, typed.Surname, typed.GivenNames, typed.DateOfBirth, typed.Nationality));
+        }
+
+        var record = EvidenceRecord.Create(Guid.CreateVersion7(), travellerId, document.Id, EvidenceKind.DocumentDataMatch, mismatches.Count == 0 ? EvidenceOutcome.Passed : EvidenceOutcome.Failed, null, VntiEvidence.HomeProvider,
+            mismatches.Count == 0 ? "mrz-printed:match" : $"mrz-printed:mismatch:{string.Join(',', mismatches)}", now, now.AddDays(365));
+        record.Method = "printed MRZ read on the traveller's phone, no chip (check digits verified by VNTI; low assurance: a photo does not prove the document is genuine)";
+        record.ProcessingLocation = VntiEvidence.HomeProvider;
+        record.AssuranceLevel = 1;
+        return record;
+    }
+
+    private EvidenceRecord? Authenticity(Guid accountId, ChipReadData chip, Guid travellerId, Guid documentId, DateTimeOffset now)
+    {
+        var groups = chip.DataGroups.Where(g => g.Key is 14 or 15).ToDictionary(g => g.Key, g => Convert.FromBase64String(g.Value));
+        if (groups.Count == 0)
+        {
+            return null;
+        }
+
+        var check = chipAuthenticity.Check(accountId, chip, groups);
+        var outcome = Enum.Parse<EvidenceOutcome>(check.Outcome);
+        var methods = string.Join(" + ", new[] { check.ActiveAuthentication ? "active-authentication" : null, check.ChipAuthentication ? "chip-authentication" : null }.Where(m => m is not null));
+        var record = EvidenceRecord.Create(Guid.CreateVersion7(), travellerId, documentId, EvidenceKind.ChipAuthenticity, outcome, null, VntiEvidence.HomeProvider,
+            $"chip-authenticity:{check.Outcome.ToLowerInvariant()}:{(methods.Length == 0 ? "none" : methods)}", now, now.AddDays(365));
+        record.Method = $"{(methods.Length == 0 ? "not run" : methods)} by the home service (ICAO Doc 9303 Part 11, section 6): {check.Detail}";
+        record.ProcessingLocation = VntiEvidence.HomeProvider;
+        return record;
+    }
+
+    /// <summary>
+    /// ADR-063 (walkthrough item 6): compares the typed name, date of birth and nationality with the MRZ in DG1. Null
+    /// when there is no readable DG1 (nothing to compare); Failed names the parts that differ, never their values.
+    /// </summary>
+    private static EvidenceRecord? DataMatch(ChipReadData? chip, PersonalDetails typed, Guid travellerId, Guid documentId, DateTimeOffset now)
+    {
+        if (chip is null || !chip.DataGroups.TryGetValue(1, out var dg1Base64))
+        {
+            return null;
+        }
+
+        MrzHolder? holder;
+        try
+        {
+            holder = MrzHolderCheck.Read(Dg1.Mrz(Convert.FromBase64String(dg1Base64)));
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+
+        if (holder is null)
+        {
+            return null;
+        }
+
+        var mismatches = MrzHolderCheck.Mismatches(holder, typed.Surname, typed.GivenNames, typed.DateOfBirth, typed.Nationality);
+        var record = EvidenceRecord.Create(Guid.CreateVersion7(), travellerId, documentId, EvidenceKind.DocumentDataMatch, mismatches.Count == 0 ? EvidenceOutcome.Passed : EvidenceOutcome.Failed, null, VntiEvidence.HomeProvider,
+            mismatches.Count == 0 ? "chip-dg1:match" : $"chip-dg1:mismatch:{string.Join(',', mismatches)}", now, now.AddDays(365));
+        record.Method = "chip DG1 compared with the typed details (ICAO Doc 9303 Parts 3, 4, 10)";
+        record.ProcessingLocation = VntiEvidence.HomeProvider;
+        return record;
+    }
+
     public string DecryptNumber(TravelDocument document) => protector.Unprotect(document.NumberProtected);
 
     public string? DecryptChipDg1(TravelDocument document) => protector.UnprotectOptional(document.ChipDg1Protected);
@@ -339,13 +446,26 @@ public sealed class SvcProfile(
             throw ServiceProblemException.Invalid("details", "given names, surname and a 3-letter nationality code (ICAO Doc 9303) are required");
         }
 
+        // ADR-063 (walkthrough item 15): never in the future, not before 1900. Each country's minimum age is checked at apply.
+        if (CountryRules.DateOfBirthProblem(details.DateOfBirth, DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime)) is { } dobProblem)
+        {
+            throw ServiceProblemException.Invalid("dateOfBirth", dobProblem);
+        }
+
+        // ADR-063 (walkthrough item 2): the nationality chosen when the account was created stays; a new nationality
+        // comes only with a new passport through identity continuity (FR-ID-011).
+        if (traveller.RegisteredNationality is { } registered && !string.Equals(registered, details.Nationality, StringComparison.OrdinalIgnoreCase))
+        {
+            throw ServiceProblemException.Invalid("nationality", $"your nationality was set to {registered} when you created your account");
+        }
+
         traveller.GivenNamesProtected = protector.Protect(details.GivenNames.Trim().ToUpperInvariant());
         traveller.SurnameProtected = protector.Protect(details.Surname.Trim().ToUpperInvariant());
         traveller.DateOfBirthProtected = protector.Protect(details.DateOfBirth.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         traveller.Nationality = details.Nationality.ToUpperInvariant();
         var permit = string.IsNullOrWhiteSpace(details.ResidencePermitNumber) ? null : details.ResidencePermitNumber.Trim().ToUpperInvariant();
         // After the first entry (ADR-034 decision 5) the basis stays visited, even if the traveller edits their details.
-        var basis = await VettingBasisAsync(traveller.Nationality, details.DeclaresLatestVisit, details.FirstVisit, permit is not null, cancellationToken);
+        var basis = await VettingBasisAsync(traveller, details.DeclaresLatestVisit, details.FirstVisit, permit is not null, cancellationToken);
         if (basis == VettingBases.Resident)
         {
             await CheckResidencePermitAsync(accountId, traveller, permit!, details, cancellationToken);
@@ -428,8 +548,11 @@ public sealed class SvcProfile(
     private const int MaxSodBase64 = 64 * 1024;
     private const int MaxDg1Base64 = 1024;
 
-    public async Task<ProfileView> VerifyIdentityAsync(Guid accountId, string faceToken, CancellationToken cancellationToken, IReadOnlyList<BiometricCapture>? additionalCaptures = null, ChipReadData? appChip = null)
+    public async Task<ProfileView> VerifyIdentityAsync(Guid accountId, string faceToken, CancellationToken cancellationToken, IReadOnlyList<BiometricCapture>? additionalCaptures = null, ChipReadData? appChip = null, string? printedMrz = null)
     {
+        // ADR-063 (walkthrough item 9): a passport without a chip (or a phone without NFC) can send the printed MRZ the
+        // app read on the device; VNTI checks its check digits again and records it as low-assurance evidence.
+        var printed = appChip is null && printedMrz is not null ? ParsePrintedMrz(printedMrz, timeProvider.GetUtcNow()) : null;
         if (string.IsNullOrWhiteSpace(faceToken) || faceToken.Length > 200)
         {
             throw ServiceProblemException.Invalid("face", "a face capture reference is required");
@@ -439,11 +562,12 @@ public sealed class SvcProfile(
         // stays on the phone; the KYC provider takes its own capture.
         if (appChip is not null
             && (appChip.Sod is not { Length: > 0 and <= MaxSodBase64 }
-                || appChip.DataGroups.Count != 1
                 || !appChip.DataGroups.TryGetValue(1, out var appDg1)
-                || appDg1 is not { Length: > 0 and <= MaxDg1Base64 }))
+                || appDg1 is not { Length: > 0 and <= MaxDg1Base64 }
+                || appChip.DataGroups.Any(g => g.Key is not (1 or 14 or 15) || g.Value is not { Length: > 0 and <= ChipAuthenticityTerminal.MaxDataGroupBase64 })))
         {
-            throw ServiceProblemException.Invalid("chip", "chip data is EF.SOD and DG1 only");
+            // ADR-063: DG14 and DG15 hold the chip's public keys for the authenticity check; no other group leaves the phone.
+            throw ServiceProblemException.Invalid("chip", "chip data is EF.SOD, DG1 and optionally DG14 and DG15");
         }
 
         additionalCaptures ??= [];
@@ -538,7 +662,31 @@ public sealed class SvcProfile(
         // A chip read by the traveller's own app is preferred to one relayed by the KYC provider; both go through
         // the same Passive Authentication, so neither is trusted for its source.
         await session.SaveAsync(await PassiveAuthenticationAsync(document, appChip ?? result.Chip, traveller.Id, now, cancellationToken), cancellationToken);
+        // ADR-063 (walkthrough item 7): with DG14/DG15 covered by Passive Authentication, the home service's own Active and
+        // Chip Authentication show the chip is not a copy. A failure fails the chip.
+        if (appChip is not null && document.ChipStatus == ChipStatus.Verified && Authenticity(accountId, appChip, traveller.Id, document.Id, now) is { } authenticity)
+        {
+            await session.SaveAsync(authenticity, cancellationToken);
+            if (authenticity.Outcome == EvidenceOutcome.Failed)
+            {
+                document.ChipStatus = ChipStatus.Failed;
+                document.ChipDetail = "chip authenticity check failed: possible copy";
+            }
+        }
+
         allPassed &= document.ChipStatus != ChipStatus.Failed;
+        // ADR-063 (walkthrough item 6): what the traveller typed must be what the chip holds; a mismatch is refused.
+        if (DataMatch(appChip ?? result.Chip, expected, traveller.Id, document.Id, now) is { } match)
+        {
+            await session.SaveAsync(match, cancellationToken);
+            allPassed &= match.Outcome != EvidenceOutcome.Failed;
+        }
+        else if (printed is not null)
+        {
+            var mrzMatch = PrintedMrzMatch(printed.Value, document, expected, traveller.Id, now);
+            await session.SaveAsync(mrzMatch, cancellationToken);
+            allPassed &= mrzMatch.Outcome != EvidenceOutcome.Failed;
+        }
         if (continuityCheck)
         {
             var sameHolder = result.Evidence.FirstOrDefault(e => e.Kind == nameof(EvidenceKind.IdentityContinuity)) is { } link ? link.Outcome == nameof(EvidenceOutcome.Passed) : (bool?)null;
@@ -564,6 +712,71 @@ public sealed class SvcProfile(
         traveller.UpdatedAt = now;
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "profile.identity-verified", allPassed ? AuditOutcomes.Succeeded : AuditOutcomes.Failed, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: $"status {traveller.Status}"), cancellationToken);
         return await GetAsync(accountId, cancellationToken);
+    }
+
+    /// <summary>
+    /// ADR-063 (walkthrough item 14): before a trip clearance the traveller proves again, with a new capture, that they
+    /// hold the verified passport. Only the provider's liveness and face match count; chip, continuity and the duplicate
+    /// check are not repeated. The new evidence keeps the validity of the profile's current face match, so a re-check never
+    /// extends the profile's verification. Returns false when either check did not pass.
+    /// </summary>
+    public async Task<bool> RecheckIdentityAsync(Traveller traveller, string faceToken, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(faceToken) || faceToken.Length > 200)
+        {
+            throw ServiceProblemException.Invalid("faceToken", "a new face capture is required to get clearance");
+        }
+
+        var session = vault.Session;
+        var personal = ReadPersonal(traveller) ?? throw ServiceProblemException.Invalid("details", "add your personal details first");
+        var document = await ActiveTravelDocumentAsync(traveller.Id, cancellationToken) ?? throw ServiceProblemException.Invalid("document", "add your passport first");
+        var current = await session.Query<EvidenceRecord>()
+            .Where(e => e.TravellerId == traveller.Id && e.DocumentId == document.Id && e.Kind == EvidenceKind.FaceMatch && e.Outcome == EvidenceOutcome.Passed)
+            .OrderByDescending(e => e.ObservedAt).FirstOrDefaultAsync(cancellationToken)
+            ?? throw ServiceProblemException.Conflict("identity-not-verified", "verify your identity in your profile first");
+
+        var provider = kycProviders.For(personal.Nationality);
+        IdentityVerificationResult result;
+        try
+        {
+            result = await kyc.VerifyAsync(provider.Id,
+                new IdentityVerificationRequest(traveller.Id.ToString("N"), document.DocumentType, document.IssuingCountry, DecryptNumber(document), personal.GivenNames, personal.Surname, personal.DateOfBirth, faceToken, [], null),
+                cancellationToken);
+        }
+        catch (ProviderUnavailableException)
+        {
+            await vaultAudit.AppendAsync(new AuditEntry(traveller.AccountId.ToString(), "trip.identity-provider-unavailable", AuditOutcomes.Failed, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: provider.Id), cancellationToken);
+            throw new ServiceProblemException(ProblemKind.Unavailable, "kyc-unavailable", "identity verification is unavailable right now; please try again later");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var passed = true;
+        foreach (var kind in new[] { EvidenceKind.Liveness, EvidenceKind.FaceMatch })
+        {
+            var item = result.Evidence.FirstOrDefault(e => e.Kind == kind.ToString());
+            var outcome = item is not null && Enum.TryParse<EvidenceOutcome>(item.Outcome, out var parsed) ? parsed : EvidenceOutcome.NotChecked;
+            passed &= outcome == EvidenceOutcome.Passed;
+            var record = EvidenceRecord.Create(Guid.CreateVersion7(), traveller.Id, document.Id, kind, outcome, item?.Confidence, provider.Id, item?.Reference ?? "none", now, current.ValidUntil);
+            record.Method = "trip clearance re-check";
+            record.ProcessingLocation = provider.ProcessingLocations.FirstOrDefault();
+            record.AssuranceLevel = provider.AssuranceFor(kind.ToString());
+            record.VettingCountry = home.Country;
+            record.VettingBasis = traveller.VettingBasis ?? VettingBases.Home;
+            await session.SaveAsync(record, cancellationToken);
+        }
+
+        var audit = new AuditEntry(traveller.AccountId.ToString(), "trip.identity-rechecked", passed ? AuditOutcomes.Succeeded : AuditOutcomes.Failed, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: provider.Id);
+        if (passed)
+        {
+            await vaultAudit.AppendAsync(session, audit, cancellationToken);
+        }
+        else
+        {
+            // The caller refuses the clearance, which rolls the transaction back: the failure is kept outside it.
+            await vaultAudit.AppendAsync(audit, cancellationToken);
+        }
+
+        return passed;
     }
 
     /// <summary>Keyed HMAC of the normalised identity (FR-ID-012): the same person registering twice here matches exactly.</summary>
@@ -627,8 +840,9 @@ public sealed class SvcProfile(
         await vault.Session.SaveAsync(evidence, cancellationToken);
     }
 
-    private async Task<string> VettingBasisAsync(string nationality, bool? declaresLatestVisit, bool? firstVisit, bool resident, CancellationToken cancellationToken)
+    private async Task<string> VettingBasisAsync(Traveller traveller, bool? declaresLatestVisit, bool? firstVisit, bool resident, CancellationToken cancellationToken)
     {
+        var nationality = traveller.Nationality!;
         if (nationality == home.NationalityCode)
         {
             return VettingBases.Home;
@@ -653,7 +867,12 @@ public sealed class SvcProfile(
             (true, true) => throw ServiceProblemException.Invalid("firstVisit", "choose one: this is the member country you visited last, or the one you will visit first"),
             (true, _) => VettingBases.Visited,
             (_, true) => VettingBases.FirstVisit,
-            _ => throw ServiceProblemException.Invalid("declaresLatestVisit", $"nationals of a non-member country register with the member country that gave them a residence permit, or else with the member country they visited last or will visit first; confirm which applies to {home.Country}"),
+            // ADR-063 (walkthrough item 15): no question asked. Without a residence permit the traveller is partially
+            // verified (ADR-061) until a border confirms them in person; this country's own confirmation makes it visited.
+            _ => traveller.VettingBasis == VettingBases.Visited
+                 || await vault.Session.Query<InPersonConfirmation>().AnyAsync(c => c.TravellerId == traveller.Id && c.Country == home.Country, cancellationToken)
+                ? VettingBases.Visited
+                : VettingBases.FirstVisit,
         };
     }
 

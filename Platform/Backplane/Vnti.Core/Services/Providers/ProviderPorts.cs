@@ -179,7 +179,8 @@ public sealed record ProviderEvidence(string Kind, string Outcome, decimal? Conf
 /// groups by number (1 = MRZ, 2 = face). In production the native app reads the chip; in the pilot the
 /// simulator synthesises it. VNTI verifies it itself (Passive Authentication), never the provider.
 /// </summary>
-public sealed record ChipReadData(string Sod, IReadOnlyDictionary<int, string> DataGroups);
+/// <param name="AuthenticityToken">ADR-063: the home service's sealed challenge, with the chip's answers to it (base64).</param>
+public sealed record ChipReadData(string Sod, IReadOnlyDictionary<int, string> DataGroups, string? AuthenticityToken = null, string? ActiveAuthenticationSignature = null, string? ChipAuthenticationResponse = null);
 
 public sealed record IdentityVerificationResult(string Provider, string ChipStatus, IReadOnlyList<ProviderEvidence> Evidence, ChipReadData? Chip = null);
 

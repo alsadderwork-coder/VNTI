@@ -16,6 +16,10 @@ ingress:
   # AKS application routing add-on (managed NGINX); use nginx for a self-installed ingress-nginx.
   className: webapprouting.kubernetes.azure.com
   clusterIssuer: letsencrypt
+# Government portal on a private load balancer (BR-CORE-04). Create an internal ingress controller with this class
+# before installing; certificates for internal names cannot use HTTP-01, so use DNS-01 or the country's own CA.
+internalIngress:
+  className: nginx-internal
 # Azure CNI overlay default pod CIDR.
 podNetwork: 10.244.0.0/16
 networkPolicy:

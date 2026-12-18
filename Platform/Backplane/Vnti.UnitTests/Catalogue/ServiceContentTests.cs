@@ -60,7 +60,7 @@ public sealed class ServiceContentTests
         Assert.Contains((seed with { Content = new ServiceContent(Summary: new LocalText("en", " ")) }).Validate(), p => p.Contains("content.summary", StringComparison.Ordinal));
         Assert.Contains((seed with { Content = new ServiceContent(Summary: new LocalText("en", new string('x', 601))) }).Validate(), p => p.Contains("at most 600", StringComparison.Ordinal));
         Assert.Contains((seed with { Content = new ServiceContent(Summary: new LocalText("fr", "Bonjour")) }).Validate(), p => p.Contains("default language 'en'", StringComparison.Ordinal));
-        Assert.Empty((seed with { DefaultLanguage = "fr", Content = new ServiceContent(Summary: LocalText.Of(("fr", "Bonjour"), ("pt-BR", "Olá"))), Attachments = null, Fees = [.. seed.Fees.Select(f => f with { Description = null })] }).Validate());
+        Assert.Empty((seed with { DefaultLanguage = "fr", Content = new ServiceContent(Summary: LocalText.Of(("fr", "Bonjour"), ("pt-BR", "Olá"))), Attachments = null, Lookups = null, Fees = [.. seed.Fees.Select(f => f with { Description = null })] }).Validate());
         Assert.Contains((seed with { Content = new ServiceContent(Summary: LocalText.Of(("en", "x"), ("EN_us", "y"))) }).Validate(), p => p.Contains("not a language code", StringComparison.Ordinal));
         Assert.Contains((seed with { Attachments = [Ticket() with { Code = "Bad Code" }] }).Validate(), p => p.Contains("lowercase", StringComparison.Ordinal));
         Assert.Contains((seed with { Attachments = [Ticket() with { MediaTypes = ["text/html"] }] }).Validate(), p => p.Contains("not supported", StringComparison.Ordinal));
@@ -82,6 +82,19 @@ public sealed class ServiceContentTests
         Assert.NotNull(SvcIntake.AttachmentProblem([Ticket()], [good with { MediaType = "image/png" }]));
         Assert.NotNull(SvcIntake.AttachmentProblem([Ticket()], [good, good]));
         Assert.NotNull(SvcIntake.AttachmentProblem([], [good]));
+    }
+
+    [Fact]
+    public void Financial_files_are_accepted_unlisted_and_withheld_types_are_not_missing()
+    {
+        // ADR-063 (walkthrough item 12).
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Pdf));
+        var statement = new AttachmentV1("bank-statement", "statement.pdf", "application/pdf", Pdf.Length, hash, Convert.ToBase64String(Pdf));
+        Assert.NotNull(SvcIntake.AttachmentProblem([], [statement]));
+        Assert.Null(SvcIntake.AttachmentProblem([], [statement], financialFiles: true));
+        Assert.NotNull(SvcIntake.AttachmentProblem([], [statement with { Code = "family-photo" }], financialFiles: true));
+        Assert.Contains("Missing documents", SvcIntake.AttachmentProblem([Ticket()], null), StringComparison.Ordinal);
+        Assert.Null(SvcIntake.AttachmentProblem([Ticket()], null, ["return-ticket"]));
     }
 
     [Fact]

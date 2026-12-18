@@ -9,7 +9,8 @@
 	const { t } = $derived(i18n(data.locale));
 	const country = $derived(countryName(data.locale));
 	const hosts = $derived(data.members.filter((m) => m.hostsOthers));
-	const link = (portal: string | null) => (portal === null ? null : `${portal}/register`);
+	// ADR-063: a citizen of a country that is not a member chooses that nationality on the sign-up page.
+	const link = (portal: string | null) => (portal === null ? null : `${portal}/register?nationality=other`);
 </script>
 
 <h1 class="text-3xl font-medium tracking-tight">{t('start.title')}</h1>

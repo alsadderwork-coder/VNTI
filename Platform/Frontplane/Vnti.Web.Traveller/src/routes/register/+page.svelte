@@ -3,11 +3,15 @@
 	import Label from '@vnti/ui/label.svelte';
 	import Button from '@vnti/ui/button.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
+	import CountrySelect from '@vnti/ui/country-select.svelte';
+	import { worldCountryOptions } from '@vnti/ui/countries';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	const { t, country } = $derived(i18n(data.locale));
+	// ADR-063: only countries that are not members; a member's citizen registers with their own country.
+	const nonMembers = $derived(worldCountryOptions(data.locale).filter((c) => !data.memberNationalities.includes(c.code)));
 </script>
 
 <h1 class="text-3xl font-medium tracking-tight">{t('register.title')}</h1>
@@ -16,6 +20,12 @@
 {#if data.homeCountry}<p class="mb-6 text-sm text-pretty">{t('register.country', { country: country(data.homeCountry) })} <a class="font-medium text-primary underline-offset-4 hover:underline" href="/start">{t('register.chooseCountry')}</a></p>{/if}
 <form method="POST" class="grid gap-4">
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if data.nationality}
+		<input type="hidden" name="nationality" value={data.nationality} />
+		<Label>{t('field.nationality')}<CountrySelect name="nationality-shown" value={data.nationality} options={worldCountryOptions(data.locale)} locked scopeLabel={t('register.nationalityFixed')} /></Label>
+	{:else}
+		<Label>{t('field.nationality')}<CountrySelect name="nationality" required value={form?.nationality ?? ''} options={nonMembers} scopeLabel={t('register.nonMemberNationality')} placeholder={t('country.search')} noResults={t('country.none')} /></Label>
+	{/if}
 	<Label>{t('field.name')}<Input name="displayName" autocomplete="name" /></Label>
 	<Label>{t('field.email')}<Input name="email" type="email" required autocomplete="email" value={form?.email ?? ''} /></Label>
 	<Label>{t('field.password')}<Input name="password" type="password" required minlength={15} autocomplete="new-password" /></Label>

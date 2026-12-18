@@ -29,6 +29,18 @@ public class DestinationDraft
     /// <summary>ADR-034: the destination's identity verification session the traveller must complete, while it waits.</summary>
     public virtual string? IdentityCheckUrl { get; set; }
     public virtual string? InformationRequest { get; set; }
+
+    /// <summary>ADR-063 (walkthrough item 13): the destination's decision reason code; this country's staff see only this and the outcome.</summary>
+    public virtual string? DecisionReasonCode { get; set; }
+
+    /// <summary>ADR-063: the reason's label in the destination's languages (JSON), for the traveller.</summary>
+    public virtual string? DecisionReasonLabelJson { get; set; }
+
+    /// <summary>ADR-063: the officer's note to the traveller, encrypted; shown only to the traveller.</summary>
+    public virtual string? DecisionNoteProtected { get; set; }
+
+    /// <summary>ADR-063 (walkthrough item 12): document types the destination asks for that this hosting country withholds from it (comma separated).</summary>
+    public virtual string? WithheldAttachments { get; set; }
     public virtual DateTimeOffset? RespondBy { get; set; }
     public virtual string? CredentialJws { get; set; }
 

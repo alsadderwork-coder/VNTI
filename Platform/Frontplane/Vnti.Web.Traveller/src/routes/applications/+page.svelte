@@ -17,6 +17,7 @@
 	import Journey from '#lib/ui/Journey.svelte';
 	import { credentialClaims, statusVariant } from '#lib/index.js';
 	import { i18n } from '#lib/i18n.js';
+	import { pick } from '@vnti/ui/content-languages';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -108,6 +109,12 @@
 			</CardHeader>
 			<CardContent class="grid gap-4">
 				{#if d.nextAction}<p class="text-sm">{d.nextAction}</p>{/if}
+				{#if d.decisionReasonLabel || d.decisionNote}
+					<div class="rounded-lg border bg-muted/40 p-3 text-sm">
+						{#if d.decisionReasonLabel}<p><span class="font-medium">{t('applications.decisionReason')}</span> {pick(d.decisionReasonLabel, data.locale) ?? d.decisionReason}</p>{/if}
+						{#if d.decisionNote}<p class="mt-1 whitespace-pre-line">{t('applications.decisionNote', { note: d.decisionNote })}</p>{/if}
+					</div>
+				{/if}
 
 				{#if d.quote}
 					<div class="rounded-lg border p-3 text-sm">

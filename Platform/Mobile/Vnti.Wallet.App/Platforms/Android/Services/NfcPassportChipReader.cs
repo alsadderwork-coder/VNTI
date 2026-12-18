@@ -25,12 +25,12 @@ public sealed class NfcPassportChipReader : IPassportChipReader
         }
     }
 
-    public async Task<ChipReadResult> ReadAsync(MrzKey key, IProgress<ChipReadProgress> progress, CancellationToken ct)
+    public async Task<ChipReadOutcome> ReadAsync(MrzKey key, IProgress<ChipReadProgress> progress, Func<ChipReadResult, CancellationToken, Task<ChipChallengeView?>>? challenge, CancellationToken ct)
     {
         var activity = Platform.CurrentActivity ?? throw new InvalidOperationException("no foreground activity");
         var adapter = NfcAdapter.GetDefaultAdapter(activity) ?? throw new ChipException("This phone has no NFC reader.");
-        var completion = new TaskCompletionSource<ChipReadResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var callback = new Callback(key, progress, completion, ct);
+        var completion = new TaskCompletionSource<ChipReadOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callback = new Callback(key, progress, challenge, completion, ct);
         var extras = new Bundle();
         extras.PutInt(NfcAdapter.ExtraReaderPresenceCheckDelay, 1000);
         adapter.EnableReaderMode(activity, callback, NfcReaderFlags.NfcA | NfcReaderFlags.NfcB | NfcReaderFlags.SkipNdefCheck | NfcReaderFlags.NoPlatformSounds, extras);
@@ -45,7 +45,7 @@ public sealed class NfcPassportChipReader : IPassportChipReader
         }
     }
 
-    private sealed class Callback(MrzKey key, IProgress<ChipReadProgress> progress, TaskCompletionSource<ChipReadResult> completion, CancellationToken ct)
+    private sealed class Callback(MrzKey key, IProgress<ChipReadProgress> progress, Func<ChipReadResult, CancellationToken, Task<ChipChallengeView?>>? challenge, TaskCompletionSource<ChipReadOutcome> completion, CancellationToken ct)
         : Java.Lang.Object, NfcAdapter.IReaderCallback
     {
         private int _busy;
@@ -69,13 +69,14 @@ public sealed class NfcPassportChipReader : IPassportChipReader
                 isoDep.Connect();
                 isoDep.Timeout = TimeoutMilliseconds;
                 var reader = new PassportReader(new IsoDepTransport(isoDep));
-                completion.TrySetResult(reader.ReadAsync(key, new ChipReadOptions(), progress, ct).GetAwaiter().GetResult());
+                // The home service's challenge is fetched while the passport stays on the phone (ADR-063).
+                completion.TrySetResult(ChipReadOutcome.RunAsync(reader, key, progress, challenge, ct).GetAwaiter().GetResult());
             }
             catch (TagLostException)
             {
                 completion.TrySetException(new ChipException("The passport moved away from the phone. Hold it still and try again."));
             }
-            catch (Exception e) when (e is ChipException or Java.IO.IOException or System.OperationCanceledException)
+            catch (Exception e) when (e is ChipException or Java.IO.IOException or System.OperationCanceledException or HttpRequestException or HomeException)
             {
                 completion.TrySetException(e);
             }

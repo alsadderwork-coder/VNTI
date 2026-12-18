@@ -91,7 +91,10 @@ public sealed record DraftView(
     Guid? RenewsDraftId = null,
     string? IdentityCheckUrl = null,
     string Role = "Destination",
-    bool Prepaid = false);
+    bool Prepaid = false,
+    string? DecisionReason = null,
+    Dictionary<string, string>? DecisionReasonLabel = null,
+    string? DecisionNote = null);
 
 /// <summary>ADR-028: one destination on the combined card; its authorisation stays signed by that destination.</summary>
 public sealed record CardDestination(string Destination, string ProductCode, string? AuthorisationReference, DateTimeOffset? ValidUntil, bool FastTrack, string? FastTrackLanes);
@@ -133,7 +136,12 @@ public sealed record AnswerKeyView(string Country, string KeyId, System.Text.Jso
 public sealed record AnswerKeys(bool SealedAnswers, IReadOnlyList<AnswerKeyView> Keys);
 
 /// <summary>EF.SOD and DG1, base64, as the home service's verify-identity request takes them (ADR-027).</summary>
-public sealed record ChipDataInput(string Sod, Dictionary<int, string> DataGroups);
+public sealed record ChipDataInput(string Sod, Dictionary<int, string> DataGroups, string? AuthenticityToken = null, string? ActiveAuthenticationSignature = null, string? ChipAuthenticationResponse = null);
+
+/// <summary>ADR-063: the home service's challenge for the chip being read (base64 fields).</summary>
+public sealed record ChipChallengeView(string Token, string? ActiveAuthenticationChallenge, ChipAuthenticationChallengeView? ChipAuthentication);
+
+public sealed record ChipAuthenticationChallengeView(string Protocol, int? KeyId, string EphemeralPublicKey, string Command);
 
 /// <summary>ADR-041: a declared trip; status is checking, clear or actionNeeded, with reason codes.</summary>
 public sealed record TripView(
@@ -149,7 +157,14 @@ public sealed record TripView(
     string Status,
     IReadOnlyList<string> Reasons,
     DateTimeOffset? CheckedAt,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? DepartureAt = null,
+    string? Purpose = null,
+    int? StayDays = null,
+    bool IdentityRechecked = false);
+
+/// <summary>ADR-063: a granted authorisation trip clearance can be asked under, with the destination's window, longest stay and purposes.</summary>
+public sealed record TripClearanceOption(Guid DraftId, string Destination, string? ApplicationNumber, int WindowHours, int MaxStayDays, IReadOnlyList<LookupOption> Purposes);
 
 /// <summary>ADR-040: one document the traveller uploaded for a destination's service.</summary>
 public sealed record AttachmentView(Guid Id, string Destination, string ProductCode, string RequirementCode, string FileName, string MediaType, int SizeBytes, Guid? DraftId, DateTimeOffset UploadedAt, DateTimeOffset? SentAt);

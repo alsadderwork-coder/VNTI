@@ -1,8 +1,8 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.3, nineteen demo member countries and a Technical Admin per country (supersedes 3.2; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
-**Date:** 17 December 2026\
+**Version:** 3.5, changes agreed in the page walkthrough (supersedes 3.4; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Date:** 18 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
 security team, government stakeholders, and Claude Code\
@@ -41,6 +41,7 @@ security team, government stakeholders, and Claude Code\
 | 3.2 | 18 December 2026 | Ahmad (05:17 UTC: "each country can set a form for certin nationalities , and can also set a payment every time , when the user wanted to add country to the application"; 05:30 UTC: red stars on required fields, modern controls, errors under the field instead of HTML5 messages, toasts top right, back to the list page after add or edit) | ADR-059: FR-DST-013 and FR-DST-014 added (forms per nationality, payment switch); FR-ADM-013 added (form experience in the portals); AT-063 added. Assumptions A246 to A251, open item O31 |
 | 3.3 | 18 December 2026 | Ahmad (06:28 UTC: "lets add them all"; 06:29 UTC: the ten African markets "yes also add them"; decision card 06:31 UTC "Caribbean + Jordan; Africa on a switch"; 06:39 UTC: "add user "Technical Admin" per country ... that will have all the permissions for the country") | ADR-060: FR-MKT-006 amended (nineteen simulated demo members); FR-ADM-014 added (Technical Admin role); AT-064 added. Assumptions A252 to A256, open item O32 |
 | 3.4 | 18 December 2026 | Ahmad (06:54 UTC: "if its from another nationality but user holding a residency from a member country also the application will be forwarded to the residency country , else will go with the current situation for the first country user would like to visit , but the application/card status will be partially verified until the user makes the entry movment and the member country verify this person"; 06:58 UTC "i agree" to the four rules) | ADR-061: FR-KYC-009 and FR-KYC-011 amended; FR-KYC-012 added (residents of a member country), FR-KYC-013 added (partially verified, in-person confirmation, per-country acceptance); AT-065 and AT-066 added. Assumptions A257 to A262, open item O33 |
+| 3.5 | 18 December 2026 | Ahmad (thread "Explain VNTI pages and business flow", 07:15 to 11:12 UTC, items he asked to add to the plan; 11:12 UTC "start implementing") | ADR-063: new section 6.18 (FR-WLK-001 to FR-WLK-017), FR-FIN-015 amended (financial documents sent as files by default, hosting-country exceptions), acceptance tests AT-067 to AT-074. The agreed behaviour for testers is docs/requirements/VNTI-BRD-001-agreed-behaviour.md. Assumptions A264 to A279, open items O34 to O36 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -1123,7 +1124,10 @@ ordinary debt MUST NOT be a universal automatic rejection condition.
 
 **FR-FIN-015 (P1):** The system MUST support country-specific data
 minimisation so destinations receive only the financial assertions they
-are authorised to receive.
+are authorised to receive. (v3.5, ADR-063) A destination whose service
+takes financial evidence also receives the analysed financial documents
+as files, unless the hosting country withholds that document type for
+that destination (FR-WLK-016).
 
 **FR-FIN-016 (P1):** The system SHOULD prefer authorised direct
 bank/open-banking verification where available, with OCR as a fallback.
@@ -1935,6 +1939,102 @@ take.
 reprint, which makes the next card version of the same number; only
 one order may be open at a time. Later grants MUST NOT reprint the card
 automatically.
+
+## 6.18 Changes agreed in the page walkthrough (v3.5)
+
+Decided by Ahmad on 18 December 2026 (ADR-063). Behaviour for testers:
+docs/requirements/VNTI-BRD-001-agreed-behaviour.md.
+
+**FR-WLK-001 (P0):** The registration page MUST ask the nationality before
+the account is created and MUST send a citizen of another member country
+to that country's portal.
+
+**FR-WLK-002 (P0):** Each country MUST be able to set a minimum age
+(default 18), a minimum remaining passport validity in months (default 6)
+and whether it accepts only a passport whose chip VNTI verified (default
+no). The home service MUST check them before payment and name the country
+whose rule is not met.
+
+**FR-WLK-003 (P0):** A member's citizen MUST NOT be offered, or be able
+to send, an application to their own country.
+
+**FR-WLK-004 (P0):** Documents MUST be collected only in the profile: the
+union of the types any member asks for, each required only for the
+countries the traveller chose. Apply, add-country and renew MUST NOT ask
+for documents.
+
+**FR-WLK-005 (P1):** A first application MUST go through one guided flow
+(details and passport, countries, what they ask for, identity check,
+review and submit). Until it is submitted the traveller portal MUST show
+only the flow, sign out, language, help, member-country information and
+the data-subject rights pages.
+
+**FR-WLK-006 (P0):** Travellers and staff MUST be able to reset a
+forgotten password with a single-use code sent by e-mail; the answer MUST
+NOT reveal whether the address has an account, and a reset MUST revoke
+the account's refresh tokens.
+
+**FR-WLK-007 (P0):** The home service MUST compare the typed name, date
+of birth and nationality with the chip's DG1 (or, without a chip, the
+printed MRZ) and record a mismatch as failed evidence that sends the
+profile back for correction.
+
+**FR-WLK-008 (P1):** The home service MUST act as the terminal for Active
+Authentication and Chip Authentication, with the phone relaying the
+commands, and MUST treat a failed answer as a failed chip. The check
+counts only when DG14 and DG15 passed Passive Authentication. The officer
+MUST see whether the check passed, failed or was not run.
+
+**FR-WLK-009 (P1):** The app MUST read the printed MRZ on the device from
+the camera or a gallery picture without uploading the picture; the home
+service MUST check the check digits again and record the comparison as
+low-assurance evidence, shown to the officer as printed MRZ only.
+
+**FR-WLK-010 (P1):** At intake each destination MUST match the applicant
+against its own earlier applications and decisions only (document number
+and keyed identity), show them to the officer and offer them to workflow
+conditions and risk criteria.
+
+**FR-WLK-011 (P0):** Watchlist screening MUST cover every name the
+destination received, and each hit MUST say which name matched.
+
+**FR-WLK-012 (P1):** Officers MUST choose a decision reason from the
+country's list; an internal note MUST stay at the destination; a note to
+the traveller MAY be written only where the country allows free text, and
+the hosting country MUST NOT be able to read it.
+
+**FR-WLK-013 (P0):** The pre-clearance MUST NOT ask trip questions
+(purpose, dates, length of stay, funds). They belong to Get clearance.
+
+**FR-WLK-014 (P1):** Get clearance MUST open only within the destination's
+window before departure, re-check the traveller's identity, ask the
+country's trip form (purpose from the country's list) and run the
+destination's trip workflow; automatic clearance MUST be a workflow switch.
+No answer before departure MUST mean normal border processing, and a
+refused trip MUST NOT revoke the pre-clearance by itself.
+
+**FR-WLK-015 (P0):** A document MUST go to a destination only if the
+destination asks for its type, the hosting country has not withheld that
+type for that destination and the traveller consented.
+
+**FR-WLK-016 (P1):** A hosting country MUST be able to withhold a document
+type from a named destination (dual control). A withheld type MUST NOT
+block submission; the traveller MUST be told before payment and the
+officer MUST see it as withheld by the hosting country.
+
+**FR-WLK-017 (P1):** In production the government portal MUST be reachable
+only from the country's internal network.
+
+Acceptance tests (v3.5):
+
+- **AT-067:** a citizen of another member country is sent to their own portal at registration (FR-WLK-001).
+- **AT-068:** a traveller under a country's minimum age, or with too little passport validity, is told before payment (FR-WLK-002).
+- **AT-069:** a forgotten password is reset with the e-mailed code; a wrong code five times voids it (FR-WLK-006).
+- **AT-070:** a DG1 or printed MRZ that does not match the typed details fails the data match (FR-WLK-007, FR-WLK-009).
+- **AT-071:** a chip with copied DG14/DG15 but other private keys fails the clone check (FR-WLK-008).
+- **AT-072:** a hit on a native-script name records that name (FR-WLK-011).
+- **AT-073:** an unknown decision reason is refused; the traveller sees the reason label and the note, not the internal note (FR-WLK-012).
+- **AT-074:** a destination that takes financial evidence receives the statement file; one the hosting country withholds it from sees it as withheld (FR-WLK-015, FR-WLK-016).
 
 ------------------------------------------------------------------------
 

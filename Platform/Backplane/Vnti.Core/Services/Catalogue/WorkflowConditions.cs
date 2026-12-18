@@ -253,6 +253,17 @@ public static class WorkflowFacts
     public const string TripMode = "trip.mode";
     public const string TripDaysToArrival = "trip.daysToArrival";
 
+    /// <summary>ADR-063 (walkthrough item 14): what the traveller declared for the trip, and whether the identity re-check ran.</summary>
+    public const string TripPurpose = "trip.purpose";
+    public const string TripStayDays = "trip.stayDays";
+    public const string TripIdentityRechecked = "trip.identityRechecked";
+
+    /// <summary>ADR-063 (walkthrough item 5): this country's own earlier decisions on the person (by document or identity lookup).</summary>
+    public const string PreviouslyRefused = "history.previouslyRefused";
+    public const string PreviouslyGranted = "history.previouslyGranted";
+    public const string PreviousRefusals = "history.previousRefusals";
+    public const string PreviouslyRevoked = "history.previouslyRevoked";
+
     public static readonly IReadOnlyList<string> TripModes = ["air", "sea", "land"];
 
     public static readonly IReadOnlyList<string> ActivityValues = [ActivityResults.Passed, ActivityResults.Review, ActivityResults.Failed, ActivityResults.Skipped, ActivityResults.Requested, "unavailable", "clear", "possibleMatch", "match"];
@@ -294,7 +305,7 @@ public static class WorkflowFacts
     {
         switch (field)
         {
-            case FirstVisit or PartiallyVerified or Expedited or Priority or HomeAttestation or AllSatisfied:
+            case FirstVisit or PartiallyVerified or Expedited or Priority or HomeAttestation or AllSatisfied or TripIdentityRechecked or PreviouslyRefused or PreviouslyGranted or PreviouslyRevoked:
                 return FactTypes.Boolean;
             case VettingBasis:
                 return FactTypes.Choice;
@@ -302,7 +313,9 @@ public static class WorkflowFacts
                 return FactTypes.Text;
             case TripMode:
                 return FactTypes.Choice;
-            case TripDaysToArrival or RiskLikelihood or RiskSeverity:
+            case TripPurpose:
+                return FactTypes.Text;
+            case TripDaysToArrival or TripStayDays or RiskLikelihood or RiskSeverity or PreviousRefusals:
                 return FactTypes.Number;
             case RiskLevel:
                 return FactTypes.Choice;

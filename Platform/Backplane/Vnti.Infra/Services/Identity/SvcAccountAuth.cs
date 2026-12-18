@@ -173,6 +173,83 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
 
     public static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
+    /// <summary>ADR-063 (walkthrough item 1): how long a password reset code can be used.</summary>
+    public static readonly TimeSpan ResetCodeLifetime = TimeSpan.FromMinutes(30);
+    private const string ResetAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    /// <summary>
+    /// ADR-063: a single-use reset code for the account with this address, or null when there is none (or it is a staff
+    /// account still to accept its invitation, or switched off). The caller sends the code and answers the same either
+    /// way, so the response never tells whether the address has an account. A new code replaces any earlier one.
+    /// </summary>
+    public async Task<(UserAccount Account, string Code)?> IssueResetCodeAsync(string email, AccountKind kind, CancellationToken cancellationToken)
+    {
+        var normalised = NormaliseEmail(email);
+        var account = await unitOfWork.Session.Query<UserAccount>().SingleOrDefaultAsync(a => a.Email == normalised && a.Kind == kind, cancellationToken);
+        if (account is null || !account.Active || (kind != AccountKind.Traveller && account.EmailVerifiedAt is null))
+        {
+            await audit.AppendAsync(unitOfWork.Session, new AuditEntry("anonymous", "auth.password-reset-requested", AuditOutcomes.Denied, TargetType: "email-hash", TargetId: Hash(normalised)[..16], Reason: "no active account"), cancellationToken);
+            return null;
+        }
+
+        var code = RandomNumberGenerator.GetString(ResetAlphabet, 8);
+        account.PasswordResetHash = $"{Hash($"{account.Id}:reset:{code}")}|{(timeProvider.GetUtcNow() + ResetCodeLifetime).ToUnixTimeSeconds()}|0";
+        await audit.AppendAsync(unitOfWork.Session, new AuditEntry(account.Id.ToString(), "auth.password-reset-requested", AuditOutcomes.Succeeded, account.CountryCode, account.Role, TargetType: nameof(UserAccount), TargetId: account.Id.ToString()), cancellationToken);
+        return (account, code);
+    }
+
+    /// <summary>
+    /// ADR-063: sets a new password with a reset code. The code works once; five wrong codes void it. On success every
+    /// session of the account ends (all refresh tokens are revoked; an access token already issued lapses at its expiry),
+    /// a lockout is lifted, and a traveller's address counts as confirmed, since the code reached it. False for a wrong or
+    /// expired code; returns instead of throwing so the attempt count is committed.
+    /// </summary>
+    public async Task<bool> ResetPasswordAsync(string email, AccountKind kind, string code, string newPassword, CancellationToken cancellationToken)
+    {
+        if (PasswordHasher.CheckPolicy(newPassword) is { } policyProblem)
+        {
+            throw ServiceProblemException.Invalid("weak-password", policyProblem);
+        }
+
+        var normalised = NormaliseEmail(email);
+        var session = unitOfWork.Session;
+        var account = await session.Query<UserAccount>().SingleOrDefaultAsync(a => a.Email == normalised && a.Kind == kind, cancellationToken);
+        if (account?.PasswordResetHash is not { } stored || !account.Active)
+        {
+            return false;
+        }
+
+        var parts = stored.Split('|');
+        var now = timeProvider.GetUtcNow();
+        var expires = DateTimeOffset.FromUnixTimeSeconds(long.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture));
+        var presented = Hash($"{account.Id}:reset:{(code ?? string.Empty).Trim().ToUpperInvariant()}");
+        if (expires < now || !CryptographicOperations.FixedTimeEquals(Convert.FromHexString(parts[0]), Convert.FromHexString(presented)))
+        {
+            var attempts = int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) + 1;
+            account.PasswordResetHash = expires < now || attempts >= MaxFailedSignIns ? null : $"{parts[0]}|{parts[1]}|{attempts}";
+            await audit.AppendAsync(session, new AuditEntry(account.Id.ToString(), "auth.password-reset", AuditOutcomes.Denied, account.CountryCode, account.Role, TargetType: nameof(UserAccount), TargetId: account.Id.ToString(), Reason: "wrong or expired code"), cancellationToken);
+            return false;
+        }
+
+        account.PasswordHash = hasher.Hash(newPassword);
+        account.PasswordResetHash = null;
+        account.FailedSignIns = 0;
+        account.LockedUntil = null;
+        if (kind == AccountKind.Traveller && account.EmailVerifiedAt is null)
+        {
+            account.EmailVerifiedAt = now;
+            account.EmailVerificationCodeHash = null;
+        }
+
+        foreach (var token in await session.Query<RefreshToken>().Where(t => t.AccountId == account.Id && t.RevokedAt == null).ToListAsync(cancellationToken))
+        {
+            token.RevokedAt = now;
+        }
+
+        await audit.AppendAsync(session, new AuditEntry(account.Id.ToString(), "auth.password-reset", AuditOutcomes.Succeeded, account.CountryCode, account.Role, TargetType: nameof(UserAccount), TargetId: account.Id.ToString(), Reason: "all sessions ended"), cancellationToken);
+        return true;
+    }
+
     public static AccountView ToView(UserAccount account) => new(account.Id, account.Email, account.DisplayName, account.Role, account.CountryCode, account.Kind);
 
     private async Task<SignInResult> IssueAsync(UserAccount account, Guid familyId, CancellationToken cancellationToken)

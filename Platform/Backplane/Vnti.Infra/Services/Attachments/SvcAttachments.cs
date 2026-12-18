@@ -3,7 +3,9 @@ using NHibernate.Linq;
 using Vnti.Core.Domain.Common;
 using Vnti.Core.Domain.Constants;
 using Vnti.Core.Domain.Entities;
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services;
+using Vnti.Core.Services.Financial;
 using Vnti.Core.Services.Messaging;
 using Vnti.Core.Services.Providers;
 using Vnti.Infra.EventHandlers;
@@ -135,7 +137,23 @@ public sealed class SvcAttachments(
         int maxSizeKb;
         IReadOnlyList<string> acceptedMediaTypes;
         string requirementCode;
-        if (upload.Services is { Count: > 0 } services)
+        if (upload.Services is not { Count: > 0 } && upload.Destination == Shared)
+        {
+            // ADR-063 (walkthrough item 17): documents are collected in the profile, once, by type. A type is accepted
+            // when any member country's current service asks for it, in a format every country asking for it accepts.
+            var asking = (await catalogue.ListCurrentAsync(cancellationToken))
+                .SelectMany(c => (c.Publication.Attachments ?? []).Where(a => a.Code == upload.RequirementCode).Select(a => (Service: new ServiceRef(c.Destination, c.ProductCode), Requirement: a)))
+                .ToList();
+            if (asking.Count == 0)
+            {
+                throw ServiceProblemException.Invalid("requirement", $"no member country asks for '{upload.RequirementCode}'");
+            }
+
+            var formats = asking.Select(a => (IEnumerable<string>)a.Requirement.AcceptedMediaTypes).Aggregate((a, b) => a.Intersect(b, StringComparer.Ordinal)).ToList();
+            (destination, productCode, maxSizeKb, acceptedMediaTypes, requirementCode) = (Shared, Shared, asking.Min(a => a.Requirement.MaxSizeKb),
+                formats.Count > 0 ? formats : asking.SelectMany(a => a.Requirement.AcceptedMediaTypes).Distinct(StringComparer.Ordinal).ToList(), upload.RequirementCode);
+        }
+        else if (upload.Services is { Count: > 0 } services)
         {
             var merged = (await MergedRequirementsAsync(services, cancellationToken)).FirstOrDefault(m => m.Code == upload.RequirementCode && m.Shared)
                 ?? throw ServiceProblemException.Invalid("requirement", $"'{upload.RequirementCode}' is not a document several of the chosen services ask for in a common format: upload it per service");
@@ -253,10 +271,35 @@ public sealed class SvcAttachments(
     /// The files an application carries (ADR-040): the traveller's unsent uploads for this destination's service,
     /// or, on renewal, copies of the files sent with the renewed application. Every required document must be there.
     /// Binds the files to the draft; the caller saves the draft first.
+    /// ADR-063 (walkthrough item 12): a type the hosting country withholds from this destination is not sent, even when
+    /// required (the draft records it, the officer sees it as withheld); financial documents are document types too,
+    /// sent as files: the latest analysed one of each type the destination asks for, and, where the service takes
+    /// financial evidence (<paramref name="financialFiles"/>), the latest of every type.
     /// </summary>
-    public async Task<IReadOnlyList<AttachmentV1>?> TakeForAsync(Traveller traveller, string destination, string productCode, IReadOnlyList<AttachmentRequirement>? requirements, DestinationDraft draft, Guid? renewedDraftId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<AttachmentV1>?> TakeForAsync(Traveller traveller, string destination, string productCode, IReadOnlyList<AttachmentRequirement>? requirements, DestinationDraft draft, Guid? renewedDraftId, CancellationToken cancellationToken,
+        IReadOnlySet<string>? withheld = null, bool financialFiles = false)
     {
-        if (requirements is not { Count: > 0 })
+        withheld ??= new HashSet<string>(StringComparer.Ordinal);
+        var withheldAsked = (requirements ?? []).Select(r => r.Code).Where(withheld.Contains).Distinct(StringComparer.Ordinal).ToList();
+        // A financial file the traveller has, which this destination would have received, is also reported as withheld.
+        if (financialFiles)
+        {
+            foreach (var code in FinancialAttachmentCodes.All.Where(c => withheld.Contains(c) && !withheldAsked.Contains(c)))
+            {
+                var documentClass = FinancialAttachmentCodes.ClassFor(code);
+                if (await vault.Session.Query<FinancialDocument>().AnyAsync(f => f.TravellerId == traveller.Id && f.Status == FinancialDocumentStatus.Analysed && f.DocumentClass == documentClass, cancellationToken))
+                {
+                    withheldAsked.Add(code);
+                }
+            }
+        }
+
+        draft.WithheldAttachments = withheldAsked.Count == 0 ? null : string.Join(',', withheldAsked);
+        requirements = (requirements ?? []).Where(r => !withheld.Contains(r.Code)).ToList();
+        var implicitFinancial = financialFiles
+            ? FinancialAttachmentCodes.All.Where(c => !withheld.Contains(c) && !requirements.Any(r => r.Code == c)).ToList()
+            : [];
+        if (requirements.Count == 0 && implicitFinancial.Count == 0)
         {
             return null;
         }
@@ -301,13 +344,25 @@ public sealed class SvcAttachments(
             }
         }
 
+        // ADR-063 (walkthrough item 12): financial document types come from the analysed financial documents.
+        var fromFinancial = new HashSet<Guid>();
+        foreach (var code in codes.Where(c => FinancialAttachmentCodes.All.Contains(c) && !files.Any(f => f.RequirementCode == c)).Concat(implicitFinancial))
+        {
+            var requirement = requirements.FirstOrDefault(r => r.Code == code);
+            if (await FinancialCopyAsync(traveller, destination, productCode, code, requirement, now, cancellationToken) is { } copy)
+            {
+                files.Add(copy);
+                fromFinancial.Add(copy.Id);
+            }
+        }
+
         var missing = requirements.Where(r => r.Required && !files.Any(f => f.RequirementCode == r.Code)).ToList();
         if (missing.Count > 0)
         {
             throw ServiceProblemException.Invalid("attachments", $"{destination} needs these documents for {productCode}: {string.Join(", ", missing.Select(m => m.Label.For(null)))}");
         }
 
-        if (files.Sum(f => (long)f.SizeBytes) > MaxBytesPerApplication)
+        if (files.Where(f => !fromFinancial.Contains(f.Id)).Sum(f => (long)f.SizeBytes) > MaxBytesPerApplication)
         {
             throw ServiceProblemException.Invalid("attachments", $"the documents for {destination} add up to more than {MaxBytesPerApplication / (1024 * 1024)} MB");
         }
@@ -317,7 +372,7 @@ public sealed class SvcAttachments(
         {
             // ADR-051 decision 6: a document uploaded for one service also becomes a profile document of its type,
             // reused by later applications, amendments and renewals, unless the profile already holds one.
-            if (DocumentContent.Has(file) && !shared.Any(f => f.RequirementCode == file.RequirementCode))
+            if (DocumentContent.Has(file) && !fromFinancial.Contains(file.Id) && !shared.Any(f => f.RequirementCode == file.RequirementCode))
             {
                 var kept = TravellerAttachment.Create(Guid.CreateVersion7(), traveller.Id, Shared, Shared, file.RequirementCode, file.FileName, file.MediaType, file.SizeBytes, file.Sha256, now);
                 await documents.CopyAsync(file, kept, DocumentContent.TravellerAttachments, cancellationToken);
@@ -333,6 +388,32 @@ public sealed class SvcAttachments(
         }
 
         return sent.Count == 0 ? null : sent;
+    }
+
+    /// <summary>
+    /// ADR-063 (walkthrough item 12): a copy, for this application, of the latest analysed financial document of the
+    /// type <paramref name="code"/>; null when there is none with a file (an open-banking read has no file) or it does
+    /// not fit the requirement.
+    /// </summary>
+    private async Task<TravellerAttachment?> FinancialCopyAsync(Traveller traveller, string destination, string productCode, string code, AttachmentRequirement? requirement, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var documentClass = FinancialAttachmentCodes.ClassFor(code);
+        var latest = (await vault.Session.Query<FinancialDocument>()
+            .Where(f => f.TravellerId == traveller.Id && f.Status == FinancialDocumentStatus.Analysed && f.DocumentClass == documentClass)
+            .OrderByDescending(f => f.AnalysedAt)
+            .ToListAsync(cancellationToken))
+            .FirstOrDefault(DocumentContent.Has);
+        if (latest is null
+            || !(requirement?.AcceptedMediaTypes ?? FinancialAttachmentCodes.MediaTypes).Contains(latest.MediaType)
+            || latest.SizeBytes > (requirement is null ? FinancialAttachmentCodes.MaxBytes : requirement.MaxSizeKb * 1024L))
+        {
+            return null;
+        }
+
+        var copy = TravellerAttachment.Create(Guid.CreateVersion7(), traveller.Id, destination, productCode, code, latest.FileName, latest.MediaType, (int)latest.SizeBytes, Convert.ToHexStringLower(Convert.FromHexString(latest.ContentHash)), now);
+        await documents.CopyAsync(latest, copy, DocumentContent.TravellerAttachments, cancellationToken);
+        await vault.Session.SaveAsync(copy, cancellationToken);
+        return copy;
     }
 
     /// <summary>The files bound to an application, with their content, for its package (ADR-049: also when it is sent after a first approval).</summary>

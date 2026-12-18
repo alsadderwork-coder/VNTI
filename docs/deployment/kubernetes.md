@@ -98,6 +98,19 @@ cd Platform/Cloud/Vnti.K8s/Helm && helmfile -e k8s-local apply
 
 k3d and kind do not see the machine's Docker images: import them (`k3d image import`, `kind load docker-image`). The JM site also runs the simulators. Host names are `<prefix>-<site>.vnti.localhost` over plain HTTP. Sign-ins of the synthetic accounts are written to `./vnti-local-credentials.txt`. Three sites with every infrastructure service need roughly 10 to 12 GB of memory for the cluster; switch off OpenSearch and Kafka in `values-k8s-local.yaml` on a smaller machine.
 
+## Government portal on the internal network only
+
+The government portal is for a country's own staff and is never published on the internet (BR-CORE-04, ADR-063). The chart publishes every service named in `internalIngress.services` (default: `webGovernment`) through a second ingress class, `internalIngress.className` (default `nginx-internal`), or, with Gateway API, through the Gateway `internalIngress.gatewayName`. Each Ingress and HTTPRoute carries the label `vnti.dev/exposure: internal` or `public`, so an admission policy can refuse an internal service on a public class.
+
+Before the first install the country's platform team:
+
+- runs a second ingress controller (or Gateway) whose load balancer has only a private address on the government network, with that class name;
+- lets that controller's namespace reach the portal (`networkPolicy.ingressFrom`);
+- issues the portal's certificate with DNS-01 or the country's own CA, because HTTP-01 cannot reach a private address;
+- optionally narrows callers with `internalIngress.sourceRanges` (NGINX `whitelist-source-range`).
+
+The node API stays public because travellers' wallets fetch credentials from it; its staff endpoints require a staff token and the staff attribute rules (ADR-055). Local clusters set `internalIngress.services: []`. The hosted demo (Docker Compose) keeps the government portal public behind its optional demo gate, because it holds only synthetic data.
+
 ## Runtime behaviour that matters for operations
 
 - Replicas: the APIs run two replicas on the pilot. Scheduled jobs take a PostgreSQL advisory lock per pass; the federation outbox claims rows with `FOR UPDATE SKIP LOCKED`.

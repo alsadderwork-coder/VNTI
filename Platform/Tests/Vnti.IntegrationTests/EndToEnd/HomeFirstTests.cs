@@ -14,7 +14,7 @@ namespace Vnti.IntegrationTests.EndToEnd;
 /// </summary>
 public sealed class HomeFirstTests(PostgresFixture postgres)
 {
-    private static readonly Dictionary<string, string> Answers = new() { ["purpose"] = "Business", ["arrivalDate"] = "2027-04-01", ["stayDays"] = "7", ["funds"] = "4000" };
+    private static readonly Dictionary<string, string> Answers = new();
 
     private static Task<PilotStack> StartAsync(PostgresFixture postgres) =>
         PilotStack.StartAsync(postgres, (country, builder) =>
@@ -137,7 +137,7 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
             (await officer.PostAsJsonAsync($"/api/countries/{country}/applications/{caseId}/decision",
                 grant
                     ? new { outcome = "Grant", reasonCode = "criteria-met", reasonText = (string?)"Checked by the officer." }
-                    : new { outcome = "Refuse", reasonCode = "insufficient-evidence", reasonText = (string?)"Watchlist match confirmed." }, ct)).EnsureSuccessStatusCode();
+                    : new { outcome = "Refuse", reasonCode = "documents-insufficient", reasonText = (string?)"Watchlist match confirmed." }, ct)).EnsureSuccessStatusCode();
         }
 
         await DraftsAsync(home, d => StatusOf(d, role) == (grant ? "Granted" : "Refused"), $"{country} {role} {(grant ? "granted" : "refused")}", ct);

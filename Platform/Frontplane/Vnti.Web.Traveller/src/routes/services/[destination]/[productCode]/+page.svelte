@@ -32,7 +32,7 @@
 			<Badge variant="outline">{country(item.destination)}</Badge>
 			{#if p.kind === 'laneEnrolment'}<Badge variant="outline">{t('apply.laneEnrolment')}</Badge>{/if}
 		{/snippet}
-		{#snippet actions()}{#if data.account}<Button href="/apply">{t('svc.apply')}</Button>{:else}<Button href="/register">{t('svc.registerToApply')}</Button>{/if}{/snippet}
+		{#snippet actions()}{#if data.account}<Button href="/apply">{t('svc.apply')}</Button>{:else}<Button href="/start">{t('svc.registerToApply')}</Button>{/if}{/snippet}
 	</PageHeader>
 	<div class="grid gap-3">
 			<p class="max-w-3xl text-muted-foreground" lang={pickedLanguage(c.summary, lang, main)} dir={dirOf(pickedLanguage(c.summary, lang, main))}>{tx(c.summary) || p.description}</p>

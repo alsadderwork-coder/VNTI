@@ -95,7 +95,7 @@
 		{#snippet footer()}<p class="text-xs text-pretty text-muted-foreground">{t('app.footer')}</p>{/snippet}
 		{@render children()}
 	</TravellerShell>
-{:else if ['/login', '/register', '/verify-email', '/start'].includes(path)}
+{:else if ['/login', '/register', '/verify-email', '/start', '/forgot-password', '/reset-password'].includes(path)}
 	<AuthShell
 		headline={(data.locale === 'ar' ? data.branding?.titleAr : data.branding?.title) || t('home.title')}
 		lead={t('auth.lead')}

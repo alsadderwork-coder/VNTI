@@ -57,6 +57,7 @@ main home GET /api/traveller/profile/employer profile.self
 main home GET /api/traveller/submissions profile.self
 main home GET /api/traveller/submissions/first-approval profile.self
 main home GET /api/traveller/trips profile.self
+main home GET /api/traveller/trips/options profile.self
 main home GET /carrier-policies anonymous
 main home GET /catalogue anonymous
 main home GET /country-profiles anonymous
@@ -101,6 +102,7 @@ main home POST /api/traveller/data-requests profile.self
 main home POST /api/traveller/financial/documents profile.self
 main home POST /api/traveller/financial/open-banking profile.self
 main home POST /api/traveller/home-attestations profile.self
+main home POST /api/traveller/profile/chip/challenge profile.self
 main home POST /api/traveller/profile/continuity profile.self
 main home POST /api/traveller/profile/continuity/withdraw profile.self
 main home POST /api/traveller/profile/documents profile.self
@@ -111,6 +113,7 @@ main home POST /api/traveller/submissions/{id:guid}/renew profile.self
 main home POST /api/traveller/trips profile.self
 main home POST /api/traveller/wallet/approve profile.self
 main home POST /api/traveller/wallet/reset profile.self
+main home POST /auth/v1/forgot-password anonymous limit:sign-in
 main home POST /auth/v1/login anonymous limit:sign-in
 main home POST /auth/v1/logout anonymous limit:sign-in
 main home POST /auth/v1/platform/accept-invitation anonymous limit:sign-in
@@ -119,6 +122,7 @@ main home POST /auth/v1/platform/refresh anonymous limit:sign-in
 main home POST /auth/v1/refresh anonymous limit:sign-in
 main home POST /auth/v1/register anonymous limit:sign-in
 main home POST /auth/v1/resend-code anonymous limit:sign-in
+main home POST /auth/v1/reset-password anonymous limit:sign-in
 main home POST /auth/v1/verify-email anonymous limit:sign-in
 main home POST /wallet/provider/attestations anonymous limit:sign-in
 main home POST /wallet/provider/challenge anonymous limit:sign-in
@@ -209,6 +213,7 @@ main node POST /api/countries/{countryCode}/applications/{id:guid}/legal-hold au
 main node POST /api/countries/{countryCode}/applications/{id:guid}/payment/refund payments.refund country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/release applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/screening-hits/{hitId:guid}/resolve applications.decide country
+main node POST /api/countries/{countryCode}/applications/{id:guid}/trips/{checkId:guid}/decision applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/workflow/events applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/workflow/return workflow.control country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/workflow/terminate workflow.control country
@@ -270,9 +275,11 @@ main node POST /api/countries/{countryCode}/workflow/packages/import products.ma
 main node POST /api/countries/{countryCode}/workflow/packages/preview products.manage country
 main node POST /api/countries/{countryCode}/workflow/validate products.manage country
 main node POST /auth/v1/accept-invitation anonymous limit:sign-in
+main node POST /auth/v1/forgot-password anonymous limit:sign-in
 main node POST /auth/v1/login anonymous limit:sign-in
 main node POST /auth/v1/logout anonymous limit:sign-in
 main node POST /auth/v1/refresh anonymous limit:sign-in
+main node POST /auth/v1/reset-password anonymous limit:sign-in
 main node POST /oid4vci/credential anonymous
 main node POST /oid4vci/nonce anonymous limit:sign-in
 main node POST /oid4vci/par anonymous limit:sign-in

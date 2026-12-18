@@ -1,20 +1,37 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { api } from '#lib/server/api.js';
 import { i18n } from '#lib/i18n.js';
+import { members as loadMembers } from '#lib/server/members.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = () => ({ homeCountry: process.env.HOME_COUNTRY ?? '' });
+/**
+ * ADR-063 (walkthrough item 2): the nationality is chosen before the account exists. A citizen of this country comes
+ * from the start page with it set; a citizen of a country that is not a member picks it here from the non-member list.
+ * Anyone arriving without a choice goes to the start page first.
+ */
+export const load: PageServerLoad = async ({ url }) => {
+	const { members, home } = await loadMembers();
+	const asked = url.searchParams.get('nationality')?.toUpperCase() ?? '';
+	const homeNationality = members.find((m) => m.country === home)?.nationality ?? '';
+	if (asked !== 'OTHER' && asked !== homeNationality) redirect(303, '/start');
+	return {
+		homeCountry: home,
+		nationality: asked === 'OTHER' ? null : asked,
+		memberNationalities: members.map((m) => m.nationality)
+	};
+};
 
 export const actions: Actions = {
 	default: async ({ request, locals, getClientAddress }) => {
 		const { t } = i18n(locals.locale);
 		const form = await request.formData();
 		const email = String(form.get('email') ?? '');
+		const nationality = String(form.get('nationality') ?? '').trim().toUpperCase();
 		const result = await api.anonymous<{ detail?: string }>('/auth/v1/register', {
 			method: 'POST',
-			body: JSON.stringify({ email, password: form.get('password'), displayName: form.get('displayName'), language: locals.locale })
+			body: JSON.stringify({ email, password: form.get('password'), displayName: form.get('displayName'), language: locals.locale, nationality })
 		}, getClientAddress());
-		if (!result.ok) return fail(result.status, { email, error: result.body?.detail ?? t('register.failed') });
+		if (!result.ok) return fail(result.status, { email, nationality, error: result.body?.detail ?? t('register.failed') });
 		redirect(303, `/verify-email?email=${encodeURIComponent(email)}`);
 	}
 };
