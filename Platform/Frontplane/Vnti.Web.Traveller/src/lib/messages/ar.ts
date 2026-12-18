@@ -638,5 +638,11 @@ export const ar = {
 	'reset.repeat': "أعد كتابة كلمة المرور الجديدة",
 	'reset.tooMany': "محاولات كثيرة. انتظر دقيقة ثم حاول مجدداً.",
 	'applications.decisionReason': "السبب:",
-	'applications.decisionNote': "ملاحظة من بلد الوجهة: {note}"
+	'applications.decisionNote': "ملاحظة من بلد الوجهة: {note}",
+	'profile.identity.mismatch': "تُظهر شريحة جوازك {fields} مختلفًا عمّا أدخلته. صحّح بياناتك لتطابق جوازك تمامًا ثم أعد التحقق.",
+	'profile.identity.field.surname': "اسم العائلة",
+	'profile.identity.field.givenNames': "الاسم الأول",
+	'profile.identity.field.dateOfBirth': "تاريخ الميلاد",
+	'profile.identity.field.nationality': "الجنسية",
+	'status.DocumentDataMatch': "تطابق بيانات الجواز مع بياناتك"
 } satisfies Record<keyof typeof en, string>;

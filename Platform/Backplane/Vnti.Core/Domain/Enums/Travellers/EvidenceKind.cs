@@ -24,4 +24,7 @@ public enum EvidenceKind
 
     /// <summary>ADR-061: the residency country's register confirmed a residence permit that has not expired.</summary>
     ResidencePermit,
+
+    /// <summary>ADR-063 (walkthrough item 6): the name, date of birth and nationality typed by the traveller are the ones in the document's MRZ (chip DG1, or the printed MRZ).</summary>
+    DocumentDataMatch,
 }

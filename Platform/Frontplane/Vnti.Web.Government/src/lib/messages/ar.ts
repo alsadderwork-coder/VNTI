@@ -862,5 +862,14 @@ export const ar = {
 	'case.previous.matched.identity': "الاسم وتاريخ الميلاد والجنسية نفسها",
 	'case.previous.matched.both': "الجواز والهوية نفسهما",
 	'case.previous.reconsidered': "عند إعادة النظر",
-	'case.previous.revoked': "أُلغي التفويض"
+	'case.previous.revoked': "أُلغي التفويض",
+	'status.DocumentDataMatch': "تطابق بيانات الجواز مع البيانات المدخلة",
+	'case.chip.help.Verified': "قُرئت الشريحة ونجحت المصادقة السلبية مقابل شهادة CSCA لدولة الإصدار.",
+	'case.chip.help.Failed': "قُرئت الشريحة لكن توقيعها لم يتحقق: يُعامل المستند كمشتبه به.",
+	'case.chip.help.Unverifiable': "قُرئت الشريحة لكن لا توجد شهادة CSCA معتمدة أو قائمة إلغاء حالية للتحقق منها.",
+	'case.chip.help.NotPresent': "لا توجد شريحة: جواز بدون شريحة أو لم تُقرأ.",
+	'case.chip.help.NotReadable': "تعذّر على المسافر قراءة الشريحة.",
+	'case.chip.help.NotSupported': "جهاز المسافر لا يدعم قراءة الشرائح.",
+	'case.chip.dataMatch': "الاسم وتاريخ الميلاد والجنسية المدخلة تطابق الشريحة",
+	'case.chip.dataMismatch': "البيانات المدخلة لا تطابق الشريحة"
 } satisfies Record<keyof typeof en, string>;

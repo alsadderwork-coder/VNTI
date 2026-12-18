@@ -860,5 +860,14 @@ export const en = {
 	'case.previous.matched.identity': "same name, date of birth and nationality",
 	'case.previous.matched.both': "same passport and identity",
 	'case.previous.reconsidered': "on reconsideration",
-	'case.previous.revoked': "Authorisation revoked"
+	'case.previous.revoked': "Authorisation revoked",
+	'status.DocumentDataMatch': "Passport data matches typed details",
+	'case.chip.help.Verified': "Chip read and Passive Authentication passed against the issuing state's CSCA.",
+	'case.chip.help.Failed': "Chip read but its signature did not verify: treat the document as suspect.",
+	'case.chip.help.Unverifiable': "Chip read, but no approved CSCA or current CRL was held to verify it.",
+	'case.chip.help.NotPresent': "No chip: a passport without a chip, or none was read.",
+	'case.chip.help.NotReadable': "The traveller could not read the chip.",
+	'case.chip.help.NotSupported': "The traveller's device cannot read chips.",
+	'case.chip.dataMatch': "Typed name, date of birth and nationality match the chip",
+	'case.chip.dataMismatch': "Typed details do not match the chip"
 };

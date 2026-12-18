@@ -39,6 +39,8 @@
 		if (!allows('grant')) outcome = 'Refuse';
 	});
 	const reasons = $derived((d.decisionReasons ?? []).filter((r) => r.outcome === (outcome === 'Grant' ? 'grant' : 'refuse')));
+	const chipVariant = (value: string | undefined) => (value === 'Verified' ? 'success' : value === 'Failed' ? 'destructive' : 'warning') as never;
+	const dataMatch = $derived(d.package?.evidence.find((e) => e.kind === 'DocumentDataMatch'));
 	const decidable = $derived((s.status === 'UnderReview' || reconsidering) && s.claimedBy === data.me);
 	// Actions on the case that ask for a reason, each in a dialog.
 	let holding = $state(false);
@@ -161,7 +163,13 @@
 				{/if}
 				<div class="text-muted-foreground">{t('case.document')}</div><div class="font-mono"><bdi dir="ltr">{d.package?.document.documentType} {d.package?.document.issuingCountry} {d.package?.document.number}</bdi></div>
 				<div class="text-muted-foreground">{t('case.expires')}</div><div>{d.package?.document.expiresOn}</div>
-				<div class="text-muted-foreground">{t('case.chip')}</div><div>{status(d.package?.document.chipStatus)}</div>
+				<div class="text-muted-foreground">{t('case.chip')}</div>
+				<div>
+					<!-- ADR-063 (walkthrough item 8): chip status for the officer, with whether the typed details match the chip. -->
+					<Badge variant={chipVariant(d.package?.document.chipStatus)}>{status(d.package?.document.chipStatus)}</Badge>
+					<span class="ms-1 text-xs text-muted-foreground">{t(`case.chip.help.${d.package?.document.chipStatus ?? 'NotPresent'}` as never)}</span>
+					{#if dataMatch}<div class="text-xs"><Badge variant={dataMatch.outcome === 'Passed' ? 'success' : 'destructive'}>{t(dataMatch.outcome === 'Passed' ? 'case.chip.dataMatch' : 'case.chip.dataMismatch')}</Badge></div>{/if}
+				</div>
 				{#if d.package?.employer}
 					<div class="text-muted-foreground">{t('case.employer')}</div>
 					<div>{d.package.employer.organisation} · {d.package.employer.role} · {d.package.employer.country}{d.package.employer.registrationNumber ? ` · ${d.package.employer.registrationNumber}` : ''} <span class="text-xs text-muted-foreground">{t('case.selfDeclared')}</span></div>

@@ -56,7 +56,9 @@ public sealed class SyntheticChipIssuer
         var pki = foreign ? Pki("ZZZ-" + issuingCountry) : Pki(issuingCountry.ToUpperInvariant());
         var signer = number.StartsWith("REVOKED", StringComparison.Ordinal) ? pki.RevokedSigner : pki.Signer;
 
-        var dg1 = Dg1(Td3(issuingCountry.ToUpperInvariant(), number, surname, givenNames, dateOfBirth));
+        // ADR-063 (walkthrough item 6): a number starting MISMATCH carries another date of birth in DG1, to test the comparison.
+        var printedBirth = number.StartsWith("MISMATCH", StringComparison.Ordinal) ? dateOfBirth.AddDays(1) : dateOfBirth;
+        var dg1 = Dg1(Td3(issuingCountry.ToUpperInvariant(), number, surname, givenNames, printedBirth));
         var dg2 = Encoding.UTF8.GetBytes($"synthetic-dg2:{faceToken}");
         var lds = LdsSecurityObject(new Dictionary<int, byte[]> { [1] = SHA256.HashData(dg1), [2] = SHA256.HashData(dg2) });
 

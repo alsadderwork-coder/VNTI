@@ -93,6 +93,9 @@
 				<Button type="submit" disabled={!activeDocument}>{t('profile.identity.verify')}</Button>
 			</form>
 			<p class="text-xs text-muted-foreground">{t('profile.identity.testTokens')}</p>
+			{#each profile.evidence.filter((e) => e.kind === 'DocumentDataMatch' && e.mismatches?.length) as e (e.id)}
+				<Alert variant="destructive">{t('profile.identity.mismatch', { fields: (e.mismatches ?? []).map((m) => t(`profile.identity.field.${m}` as never)).join(data.locale === 'ar' ? '، ' : ', ') })}</Alert>
+			{/each}
 			{#if profile.evidence.length}
 				<Table columns={[t('profile.evidence.kind'), t('profile.evidence.outcome'), { label: t('profile.evidence.confidence'), end: true }, t('profile.evidence.provider'), t('profile.evidence.when')]}>
 						{#each profile.evidence as e (e.id)}

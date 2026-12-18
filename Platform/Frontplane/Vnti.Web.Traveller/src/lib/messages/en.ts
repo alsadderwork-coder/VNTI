@@ -633,5 +633,11 @@ export const en = {
 	'reset.repeat': "Repeat the new password",
 	'reset.tooMany': "Too many attempts. Wait a minute and try again.",
 	'applications.decisionReason': "Reason:",
-	'applications.decisionNote': "Note from the destination: {note}"
+	'applications.decisionNote': "Note from the destination: {note}",
+	'profile.identity.mismatch': "Your passport chip shows a different {fields} from what you typed. Correct your details to match your passport exactly, then verify again.",
+	'profile.identity.field.surname': "surname",
+	'profile.identity.field.givenNames': "given names",
+	'profile.identity.field.dateOfBirth': "date of birth",
+	'profile.identity.field.nationality': "nationality",
+	'status.DocumentDataMatch': "Passport data matches your details"
 };

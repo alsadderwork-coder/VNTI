@@ -24,6 +24,8 @@ export interface EvidenceView {
 	confidence: number | null;
 	provider: string;
 	observedAt: string;
+	/** ADR-063 (walkthrough item 6): the typed details the passport does not show (surname, givenNames, dateOfBirth, nationality). */
+	mismatches?: string[] | null;
 }
 
 export interface ProfileView {

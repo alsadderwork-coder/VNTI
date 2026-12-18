@@ -50,7 +50,8 @@ public sealed record DocumentInput(string DocumentType, string IssuingCountry, s
 
 public sealed record DocumentView(Guid Id, string DocumentType, string IssuingCountry, string NumberMasked, DateOnly ExpiresOn, DocumentStatus Status, ChipStatus ChipStatus, DateTimeOffset AddedAt);
 
-public sealed record EvidenceView(Guid Id, Guid? DocumentId, EvidenceKind Kind, EvidenceOutcome Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt, string? Modality = null);
+/// <param name="Mismatches">ADR-063 (walkthrough item 6): for a failed document data match, the typed details the document does not show (surname, givenNames, dateOfBirth, nationality).</param>
+public sealed record EvidenceView(Guid Id, Guid? DocumentId, EvidenceKind Kind, EvidenceOutcome Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt, string? Modality = null, IReadOnlyList<string>? Mismatches = null);
 
 public sealed record NameInput(string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme);
 
@@ -98,7 +99,8 @@ public sealed class SvcProfile(
             traveller.Status,
             ReadPersonal(traveller),
             documents.Select(ToView).ToList(),
-            evidence.Select(e => new EvidenceView(e.Id, e.DocumentId, e.Kind, e.Outcome, e.Confidence, e.Provider, e.ObservedAt, e.Modality)).ToList(),
+            evidence.Select(e => new EvidenceView(e.Id, e.DocumentId, e.Kind, e.Outcome, e.Confidence, e.Provider, e.ObservedAt, e.Modality,
+                e.Kind == EvidenceKind.DocumentDataMatch && e.ProviderReference.Contains(":mismatch:", StringComparison.Ordinal) ? e.ProviderReference[(e.ProviderReference.LastIndexOf(':') + 1)..].Split(',') : null)).ToList(),
             await ReadNamesAsync(traveller.Id, cancellationToken),
             traveller.VettingBasis,
             ReadContact(traveller),
@@ -321,6 +323,40 @@ public sealed class SvcProfile(
             record.ProcessingLocation = VntiEvidence.HomeProvider;
             return record;
         }
+    }
+
+    /// <summary>
+    /// ADR-063 (walkthrough item 6): compares the typed name, date of birth and nationality with the MRZ in DG1. Null
+    /// when there is no readable DG1 (nothing to compare); Failed names the parts that differ, never their values.
+    /// </summary>
+    private static EvidenceRecord? DataMatch(ChipReadData? chip, PersonalDetails typed, Guid travellerId, Guid documentId, DateTimeOffset now)
+    {
+        if (chip is null || !chip.DataGroups.TryGetValue(1, out var dg1Base64))
+        {
+            return null;
+        }
+
+        MrzHolder? holder;
+        try
+        {
+            holder = MrzHolderCheck.Read(Dg1.Mrz(Convert.FromBase64String(dg1Base64)));
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+
+        if (holder is null)
+        {
+            return null;
+        }
+
+        var mismatches = MrzHolderCheck.Mismatches(holder, typed.Surname, typed.GivenNames, typed.DateOfBirth, typed.Nationality);
+        var record = EvidenceRecord.Create(Guid.CreateVersion7(), travellerId, documentId, EvidenceKind.DocumentDataMatch, mismatches.Count == 0 ? EvidenceOutcome.Passed : EvidenceOutcome.Failed, null, VntiEvidence.HomeProvider,
+            mismatches.Count == 0 ? "chip-dg1:match" : $"chip-dg1:mismatch:{string.Join(',', mismatches)}", now, now.AddDays(365));
+        record.Method = "chip DG1 compared with the typed details (ICAO Doc 9303 Parts 3, 4, 10)";
+        record.ProcessingLocation = VntiEvidence.HomeProvider;
+        return record;
     }
 
     public string DecryptNumber(TravelDocument document) => protector.Unprotect(document.NumberProtected);
@@ -553,6 +589,12 @@ public sealed class SvcProfile(
         // the same Passive Authentication, so neither is trusted for its source.
         await session.SaveAsync(await PassiveAuthenticationAsync(document, appChip ?? result.Chip, traveller.Id, now, cancellationToken), cancellationToken);
         allPassed &= document.ChipStatus != ChipStatus.Failed;
+        // ADR-063 (walkthrough item 6): what the traveller typed must be what the chip holds; a mismatch is refused.
+        if (DataMatch(appChip ?? result.Chip, expected, traveller.Id, document.Id, now) is { } match)
+        {
+            await session.SaveAsync(match, cancellationToken);
+            allPassed &= match.Outcome != EvidenceOutcome.Failed;
+        }
         if (continuityCheck)
         {
             var sameHolder = result.Evidence.FirstOrDefault(e => e.Kind == nameof(EvidenceKind.IdentityContinuity)) is { } link ? link.Outcome == nameof(EvidenceOutcome.Passed) : (bool?)null;
