@@ -1,0 +1,662 @@
+{
+  "productCode": "NG-PRECLEARANCE",
+  "name": "VNTI pre-clearance, multiple entry (synthetic demo)",
+  "carrierPolicy": {
+    "availabilityTargetPercent": 99.5,
+    "fallback": "standard-document-checks",
+    "instructions": "Synthetic pilot: when the NG check does not answer, board on your usual document checks; the NG border decides on arrival.",
+    "contact": ""
+  },
+  "definition": {
+    "description": "Synthetic demo: the VNTI pre-clearance for Nigeria, multiple entries while valid. Granted automatically when every finding is Satisfied; anything else goes to an officer.",
+    "currency": "NGN",
+    "fees": [
+      {
+        "code": "base",
+        "label": "Authorisation fee",
+        "amount": 45000,
+        "appliesWhen": "always",
+        "recipient": "government",
+        "accountCode": "NG-GOV-VISA-01",
+        "description": {
+          "en": "Covers assessment of one application by the destination.",
+          "ar": "تغطي دراسة طلب واحد من قبل دولة الوجهة."
+        },
+        "labels": {
+          "ar": "رسوم التصريح"
+        }
+      }
+    ],
+    "questions": [
+      {
+        "id": "purpose",
+        "label": "Purpose of travel",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "id": "arrivalDate",
+        "label": "Intended arrival date",
+        "kind": "date",
+        "required": true
+      },
+      {
+        "id": "stayDays",
+        "label": "Length of stay (days)",
+        "kind": "number",
+        "required": true
+      },
+      {
+        "id": "funds",
+        "label": "Funds available for the stay (USD)",
+        "kind": "number",
+        "required": true
+      }
+    ],
+    "validityDays": 365,
+    "identity": {
+      "supportingDocuments": [
+        "RP"
+      ],
+      "supportingDocumentsRequired": false
+    },
+    "maxStayDays": 30,
+    "stay": {
+      "countingRule": "calendarDays",
+      "graceDays": 0,
+      "maxDaysInWindow": 90,
+      "windowDays": 180
+    },
+    "reconsiderationDays": 14,
+    "expediteAvailable": false,
+    "targets": {
+      "standardHours": 72
+    },
+    "rules": [
+      {
+        "id": "doc-authentic",
+        "dimension": "Identity",
+        "kind": "evidencePassed",
+        "evidence": "DocumentAuthenticity"
+      },
+      {
+        "id": "chip-pa",
+        "dimension": "Identity",
+        "kind": "chipVerified"
+      },
+      {
+        "id": "kyc-provider",
+        "dimension": "Identity",
+        "kind": "providerAccepted",
+        "values": [
+          "EU",
+          "NG"
+        ],
+        "minAssurance": 1
+      },
+      {
+        "id": "liveness",
+        "dimension": "Biometric",
+        "kind": "evidencePassed",
+        "evidence": "Liveness"
+      },
+      {
+        "id": "face-match",
+        "dimension": "Biometric",
+        "kind": "evidencePassed",
+        "evidence": "FaceMatch",
+        "minConfidence": 0.9,
+        "minQuality": 0.5,
+        "maxAgeDays": 365
+      },
+      {
+        "id": "screening",
+        "dimension": "SecurityCompliance",
+        "kind": "checkClear",
+        "check": "screening"
+      },
+      {
+        "id": "sltd",
+        "dimension": "SecurityCompliance",
+        "kind": "checkClear",
+        "check": "sltd"
+      },
+      {
+        "id": "funds",
+        "dimension": "Financial",
+        "kind": "fundsPerDay",
+        "answer": "funds",
+        "stayAnswer": "stayDays",
+        "minPerDay": 150
+      },
+      {
+        "id": "doc-validity",
+        "dimension": "ImmigrationTravel",
+        "kind": "documentValidity",
+        "answer": "arrivalDate",
+        "minMonths": 6
+      },
+      {
+        "id": "stay-length",
+        "dimension": "ImmigrationTravel",
+        "kind": "maxStay",
+        "answer": "stayDays"
+      }
+    ],
+    "workflow": {
+      "steps": [
+        {
+          "id": "screen",
+          "type": "externalCheck",
+          "check": "screening",
+          "next": "sltd"
+        },
+        {
+          "id": "sltd",
+          "type": "externalCheck",
+          "check": "sltd",
+          "next": "assess"
+        },
+        {
+          "id": "assess",
+          "type": "policy",
+          "next": "route"
+        },
+        {
+          "id": "route",
+          "type": "branch",
+          "when": "allSatisfied",
+          "then": "grant",
+          "else": "review"
+        },
+        {
+          "id": "grant",
+          "type": "autoGrant",
+          "next": "card"
+        },
+        {
+          "id": "review",
+          "type": "humanTask",
+          "role": "officer",
+          "next": "card"
+        },
+        {
+          "id": "card",
+          "type": "activity",
+          "activity": "cardIssuance",
+          "next": "end"
+        },
+        {
+          "id": "trip-issuer",
+          "type": "activity",
+          "activity": "consultIssuer",
+          "next": "trip-screen",
+          "name": "Consult issuer",
+          "description": "Before a declared trip, the traveller's home country re-confirms profile, passport, identity evidence and card (ADR-041)."
+        },
+        {
+          "id": "trip-screen",
+          "type": "activity",
+          "activity": "screening",
+          "next": "trip-assess",
+          "name": "Re-screen before travel"
+        },
+        {
+          "id": "trip-assess",
+          "type": "policy",
+          "next": "end",
+          "name": "Re-assess risk"
+        },
+        {
+          "id": "end",
+          "type": "end"
+        }
+      ],
+      "tripEntry": "trip-issuer"
+    },
+    "content": {
+      "summary": {
+        "en": "The VNTI pre-clearance for Nigeria: one approval, multiple entries while it is valid (synthetic demo content). Nigeria decides under its own law; it is not a visa and not a guarantee of entry; the border officer decides on arrival.",
+        "ar": "التصريح المسبق من VNTI إلى نيجيريا: موافقة واحدة ودخول متعدد طوال مدة صلاحيته (محتوى تجريبي). تقرر نيجيريا وفق قانونها؛ وهو ليس تأشيرة ولا يضمن الدخول؛ يقرر ضابط الحدود عند الوصول."
+      },
+      "eligibility": {
+        "en": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "You need a valid passport with a chip, a verified VNTI profile and a passport valid for at least six months after arrival."
+                }
+              ]
+            }
+          ]
+        },
+        "ar": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "تحتاج إلى جواز سفر إلكتروني (بشريحة) صالح وملف VNTI موثق، على أن يكون الجواز صالحاً لستة أشهر على الأقل بعد الوصول."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "howToApply": {
+        "en": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Choose Nigeria on the Apply page (you can choose several member countries in one application), answer its questions, attach the documents listed below and pay the fee. You can follow each country's decision under Applications."
+                }
+              ]
+            }
+          ]
+        },
+        "ar": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "اختر نيجيريا في صفحة التقديم (يمكنك اختيار عدة دول أعضاء في طلب واحد)، وأجب عن أسئلتها، وأرفق المستندات المذكورة أدناه، وادفع الرسوم. يمكنك متابعة قرار كل دولة في صفحة الطلبات."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "processing": {
+        "en": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Most applications are decided within five working days. Expedited processing, where offered, is faster."
+                }
+              ]
+            }
+          ]
+        },
+        "ar": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "يُبتّ في معظم الطلبات خلال خمسة أيام عمل. المعالجة المستعجلة، إن توفرت، أسرع."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "faq": [
+        {
+          "question": {
+            "en": "Can I enter more than once?",
+            "ar": "هل يمكنني الدخول أكثر من مرة؟"
+          },
+          "answer": {
+            "en": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Yes. The pre-clearance allows multiple entries while it is valid. Each stay is limited as shown on this page, and the border records every entry."
+                    }
+                  ]
+                }
+              ]
+            },
+            "ar": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "نعم. يسمح التصريح المسبق بالدخول عدة مرات طوال مدة صلاحيته. كل إقامة محدودة كما هو مبين في هذه الصفحة، وتسجل الحدود كل دخول."
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "question": {
+            "en": "Is the fee refunded if I am refused?",
+            "ar": "هل تُسترد الرسوم في حال الرفض؟"
+          },
+          "answer": {
+            "en": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "No. The fee pays for the assessment of the application."
+                    }
+                  ]
+                }
+              ]
+            },
+            "ar": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "لا. الرسوم مقابل دراسة الطلب."
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "pack": {
+    "about": "Country seed pack (ADR-050 format, African initial markets 18 Dec 2026) for Nigeria, a simulated member country of the demo. Products, fees, documents, processing times, ports list completeness and all translations are synthetic demo data and need review; nothing here is an official statement of Nigeria's rules.",
+    "verifiedOn": "2026-12-18",
+    "products": [
+      {
+        "productCode": "NG-HOME-APPROVAL",
+        "name": "Home country approval",
+        "definition": {
+          "kind": "homeApproval",
+          "description": "Approval by Nigeria of its own citizens' multi-country submissions before they go to the chosen countries (ADR-049; demo seed, synthetic).",
+          "currency": "NGN",
+          "fees": [],
+          "questions": [],
+          "validityDays": 365,
+          "maxStayDays": 1,
+          "targets": {
+            "standardHours": 48,
+            "expeditedHours": 24
+          },
+          "rules": [
+            {
+              "id": "doc-authentic",
+              "dimension": "Identity",
+              "kind": "evidencePassed",
+              "evidence": "DocumentAuthenticity"
+            },
+            {
+              "id": "chip-pa",
+              "dimension": "Identity",
+              "kind": "chipVerified"
+            },
+            {
+              "id": "liveness",
+              "dimension": "Biometric",
+              "kind": "evidencePassed",
+              "evidence": "Liveness"
+            },
+            {
+              "id": "face-match",
+              "dimension": "Biometric",
+              "kind": "evidencePassed",
+              "evidence": "FaceMatch",
+              "minConfidence": 0.9,
+              "minQuality": 0.5,
+              "maxAgeDays": 365
+            },
+            {
+              "id": "screening",
+              "dimension": "SecurityCompliance",
+              "kind": "checkClear",
+              "check": "screening"
+            },
+            {
+              "id": "sltd",
+              "dimension": "SecurityCompliance",
+              "kind": "checkClear",
+              "check": "sltd"
+            }
+          ],
+          "workflow": {
+            "steps": [
+              {
+                "id": "screen",
+                "type": "activity",
+                "activity": "screening",
+                "next": "risk",
+                "name": "National screening"
+              },
+              {
+                "id": "risk",
+                "type": "activity",
+                "activity": "riskAssessment",
+                "next": "assess",
+                "name": "Risk rules"
+              },
+              {
+                "id": "assess",
+                "type": "policy",
+                "next": "route"
+              },
+              {
+                "id": "route",
+                "type": "branch",
+                "name": "Risk and evidence",
+                "cases": [
+                  {
+                    "label": "High or critical risk",
+                    "condition": {
+                      "combine": "and",
+                      "rules": [
+                        {
+                          "field": "risk.level",
+                          "operator": "in",
+                          "values": [
+                            "high",
+                            "critical"
+                          ]
+                        }
+                      ]
+                    },
+                    "next": "review"
+                  },
+                  {
+                    "label": "All rules satisfied",
+                    "condition": {
+                      "combine": "and",
+                      "rules": [
+                        {
+                          "field": "assessment.allSatisfied",
+                          "operator": "equals",
+                          "value": "true"
+                        }
+                      ]
+                    },
+                    "next": "grant"
+                  }
+                ],
+                "else": "review"
+              },
+              {
+                "id": "grant",
+                "type": "autoGrant",
+                "next": "end"
+              },
+              {
+                "id": "review",
+                "type": "humanTask",
+                "role": "officer",
+                "next": "end",
+                "dueHours": 48,
+                "outcomes": [
+                  {
+                    "outcome": "grant"
+                  },
+                  {
+                    "outcome": "refuse"
+                  }
+                ]
+              },
+              {
+                "id": "end",
+                "type": "end"
+              }
+            ]
+          },
+          "defaultLanguage": "en"
+        }
+      }
+    ],
+    "notifications": [
+      {
+        "eventKey": "default",
+        "language": "en",
+        "channel": "email",
+        "subject": "Application {applicationNumber}: {status}",
+        "body": "Your application to {destination} is now {status}. {nextAction}"
+      },
+      {
+        "eventKey": "Granted",
+        "language": "en",
+        "channel": "email",
+        "subject": "Application {applicationNumber} granted",
+        "body": "Good news: {destination} has granted application {applicationNumber}. The border officer still makes the final decision on arrival. {nextAction}"
+      },
+      {
+        "eventKey": "InformationRequested",
+        "language": "en",
+        "channel": "email",
+        "subject": "More information needed for {applicationNumber}",
+        "body": "{destination} needs more information to decide application {applicationNumber}. {nextAction}"
+      },
+      {
+        "eventKey": "Refused",
+        "language": "en",
+        "channel": "email",
+        "subject": "Decision on application {applicationNumber}",
+        "body": "{destination} has refused application {applicationNumber}. You can see the reason and your options in the app. {nextAction}"
+      },
+      {
+        "eventKey": "default",
+        "language": "ar",
+        "channel": "email",
+        "subject": "الطلب {applicationNumber}: {status}",
+        "body": "أصبحت حالة طلبك إلى {destination}: {status}. {nextAction}"
+      },
+      {
+        "eventKey": "Granted",
+        "language": "ar",
+        "channel": "email",
+        "subject": "تمت الموافقة على الطلب {applicationNumber}",
+        "body": "خبر سار: وافقت {destination} على الطلب {applicationNumber}. يبقى القرار النهائي لضابط الحدود عند الوصول. {nextAction}"
+      },
+      {
+        "eventKey": "InformationRequested",
+        "language": "ar",
+        "channel": "email",
+        "subject": "مطلوب معلومات إضافية للطلب {applicationNumber}",
+        "body": "تحتاج {destination} إلى معلومات إضافية للبت في الطلب {applicationNumber}. {nextAction}"
+      },
+      {
+        "eventKey": "Refused",
+        "language": "ar",
+        "channel": "email",
+        "subject": "القرار بشأن الطلب {applicationNumber}",
+        "body": "رفضت {destination} الطلب {applicationNumber}. يمكنك الاطلاع على السبب وخياراتك في التطبيق. {nextAction}"
+      }
+    ],
+    "settings": {
+      "name": "Demo preferences (synthetic)",
+      "description": "ADR-049 demo seed: payment, card and non-member preferences and example risk rules. All values synthetic.",
+      "body": {
+        "applications": {
+          "acceptNonMemberNationals": true,
+          "paymentMode": "perCountry",
+          "cardIssue": "automatic"
+        },
+        "risk": {
+          "criteria": [
+            {
+              "id": "first-visit",
+              "name": "First visit, identity checked at the destination",
+              "axis": "likelihood",
+              "score": 3,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "applicant.firstVisit",
+                    "operator": "equals",
+                    "value": "true"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "no-home-attestation",
+              "name": "No home country attestation",
+              "axis": "severity",
+              "score": 2,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "application.homeAttestation",
+                    "operator": "equals",
+                    "value": "false"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "expedited",
+              "name": "Expedited request",
+              "axis": "likelihood",
+              "score": 2,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "application.expedited",
+                    "operator": "equals",
+                    "value": "true"
+                  }
+                ]
+              }
+            }
+          ],
+          "mediumFrom": 5,
+          "highFrom": 10,
+          "criticalFrom": 17
+        }
+      }
+    }
+  }
+}

@@ -13,7 +13,7 @@ RUN set -e; \
     for p in Vnti.Api.Main Vnti.Api.Integration Vnti.Admin; do \
       dotnet publish "Platform/Backplane/$p/$p.csproj" -c Release -o "/out/$p"; \
     done; \
-    for c in Jamaica TrinidadAndTobago Barbados Guyana Bahamas Haiti Suriname Belize Jordan; do \
+    for c in Jamaica TrinidadAndTobago Barbados Guyana Bahamas Haiti Suriname Belize Jordan Kenya Rwanda Uganda Ghana Nigeria Senegal CoteDIvoire Angola Zambia SouthAfrica; do \
       dotnet publish "Platform/Business/Vnti.Business.$c/Vnti.Business.$c.csproj" -c Release -o "/out/Vnti.Business.$c"; \
     done; \
     dotnet publish Platform/Simulation/Vnti.Simulation.Api/Vnti.Simulation.Api.csproj -c Release -o /out/Vnti.Simulation.Api

@@ -37,11 +37,16 @@ seed:
 simulation:
   enabled: true
   baseUrl: http://simulation.vnti-jm-local.svc.cluster.local/
-# All four default demo countries (JO: ADR-050) run in this cluster: peers call each other in-cluster.
+# All nine demo countries run in this cluster: peers call each other in-cluster.
 members:
   - { code: JM, homeIntegrationUrl: "http://home-api-integration.vnti-jm-local.svc.cluster.local", nodeIntegrationUrl: "http://node-api-integration.vnti-jm-local.svc.cluster.local" }
   - { code: TT, homeIntegrationUrl: "http://home-api-integration.vnti-tt-local.svc.cluster.local", nodeIntegrationUrl: "http://node-api-integration.vnti-tt-local.svc.cluster.local" }
   - { code: BB, homeIntegrationUrl: "http://home-api-integration.vnti-bb-local.svc.cluster.local", nodeIntegrationUrl: "http://node-api-integration.vnti-bb-local.svc.cluster.local" }
+  - { code: GY, homeIntegrationUrl: "http://home-api-integration.vnti-gy-local.svc.cluster.local", nodeIntegrationUrl: "http://node-api-integration.vnti-gy-local.svc.cluster.local" }
+  - { code: BS, homeIntegrationUrl: "http://home-api-integration.vnti-bs-local.svc.cluster.local", nodeIntegrationUrl: "http://node-api-integration.vnti-bs-local.svc.cluster.local" }
+  - { code: HT, homeIntegrationUrl: "http://home-api-integration.vnti-ht-local.svc.cluster.local", nodeIntegrationUrl: "http://node-api-integration.vnti-ht-local.svc.cluster.local" }
+  - { code: SR, homeIntegrationUrl: "http://home-api-integration.vnti-sr-local.svc.cluster.local", nodeIntegrationUrl: "http://node-api-integration.vnti-sr-local.svc.cluster.local" }
+  - { code: BZ, homeIntegrationUrl: "http://home-api-integration.vnti-bz-local.svc.cluster.local", nodeIntegrationUrl: "http://node-api-integration.vnti-bz-local.svc.cluster.local" }
   - { code: JO, homeIntegrationUrl: "http://home-api-integration.vnti-jo-local.svc.cluster.local", nodeIntegrationUrl: "http://node-api-integration.vnti-jo-local.svc.cluster.local" }
 services:
   business: { replicas: 1 }

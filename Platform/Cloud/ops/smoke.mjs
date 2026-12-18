@@ -3,7 +3,7 @@
 // Checks every service of every country in VNTI_COUNTRIES, then runs one synthetic traveller end to end:
 // register at the first country's home service, verify the e-mail, complete the profile, apply to the second
 // country, pay at the payment simulator, and have that country's officer grant the case.
-//   node Platform/Cloud/ops/smoke.mjs                 (JM,TT,BB,JO, the default stack)
+//   node Platform/Cloud/ops/smoke.mjs                 (all nine demo countries, the default stack)
 //   VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO node Platform/Cloud/ops/smoke.mjs
 // Hosted demo (deployment/hostinger.md): VNTI_SMOKE_DOMAIN=<domain> uses https://<service>-<country>.<domain>; with the
 // demo gate on, VNTI_SMOKE_AUTH=user:password is sent to the portals, consoles and simulators. VNTI_SECRETS points at
@@ -17,16 +17,16 @@ const secrets = process.env.VNTI_SECRETS ?? join(dirname(fileURLToPath(import.me
 const host = process.env.VNTI_SMOKE_HOST ?? 'localhost';
 const domain = process.env.VNTI_SMOKE_DOMAIN;
 const gate = process.env.VNTI_SMOKE_AUTH ? `Basic ${Buffer.from(process.env.VNTI_SMOKE_AUTH).toString('base64')}` : null;
-const countries = (process.env.VNTI_COUNTRIES ?? 'JM,TT,BB,JO').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean);
+const countries = (process.env.VNTI_COUNTRIES ?? 'JM,TT,BB,GY,BS,HT,SR,BZ,JO').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean);
 
 // Port plan of docker-compose.yml, in the order of Vnti.Admin/DevSetup/DemoCountries.cs.
-const order = ['JM', 'TT', 'BB', 'GY', 'BS', 'HT', 'SR', 'BZ', 'JO'];
-const travellerPorts = [3000, 3003, 3004, 3005, 3006, 3007, 3008, 3009, 3010];
-const governmentPorts = [3001, 3002, 3011, 3012, 3013, 3014, 3015, 3016, 3017];
+const order = ['JM', 'TT', 'BB', 'GY', 'BS', 'HT', 'SR', 'BZ', 'JO', 'KE', 'RW', 'UG', 'GH', 'NG', 'SN', 'CI', 'AO', 'ZM', 'ZA'];
+const travellerPorts = [3000, 3003, 3004, 3005, 3006, 3007, 3008, 3009, 3010, 3101, 3102, 3103, 3104, 3105, 3106, 3107, 3108, 3109, 3110];
+const governmentPorts = [3001, 3002, 3011, 3012, 3013, 3014, 3015, 3016, 3017, 3111, 3112, 3113, 3114, 3115, 3116, 3117, 3118, 3119, 3120];
 const ports = (cc) => {
 	const i = order.indexOf(cc);
 	if (i < 0) throw new Error(`Unknown demo country ${cc}`);
-	return { home: 5101 + i, node: 5201 + i, nodeIntegration: 5211 + i, traveller: travellerPorts[i], government: governmentPorts[i] };
+	return { home: i < 9 ? 5101 + i : 5112 + i, node: i < 9 ? 5201 + i : 5212 + i, nodeIntegration: i < 9 ? 5211 + i : 5222 + i, traveller: travellerPorts[i], government: governmentPorts[i] };
 };
 // Base URL of each service of a country: published ports locally, subdomains when hosted.
 const urls = (cc) => {

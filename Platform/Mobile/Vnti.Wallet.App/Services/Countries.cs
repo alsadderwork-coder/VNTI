@@ -9,6 +9,7 @@ public static class Countries
     {
         ["JAM"] = "JM", ["TTO"] = "TT", ["BRB"] = "BB", ["GUY"] = "GY", ["BHS"] = "BS", ["HTI"] = "HT", ["SUR"] = "SR", ["BLZ"] = "BZ",
         ["JOR"] = "JO", ["ARE"] = "AE", ["SAU"] = "SA", ["GBR"] = "GB", ["USA"] = "US", ["CAN"] = "CA", ["NGA"] = "NG", ["GHA"] = "GH",
+        ["KEN"] = "KE", ["RWA"] = "RW", ["UGA"] = "UG", ["SEN"] = "SN", ["CIV"] = "CI", ["AGO"] = "AO", ["ZMB"] = "ZM", ["ZAF"] = "ZA",
     };
 
     public static string Name(string code)

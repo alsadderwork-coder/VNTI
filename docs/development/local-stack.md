@@ -1,6 +1,6 @@
 # Running the VNTI pilot locally
 
-The local stack runs the P0 pilot on one machine with Docker: four member countries, Jamaica (JM), Trinidad and Tobago (TT), Barbados (BB) and Jordan (JO, ADR-050: a simulated member with a civil register and PKD page), each with a traveller home service (its own databases and traveller portal) and a National Node (ADR-031, no central Hub), simulators for every external provider, the traveller portal, and one government portal per country with case work and, ADR-052, the Citizen profiles section that replaced the operations console. Everything uses synthetic data and development keys generated on first start.
+The local stack runs the P0 pilot on one machine with Docker: by default nine member countries, the eight Caribbean countries (Jamaica JM, Trinidad and Tobago TT, Barbados BB, Guyana GY, Bahamas BS, Haiti HT, Suriname SR, Belize BZ) and Jordan (JO, ADR-050: a simulated member with a civil register and PKD page); the ten African countries are added with one switch (see below), each with a traveller home service (its own databases and traveller portal) and a National Node (ADR-031, no central Hub), simulators for every external provider, the traveller portal, and one government portal per country with case work and, ADR-052, the Citizen profiles section that replaced the operations console. Everything uses synthetic data and development keys generated on first start.
 
 To host the same stack as an internet-facing demo on one Hostinger VPS, see [deployment/hostinger.md](../deployment/hostinger.md) (ADR-036).
 
@@ -17,17 +17,19 @@ From the repository root:
 docker compose -f Platform/Cloud/docker-compose.yml up --build -d
 ```
 
-All nine demo countries (adding Guyana, Bahamas, Haiti, Suriname and Belize, ADR-033 D1) need about twice the memory:
+The default set (nine countries, 66 containers) used about 5.5 GB of memory once started (measured 18 December 2026). The ten African countries (Kenya KE, Rwanda RW, Uganda UG, Ghana GH, Nigeria NG, Senegal SN, Côte d'Ivoire CI, Angola AO, Zambia ZM, South Africa ZA; ADR-060) run with the `africa` profile; all 19 countries are 136 containers and used about 13 GB, so they need a machine with 16 GB or more:
 
 ```bash
-VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO docker compose -f Platform/Cloud/docker-compose.yml --profile caribbean-all up --build -d
+VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO,KE,RW,UG,GH,NG,SN,CI,AO,ZM,ZA docker compose -f Platform/Cloud/docker-compose.yml --profile africa up --build -d
 ```
+
+Every country runs on the simulators only: each Business host connects its payment, KYC, border, national ETA, screening, SLTD, financial evidence, card print and notification adapters to the simulators.
 
 Only the country names, codes and currencies are real; products, fees, legal citations and people are synthetic. If you change `VNTI_COUNTRIES` after a first start, delete `Platform/Cloud/secrets/` so the keys and member lists are generated for the new set.
 
 Start order is handled by the compose file: `devsetup` writes keys, the trust bundle and per-service settings into `Platform/Cloud/secrets/` (git-ignored, kept between runs), PostgreSQL creates one database per store, `migrator` applies the SQL migrations, then the home services, nodes, simulators and web apps start. Each node seeds its sample product, officer accounts and two verifiers, and publishes the product to every home service's catalogue.
 
-Sign-in details: `Platform/Cloud/secrets/credentials.txt`, and on each sign-in page under "Test users" (development only, ADR-029): choose one to fill the form. Each destination has an officer and two supervisors, and the platform has two reviewers, so dual-control steps can be tried.
+Sign-in details: `Platform/Cloud/secrets/credentials.txt`, and on each sign-in page under "Test users" (development only, ADR-029): choose one to fill the form. Each destination has an officer and two supervisors, and the platform has two reviewers, so dual-control steps can be tried. Each country also has a Technical Admin (`technical-admin@<cc>.vnti.test`, role `technical-admin`) holding every staff permission of that country, citizen profile work included; dual control still needs a second person.
 
 Country seed packs (ADR-042, ADR-050): the files are `Platform/Backplane/Vnti.Admin/Data/Seeds/<CC>-<yyyyMMddHHmm>.CountryPack.json`. DevSetup sets `Seed__CountryPack=true`, so each node also publishes its seed file's `pack`: since ADR-053 that is the home approval service, settings and notification templates; the destination service is the one pre-clearance service. The earlier extra services (for example JM-VISA-PTA and JM-TRANSIT, TT-EVISA, BB-FFM, SR-ENTRY-FEE) are in `Vnti.Admin/Data/Examples`; their HTTP steps call the simulated national register (`/national/v1/{country}/history`, `/entry-fee`, `/free-movement`, `/arrival-card`). The content says which rules come from which public source; fees, documents and translations are synthetic. Each part of a file is applied once and recorded in the node's `seed_history` table with its checksum; a file changed after it was applied is logged and not applied again (reset the stack to apply it). `dotnet Vnti.Admin.dll seed status [CC]` lists the files and, with `VNTI_MIGRATOR_CONNECTION` set to a node database, which parts are pending, applied or changed.
 
@@ -52,11 +54,12 @@ Access between countries: government portal, *Integration clients*, signed in as
 | http://localhost:5300/registry/jor | Jordan's simulated civil register and PKD page (ADR-050), described below |
 | http://localhost:5300/pkd/v1/masterlist.ml, /pkd/v1/download.ldif, /pkd/v1/download.pem | ADR-057: synthetic PKD of the demo countries, for the government portal's PKD page (`/profiles/pkd`, add a source with address `http://simulators/pkd/v1/masterlist.ml`) |
 | http://localhost:3004, 3011 | Barbados: traveller portal, government portal. A full member since ADR-053, with its own BB-PRECLEARANCE service |
-| http://localhost:5101, 5102, 5103 | Home service APIs, JM, TT and BB (ADR-031: there is no Hub) |
-| http://localhost:5201, 5202, 5203 | Node JM, TT and BB APIs (main hosts) |
+| http://localhost:5101 to 5109 | Home service APIs, in the order JM, TT, BB, GY, BS, HT, SR, BZ, JO (ADR-031: there is no Hub) |
+| http://localhost:5201 to 5209 | Node APIs (main hosts), same order |
+| http://localhost:3005 to 3009, 3012 to 3016 | GY, BS, HT, SR, BZ: traveller portals, government portals (same order) |
 | http://localhost:5111 to 5119, 5211 to 5219 | ADR-044: integration hosts of the home services and nodes (federation, member list, webhooks, callbacks, feeds), same country order; the simulators and the other deployments call them inside the compose network, the ports are for inspection only (the hosted demo publishes none) |
 | (not published) | `business-<cc>`: the country's Business host (gRPC adapters to outside systems), called only by that country's main and integration hosts |
-| `--profile caribbean-all` | GY, BS, HT, SR, BZ: home APIs 5104 to 5108, nodes 5204 to 5208, traveller portals 3005 to 3009, government portals 3012 to 3016 (same order) |
+| `--profile africa` | KE, RW, UG, GH, NG, SN, CI, AO, ZM, ZA in that order: traveller portals 3101 to 3110, government portals 3111 to 3120, home APIs 5121 to 5130 (integration 5131 to 5140), nodes 5221 to 5230 (integration 5231 to 5240) |
 | localhost:5433 | PostgreSQL (user `vnti`, password in `secrets/postgres-password`) |
 
 ### With Redis and Kafka (ADR-043)
@@ -90,7 +93,7 @@ With the stack running, check every service and one traveller end to end (Node 2
 
 ```
 node Platform/Cloud/ops/smoke.mjs
-VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO node Platform/Cloud/ops/smoke.mjs   # the caribbean-all profile
+VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO,KE,RW,UG,GH,NG,SN,CI,AO,ZM,ZA node Platform/Cloud/ops/smoke.mjs   # with the africa profile
 ```
 
 It checks the health of each home service, node and the simulators, each node's member list, the sign-in pages of
@@ -126,7 +129,7 @@ real deployment.
 20. Load test: `Platform/Tests/load/pilot.js` (k6), see `docs/deployment/load-test.md`.
 21. APEC-style features (ADR-028). Home attestation: a traveller with nationality TTO and a TTO passport asks for one under Profile; a TT supervisor issues it under Home attestations; an application to JM (which accepts attestations) then carries it, and JM's case shows it. Card: Card in the traveller portal (printable) or the Card tab in the app. Apply offers "Select all destinations" and a priority box per destination. Employer: add it under Profile before applying to JM, change it after a grant, and the JM case shows an employer-change review. Renew and "Lost or replaced phone?" are on Applications. Lanes-only: set `Node__Programme__Participation=lanesOnly` in a node's env file and restart it; the home services then list that country as lanes only and accept applications to it only for lane enrolment products. The expiry reminder goes out from the home service's job (`Jobs__IntervalSeconds`) 90 days before expiry.
 
-22. Market entry features (ADR-033). Since ADR-053 every country seeds one service, VNTI pre-clearance (multiple entry); the earlier research products, including Barbados's lane enrolment with a national ID card (BB-LANES) and the visa-type services, are kept in `Platform/Backplane/Vnti.Admin/Data/Examples/<CC>.ExtraProducts.json`. To try one, paste it into a government portal's service editor (JSON view) and publish it with two supervisors. ID card: add a national identity card (type ID, TD1) under Profile next to the passport; a published BB-LANES then offers a choice of travel document. Lane enrolment: apply to BB-LANES; the card and the border check say "no visa effect". Lane recognition: a wallet presentation to a JM border verifier of a lane credential answers `lane-recognised` with its issuing country, never "authorised". Legal basis: the Products page of each government portal shows the register (SYNTHETIC in development); remove one `Node__LegalBasis__Exchange__<CC>` line from a node env file and restart to see publication blocked and that country's travellers refused. National ETA link: run with `--profile caribbean-all`; Guyana's GY-PRECLEARANCE is linked to the simulated national system (`GET http://localhost:5300/national/v1/GY/authorisations/{number}`); switch the outage `national` on at http://localhost:5300 to see `pending-national` until it is back.
+22. Market entry features (ADR-033). Since ADR-053 every country seeds one service, VNTI pre-clearance (multiple entry); the earlier research products, including Barbados's lane enrolment with a national ID card (BB-LANES) and the visa-type services, are kept in `Platform/Backplane/Vnti.Admin/Data/Examples/<CC>.ExtraProducts.json`. To try one, paste it into a government portal's service editor (JSON view) and publish it with two supervisors. ID card: add a national identity card (type ID, TD1) under Profile next to the passport; a published BB-LANES then offers a choice of travel document. Lane enrolment: apply to BB-LANES; the card and the border check say "no visa effect". Lane recognition: a wallet presentation to a JM border verifier of a lane credential answers `lane-recognised` with its issuing country, never "authorised". Legal basis: the Products page of each government portal shows the register (SYNTHETIC in development); remove one `Node__LegalBasis__Exchange__<CC>` line from a node env file and restart to see publication blocked and that country's travellers refused. National ETA link: Guyana's GY-PRECLEARANCE is linked to the simulated national system (`GET http://localhost:5300/national/v1/GY/authorisations/{number}`); switch the outage `national` on at http://localhost:5300 to see `pending-national` until it is back.
 
 23. First-time visitors (ADR-034). Register at the Jamaica traveller portal with a non-member nationality (for example KEN) and choose "the member country I will visit first" under Profile. Apply to JM and pay: JM's workflow branches on `firstVisit` to its destination identity step, and the application shows "Verify my identity", which opens the simulated provider session (http://localhost:5300/identity/...). Complete it; the case then reaches the JM officer. After the grant the border check says first arrival and no fast-track lanes; post an entry with `POST http://localhost:5300/border/v1/JM/crossings` and the traveller becomes a visited traveller. The designer in the government portal offers the activity "Destination identity check" and the condition "Applicant is a first-time visitor".
 

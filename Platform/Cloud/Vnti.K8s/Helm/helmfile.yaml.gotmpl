@@ -1,5 +1,7 @@
 # VNTI without Argo CD (ADR-045): the same charts and value files the Argo CD chart uses, installed with helmfile.
 #   VNTI_SITES=jm helmfile -e k8s-local apply           # only the listed sites (comma-separated)
+#   The ten African sites (ke, rw, ug, gh, ng, sn, ci, ao, zm, za) are in values.yaml but not in k8s-local by default:
+#   add them to the sites list below and to members in Charts/platform/values-k8s-local.yaml to run them.
 #   helmfile -e k8s-pilot apply                       # every site in the environment's sites list
 # Per site: namespace vnti-<site>-<suffix> (created first, with its Secrets: docs/deployment/kubernetes.md), the
 # infrastructure charts switched on in Charts/platform/values-<env>.yaml (infrastructure.<name>.enabled/version),
@@ -7,7 +9,7 @@
 environments:
   k8s-local:
     values:
-      - sites: [jm, tt, bb, jo]
+      - sites: [jm, tt, bb, gy, bs, ht, sr, bz, jo]
   k8s-pilot:
     values:
       - sites: [jm, tt, bb]

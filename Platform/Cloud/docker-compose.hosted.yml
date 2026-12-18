@@ -2,7 +2,8 @@
 # with Docker. Demo only: simulated providers, synthetic data, demo secrets generated on the server. Not a government deployment.
 #   cp hosted.env.example .env && edit it (VNTI_DOMAIN, VNTI_ACME_EMAIL)
 #   docker compose -f docker-compose.yml -f docker-compose.hosted.yml up -d --build
-# All nine countries: also set VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO in .env and add --profile caribbean-all.
+# The nine Caribbean and Jordan countries run by default. The ten African countries also need
+# VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO,KE,RW,UG,GH,NG,SN,CI,AO,ZM,ZA in .env and --profile africa (a KVM 4 server).
 # Jordan (JO) runs here too, but its civil register and PKD page (ADR-050) is off on a hosted demo: no real personal
 # data on an internet-facing server.
 # Only the proxy publishes ports (80, 443); every service is reached as https://<service>-<country>.<VNTI_DOMAIN>.
@@ -19,7 +20,7 @@ services:
   devsetup:
     environment:
       VNTI_PUBLIC_DOMAIN: ${VNTI_DOMAIN:?set VNTI_DOMAIN in .env}
-    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.Admin && dotnet Vnti.Admin.dll dev-setup /secrets $${VNTI_COUNTRIES:-JM,TT,BB,JO} --public-domain=$$VNTI_PUBLIC_DOMAIN && chmod -R a+rX /secrets"]
+    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.Admin && dotnet Vnti.Admin.dll dev-setup /secrets $${VNTI_COUNTRIES:-JM,TT,BB,GY,BS,HT,SR,BZ,JO} --public-domain=$$VNTI_PUBLIC_DOMAIN && chmod -R a+rX /secrets"]
 
   proxy:
     image: caddy:2
@@ -77,6 +78,46 @@ services:
           - gov-jo.${VNTI_DOMAIN}
           - home-jo.${VNTI_DOMAIN}
           - node-jo.${VNTI_DOMAIN}
+          - travel-ke.${VNTI_DOMAIN}
+          - gov-ke.${VNTI_DOMAIN}
+          - home-ke.${VNTI_DOMAIN}
+          - node-ke.${VNTI_DOMAIN}
+          - travel-rw.${VNTI_DOMAIN}
+          - gov-rw.${VNTI_DOMAIN}
+          - home-rw.${VNTI_DOMAIN}
+          - node-rw.${VNTI_DOMAIN}
+          - travel-ug.${VNTI_DOMAIN}
+          - gov-ug.${VNTI_DOMAIN}
+          - home-ug.${VNTI_DOMAIN}
+          - node-ug.${VNTI_DOMAIN}
+          - travel-gh.${VNTI_DOMAIN}
+          - gov-gh.${VNTI_DOMAIN}
+          - home-gh.${VNTI_DOMAIN}
+          - node-gh.${VNTI_DOMAIN}
+          - travel-ng.${VNTI_DOMAIN}
+          - gov-ng.${VNTI_DOMAIN}
+          - home-ng.${VNTI_DOMAIN}
+          - node-ng.${VNTI_DOMAIN}
+          - travel-sn.${VNTI_DOMAIN}
+          - gov-sn.${VNTI_DOMAIN}
+          - home-sn.${VNTI_DOMAIN}
+          - node-sn.${VNTI_DOMAIN}
+          - travel-ci.${VNTI_DOMAIN}
+          - gov-ci.${VNTI_DOMAIN}
+          - home-ci.${VNTI_DOMAIN}
+          - node-ci.${VNTI_DOMAIN}
+          - travel-ao.${VNTI_DOMAIN}
+          - gov-ao.${VNTI_DOMAIN}
+          - home-ao.${VNTI_DOMAIN}
+          - node-ao.${VNTI_DOMAIN}
+          - travel-zm.${VNTI_DOMAIN}
+          - gov-zm.${VNTI_DOMAIN}
+          - home-zm.${VNTI_DOMAIN}
+          - node-zm.${VNTI_DOMAIN}
+          - travel-za.${VNTI_DOMAIN}
+          - gov-za.${VNTI_DOMAIN}
+          - home-za.${VNTI_DOMAIN}
+          - node-za.${VNTI_DOMAIN}
     depends_on:
       devsetup:
         condition: service_completed_successfully
@@ -332,6 +373,276 @@ services:
       ORIGIN: https://gov-jo.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-jo.json
+
+  home-ke:
+    ports: !reset []
+
+  node-ke:
+    ports: !reset []
+
+  home-ke-integration:
+    ports: !reset []
+
+  node-ke-integration:
+    ports: !reset []
+
+  traveller-portal-ke:
+    ports: !reset []
+    environment:
+      ORIGIN: https://travel-ke.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-ke.json
+
+  government-portal-ke:
+    ports: !reset []
+    environment:
+      ORIGIN: https://gov-ke.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-ke.json
+
+  home-rw:
+    ports: !reset []
+
+  node-rw:
+    ports: !reset []
+
+  home-rw-integration:
+    ports: !reset []
+
+  node-rw-integration:
+    ports: !reset []
+
+  traveller-portal-rw:
+    ports: !reset []
+    environment:
+      ORIGIN: https://travel-rw.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-rw.json
+
+  government-portal-rw:
+    ports: !reset []
+    environment:
+      ORIGIN: https://gov-rw.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-rw.json
+
+  home-ug:
+    ports: !reset []
+
+  node-ug:
+    ports: !reset []
+
+  home-ug-integration:
+    ports: !reset []
+
+  node-ug-integration:
+    ports: !reset []
+
+  traveller-portal-ug:
+    ports: !reset []
+    environment:
+      ORIGIN: https://travel-ug.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-ug.json
+
+  government-portal-ug:
+    ports: !reset []
+    environment:
+      ORIGIN: https://gov-ug.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-ug.json
+
+  home-gh:
+    ports: !reset []
+
+  node-gh:
+    ports: !reset []
+
+  home-gh-integration:
+    ports: !reset []
+
+  node-gh-integration:
+    ports: !reset []
+
+  traveller-portal-gh:
+    ports: !reset []
+    environment:
+      ORIGIN: https://travel-gh.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-gh.json
+
+  government-portal-gh:
+    ports: !reset []
+    environment:
+      ORIGIN: https://gov-gh.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-gh.json
+
+  home-ng:
+    ports: !reset []
+
+  node-ng:
+    ports: !reset []
+
+  home-ng-integration:
+    ports: !reset []
+
+  node-ng-integration:
+    ports: !reset []
+
+  traveller-portal-ng:
+    ports: !reset []
+    environment:
+      ORIGIN: https://travel-ng.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-ng.json
+
+  government-portal-ng:
+    ports: !reset []
+    environment:
+      ORIGIN: https://gov-ng.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-ng.json
+
+  home-sn:
+    ports: !reset []
+
+  node-sn:
+    ports: !reset []
+
+  home-sn-integration:
+    ports: !reset []
+
+  node-sn-integration:
+    ports: !reset []
+
+  traveller-portal-sn:
+    ports: !reset []
+    environment:
+      ORIGIN: https://travel-sn.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-sn.json
+
+  government-portal-sn:
+    ports: !reset []
+    environment:
+      ORIGIN: https://gov-sn.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-sn.json
+
+  home-ci:
+    ports: !reset []
+
+  node-ci:
+    ports: !reset []
+
+  home-ci-integration:
+    ports: !reset []
+
+  node-ci-integration:
+    ports: !reset []
+
+  traveller-portal-ci:
+    ports: !reset []
+    environment:
+      ORIGIN: https://travel-ci.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-ci.json
+
+  government-portal-ci:
+    ports: !reset []
+    environment:
+      ORIGIN: https://gov-ci.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-ci.json
+
+  home-ao:
+    ports: !reset []
+
+  node-ao:
+    ports: !reset []
+
+  home-ao-integration:
+    ports: !reset []
+
+  node-ao-integration:
+    ports: !reset []
+
+  traveller-portal-ao:
+    ports: !reset []
+    environment:
+      ORIGIN: https://travel-ao.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-ao.json
+
+  government-portal-ao:
+    ports: !reset []
+    environment:
+      ORIGIN: https://gov-ao.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-ao.json
+
+  home-zm:
+    ports: !reset []
+
+  node-zm:
+    ports: !reset []
+
+  home-zm-integration:
+    ports: !reset []
+
+  node-zm-integration:
+    ports: !reset []
+
+  traveller-portal-zm:
+    ports: !reset []
+    environment:
+      ORIGIN: https://travel-zm.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-zm.json
+
+  government-portal-zm:
+    ports: !reset []
+    environment:
+      ORIGIN: https://gov-zm.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-zm.json
+
+  home-za:
+    ports: !reset []
+
+  node-za:
+    ports: !reset []
+
+  home-za-integration:
+    ports: !reset []
+
+  node-za-integration:
+    ports: !reset []
+
+  traveller-portal-za:
+    ports: !reset []
+    environment:
+      ORIGIN: https://travel-za.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-za.json
+
+  government-portal-za:
+    ports: !reset []
+    environment:
+      ORIGIN: https://gov-za.${VNTI_DOMAIN}
+      SECURE_COOKIES: "true"
+      VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-za.json
 
 volumes:
   caddy-data:

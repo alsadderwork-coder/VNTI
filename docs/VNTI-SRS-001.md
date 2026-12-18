@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.2, country forms per nationality, a payment switch per service and a common form experience (supersedes 3.1; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.3, nineteen demo member countries and a Technical Admin per country (supersedes 3.2; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 17 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -39,6 +39,7 @@ security team, government stakeholders, and Claude Code\
 | 3.0 | 17 December 2026 | Ahmad (13:38 UTC: "for now we will have only one service is the global pre-clearance and multiple entry visa for all the member countries now no need for multiple service and he select the service") | ADR-053: FR-DST-012 added (one pre-clearance service, multiple entry, per member country; traveller chooses countries; never called a visa unless the country's law gives it that effect). Assumptions A213 to A218, open item O29 |
 | 3.1 | 17 December 2026 | Ahmad (15:19 UTC: "Now make sure the system is using RBac/Abac for everything including the integration client You can check how aman user permissions work for your reference Also don't forget the dynamic risk matrix builder like aman must be there") | ADR-055: FR-ADM-012 added (attribute rules on staff accounts and integration clients); FR-APP-025 amended (matrix size, step names, painted cells, criteria placed on a cell, combination method, builder with a live test); AT-062 added. Assumptions A224 to A231, open item O30 |
 | 3.2 | 18 December 2026 | Ahmad (05:17 UTC: "each country can set a form for certin nationalities , and can also set a payment every time , when the user wanted to add country to the application"; 05:30 UTC: red stars on required fields, modern controls, errors under the field instead of HTML5 messages, toasts top right, back to the list page after add or edit) | ADR-059: FR-DST-013 and FR-DST-014 added (forms per nationality, payment switch); FR-ADM-013 added (form experience in the portals); AT-063 added. Assumptions A246 to A251, open item O31 |
+| 3.3 | 18 December 2026 | Ahmad (06:28 UTC: "lets add them all"; 06:29 UTC: the ten African markets "yes also add them"; decision card 06:31 UTC "Caribbean + Jordan; Africa on a switch"; 06:39 UTC: "add user "Technical Admin" per country ... that will have all the permissions for the country") | ADR-060: FR-MKT-006 amended (nineteen simulated demo members); FR-ADM-014 added (Technical Admin role); AT-064 added. Assumptions A252 to A256, open item O32 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -474,7 +475,11 @@ development MUST be synthetic. (v2.7) Jordan joins them as a simulated
 member country (ADR-050). Its simulated civil register MAY hold real
 data that the owner of a local stack enters to test their own
 passport; such data MUST stay in that stack and MUST NOT be committed,
-seeded or used on a hosted or shared environment.
+seeded or used on a hosted or shared environment. (v3.3) The ten African
+initial markets (Kenya, Rwanda, Uganda, Ghana, Nigeria, Senegal, Côte
+d'Ivoire, Angola, Zambia, South Africa) join as simulated members under
+the same rule; the local stack starts the Caribbean countries and Jordan
+by default and the African countries with one switch (ADR-060).
 
 # 3. Scope
 
@@ -1789,6 +1794,13 @@ page's language, not as browser messages; notices MUST appear at the top
 right (top left in right-to-left languages); after a successful add or
 edit on a detail page the portal MUST return to the list page and show
 the notice there (ADR-059).
+
+**FR-ADM-014 (P2) (v3.3):** Each country MUST be able to give a staff
+account the Technical administrator role, which holds every permission a
+staff account of that country can hold (case work, services, workflows,
+users, roles, settings, integrations, reports and citizen profile work)
+and no permission of another kind of account or of another country. Dual
+control and attribute rules MUST still apply to it (ADR-060).
 
 ## 6.17 Trusted-traveller programme features (v1.4)
 
@@ -3311,6 +3323,14 @@ bad date is refused (400); a complete submission goes to Jamaica with no
 checkout and no fee, and the officer sees the labelled answers. A
 Jordanian traveller sees no form. Editing the form after publication does
 not change what the published version asks.
+
+**AT-064 --- Technical Admin (v3.3):** In Trinidad and Tobago, an account
+created with the Technical administrator role opens the case list,
+services, forms, workflows, users, roles, settings, integration clients,
+integrations, home attestations, cross-border requests, audit and
+reports, and with the same sign-in the citizen profile queues and trust
+store of the TT home service; it opens nothing of Jamaica, and the role
+is not offered for an outside system.
 
 ## 16.3 Definition of done
 

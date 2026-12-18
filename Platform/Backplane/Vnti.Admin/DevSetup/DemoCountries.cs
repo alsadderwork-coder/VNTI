@@ -10,11 +10,11 @@ namespace Vnti.Admin.DevSetup;
 /// <param name="Participation">full or lanesOnly (ADR-028).</param>
 /// <param name="LaneRecognition">Members whose lane credentials it admits to its own lanes (ADR-033 R5). Synthetic.</param>
 /// <param name="TimeZone">IANA time zone of the country's border events.</param>
-/// <param name="DefaultStack">Runs in the default local stack; the others run with the compose profile "caribbean-all".</param>
+/// <param name="DefaultStack">Runs in the default local stack (the Caribbean countries and Jordan); the others run with the compose profile "africa".</param>
 public sealed record DemoCountry(string Code, string Name, string Nationality, string Currency, string Participation, IReadOnlyList<string> LaneRecognition, string TimeZone, bool DefaultStack);
 
 /// <summary>
-/// The demo member countries (Ahmad 15 Dec 2026: start with the Caribbean; 17 Dec: add Jordan). Only the names, the codes and the
+/// The demo member countries (Ahmad 15 Dec 2026: start with the Caribbean; 17 Dec: add Jordan; 18 Dec: add the ten African initial markets). Only the names, the codes and the
 /// currencies are real. Participation, lane recognition, fees, legal instruments, authorities and products are
 /// synthetic and say so: no statement here describes any government's actual position or law.
 /// </summary>
@@ -25,14 +25,26 @@ public static class DemoCountries
         new("JM", "Jamaica", "JAM", "JMD", "full", ["TT", "BB"], "America/Jamaica", DefaultStack: true),
         new("TT", "Trinidad and Tobago", "TTO", "TTD", "full", ["JM", "BB"], "America/Port_of_Spain", DefaultStack: true),
         new("BB", "Barbados", "BRB", "BBD", "full", ["JM", "TT"], "America/Barbados", DefaultStack: true),
-        new("GY", "Guyana", "GUY", "GYD", "full", [], "America/Guyana", DefaultStack: false),
-        new("BS", "Bahamas", "BHS", "BSD", "full", [], "America/Nassau", DefaultStack: false),
-        new("HT", "Haiti", "HTI", "HTG", "full", [], "America/Port-au-Prince", DefaultStack: false),
-        new("SR", "Suriname", "SUR", "SRD", "full", [], "America/Paramaribo", DefaultStack: false),
-        new("BZ", "Belize", "BLZ", "BZD", "full", [], "America/Belize", DefaultStack: false),
+        new("GY", "Guyana", "GUY", "GYD", "full", [], "America/Guyana", DefaultStack: true),
+        new("BS", "Bahamas", "BHS", "BSD", "full", [], "America/Nassau", DefaultStack: true),
+        new("HT", "Haiti", "HTI", "HTG", "full", [], "America/Port-au-Prince", DefaultStack: true),
+        new("SR", "Suriname", "SUR", "SRD", "full", [], "America/Paramaribo", DefaultStack: true),
+        new("BZ", "Belize", "BLZ", "BZD", "full", [], "America/Belize", DefaultStack: true),
         // Ahmad 17 Dec 2026: Jordan joins as a simulated member country (ADR-050), with a civil register page in the
         // simulators so a real Jordanian passport can be checked end to end on his own stack. Synthetic like the rest.
         new("JO", "Jordan", "JOR", "JOD", "full", [], "Asia/Amman", DefaultStack: true),
+        // Ahmad 18 Dec 2026: the ten African initial markets join as simulated members, started with the compose profile
+        // "africa" (his card: Caribbean and Jordan by default). Synthetic like the rest; only names, codes and currencies are real.
+        new("KE", "Kenya", "KEN", "KES", "full", [], "Africa/Nairobi", DefaultStack: false),
+        new("RW", "Rwanda", "RWA", "RWF", "full", [], "Africa/Kigali", DefaultStack: false),
+        new("UG", "Uganda", "UGA", "UGX", "full", [], "Africa/Kampala", DefaultStack: false),
+        new("GH", "Ghana", "GHA", "GHS", "full", [], "Africa/Accra", DefaultStack: false),
+        new("NG", "Nigeria", "NGA", "NGN", "full", [], "Africa/Lagos", DefaultStack: false),
+        new("SN", "Senegal", "SEN", "XOF", "full", [], "Africa/Dakar", DefaultStack: false),
+        new("CI", "Côte d'Ivoire", "CIV", "XOF", "full", [], "Africa/Abidjan", DefaultStack: false),
+        new("AO", "Angola", "AGO", "AOA", "full", [], "Africa/Luanda", DefaultStack: false),
+        new("ZM", "Zambia", "ZMB", "ZMW", "full", [], "Africa/Lusaka", DefaultStack: false),
+        new("ZA", "South Africa", "ZAF", "ZAR", "full", [], "Africa/Johannesburg", DefaultStack: false),
     ];
 
     public static IReadOnlyList<string> DefaultCodes => [.. All.Where(c => c.DefaultStack).Select(c => c.Code)];
@@ -56,6 +68,16 @@ public static class DemoCountries
         ["SR"] = new("SR", "SRD", 20, null, "VNTI service fee", "VNTI-PLT-SR", 0, "pilot-1"),
         ["BZ"] = new("BZ", "BZD", 10, null, "VNTI service fee", "VNTI-PLT-BZ", 0, "pilot-1"),
         ["JO"] = new("JO", "JOD", 5, null, "VNTI service fee", "VNTI-PLT-JO", 0, "pilot-1"),
+        ["KE"] = new("KE", "KES", 500, null, "VNTI service fee", "VNTI-PLT-KE", 0, "pilot-1"),
+        ["RW"] = new("RW", "RWF", 5000, null, "VNTI service fee", "VNTI-PLT-RW", 0, "pilot-1"),
+        ["UG"] = new("UG", "UGX", 15000, null, "VNTI service fee", "VNTI-PLT-UG", 0, "pilot-1"),
+        ["GH"] = new("GH", "GHS", 50, null, "VNTI service fee", "VNTI-PLT-GH", 0, "pilot-1"),
+        ["NG"] = new("NG", "NGN", 5000, null, "VNTI service fee", "VNTI-PLT-NG", 0, "pilot-1"),
+        ["SN"] = new("SN", "XOF", 2500, null, "VNTI service fee", "VNTI-PLT-SN", 0, "pilot-1"),
+        ["CI"] = new("CI", "XOF", 2500, null, "VNTI service fee", "VNTI-PLT-CI", 0, "pilot-1"),
+        ["AO"] = new("AO", "AOA", 3000, null, "VNTI service fee", "VNTI-PLT-AO", 0, "pilot-1"),
+        ["ZM"] = new("ZM", "ZMW", 100, null, "VNTI service fee", "VNTI-PLT-ZM", 0, "pilot-1"),
+        ["ZA"] = new("ZA", "ZAR", 60, null, "VNTI service fee", "VNTI-PLT-ZA", 0, "pilot-1"),
     };
 
     /// <summary>

@@ -74,7 +74,7 @@ public sealed partial class DependencyRuleTests
         // processes reach it over gRPC and never reference it.
         var business = Path.Combine(RepositoryRoot(), "Platform", "Business");
         var hosts = Directory.GetDirectories(business, "Vnti.Business.*").Where(d => !d.EndsWith("Vnti.Business.Api.Common", StringComparison.Ordinal)).ToList();
-        Assert.Equal(9, hosts.Count); // eight Caribbean countries and Jordan (ADR-050)
+        Assert.Equal(19, hosts.Count); // eight Caribbean countries, Jordan (ADR-050) and ten African countries (18 Dec 2026)
         foreach (var host in hosts)
         {
             var name = Path.GetFileName(host);

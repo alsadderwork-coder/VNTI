@@ -31,11 +31,15 @@ public sealed record PublicUrls(Func<string, string> Portal, string Simulator, F
     /// country keeps its place in <see cref="DemoCountries.All"/> whatever list is generated, so its ports match the
     /// compose file in every profile; any other country takes its place in the generated list.
     /// </summary>
-    public static int PortalPort(int index) => index == 0 ? 3000 : 3002 + index;
+    /// Slots 0 to 8 (the Caribbean countries and Jordan) keep their original ports; from slot 9 (the African countries,
+    /// 18 December 2026) traveller portals take 3101 up, home services 5121 up and nodes 5221 up, so no range overlaps
+    /// the government portals (3001, 3002, 3011 to 3017, 3111 up) or the integration hosts (5111 to 5119, 5131 up;
+    /// 5211 to 5219, 5231 up).
+    public static int PortalPort(int index) => index switch { 0 => 3000, < 9 => 3002 + index, _ => 3101 + index - 9 };
 
-    public static int HomePort(int index) => 5101 + index;
+    public static int HomePort(int index) => index < 9 ? 5101 + index : 5121 + index - 9;
 
-    public static int NodePort(int index) => 5201 + index;
+    public static int NodePort(int index) => index < 9 ? 5201 + index : 5221 + index - 9;
 
     public static PublicUrls Default(IReadOnlyList<string> countries) => new(
         country => $"http://localhost:{PortalPort(IndexOf(countries, country))}",
@@ -250,6 +254,8 @@ public static class EnvFiles
                 [$"reviewer2@{lower}.vnti.test", "profile-reviewer", $"Second citizen profile reviewer {node.Country}"],
                 [$"profiles-admin@{lower}.vnti.test", "profile-admin", $"Citizen profile administrator {node.Country}"],
                 [$"profiles-admin2@{lower}.vnti.test", "profile-admin", $"Second citizen profile administrator {node.Country}"],
+                // Ahmad 18 Dec 2026: one technical administrator per country, holding every staff permission of the country.
+                [$"technical-admin@{lower}.vnti.test", "technical-admin", $"Technical Admin {node.Country}"],
             ];
             for (var i = 0; i < profileStaff.Length; i++)
             {

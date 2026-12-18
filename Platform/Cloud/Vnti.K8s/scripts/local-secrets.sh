@@ -2,10 +2,10 @@
 # Local cluster only: creates each site's namespace and the Secrets/ConfigMaps the charts expect, from synthetic
 # development secrets (Vnti.Admin dev-setup). Never for real keys: production custodians create these Secrets
 # themselves (docs/deployment/kubernetes.md).
-#   scripts/local-secrets.sh jm,tt,bb,jo [suffix]
+#   scripts/local-secrets.sh jm,tt,bb,gy,bs,ht,sr,bz,jo [suffix]
 # Needs kubectl pointing at the local cluster and the vnti/backplane:local image (build-local-images.sh).
 set -euo pipefail
-sites="${1:-jm,tt,bb,jo}"
+sites="${1:-jm,tt,bb,gy,bs,ht,sr,bz,jo}"
 suffix="${2:-local}"
 upper_sites="$(echo "$sites" | tr 'a-z' 'A-Z')"
 work="$(mktemp -d)"
