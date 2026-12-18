@@ -7,7 +7,7 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { Settings2, Plus, Copy, Send, CheckCheck, Undo2, Palette, Timer, ScanFace, Landmark, Globe2, Gauge } from '@lucide/svelte';
+	import { Settings2, Plus, Copy, Send, CheckCheck, Undo2, Palette, Timer, ScanFace, Landmark, Globe2, Gauge, Gavel } from '@lucide/svelte';
 	import RiskMatrixEditor, { emptyRisk, normaliseRisk, type RiskMatrix } from '#lib/settings/RiskMatrixEditor.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
@@ -60,6 +60,13 @@
 	$effect(() => {
 		const src = fresh ? null : selected?.body.risk;
 		riskMatrix = src ? normaliseRisk(src) : emptyRisk();
+	});
+	// ADR-063 (walkthrough item 13): the decision reason list; a new draft starts from the active version's list.
+	type Reason = { code: string; outcome: 'grant' | 'refuse'; label: Record<string, string> };
+	let reasons = $state<Reason[]>([]);
+	$effect(() => {
+		const src = (fresh ? active : selected)?.body.caseHandling?.decisionReasons ?? [];
+		reasons = src.map((r) => ({ code: r.code, outcome: r.outcome, label: { ...r.label } }));
 	});
 	const appPrefs = $derived(fresh ? null : selected?.body.applications);
 	const ratesText = $derived(Object.entries(appPrefs?.exchangeRates ?? {}).map(([k, v]) => `${k}=${v}`).join('\n'));
@@ -148,6 +155,23 @@
 							</Label>
 						</Card>
 					</div>
+
+					<Card class="p-4 sm:p-5">
+						<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Gavel class="size-4" /></span>{t('set.decisionReasons')}</h2>
+						<p class="text-sm text-muted-foreground">{t('set.decisionReasonsHelp')}</p>
+						<div class="grid gap-2">
+							{#each reasons as r, i (i)}
+								<div class="grid gap-2 rounded-lg border p-3 md:grid-cols-[10rem_8rem_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
+									<Label>{t('set.reason.code')}<input class={field} bind:value={r.code} pattern="[a-z0-9-]{'{1,40}'}" required disabled={!editable} /></Label>
+									<Label>{t('set.reason.outcome')}<select class={field} bind:value={r.outcome} disabled={!editable}><option value="grant">{t('set.reason.grant')}</option><option value="refuse">{t('set.reason.refuse')}</option></select></Label>
+									<Label>{t('set.reason.labelEn')}<input class={field} bind:value={r.label.en} maxlength={200} required disabled={!editable} /></Label>
+									<Label>{t('set.reason.labelAr')}<input class={field} dir="rtl" bind:value={r.label.ar} maxlength={200} disabled={!editable} /></Label>
+									{#if editable}<Button type="button" variant="ghost" size="sm" onclick={() => reasons.splice(i, 1)}>{t('set.reason.remove')}</Button>{/if}
+								</div>
+							{/each}
+							{#if editable}<div><Button type="button" variant="outline" size="sm" onclick={() => reasons.push({ code: '', outcome: 'refuse', label: { en: '', ar: '' } })}><Plus class="size-4" />{t('set.reason.add')}</Button></div>{/if}
+						</div>
+					</Card>
 					<Card class="p-4 sm:p-5">
 						<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Globe2 class="size-4" /></span>{t('set.applications')}</h2>
 						<p class="text-sm text-muted-foreground">{t('set.applicationsHelp')}</p>
@@ -193,6 +217,7 @@
 						<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Gauge class="size-4" /></span>{t('set.risk')}</h2>
 						<p class="text-sm text-muted-foreground">{t('set.riskHelp')} <a href="/risk-matrix" class="text-primary hover:underline">{t('set.riskBuilder')}</a></p>
 						<input type="hidden" name="riskJson" value={JSON.stringify(riskMatrix)} />
+						<input type="hidden" name="decisionReasonsJson" value={JSON.stringify(reasons)} />
 						{#if data.catalogue}
 							<RiskMatrixEditor bind:matrix={riskMatrix} facts={data.catalogue.facts} operators={data.catalogue.operators} locale={page.data.locale === 'ar' ? 'ar' : 'en'} {t} readonly={!editable} />
 						{/if}

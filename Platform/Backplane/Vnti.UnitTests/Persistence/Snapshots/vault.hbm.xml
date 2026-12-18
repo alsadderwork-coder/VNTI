@@ -398,6 +398,15 @@
     <property name="InformationRequest">
       <column name="information_request" unique="false" sql-type="text" />
     </property>
+    <property name="DecisionReasonCode">
+      <column name="decision_reason_code" unique="false" sql-type="text" />
+    </property>
+    <property name="DecisionReasonLabelJson">
+      <column name="decision_reason_label_json" unique="false" sql-type="text" />
+    </property>
+    <property name="DecisionNoteProtected">
+      <column name="decision_note_protected" unique="false" sql-type="text" />
+    </property>
     <property name="RespondBy" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="respond_by" />
     <property name="CredentialJws">
       <column name="credential_jws" unique="false" sql-type="text" />

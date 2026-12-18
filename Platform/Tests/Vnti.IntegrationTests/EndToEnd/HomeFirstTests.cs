@@ -137,7 +137,7 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
             (await officer.PostAsJsonAsync($"/api/countries/{country}/applications/{caseId}/decision",
                 grant
                     ? new { outcome = "Grant", reasonCode = "criteria-met", reasonText = (string?)"Checked by the officer." }
-                    : new { outcome = "Refuse", reasonCode = "insufficient-evidence", reasonText = (string?)"Watchlist match confirmed." }, ct)).EnsureSuccessStatusCode();
+                    : new { outcome = "Refuse", reasonCode = "documents-insufficient", reasonText = (string?)"Watchlist match confirmed." }, ct)).EnsureSuccessStatusCode();
         }
 
         await DraftsAsync(home, d => StatusOf(d, role) == (grant ? "Granted" : "Refused"), $"{country} {role} {(grant ? "granted" : "refused")}", ct);

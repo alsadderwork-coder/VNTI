@@ -226,6 +226,10 @@ export interface DraftView {
 	role?: 'Destination' | 'HomeApproval' | 'Primary';
 	/** ADR-049: the fee was paid with the first approval. */
 	prepaid?: boolean;
+	/** ADR-063 (walkthrough item 13): the destination's decision reason code, its label in the destination's languages, and its note to the traveller. */
+	decisionReason?: string | null;
+	decisionReasonLabel?: Record<string, string> | null;
+	decisionNote?: string | null;
 }
 
 /** ADR-049: one submission to several countries, with its external status only. */

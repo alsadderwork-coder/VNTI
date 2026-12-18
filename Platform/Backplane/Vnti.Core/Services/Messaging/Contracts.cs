@@ -264,6 +264,8 @@ public sealed record FeeQuote(string Currency, IReadOnlyList<FeeLineQuote> Lines
 public sealed record InformationRequestView(Guid Id, string Question, DateTimeOffset RespondBy);
 
 /// <summary>Node to home: the traveller-visible state of one application. Internal findings never travel.</summary>
+/// <param name="ReasonLabel">ADR-063 (walkthrough item 13): the label of the decision reason, from the destination's list.</param>
+/// <param name="TravellerNote">ADR-063: the officer's optional note to the traveller; the internal note never travels.</param>
 public sealed record StatusChangedV1(
     Guid DraftId,
     string ApplicationNumber,
@@ -279,7 +281,9 @@ public sealed record StatusChangedV1(
     string? WalletOffer = null,
     IReadOnlyList<RenderedNotice>? Notices = null,
     string? WalletTxCode = null,
-    string? IdentityCheckUrl = null);
+    string? IdentityCheckUrl = null,
+    LocalText? ReasonLabel = null,
+    string? TravellerNote = null);
 
 /// <summary>
 /// Node to the traveller's service (ADR-034 decision 5): the destination's border recorded the first entry of a

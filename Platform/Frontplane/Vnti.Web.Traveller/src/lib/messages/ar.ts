@@ -636,5 +636,7 @@ export const ar = {
 	'reset.mismatch': "كلمتا المرور غير متطابقتين.",
 	'reset.newPassword': "كلمة المرور الجديدة (15 حرفاً على الأقل)",
 	'reset.repeat': "أعد كتابة كلمة المرور الجديدة",
-	'reset.tooMany': "محاولات كثيرة. انتظر دقيقة ثم حاول مجدداً."
+	'reset.tooMany': "محاولات كثيرة. انتظر دقيقة ثم حاول مجدداً.",
+	'applications.decisionReason': "السبب:",
+	'applications.decisionNote': "ملاحظة من بلد الوجهة: {note}"
 } satisfies Record<keyof typeof en, string>;

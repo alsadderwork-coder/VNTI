@@ -177,9 +177,9 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
 
         // Refusal needs a human with an explanation.
         var caseId = queue[0].GetProperty("id").GetGuid();
-        var noReason = await ttNode.PostAsJsonAsync($"/api/countries/TT/applications/{caseId}/decision", new { outcome = "Refuse", reasonCode = "screening-confirmed", reasonText = "" }, ct);
+        var noReason = await ttNode.PostAsJsonAsync($"/api/countries/TT/applications/{caseId}/decision", new { outcome = "Refuse", reasonCode = "entry-rules", reasonText = "" }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, noReason.StatusCode);
-        (await ttNode.PostAsJsonAsync($"/api/countries/TT/applications/{caseId}/decision", new { outcome = "Refuse", reasonCode = "screening-confirmed", reasonText = "Possible match confirmed by the officer." }, ct)).EnsureSuccessStatusCode();
+        (await ttNode.PostAsJsonAsync($"/api/countries/TT/applications/{caseId}/decision", new { outcome = "Refuse", reasonCode = "entry-rules", reasonText = "Possible match confirmed by the officer." }, ct)).EnsureSuccessStatusCode();
         await WaitForDraftsAsync(home, d => Status(d, "TT") == "Refused", "TT refused", ct);
 
         // Second account with the same name, date of birth and nationality: exact identity lookup, reviewer decides (ADR-030, no face gallery).

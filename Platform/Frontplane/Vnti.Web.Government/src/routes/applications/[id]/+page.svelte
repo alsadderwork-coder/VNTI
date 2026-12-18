@@ -19,6 +19,7 @@
 	import { crossBorderScopes } from '#lib/types.js';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
+	import { pick } from '@vnti/ui/content-languages';
 	import type { PageProps } from './$types';
 
 	const riskVariant = (level: string) => (level === 'low' ? 'success' : level === 'medium' ? 'warning' : 'destructive');
@@ -32,6 +33,12 @@
 	const findings = $derived(d.findings.filter((f) => f.round === latestRound));
 	const reconsidering = $derived(s.status === 'UnderReconsideration');
 	const allows = (outcome: string) => !d.allowedOutcomes || d.allowedOutcomes.includes(outcome);
+	// ADR-063 (walkthrough item 13): the officer picks a reason from the country's list for the chosen outcome.
+	let outcome = $state<'Grant' | 'Refuse'>('Grant');
+	$effect(() => {
+		if (!allows('grant')) outcome = 'Refuse';
+	});
+	const reasons = $derived((d.decisionReasons ?? []).filter((r) => r.outcome === (outcome === 'Grant' ? 'grant' : 'refuse')));
 	const decidable = $derived((s.status === 'UnderReview' || reconsidering) && s.claimedBy === data.me);
 	// Actions on the case that ask for a reason, each in a dialog.
 	let holding = $state(false);
@@ -346,9 +353,15 @@
 				<CardHeader icon={Gavel}><CardTitle>{t('case.decision')}</CardTitle><CardDescription>{t('case.decision.description')}</CardDescription></CardHeader>
 				<CardContent>
 					<form method="POST" action="?/decide" class="grid gap-3">
-						<Label>{t('case.decision.outcome')}<Select name="outcome" required>{#if allows('grant')}<option value="Grant">{t('case.decision.grant')}</option>{/if}{#if allows('refuse')}<option value="Refuse">{t('case.decision.refuse')}</option>{/if}</Select></Label>
-						<Label>{t('case.decision.reasonCode')}<Input name="reasonCode" required placeholder={t('case.decision.reasonCodeHint')} /></Label>
-						<Label>{t('case.decision.explanation')}<Textarea name="reasonText" /></Label>
+						<Label>{t('case.decision.outcome')}<Select name="outcome" required bind:value={outcome}>{#if allows('grant')}<option value="Grant">{t('case.decision.grant')}</option>{/if}{#if allows('refuse')}<option value="Refuse">{t('case.decision.refuse')}</option>{/if}</Select></Label>
+						<Label>{t('case.decision.reason')}<Select name="reasonCode" required>
+							<option value="" disabled selected>{t('case.decision.reasonPick')}</option>
+							{#each reasons as r (r.code)}<option value={r.code}>{pick(r.label, page.data.locale)}</option>{/each}
+						</Select></Label>
+						<Label>{t('case.decision.internalNote')}<Textarea name="reasonText" required={outcome === 'Refuse'} /><span class="font-normal text-muted-foreground">{t('case.decision.internalNoteHelp')}</span></Label>
+						{#if d.travellerNoteAllowed}
+							<Label>{t('case.decision.travellerNote')}<Textarea name="travellerNote" maxlength={1000} /><span class="font-normal text-muted-foreground">{t('case.decision.travellerNoteHelp')}</span></Label>
+						{/if}
 						<div><Button type="submit">{t('case.decision.record')}</Button></div>
 					</form>
 				</CardContent>
@@ -377,6 +390,7 @@
 			<CardContent class="text-sm">
 				<Badge variant={d.decision.outcome === 'Grant' ? 'success' : 'destructive'}>{status(d.decision.outcome)}</Badge>
 				{t(d.decision.automated ? 'case.decision.automatedBy' : 'case.decision.officerBy', { name: d.decision.decidedBy, when: when(d.decision.decidedAt), reason: d.decision.reasonCode })}{d.decision.reasonText ? `: ${d.decision.reasonText}` : ''}. {t('case.decision.version', { version: d.decision.productVersionNumber })}
+				{#if d.decision.travellerNote}<div class="mt-1 text-muted-foreground">{t('case.decision.travellerNoteSent', { note: d.decision.travellerNote })}</div>{/if}
 				{#if d.authorisation}
 					<div class="mt-2">{t('case.decision.authorisation', { number: d.authorisation.authorisationNumber, status: status(d.authorisation.status), from: when(d.authorisation.validFrom), to: when(d.authorisation.validUntil) })}{#if d.authorisation.fastTrack} <Badge variant="success">{t('case.fastTrack')}</Badge>{/if}</div>
 					{#if d.authorisation.border}

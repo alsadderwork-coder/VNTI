@@ -288,6 +288,9 @@
     <property name="ReasonText">
       <column name="reason_text" unique="false" sql-type="text" />
     </property>
+    <property name="TravellerNote">
+      <column name="traveller_note" unique="false" sql-type="text" />
+    </property>
     <property name="ProductVersionNumber" column="product_version_number" not-null="true" />
     <property name="Stage" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.DecisionStage, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="stage" not-null="true" unique="false" sql-type="text" />

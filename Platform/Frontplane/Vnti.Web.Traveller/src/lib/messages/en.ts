@@ -631,5 +631,7 @@ export const en = {
 	'reset.mismatch': "The two passwords are not the same.",
 	'reset.newPassword': "New password (at least 15 characters)",
 	'reset.repeat': "Repeat the new password",
-	'reset.tooMany': "Too many attempts. Wait a minute and try again."
+	'reset.tooMany': "Too many attempts. Wait a minute and try again.",
+	'applications.decisionReason': "Reason:",
+	'applications.decisionNote': "Note from the destination: {note}"
 };

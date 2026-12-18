@@ -13,7 +13,7 @@ export type Branding = { title?: string | null; titleAr?: string | null; slogan?
 export type Applications = { acceptNonMemberNationals: boolean; paymentMode: 'perCountry' | 'single'; cardIssue: 'automatic' | 'onRequest'; exchangeRates?: Record<string, number> | null; reapplyAfterDays?: number; acceptPartiallyVerified?: boolean; trustOtherConfirmations?: boolean; minimumAge?: number; minimumPassportValidityMonths?: number; chipPassportRequired?: boolean; clearanceWindowHours?: number; travellerNoteFreeText?: boolean };
 export type SettingsBody = {
 	branding?: Branding | null;
-	caseHandling?: { defaultDueHours?: number | null; rfiDefaultDays: number } | null;
+	caseHandling?: { defaultDueHours?: number | null; rfiDefaultDays: number; decisionReasons?: { code: string; outcome: 'grant' | 'refuse'; label: Record<string, string> }[] | null } | null;
 	evidence?: { minFaceMatchConfidence?: number | null } | null;
 	applications?: Applications | null;
 	risk?: RiskMatrix | null;
@@ -61,7 +61,7 @@ function body(f: FormData): SettingsBody {
 			loginBackdrop: text(f.get('loginBackdrop')),
 			logo: text(f.get('logo'))
 		},
-		caseHandling: { defaultDueHours: num(f.get('defaultDueHours')), rfiDefaultDays: num(f.get('rfiDefaultDays')) ?? 14 },
+		caseHandling: { defaultDueHours: num(f.get('defaultDueHours')), rfiDefaultDays: num(f.get('rfiDefaultDays')) ?? 14, decisionReasons: reasonList(String(f.get('decisionReasonsJson') ?? '')) },
 		evidence: { minFaceMatchConfidence: num(f.get('minFaceMatchConfidence')) },
 		applications: {
 			acceptNonMemberNationals: f.get('acceptNonMemberNationals') === 'on',
@@ -90,6 +90,17 @@ function rates(text: string): Record<string, number> | null {
 		.filter(Boolean)
 		.map((l) => l.split('=').map((x) => x.trim()));
 	return pairs.length === 0 ? null : Object.fromEntries(pairs.map(([code, rate]) => [code.toUpperCase(), Number(rate)]));
+}
+
+/** ADR-063: the decision reason list; empty labels are dropped so the node keeps only the languages given. */
+function reasonList(json: string): NonNullable<NonNullable<SettingsBody['caseHandling']>['decisionReasons']> | null {
+	if (!json) return null;
+	try {
+		const list = JSON.parse(json) as { code: string; outcome: 'grant' | 'refuse'; label: Record<string, string> }[];
+		return list.map((r) => ({ code: r.code.trim(), outcome: r.outcome, label: Object.fromEntries(Object.entries(r.label).map(([k, v]) => [k, String(v ?? '').trim()]).filter(([, v]) => v)) }));
+	} catch {
+		return null;
+	}
 }
 
 function risk(json: string): RiskMatrix | null {

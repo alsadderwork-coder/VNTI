@@ -56,7 +56,10 @@ public sealed record DraftView(
     Guid? RenewsDraftId = null,
     string? IdentityCheckUrl = null,
     DraftRole Role = DraftRole.Destination,
-    bool Prepaid = false);
+    bool Prepaid = false,
+    string? DecisionReason = null,
+    LocalText? DecisionReasonLabel = null,
+    string? DecisionNote = null);
 
 /// <param name="Kind">home: the home country approves first; primary: the traveller picks a primary country; none: no home approval is published, each country receives its application at once.</param>
 /// <param name="NeedsInPersonCheck">
@@ -1072,6 +1075,15 @@ public sealed class SvcSubmissions(
             draft.WalletTxCodeProtected = null;
         }
 
+        // ADR-063 (walkthrough item 13): the destination's reason and note for the traveller; this country's staff see
+        // only the code (the note is stored encrypted and shown to the traveller alone).
+        if (status.ReasonCode is not null && newStatus is DraftStatus.Granted or DraftStatus.Refused)
+        {
+            draft.DecisionReasonCode = status.ReasonCode;
+            draft.DecisionReasonLabelJson = status.ReasonLabel is null ? null : JsonSerializer.Serialize(status.ReasonLabel, Outbox.JsonOptions);
+            draft.DecisionNoteProtected = protector.ProtectOptional(status.TravellerNote);
+        }
+
         draft.ValidUntil = status.ValidUntil ?? draft.ValidUntil;
         draft.UpdatedAt = timeProvider.GetUtcNow();
 
@@ -1464,7 +1476,7 @@ public sealed class SvcSubmissions(
     }
 
     /// <summary>ADR-049 decision 8: in a submission, the wallet offer shows once every country has decided.</summary>
-    private static DraftView ToView(DestinationDraft d, Submission? submission) => new(
+    private DraftView ToView(DestinationDraft d, Submission? submission) => new(
         d.Id,
         d.SubmissionId,
         d.Destination,
@@ -1486,5 +1498,8 @@ public sealed class SvcSubmissions(
         d.RenewsDraftId,
         d.IdentityCheckUrl,
         d.Role,
-        d.PrepaidJson is not null);
+        d.PrepaidJson is not null,
+        d.DecisionReasonCode,
+        d.DecisionReasonLabelJson is null ? null : JsonSerializer.Deserialize<LocalText>(d.DecisionReasonLabelJson, Outbox.JsonOptions),
+        protector.UnprotectOptional(d.DecisionNoteProtected));
 }

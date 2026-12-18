@@ -10,7 +10,11 @@ public class Decision
     public virtual bool Automated { get; protected set; }
     public virtual string DecidedBy { get; protected set; } = string.Empty;
     public virtual string ReasonCode { get; protected set; } = string.Empty;
+    /// <summary>The officer's internal note; it stays at the destination.</summary>
     public virtual string? ReasonText { get; protected set; }
+
+    /// <summary>ADR-063 (walkthrough item 13): optional free text the traveller reads with the reason (relayed by the hosting country, which does not show it to its staff).</summary>
+    public virtual string? TravellerNote { get; set; }
     public virtual int ProductVersionNumber { get; protected set; }
     public virtual DecisionStage Stage { get; protected set; }
     public virtual DateTimeOffset DecidedAt { get; protected set; }

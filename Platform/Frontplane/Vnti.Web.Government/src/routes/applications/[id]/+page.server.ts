@@ -68,7 +68,8 @@ export const actions: Actions = {
 			{
 				outcome: form.get('outcome'),
 				reasonCode: String(form.get('reasonCode') ?? '').trim(),
-				reasonText: String(form.get('reasonText') ?? '').trim() || null
+				reasonText: String(form.get('reasonText') ?? '').trim() || null,
+				travellerNote: String(form.get('travellerNote') ?? '').trim() || null
 			},
 			i18n(locals.locale).t('case.done.decided')
 		);

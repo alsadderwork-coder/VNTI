@@ -78,7 +78,7 @@ export interface CaseDetail {
 	events: { from: string | null; to: string; actor: string; reason: string | null; occurredAt: string }[];
 	workflowLog: { stepId: string; stepType: string; outcome: string; detail: string | null; occurredAt: string }[];
 	informationRequests: { id: string; question: string; status: string; requestedAt: string; respondBy: string; response: string | null; respondedAt: string | null }[];
-	decision: { stage: string; outcome: string; automated: boolean; decidedBy: string; reasonCode: string; reasonText: string | null; productVersionNumber: number; decidedAt: string } | null;
+	decision: { stage: string; outcome: string; automated: boolean; decidedBy: string; reasonCode: string; reasonText: string | null; productVersionNumber: number; decidedAt: string; travellerNote?: string | null } | null;
 	payment: { amount: number; currency: string; status: string; completedAt: string | null; refundedAmount: number; refundRequestedAmount: number } | null;
 	authorisation: AuthorisationView | null;
 	waits?: { stepId: string; kind: 'Timer' | 'Event'; eventName: string | null; dueAt: string | null; createdAt: string }[] | null;
@@ -93,6 +93,9 @@ export interface CaseDetail {
 	submission?: { stage: 'firstApproval' | 'destination'; firstApprovalKind: 'home' | 'primary' | null; waitingDestinations: { country: string; productCode: string }[]; collectedForOthers: number | null; paidTo: string | null; collectedShareRefunded: boolean } | null;
 	/** ADR-059: the answers with the label they were asked with; form names the applicant form a field came from. */
 	answers?: { id: string; label: string; value: string; form: string | null }[] | null;
+	/** ADR-063: the country's decision reasons (outcome grant or refuse) and whether a note to the traveller is allowed. */
+	decisionReasons?: DecisionReason[] | null;
+	travellerNoteAllowed?: boolean;
 }
 
 export interface AuthorisationView {
@@ -519,3 +522,6 @@ export interface PkdOverview { sources: PkdSource[]; runs: PkdRun[]; allowedHost
 export interface ChainVerification { isIntact: boolean; eventsChecked: number; firstBrokenSequence: number | null; problem: string | null }
 export interface HomeAdapter { id: string; name: string; direction: string; operations: string[]; processingLocations: string[]; timeoutSeconds: number }
 export interface HomeAdapterHealth { adapterId: string; state: string; succeeded24h: number; failed24h: number; availabilityPercent24h: number | null; lastFailureAt: string | null; lastError: string | null }
+
+/** ADR-063 (walkthrough item 13): one reason in the country's decision reason list. */
+export type DecisionReason = { code: string; outcome: 'grant' | 'refuse'; label: Record<string, string> };

@@ -51,8 +51,17 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
         var jmQueue = await PilotStack.WaitForAsync(() => jmOfficer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM queue");
         var jmCase = jmQueue[0].GetProperty("id").GetGuid();
         (await jmOfficer.PostAsync($"/api/countries/JM/applications/{jmCase}/claim", null, ct)).EnsureSuccessStatusCode();
-        (await jmOfficer.PostAsJsonAsync($"/api/countries/JM/applications/{jmCase}/decision", new { outcome = "Refuse", reasonCode = "insufficient-evidence", reasonText = "Purpose of travel not supported." }, ct)).EnsureSuccessStatusCode();
+        // ADR-063 (walkthrough item 13): the reason comes from the country's list for the outcome.
+        var unknownReason = await jmOfficer.PostAsJsonAsync($"/api/countries/JM/applications/{jmCase}/decision", new { outcome = "Refuse", reasonCode = "criteria-met", reasonText = "x" }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, unknownReason.StatusCode);
+        (await jmOfficer.PostAsJsonAsync($"/api/countries/JM/applications/{jmCase}/decision", new { outcome = "Refuse", reasonCode = "documents-insufficient", reasonText = "Purpose of travel not supported.", travellerNote = "Please add an invitation letter." }, ct)).EnsureSuccessStatusCode();
         drafts = await WaitForDraftsAsync(home, d => Status(d, "JM") == "Refused" && Status(d, "TT") == "NotForwarded", "JM refused, TT not sent", ct);
+        // The traveller reads the reason's label and the note; the internal note never leaves JM.
+        var refusedView = drafts.Single(d => d.GetProperty("destination").GetString() == "JM");
+        Assert.Equal("documents-insufficient", refusedView.GetProperty("decisionReason").GetString());
+        Assert.Equal("Documents were missing or not sufficient", refusedView.GetProperty("decisionReasonLabel").GetProperty("en").GetString());
+        Assert.Equal("Please add an invitation letter.", refusedView.GetProperty("decisionNote").GetString());
+        Assert.DoesNotContain("Purpose of travel not supported", refusedView.GetRawText());
 
         // The traveller asks for reconsideration; a supervisor grants it on reconsideration.
         var jmDraft = drafts.Single(d => d.GetProperty("destination").GetString() == "JM").GetProperty("id").GetGuid();

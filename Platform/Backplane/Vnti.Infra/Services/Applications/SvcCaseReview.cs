@@ -43,7 +43,7 @@ public sealed record StepLogView(string StepId, string StepType, string Outcome,
 
 public sealed record RequestView(Guid Id, string Question, InformationRequestStatus Status, DateTimeOffset RequestedAt, DateTimeOffset RespondBy, string? Response, DateTimeOffset? RespondedAt);
 
-public sealed record DecisionView(DecisionOutcome Outcome, bool Automated, string DecidedBy, string ReasonCode, string? ReasonText, int ProductVersionNumber, DateTimeOffset DecidedAt, DecisionStage Stage);
+public sealed record DecisionView(DecisionOutcome Outcome, bool Automated, string DecidedBy, string ReasonCode, string? ReasonText, int ProductVersionNumber, DateTimeOffset DecidedAt, DecisionStage Stage, string? TravellerNote = null);
 
 public sealed record PaymentView(decimal Amount, string Currency, PaymentStatus Status, DateTimeOffset? CompletedAt, decimal RefundedAmount = 0, decimal RefundRequestedAmount = 0);
 
@@ -66,7 +66,9 @@ public sealed record CaseDetail(
     IReadOnlyList<CaseAttachmentView>? Attachments = null,
     CaseRiskView? Risk = null,
     CaseSubmissionView? Submission = null,
-    IReadOnlyList<CaseAnswerView>? Answers = null);
+    IReadOnlyList<CaseAnswerView>? Answers = null,
+    IReadOnlyList<Settings.DecisionReason>? DecisionReasons = null,
+    bool TravellerNoteAllowed = false);
 
 /// <summary>ADR-059: an answer with the label it was asked with; Form names the applicant form the field came from.</summary>
 public sealed record CaseAnswerView(string Id, string Label, string Value, string? Form);
@@ -89,7 +91,10 @@ public sealed record WaitView(string StepId, WorkflowWaitKind Kind, string? Even
 /// <summary>Retention state of a case (FR-AUD-004): legal hold, and when its content was removed.</summary>
 public sealed record CaseRetentionView(bool LegalHold, string? LegalHoldReason, DateTimeOffset? ContentRedactedAt);
 
-public sealed record DecisionInput(DecisionOutcome Outcome, string ReasonCode, string? ReasonText);
+/// <param name="ReasonCode">ADR-063 (walkthrough item 13): a code from the country's decision reason list for this outcome.</param>
+/// <param name="ReasonText">The officer's internal note; it stays at the destination.</param>
+/// <param name="TravellerNote">Optional free text the traveller reads with the reason, when the country allows it.</param>
+public sealed record DecisionInput(DecisionOutcome Outcome, string ReasonCode, string? ReasonText, string? TravellerNote = null);
 
 /// <summary>
 /// Officer case work (FR-OFF, FR-DEC): queue, case view with per-dimension findings and provenance,
@@ -102,9 +107,11 @@ public sealed class SvcCaseReview(
     SvcWorkflowRuntime workflow,
     SvcAuthorisations authorisations,
     TimeProvider timeProvider,
-    DocumentContent documents)
+    DocumentContent documents,
+    Settings.CountrySettingsCache settings)
 {
     public const int MaxRfiDays = 30;
+    public const int MaxTravellerNote = 1000;
 
     public async Task<IReadOnlyList<CaseSummary>> QueueAsync(ApplicationStatus? status, CancellationToken cancellationToken) =>
         (await QueuePageAsync(status, 1, 200, cancellationToken)).Items;
@@ -152,6 +159,7 @@ public sealed class SvcCaseReview(
 
         var hits = await session.Query<ScreeningHit>().Where(h => h.ApplicationId == id).OrderBy(h => h.ObservedAt).ToListAsync(cancellationToken);
         var waits = await workflow.OpenWaitsAsync(id, cancellationToken);
+        var countrySettings = (await settings.GetAsync(cancellationToken)).Body;
         await audit.AppendAsync(session, new AuditEntry(actor, "application.viewed", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: id.ToString(), Purpose: MessagePurposes.ApplicationProcessing), cancellationToken);
 
         return new CaseDetail(
@@ -162,7 +170,7 @@ public sealed class SvcCaseReview(
             events.Select(e => new EventView(e.FromStatus, e.ToStatus, e.Actor, e.Reason, e.OccurredAt)).ToList(),
             log.Select(l => new StepLogView(l.StepId, l.StepType, l.Outcome, l.Detail, l.OccurredAt)).ToList(),
             requests.Select(r => new RequestView(r.Id, r.Question, r.Status, r.RequestedAt, r.RespondBy, r.Response, r.RespondedAt)).ToList(),
-            decision is null ? null : new DecisionView(decision.Outcome, decision.Automated, decision.DecidedBy, decision.ReasonCode, decision.ReasonText, decision.ProductVersionNumber, decision.DecidedAt, decision.Stage),
+            decision is null ? null : new DecisionView(decision.Outcome, decision.Automated, decision.DecidedBy, decision.ReasonCode, decision.ReasonText, decision.ProductVersionNumber, decision.DecidedAt, decision.Stage, decision.TravellerNote),
             payment is null ? null : new PaymentView(payment.Amount, payment.Currency, payment.Status, payment.CompletedAt, payment.RefundedAmount, payment.RefundRequestedAmount),
             authorisation is null ? null : new AuthorisationView(authorisation.Id, authorisation.AuthorisationNumber, authorisation.ApplicationId, application.ApplicationNumber, authorisation.ProductCode, authorisation.Status, authorisation.ValidFrom, authorisation.ValidUntil, authorisation.IssuedAt, BorderSyncView.Of(authorisation), authorisation.FastTrack),
             hits.Select(h => new ScreeningHitView(h.Id, h.Source, h.SourceKind, h.ListVersion, h.MatchType, h.Confidence, h.MatchAttributes, h.ObservedAt, h.Status, h.ResolvedBy, h.Resolution, h.ResolvedAt)).ToList(),
@@ -174,7 +182,10 @@ public sealed class SvcCaseReview(
             application.RiskLevel is null ? null : new CaseRiskView(application.RiskLevel, application.RiskLikelihood ?? 1, application.RiskSeverity ?? 1,
                 application.RiskJson is null ? [] : System.Text.Json.JsonSerializer.Deserialize<List<Vnti.Core.Services.Assessments.RiskMatch>>(application.RiskJson, RiskJson) ?? [], application.RiskAssessedAt ?? application.ReceivedAt),
             SubmissionOf(application, application.ContentRedactedAt is null ? caseStatus.ReadPackage(application) : null),
-            application.ContentRedactedAt is null ? await AnswersAsync(application, caseStatus.ReadPackage(application), cancellationToken) : null);
+            application.ContentRedactedAt is null ? await AnswersAsync(application, caseStatus.ReadPackage(application), cancellationToken) : null,
+            // ADR-063 (walkthrough item 13): the reasons the officer picks from and whether a note to the traveller is allowed.
+            (countrySettings.CaseHandling ?? new Settings.CaseHandlingSettings()).Reasons,
+            (countrySettings.Applications ?? new Settings.ApplicationPreferences()).TravellerNoteFreeText);
     }
 
     /// <summary>ADR-059: the answers labelled from the pinned version: its questions, then the applicant's form fields.</summary>
@@ -308,6 +319,23 @@ public sealed class SvcCaseReview(
             throw ServiceProblemException.Invalid("explanation-required", "a refusal needs an explanation (SRS 9.2 explainability)");
         }
 
+        // ADR-063 (walkthrough item 13): the reason comes from this country's list for the outcome; the traveller note
+        // only where the country allows free text to the traveller.
+        var countrySettings = (await settings.GetAsync(cancellationToken)).Body;
+        var outcomeName = input.Outcome == DecisionOutcome.Grant ? Settings.DecisionReason.Grant : Settings.DecisionReason.Refuse;
+        var reason = (countrySettings.CaseHandling ?? new Settings.CaseHandlingSettings()).Reasons.FirstOrDefault(r => r.Code == input.ReasonCode && r.Outcome == outcomeName)
+            ?? throw ServiceProblemException.Invalid("reason-unknown", $"'{input.ReasonCode}' is not a {outcomeName} reason in this country's list");
+        var travellerNote = string.IsNullOrWhiteSpace(input.TravellerNote) ? null : input.TravellerNote.Trim();
+        if (travellerNote is not null && (countrySettings.Applications ?? new Settings.ApplicationPreferences()).TravellerNoteFreeText is false)
+        {
+            throw ServiceProblemException.Invalid("traveller-note-not-allowed", "this country does not send free text to the traveller");
+        }
+
+        if (travellerNote is { Length: > MaxTravellerNote })
+        {
+            throw ServiceProblemException.Invalid("traveller-note-too-long", $"the note to the traveller is at most {MaxTravellerNote} characters");
+        }
+
         var session = unitOfWork.Session;
         var application = await session.GetAsync<DestinationApplication>(applicationId, LockMode.Upgrade, cancellationToken) ?? throw ServiceProblemException.NotFound("application");
         var reconsideration = application.Status == ApplicationStatus.UnderReconsideration;
@@ -355,7 +383,9 @@ public sealed class SvcCaseReview(
         }
 
         var stage = reconsideration ? DecisionStage.Reconsideration : DecisionStage.Initial;
-        await session.SaveAsync(Decision.Create(Guid.CreateVersion7(), applicationId, input.Outcome, automated: false, actor, input.ReasonCode, input.ReasonText, application.ProductVersionNumber, now, stage), cancellationToken);
+        var decision = Decision.Create(Guid.CreateVersion7(), applicationId, input.Outcome, automated: false, actor, input.ReasonCode, input.ReasonText, application.ProductVersionNumber, now, stage);
+        decision.TravellerNote = travellerNote;
+        await session.SaveAsync(decision, cancellationToken);
         await audit.AppendAsync(session, new AuditEntry(actor, "application.decided", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: applicationId.ToString(), Reason: $"{stage} {input.Outcome}: {input.ReasonCode}"), cancellationToken);
         if (!reconsideration)
         {
@@ -365,11 +395,11 @@ public sealed class SvcCaseReview(
         if (input.Outcome == DecisionOutcome.Grant)
         {
             var product = await session.GetAsync<ProductVersion>(application.ProductVersionId, cancellationToken);
-            await authorisations.GrantAsync(application, ProductDefinition.Parse(product.DefinitionJson), caseStatus.ReadPackage(application), actor, input.ReasonCode, cancellationToken);
+            await authorisations.GrantAsync(application, ProductDefinition.Parse(product.DefinitionJson), caseStatus.ReadPackage(application), actor, input.ReasonCode, cancellationToken, reason.Label, travellerNote);
             return;
         }
 
-        // The traveller sees the reason code; the officer's free text stays in the node unless policy discloses it.
+        // The traveller sees the reason's label and any note to them; the officer's internal note stays in the node.
         var refusedProduct = await session.GetAsync<ProductVersion>(application.ProductVersionId, cancellationToken);
         var days = ProductDefinition.Parse(refusedProduct.DefinitionJson).ReconsiderationDays;
         await caseStatus.MoveAsync(application, ApplicationStatus.Refused, actor, input.ReasonCode, cancellationToken, new StatusExtras(
@@ -378,7 +408,9 @@ public sealed class SvcCaseReview(
                 : days is null
                     ? "The destination refused this application. The decision letter states how to seek review."
                     : $"The destination refused this application. You may ask for reconsideration within {days} days.",
-            ReasonCode: input.ReasonCode));
+            ReasonCode: input.ReasonCode,
+            ReasonLabel: reason.Label,
+            TravellerNote: travellerNote));
     }
 
     /// <summary>

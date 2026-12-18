@@ -157,6 +157,18 @@ public sealed class ApplicationPage : ContentPage
             stack.Children.Add(Ui.Note(next));
         }
 
+        // ADR-063 (walkthrough item 13): the destination's reason and its note to the traveller.
+        if (draft.DecisionReasonLabel is { Count: > 0 } label)
+        {
+            var language = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            stack.Children.Add(Ui.Note($"Reason: {(label.TryGetValue(language, out var text) ? text : label.GetValueOrDefault("en") ?? draft.DecisionReason)}"));
+        }
+
+        if (draft.DecisionNote is { } note)
+        {
+            stack.Children.Add(Ui.Note($"Note from the destination: {note}"));
+        }
+
         if (draft.Quote is { } quote)
         {
             var fees = new List<IView> { Ui.SectionTitle("Fees") };
