@@ -1,0 +1,314 @@
+# VNTI-BRD-001: Agreed Product Behaviour (BRD and functional specification)
+
+| Item | Value |
+|---|---|
+| Version | 0.19 (draft, grows page by page; statuses updated for PR 41) |
+| Date | 18 December 2026 |
+| Owner | Ahmad (product owner) |
+| Audience | Testers, developers writing end-to-end and integration tests, reviewers |
+| Baseline | Code on `trunk` after PR 37; `docs/VNTI-SRS-001.md` (v3.x) stays the master requirements baseline |
+
+## 0. How to use this document
+
+- This document describes what the product does **as agreed with the product owner**, page by page, in testable form. It does not replace the SRS: each rule points to its SRS clause or ADR where one exists.
+- Every rule and test carries a status:
+  - **BUILT**: on trunk, verified against the code when this section was written.
+  - **PLANNED**: agreed in the walkthrough, listed in `plans/walkthrough-planned-changes.md`, not built yet. Tests for it are expected to FAIL until the plan PR merges.
+  - **BUILT IN PR 41**: built on the plan PR (https://github.com/alsadderwork-coder/VNTI/pull/41, ADR-063); becomes BUILT when it merges. Where an automated test exists it is named.
+  - **IN PROGRESS**: agreed and being built in another PR (named).
+  - **PROPOSED**: recommended, not yet agreed by the product owner.
+- IDs: `BR-<area>-nn` business rule, `FR-<area>-nn` functional behaviour, `TS-<area>-nn` test scenario. Areas: AUTH (sign-in), START (choose nationality), REG (register), PRF (profile), DEC (decisions), more added per page.
+- Test type per scenario: **E2E** (through the portal in a browser), **INT** (API level, integration test against the stack), or both.
+
+## 1. Product in one page
+
+VNTI lets a traveller hold one verified identity profile and request pre-clearance from several participating (member) countries with one application. Each country decides independently.
+
+Actors:
+
+| Actor | Where they work | Notes |
+|---|---|---|
+| Traveller | Traveller portal of the country that hosts their profile; mobile app | One profile, one active application at a time (ADR-051) |
+| Officer / reviewer / country admin | Government portal of their own country | One staff account per person, per country (ADR-052) |
+| Member country | Its own deployment: home service (profiles), node (cases), integration hosts | Countries talk only through integration hosts, with grants (ADR-047) |
+
+Core agreed principles (tests must never contradict these):
+
+- **BR-CORE-01** Each country is a separate deployment with its own staff accounts, database and token signing key. A staff account of one country never works in another country's portal. (ADR-031, ADR-052) BUILT.
+- **BR-CORE-02** A traveller's profile is held by exactly one member country: their own country if it is a member; otherwise a member they choose that accepts non-members (ADR-051). BUILT. Residency variant: IN PROGRESS (PR B, see 3.4).
+- **BR-CORE-03** No country sees another country's decision reasoning; no network-wide "safe traveller" status exists.
+- **BR-CORE-05** Target state: travellers use only the mobile app; the traveller web portal becomes an informative website. A smartphone is mandatory for travellers; Android first, iOS later. PLANNED as the last step (plan item 10), after the product owner tests the app. Until then the web portal sections in this document stay valid.
+- **BR-CORE-06** Two levels: a pre-clearance (once, 365 days, multiple entry; no purpose, trip dates, stay length or funds questions: all asked at Get clearance) and a per-trip "Get clearance" inside a per-country window before departure (identity re-check, trip form, destination trip workflow with optional auto-grant; no answer in time never becomes a refusal). BUILT IN PR 41 (plan item 14), agreed 18 Dec 10:39Z.
+- **BR-CORE-07** A member country's citizen never selects their own country as a destination: it approves first automatically (home approval). A non-member's hosting country is always included and decides first. BUILT for the decision order; the own country is no longer offered: BUILT IN PR 41 (plan item 16).
+- **BR-CORE-04** Production: the government portal is reachable only from the country's internal network or VPN; only the traveller portal and integration hosts are public. AGREED by the product owner 18 Dec 07:49Z. BUILT IN PR 41 (plan item 4): the Helm chart publishes the government portal only through an internal ingress class or Gateway (`internalIngress`); local clusters and the hosted demo stay public (assumption A278).
+
+## 2. Sign-in (traveller and government portals)
+
+### 2.1 Business rules
+
+| ID | Rule | Status | Source |
+|---|---|---|---|
+| BR-AUTH-01 | A traveller signs in only on the portal of the country that holds their profile | BUILT | ADR-031 |
+| BR-AUTH-02 | A staff member signs in only on their own country's government portal | BUILT | ADR-052 |
+| BR-AUTH-03 | Sign-in never reveals whether an email has an account | BUILT | FR-ID-002 |
+| BR-AUTH-04 | Repeated failures lock the account temporarily | BUILT | FR-ID-002 |
+| BR-AUTH-05 | Staff sign-in obeys the staff member's access rules (allowed networks, access period) | BUILT | ADR-055 |
+| BR-AUTH-06 | A user who forgot the password can reset it without an administrator | BUILT IN PR 41 (plan item 1) | |
+| BR-AUTH-07 | MFA at sign-in | NOT PLANNED YET (open item) | FR-ID-002 |
+
+### 2.2 Functional behaviour
+
+| ID | Behaviour | Status |
+|---|---|---|
+| FR-AUTH-01 | Form: email + password, both required. Traveller: link "No account yet? Create one" to `/start`. Government: link to `/accept-invitation` for invited staff | BUILT |
+| FR-AUTH-02 | Traveller success: go to the page requested before sign-in (`next`, same-site only) else `/applications`. Government success: go to `/` | BUILT |
+| FR-AUTH-03 | Credentials checked by the country's own API: traveller portal -> home service `POST /auth/v1/login`; government portal -> node `POST /auth/v1/login` | BUILT |
+| FR-AUTH-04 | Refused when: unknown email, wrong account kind (traveller on staff portal or the reverse), inactive account, wrong password, email not verified, locked account, staff access rule refuses | BUILT |
+| FR-AUTH-05 | Unknown account and wrong password return the same generic message, and take comparable time | BUILT |
+| FR-AUTH-06 | 5 consecutive wrong passwords lock the account for 15 minutes; the counter resets on a successful sign-in | BUILT |
+| FR-AUTH-07 | Rate limit per client IP: 20 sign-in calls per minute (setting `Security:SignInPerMinute`); above it HTTP 429 and "Too many attempts" | BUILT |
+| FR-AUTH-08 | Government portal refuses an account whose country differs from the portal's country (HTTP 403, "belongs to X") | BUILT |
+| FR-AUTH-09 | Tokens stored only in httpOnly cookies, never readable by page scripts | BUILT |
+| FR-AUTH-10 | "Test users" panel (click to fill) shown only on the local Docker stack; never in a production build unless `VNTI_ALLOW_TEST_USERS=true` | BUILT |
+| FR-AUTH-11 | After email confirmation the traveller lands on login with "Email confirmed. You can sign in now." | BUILT |
+| FR-AUTH-12 | Forgot password: request by email, single-use 8-character code valid 30 minutes and voided after five wrong attempts, new password must meet the password policy, all sessions ended after reset, same response whether or not the email exists | BUILT IN PR 41 (plan item 1) |
+
+### 2.3 Test scenarios
+
+| ID | Type | Given / When / Then | Status |
+|---|---|---|---|
+| TS-AUTH-01 | E2E | Given traveller demo01 of JM, when they sign in on the JM traveller portal with correct credentials, then they land on `/applications` | BUILT |
+| TS-AUTH-02 | E2E | Given a signed-out user opens `/profile`, when they sign in, then they return to `/profile` | BUILT |
+| TS-AUTH-03 | E2E+INT | Wrong password and unknown email produce the identical message | BUILT |
+| TS-AUTH-04 | INT | 5 wrong passwords, then the correct one: refused as locked; after 15 minutes (clock moved) correct password works | BUILT |
+| TS-AUTH-05 | INT | 21 sign-in calls within one minute from one IP: the 21st gets HTTP 429 | BUILT |
+| TS-AUTH-06 | E2E | JM officer signs in on the TT government portal: refused (no account in TT) | BUILT |
+| TS-AUTH-07 | INT | A JM-signed token is presented to the TT node API: HTTP 401 | BUILT (inferred from per-country signing keys; this test confirms it) |
+| TS-AUTH-08 | INT | Traveller credentials on the government portal: refused | BUILT |
+| TS-AUTH-09 | E2E | Unverified traveller email: refused until the code is confirmed | BUILT |
+| TS-AUTH-10 | INT | Staff account with an allowed-network rule signs in from outside that network: refused | BUILT |
+| TS-AUTH-11 | E2E | Production build without the override shows no Test users panel | BUILT |
+| TS-AUTH-12 | E2E | Forgot password end to end (request, code from simulator mailbox, new password, old password refused) | BUILT IN PR 41 (plan item 1); INT test PasswordResetTests |
+
+## 3. Choose your nationality (`/start` and the traveller home page)
+
+### 3.1 Business rules
+
+| ID | Rule | Status | Source |
+|---|---|---|---|
+| BR-START-01 | Every sign-up starts by choosing a nationality, before an account exists | BUILT | ADR-051 |
+| BR-START-02 | A citizen of a member country registers with their own country only | BUILT | ADR-051 |
+| BR-START-03 | A citizen of a non-member chooses a member that accepts non-members; that country hosts the profile, joins every application and decides first; others receive the application only after it approves | BUILT | ADR-049, ADR-051 |
+| BR-START-04 | Whether a member accepts non-member citizens is that country's own setting | BUILT | ADR-051 |
+| BR-START-05 | Nationality is checked at account creation, not later at profile save | BUILT IN PR 41 (plan item 2) | |
+| BR-START-06 | Non-member with residency in a member country: the residency country hosts and decides first; without residency: first visited country, status "partially verified" until first entry is confirmed in person | IN PROGRESS (PR B) | Agreed 18 Dec 06:58Z |
+
+### 3.2 Functional behaviour
+
+| ID | Behaviour | Status |
+|---|---|---|
+| FR-START-01 | List shows every FULL member that has a nationality code, with that code; lanes-only members are excluded; list read live from published country profiles | BUILT |
+| FR-START-02 | Choosing a member country redirects to that country's own traveller portal `/register` (same portal if it is this country) | BUILT |
+| FR-START-03 | If that country has not published a portal address, a notice is shown and no redirect happens | BUILT |
+| FR-START-04 | "Another country" shows only members accepting non-members, each linking to its `/register` | BUILT |
+| FR-START-05 | If none accepts non-members, the page says so and offers no way forward | BUILT |
+| FR-START-06 | A signed-in user opening `/start` is sent to `/`; opening `/` is sent to `/applications` | BUILT |
+| FR-START-07 | A member citizen registering on another member's home service is refused at profile save ("register with your own country's traveller service") | BUILT (to be moved earlier by plan item 2) |
+
+### 3.3 Test scenarios
+
+| ID | Type | Given / When / Then | Status |
+|---|---|---|---|
+| TS-START-01 | E2E | Default stack (JM, TT, BB, JO): the list shows exactly the full members with their codes, plus "Another country" | BUILT |
+| TS-START-02 | E2E | On the TT portal choose Jamaica: redirected to the JM portal `/register` | BUILT |
+| TS-START-03 | E2E | Choose "Another country": only members with "accepts non-members" on are listed | BUILT |
+| TS-START-04 | INT+E2E | Turn "accepts non-members" off in every member: "No member country accepts..." shown | BUILT |
+| TS-START-05 | E2E | Signed-in traveller opens `/start`: redirected | BUILT |
+| TS-START-06 | INT | A JAM national registers on the TT home service: refused at profile save today | BUILT |
+| TS-START-07 | INT+E2E | Same as TS-START-06 after plan item 2: refused at account creation and pointed to the JM portal | BUILT IN PR 41 (plan item 2) |
+| TS-START-08 | E2E | Syrian (non-member) with JM residency: JM hosts and decides first | IN PROGRESS (PR B) |
+
+### 3.4 Known weaknesses (open)
+
+- Today the nationality picked on this page is not checked until profile save (fixed by plan item 2).
+
+## 4. Create your account (`/register`) and confirm email (`/verify-email`)
+
+### 4.1 Business rules
+
+| ID | Rule | Status | Source |
+|---|---|---|---|
+| BR-REG-01 | The account is created on the portal of the country that will hold the profile; the page states that country and links back to `/start` | BUILT | ADR-051 |
+| BR-REG-02 | An account cannot sign in until its email is confirmed | BUILT | FR-ID-001 |
+| BR-REG-03 | One account per email address per country. The same email MAY be used in another country (each country is a separate deployment). AGREED 18 Dec 08:05Z | BUILT | ADR-031 |
+| BR-REG-06 | A non-member citizen may hold profiles in more than one hosting country; there is no check between countries. Accepted risk: a person refused by one country can apply again through another host; each destination still decides on its own (AGREED 18 Dec 08:05Z, option 1) | BUILT | ADR-031 |
+| BR-REG-07 | Every destination matches each incoming application against its own past applications and decisions (same document or identity, whichever home sent it) and shows prior refusals to the officer | BUILT IN PR 41 (plan item 5) | |
+| BR-REG-04 | Nationality is asked and checked here, before the account exists | BUILT IN PR 41 (plan item 2) | |
+| BR-REG-05 | Registration does not reveal whether an email already has an account | PROPOSED (awaiting product owner) | BR-AUTH-03 |
+
+### 4.2 Functional behaviour
+
+| ID | Behaviour | Status |
+|---|---|---|
+| FR-REG-01 | Form: name (optional; email used if empty), email (required), password (required). Text "Your profile will be kept by {country}. Not your country? Choose your nationality" | BUILT |
+| FR-REG-02 | Password policy: 15 to 128 characters, checked by the browser (minimum) and by the API (both limits) | BUILT |
+| FR-REG-03 | Email must contain "@" and be at most 254 characters; stored lower-cased/normalised | BUILT |
+| FR-REG-04 | Email already registered in this country: HTTP 409 "an account with this email already exists" shown on the page | BUILT (change proposed, see BR-REG-05) |
+| FR-REG-05 | On success: traveller record created with the page language, 6-digit code sent by email (simulator mailbox locally), user taken to `/verify-email` | BUILT |
+| FR-REG-06 | Code valid 30 minutes; stored only as a hash; compared in constant time | BUILT |
+| FR-REG-07 | 5 wrong or expired code entries cancel the code; the user must press "Send a new code" | BUILT |
+| FR-REG-08 | "Send a new code" issues a fresh code only for an unconfirmed account; same response for any email | BUILT |
+| FR-REG-09 | Correct code: email confirmed, user sent to `/login` with "Email confirmed" and the email pre-filled | BUILT |
+| FR-REG-10 | All register/verify/resend calls share the sign-in rate limit (20 per minute per IP) | BUILT |
+
+### 4.3 Test scenarios
+
+| ID | Type | Given / When / Then | Status |
+|---|---|---|---|
+| TS-REG-01 | E2E | New email, 15-character password: account created, code arrives in the simulator mailbox, code confirms, login works | BUILT |
+| TS-REG-02 | E2E+INT | 14-character password: refused ("at least 15 characters"); 129 characters: refused by API | BUILT |
+| TS-REG-03 | E2E | Sign in before confirming: refused | BUILT |
+| TS-REG-04 | INT | Code entered after 30 minutes (clock moved): refused | BUILT |
+| TS-REG-05 | INT | 5 wrong codes, then the right one: refused; after resend, the new code works | BUILT |
+| TS-REG-06 | INT | Register an email that exists: today HTTP 409 with "already exists" | BUILT |
+| TS-REG-07 | INT | Same as TS-REG-06 if BR-REG-05 is agreed: response identical to a new registration; the existing owner gets an email instead | PROPOSED |
+| TS-REG-08 | E2E | JAM national on the TT portal register page: refused and pointed to JM | BUILT IN PR 41 (plan item 2) |
+| TS-REG-10 | INT | Same email registers in JM and in TT: both succeed | BUILT |
+| TS-REG-11 | INT+E2E | Syrian refused by JM through the TT host registers in BB and applies to JM again: JM officer sees "previously refused on <date>" | BUILT IN PR 41 (plan item 5); INT test OwnHistoryTests |
+| TS-REG-09 | E2E | Register page in Arabic: the code email arrives in Arabic | BUILT (inferred from language passed at registration; confirm in test) |
+
+## 5. Traveller profile (`/profile`)
+
+The profile is the reusable identity held by the hosting country's home service. No application can be made until it is Active.
+
+### 5.1 Profile status (business flow)
+
+| Status | Meaning | Next |
+|---|---|---|
+| Incomplete | Account exists; details or passport missing | Add personal details + travel document |
+| IdentityPending | Details and document present, identity not yet verified | Verify identity |
+| Active | Identity verified, no duplicate | Can apply |
+| CorrectionRequired | A KYC/chip check failed | Fix details/document, verify again |
+| DuplicateReview | Same identity (name, date of birth, nationality) already exists in THIS country | Profile reviewer in the government portal resolves |
+| ContinuityReview | New passport or name/nationality change on an Active profile | Profile reviewer resolves |
+| Suspended | Held by the country | Staff action |
+
+### 5.2 Business rules
+
+| ID | Rule | Status | Source |
+|---|---|---|---|
+| BR-PRF-01 | One profile per account; reused for every application, added country and renewal | BUILT | ADR-051 |
+| BR-PRF-02 | Identity is verified once by the hosting country (document authenticity, chip Passive Authentication by VNTI itself, liveness + face match by the KYC provider) | BUILT | FR-ID-015, ADR-030 |
+| BR-PRF-03 | Duplicate check is exact identity match inside this country only, never biometric search, never across countries | BUILT | FR-ID-012, ADR-031 |
+| BR-PRF-04 | A new passport on an Active profile is a continuity check; the profile is not silently replaced | BUILT | FR-ID-011 |
+| BR-PRF-05 | Financial documents, employer, address/phone stay in the vault; a destination receives only what its service asks for, only when the traveller applies | BUILT | ADR-013, ADR-028, ADR-051 |
+| BR-PRF-06 | Home-country attestation is optional; each destination decides whether it needs it | BUILT | ADR-028 |
+| BR-PRF-07 | Personal details (name, date of birth, nationality) are taken from the passport chip/MRZ and VNTI compares them with what the traveller typed | BUILT IN PR 41 (plan item 6) | |
+| BR-PRF-09 | Chip Passive Authentication runs on the server only (home service, then again at each destination with its own CSCA trust material); the phone only reads and sends SOD + DG1 and never decides | BUILT | FR-ID-015, ADR-057 |
+| BR-PRF-10 | A passport without a chip is not refused: the chip finding becomes "review required" and an officer checks manually; each country's rules decide | BUILT | FR-ID-015 |
+| BR-PRF-11 | The officer sees the chip status, the evidence list and the destination's own re-verification result on the case | BUILT | |
+| BR-PRF-12 | Clone detection verified on the server: the home service is the chip terminal (Active Authentication and/or Chip Authentication), the phone only relays NFC commands | BUILT IN PR 41 (plan item 7) | ICAO Doc 9303 Part 11 |
+| BR-PRF-13 | Per-country setting "chip passport required" in the government portal Settings page; default off | BUILT IN PR 41 (plan item 8) | |
+| BR-PRF-14 | The data page MRZ can be read by OCR on the device (camera or uploaded photo) to fill the passport fields; OCR output is convenience, never proof: the server re-checks check digits and records "MRZ read, no chip" as low-assurance evidence visible to the officer | Android camera and gallery scan, server re-check and officer display BUILT IN PR 41 (plan item 9); iOS waits for the iOS build (O16); no web OCR (item 10) | |
+| BR-PRF-15 | Destination screening covers every name the destination received (main, native-script, alias, previous), each hit labelled with the name variant that matched | BUILT IN PR 41 (plan item 11) | |
+| BR-PRF-16 | A destination receives the document TYPE its service asks for (e.g. bank statement), not just the latest upload; deleted documents and their issues stay in the hosting country's audit | BUILT IN PR 41 (plan item 12) | |
+| BR-PRF-17 | A document is sent to a destination only if: the destination asks for its type, the hosting country has not blocked that type for that destination, and the traveller consents | BUILT IN PR 41 (plan item 12) | ADR-049 |
+| BR-PRF-18 | Hosting-country sharing setting is exceptions only ("do not send type X to country Y"); default is send | BUILT IN PR 41 (plan item 12) | |
+| BR-PRF-19 | A required type blocked by the hosting country does not stop the application: traveller warned before payment; officer sees "withheld by the hosting country" and decides | BUILT IN PR 41 (plan item 12) | |
+| BR-PRF-20 | Financial documents are sent to the destination as files by default, together with the extracted figures and issues (product owner decision 18 Dec 09:59Z; replaces the earlier figures-only rule of ADR-013 and CLAUDE.md section 4) | BUILT IN PR 41 (plan item 12) | ADR-063 |
+| BR-PRF-21 | Profile input rules: nationality fixed by the portal for a member's citizen; no non-member radio boxes (derived); expiry after today and per-country minimum remaining validity at apply; date of birth not in the future (and not before 1900); per-country minimum age, default 18, at apply; no transliteration scheme; upload-only financial proof; employer role from a list, employer country from all world countries, no registration number; every country field is a drop-down marked member-only or world; phone = country code drop-down + number validated for that country; shadcn date pickers | BUILT IN PR 41 (plan item 15) | |
+| BR-PRF-22 | All documents are collected on the profile (union of every member's required types, tagged by country); the apply page never asks for documents; a document missing for a selected country blocks submission with a link to the profile | BUILT IN PR 41 (plan item 17) | ADR-049 |
+| BR-PRF-23 | Profile creation is one guided flow: details + passport, then choose countries, then only the items those countries ask for, then identity verification, then review, consent, payment and one submission. Until submitted, everything else is blocked except save-and-resume, language, sign out, help, "Your data" | BUILT IN PR 41 (plan item 18) | |
+| BR-PRF-08 | Non-member declaration ("last visited member" / "first visit") | BUILT, TO BE REPLACED by the residency rule (PR B) | ADR-030, ADR-034 |
+
+### 5.3 Page sections and behaviour
+
+| ID | Section | Behaviour | Status |
+|---|---|---|---|
+| FR-PRF-01 | Under review banner | Shown in DuplicateReview / ContinuityReview: cannot apply until resolved | BUILT |
+| FR-PRF-02 | Personal details | Given names, surname, date of birth, nationality (3 letters) + non-member declaration. Member citizen of another member refused here (FR-START-07) | BUILT |
+| FR-PRF-03 | Travel documents | Type, issuing state (3 letters), number, expiry. Test prefixes: FAKE (fails authenticity), NOCHIP, BADCHIP (chip fails), LOST (reported lost/stolen) | BUILT |
+| FR-PRF-04 | Names in other scripts | Add/remove up to 10 name variants. Each: script (Arabic, Latin, Cyrillic, Greek, Hebrew, Devanagari, Thai, Chinese), kind (native = same name in another script; alias = another name used; previous = former name), given names + surname (written in that script, max 100 chars each), optional transliteration scheme. Self-declared, not verified; stored encrypted; audited. Sent to a destination only if its service asks for that script | BUILT |
+| FR-PRF-04a | Names in other scripts | Destination watchlist screening uses only the main (passport) name today; alias and previous names are not screened | BUILT (gap: see BR-PRF-15) |
+| FR-PRF-05 | Identity verification | Web: "face token" field simulating the provider (tokens with spoof / lowmatch / nomatch fail). Production path: mobile app reads the chip (SOD + DG1 only, never the face image DG2) and runs the provider SDK. Provider outage: nothing recorded, traveller retries. Evidence table shows each check, outcome, confidence, provider, date; evidence valid 365 days | BUILT (web form is a pilot simulation) |
+| FR-PRF-06 | Financial evidence | Two ways: connect a bank (open banking, simulated; source verified) or upload a PDF/JPEG/PNG up to 5 MB (file type checked by content, not only name). Provider (simulated) classifies it (bank statement, salary certificate, payslip, tax document, sponsorship letter) and extracts figures | BUILT |
+| FR-PRF-06a | Financial checks | VNTI's own checks on the extracted data: unclassified document, opening+credits-debits != closing, broken running balance, duplicate transactions, missing pages, inverted/future period, transactions outside the period, statement older than 120 days (stale), mixed currencies, identical file already used by ANOTHER profile, provider authenticity indicators. Issues shown to the traveller and the destination | BUILT |
+| FR-PRF-06b | Financial privacy | TODAY: the file stays encrypted in the home country's vault and is never sent (changes with BR-PRF-20). A destination receives only the figure groups its service asks for (period, balances, income, quality), only when the traveller applies | BUILT |
+| FR-PRF-06c | Financial selection | Only the most recently analysed document is shared, whatever its type; deleting it makes the previous one current | BUILT (gap: see BR-PRF-16) |
+| FR-PRF-07 | Employer | Optional. Organisation (1-200 chars), role (1-100), organisation country (ICAO 3-letter code), registration number (optional, max 64). Stored encrypted. Sent only to destinations whose service asks for "employer", with consent at apply time | BUILT |
+| FR-PRF-07a | Employer change | When changed or removed, every destination that already received it on an application in progress OR granted is told automatically (new consent record "authorisation maintenance"); the traveller sees which countries were informed. The officer sees "The traveller changed their employer", the application holds the new value, status does NOT change by itself; the officer records a review note and may revoke separately if their rules require | BUILT |
+| FR-PRF-08 | Address and phone | Address, city, country, phone required when saved; removing sends nothing to anyone | BUILT |
+| FR-PRF-09 | Saved documents | Uploads kept by type, reused when applying/adding a country/renewing; each country receives its own copy | BUILT |
+| FR-PRF-10 | Home attestation | Optional request with consent to the country of nationality (when it is a member) | BUILT |
+
+### 5.4 Test scenarios
+
+| ID | Type | Given / When / Then | Status |
+|---|---|---|---|
+| TS-PRF-01 | E2E | New traveller adds details + passport + valid face token: status Active, evidence rows Passed | BUILT |
+| TS-PRF-02 | E2E | Passport number starting FAKE: verification fails, status CorrectionRequired | BUILT |
+| TS-PRF-03 | E2E | BADCHIP: chip check Failed, profile not Active | BUILT |
+| TS-PRF-04 | E2E | Face token containing "spoof": liveness failed, not Active | BUILT |
+| TS-PRF-05 | INT | Second account in the same country with same name, date of birth, nationality: DuplicateReview; resolved by a profile reviewer in the government portal | BUILT |
+| TS-PRF-06 | INT | KYC simulator outage switched on: error "try again later", no evidence recorded | BUILT |
+| TS-PRF-07 | E2E | Active profile adds a new passport and verifies: ContinuityReview | BUILT |
+| TS-PRF-08 | INT | Financial file over 5 MB: refused | BUILT |
+| TS-PRF-10 | INT | NOCHIP passport: profile can become Active; at the destination the chip finding is "review required" and the case goes to an officer | BUILT |
+| TS-PRF-11 | E2E | Officer opens a case of a chip-verified traveller: chip status "Verified" and "Passive Authentication re-verified by this destination" shown | BUILT |
+| TS-PRF-12 | INT | Destination without a current CSCA for the issuing state: chip check "review required", not failed | BUILT |
+| TS-PRF-13 | INT | Simulated chip: server-run Active Authentication passes with a fresh challenge and fails on a replayed answer; server-run Chip Authentication passes for a genuine chip and fails for a chip without the private key (clone) | BUILT IN PR 41 (plan item 7); INT test AppChipReadTests, ChipAuthenticityTests |
+| TS-PRF-14 | E2E | JM sets "chip passport required"; NOCHIP traveller tries to add JM: refused before payment with an explanation | BUILT IN PR 41 (plan item 8) |
+| TS-PRF-15 | E2E (mobile) | Non-chip passport photo uploaded: fields filled from the MRZ; a photo with a wrong check digit is rejected; officer sees "MRZ read, no chip" | BUILT IN PR 41 (plan item 9); INT test AppChipReadTests (server side; the mobile screen is tested by hand) |
+| TS-PRF-16 | INT | 11th name variant: refused. Latin letters in an Arabic-script entry: refused | BUILT |
+| TS-PRF-17 | INT | Traveller declares alias "X" that is on the simulator watchlist; main name is clean: screening raises a possible match on the alias | BUILT IN PR 41 (plan item 11); INT test IdentityAndRetentionTests (native-script name) |
+| TS-PRF-18 | INT | Upload a .txt renamed to .pdf: refused ("upload a PDF, JPEG or PNG") | BUILT |
+| TS-PRF-19 | INT | Same statement file uploaded by two profiles: second shows "duplicate-document" | BUILT |
+| TS-PRF-20 | INT | Statement ending 121 days ago: "stale" issue | BUILT |
+| TS-PRF-21 | INT | Destination asks for balances only: package has balances, no income figures, no file | BUILT |
+| TS-PRF-22 | E2E | JO blocks "tax document" for TT; traveller applies to TT, whose service requires it: warning before payment; TT officer sees "withheld by the hosting country" | BUILT IN PR 41 (plan item 12); INT test FinancialEvidenceTests (withheld bank statement) |
+| TS-PRF-23 | INT | Destination asks for a bank statement: receives the bank statement file plus figures and issues, even if a payslip was uploaded later | BUILT IN PR 41 (plan item 12); INT test FinancialEvidenceTests |
+| TS-PRF-24 | E2E | Granted JM traveller (JM asked for employer) changes employer: traveller sees "JM informed"; JM officer sees the change banner, completes review with a note; authorisation stays active | BUILT |
+| TS-PRF-25 | INT | Employer country "JM" (2 letters): refused | BUILT |
+| TS-PRF-09 | INT | Typed surname differs from the chip DG1 surname: verification refused | BUILT IN PR 41 (plan item 6); INT test DocumentDataMatchTests |
+
+## 6. Destination decision notes (government portal case page; partial, more when the case page is walked through)
+
+| ID | Rule / behaviour | Status |
+|---|---|---|
+| FR-DEC-01 | Today: officer types a free reason code (required) and, for a refusal, a reason text; only the code reaches the hosting country and the traveller; the text stays at the destination | BUILT |
+| BR-DEC-01 | Reason chosen from a country-managed lookup (EN/AR) on approve and refuse; optional free text | BUILT IN PR 41 (plan item 13) |
+| BR-DEC-02 | Traveller-visible note (lookup label + optional free text) sent through the hosting country and shown in the traveller's language; separate internal note never leaves the destination | BUILT IN PR 41 (plan item 13) |
+| BR-DEC-03 | Per-country setting whether free text may be sent to the traveller; the form warns the officer that it will be sent | BUILT IN PR 41 (plan item 13) |
+| BR-DEC-04 | The hosting country receives the outcome and lookup code only, never the destination's free text | BUILT IN PR 41 (plan item 13) |
+| TS-DEC-01 | E2E: JM officer refuses with lookup "insufficient funds" + free text; traveller sees both in Arabic/English; JO (host) staff see outcome + code only; internal note visible only in JM | BUILT IN PR 41 (plan item 13); INT test PilotGovernanceTests |
+| TS-DEC-02 | E2E: JM turns free text off; the decision form has no traveller free-text field | BUILT IN PR 41 (plan item 13) |
+
+## 7. Test data (local stack)
+
+- Travellers: `demo01@travellers.vnti.test` to `demo12@travellers.vnti.test` (created by the simulator about four minutes after start; progress at `http://localhost:5300/seed`).
+- Staff: `officer@jm.vnti.test`, `reviewer@jm.vnti.test`, `profiles-admin@jm.vnti.test` and the same pattern per country; all listed in the Test users panel. Passwords are generated per stack and never committed.
+- Email codes: simulator mailbox at `http://localhost:5300`.
+- Local URLs: `docs/development/local-stack.md`.
+
+## Change log
+
+| Version | Date | Change |
+|---|---|---|
+| 0.1 | 18 Dec 2026 | Sections 0 to 4: product summary, sign-in, choose nationality, test data |
+| 0.2 | 18 Dec 2026 | BR-CORE-04 agreed; section 4 register and email confirmation; test data moved to 5 |
+| 0.3 | 18 Dec 2026 | BR-REG-03 clarified, BR-REG-06/07 and TS-REG-10/11 (cross-country duplicates accepted, destination history check planned) |
+| 0.4 | 18 Dec 2026 | Section 5 traveller profile; plan item 5 confirmed; test data moved to 6 |
+| 0.5 | 18 Dec 2026 | BR-PRF-07 planned (item 6); chip server-side, no-chip and officer view rules; AA/CA and chip-required proposed |
+| 0.6 | 18 Dec 2026 | Clone detection and chip-required setting planned (items 7, 8) |
+| 0.7 | 18 Dec 2026 | Item 7 corrected: Chip Authentication also verified on the server (server as terminal, phone relays) |
+| 0.8 | 18 Dec 2026 | Passport OCR rule BR-PRF-14 (plan item 9) |
+| 0.9 | 18 Dec 2026 | BR-CORE-05 mobile-only target (plan item 10) |
+| 0.10 | 18 Dec 2026 | Names in other scripts detailed; alias screening gap proposed (BR-PRF-15) |
+| 0.11 | 18 Dec 2026 | Alias screening planned (item 11); financial proof detailed; BR-PRF-16 proposed |
+| 0.12 | 18 Dec 2026 | Attachment sharing per destination and financial files sent by default (plan item 12) |
+| 0.13 | 18 Dec 2026 | Section 6 decision notes (plan item 13); test data moved to 7 |
+| 0.14 | 18 Dec 2026 | Employer detailed |
+| 0.15 | 18 Dec 2026 | BR-CORE-06 pre-clearance vs trip clearance (plan item 14) |
+| 0.16 | 18 Dec 2026 | Profile form rules BR-PRF-21 (item 15); BR-CORE-07 home country not a destination (item 16) |
+| 0.17 | 18 Dec 2026 | Documents only in the profile (item 17); purpose of travel is a drop-down in the trip form |
+| 0.18 | 18 Dec 2026 | Guided profile-and-application flow, countries at step 2 (item 18) |
