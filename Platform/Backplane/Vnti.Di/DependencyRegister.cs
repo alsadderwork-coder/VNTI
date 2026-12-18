@@ -261,6 +261,7 @@ public static class DependencyRegister
         services.AddScoped(sp => new SvcWorkflowHttp(sp.GetRequiredService<IHttpClientFactory>().CreateClient(SvcWorkflowHttp.ClientName), sp.GetRequiredService<WorkflowConnectionOptions>()));
         services.AddScoped<SvcWorkflowFacts>();
         services.AddScoped<SvcWorkflowBlocks>();
+        services.AddScoped<SvcCountryForms>();
         services.AddScoped<SvcWorkflowRuns>();
         services.AddScoped<SvcWorkflowLibrary>();
         services.AddScoped<SvcWorkflowPackages>();

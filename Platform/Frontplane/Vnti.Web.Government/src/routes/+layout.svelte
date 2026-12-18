@@ -9,7 +9,10 @@
 	import ThemeToggle from '@vnti/ui/theme-toggle.svelte';
 	import { brandingStyle } from '@vnti/ui/branding';
 	import { localeNames, locales } from '@vnti/ui/i18n';
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { installFormUx } from '@vnti/ui/form-ux';
+	import { toast } from 'svelte-sonner';
+	import { replaceState } from '$app/navigation';
 	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
@@ -33,7 +36,7 @@
 		History,
 		ShieldCheck,
 		Network,
-		Settings2, LayoutList, Receipt, LogOut, Copy, IdCard, Inbox, KeyRound, FileSearch, Cable, Gauge, CloudDownload } from '@lucide/svelte';
+		Settings2, LayoutList, Receipt, FormInput, LogOut, Copy, IdCard, Inbox, KeyRound, FileSearch, Cable, Gauge, CloudDownload } from '@lucide/svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -65,6 +68,7 @@
 		add(P.productsManage, { href: '/products', label: t('nav.products'), icon: Package, group: workflow });
 		add(P.productsManage, { href: '/services', label: t('nav.services'), icon: LayoutList, group: workflow });
 		add(P.productsManage, { href: '/fees', label: t('nav.fees'), icon: Receipt, group: workflow });
+		add(P.productsManage, { href: '/forms', label: t('nav.forms'), icon: FormInput, group: workflow });
 		add([P.reportsRead, P.auditRead], { href: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, group: config });
 		add(P.reportsRead, { href: '/settlement', label: t('nav.settlement'), icon: Landmark, group: config });
 		add(P.integrationsManage, { href: '/integrations', label: t('nav.integrations'), icon: Plug, group: config });
@@ -103,6 +107,22 @@
 	});
 
 	onNavigate((navigation) => viewTransition(navigation.complete));
+
+	// ADR-059: required stars, the theme's field messages instead of the browser's pop-ups, on every form.
+	onMount(() => installFormUx());
+
+	// ADR-059: after an add or edit page saves, it returns to its table page with ?done=<message key>; the toast says so.
+	$effect(() => {
+		const key = page.url.searchParams.get('done');
+		if (!key) return;
+		const text = t(key);
+		if (text !== key) toast.success(text);
+		untrack(() => {
+			const url = new URL(page.url.href);
+			url.searchParams.delete('done');
+			replaceState(url, page.state);
+		});
+	});
 </script>
 
 <svelte:head>

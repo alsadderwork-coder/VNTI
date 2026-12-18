@@ -9,7 +9,7 @@ public static class FeeCalculator
     public static FeeQuote Quote(ProductDefinition definition, bool expedited, string? nationality = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        return Quote(definition.Fees, definition.Currency, definition.ExpediteAvailable, expedited, nationality);
+        return definition.TakesPayment ? Quote(definition.Fees, definition.Currency, definition.ExpediteAvailable, expedited, nationality) : Free(definition.Currency, definition.ExpediteAvailable, expedited);
     }
 
     /// <summary>
@@ -19,7 +19,7 @@ public static class FeeCalculator
     public static FeeQuote Quote(ProductPublication publication, bool expedited, string? nationality = null)
     {
         ArgumentNullException.ThrowIfNull(publication);
-        var quote = Quote(publication.Fees, publication.Currency, publication.ExpediteAvailable, expedited, nationality);
+        var quote = publication.TakesPayment ? Quote(publication.Fees, publication.Currency, publication.ExpediteAvailable, expedited, nationality) : Free(publication.Currency, publication.ExpediteAvailable, expedited);
         var platform = publication.PlatformFee;
         var amount = platform is null ? 0 : decimal.Round(expedited && platform.ExpeditedAmount is { } e ? e : platform.Amount, 2, MidpointRounding.ToEven);
         if (quote.Total <= 0 || amount <= 0)
@@ -50,6 +50,10 @@ public static class FeeCalculator
         var lines = quote.Lines.Select(l => l with { Amount = decimal.Round(l.Amount * rate, 2, MidpointRounding.ToEven) }).ToList();
         return new FeeQuote(toCurrency, lines, lines.Sum(l => l.Amount));
     }
+
+    /// <summary>ADR-059: a service that takes no payment is quoted at zero with no lines, so no checkout opens and no platform fee is added.</summary>
+    private static FeeQuote Free(string currency, bool expediteAvailable, bool expedited) =>
+        expedited && !expediteAvailable ? throw new InvalidOperationException("This product does not offer expedited processing.") : new FeeQuote(currency, [], 0);
 
     private static FeeQuote Quote(IReadOnlyList<FeeLineDefinition> fees, string currency, bool expediteAvailable, bool expedited, string? nationality)
     {

@@ -119,7 +119,9 @@ public sealed class SvcIntake(
             return;
         }
 
-        var missing = definition.Questions.Where(q => q.Required && (!package.Answers.TryGetValue(q.Id, out var a) || string.IsNullOrWhiteSpace(a))).Select(q => q.Label).ToList();
+        // ADR-059: the fields of the form this country set for the applicant's nationality are asked like questions.
+        var questions = definition.QuestionsFor(package.Applicant.Nationality);
+        var missing = questions.Where(q => q.Required && (!package.Answers.TryGetValue(q.Id, out var a) || string.IsNullOrWhiteSpace(a))).Select(q => q.Label).ToList();
         if (missing.Count > 0)
         {
             await caseStatus.NotifyNotAcceptedAsync(package, home, "answers-missing", $"Missing answers: {string.Join(", ", missing)}", cancellationToken);
@@ -127,9 +129,15 @@ public sealed class SvcIntake(
         }
 
         // ADR-042: a choice answer must be one of the lookup's codes (sealed answers are opened before this point).
-        if (Lookup.InvalidChoice(definition.Questions, definition.Lookups, package.Answers) is { } invalid)
+        if (Lookup.InvalidChoice(questions, definition.Lookups, package.Answers) is { } invalid)
         {
             await caseStatus.NotifyNotAcceptedAsync(package, home, "answers-invalid", $"Not one of the listed answers: {invalid}", cancellationToken);
+            return;
+        }
+
+        if (definition.FormFor(package.Applicant.Nationality)?.Layout?.InvalidAnswer(package.Answers) is { } badField)
+        {
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "answers-invalid", $"Check the answer to {badField}", cancellationToken);
             return;
         }
 

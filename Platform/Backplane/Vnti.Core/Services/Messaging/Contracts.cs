@@ -385,8 +385,21 @@ public sealed record ProductPublication(
     int? MaxEntries = null,
     PlatformFeeSnapshot? PlatformFee = null,
     string? DefaultLanguage = null,
-    IReadOnlyDictionary<string, IReadOnlyList<LookupOption>>? Lookups = null)
+    IReadOnlyDictionary<string, IReadOnlyList<LookupOption>>? Lookups = null,
+    IReadOnlyList<Catalogue.ApplicantForm>? Forms = null,
+    bool? PaymentRequired = null)
 {
+    private string Language => string.IsNullOrWhiteSpace(DefaultLanguage) ? ContentLanguages.Default : DefaultLanguage;
+
+    /// <summary>ADR-059: false when adding this country to an application costs nothing.</summary>
+    public bool TakesPayment => PaymentRequired != false;
+
+    /// <summary>ADR-059: the form an applicant of this nationality fills in, or null.</summary>
+    public Catalogue.ApplicantForm? FormFor(string? nationality) => Catalogue.ApplicantForms.For(Forms, nationality);
+
+    /// <summary>ADR-059: the service's questions and the fields of the applicant's form.</summary>
+    public IReadOnlyList<QuestionDefinition> QuestionsFor(string? nationality) => Catalogue.ApplicantForms.QuestionsFor(Questions, Forms, nationality, Language);
+
     /// <summary>The travel documents the product accepts (ADR-033 R1); the passport when the product names none.</summary>
     public IReadOnlyList<string> AcceptedTravelDocuments => TravelDocuments is { Count: > 0 } ? TravelDocuments : [Vnti.Core.Services.Identity.DocumentTypes.Passport];
 
@@ -404,7 +417,8 @@ public sealed record ProductPublication(
     {
         var language = string.IsNullOrWhiteSpace(DefaultLanguage) ? ContentLanguages.Default : DefaultLanguage;
         return (Content?.Validate(language) ?? []).Concat((Attachments ?? []).SelectMany(a => a.Validate(language)))
-            .Concat(Lookup.Validate(Questions, Lookups, language)).ToList();
+            .Concat(Lookup.Validate(Questions, Lookups, language))
+            .Concat(Catalogue.ApplicantForms.Validate(Forms, Questions, Lookups, language, resolved: true)).ToList();
     }
 }
 

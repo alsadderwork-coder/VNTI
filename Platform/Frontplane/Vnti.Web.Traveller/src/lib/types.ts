@@ -180,6 +180,9 @@ export interface CatalogueItem {
 		platformFee?: { label: string; amount: number; expeditedAmount: number | null; scheduleVersion: string } | null;
 		defaultLanguage?: string | null;
 		lookups?: Record<string, LookupOption[]> | null;
+		/** ADR-059: the forms this country set per applicant nationality, and whether adding it takes a payment. */
+		forms?: import('@vnti/ui/applicant-form.svelte').ApplicantForm[] | null;
+		paymentRequired?: boolean | null;
 	};
 	publishedAt: string;
 }

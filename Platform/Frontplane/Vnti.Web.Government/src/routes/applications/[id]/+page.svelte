@@ -144,9 +144,15 @@
 					<div class="text-muted-foreground">{t('case.supportingDocument')}</div>
 					<div class="font-mono">{sd.documentType} {sd.issuingCountry} {sd.number} <span class="font-sans text-xs text-muted-foreground">{t('case.supportingDocument.note', { date: sd.expiresOn })}</span></div>
 				{/each}
-				{#each Object.entries(d.package?.answers ?? {}) as [k, v] (k)}
-					<div class="text-muted-foreground">{k}</div><div><bdi>{v}</bdi></div>
-				{/each}
+				{#if d.answers}
+					{#each d.answers as a (a.id)}
+						<div class="text-muted-foreground">{a.label}{#if a.form} <span class="text-xs">({a.form})</span>{/if}</div><div><bdi>{a.value}</bdi></div>
+					{/each}
+				{:else}
+					{#each Object.entries(d.package?.answers ?? {}) as [k, v] (k)}
+						<div class="text-muted-foreground">{k}</div><div><bdi>{v}</bdi></div>
+					{/each}
+				{/if}
 			</CardContent>
 		</Card>
 

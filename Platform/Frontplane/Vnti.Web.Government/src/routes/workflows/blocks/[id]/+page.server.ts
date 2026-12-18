@@ -1,4 +1,4 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { message } from '@vnti/bff';
 import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
@@ -20,10 +20,11 @@ export const load: PageServerLoad = async ({ locals, cookies, params }) => {
 async function post(cookies: Parameters<typeof api.call>[0], path: string, body?: unknown) {
 	try {
 		await api.call(cookies, countryPath(path), { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
-		return { done: true };
 	} catch (e) {
 		return fail(400, { error: message(e) });
 	}
+	// ADR-059: back to the table page once the change is saved.
+	redirect(303, '/workflows/blocks?done=des.done');
 }
 
 export const actions: Actions = {

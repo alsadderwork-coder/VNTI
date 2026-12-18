@@ -39,9 +39,20 @@ public sealed record ProductDefinition(
     int? MaxEntries = null,
     string? DefaultLanguage = null,
     IReadOnlyDictionary<string, IReadOnlyList<LookupOption>>? Lookups = null,
-    IReadOnlyList<NationalityWorkflow>? NationalityWorkflows = null)
+    IReadOnlyList<NationalityWorkflow>? NationalityWorkflows = null,
+    IReadOnlyList<ApplicantForm>? Forms = null,
+    bool? PaymentRequired = null)
 {
     public const int MaxNationalityWorkflows = 10;
+
+    /// <summary>ADR-059: false when adding this country to an application costs nothing; fees are then not charged.</summary>
+    public bool TakesPayment => PaymentRequired != false;
+
+    /// <summary>ADR-059: the form an applicant of this nationality fills in, or null.</summary>
+    public ApplicantForm? FormFor(string? nationality) => ApplicantForms.For(Forms, nationality);
+
+    /// <summary>ADR-059: the service's questions and the fields of the applicant's form.</summary>
+    public IReadOnlyList<QuestionDefinition> QuestionsFor(string? nationality) => ApplicantForms.QuestionsFor(Questions, Forms, nationality, ContentLanguage);
 
     /// <summary>ADR-049 decision 6: the variant for an applicant's nationality (ICAO code), or null for the default workflow.</summary>
     public string? VariantFor(string? nationality) =>
@@ -66,7 +77,7 @@ public sealed record ProductDefinition(
 
     public ProductPublication ToPublication(PlatformFeeSnapshot? platformFee = null) =>
         new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions, Identity, Targets, HomeAttestation, Benefits, TravelDocuments, NationalAuthorisation, Kind,
-            Content, Attachments, MaxEntries, platformFee, DefaultLanguage, Lookups);
+            Content, Attachments, MaxEntries, platformFee, DefaultLanguage, Lookups, Forms, PaymentRequired);
 
     public static ProductDefinition Parse(string json) =>
         JsonSerializer.Deserialize<ProductDefinition>(json, JsonOptions) ?? throw new JsonException("Empty product definition.");
@@ -359,6 +370,18 @@ public sealed record ProductDefinition(
         }
 
         problems.AddRange(NationalityWorkflowProblems());
+
+        // ADR-059: forms per nationality, and whether adding the country takes a payment.
+        problems.AddRange(ApplicantForms.Validate(Forms, Questions, Lookups, ContentLanguage, resolved: true));
+        if (!TakesPayment && FeeDue == FeeDueStages.Workflow)
+        {
+            problems.Add("a service that takes no payment cannot have its fee due at a payment step");
+        }
+
+        if (!TakesPayment && Kind == ProductKinds.HomeApproval)
+        {
+            problems.Add("paymentRequired applies to destination services only");
+        }
 
         if (Kind == ProductKinds.LaneEnrolment)
         {

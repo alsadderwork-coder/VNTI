@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import EditorHeader from '#lib/EditorHeader.svelte';
 	import { inputClass } from '@vnti/ui/input.svelte';
 	import { textareaClass } from '@vnti/ui/textarea.svelte';
@@ -35,12 +36,12 @@
 			body: JSON.stringify({ code: block.code, name, description: description || null, steps: $state.snapshot(steps) })
 		});
 		const result = await response.json();
-		if (response.ok) toast.success(t('des.saved'));
+		// ADR-059: back to the table page once the change is saved.
+		if (response.ok) await goto('/workflows/blocks?done=des.saved');
 		else toast.error(result.error);
 	}
 	$effect(() => {
 		if (form?.error) toast.error(form.error);
-		else if (form?.done) toast.success(t('des.done'));
 	});
 </script>
 

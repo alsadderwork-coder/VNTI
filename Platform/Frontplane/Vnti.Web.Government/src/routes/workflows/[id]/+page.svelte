@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import EditorHeader from '#lib/EditorHeader.svelte';
 	import { inputClass } from '@vnti/ui/input.svelte';
 	import { selectClass } from '@vnti/ui/select.svelte';
@@ -115,7 +116,8 @@
 		try {
 			await op({ op: 'save', name, definition: current() });
 			dirty = false;
-			toast.success(t('des.saved'));
+			// ADR-059: back to the table page once the change is saved.
+			await goto('/workflows?done=des.saved');
 		} catch (e) {
 			toast.error((e as Error).message);
 		} finally {
@@ -143,7 +145,6 @@
 
 	$effect(() => {
 		if (form?.error) toast.error(form.error);
-		if (form?.done) toast.success(form.done);
 	});
 	$effect(() => {
 		if (tab === 'json') jsonText = JSON.stringify(current(), null, 2);

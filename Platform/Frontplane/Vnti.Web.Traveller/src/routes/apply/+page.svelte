@@ -13,7 +13,8 @@
 	import Alert from '@vnti/ui/alert.svelte';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { Paperclip, Upload, Trash2, Info, SquarePen } from '@lucide/svelte';
+	import { Paperclip, Upload, Trash2, Info, SquarePen, FileText, BadgeCheck } from '@lucide/svelte';
+	import ApplicantFormView, { formFor } from '@vnti/ui/applicant-form.svelte';
 	import type { AttachmentRequirement, CatalogueItem, TravellerAttachment } from '#lib/types.js';
 	import { accepts, feeLabel, indicativeTotal, text, typeNames } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
@@ -212,6 +213,14 @@
 								</Label>
 							{/each}
 						</div>
+						{@const applicantForm = formFor(item.publication.forms, data.nationality)}
+						{#if applicantForm?.layout}
+							<!-- ADR-059: the form this country set for the traveller's nationality. -->
+							<div class="grid gap-4 rounded-xl border border-primary/25 bg-primary/[0.03] p-4 sm:p-5">
+								<div class="flex items-center gap-2 font-medium"><FileText class="size-4 text-primary" />{text(applicantForm.name, locale, item.publication.defaultLanguage) || t('apply.form')}</div>
+								<ApplicantFormView layout={applicantForm.layout} language={locale} defaultLanguage={item.publication.defaultLanguage ?? 'en'} lookups={item.publication.lookups} namePrefix={`${key(item)}:`} chooseLabel={t('apply.choose')} />
+							</div>
+						{/if}
 						{#if item.publication.attachments?.some((r) => !sharedCodes.has(r.code))}
 							<div class="grid gap-2 rounded-lg border p-3 text-sm sm:p-4">
 								<div class="font-medium">{t('svc.documents')}</div>
@@ -237,6 +246,10 @@
 								<p class="flex items-start gap-1.5 text-xs text-muted-foreground"><Info class="mt-0.5 size-3.5 shrink-0" />{t('svc.documentsPrivacy', { country: item.destination })}</p>
 							</div>
 						{/if}
+						{#if item.publication.paymentRequired === false}
+							<!-- ADR-059: this country takes no payment; the request goes to it as soon as it is submitted. -->
+							<div class="flex items-start gap-2 rounded-lg border border-success/30 bg-success/5 p-3 text-sm sm:p-4"><BadgeCheck class="mt-0.5 size-4 shrink-0 text-success" />{t('apply.noPayment', { country: item.destination })}</div>
+						{:else}
 						<div class="rounded-lg border bg-muted/50 p-3 text-sm sm:p-4">
 							<div class="mb-2 font-medium">{t('apply.fees', { currency: item.publication.currency })}</div>
 							{#each item.publication.fees as fee (fee.code)}
@@ -251,6 +264,7 @@
 							<div class="mt-2 flex justify-between border-t pt-2 font-medium"><span>{t('apply.total')}</span><span>{f.money(total(item), item.publication.currency)}</span></div>
 							<p class="mt-2 text-xs text-muted-foreground">{t('apply.quoteNote')}</p>
 						</div>
+						{/if}
 						{#if item.publication.expediteAvailable}
 							<label class="flex items-center gap-2 text-sm">
 								<input type="checkbox" name={`${key(item)}:expedite`} bind:checked={expedite[key(item)]} /> {t('apply.expedite')}

@@ -11,7 +11,10 @@
 	import Toaster from '@vnti/ui/toaster.svelte';
 	import ThemeToggle from '@vnti/ui/theme-toggle.svelte';
 	import { brandingStyle } from '@vnti/ui/branding';
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { installFormUx } from '@vnti/ui/form-ux';
+	import { toast } from 'svelte-sonner';
+	import { replaceState } from '$app/navigation';
 	import { onNavigate } from '$app/navigation';
 	import { localeNames, locales } from '@vnti/ui/i18n';
 	import { page } from '$app/state';
@@ -38,6 +41,22 @@
 	const tabs = ['/applications', '/apply', '/trips', '/card', '/profile'];
 
 	onNavigate((navigation) => viewTransition(navigation.complete));
+
+	// ADR-059: required stars, the theme's field messages instead of the browser's pop-ups, on every form.
+	onMount(() => installFormUx());
+
+	// ADR-059: after an add or edit page saves, it returns to its table page with ?done=<message key>; the toast says so.
+	$effect(() => {
+		const key = page.url.searchParams.get('done');
+		if (!key) return;
+		const text = t(key);
+		if (text !== key) toast.success(text);
+		untrack(() => {
+			const url = new URL(page.url.href);
+			url.searchParams.delete('done');
+			replaceState(url, page.state);
+		});
+	});
 </script>
 
 <svelte:head>

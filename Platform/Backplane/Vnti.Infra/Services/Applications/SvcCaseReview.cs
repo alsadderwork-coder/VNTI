@@ -65,7 +65,11 @@ public sealed record CaseDetail(
     DateTimeOffset? TaskDueAt = null,
     IReadOnlyList<CaseAttachmentView>? Attachments = null,
     CaseRiskView? Risk = null,
-    CaseSubmissionView? Submission = null);
+    CaseSubmissionView? Submission = null,
+    IReadOnlyList<CaseAnswerView>? Answers = null);
+
+/// <summary>ADR-059: an answer with the label it was asked with; Form names the applicant form the field came from.</summary>
+public sealed record CaseAnswerView(string Id, string Label, string Value, string? Form);
 
 /// <summary>ADR-049 decision 5: this country's risk level of the case and the criteria that matched; never sent to another country.</summary>
 public sealed record CaseRiskView(string Level, int Likelihood, int Severity, IReadOnlyList<Vnti.Core.Services.Assessments.RiskMatch> Matched, DateTimeOffset AssessedAt);
@@ -169,8 +173,40 @@ public sealed class SvcCaseReview(
             await AttachmentsAsync(application, cancellationToken),
             application.RiskLevel is null ? null : new CaseRiskView(application.RiskLevel, application.RiskLikelihood ?? 1, application.RiskSeverity ?? 1,
                 application.RiskJson is null ? [] : System.Text.Json.JsonSerializer.Deserialize<List<Vnti.Core.Services.Assessments.RiskMatch>>(application.RiskJson, RiskJson) ?? [], application.RiskAssessedAt ?? application.ReceivedAt),
-            SubmissionOf(application, application.ContentRedactedAt is null ? caseStatus.ReadPackage(application) : null));
+            SubmissionOf(application, application.ContentRedactedAt is null ? caseStatus.ReadPackage(application) : null),
+            application.ContentRedactedAt is null ? await AnswersAsync(application, caseStatus.ReadPackage(application), cancellationToken) : null);
     }
+
+    /// <summary>ADR-059: the answers labelled from the pinned version: its questions, then the applicant's form fields.</summary>
+    private async Task<IReadOnlyList<CaseAnswerView>?> AnswersAsync(DestinationApplication application, SubmissionPackageV1? package, CancellationToken cancellationToken)
+    {
+        if (package?.Answers is not { Count: > 0 } answers)
+        {
+            return null;
+        }
+
+        var version = await unitOfWork.Session.GetAsync<ProductVersion>(application.ProductVersionId, cancellationToken);
+        ProductDefinition? definition = null;
+        try
+        {
+            definition = version is null ? null : ProductDefinition.Parse(version.DefinitionJson);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+        }
+
+        var form = definition?.FormFor(application.Nationality);
+        var formIds = form?.Layout?.Controls().Select(c => c.Id).ToHashSet(StringComparer.Ordinal) ?? [];
+        var questions = definition?.QuestionsFor(application.Nationality) ?? [];
+        var ordered = questions.Where(q => answers.ContainsKey(q.Id)).Select(q => new CaseAnswerView(q.Id, q.Label, Display(definition!, q, answers[q.Id]), formIds.Contains(q.Id) ? form!.Code : null)).ToList();
+        ordered.AddRange(answers.Where(a => questions.All(q => q.Id != a.Key)).Select(a => new CaseAnswerView(a.Key, a.Key, a.Value, null)));
+        return ordered;
+    }
+
+    private static string Display(ProductDefinition definition, QuestionDefinition question, string value) =>
+        question.Kind == QuestionDefinition.Choice && definition.Lookups?.GetValueOrDefault(question.Lookup ?? string.Empty)?.FirstOrDefault(o => o.Code == value) is { } option
+            ? $"{option.Label.For(definition.ContentLanguage, definition.ContentLanguage)} ({value})"
+            : value;
 
     private static readonly System.Text.Json.JsonSerializerOptions RiskJson = new(System.Text.Json.JsonSerializerDefaults.Web);
 

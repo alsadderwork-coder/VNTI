@@ -16,9 +16,12 @@ export const serviceKey = (item: Pick<CatalogueItem, 'destination' | 'productCod
 /** The traveller's indicative total: government lines that apply, less exemptions, plus the platform fee. */
 export function indicativeTotal(item: CatalogueItem, expedited: boolean, nationality?: string | null) {
 	const p = item.publication;
+	// ADR-059: a country that takes no payment charges nothing, and the platform fee rides only on a fee that is due.
+	if (p.paymentRequired === false) return 0;
 	const lines = p.fees.filter((f) => (f.appliesWhen === 'always' || (expedited && f.appliesWhen === 'expedited')) && !(nationality && f.exemptNationalities?.includes(nationality)));
 	const platform = p.platformFee ? (expedited && p.platformFee.expeditedAmount !== null ? p.platformFee.expeditedAmount : p.platformFee.amount) : 0;
-	return lines.reduce((sum, f) => sum + f.amount, 0) + platform;
+	const own = lines.reduce((sum, f) => sum + f.amount, 0);
+	return own > 0 ? own + platform : 0;
 }
 
 export const ALL_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];

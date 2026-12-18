@@ -37,7 +37,6 @@
 	const extraChoices = $derived(data.roles.filter((r) => r.code !== data.access.role && r.code !== 'country-admin'));
 	$effect(() => {
 		if (form?.error) toast.error(form.error);
-		else if (form?.done) toast.success(form.done);
 	});
 </script>
 

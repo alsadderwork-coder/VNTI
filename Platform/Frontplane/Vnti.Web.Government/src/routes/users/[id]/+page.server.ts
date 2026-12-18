@@ -1,4 +1,4 @@
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { message } from '@vnti/bff';
 import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
@@ -33,10 +33,11 @@ export const actions: Actions = {
 				method: 'POST',
 				body: JSON.stringify({ permission: f.get('permission'), grant: f.get('grant') === 'true', startsAt: iso(f.get('startsAt')), endsAt: iso(f.get('endsAt')), reason: String(f.get('reason') ?? '').trim() })
 			});
-			return { done: i18n(locals.locale).t('acc.done.added') };
 		} catch (e) {
 			return fail(400, { error: message(e) });
 		}
+		// ADR-059: back to the table page once the change is saved.
+		redirect(303, '/users?done=acc.done.added');
 	},
 	// ADR-055: attribute rules (ABAC) on top of the role.
 	attributes: async ({ request, cookies, params, locals }) => {
@@ -58,18 +59,20 @@ export const actions: Actions = {
 					reason: String(f.get('reason') ?? '').trim()
 				})
 			});
-			return { done: i18n(locals.locale).t('abac.done') };
 		} catch (e) {
 			return fail(400, { error: message(e) });
 		}
+		// ADR-059: back to the table page once the change is saved.
+		redirect(303, '/users?done=abac.done');
 	},
 	revoke: async ({ request, cookies, params, locals }) => {
 		const f = await request.formData();
 		try {
 			await api.call(cookies, countryPath(`/users/${params.id}/exceptions/${f.get('exception')}/revoke`), { method: 'POST' });
-			return { done: i18n(locals.locale).t('acc.done.revoked') };
 		} catch (e) {
 			return fail(400, { error: message(e) });
 		}
+		// ADR-059: back to the table page once the change is saved.
+		redirect(303, '/users?done=acc.done.revoked');
 	}
 };

@@ -9,7 +9,7 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { LayoutList, Save, Send, CheckCheck, Undo2, BookOpenText, Paperclip, Receipt, Repeat, Eye, Plus, Trash2, ChevronUp, ChevronDown, Workflow, Languages, Star, X, ListChecks } from '@lucide/svelte';
+	import { LayoutList, Save, Send, CheckCheck, Undo2, BookOpenText, Paperclip, Receipt, Repeat, Eye, Plus, Trash2, ChevronUp, ChevronDown, Workflow, Languages, Star, X, ListChecks, FormInput, CreditCard, ExternalLink } from '@lucide/svelte';
 	import Button, { buttonClass } from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
@@ -65,6 +65,24 @@
 	const questions = $derived(definition.questions as Question[]);
 	const lookups = $derived(definition.lookups as Record<string, { code: string; label: LocalText }[]>);
 	let newLookup = $state('');
+	// ADR-059: the form each nationality fills in when it adds this country, and whether adding it takes a payment.
+	if (!definition.forms) definition.forms = [];
+	const forms = $derived(definition.forms as { code: string; nationalities?: string[] | null }[]);
+	const formName = (code: string) => {
+		const found = data.forms.find((x) => x.code === code);
+		return found ? pick(found.name, uiLocale) || code : null;
+	};
+	function addForm() {
+		const free = data.forms.find((x) => !forms.some((f) => f.code === x.code));
+		if (!free) return;
+		forms.push({ code: free.code, nationalities: forms.some((f) => !f.nationalities?.length) ? ['SYR'] : [] });
+		touch();
+	}
+	const nationalityText = (f: { nationalities?: string[] | null }) => (f.nationalities ?? []).join(', ');
+	function setNationalities(f: { nationalities?: string[] | null }, v: string) {
+		f.nationalities = v.split(/[\s,]+/).map((x) => x.trim().toUpperCase()).filter(Boolean);
+		touch();
+	}
 	// ADR-042: the question label field holds the default language's text, like fee labels.
 	const questionLabel = (q: Question, l: string) => (l === main ? q.label : (q.labels?.[l] ?? ''));
 	function setQuestionLabel(q: Question, l: string, v: string) {
@@ -85,12 +103,6 @@
 	}
 	const serialised = $derived(JSON.stringify(tidy($state.snapshot(definition) as ServiceDefinition)));
 
-	$effect(() => {
-		if (form?.done) {
-			toast.success(form.done);
-			dirty = false;
-		}
-	});
 
 	const touch = () => (dirty = true);
 	const richSections = ['eligibility', 'howToApply', 'processing'] as const;
@@ -251,13 +263,14 @@
 		items={[
 			{ value: 'content', label: t('svc.tab.content'), icon: BookOpenText },
 			{ value: 'questions', label: t('svc.tab.questions'), icon: ListChecks },
+			{ value: 'forms', label: t('svc.tab.forms'), icon: FormInput },
 			{ value: 'documents', label: t('svc.tab.documents'), icon: Paperclip },
 			{ value: 'fees', label: t('svc.tab.fees'), icon: Receipt },
 			{ value: 'entries', label: t('svc.tab.entries'), icon: Repeat },
 			{ value: 'preview', label: t('svc.tab.preview'), icon: Eye }
 		]} />
 
-	{#if tab !== 'entries' && tab !== 'preview'}{@render languageBar()}{/if}
+	{#if tab !== 'entries' && tab !== 'preview' && tab !== 'forms'}{@render languageBar()}{/if}
 
 	{#if tab === 'content'}
 		<Card class="grid gap-5 p-4 sm:p-5">
@@ -360,6 +373,45 @@
 				</div>
 			{:else}
 				<p class="text-sm text-muted-foreground">{t('svc.lk.none')}</p>
+			{/each}
+		</Card>
+	{:else if tab === 'forms'}
+		<!-- ADR-059: the form a nationality fills in when it adds this country, and whether a payment is taken. -->
+		<Card class="grid gap-3 p-4 sm:p-5">
+			<label class="flex items-start gap-3">
+				<input type="checkbox" class="mt-1" checked={definition.paymentRequired !== false} onchange={(e) => ((definition.paymentRequired = e.currentTarget.checked ? null : false), touch())} disabled={!editable} />
+				<span class="grid gap-0.5">
+					<span class="flex items-center gap-2 font-medium"><CreditCard class="size-4 text-primary" />{t('svc.pay.required')}</span>
+					<span class="text-sm text-muted-foreground">{definition.paymentRequired === false ? t('svc.pay.offHelp') : t('svc.pay.onHelp')}</span>
+				</span>
+			</label>
+		</Card>
+		<Card class="grid gap-4 p-4 sm:p-5">
+			<div class="flex flex-wrap items-center gap-3">
+				<p class="min-w-56 flex-1 text-sm text-muted-foreground">{t('svc.forms.help')}</p>
+				<a class={buttonClass('ghost', 'sm')} href="/forms"><ExternalLink class="size-4" />{t('nav.forms')}</a>
+				{#if editable}<Button size="sm" variant="outline" onclick={addForm} disabled={forms.length >= 10 || data.forms.length === forms.length}><Plus class="size-4" />{t('svc.forms.add')}</Button>{/if}
+			</div>
+			{#if !data.forms.length}<Alert>{t('svc.forms.noLibrary')}</Alert>{/if}
+			{#each forms as fm, i (i)}
+				<div class="grid gap-3 rounded-xl border p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+					<Label>{t('svc.forms.form')}
+						<select class={selectClass} required value={fm.code} onchange={(e) => ((fm.code = e.currentTarget.value), touch())} disabled={!editable}>
+							{#each data.forms as x (x.code)}<option value={x.code} disabled={x.code !== fm.code && forms.some((o) => o.code === x.code)}>{pick(x.name, uiLocale) || x.code} ({x.code})</option>{/each}
+							{#if !formName(fm.code)}<option value={fm.code}>{fm.code} · {t('svc.forms.missing')}</option>{/if}
+						</select>
+					</Label>
+					<Label>{t('svc.forms.nationalities')}
+						<input class={cn(input, 'font-mono uppercase')} value={nationalityText(fm)} onchange={(e) => setNationalities(fm, e.currentTarget.value)} placeholder={t('svc.forms.everyoneElse')} disabled={!editable} pattern={'\\s*([A-Za-z]{3}[\\s,]*)*'} title={t('svc.forms.nationalitiesRule')} />
+					</Label>
+					{#if editable}<Button size="sm" variant="ghost" onclick={() => { forms.splice(i, 1); touch(); }} aria-label={t('svc.remove')}><Trash2 class="size-4" /></Button>{/if}
+					<p class="text-xs text-muted-foreground sm:col-span-3">
+						{#if fm.nationalities?.length}{t('svc.forms.forList', { list: fm.nationalities.join(', ') })}{:else}{t('svc.forms.forOthers')}{/if}
+						{#if !formName(fm.code)}<span class="text-destructive"> · {t('svc.forms.missing')}</span>{/if}
+					</p>
+				</div>
+			{:else}
+				<p class="text-sm text-muted-foreground">{t('svc.forms.none')}</p>
 			{/each}
 		</Card>
 	{:else if tab === 'documents'}
