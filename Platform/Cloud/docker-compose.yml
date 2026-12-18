@@ -3,12 +3,13 @@
 # profiles screens that used to be the operations console); plus
 # the provider simulators. ADR-044: each deployment runs a main host and an integration host, and each country one
 # Business host, so a country is five .NET processes plus its two portals. Only country names, codes and currencies are real; everything else is synthetic.
-# Default: Jamaica (JM), Trinidad and Tobago (TT), Barbados (BB, lanes only) and Jordan (JO, ADR-050: the simulated member
-# with the civil register and PKD page at http://localhost:5300/registry/jor).
+# Default (Ahmad, 18 Dec 2026): the eight Caribbean countries (JM, TT, BB, GY, BS, HT, SR, BZ) and Jordan (JO, ADR-050: the
+# simulated member with the civil register and PKD page at http://localhost:5300/registry/jor). 68 containers.
 #   docker compose -f Platform/Cloud/docker-compose.yml up --build
-# All nine (adds Guyana, Bahamas, Haiti, Suriname, Belize; heavy, about 55 .NET processes):
-#   VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO docker compose -f Platform/Cloud/docker-compose.yml --profile caribbean-all up --build
-# Switching between the two needs fresh secrets and databases (docker compose down with volumes, then a new secrets folder).
+# With the ten African countries as well (KE, RW, UG, GH, NG, SN, CI, AO, ZM, ZA; 138 containers):
+#   VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO,KE,RW,UG,GH,NG,SN,CI,AO,ZM,ZA docker compose -f Platform/Cloud/docker-compose.yml --profile africa up --build
+# Every country runs on the simulators only. Switching between the two sets needs fresh secrets and databases
+# (docker compose down with volumes, then a new secrets folder).
 # Redis cache and Kafka transport (ADR-043): off by default (the demo). To run as production does, switch both on
 # and start their containers:
 #   VNTI_REDIS=true VNTI_KAFKA=true docker compose -f Platform/Cloud/docker-compose.yml --profile redis-kafka up --build
@@ -41,13 +42,16 @@ services:
     environment:
       # Optional: the LAN address of this machine, so a phone on the same network can use the stack (development/local-stack.md).
       VNTI_PUBLIC_HOST: ${VNTI_PUBLIC_HOST:-}
-      VNTI_COUNTRIES: ${VNTI_COUNTRIES:-JM,TT,BB,JO}
-    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.Admin && dotnet Vnti.Admin.dll dev-setup /secrets $${VNTI_COUNTRIES:-JM,TT,BB,JO} $${VNTI_PUBLIC_HOST:+--public-host=$$VNTI_PUBLIC_HOST} && chmod -R a+rX /secrets"]
+      VNTI_COUNTRIES: ${VNTI_COUNTRIES:-JM,TT,BB,GY,BS,HT,SR,BZ,JO}
+    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.Admin && dotnet Vnti.Admin.dll dev-setup /secrets $${VNTI_COUNTRIES:-JM,TT,BB,GY,BS,HT,SR,BZ,JO} $${VNTI_PUBLIC_HOST:+--public-host=$$VNTI_PUBLIC_HOST} && chmod -R a+rX /secrets"]
     volumes:
       - ./secrets:/secrets
 
   postgres:
     image: postgres:17-alpine
+    # Every country runs four .NET processes, each with connection pools to its stores: the default of 100 connections
+    # runs out with four or more countries ("too many clients"), and the hosts that lose the race stop.
+    command: ["postgres", "-c", "max_connections=1000"]
     environment:
       POSTGRES_USER: vnti
       POSTGRES_DB: vnti_home_jm
@@ -196,7 +200,6 @@ services:
 
   business-gy:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["business-gy.env", "Vnti.Business.Guyana"]
     depends_on:
       devsetup:
@@ -204,7 +207,6 @@ services:
 
   business-bs:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["business-bs.env", "Vnti.Business.Bahamas"]
     depends_on:
       devsetup:
@@ -212,7 +214,6 @@ services:
 
   business-ht:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["business-ht.env", "Vnti.Business.Haiti"]
     depends_on:
       devsetup:
@@ -220,7 +221,6 @@ services:
 
   business-sr:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["business-sr.env", "Vnti.Business.Suriname"]
     depends_on:
       devsetup:
@@ -228,7 +228,6 @@ services:
 
   business-bz:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["business-bz.env", "Vnti.Business.Belize"]
     depends_on:
       devsetup:
@@ -238,6 +237,86 @@ services:
   business-jo:
     <<: *backplane
     command: ["business-jo.env", "Vnti.Business.Jordan"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  business-ke:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["business-ke.env", "Vnti.Business.Kenya"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  business-rw:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["business-rw.env", "Vnti.Business.Rwanda"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  business-ug:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["business-ug.env", "Vnti.Business.Uganda"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  business-gh:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["business-gh.env", "Vnti.Business.Ghana"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  business-ng:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["business-ng.env", "Vnti.Business.Nigeria"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  business-sn:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["business-sn.env", "Vnti.Business.Senegal"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  business-ci:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["business-ci.env", "Vnti.Business.CoteDIvoire"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  business-ao:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["business-ao.env", "Vnti.Business.Angola"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  business-zm:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["business-zm.env", "Vnti.Business.Zambia"]
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+
+  business-za:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["business-za.env", "Vnti.Business.SouthAfrica"]
     depends_on:
       devsetup:
         condition: service_completed_successfully
@@ -322,7 +401,6 @@ services:
 
   home-gy:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["home-gy.env", "Vnti.Api.Main"]
     ports:
       - "5104:8080"
@@ -336,7 +414,6 @@ services:
 
   home-gy-integration:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["home-gy.env", "Vnti.Api.Integration"]
     ports:
       - "5114:8080"
@@ -350,7 +427,6 @@ services:
 
   home-bs:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["home-bs.env", "Vnti.Api.Main"]
     ports:
       - "5105:8080"
@@ -364,7 +440,6 @@ services:
 
   home-bs-integration:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["home-bs.env", "Vnti.Api.Integration"]
     ports:
       - "5115:8080"
@@ -378,7 +453,6 @@ services:
 
   home-ht:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["home-ht.env", "Vnti.Api.Main"]
     ports:
       - "5106:8080"
@@ -392,7 +466,6 @@ services:
 
   home-ht-integration:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["home-ht.env", "Vnti.Api.Integration"]
     ports:
       - "5116:8080"
@@ -406,7 +479,6 @@ services:
 
   home-sr:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["home-sr.env", "Vnti.Api.Main"]
     ports:
       - "5107:8080"
@@ -420,7 +492,6 @@ services:
 
   home-sr-integration:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["home-sr.env", "Vnti.Api.Integration"]
     ports:
       - "5117:8080"
@@ -434,7 +505,6 @@ services:
 
   home-bz:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["home-bz.env", "Vnti.Api.Main"]
     ports:
       - "5108:8080"
@@ -448,7 +518,6 @@ services:
 
   home-bz-integration:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["home-bz.env", "Vnti.Api.Integration"]
     ports:
       - "5118:8080"
@@ -474,6 +543,146 @@ services:
       business-jo:
         condition: service_started
 
+  home-ke:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-ke.env", "Vnti.Api.Main"]
+    ports:
+      - "5121:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ke:
+        condition: service_started
+
+  home-rw:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-rw.env", "Vnti.Api.Main"]
+    ports:
+      - "5122:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-rw:
+        condition: service_started
+
+  home-ug:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-ug.env", "Vnti.Api.Main"]
+    ports:
+      - "5123:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ug:
+        condition: service_started
+
+  home-gh:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-gh.env", "Vnti.Api.Main"]
+    ports:
+      - "5124:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-gh:
+        condition: service_started
+
+  home-ng:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-ng.env", "Vnti.Api.Main"]
+    ports:
+      - "5125:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ng:
+        condition: service_started
+
+  home-sn:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-sn.env", "Vnti.Api.Main"]
+    ports:
+      - "5126:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-sn:
+        condition: service_started
+
+  home-ci:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-ci.env", "Vnti.Api.Main"]
+    ports:
+      - "5127:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ci:
+        condition: service_started
+
+  home-ao:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-ao.env", "Vnti.Api.Main"]
+    ports:
+      - "5128:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ao:
+        condition: service_started
+
+  home-zm:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-zm.env", "Vnti.Api.Main"]
+    ports:
+      - "5129:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-zm:
+        condition: service_started
+
+  home-za:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-za.env", "Vnti.Api.Main"]
+    ports:
+      - "5130:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-za:
+        condition: service_started
+
   home-jo-integration:
     <<: *backplane
     command: ["home-jo.env", "Vnti.Api.Integration"]
@@ -485,6 +694,146 @@ services:
       simulators:
         condition: service_started
       business-jo:
+        condition: service_started
+
+  home-ke-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-ke.env", "Vnti.Api.Integration"]
+    ports:
+      - "5131:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ke:
+        condition: service_started
+
+  home-rw-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-rw.env", "Vnti.Api.Integration"]
+    ports:
+      - "5132:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-rw:
+        condition: service_started
+
+  home-ug-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-ug.env", "Vnti.Api.Integration"]
+    ports:
+      - "5133:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ug:
+        condition: service_started
+
+  home-gh-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-gh.env", "Vnti.Api.Integration"]
+    ports:
+      - "5134:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-gh:
+        condition: service_started
+
+  home-ng-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-ng.env", "Vnti.Api.Integration"]
+    ports:
+      - "5135:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ng:
+        condition: service_started
+
+  home-sn-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-sn.env", "Vnti.Api.Integration"]
+    ports:
+      - "5136:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-sn:
+        condition: service_started
+
+  home-ci-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-ci.env", "Vnti.Api.Integration"]
+    ports:
+      - "5137:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ci:
+        condition: service_started
+
+  home-ao-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-ao.env", "Vnti.Api.Integration"]
+    ports:
+      - "5138:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ao:
+        condition: service_started
+
+  home-zm-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-zm.env", "Vnti.Api.Integration"]
+    ports:
+      - "5139:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-zm:
+        condition: service_started
+
+  home-za-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["home-za.env", "Vnti.Api.Integration"]
+    ports:
+      - "5140:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-za:
         condition: service_started
 
   node-jm:
@@ -567,7 +916,6 @@ services:
 
   node-gy:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["node-gy.env", "Vnti.Api.Main"]
     ports:
       - "5204:8080"
@@ -581,7 +929,6 @@ services:
 
   node-gy-integration:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["node-gy.env", "Vnti.Api.Integration"]
     ports:
       - "5214:8080"
@@ -595,7 +942,6 @@ services:
 
   node-bs:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["node-bs.env", "Vnti.Api.Main"]
     ports:
       - "5205:8080"
@@ -609,7 +955,6 @@ services:
 
   node-bs-integration:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["node-bs.env", "Vnti.Api.Integration"]
     ports:
       - "5215:8080"
@@ -623,7 +968,6 @@ services:
 
   node-ht:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["node-ht.env", "Vnti.Api.Main"]
     ports:
       - "5206:8080"
@@ -637,7 +981,6 @@ services:
 
   node-ht-integration:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["node-ht.env", "Vnti.Api.Integration"]
     ports:
       - "5216:8080"
@@ -651,7 +994,6 @@ services:
 
   node-sr:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["node-sr.env", "Vnti.Api.Main"]
     ports:
       - "5207:8080"
@@ -665,7 +1007,6 @@ services:
 
   node-sr-integration:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["node-sr.env", "Vnti.Api.Integration"]
     ports:
       - "5217:8080"
@@ -679,7 +1020,6 @@ services:
 
   node-bz:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["node-bz.env", "Vnti.Api.Main"]
     ports:
       - "5208:8080"
@@ -693,7 +1033,6 @@ services:
 
   node-bz-integration:
     <<: *backplane
-    profiles: ["caribbean-all"]
     command: ["node-bz.env", "Vnti.Api.Integration"]
     ports:
       - "5218:8080"
@@ -719,6 +1058,146 @@ services:
       business-jo:
         condition: service_started
 
+  node-ke:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-ke.env", "Vnti.Api.Main"]
+    ports:
+      - "5221:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ke:
+        condition: service_started
+
+  node-rw:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-rw.env", "Vnti.Api.Main"]
+    ports:
+      - "5222:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-rw:
+        condition: service_started
+
+  node-ug:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-ug.env", "Vnti.Api.Main"]
+    ports:
+      - "5223:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ug:
+        condition: service_started
+
+  node-gh:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-gh.env", "Vnti.Api.Main"]
+    ports:
+      - "5224:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-gh:
+        condition: service_started
+
+  node-ng:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-ng.env", "Vnti.Api.Main"]
+    ports:
+      - "5225:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ng:
+        condition: service_started
+
+  node-sn:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-sn.env", "Vnti.Api.Main"]
+    ports:
+      - "5226:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-sn:
+        condition: service_started
+
+  node-ci:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-ci.env", "Vnti.Api.Main"]
+    ports:
+      - "5227:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ci:
+        condition: service_started
+
+  node-ao:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-ao.env", "Vnti.Api.Main"]
+    ports:
+      - "5228:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ao:
+        condition: service_started
+
+  node-zm:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-zm.env", "Vnti.Api.Main"]
+    ports:
+      - "5229:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-zm:
+        condition: service_started
+
+  node-za:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-za.env", "Vnti.Api.Main"]
+    ports:
+      - "5230:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-za:
+        condition: service_started
+
   node-jo-integration:
     <<: *backplane
     command: ["node-jo.env", "Vnti.Api.Integration"]
@@ -730,6 +1209,146 @@ services:
       simulators:
         condition: service_started
       business-jo:
+        condition: service_started
+
+  node-ke-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-ke.env", "Vnti.Api.Integration"]
+    ports:
+      - "5231:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ke:
+        condition: service_started
+
+  node-rw-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-rw.env", "Vnti.Api.Integration"]
+    ports:
+      - "5232:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-rw:
+        condition: service_started
+
+  node-ug-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-ug.env", "Vnti.Api.Integration"]
+    ports:
+      - "5233:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ug:
+        condition: service_started
+
+  node-gh-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-gh.env", "Vnti.Api.Integration"]
+    ports:
+      - "5234:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-gh:
+        condition: service_started
+
+  node-ng-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-ng.env", "Vnti.Api.Integration"]
+    ports:
+      - "5235:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ng:
+        condition: service_started
+
+  node-sn-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-sn.env", "Vnti.Api.Integration"]
+    ports:
+      - "5236:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-sn:
+        condition: service_started
+
+  node-ci-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-ci.env", "Vnti.Api.Integration"]
+    ports:
+      - "5237:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ci:
+        condition: service_started
+
+  node-ao-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-ao.env", "Vnti.Api.Integration"]
+    ports:
+      - "5238:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-ao:
+        condition: service_started
+
+  node-zm-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-zm.env", "Vnti.Api.Integration"]
+    ports:
+      - "5239:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-zm:
+        condition: service_started
+
+  node-za-integration:
+    <<: *backplane
+    profiles: ["africa"]
+    command: ["node-za.env", "Vnti.Api.Integration"]
+    ports:
+      - "5240:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+      business-za:
         condition: service_started
 
   traveller-portal-jm:
@@ -809,7 +1428,6 @@ services:
   traveller-portal-gy:
     image: vnti-traveller-portal:local
     pull_policy: never
-    profiles: ["caribbean-all"]
     environment:
       HOME_API_URL: http://home-gy:8080
       HOME_COUNTRY: GY
@@ -833,7 +1451,6 @@ services:
   traveller-portal-bs:
     image: vnti-traveller-portal:local
     pull_policy: never
-    profiles: ["caribbean-all"]
     environment:
       HOME_API_URL: http://home-bs:8080
       HOME_COUNTRY: BS
@@ -857,7 +1474,6 @@ services:
   traveller-portal-ht:
     image: vnti-traveller-portal:local
     pull_policy: never
-    profiles: ["caribbean-all"]
     environment:
       HOME_API_URL: http://home-ht:8080
       HOME_COUNTRY: HT
@@ -881,7 +1497,6 @@ services:
   traveller-portal-sr:
     image: vnti-traveller-portal:local
     pull_policy: never
-    profiles: ["caribbean-all"]
     environment:
       HOME_API_URL: http://home-sr:8080
       HOME_COUNTRY: SR
@@ -905,7 +1520,6 @@ services:
   traveller-portal-bz:
     image: vnti-traveller-portal:local
     pull_policy: never
-    profiles: ["caribbean-all"]
     environment:
       HOME_API_URL: http://home-bz:8080
       HOME_COUNTRY: BZ
@@ -945,6 +1559,246 @@ services:
       devsetup:
         condition: service_completed_successfully
       home-jo:
+        condition: service_started
+      traveller-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  traveller-portal-ke:
+    image: vnti-traveller-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      HOME_API_URL: http://home-ke:8080
+      HOME_COUNTRY: KE
+      ORIGIN: http://localhost:3101
+      BODY_SIZE_LIMIT: 8M
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ke.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3101:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      home-ke:
+        condition: service_started
+      traveller-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  traveller-portal-rw:
+    image: vnti-traveller-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      HOME_API_URL: http://home-rw:8080
+      HOME_COUNTRY: RW
+      ORIGIN: http://localhost:3102
+      BODY_SIZE_LIMIT: 8M
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-rw.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3102:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      home-rw:
+        condition: service_started
+      traveller-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  traveller-portal-ug:
+    image: vnti-traveller-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      HOME_API_URL: http://home-ug:8080
+      HOME_COUNTRY: UG
+      ORIGIN: http://localhost:3103
+      BODY_SIZE_LIMIT: 8M
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ug.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3103:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      home-ug:
+        condition: service_started
+      traveller-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  traveller-portal-gh:
+    image: vnti-traveller-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      HOME_API_URL: http://home-gh:8080
+      HOME_COUNTRY: GH
+      ORIGIN: http://localhost:3104
+      BODY_SIZE_LIMIT: 8M
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-gh.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3104:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      home-gh:
+        condition: service_started
+      traveller-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  traveller-portal-ng:
+    image: vnti-traveller-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      HOME_API_URL: http://home-ng:8080
+      HOME_COUNTRY: NG
+      ORIGIN: http://localhost:3105
+      BODY_SIZE_LIMIT: 8M
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ng.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3105:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      home-ng:
+        condition: service_started
+      traveller-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  traveller-portal-sn:
+    image: vnti-traveller-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      HOME_API_URL: http://home-sn:8080
+      HOME_COUNTRY: SN
+      ORIGIN: http://localhost:3106
+      BODY_SIZE_LIMIT: 8M
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-sn.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3106:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      home-sn:
+        condition: service_started
+      traveller-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  traveller-portal-ci:
+    image: vnti-traveller-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      HOME_API_URL: http://home-ci:8080
+      HOME_COUNTRY: CI
+      ORIGIN: http://localhost:3107
+      BODY_SIZE_LIMIT: 8M
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ci.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3107:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      home-ci:
+        condition: service_started
+      traveller-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  traveller-portal-ao:
+    image: vnti-traveller-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      HOME_API_URL: http://home-ao:8080
+      HOME_COUNTRY: AO
+      ORIGIN: http://localhost:3108
+      BODY_SIZE_LIMIT: 8M
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ao.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3108:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      home-ao:
+        condition: service_started
+      traveller-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  traveller-portal-zm:
+    image: vnti-traveller-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      HOME_API_URL: http://home-zm:8080
+      HOME_COUNTRY: ZM
+      ORIGIN: http://localhost:3109
+      BODY_SIZE_LIMIT: 8M
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-zm.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3109:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      home-zm:
+        condition: service_started
+      traveller-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  traveller-portal-za:
+    image: vnti-traveller-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      HOME_API_URL: http://home-za:8080
+      HOME_COUNTRY: ZA
+      ORIGIN: http://localhost:3110
+      BODY_SIZE_LIMIT: 8M
+      VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-za.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3110:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      home-za:
         condition: service_started
       traveller-portal-jm:
         condition: service_started
@@ -1028,7 +1882,6 @@ services:
   government-portal-gy:
     image: vnti-government-portal:local
     pull_policy: never
-    profiles: ["caribbean-all"]
     environment:
       NODE_API_URL: http://node-gy:8080
       HOME_API_URL: http://home-gy:8080
@@ -1053,7 +1906,6 @@ services:
   government-portal-bs:
     image: vnti-government-portal:local
     pull_policy: never
-    profiles: ["caribbean-all"]
     environment:
       NODE_API_URL: http://node-bs:8080
       HOME_API_URL: http://home-bs:8080
@@ -1078,7 +1930,6 @@ services:
   government-portal-ht:
     image: vnti-government-portal:local
     pull_policy: never
-    profiles: ["caribbean-all"]
     environment:
       NODE_API_URL: http://node-ht:8080
       HOME_API_URL: http://home-ht:8080
@@ -1103,7 +1954,6 @@ services:
   government-portal-sr:
     image: vnti-government-portal:local
     pull_policy: never
-    profiles: ["caribbean-all"]
     environment:
       NODE_API_URL: http://node-sr:8080
       HOME_API_URL: http://home-sr:8080
@@ -1128,7 +1978,6 @@ services:
   government-portal-bz:
     image: vnti-government-portal:local
     pull_policy: never
-    profiles: ["caribbean-all"]
     environment:
       NODE_API_URL: http://node-bz:8080
       HOME_API_URL: http://home-bz:8080
@@ -1170,6 +2019,256 @@ services:
       devsetup:
         condition: service_completed_successfully
       node-jo:
+        condition: service_started
+      government-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  government-portal-ke:
+    image: vnti-government-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      NODE_API_URL: http://node-ke:8080
+      HOME_API_URL: http://home-ke:8080
+      COUNTRY: KE
+      ORIGIN: http://localhost:3111
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
+      VNTI_TEST_USERS_FILE: /secrets/test-users-ke.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3111:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      node-ke:
+        condition: service_started
+      government-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  government-portal-rw:
+    image: vnti-government-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      NODE_API_URL: http://node-rw:8080
+      HOME_API_URL: http://home-rw:8080
+      COUNTRY: RW
+      ORIGIN: http://localhost:3112
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
+      VNTI_TEST_USERS_FILE: /secrets/test-users-rw.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3112:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      node-rw:
+        condition: service_started
+      government-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  government-portal-ug:
+    image: vnti-government-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      NODE_API_URL: http://node-ug:8080
+      HOME_API_URL: http://home-ug:8080
+      COUNTRY: UG
+      ORIGIN: http://localhost:3113
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
+      VNTI_TEST_USERS_FILE: /secrets/test-users-ug.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3113:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      node-ug:
+        condition: service_started
+      government-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  government-portal-gh:
+    image: vnti-government-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      NODE_API_URL: http://node-gh:8080
+      HOME_API_URL: http://home-gh:8080
+      COUNTRY: GH
+      ORIGIN: http://localhost:3114
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
+      VNTI_TEST_USERS_FILE: /secrets/test-users-gh.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3114:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      node-gh:
+        condition: service_started
+      government-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  government-portal-ng:
+    image: vnti-government-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      NODE_API_URL: http://node-ng:8080
+      HOME_API_URL: http://home-ng:8080
+      COUNTRY: NG
+      ORIGIN: http://localhost:3115
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
+      VNTI_TEST_USERS_FILE: /secrets/test-users-ng.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3115:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      node-ng:
+        condition: service_started
+      government-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  government-portal-sn:
+    image: vnti-government-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      NODE_API_URL: http://node-sn:8080
+      HOME_API_URL: http://home-sn:8080
+      COUNTRY: SN
+      ORIGIN: http://localhost:3116
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
+      VNTI_TEST_USERS_FILE: /secrets/test-users-sn.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3116:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      node-sn:
+        condition: service_started
+      government-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  government-portal-ci:
+    image: vnti-government-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      NODE_API_URL: http://node-ci:8080
+      HOME_API_URL: http://home-ci:8080
+      COUNTRY: CI
+      ORIGIN: http://localhost:3117
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
+      VNTI_TEST_USERS_FILE: /secrets/test-users-ci.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3117:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      node-ci:
+        condition: service_started
+      government-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  government-portal-ao:
+    image: vnti-government-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      NODE_API_URL: http://node-ao:8080
+      HOME_API_URL: http://home-ao:8080
+      COUNTRY: AO
+      ORIGIN: http://localhost:3118
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
+      VNTI_TEST_USERS_FILE: /secrets/test-users-ao.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3118:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      node-ao:
+        condition: service_started
+      government-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  government-portal-zm:
+    image: vnti-government-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      NODE_API_URL: http://node-zm:8080
+      HOME_API_URL: http://home-zm:8080
+      COUNTRY: ZM
+      ORIGIN: http://localhost:3119
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
+      VNTI_TEST_USERS_FILE: /secrets/test-users-zm.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3119:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      node-zm:
+        condition: service_started
+      government-portal-jm:
+        condition: service_started
+    restart: unless-stopped
+
+  government-portal-za:
+    image: vnti-government-portal:local
+    pull_policy: never
+    profiles: ["africa"]
+    environment:
+      NODE_API_URL: http://node-za:8080
+      HOME_API_URL: http://home-za:8080
+      COUNTRY: ZA
+      ORIGIN: http://localhost:3120
+      BODY_SIZE_LIMIT: 70M # ADR-057: PKD files up to 64 MB
+      VNTI_TEST_USERS_FILE: /secrets/test-users-za.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3120:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      node-za:
         condition: service_started
       government-portal-jm:
         condition: service_started

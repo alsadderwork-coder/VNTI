@@ -102,6 +102,16 @@ public sealed class DemoCountrySeedTests
     [InlineData("SR", "SRD")]
     [InlineData("BZ", "BZD")]
     [InlineData("JO", "JOD")]
+    [InlineData("KE", "KES")]
+    [InlineData("RW", "RWF")]
+    [InlineData("UG", "UGX")]
+    [InlineData("GH", "GHS")]
+    [InlineData("NG", "NGN")]
+    [InlineData("SN", "XOF")]
+    [InlineData("CI", "XOF")]
+    [InlineData("AO", "AOA")]
+    [InlineData("ZM", "ZMW")]
+    [InlineData("ZA", "ZAR")]
     public void Seed_product_is_valid(string country, string currency)
     {
         using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack(country)));
@@ -115,12 +125,14 @@ public sealed class DemoCountrySeedTests
     [Fact]
     public void Demo_countries_have_a_platform_fee_in_their_currency_and_a_business_project()
     {
-        Assert.Equal(9, Vnti.Admin.DevSetup.DemoCountries.All.Count);
-        Assert.Equal(["JM", "TT", "BB", "JO"], Vnti.Admin.DevSetup.DemoCountries.DefaultCodes);
+        Assert.Equal(["JM", "TT", "BB", "GY", "BS", "HT", "SR", "BZ", "JO"], Vnti.Admin.DevSetup.DemoCountries.DefaultCodes);
+        Assert.Equal(19, Vnti.Admin.DevSetup.DemoCountries.AllCodes.Count);
         foreach (var country in Vnti.Admin.DevSetup.DemoCountries.All)
         {
             Assert.Equal(country.Currency, Vnti.Admin.DevSetup.DemoCountries.PlatformFees[country.Code].Currency);
-            var host = "Vnti.Business." + string.Concat(country.Name.Split(' ').Select(w => w == "and" ? "And" : w));
+            // Project name: the country name without accents, spaces or apostrophes, each word capitalised (Côte d'Ivoire -> CoteDIvoire).
+            var plain = country.Name.Replace("ô", "o", StringComparison.Ordinal); // tests run with invariant globalization, so no Unicode normalisation
+            var host = "Vnti.Business." + string.Concat(plain.Split(' ', '\'').Where(w => w.Length > 0).Select(w => char.ToUpperInvariant(w[0]) + w[1..]));
             Assert.True(File.Exists(Path.Combine(RepositoryRoot(), "Platform", "Business", host, host + ".csproj")), host);
         }
     }

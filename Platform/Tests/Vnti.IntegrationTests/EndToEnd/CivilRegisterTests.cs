@@ -107,7 +107,7 @@ public sealed class CivilRegisterTests(PostgresFixture postgres)
         Assert.Equal(
             Vnti.Admin.DevSetup.DemoCountries.All.ToDictionary(c => c.Nationality, c => c.Code).OrderBy(p => p.Key),
             DemoSeeder.MemberOf.OrderBy(p => p.Key));
-        foreach (var countries in new[] { new[] { "JM", "TT", "BB", "JO" }, ["JM", "TT", "BB"], ["JM", "TT", "BB", "GY", "BS", "HT", "SR", "BZ", "JO"] })
+        foreach (var countries in new[] { new[] { "JM", "TT", "BB", "JO" }, ["JM", "TT", "BB"], ["JM", "TT", "BB", "GY", "BS", "HT", "SR", "BZ", "JO"], [.. Vnti.Admin.DevSetup.DemoCountries.AllCodes] })
         {
             var options = new DemoSeedOptions { Countries = string.Join(',', countries) };
             for (var i = 1; i <= Vnti.Admin.DevSetup.DemoData.Travellers; i++)

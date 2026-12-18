@@ -110,7 +110,7 @@ public sealed class SvcIntegrationClients(
         var options = new List<ClientRoleOption>();
         var session = unitOfWork.Session;
         var custom = await session.Query<StaffRole>().Where(r => r.Active).Select(r => new { r.Code, r.Name }).ToListAsync(cancellationToken);
-        var codes = Roles.StaffRolesFor(platform: false).Select(c => (Code: c, Name: Roles.BuiltIn[c].En))
+        var codes = Roles.StaffRolesFor(platform: false).Where(c => c != Roles.TechnicalAdmin).Select(c => (Code: c, Name: Roles.BuiltIn[c].En))
             .Concat(custom.Where(r => !Roles.Exists(r.Code)).Select(r => (r.Code, r.Name)))
             .Select(r => (r.Code, Name: custom.FirstOrDefault(c => c.Code == r.Code)?.Name ?? r.Name));
         foreach (var (code, name) in codes)

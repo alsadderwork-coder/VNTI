@@ -267,7 +267,7 @@ public sealed class SvcCaseReview(
             held.AddRange(AccessResolver.Parse(access.ExtraRolesJson));
         }
 
-        if (!held.Contains(task.RequiredRole) && !held.Contains(Core.Services.Security.Roles.Supervisor))
+        if (!held.Contains(task.RequiredRole) && !held.Contains(Core.Services.Security.Roles.Supervisor) && !held.Contains(Core.Services.Security.Roles.TechnicalAdmin))
         {
             throw new ServiceProblemException(ProblemKind.Forbidden, "role", $"this task needs the {task.RequiredRole} role");
         }

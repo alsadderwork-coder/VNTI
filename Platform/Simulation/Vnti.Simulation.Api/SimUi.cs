@@ -15,6 +15,7 @@ internal static class SimUi
     {
         ["JM"] = "Jamaica", ["TT"] = "Trinidad and Tobago", ["BB"] = "Barbados", ["GY"] = "Guyana", ["BS"] = "The Bahamas",
         ["HT"] = "Haiti", ["SR"] = "Suriname", ["BZ"] = "Belize", ["JO"] = "Jordan",
+        ["KE"] = "Kenya", ["RW"] = "Rwanda", ["UG"] = "Uganda", ["GH"] = "Ghana", ["NG"] = "Nigeria", ["SN"] = "Senegal", ["CI"] = "Côte d'Ivoire", ["AO"] = "Angola", ["ZM"] = "Zambia", ["ZA"] = "South Africa",
     };
 
     /// <summary>A local time zone per demo member, so a console defaults to the checkpoint's own clock.</summary>
@@ -22,6 +23,7 @@ internal static class SimUi
     {
         ["JM"] = "America/Jamaica", ["TT"] = "America/Port_of_Spain", ["BB"] = "America/Barbados", ["GY"] = "America/Guyana", ["BS"] = "America/Nassau",
         ["HT"] = "America/Port-au-Prince", ["SR"] = "America/Paramaribo", ["BZ"] = "America/Belize", ["JO"] = "Asia/Amman",
+        ["KE"] = "Africa/Nairobi", ["RW"] = "Africa/Kigali", ["UG"] = "Africa/Kampala", ["GH"] = "Africa/Accra", ["NG"] = "Africa/Lagos", ["SN"] = "Africa/Dakar", ["CI"] = "Africa/Abidjan", ["AO"] = "Africa/Luanda", ["ZM"] = "Africa/Lusaka", ["ZA"] = "Africa/Johannesburg",
     };
 
     public static string CountryName(string code) => CountryNames.TryGetValue(code, out var name) ? name : code.ToUpperInvariant();

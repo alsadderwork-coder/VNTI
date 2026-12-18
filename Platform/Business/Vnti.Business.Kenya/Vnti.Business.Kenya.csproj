@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- ADR-044: KE's Business host (gRPC). The only process of the KE deployments that calls outside systems; serves its node and its home service. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Vnti.Business.Api.Common\Vnti.Business.Api.Common.csproj" />
+  </ItemGroup>
+</Project>

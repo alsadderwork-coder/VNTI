@@ -27,6 +27,17 @@ public sealed class AccessControlTests
     }
 
     [Fact]
+    public void Technical_admin_holds_every_country_staff_permission_and_nothing_else()
+    {
+        var others = new[] { Roles.Officer, Roles.Supervisor, Roles.CountryAdmin, Roles.ProfileReviewer, Roles.ProfileAdmin }.SelectMany(Roles.PermissionsOf).ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(others.Order(StringComparer.Ordinal), Roles.PermissionsOf(Roles.TechnicalAdmin).Order(StringComparer.Ordinal));
+        Assert.Contains(Roles.TechnicalAdmin, Roles.StaffRolesFor(platform: false));
+        Assert.DoesNotContain(Roles.TechnicalAdmin, Roles.StaffRolesFor(platform: true));
+        Assert.DoesNotContain(Permissions.VerifyAuthorisation, Roles.PermissionsOf(Roles.TechnicalAdmin));
+        Assert.DoesNotContain(Roles.PermissionsOf(Roles.TechnicalAdmin), p => p.StartsWith("exchange.", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Integration_clients_may_hold_only_read_and_verify_permissions()
     {
         Assert.True(PermissionCatalogue.IntegrationAssignable(Permissions.ApplicationsRead));

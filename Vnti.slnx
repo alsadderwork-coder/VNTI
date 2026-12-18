@@ -18,6 +18,16 @@
     <Project Path="Platform/Business/Vnti.Business.Barbados/Vnti.Business.Barbados.csproj" />
     <Project Path="Platform/Business/Vnti.Business.Belize/Vnti.Business.Belize.csproj" />
     <Project Path="Platform/Business/Vnti.Business.Jordan/Vnti.Business.Jordan.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.Kenya/Vnti.Business.Kenya.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.Rwanda/Vnti.Business.Rwanda.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.Uganda/Vnti.Business.Uganda.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.Ghana/Vnti.Business.Ghana.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.Nigeria/Vnti.Business.Nigeria.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.Senegal/Vnti.Business.Senegal.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.CoteDIvoire/Vnti.Business.CoteDIvoire.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.Angola/Vnti.Business.Angola.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.Zambia/Vnti.Business.Zambia.csproj" />
+    <Project Path="Platform/Business/Vnti.Business.SouthAfrica/Vnti.Business.SouthAfrica.csproj" />
     <Project Path="Platform/Business/Vnti.Business.Guyana/Vnti.Business.Guyana.csproj" />
     <Project Path="Platform/Business/Vnti.Business.Haiti/Vnti.Business.Haiti.csproj" />
     <Project Path="Platform/Business/Vnti.Business.Jamaica/Vnti.Business.Jamaica.csproj" />

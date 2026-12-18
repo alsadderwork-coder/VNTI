@@ -91,6 +91,13 @@ public static class Roles
 
     /// <summary>ADR-052: citizen profile administrator (CSCA trust store, profile adapters, profile audit).</summary>
     public const string ProfileAdmin = "profile-admin";
+
+    /// <summary>
+    /// Technical administrator (Ahmad, 18 Dec 2026): every permission a staff account of the country can hold, that is
+    /// the union of the other node staff roles. Not the relying-party (verifier) or member-country exchange permissions,
+    /// which belong to other kinds of account. Dual control still needs a second person.
+    /// </summary>
+    public const string TechnicalAdmin = "technical-admin";
     public const string Verifier = "verifier";
 
     private static readonly Dictionary<string, string[]> Grants = new(StringComparer.Ordinal)
@@ -113,9 +120,14 @@ public static class Roles
         [ProfileAdmin] = [Permissions.ProfilesTrustStore, Permissions.ProfilesPkdSync, Permissions.ProfilesIntegrations, Permissions.ProfilesAudit],
     };
 
+    static Roles()
+    {
+        Grants[TechnicalAdmin] = [.. new[] { Officer, Supervisor, CountryAdmin, ProfileReviewer, ProfileAdmin }.SelectMany(r => Grants[r]).Distinct(StringComparer.Ordinal)];
+    }
+
     /// <summary>Roles a staff administrator may assign in a deployment of this kind.</summary>
     public static IReadOnlyList<string> StaffRolesFor(bool platform) =>
-        platform ? [PlatformReviewer, PlatformAdmin] : [Officer, Supervisor, CountryAdmin, ProfileReviewer, ProfileAdmin];
+        platform ? [PlatformReviewer, PlatformAdmin] : [Officer, Supervisor, CountryAdmin, ProfileReviewer, ProfileAdmin, TechnicalAdmin];
 
     /// <summary>The administrator role of a deployment; at least one active holder must remain.</summary>
     public static string AdminRoleFor(bool platform) => platform ? PlatformAdmin : CountryAdmin;
@@ -138,6 +150,7 @@ public static class Roles
         [CountryAdmin] = ("Country administrator", "مدير الدولة", "Administers staff, roles, settings and integrations without reading case content."),
         [ProfileReviewer] = ("Citizen profile reviewer", "مراجع ملفات المواطنين", "Reviews possible duplicates, identity continuity and data requests of this country's travellers."),
         [ProfileAdmin] = ("Citizen profile administrator", "مدير ملفات المواطنين", "Manages the CSCA trust store and the profile service adapters."),
+        [TechnicalAdmin] = ("Technical administrator", "المدير التقني", "Holds every staff permission of the country: cases, services, workflows, users, roles, settings, integrations and citizen profiles."),
     };
 }
 

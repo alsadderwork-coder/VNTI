@@ -189,6 +189,7 @@ public sealed class SyntheticChipIssuer
     {
         ["JOR"] = "JO", ["JAM"] = "JM", ["TTO"] = "TT", ["GBR"] = "GB", ["IND"] = "IN", ["EGY"] = "EG", ["PAK"] = "PK", ["PHL"] = "PH", ["FRA"] = "FR", ["USA"] = "US",
         ["BRB"] = "BB", ["GUY"] = "GY", ["BHS"] = "BS", ["HTI"] = "HT", ["SUR"] = "SR", ["BLZ"] = "BZ", ["SYR"] = "SY", ["KEN"] = "KE", ["NGA"] = "NG", ["GHA"] = "GH",
+        ["RWA"] = "RW", ["UGA"] = "UG", ["SEN"] = "SN", ["CIV"] = "CI", ["AGO"] = "AO", ["ZMB"] = "ZM", ["ZAF"] = "ZA",
     };
 
     private sealed record CountryPki(string Country, X509Certificate2 Csca, X509Certificate2 Signer, X509Certificate2 RevokedSigner, byte[] Crl, X509Certificate2 ListSigner)

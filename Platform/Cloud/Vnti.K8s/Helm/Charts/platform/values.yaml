@@ -55,6 +55,16 @@ countries:
   sr: { code: SR, nationalityCode: SUR, businessProject: Suriname, participation: full, physicalCard: true, laneRecognition: [] }
   bz: { code: BZ, nationalityCode: BLZ, businessProject: Belize, participation: full, physicalCard: true, laneRecognition: [] }
   jo: { code: JO, nationalityCode: JOR, businessProject: Jordan, participation: full, physicalCard: true, laneRecognition: [] }   # ADR-050
+  ke: { code: KE, nationalityCode: KEN, businessProject: Kenya, participation: full, physicalCard: true, laneRecognition: [] }
+  rw: { code: RW, nationalityCode: RWA, businessProject: Rwanda, participation: full, physicalCard: true, laneRecognition: [] }
+  ug: { code: UG, nationalityCode: UGA, businessProject: Uganda, participation: full, physicalCard: true, laneRecognition: [] }
+  gh: { code: GH, nationalityCode: GHA, businessProject: Ghana, participation: full, physicalCard: true, laneRecognition: [] }
+  ng: { code: NG, nationalityCode: NGA, businessProject: Nigeria, participation: full, physicalCard: true, laneRecognition: [] }
+  sn: { code: SN, nationalityCode: SEN, businessProject: Senegal, participation: full, physicalCard: true, laneRecognition: [] }
+  ci: { code: CI, nationalityCode: CIV, businessProject: CoteDIvoire, participation: full, physicalCard: true, laneRecognition: [] }
+  ao: { code: AO, nationalityCode: AGO, businessProject: Angola, participation: full, physicalCard: true, laneRecognition: [] }
+  zm: { code: ZM, nationalityCode: ZMB, businessProject: Zambia, participation: full, physicalCard: true, laneRecognition: [] }
+  za: { code: ZA, nationalityCode: ZAF, businessProject: SouthAfrica, participation: full, physicalCard: true, laneRecognition: [] }
 
 # Every member country, this one included: federation peers, wallet sign-in and payment return URLs.
 # A member in another cluster is reached at https://<host>; one in this cluster may name its in-cluster URLs.

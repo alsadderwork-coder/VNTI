@@ -22,16 +22,18 @@ Prices and plan details change. Check the plan page when buying.
 
 ## Which plan
 
-Memory was measured on the running stack (idle, after start, `docker stats`, 15 December 2026):
+Memory was measured on the running stack (idle, a few minutes after start, `docker stats`, 18 December 2026, after each country gained its integration hosts and Business host):
 
 | Countries | Containers | Memory in use |
 |---|---|---|
-| 3 (JM, TT, BB) | 19 | about 1.2 GB |
-| 8 (all Caribbean) | 43 | about 2.9 GB |
+| 9 (the Caribbean eight and Jordan, the default) | 66 | about 5.5 GB |
+| 19 (with the ten African countries, `--profile africa`) | 136 | about 13 GB |
+
+Each country adds about 0.55 GB (four .NET hosts of about 120 MB each, a Business host and two portals). The figures of 15 December 2026 (1.2 GB for three countries) predate the split into main, integration and Business hosts and no longer apply.
 
 Building the images on the server also needs memory, CPU and about 7 GB of disk for images and build cache.
 
-**Recommendation: KVM 2** (2 vCPU, 8 GB, 100 GB) for either set. KVM 1 runs three countries (set VNTI_COUNTRIES=JM,TT,BB), but its single vCPU makes the first build slow and leaves little headroom. Choose KVM 4 only if several people will demonstrate at the same time on all eight countries. These sizes are for a demo. They are not a load figure for a government (see `load-test.md`).
+**Recommendation: KVM 2** (2 vCPU, 8 GB, 100 GB) for the default nine countries; build the images elsewhere or stop the stack while building, since 5.5 GB in use leaves little room for a build. **KVM 8** (8 vCPU, 32 GB) for all 19 countries: on a 16 GB machine (KVM 4) the 19-country stack left under 0.5 GB free and one smoke check timed out under that pressure before passing on a re-run. KVM 1 (4 GB) is too small for the default set. These sizes are for a demo. They are not a load figure for a government (see `load-test.md`).
 
 ## Addresses
 
@@ -63,7 +65,7 @@ The proxy (Caddy) obtains a Let's Encrypt certificate for each name the first ti
 5. **Start.** The first build takes a while.
    ```sh
    docker compose -f docker-compose.yml -f docker-compose.hosted.yml up -d --build
-   # all nine countries: set VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO in .env and add --profile caribbean-all
+   # the default nine countries; with the African ten as well: set VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO,KE,RW,UG,GH,NG,SN,CI,AO,ZM,ZA in .env and add --profile africa (see Let's Encrypt limits)
    ```
    `devsetup` writes the demo secrets, the env files and the proxy configuration (`secrets/Caddyfile`) for your domain. The `migrator` then creates the databases, and the services start.
 6. **Check.** Run the smoke test from the server; it uses the public addresses:
@@ -119,7 +121,7 @@ In the app's Settings, set the home country's address to `https://home-jm.<domai
 - **Cookies:** the portals and consoles set Secure cookies.
 - **Forwarded headers:** the APIs trust them only from the stack's own network (`172.31.240.0/24`).
 - **Database:** PostgreSQL is not published. Reach it with `docker compose exec postgres psql -U vnti`.
-- **Let's Encrypt limits:** about 16 names for three countries, 21 for four, 46 for nine. The proxy keeps its certificates in the `caddy-data` volume, so keep that volume across updates. `down -v` deletes it, so do not reset often.
+- **Let's Encrypt limits:** four names per country plus `sim`: 37 for the default nine, 77 for all 19. Let's Encrypt issues at most 50 new certificates per registered domain every 7 days ([rate limits](https://letsencrypt.org/docs/rate-limits/), checked 18 December 2026), and the proxy takes one certificate per name, so all 19 countries cannot get their certificates in the same week: start with the nine, add the African ten at least 7 days later, or use a wildcard certificate (DNS challenge, not built, O32). The proxy keeps its certificates in the `caddy-data` volume, so keep that volume across updates. `down -v` deletes it, so do not reset often.
 
 ## Not covered
 

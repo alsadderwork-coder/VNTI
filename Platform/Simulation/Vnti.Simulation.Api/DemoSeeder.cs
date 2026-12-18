@@ -80,6 +80,7 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
     public static readonly IReadOnlyDictionary<string, string> MemberOf = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["JAM"] = "JM", ["TTO"] = "TT", ["BRB"] = "BB", ["GUY"] = "GY", ["BHS"] = "BS", ["HTI"] = "HT", ["SUR"] = "SR", ["BLZ"] = "BZ", ["JOR"] = "JO",
+        ["KEN"] = "KE", ["RWA"] = "RW", ["UGA"] = "UG", ["GHA"] = "GH", ["NGA"] = "NG", ["SEN"] = "SN", ["CIV"] = "CI", ["AGO"] = "AO", ["ZMB"] = "ZM", ["ZAF"] = "ZA",
     };
 
     /// <summary>The demo travellers' nationalities in order; the dev secrets tool keeps the same list for the sign-in pages.</summary>
