@@ -273,3 +273,24 @@ public sealed class SimulatorNationalAuthorisationProvider(HttpClient http, stri
 
     private sealed record NationalAck(string Reference, int Revision);
 }
+
+/// <summary>ADR-061: the simulator's residence permit register of one member country (synthetic permits only).</summary>
+public sealed class SimulatorResidencePermitRegistry(HttpClient http, string country) : IResidencePermitRegistry
+{
+    public async Task<ResidencePermitCheck> CheckAsync(ResidencePermitQuery query, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await http.PostAsJsonAsync($"residence/v1/{Uri.EscapeDataString(country)}/check", query, SimulatorJson.Options, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            var body = await response.Content.ReadFromJsonAsync<CheckBody>(SimulatorJson.Options, cancellationToken);
+            return body is { Result: { } result, Reference: { } reference } ? new ResidencePermitCheck(result, body.ValidUntil, reference) : throw new JsonException("empty permit check");
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            throw new ProviderUnavailableException(AdapterIds.ResidencePermits, e);
+        }
+    }
+
+    private sealed record CheckBody(string? Result, DateOnly? ValidUntil, string? Reference);
+}

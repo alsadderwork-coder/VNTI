@@ -100,8 +100,18 @@ public sealed record PeerTokenRequestV1(string Country, string? RejectedToken = 
 /// <param name="Token">Null when the node holds no usable token; <paramref name="Problem"/> says why.</param>
 public sealed record PeerTokenV1(string? Token, DateTimeOffset? ExpiresAt, string? Problem);
 
-/// <param name="VettingBasis">ADR-030 and ADR-034: home, visited or firstVisit; what stands behind the traveller's identity verification.</param>
-public sealed record ApplicantData(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, IReadOnlyList<NameVariantV1>? Names = null, string? VettingBasis = null);
+/// <param name="VettingBasis">ADR-030, ADR-034, ADR-061: home, visited, firstVisit or resident; what stands behind the traveller's identity verification.</param>
+/// <param name="Verification">ADR-061 decision 4: verified or partiallyVerified (internal, never shown to the traveller); null from a home service older than ADR-061.</param>
+/// <param name="Confirmations">ADR-061 decision 5: the member countries whose border confirmed the traveller in person, and when.</param>
+/// <param name="Residence">ADR-061 decision 3: for a resident, the residency country and the permit's expiry.</param>
+public sealed record ApplicantData(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, IReadOnlyList<NameVariantV1>? Names = null, string? VettingBasis = null,
+    string? Verification = null, IReadOnlyList<InPersonConfirmationV1>? Confirmations = null, ResidenceV1? Residence = null);
+
+/// <summary>ADR-061 decision 5: "confirmed in person by <paramref name="Country"/> on <paramref name="ConfirmedAt"/>".</summary>
+public sealed record InPersonConfirmationV1(string Country, DateTimeOffset ConfirmedAt);
+
+/// <summary>ADR-061 decision 3: a residence permit the residency country's register confirmed (the number stays at the home service).</summary>
+public sealed record ResidenceV1(string Country, DateOnly ValidUntil);
 
 /// <summary>A self-declared name variant (FR-ID-005), sent only in the scripts the product asks for.</summary>
 public sealed record NameVariantV1(string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme);
@@ -626,9 +636,11 @@ public static class ParticipationTiers
 /// <param name="CardIssue">ADR-049 decision 8: <c>automatic</c> or <c>onRequest</c>.</param>
 /// <param name="ReapplyAfterDays">ADR-051 decision 3: days after a refusal before the country can be asked again in an amendment.</param>
 /// <param name="TravellerPortalUrl">ADR-051 decision 1: the country's traveller portal, where its citizens and the non-member citizens it hosts sign up.</param>
+/// <param name="AcceptsPartiallyVerified">ADR-061 decision 6: the country takes applications from travellers not yet confirmed in person.</param>
+/// <param name="TrustsOtherConfirmations">ADR-061 decision 6: another member's in-person confirmation counts here (false: only its own border's).</param>
 public sealed record CountryProfileV1(string Country, string Participation, bool HomeAttestation, string? NationalityCode, string? FastTrackLanes, DateTimeOffset PublishedAt, IReadOnlyList<string>? LaneRecognition = null,
     bool AcceptsNonMemberNationals = true, string? PaymentMode = null, string? Currency = null, IReadOnlyDictionary<string, decimal>? ExchangeRates = null, string? CardIssue = null,
-    int ReapplyAfterDays = 0, string? TravellerPortalUrl = null);
+    int ReapplyAfterDays = 0, string? TravellerPortalUrl = null, bool AcceptsPartiallyVerified = true, bool TrustsOtherConfirmations = true);
 
 /// <summary>Home to home node: the consented data a citizen sends to ask for a home-country attestation.</summary>
 public sealed record HomeAttestationRequestV1(Guid RequestId, string SubjectId, ApplicantData Applicant, DocumentData Document, IReadOnlyList<EvidenceSummary> Evidence, Guid ConsentId, DateTimeOffset RequestedAt);

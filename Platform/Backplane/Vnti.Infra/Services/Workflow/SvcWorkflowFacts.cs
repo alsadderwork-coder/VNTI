@@ -28,7 +28,7 @@ namespace Vnti.Infra.Services.Workflow;
 /// Gathers the facts a condition reads (ADR-038 C5) from this node's own case: the package, the latest result of
 /// each activity, the latest assessment round and what HTTP steps saved on the run. Read once per decision point.
 /// </summary>
-public sealed class SvcWorkflowFacts(UnitOfWork unitOfWork)
+public sealed class SvcWorkflowFacts(UnitOfWork unitOfWork, NodeSettings node, Settings.CountrySettingsCache settings)
 {
     public async Task<Dictionary<string, string?>> ForAsync(DestinationApplication application, SubmissionPackageV1 package, WorkflowInstance? instance, CancellationToken cancellationToken)
     {
@@ -41,6 +41,9 @@ public sealed class SvcWorkflowFacts(UnitOfWork unitOfWork)
             : await session.Query<AssessmentFinding>().Where(f => f.ApplicationId == application.Id && f.Round == round).Select(f => new { f.Dimension, f.Outcome }).ToListAsync(cancellationToken);
 
         var facts = Static(application, package);
+        // ADR-061 decision 6: partially verified as this country counts in-person confirmations.
+        var preferences = (await settings.GetAsync(cancellationToken)).Body.Applications ?? new Settings.ApplicationPreferences();
+        facts[WorkflowFacts.PartiallyVerified] = Bool(Vnti.Core.Services.Identity.PartialVerification.IsPartialFor(package.Applicant, package.Evidence, node.CountryValue, preferences.TrustOtherConfirmations));
         foreach (var latest in checks.GroupBy(c => c.CheckKind).Select(g => g.OrderByDescending(c => c.CompletedAt).First()))
         {
             facts[WorkflowFacts.ActivityPrefix + latest.CheckKind] = latest.Status == CheckStatus.Completed ? latest.ResultCode : "unavailable";
@@ -60,7 +63,6 @@ public sealed class SvcWorkflowFacts(UnitOfWork unitOfWork)
         return facts;
     }
 
-    /// <summary>Facts that come from the package alone; used by dry runs too.</summary>
     /// <summary>Facts that come from the package alone.</summary>
     public static Dictionary<string, string?> Static(DestinationApplication application, SubmissionPackageV1 package)
     {

@@ -125,7 +125,10 @@
 		if (response.ok) uploads = uploads.filter((x) => x.id !== u.id);
 		else toast.error((await response.json().catch(() => ({}))).error ?? response.statusText);
 	}
-	const allKeys = $derived(data.catalogue.map(key));
+	// ADR-061 decision 7: countries that need an in-person check at a member border first cannot be chosen yet.
+	const needsCheck = $derived(new Set(fa?.needsInPersonCheck ?? []));
+	const allKeys = $derived(data.catalogue.filter((i) => !needsCheck.has(i.destination)).map(key));
+	const deadlock = $derived(!data.amend && data.catalogue.length > 0 && data.catalogue.every((i) => needsCheck.has(i.destination)));
 	const attestationLabel = (mode: string | null | undefined) => (mode === 'required' ? t('apply.attestationRequired') : mode === 'accepted' ? t('apply.attestationAccepted') : null);
 	const accepted = (item: CatalogueItem) => (item.publication.travelDocuments?.length ? item.publication.travelDocuments : ['P']);
 	const documentChoices = (item: CatalogueItem) => accepted(item).filter((d) => data.heldDocuments.includes(d));
@@ -144,6 +147,11 @@
 		<Alert variant="destructive" title={t('apply.notReady.title')}>{t('apply.notReady.before')} <a class="underline" href="/profile">{t('apply.notReady.link')}</a> {t('apply.notReady.after')}</Alert>
 	{/if}
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if deadlock}
+		<Alert variant="destructive" title={t('apply.inPerson.deadlockTitle')}>{t('apply.inPerson.deadlock')}</Alert>
+	{:else if needsCheck.size}
+		<Alert title={t('apply.inPerson.title')}>{t('apply.inPerson.some', { countries: [...needsCheck].map((c) => country(c)).join(', ') })}</Alert>
+	{/if}
 	{#if data.lanesOnly.length}
 		<Alert title={t('apply.lanesOnly.title')}>
 			{#each data.lanesOnly as c (c.country)}<div><span class="font-medium">{c.country}</span>{c.fastTrackLanes ? `: ${c.fastTrackLanes}` : ''}</div>{/each}
@@ -164,7 +172,7 @@
 			<Card class={chosen.includes(key(item)) ? 'border-primary ring-4 ring-primary/12 transition-shadow' : 'transition-shadow hover:border-primary/40'}>
 				<CardHeader>
 					<label class="flex min-w-0 cursor-pointer items-start gap-3">
-						<input type="checkbox" name="product" value={key(item)} bind:group={chosen} class="mt-3.5" aria-label={`${country(item.destination)}: ${item.name}`} />
+						<input type="checkbox" name="product" value={key(item)} bind:group={chosen} class="mt-3.5" disabled={needsCheck.has(item.destination)} aria-label={`${country(item.destination)}: ${item.name}`} />
 						<span aria-hidden="true" class="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0b1d4a] to-[#1d4ed8] font-mono text-xs font-semibold tracking-wider text-white">{item.destination}</span>
 						<div class="grid min-w-0 gap-1">
 							<CardTitle>{country(item.destination)}</CardTitle>
@@ -175,6 +183,7 @@
 								<Badge variant="outline">{item.publication.maxEntries ? n('svc.entries.count', item.publication.maxEntries) : t('svc.entries.multiple')}</Badge>
 								{#if item.publication.attachments?.length}<Badge variant="secondary"><Paperclip class="size-3" />{n('svc.documentsCount', item.publication.attachments.length)}</Badge>{/if}
 								<Badge variant="outline">{t('apply.version', { version: item.version })}</Badge>
+								{#if needsCheck.has(item.destination)}<Badge variant="warning">{t('apply.inPerson.badge')}</Badge>{/if}
 								{#if item.publication.benefits?.fastTrackLanes}<Badge variant="success">{t('apply.fastTrack')}</Badge>{/if}
 								{#if item.publication.kind === 'laneEnrolment'}<Badge variant="outline">{t('apply.laneEnrolment')}</Badge>{/if}
 								{#if item.publication.nationalAuthorisation === 'linked'}<Badge variant="outline">{t('apply.nationallyLinked')}</Badge>{/if}

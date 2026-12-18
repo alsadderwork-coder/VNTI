@@ -18,6 +18,7 @@
 {#if data.citizen === 'OTHER'}
 	<p class="mb-3 text-sm font-medium">{t('start.hostTitle')}</p>
 	<p class="mb-4 text-sm text-pretty text-muted-foreground">{t('start.hostLead')}</p>
+	<p class="mb-4 text-sm text-pretty text-muted-foreground">{t('start.residentHint')}</p>
 	{#if hosts.length === 0}
 		<Alert>{t('start.noHosts')}</Alert>
 	{:else}

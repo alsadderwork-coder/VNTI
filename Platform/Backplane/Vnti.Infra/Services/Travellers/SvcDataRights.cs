@@ -220,6 +220,7 @@ public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProf
             traveller.SurnameProtected = null;
             traveller.DateOfBirthProtected = null;
             traveller.Nationality = null;
+            traveller.ResidencePermitProtected = null;
             traveller.UpdatedAt = now;
             foreach (var document in await session.Query<TravelDocument>().Where(d => d.TravellerId == traveller.Id).ToListAsync(cancellationToken))
             {

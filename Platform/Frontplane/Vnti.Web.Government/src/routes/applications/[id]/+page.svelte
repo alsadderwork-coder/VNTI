@@ -121,6 +121,20 @@
 				<div class="text-muted-foreground">{t('case.name')}</div><div><bdi>{d.package?.applicant.givenNames} {d.package?.applicant.surname}</bdi></div>
 				<div class="text-muted-foreground">{t('case.dateOfBirth')}</div><div>{d.package?.applicant.dateOfBirth}</div>
 				<div class="text-muted-foreground">{t('apps.nationality')}</div><div>{d.package?.applicant.nationality}</div>
+				{#if d.package?.applicant.verification}
+					<!-- ADR-061 decisions 4 and 5: internal only; the traveller never sees this label. -->
+					<div class="text-muted-foreground">{t('case.verification')}</div>
+					<div>
+						<Badge variant={d.package.applicant.verification === 'verified' ? 'success' : 'warning'}>{t(`case.verification.${d.package.applicant.verification}`)}</Badge>
+						{#if d.package.applicant.vettingBasis}<span class="ms-1 text-xs text-muted-foreground">{t(`case.basis.${d.package.applicant.vettingBasis}`)}</span>{/if}
+						{#each d.package.applicant.confirmations ?? [] as c (c.country)}
+							<div class="text-xs text-muted-foreground">{t('case.confirmedInPerson', { country: c.country, date: fmt.date(c.confirmedAt) })}</div>
+						{/each}
+						{#if d.package.applicant.residence}
+							<div class="text-xs text-muted-foreground">{t('case.residence', { country: d.package.applicant.residence.country, date: fmt.date(d.package.applicant.residence.validUntil) })}</div>
+						{/if}
+					</div>
+				{/if}
 				<div class="text-muted-foreground">{t('case.document')}</div><div class="font-mono"><bdi dir="ltr">{d.package?.document.documentType} {d.package?.document.issuingCountry} {d.package?.document.number}</bdi></div>
 				<div class="text-muted-foreground">{t('case.expires')}</div><div>{d.package?.document.expiresOn}</div>
 				<div class="text-muted-foreground">{t('case.chip')}</div><div>{status(d.package?.document.chipStatus)}</div>

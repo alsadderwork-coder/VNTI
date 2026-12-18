@@ -24,6 +24,8 @@ public sealed class AngolaIntegrations : ICountryIntegrations
         {
             // The home country's card print bureau (ADR-035).
             builder.AddHttpAdapter<ICardPrintProvider>(AdapterIds.CardPrint, builder.BaseUrlOf("CardPrint"), (http, _) => new SimulatorCardPrintProvider(http, Country));
+            // The country's residence permit register, for residents who are citizens of non-member countries (ADR-061).
+            builder.AddHttpAdapter<IResidencePermitRegistry>(AdapterIds.ResidencePermits, builder.BaseUrlOf("ResidencePermits"), (http, _) => new SimulatorResidencePermitRegistry(http, Country));
             return;
         }
 

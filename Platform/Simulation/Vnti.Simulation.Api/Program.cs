@@ -66,6 +66,7 @@ app.MapGet("/", () => Results.Content(SimUi.Page("VNTI simulators", "VNTI simula
       <a class="card tile" href="/national-console"><div class="k">Government system</div><h3>National ETA console</h3><p>Linked ETA and eVisa records; revoke or suspend one and see the node's answer.</p></a>
       <a class="card tile" href="/border-console"><div class="k">Government system</div><h3>Border and airline feeds</h3><p>Record a crossing, an airline event or a booking for a granted traveller.</p></a>
       <a class="card tile" href="/print"><div class="k">Card bureau</div><h3>Card orders</h3><p>Physical pre-clearance cards ordered by the home services.</p></a>
+      <a class="card tile" href="/residence/jo"><div class="k">Immigration records</div><h3>Residence permits</h3><p>Synthetic permits per member country (change jo in the address), checked when a resident signs up.</p></a>
       <a class="card tile" href="/verifier"><div class="k">Verifier</div><h3>Carrier and border check</h3><p>Ask a node whether a passport holds a valid authorisation.</p></a>
       <a class="card tile" href="/mailbox"><div class="k">Notifications</div><h3>Mailbox</h3><p>Every email and SMS the platform sent.</p></a>
       <a class="card tile" href="/outages"><div class="k">Resilience</div><h3>Provider outages</h3><p>Switch a provider off to show degraded operation.</p></a>
@@ -405,6 +406,12 @@ app.MapPost("/identity/v1/sessions/{id}/complete", async (string id, string outc
 app.MapPost("/print/v1/{country}/orders", (string country, PrintOrderRequest request, SimulatorState state) => CardPrint.Submit(country, request, state));
 app.MapGet("/print/v1/orders/{id}", (string id, SimulatorState state) => CardPrint.Status(id, state));
 app.MapPost("/print/v1/orders/{id}/complete", (string id, string status) => CardPrint.Complete(id, status));
+// ADR-061: residence permit registers of the member countries (synthetic).
+ResidencePermits.Seed(DateOnly.FromDateTime(DateTime.UtcNow));
+app.MapPost("/residence/v1/{country}/check", (string country, ResidencePermitQueryBody query, SimulatorState state) => ResidencePermits.Check(country, query, state));
+app.MapGet("/residence/{country}", (string country) => ResidencePermits.List(country));
+app.MapPost("/residence/{country}", async (string country, HttpRequest http) => ResidencePermits.Add(country, await http.ReadFormAsync()));
+app.MapPost("/residence/{country}/revoke", async (string country, HttpRequest http) => ResidencePermits.Revoke(country, (await http.ReadFormAsync())["number"].ToString()));
 app.MapGet("/print", () => CardPrint.List());
 app.MapGet("/print/{id}", (string id) => CardPrint.Page(id));
 app.MapPost("/print/{id}", async (string id, HttpRequest http) =>

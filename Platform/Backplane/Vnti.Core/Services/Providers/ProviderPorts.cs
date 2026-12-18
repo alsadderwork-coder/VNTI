@@ -283,6 +283,36 @@ public interface ICardPrintProvider
     Task<CardPrintState> StatusAsync(string reference, CancellationToken cancellationToken);
 }
 
+/// <summary>ADR-061: what the home service asks the residency country's register about a declared permit.</summary>
+public sealed record ResidencePermitQuery(string PermitNumber, string Nationality, DateOnly DateOfBirth, string Surname);
+
+/// <summary>Results of a residence permit check.</summary>
+public static class ResidencePermitResults
+{
+    /// <summary>A permit with this number, holder and nationality exists and has not expired.</summary>
+    public const string Valid = "valid";
+    public const string Expired = "expired";
+    public const string NotFound = "notFound";
+
+    /// <summary>The number exists but the holder's details do not match.</summary>
+    public const string Mismatch = "mismatch";
+    public const string Revoked = "revoked";
+}
+
+/// <param name="Result">One of <see cref="ResidencePermitResults"/>.</param>
+/// <param name="ValidUntil">The permit's expiry when found.</param>
+/// <param name="Reference">The register's reference for the check, kept as evidence.</param>
+public sealed record ResidencePermitCheck(string Result, DateOnly? ValidUntil, string Reference);
+
+/// <summary>
+/// ADR-061: the member country's own residence permit register (immigration records). Each country's Business project
+/// registers its own; the pilot uses the simulator. Answers only whether the declared permit is valid, never other data.
+/// </summary>
+public interface IResidencePermitRegistry
+{
+    Task<ResidencePermitCheck> CheckAsync(ResidencePermitQuery query, CancellationToken cancellationToken);
+}
+
 /// <summary>A malware scanner's verdict on one uploaded document (O14).</summary>
 public static class ScanVerdicts
 {

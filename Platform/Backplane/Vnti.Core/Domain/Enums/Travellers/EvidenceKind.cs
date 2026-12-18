@@ -21,4 +21,7 @@ public enum EvidenceKind
 
     /// <summary>Iris verification by the provider, where the provider and national law allow it (FR-BIO-002).</summary>
     IrisMatch,
+
+    /// <summary>ADR-061: the residency country's register confirmed a residence permit that has not expired.</summary>
+    ResidencePermit,
 }

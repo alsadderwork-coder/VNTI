@@ -56,10 +56,10 @@ public sealed class DisclosurePolicy(IReadOnlyDictionary<string, string> withhel
 /// <summary>
 /// The answer to a verifier. Result: authorised, not-authorised, requires-relink, pending-national (a linked
 /// grant the national ETA or eVisa system has not yet registered) or lane-enrolment (lanes only, no visa
-/// effect). VisaEffect and NationalReference are set for the border claim set (ADR-033 R2, R4); FirstVisit tells the officer this is a first-time visitor's first arrival (ADR-034): confirm the person against the passport and capture fingerprints where the law requires.
+/// effect). VisaEffect and NationalReference are set for the border claim set (ADR-033 R2, R4); PartiallyVerified tells the officer no member's border has confirmed the person yet (ADR-061, ADR-034): confirm the person against the passport and capture fingerprints where the law requires; the entry recorded confirms them in person.
 /// </summary>
 /// <param name="EntriesAllowed">ADR-040: null for multiple entries.</param>
-public sealed record VerificationResult(string Result, DateTimeOffset? ValidUntil, string? AuthorisationNumber, string? ProductCode, string? HolderName, DateTimeOffset CheckedAt, bool? FastTrack = null, bool? VisaEffect = null, string? NationalReference = null, bool? FirstVisit = null, int? EntriesAllowed = null, int? EntriesUsed = null);
+public sealed record VerificationResult(string Result, DateTimeOffset? ValidUntil, string? AuthorisationNumber, string? ProductCode, string? HolderName, DateTimeOffset CheckedAt, bool? FastTrack = null, bool? VisaEffect = null, string? NationalReference = null, bool? PartiallyVerified = null, int? EntriesAllowed = null, int? EntriesUsed = null);
 
 /// <summary>
 /// Remembers client assertion ids until they expire, so an assertion is used once (RFC 7523 section 3).
@@ -227,7 +227,7 @@ public sealed class SvcVerification(
             if (claimSet == ClaimSets.Border)
             {
                 var application = await session.GetAsync<DestinationApplication>(current.ApplicationId, cancellationToken);
-                answer = new VerificationResult(result, current.ValidUntil, current.AuthorisationNumber, current.ProductCode, caseStatus.ApplicantName(application), now, current.FastTrack, current.VisaEffect, current.NationalReference, current.FirstVisit, current.MaxEntries, used);
+                answer = new VerificationResult(result, current.ValidUntil, current.AuthorisationNumber, current.ProductCode, caseStatus.ApplicantName(application), now, current.FastTrack, current.VisaEffect, current.NationalReference, current.PartiallyVerified, current.MaxEntries, used);
             }
             else
             {

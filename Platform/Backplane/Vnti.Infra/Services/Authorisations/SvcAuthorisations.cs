@@ -1,3 +1,4 @@
+using Vnti.Core.Services.Identity;
 using System.Security.Cryptography;
 using NHibernate;
 using NHibernate.Linq;
@@ -41,7 +42,7 @@ public sealed record AuthorisationView(
     string DocumentType = "P",
     bool VisaEffect = true,
     NationalSyncView? National = null,
-    bool FirstVisit = false);
+    bool PartiallyVerified = false);
 
 /// <summary>Where the national border system stands on this authorisation (FR-INT-002, FR-INT-007).</summary>
 public sealed record BorderSyncView(BorderSyncState State, int Revision, int? SyncedRevision, DateTimeOffset? SyncedAt, int Attempts, DateTimeOffset? NextAttemptAt, string? Error)
@@ -54,7 +55,7 @@ public sealed record BorderSyncView(BorderSyncState State, int Revision, int? Sy
 /// Granted authorisations (FR-CRE): issue with a signed credential bound to one travel document,
 /// revoke and suspend, and re-link to a new document after the traveller replaced it (SRS v1.2).
 /// </summary>
-public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, CredentialSigner signer, SvcWalletIssuance wallet, SvcBorderWriteBack border, NodeSettings node, TimeProvider timeProvider)
+public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, CredentialSigner signer, SvcWalletIssuance wallet, SvcBorderWriteBack border, NodeSettings node, Settings.CountrySettingsCache settings, TimeProvider timeProvider)
 {
     private const string NumberAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -74,6 +75,13 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
 
         var documentEnd = new DateTimeOffset(package.Document.ExpiresOn.ToDateTime(new TimeOnly(23, 59, 59)), TimeSpan.Zero);
         var validUntil = now.AddDays(definition.ValidityDays) < documentEnd ? now.AddDays(definition.ValidityDays) : documentEnd;
+        // ADR-061 decision 3: the residency country's approval ends with the residence permit.
+        if (package.Applicant.Residence is { } residence && string.Equals(residence.Country, node.CountryValue, StringComparison.OrdinalIgnoreCase))
+        {
+            var permitEnd = new DateTimeOffset(residence.ValidUntil.ToDateTime(new TimeOnly(23, 59, 59)), TimeSpan.Zero);
+            validUntil = permitEnd < validUntil ? permitEnd : validUntil;
+        }
+
         var authorisation = Authorisation.Create(
             Guid.CreateVersion7(),
             node.CountryValue,
@@ -86,10 +94,12 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
             now,
             validUntil,
             now);
-        // ADR-034: a first-time visitor has the lower assurance level; fast-track lanes only where the country allows it.
-        authorisation.FirstVisit = SvcDestinationIdentity.IsFirstVisit(package);
+        // ADR-061 decisions 6 and 8 (ADR-034): partially verified for this country until its border records the first
+        // entry; fast-track lanes for such a traveller only where the country allows it.
+        var preferences = (await settings.GetAsync(cancellationToken)).Body.Applications ?? new Settings.ApplicationPreferences();
+        authorisation.PartiallyVerified = PartialVerification.IsPartialFor(package.Applicant, package.Evidence, node.CountryValue, preferences.TrustOtherConfirmations);
         authorisation.MaxEntries = definition.MaxEntries;
-        authorisation.FastTrack = definition.Benefits?.FastTrackLanes == true && (!authorisation.FirstVisit || node.Programme.FirstVisit.FastTrack);
+        authorisation.FastTrack = definition.Benefits?.FastTrackLanes == true && (!authorisation.PartiallyVerified || node.Programme.PartiallyVerified.FastTrack);
         authorisation.DocumentType = package.Document.DocumentType;
         authorisation.VisaEffect = definition.Kind != ProductKinds.LaneEnrolment;
         authorisation.NationalLinked = definition.NationalAuthorisation == NationalAuthorisationModes.Linked;
@@ -404,5 +414,5 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
     }
 
     private static AuthorisationView ToView(Authorisation a, string applicationNumber) =>
-        new(a.Id, a.AuthorisationNumber, a.ApplicationId, applicationNumber, a.ProductCode, a.Status, a.ValidFrom, a.ValidUntil, a.IssuedAt, BorderSyncView.Of(a), a.FastTrack, a.DocumentType, a.VisaEffect, NationalSyncView.Of(a), a.FirstVisit);
+        new(a.Id, a.AuthorisationNumber, a.ApplicationId, applicationNumber, a.ProductCode, a.Status, a.ValidFrom, a.ValidUntil, a.IssuedAt, BorderSyncView.Of(a), a.FastTrack, a.DocumentType, a.VisaEffect, NationalSyncView.Of(a), a.PartiallyVerified);
 }

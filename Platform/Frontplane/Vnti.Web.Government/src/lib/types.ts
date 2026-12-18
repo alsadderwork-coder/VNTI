@@ -53,6 +53,11 @@ export interface CaseDetail {
 			dateOfBirth: string;
 			nationality: string;
 			names?: { script: string; purpose: string; givenNames: string; surname: string; transliterationScheme: string | null }[] | null;
+			vettingBasis?: string | null;
+			/** ADR-061: internal verification level, in-person confirmations, and the residence for the residency country. */
+			verification?: 'verified' | 'partiallyVerified' | null;
+			confirmations?: { country: string; confirmedAt: string }[] | null;
+			residence?: { country: string; validUntil: string } | null;
 		};
 		document: { documentType: string; issuingCountry: string; number: string; expiresOn: string; chipStatus: string };
 		supportingDocuments?: { documentType: string; issuingCountry: string; number: string; expiresOn: string }[] | null;

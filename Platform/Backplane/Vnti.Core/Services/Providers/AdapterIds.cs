@@ -14,4 +14,5 @@ public static class AdapterIds
     public const string NationalAuthorisation = "national-authorisation";
     public const string IdentitySession = "identity-session";
     public const string CardPrint = "card-print";
+    public const string ResidencePermits = "residence-permits";
 }

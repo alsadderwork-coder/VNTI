@@ -66,6 +66,7 @@ public static class BusinessHost
         app.MapGrpcService<NotificationService>();
         app.MapGrpcService<FinancialEvidenceService>();
         app.MapGrpcService<CardPrintService>();
+        app.MapGrpcService<ResidencePermitService>();
         return app;
     }
 }

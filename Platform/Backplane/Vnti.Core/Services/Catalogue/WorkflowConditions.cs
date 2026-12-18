@@ -229,6 +229,9 @@ public static class FactTypes
 public static class WorkflowFacts
 {
     public const string FirstVisit = "applicant.firstVisit";
+
+    /// <summary>ADR-061: no member's border has confirmed the traveller in person in a way this country counts.</summary>
+    public const string PartiallyVerified = "applicant.partiallyVerified";
     public const string VettingBasis = "applicant.vettingBasis";
     public const string Nationality = "applicant.nationality";
     public const string Expedited = "application.expedited";
@@ -256,7 +259,7 @@ public static class WorkflowFacts
 
     public static readonly IReadOnlyList<string> FindingValues = Enum.GetNames<Vnti.Core.Domain.Enums.FindingOutcome>();
 
-    public static readonly IReadOnlyList<string> VettingValues = ["home", "visited", "firstVisit"];
+    public static readonly IReadOnlyList<string> VettingValues = ["home", "visited", "firstVisit", "resident"];
 
     /// <summary>Facts that come from the submission package and the case references alone (no database).</summary>
     public static Dictionary<string, string?> FromPackage(Messaging.SubmissionPackageV1 package, string applicationNumber, string productCode, int productVersion, bool expedited, bool priority)
@@ -266,6 +269,8 @@ public static class WorkflowFacts
         var facts = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             [FirstVisit] = Bool(firstVisit),
+            // Any member's confirmation counts here; the node replaces it with its own reading of its settings (ADR-061).
+            [PartiallyVerified] = Bool(Identity.PartialVerification.IsPartialFor(package.Applicant, package.Evidence, string.Empty, trustsOthers: true)),
             [VettingBasis] = package.Applicant.VettingBasis ?? package.Evidence.Select(e => e.VettingBasis).FirstOrDefault(v => v is not null),
             [Nationality] = package.Applicant.Nationality,
             [Expedited] = Bool(expedited),
@@ -289,7 +294,7 @@ public static class WorkflowFacts
     {
         switch (field)
         {
-            case FirstVisit or Expedited or Priority or HomeAttestation or AllSatisfied:
+            case FirstVisit or PartiallyVerified or Expedited or Priority or HomeAttestation or AllSatisfied:
                 return FactTypes.Boolean;
             case VettingBasis:
                 return FactTypes.Choice;

@@ -57,7 +57,7 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
     // except "Watchford", whose surname contains WATCH and shows a possible watchlist match to the officer.
     // Member nationals (JAM, TTO, JOR) belong to their own country's home service; everyone else takes the homes in turn and
     // is a non-member national who visited that member last (ADR-030). See DemoSeedOptions.HomeOf.
-    private static readonly (string Given, string Surname, string Nationality, string Dob)[] People =
+    internal static readonly (string Given, string Surname, string Nationality, string Dob)[] People =
     [
         ("Andre", "Campbellton", "JAM", "1986-02-03"),
         ("Omar", "Fathalla", "EGY", "1979-11-02"),

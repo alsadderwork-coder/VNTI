@@ -102,3 +102,20 @@ public sealed class CardPrintService : V1.CardPrint.CardPrintBase
         return message;
     }
 }
+
+/// <summary>ADR-061: the country's residence permit register.</summary>
+public sealed class ResidencePermitService : V1.ResidencePermits.ResidencePermitsBase
+{
+    public override async Task<V1.ResidencePermitCheck> Check(V1.ResidencePermitQuery request, ServerCallContext context)
+    {
+        var check = await context.Port<IResidencePermitRegistry>().CheckAsync(
+            new ResidencePermitQuery(request.PermitNumber, request.Nationality, BusinessMapping.Date(request.DateOfBirth), request.Surname), context.CancellationToken);
+        var message = new V1.ResidencePermitCheck { Result = check.Result, Reference = check.Reference };
+        if (check.ValidUntil is { } until)
+        {
+            message.ValidUntil = BusinessMapping.Text(until);
+        }
+
+        return message;
+    }
+}
