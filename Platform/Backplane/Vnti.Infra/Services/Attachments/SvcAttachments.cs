@@ -135,7 +135,23 @@ public sealed class SvcAttachments(
         int maxSizeKb;
         IReadOnlyList<string> acceptedMediaTypes;
         string requirementCode;
-        if (upload.Services is { Count: > 0 } services)
+        if (upload.Services is not { Count: > 0 } && upload.Destination == Shared)
+        {
+            // ADR-063 (walkthrough item 17): documents are collected in the profile, once, by type. A type is accepted
+            // when any member country's current service asks for it, in a format every country asking for it accepts.
+            var asking = (await catalogue.ListCurrentAsync(cancellationToken))
+                .SelectMany(c => (c.Publication.Attachments ?? []).Where(a => a.Code == upload.RequirementCode).Select(a => (Service: new ServiceRef(c.Destination, c.ProductCode), Requirement: a)))
+                .ToList();
+            if (asking.Count == 0)
+            {
+                throw ServiceProblemException.Invalid("requirement", $"no member country asks for '{upload.RequirementCode}'");
+            }
+
+            var formats = asking.Select(a => (IEnumerable<string>)a.Requirement.AcceptedMediaTypes).Aggregate((a, b) => a.Intersect(b, StringComparer.Ordinal)).ToList();
+            (destination, productCode, maxSizeKb, acceptedMediaTypes, requirementCode) = (Shared, Shared, asking.Min(a => a.Requirement.MaxSizeKb),
+                formats.Count > 0 ? formats : asking.SelectMany(a => a.Requirement.AcceptedMediaTypes).Distinct(StringComparer.Ordinal).ToList(), upload.RequirementCode);
+        }
+        else if (upload.Services is { Count: > 0 } services)
         {
             var merged = (await MergedRequirementsAsync(services, cancellationToken)).FirstOrDefault(m => m.Code == upload.RequirementCode && m.Shared)
                 ?? throw ServiceProblemException.Invalid("requirement", $"'{upload.RequirementCode}' is not a document several of the chosen services ask for in a common format: upload it per service");

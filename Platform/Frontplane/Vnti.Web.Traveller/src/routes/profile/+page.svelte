@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { BookUser, Briefcase, FolderOpen, Landmark, Languages, MapPin, ScanFace, Stamp, UserRound } from '@lucide/svelte';
+	import { Briefcase, FolderOpen, Landmark, Languages, MapPin, ScanFace, Stamp, UserRound } from '@lucide/svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import Table from '@vnti/ui/table.svelte';
 	import Card from '@vnti/ui/card.svelte';
@@ -14,33 +14,29 @@
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
 	import Select from '@vnti/ui/select.svelte';
-	import DatePicker from '@vnti/ui/date-picker.svelte';
 	import CountrySelect from '@vnti/ui/country-select.svelte';
 	import { alpha2Of, worldCountryOptions } from '@vnti/ui/countries';
 	import PhoneField from '#lib/profile/PhoneField.svelte';
 	import { occupationGroups } from '#lib/profile/occupations.js';
+	import ProfileDocuments from '#lib/profile/ProfileDocuments.svelte';
+	import PersonalCard from '#lib/profile/PersonalCard.svelte';
+	import PassportCard from '#lib/profile/PassportCard.svelte';
+	import { documentTypes } from '#lib/profile/documents.js';
 	import { statusVariant } from '#lib/index.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	const profile = $derived(data.profile);
-	const { t, f, status } = $derived(i18n(data.locale));
+	const { t, f, status, country } = $derived(i18n(data.locale));
 	const activeDocument = $derived(profile.documents.find((d) => d.status === 'Active' && d.documentType === 'P'));
-	const typeLabel = (code: string) => data.documentTypes.find((t) => t.code === code)?.label ?? code;
 	const scripts = ['Arab', 'Latn', 'Cyrl', 'Grek', 'Hebr', 'Deva', 'Thai', 'Hani'];
 	// ADR-063 (walkthrough item 15): every country field is a drop-down; dates use the calendar; nothing derivable is asked.
-	const today = new Date().toISOString().slice(0, 10);
-	const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
 	const world = $derived(worldCountryOptions(data.locale));
-	// A member's citizen holds the profile with their own country, so other members' nationalities are not offered.
-	const nationalityOptions = $derived(world.filter((c) => !data.otherMemberNationalities.includes(c.code)));
-	const lockedNationality = $derived(profile.registeredNationality ?? null);
-	let nationality = $state(untrack(() => data.profile.registeredNationality ?? data.profile.personal?.nationality ?? ''));
-	const nonMember = $derived(!!nationality && nationality !== data.homeNationality);
-	// ADR-061: a resident of this country declares the permit; the register is checked when the details are saved.
-	let resident = $state(untrack(() => data.profile.vettingBasis === 'resident'));
+	const nationality = $derived(profile.registeredNationality ?? profile.personal?.nationality ?? '');
 	const scopeWorld = $derived(t('country.scope.world'));
+	let profileUploads = $state(untrack(() => data.profileDocuments));
+	const docTypes = $derived(documentTypes(data.catalogue));
 </script>
 
 <div class="grid gap-6">
@@ -52,74 +48,9 @@
 		<Alert title={t('profile.underReview.title')}>{t('profile.underReview.body')}</Alert>
 	{/if}
 
-	<Card>
-		<CardHeader icon={UserRound}>
-			<CardTitle>{t('profile.personal.title')}</CardTitle>
-			<CardDescription>{t('profile.personal.lead')}</CardDescription>
-		</CardHeader>
-		<CardContent>
-			<form method="POST" action="?/personal" class="grid gap-4 sm:grid-cols-2">
-				{#if form?.section === 'personal' && form.error}<Alert variant="destructive" class="sm:col-span-2">{form.error}</Alert>{/if}
-				{#if form?.section === 'personal' && form.saved}<Alert class="sm:col-span-2">{t('profile.saved')}</Alert>{/if}
-				<Label>{t('field.givenNames')}<Input name="givenNames" required value={profile.personal?.givenNames ?? ''} /></Label>
-				<Label>{t('field.surname')}<Input name="surname" required value={profile.personal?.surname ?? ''} /></Label>
-				<Label>{t('field.dateOfBirth')}<DatePicker name="dateOfBirth" required min="1900-01-01" max={today} locale={data.locale} placeholder={t('date.choose')} value={profile.personal?.dateOfBirth ?? ''} /></Label>
-				<Label>{t('field.nationality')}
-					<CountrySelect name="nationality" required bind:value={nationality} options={nationalityOptions} locked={!!lockedNationality} scopeLabel={lockedNationality ? t('profile.personal.nationalityLocked') : scopeWorld} placeholder={t('country.search')} noResults={t('country.none')} />
-				</Label>
-				{#if nonMember}
-					<!-- ADR-063: no visit question. A resident declares the permit; anyone else is partially verified until a border confirms them in person (ADR-061). -->
-					<div class="grid gap-2 text-sm sm:col-span-2">
-						<label class="flex items-start gap-2"><input type="checkbox" name="resident" bind:checked={resident} class="mt-0.5" /><span>{t('profile.personal.residentCheck', { country: data.homeCountry || '?' })}</span></label>
-						{#if resident}
-							<Label class="ms-6 max-w-sm">{t('profile.personal.permitNumber')}<Input name="residencePermitNumber" required minlength={4} maxlength={30} autocomplete="off" /></Label>
-							<p class="ms-6 text-xs text-muted-foreground">{t('profile.personal.permitHint', { country: data.homeCountry || '?' })}</p>
-						{:else}
-							<p class="ms-6 text-xs text-muted-foreground">{t('profile.personal.notResidentHint', { country: data.homeCountry || '?' })}</p>
-						{/if}
-					</div>
-				{/if}
-				{#if profile.residence}
-					<Alert class="sm:col-span-2" title={t('profile.personal.residenceTitle')}>{t('profile.personal.residenceBody', { number: profile.residence.permitNumberMasked, date: f.date(profile.residence.validUntil) })}</Alert>
-				{/if}
-				<div class="sm:col-span-2"><Button type="submit">{t('profile.personal.save')}</Button></div>
-			</form>
-		</CardContent>
-	</Card>
+	<PersonalCard {data} {form} />
 
-	<Card>
-		<CardHeader icon={BookUser}>
-			<CardTitle>{t('profile.documents.title')}</CardTitle>
-			<CardDescription>{t('profile.documents.lead')}</CardDescription>
-		</CardHeader>
-		<CardContent class="grid gap-4">
-			{#if profile.documents.length}
-				<Table columns={['type', 'number', 'issuer', 'expires', 'chip', 'status'].map((k) => t(`profile.documents.${k}`))}>
-						{#each profile.documents as doc (doc.id)}
-							<tr>
-								<td>{typeLabel(doc.documentType)}</td>
-								<td class="font-mono"><span dir="ltr">{doc.numberMasked}</span></td>
-								<td>{doc.issuingCountry}</td>
-								<td>{f.date(doc.expiresOn)}</td>
-								<td>{status(doc.chipStatus)}</td>
-								<td><Badge variant={statusVariant(doc.status) as never}>{status(doc.status)}</Badge></td>
-							</tr>
-						{/each}
-				</Table>
-			{/if}
-			<form method="POST" action="?/document" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-				{#if form?.section === 'document' && form.error}<Alert variant="destructive" class="sm:col-span-full">{form.error}</Alert>{/if}
-				<Label>{t('profile.documents.documentType')}<Select name="documentType">{#each data.documentTypes as t (t.code)}<option value={t.code}>{t.label}</option>{/each}</Select></Label>
-				<Label>{t('profile.documents.issuingState')}<CountrySelect name="issuingCountry" required value={nationality} options={world} scopeLabel={scopeWorld} placeholder={t('country.search')} noResults={t('country.none')} /></Label>
-				<Label>{t('profile.documents.documentNumber')}<Input name="number" required /></Label>
-				<Label>{t('profile.documents.expiryDate')}<DatePicker name="expiresOn" required min={tomorrow} locale={data.locale} placeholder={t('date.choose')} /></Label>
-				<div class="sm:col-span-full">
-					<Button type="submit" variant={activeDocument ? 'outline' : 'default'}>{t('profile.documents.add')}</Button>
-				</div>
-			</form>
-			<p class="text-xs text-muted-foreground">{t('profile.documents.testNumbers')}</p>
-		</CardContent>
-	</Card>
+	<PassportCard {data} {form} />
 
 	<Card>
 		<CardHeader icon={Languages}>
@@ -268,20 +199,12 @@
 
 	<!-- ADR-051 decision 6: documents kept in the profile by type and reused by later applications; each country gets its own copy. -->
 	<Card>
-		<CardHeader icon={FolderOpen}>
+		<CardHeader icon={FolderOpen} id="documents">
 			<CardTitle>{t('profile.files.title')}</CardTitle>
 			<CardDescription>{t('profile.files.lead')}</CardDescription>
 		</CardHeader>
 		<CardContent class="grid gap-3">
-			{#if form?.section === 'files' && form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
-			{#each data.profileDocuments as doc (doc.id)}
-				<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
-					<span class="min-w-0"><span class="font-medium">{doc.requirementCode}</span> · <span dir="auto" class="break-all">{doc.fileName}</span> <span class="text-xs text-muted-foreground">{f.dateTime(doc.uploadedAt)}</span></span>
-					<form method="POST" action="?/fileDelete"><input type="hidden" name="id" value={doc.id} /><Button type="submit" variant="ghost" size="sm">{t('profile.files.delete')}</Button></form>
-				</div>
-			{:else}
-				<p class="text-sm text-muted-foreground">{t('profile.files.none')}</p>
-			{/each}
+			<ProfileDocuments types={docTypes} bind:uploads={profileUploads} chosen={data.chosenCountries} locale={data.locale} {t} {country} />
 		</CardContent>
 	</Card>
 

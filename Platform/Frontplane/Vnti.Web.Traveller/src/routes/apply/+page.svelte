@@ -11,12 +11,10 @@
 	import Button from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
-	import { untrack } from 'svelte';
-	import { toast } from 'svelte-sonner';
-	import { Paperclip, Upload, Trash2, Info, SquarePen, FileText, BadgeCheck } from '@lucide/svelte';
+	import { Paperclip, SquarePen, FileText, BadgeCheck } from '@lucide/svelte';
 	import ApplicantFormView, { formFor } from '@vnti/ui/applicant-form.svelte';
-	import type { AttachmentRequirement, CatalogueItem, TravellerAttachment } from '#lib/types.js';
-	import { accepts, feeLabel, indicativeTotal, text, typeNames } from '#lib/services.js';
+	import type { CatalogueItem } from '#lib/types.js';
+	import { feeLabel, indicativeTotal, text } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
@@ -29,89 +27,12 @@
 	const total = (item: CatalogueItem) => indicativeTotal(item, !!expedite[key(item)], data.nationality);
 	const exempt = (fee: CatalogueItem['publication']['fees'][number]) => !!data.nationality && !!fee.exemptNationalities?.includes(data.nationality);
 
-	// ADR-040: documents go up one at a time and wait, encrypted at home, until the application is submitted.
-	let uploads = $state<TravellerAttachment[]>(untrack(() => data.uploads));
-	let busy = $state<Record<string, boolean>>({});
-	// ADR-049 decision 3: a document several chosen services ask for, in a format they all accept, is uploaded once.
-	type Shared = { code: string; requirement: AttachmentRequirement; required: boolean; mediaTypes: string[]; maxSizeKb: number; items: CatalogueItem[] };
+	// ADR-063 (walkthrough item 17): documents come only from the profile. A type a chosen country requires and the
+	// profile lacks blocks the submission, with a link to the profile.
 	const chosenItems = $derived(data.catalogue.filter((i) => chosen.includes(key(i))));
-	const shared = $derived.by(() => {
-		const byCode = new Map<string, { item: CatalogueItem; r: AttachmentRequirement }[]>();
-		for (const item of chosenItems) for (const r of item.publication.attachments ?? []) byCode.set(r.code, [...(byCode.get(r.code) ?? []), { item, r }]);
-		const result: Shared[] = [];
-		for (const [code, asks] of byCode) {
-			if (asks.length < 2) continue;
-			const mediaTypes = asks.map((a) => accepts(a.r)).reduce((a, b) => a.filter((x) => b.includes(x)));
-			if (mediaTypes.length === 0) continue;
-			result.push({ code, requirement: asks[0].r, required: asks.some((a) => a.r.required), mediaTypes, maxSizeKb: Math.min(...asks.map((a) => a.r.maxSizeKb)), items: asks.map((a) => a.item) });
-		}
-		return result;
-	});
-	const sharedCodes = $derived(new Set(shared.map((x) => x.code)));
-	const sharedUpload = (code: string) => uploads.find((u) => u.destination === '*' && u.requirementCode === code);
-	const uploadFor = (item: CatalogueItem, r: AttachmentRequirement) =>
-		uploads.find((u) => u.destination === item.destination && u.productCode === item.productCode && u.requirementCode === r.code) ?? (sharedCodes.has(r.code) ? sharedUpload(r.code) : undefined);
-	const missing = (item: CatalogueItem) => (item.publication.attachments ?? []).filter((r) => r.required && !uploadFor(item, r));
-	const blocked = $derived(data.catalogue.filter((i) => chosen.includes(key(i)) && missing(i).length > 0));
-
-	function base64(file: File) {
-		return new Promise<string>((resolve, reject) => {
-			const reader = new FileReader();
-			reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
-			reader.onerror = () => reject(reader.error);
-			reader.readAsDataURL(file);
-		});
-	}
-
-	async function upload(item: CatalogueItem, r: AttachmentRequirement, input: HTMLInputElement) {
-		const file = input.files?.[0];
-		input.value = '';
-		if (!file) return;
-		if (!accepts(r).includes(file.type)) return toast.error(t('apply.docs.wrongType', { types: typeNames(r) }));
-		if (file.size > r.maxSizeKb * 1024) return toast.error(t('apply.docs.tooBig', { size: r.maxSizeKb }));
-		const id = `${key(item)}:${r.code}`;
-		busy[id] = true;
-		try {
-			const response = await fetch('/apply/attachments', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ destination: item.destination, productCode: item.productCode, requirementCode: r.code, fileName: file.name, mediaType: file.type, contentBase64: await base64(file) })
-			});
-			const result = await response.json();
-			if (!response.ok) throw new Error(result.error ?? response.statusText);
-			uploads = [...uploads.filter((u) => !(u.destination === item.destination && u.productCode === item.productCode && u.requirementCode === r.code)), result as TravellerAttachment];
-			toast.success(t('apply.docs.uploaded', { name: file.name }));
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : String(e));
-		} finally {
-			busy[id] = false;
-		}
-	}
-
-	async function uploadShared(x: Shared, input: HTMLInputElement) {
-		const file = input.files?.[0];
-		input.value = '';
-		if (!file) return;
-		if (!x.mediaTypes.includes(file.type)) return toast.error(t('apply.docs.wrongType', { types: x.mediaTypes.map((m) => m.split('/')[1].toUpperCase()).join(', ') }));
-		if (file.size > x.maxSizeKb * 1024) return toast.error(t('apply.docs.tooBig', { size: x.maxSizeKb }));
-		const id = `*:${x.code}`;
-		busy[id] = true;
-		try {
-			const response = await fetch('/apply/attachments', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ destination: '*', productCode: '*', requirementCode: x.code, fileName: file.name, mediaType: file.type, contentBase64: await base64(file), services: x.items.map((i) => ({ destination: i.destination, productCode: i.productCode })) })
-			});
-			const result = await response.json();
-			if (!response.ok) throw new Error(result.error ?? response.statusText);
-			uploads = [...uploads.filter((u) => !(u.destination === '*' && u.requirementCode === x.code)), result as TravellerAttachment];
-			toast.success(t('apply.docs.uploaded', { name: file.name }));
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : String(e));
-		} finally {
-			busy[id] = false;
-		}
-	}
+	const profileHas = (code: string) => data.uploads.some((u) => u.destination === '*' && u.requirementCode === code);
+	const missing = (item: CatalogueItem) => (item.publication.attachments ?? []).filter((r) => r.required && !profileHas(r.code));
+	const blocked = $derived(chosenItems.filter((i) => missing(i).length > 0));
 
 	// ADR-049 decision 1, ADR-051 decision 1: who decides first. For a citizen of a country that is not a member, the
 	// member country that holds the profile; it must be part of the application.
@@ -120,11 +41,6 @@
 	const approver = $derived(fa?.country ?? null);
 	const approverPays = $derived(fa?.paymentMode ?? null);
 
-	async function remove(u: TravellerAttachment) {
-		const response = await fetch(`/apply/attachments?id=${u.id}`, { method: 'DELETE' });
-		if (response.ok) uploads = uploads.filter((x) => x.id !== u.id);
-		else toast.error((await response.json().catch(() => ({}))).error ?? response.statusText);
-	}
 	// ADR-061 decision 7: countries that need an in-person check at a member border first cannot be chosen yet.
 	const needsCheck = $derived(new Set(fa?.needsInPersonCheck ?? []));
 	const allKeys = $derived(data.catalogue.filter((i) => !needsCheck.has(i.destination)).map(key));
@@ -230,31 +146,6 @@
 								<ApplicantFormView layout={applicantForm.layout} language={locale} defaultLanguage={item.publication.defaultLanguage ?? 'en'} lookups={item.publication.lookups} namePrefix={`${key(item)}:`} chooseLabel={t('apply.choose')} />
 							</div>
 						{/if}
-						{#if item.publication.attachments?.some((r) => !sharedCodes.has(r.code))}
-							<div class="grid gap-2 rounded-lg border p-3 text-sm sm:p-4">
-								<div class="font-medium">{t('svc.documents')}</div>
-								{#each item.publication.attachments.filter((r) => !sharedCodes.has(r.code)) as r (r.code)}
-									{@const u = uploadFor(item, r)}
-									{@const id = `${key(item)}:${r.code}`}
-									<div class="flex flex-wrap items-center gap-2 rounded-lg bg-muted/50 p-3">
-										<Paperclip class="size-4 shrink-0 text-muted-foreground" />
-										<div class="min-w-48 flex-1">
-											<div>{text(r.label, locale, item.publication.defaultLanguage) || r.code} <Badge variant={r.required ? 'warning' : 'secondary'}>{r.required ? t('svc.required') : t('svc.optional')}</Badge></div>
-											<div class="text-xs text-muted-foreground">{text(r.hint, locale, item.publication.defaultLanguage) ? `${text(r.hint, locale, item.publication.defaultLanguage)} · ` : ''}{t('svc.fileRule', { types: typeNames(r), size: Math.round((r.maxSizeKb / 1024) * 10) / 10 })}</div>
-										</div>
-										{#if u}
-											<span class="max-w-48 truncate text-xs" dir="auto" title={u.fileName}>{u.fileName}</span>
-											<Button type="button" size="sm" variant="ghost" onclick={() => remove(u)} aria-label={t('apply.docs.remove')}><Trash2 class="size-4" /></Button>
-										{/if}
-										<label class="inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary/40 bg-card px-3 text-[0.8125rem] font-medium text-primary focus-within:ring-[3px] focus-within:ring-ring/50 hover:bg-primary/5 max-sm:w-full md:min-h-8" class:opacity-50={busy[id]}>
-											<Upload class="size-3.5" />{busy[id] ? t('apply.docs.uploading') : u ? t('apply.docs.replace') : t('apply.docs.choose')}
-											<input type="file" class="sr-only" accept={accepts(r).join(',')} disabled={busy[id]} onchange={(e) => upload(item, r, e.currentTarget)} />
-										</label>
-									</div>
-								{/each}
-								<p class="flex items-start gap-1.5 text-xs text-muted-foreground"><Info class="mt-0.5 size-3.5 shrink-0" />{t('svc.documentsPrivacy', { country: item.destination })}</p>
-							</div>
-						{/if}
 						{#if item.publication.paymentRequired === false}
 							<!-- ADR-059: this country takes no payment; the request goes to it as soon as it is submitted. -->
 							<div class="flex items-start gap-2 rounded-lg border border-success/30 bg-success/5 p-3 text-sm sm:p-4"><BadgeCheck class="mt-0.5 size-4 shrink-0 text-success" />{t('apply.noPayment', { country: item.destination })}</div>
@@ -293,36 +184,6 @@
 			<Alert>{t('apply.noProducts')}</Alert>
 		{/each}
 
-		{#if shared.length}
-			<Card>
-				<CardHeader>
-					<CardTitle>{t('apply.shared.title')}</CardTitle>
-					<CardDescription>{t('apply.shared.lead')}</CardDescription>
-				</CardHeader>
-				<CardContent class="grid gap-2 text-sm">
-					{#each shared as x (x.code)}
-						{@const u = sharedUpload(x.code)}
-						{@const id = `*:${x.code}`}
-						<div class="flex flex-wrap items-center gap-2 rounded-lg bg-muted/50 p-3">
-							<Paperclip class="size-4 shrink-0 text-muted-foreground" />
-							<div class="min-w-48 flex-1">
-								<div>{text(x.requirement.label, locale, x.items[0].publication.defaultLanguage) || x.code} <Badge variant={x.required ? 'warning' : 'secondary'}>{x.required ? t('svc.required') : t('svc.optional')}</Badge></div>
-								<div class="text-xs text-muted-foreground">{t('apply.shared.for', { countries: x.items.map((i) => country(i.destination)).join(', ') })} · {t('svc.fileRule', { types: x.mediaTypes.map((m) => m.split('/')[1].toUpperCase()).join(', '), size: Math.round((x.maxSizeKb / 1024) * 10) / 10 })}</div>
-							</div>
-							{#if u}
-								<span class="max-w-48 truncate text-xs" dir="auto" title={u.fileName}>{u.fileName}</span>
-								<Button type="button" size="sm" variant="ghost" onclick={() => remove(u)} aria-label={t('apply.docs.remove')}><Trash2 class="size-4" /></Button>
-							{/if}
-							<label class="inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary/40 bg-card px-3 text-[0.8125rem] font-medium text-primary focus-within:ring-[3px] focus-within:ring-ring/50 hover:bg-primary/5 max-sm:w-full md:min-h-8" class:opacity-50={busy[id]}>
-								<Upload class="size-3.5" />{busy[id] ? t('apply.docs.uploading') : u ? t('apply.docs.replace') : t('apply.docs.choose')}
-								<input type="file" class="sr-only" accept={x.mediaTypes.join(',')} disabled={busy[id]} onchange={(e) => uploadShared(x, e.currentTarget)} />
-							</label>
-						</div>
-					{/each}
-					<p class="flex items-start gap-1.5 text-xs text-muted-foreground"><Info class="mt-0.5 size-3.5 shrink-0" />{t('apply.shared.privacy')}</p>
-				</CardContent>
-			</Card>
-		{/if}
 
 		{#if chosen.length && fa && fa.kind !== 'none' && !data.amend}
 			<Card>
@@ -370,6 +231,7 @@
 					{#if blocked.length}
 						<Alert variant="destructive" title={t('apply.docs.missing')}>
 							{#each blocked as i (key(i))}<div>{country(i.destination)}: {missing(i).map((r) => text(r.label, locale, i.publication.defaultLanguage) || r.code).join(', ')}</div>{/each}
+							<a class="font-medium underline" href="/profile#documents">{t('apply.docs.toProfile')}</a>
 						</Alert>
 					{/if}
 					<div><Button type="submit" size="lg" class="max-sm:w-full" disabled={chosen.length === 0 || data.profileStatus !== 'Active' || blocked.length > 0 || hostMissing}>{chosen.length === 0 ? t('apply.submitNone') : chosen.length === 1 ? t('apply.submitOne') : t('apply.submitMany', { count: chosen.length })}</Button></div>

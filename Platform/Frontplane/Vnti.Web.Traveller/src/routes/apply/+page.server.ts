@@ -5,6 +5,7 @@ import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import type { CatalogueItem, CountryProfile, FirstApprovalPreview, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
 import { i18n } from '#lib/i18n.js';
 import { controlsOf } from '@vnti/ui/applicant-form.svelte';
+import { offeredServices } from '#lib/server/offer.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
@@ -21,25 +22,16 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	]);
 	// ADR-051 decision 2 and 3: one application per traveller; while it is open, this page adds countries to it.
 	const open = submissions.find((s) => s.open) ?? null;
+	// ADR-063 (walkthrough item 18): a new application goes through the guided flow; this page adds countries to the open one.
+	if (!open) redirect(303, '/application');
 	const settled = new Set(['Refused', 'NotAccepted', 'NotForwarded', 'Withdrawn', 'Revoked', 'Expired']);
 	const included = new Set(open ? open.applications.filter((a) => a.role !== 'HomeApproval' && !settled.has(a.status)).map((a) => a.destination) : []);
-	// ADR-028: a lanes-only country takes no visa applications; ADR-033 R4: it may offer a lane enrolment product.
 	const lanesOnly = countries.filter((c) => c.participation === 'lanesOnly');
-	const closed = new Set(lanesOnly.map((c) => c.country));
 	// ADR-033 R1: the travel documents the traveller holds, to offer a choice where a product accepts more than one.
 	const heldDocuments = [...new Set(profile.documents.filter((d) => d.status === 'Active').map((d) => d.documentType))];
-	// ADR-053: one service per member country; the traveller chooses countries. Should a country publish more than one,
-	// its first authorisation product stands for it (a lanes-only country's lane enrolment otherwise).
-	// Walkthrough item 16 (ADR-063): a member country's citizen never chooses their own country; it approves first by itself.
-	const ownCountry = firstApproval?.kind === 'home' ? firstApproval.country : null;
-	const offered = catalogue.filter((c) => (!closed.has(c.destination) || c.publication.kind === 'laneEnrolment') && !included.has(c.destination) && c.destination !== ownCountry);
-	const perCountry = new Map<string, CatalogueItem>();
-	for (const item of offered) {
-		const current = perCountry.get(item.destination);
-		if (!current || (current.publication.kind === 'laneEnrolment' && item.publication.kind !== 'laneEnrolment')) perCountry.set(item.destination, item);
-	}
 	return {
-		catalogue: [...perCountry.values()],
+		catalogue: offeredServices(catalogue, countries, firstApproval, included),
+		allCatalogue: catalogue,
 		amend: open ? { id: open.id, firstApprover: open.firstApprover, included: [...included] } : null,
 		lanesOnly,
 		heldDocuments,
