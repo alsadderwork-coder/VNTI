@@ -54,8 +54,11 @@ public class Authorisation : ISearchable
     /// <summary>False for a lane enrolment: lane entitlement only, no permission to travel (ADR-033 R4).</summary>
     public virtual bool VisaEffect { get; set; } = true;
 
-    /// <summary>ADR-034: granted to a first-time visitor; cleared when the border records their first entry.</summary>
-    public virtual bool FirstVisit { get; set; }
+    /// <summary>
+    /// ADR-061 decision 8 (was ADR-034's first-visit mark): granted to a traveller who is partially verified for this
+    /// country; cleared when the border records their first entry, which confirms the person in person.
+    /// </summary>
+    public virtual bool PartiallyVerified { get; set; }
 
     /// <summary>Entries the authorisation allows (ADR-040), copied from the product at grant; null for multiple entries.</summary>
     public virtual int? MaxEntries { get; set; }

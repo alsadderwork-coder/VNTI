@@ -56,13 +56,12 @@ public sealed record NodeSettings(
 /// setting agreed between countries, so it is deployment configuration, not a portal setting.
 /// </summary>
 /// <summary>
-/// ADR-034: a first-time visitor (vetting basis firstVisit) has a lower assurance level. Accept false refuses them at
-/// intake; FastTrack false (the default) grants without fast-track lanes and refuses lane enrolment products.
+/// ADR-061 decision 6 (was ADR-034's first-visit policy): fast-track lanes for a traveller who is partially verified
+/// for this country. Default no: such a traveller is granted without fast-track lanes and lane enrolment is refused.
+/// Whether the country accepts them at all is a portal setting (acceptPartiallyVerified).
 /// </summary>
-public sealed class FirstVisitPolicy
+public sealed class PartialVerificationPolicy
 {
-    public bool Accept { get; set; } = true;
-
     public bool FastTrack { get; set; }
 }
 
@@ -91,8 +90,8 @@ public sealed class CountryProgramme
     /// </summary>
     public List<string> LaneRecognition { get; set; } = [];
 
-    /// <summary>What a first-time visitor from a non-member country may get here (ADR-034 decision 4).</summary>
-    public FirstVisitPolicy FirstVisit { get; set; } = new();
+    /// <summary>What a traveller partially verified for this country may get here (ADR-061, ADR-034 decision 4).</summary>
+    public PartialVerificationPolicy PartiallyVerified { get; set; } = new();
 
     public bool TakesApplications => Participation == ParticipationTiers.Full;
 

@@ -113,17 +113,18 @@ public sealed class SvcMovement(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
     }
 
     /// <summary>
-    /// ADR-034 decision 5: the first recorded entry of a first-time visitor. The authorisation stops being a first visit
-    /// (the officer confirmed the person at the border) and the traveller's service is told, so it can upgrade the basis.
+    /// ADR-061 decision 5 (ADR-034 decision 5): the first recorded entry on an authorisation that was partially verified.
+    /// The officer confirmed the person at the border, so the mark is cleared and the traveller's home service is told:
+    /// it records "confirmed in person by this country on this date" and, for a first-time visitor, may upgrade the basis.
     /// </summary>
     private async Task FirstEntryAsync(Authorisation authorisation, DateTimeOffset enteredAt, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;
-        authorisation.FirstVisit = false;
+        authorisation.PartiallyVerified = false;
         var application = await session.GetAsync<DestinationApplication>(authorisation.ApplicationId, cancellationToken);
         await session.EnqueueAsync(application.HomeDeployment, MessageTypes.FirstEntryRecorded, MessagePurposes.StatusNotification, application.HomeDraftId.ToString(),
             new FirstEntryRecordedV1(application.HomeDraftId, node.CountryValue, enteredAt), timeProvider.GetUtcNow(), cancellationToken);
-        await audit.AppendAsync(session, new AuditEntry("border-feed", "authorisation.first-entry", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry("border-feed", "authorisation.confirmed-in-person", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
     }
 
     public static string Sign(string secret, string timestamp, string body) =>
@@ -193,7 +194,7 @@ public sealed class SvcMovement(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
             {
                 linked++;
                 touched.Add(authorisation.Id);
-                if (authorisation.FirstVisit && direction == MovementDirection.Entry && !input.Reversal && input.CorrectsSourceEventId is null)
+                if (authorisation.PartiallyVerified && direction == MovementDirection.Entry && !input.Reversal && input.CorrectsSourceEventId is null)
                 {
                     await FirstEntryAsync(authorisation, row.EventTime, cancellationToken);
                 }

@@ -10,7 +10,7 @@ import type { RiskMatrix } from '#lib/settings/RiskMatrixEditor.svelte';
 import type { Actions, PageServerLoad } from './$types';
 
 export type Branding = { title?: string | null; titleAr?: string | null; slogan?: string | null; sloganAr?: string | null; primary?: string | null; accent?: string | null; sidebar?: string | null; loginBackdrop?: string | null; logo?: string | null };
-export type Applications = { acceptNonMemberNationals: boolean; paymentMode: 'perCountry' | 'single'; cardIssue: 'automatic' | 'onRequest'; exchangeRates?: Record<string, number> | null; reapplyAfterDays?: number };
+export type Applications = { acceptNonMemberNationals: boolean; paymentMode: 'perCountry' | 'single'; cardIssue: 'automatic' | 'onRequest'; exchangeRates?: Record<string, number> | null; reapplyAfterDays?: number; acceptPartiallyVerified?: boolean; trustOtherConfirmations?: boolean };
 export type SettingsBody = {
 	branding?: Branding | null;
 	caseHandling?: { defaultDueHours?: number | null; rfiDefaultDays: number } | null;
@@ -69,7 +69,9 @@ function body(f: FormData): SettingsBody {
 			cardIssue: f.get('cardIssue') === 'onRequest' ? 'onRequest' : 'automatic',
 			exchangeRates: rates(String(f.get('exchangeRates') ?? '')),
 			// ADR-051 decision 3: days after a refusal before this country can be asked again in an amendment.
-			reapplyAfterDays: num(f.get('reapplyAfterDays')) ?? 0
+			reapplyAfterDays: num(f.get('reapplyAfterDays')) ?? 0,
+			acceptPartiallyVerified: f.get('acceptPartiallyVerified') === 'on',
+			trustOtherConfirmations: f.get('trustOtherConfirmations') === 'on'
 		},
 		risk: risk(String(f.get('riskJson') ?? ''))
 	};

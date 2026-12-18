@@ -36,6 +36,8 @@ export interface ProfileView {
 	vettingBasis?: string | null;
 	/** ADR-051: postal address and phone. */
 	contact?: ContactDetails | null;
+	/** ADR-061: the residence permit this country's register confirmed (number masked). */
+	residence?: { country: string; permitNumberMasked: string; validUntil: string } | null;
 }
 
 /** ADR-051: sent only to a destination whose service asks for it. */
@@ -250,6 +252,8 @@ export interface FirstApprovalPreview {
 	publication: CatalogueItem['publication'] | null;
 	paymentMode: 'perCountry' | 'single' | null;
 	exchangeRates: Record<string, number> | null;
+	/** ADR-061: member countries that take this traveller's application only after a member's border confirmed them in person. */
+	needsInPersonCheck?: string[] | null;
 }
 
 /** ADR-028: what each participating country offers. */

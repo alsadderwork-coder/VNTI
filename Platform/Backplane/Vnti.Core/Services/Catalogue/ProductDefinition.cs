@@ -705,7 +705,7 @@ public sealed record HttpStepConfig(
 
     /// <summary>Facts an HTTP step may send. Identity data (names, document number, date of birth) never leaves by this route.</summary>
     public static bool MaySend(string fact) =>
-        fact is WorkflowFacts.Expedited or WorkflowFacts.Priority or WorkflowFacts.FirstVisit or WorkflowFacts.VettingBasis or WorkflowFacts.Nationality
+        fact is WorkflowFacts.Expedited or WorkflowFacts.Priority or WorkflowFacts.FirstVisit or WorkflowFacts.PartiallyVerified or WorkflowFacts.VettingBasis or WorkflowFacts.Nationality
             or WorkflowFacts.AllSatisfied or WorkflowFacts.HomeAttestation or HttpFacts.ApplicationNumber or HttpFacts.ProductCode or HttpFacts.ProductVersion
         || fact.StartsWith(WorkflowFacts.ActivityPrefix, StringComparison.Ordinal)
         || fact.StartsWith(WorkflowFacts.FindingPrefix, StringComparison.Ordinal)

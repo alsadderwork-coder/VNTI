@@ -107,6 +107,8 @@ public sealed class AbtcAlignmentTests(PostgresFixture postgres)
     {
         await using var stack = await PilotStack.StartAsync(postgres, (country, builder) =>
         {
+            // ADR-061 (A257): the test traveller declared a visit, so is partially verified; these countries give such travellers lanes.
+            builder.UseSetting("Node:Programme:PartiallyVerified:FastTrack", "true");
             if (country == "TT")
             {
                 builder.UseSetting("Node:Programme:Participation", "lanesOnly");

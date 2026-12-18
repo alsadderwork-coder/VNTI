@@ -1,3 +1,4 @@
+using Vnti.Core.Services.Identity;
 using System.Text.Json;
 using NHibernate.Linq;
 using Vnti.Core.Domain.Common;
@@ -58,7 +59,12 @@ public sealed record DraftView(
     bool Prepaid = false);
 
 /// <param name="Kind">home: the home country approves first; primary: the traveller picks a primary country; none: no home approval is published, each country receives its application at once.</param>
-public sealed record FirstApprovalPreview(string Kind, string? Country, string? ProductCode, string? ProductName, ProductPublication? Publication, string? PaymentMode, IReadOnlyDictionary<string, decimal>? ExchangeRates);
+/// <param name="NeedsInPersonCheck">
+/// ADR-061 decision 7: member countries that do not take this traveller's application until a member's border has
+/// confirmed them in person (the traveller sees the reason, never the internal label).
+/// </param>
+public sealed record FirstApprovalPreview(string Kind, string? Country, string? ProductCode, string? ProductName, ProductPublication? Publication, string? PaymentMode, IReadOnlyDictionary<string, decimal>? ExchangeRates,
+    IReadOnlyList<string>? NeedsInPersonCheck = null);
 
 /// <summary>ADR-049: one submission as the traveller sees it, with its external status only.</summary>
 /// <param name="Open">ADR-051 decision 2: the traveller's one open application, to which countries can be added.</param>
@@ -179,6 +185,8 @@ public sealed class SvcSubmissions(
         {
             await ProductForAsync(item, cancellationToken);
         }
+
+        await CheckInPersonRequirementAsync(traveller, input.Items.Select(i => i.Destination).ToList(), cancellationToken);
 
         // ADR-049 decision 1, ADR-051 decision 1: who approves first. A citizen's own country, through its home
         // approval product; for a citizen of a country that is not a member, the member country that holds the profile.
@@ -404,6 +412,8 @@ public sealed class SvcSubmissions(
             throw ServiceProblemException.Conflict("application-closed", "this application is closed: make a new application instead");
         }
 
+        await CheckInPersonRequirementAsync(context.Traveller, input.Items.Select(i => i.Destination).ToList(), cancellationToken);
+
         foreach (var item in input.Items)
         {
             var destination = item.Destination.ToUpperInvariant();
@@ -568,7 +578,9 @@ public sealed class SvcSubmissions(
         {
             // ADR-051 decision 1: this country holds the profile, is part of the application and decides first.
             var host = await catalogue.ProfileAsync(settings.Country, cancellationToken);
-            return new FirstApprovalPreview("primary", settings.Country, null, null, null, host?.PaymentMode ?? PaymentModes.PerCountry, host?.ExchangeRates);
+            var members = (await catalogue.CountryProfilesAsync(cancellationToken)).Where(p => p.Participation == ParticipationTiers.Full).Select(p => p.Country).ToList();
+            return new FirstApprovalPreview("primary", settings.Country, null, null, null, host?.PaymentMode ?? PaymentModes.PerCountry, host?.ExchangeRates,
+                await NeedsInPersonCheckAsync(traveller, members, cancellationToken));
         }
 
         var product = await catalogue.HomeApprovalProductAsync(settings.Country, cancellationToken);
@@ -579,6 +591,52 @@ public sealed class SvcSubmissions(
 
         var profile = await catalogue.ProfileAsync(settings.Country, cancellationToken);
         return new FirstApprovalPreview("home", settings.Country, product.ProductCode, product.Name, product.Publication, profile?.PaymentMode ?? PaymentModes.PerCountry, profile?.ExchangeRates);
+    }
+
+    /// <summary>
+    /// ADR-061 decision 6: the countries, among <paramref name="destinations"/>, that would not take this traveller's
+    /// application now, because the traveller is partially verified for them and they accept only travellers a member's
+    /// border has confirmed in person (as each counts confirmations). Empty for citizens and residents.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> NeedsInPersonCheckAsync(Traveller traveller, IReadOnlyCollection<string> destinations, CancellationToken cancellationToken)
+    {
+        var level = PartialVerification.LevelOf(traveller.VettingBasis);
+        if (level == VerificationLevels.Verified)
+        {
+            return [];
+        }
+
+        var confirmations = await profiles.ConfirmationsAsync(traveller.Id, cancellationToken);
+        var refusing = new List<string>();
+        foreach (var country in destinations.Select(d => d.ToUpperInvariant()).Distinct(StringComparer.Ordinal))
+        {
+            if (await catalogue.ProfileAsync(country, cancellationToken) is { AcceptsPartiallyVerified: false } profile
+                && PartialVerification.IsPartialFor(level, confirmations, country, profile.TrustsOtherConfirmations))
+            {
+                refusing.Add(country);
+            }
+        }
+
+        return refusing;
+    }
+
+    /// <summary>
+    /// ADR-061 decision 7: refuses, before any payment, a submission or amendment that names a country which would not
+    /// take the application yet. When every chosen country refuses, the message says so (the deadlock).
+    /// </summary>
+    private async Task CheckInPersonRequirementAsync(Traveller traveller, IReadOnlyList<string> destinations, CancellationToken cancellationToken)
+    {
+        var refusing = await NeedsInPersonCheckAsync(traveller, destinations, cancellationToken);
+        if (refusing.Count == 0)
+        {
+            return;
+        }
+
+        throw ServiceProblemException.Invalid(
+            refusing.Count == destinations.Count ? "in-person-check-required" : "in-person-check-required-some",
+            refusing.Count == destinations.Count
+                ? "None of the countries you chose takes your application yet: each needs a member country's border to confirm you in person at an entry first. Nothing has been charged. Enter a member country that takes your application, then apply here again."
+                : $"{string.Join(", ", refusing)} take applications only after a member country's border has confirmed you in person at an entry. Remove them for now; nothing has been charged.");
     }
 
     /// <summary>
@@ -751,7 +809,13 @@ public sealed class SvcSubmissions(
         var answers = draft.SealedAnswers is null ? JsonSerializer.Deserialize<Dictionary<string, string>>(draft.AnswersJson, Outbox.JsonOptions) ?? [] : [];
         var renews = draft.RenewsDraftId is { } renewed ? (await session.GetAsync<DestinationDraft>(renewed, cancellationToken))?.ApplicationNumber : null;
         var evidence = await EvidenceForAsync(traveller.Id, passport?.Id ?? carrying.Id, cancellationToken);
-        var applicant = new ApplicantData(personal.GivenNames, personal.Surname, personal.DateOfBirth, personal.Nationality, sentNames is { Count: > 0 } ? sentNames : null, traveller.VettingBasis);
+        // ADR-061 decisions 3 to 5: the internal verification level and in-person confirmations go to every destination;
+        // the residence permit's expiry only to the residency country, whose approval it caps.
+        var residence = traveller.VettingBasis == VettingBases.Resident && traveller.ResidenceValidUntil is { } permitEnd && string.Equals(draft.Destination, settings.Country, StringComparison.OrdinalIgnoreCase)
+            ? new ResidenceV1(settings.Country, permitEnd)
+            : null;
+        var applicant = new ApplicantData(personal.GivenNames, personal.Surname, personal.DateOfBirth, personal.Nationality, sentNames is { Count: > 0 } ? sentNames : null, traveller.VettingBasis,
+            PartialVerification.LevelOf(traveller.VettingBasis), await profiles.ConfirmationsAsync(traveller.Id, cancellationToken), residence);
         var mapping = await SubjectForAsync(traveller.Id, draft.Destination, cancellationToken);
         var package = new SubmissionPackageV1(draft.Id, draft.SubmissionId, mapping.SubjectId, draft.ProductCode, draft.ProductVersion, draft.Expedited, applicant, await DocumentDataAsync(carrying, cancellationToken), evidence, answers, consent.Id, disclosed, financial, supportingData,
             draft.Priority, attestation, employer, renews, draft.SealedAnswers, sentAttachments, firstApproval, prepaid, contact);

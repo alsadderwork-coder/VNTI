@@ -332,3 +332,22 @@ message CardPrintState {
   string status = 1;
   optional string detail = 2;
 }
+
+// ---- Residence permit register (ADR-061) ----
+
+service ResidencePermits {
+  rpc Check (ResidencePermitQuery) returns (ResidencePermitCheck);
+}
+
+message ResidencePermitQuery {
+  string permit_number = 1;
+  string nationality = 2;
+  string date_of_birth = 3;
+  string surname = 4;
+}
+
+message ResidencePermitCheck {
+  string result = 1;
+  optional string valid_until = 2;
+  string reference = 3;
+}

@@ -152,6 +152,9 @@
 						<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Globe2 class="size-4" /></span>{t('set.applications')}</h2>
 						<p class="text-sm text-muted-foreground">{t('set.applicationsHelp')}</p>
 						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="acceptNonMemberNationals" class="mt-1" checked={appPrefs?.acceptNonMemberNationals ?? true} disabled={!editable} />{t('set.acceptNonMember')}</label>
+						<!-- ADR-061 decision 6: travellers not yet confirmed in person at a member border. -->
+						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="acceptPartiallyVerified" class="mt-1" checked={appPrefs?.acceptPartiallyVerified ?? true} disabled={!editable} /><span>{t('set.acceptPartiallyVerified')}<span class="block text-muted-foreground">{t('set.acceptPartiallyVerifiedHelp')}</span></span></label>
+						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="trustOtherConfirmations" class="mt-1" checked={appPrefs?.trustOtherConfirmations ?? true} disabled={!editable} /><span>{t('set.trustOtherConfirmations')}<span class="block text-muted-foreground">{t('set.trustOtherConfirmationsHelp')}</span></span></label>
 						<div class="grid gap-4 sm:grid-cols-2">
 							<Label>{t('set.paymentMode')}
 								<select name="paymentMode" class={field} value={appPrefs?.paymentMode ?? 'perCountry'} disabled={!editable}>

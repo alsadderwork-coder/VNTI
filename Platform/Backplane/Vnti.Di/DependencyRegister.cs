@@ -590,6 +590,7 @@ public static class DependencyRegister
         Client<Vnti.Contracts.Business.V1.Notifications.NotificationsClient>();
         Client<Vnti.Contracts.Business.V1.FinancialEvidence.FinancialEvidenceClient>();
         Client<Vnti.Contracts.Business.V1.CardPrint.CardPrintClient>();
+        Client<Vnti.Contracts.Business.V1.ResidencePermits.ResidencePermitsClient>();
         services.AddTransient<IScreeningProvider, BusinessScreeningClient>();
         services.AddTransient<ISltdProvider, BusinessSltdClient>();
         services.AddTransient<IBorderSystemProvider, BusinessBorderSystemClient>();
@@ -600,6 +601,7 @@ public static class DependencyRegister
         services.AddTransient<INotificationProvider, BusinessNotificationClient>();
         services.AddTransient<IFinancialEvidenceProvider, BusinessFinancialEvidenceClient>();
         services.AddTransient<ICardPrintProvider, BusinessCardPrintClient>();
+        services.AddTransient<IResidencePermitRegistry, BusinessResidencePermitClient>();
     }
 
     private static FieldProtector CreateFieldProtector(IConfiguration configuration, IWebHostEnvironment environment, string section)

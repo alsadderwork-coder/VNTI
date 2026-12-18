@@ -18,8 +18,9 @@ public sealed class PostgresFixture : IAsyncLifetime
 {
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17-alpine")
         // Several pilot stacks (two home services with a home and a vault store each, two nodes, all pooled) share this
-        // server when test classes run in parallel (ADR-031 doubled the traveller-side databases).
-        .WithCommand("-c", "max_connections=1000")
+        // server when test classes run in parallel (ADR-031 doubled the traveller-side databases). Each stack also keeps
+        // its own pools, so the test connection strings below cap and prune them; the server limit is the safety margin.
+        .WithCommand("-c", "max_connections=2000")
         .Build();
 
     public string Home { get; private set; } = string.Empty;
@@ -46,7 +47,15 @@ public sealed class PostgresFixture : IAsyncLifetime
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand($"CREATE DATABASE {name}", connection);
         await command.ExecuteNonQueryAsync();
-        return new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = name }.ConnectionString;
+        // Capped, quickly pruned pools: a finished test's stack must give its connections back before the next ones open
+        // (CI runners hit "53300: too many clients" with Npgsql's defaults of 100 per pool and 300 s idle lifetime).
+        return new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
+        {
+            Database = name,
+            MaxPoolSize = 20,
+            ConnectionIdleLifetime = 10,
+            ConnectionPruningInterval = 5,
+        }.ConnectionString;
     }
 
     public async Task<string> CreateAndMigrateAsync(string name, StoreKind store, CountryCode? country)

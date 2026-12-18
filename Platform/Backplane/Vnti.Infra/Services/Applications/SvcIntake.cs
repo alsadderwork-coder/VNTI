@@ -1,3 +1,4 @@
+using Vnti.Core.Services.Identity;
 using System.Security.Cryptography;
 using NHibernate.Linq;
 using Vnti.Core.Domain.Entities;
@@ -36,6 +37,7 @@ public sealed class SvcIntake(
     SvcRiskAssessment risk,
     NodeSettings node,
     NodeAnswerKey answerKey,
+    Settings.CountrySettingsCache settings,
     TimeProvider timeProvider,
     DocumentContent documents)
 {
@@ -96,18 +98,19 @@ public sealed class SvcIntake(
             return;
         }
 
-        // ADR-034: first-time visitors from non-member countries, at the lower assurance level this country allows.
-        if (SvcDestinationIdentity.IsFirstVisit(package))
+        // ADR-061 decision 6 (ADR-034): a traveller not yet confirmed in person, as far as this country counts confirmations.
+        var preferences = (await settings.GetAsync(cancellationToken)).Body.Applications ?? new Settings.ApplicationPreferences();
+        if (PartialVerification.IsPartialFor(package.Applicant, package.Evidence, node.CountryValue, preferences.TrustOtherConfirmations))
         {
-            if (!node.Programme.FirstVisit.Accept)
+            if (!preferences.AcceptPartiallyVerified)
             {
-                await caseStatus.NotifyNotAcceptedAsync(package, home, "first-visit-not-accepted", "This country does not yet take applications from first-time visitors who have not travelled to a member country.", cancellationToken);
+                await caseStatus.NotifyNotAcceptedAsync(package, home, "partially-verified-not-accepted", "This country takes applications only after a member country's border has confirmed you in person at an entry.", cancellationToken);
                 return;
             }
 
-            if (publication.IsLaneEnrolment && !node.Programme.FirstVisit.FastTrack)
+            if (publication.IsLaneEnrolment && !node.Programme.PartiallyVerified.FastTrack)
             {
-                await caseStatus.NotifyNotAcceptedAsync(package, home, "first-visit-no-lanes", "Fast-track lane enrolment is available after your first entry to a member country.", cancellationToken);
+                await caseStatus.NotifyNotAcceptedAsync(package, home, "partially-verified-no-lanes", "Fast-track lane enrolment is available after a member country's border has confirmed you in person at an entry.", cancellationToken);
                 return;
             }
         }

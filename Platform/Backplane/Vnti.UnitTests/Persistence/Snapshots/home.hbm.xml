@@ -310,6 +310,8 @@
     <property name="TravellerPortalUrl">
       <column name="traveller_portal_url" unique="false" sql-type="text" />
     </property>
+    <property name="AcceptsPartiallyVerified" column="accepts_partially_verified" not-null="true" />
+    <property name="TrustsOtherConfirmations" column="trusts_other_confirmations" not-null="true" />
   </class>
   <class name="StaffRole" table="staff_role">
     <id name="Id" column="id" type="Guid">

@@ -37,7 +37,14 @@ namespace Vnti.Infra.Services.Travellers;
 /// ADR-034: for a national of a non-member country who has never visited a member, a declaration that this member
 /// country is the one they intend to visit first. Destinations verify them in their own workflows.
 /// </param>
-public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, bool? DeclaresLatestVisit = null, bool? FirstVisit = null);
+/// <param name="ResidencePermitNumber">
+/// ADR-061: for a national of a non-member country, the number of a residence permit this member country issued. The
+/// home service checks it against the country's register; a valid permit makes the traveller a resident.
+/// </param>
+public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, bool? DeclaresLatestVisit = null, bool? FirstVisit = null, string? ResidencePermitNumber = null);
+
+/// <summary>ADR-061: the residence permit the register confirmed, as the traveller sees it.</summary>
+public sealed record ResidenceView(string Country, string PermitNumberMasked, DateOnly ValidUntil);
 
 public sealed record DocumentInput(string DocumentType, string IssuingCountry, string Number, DateOnly ExpiresOn);
 
@@ -49,9 +56,10 @@ public sealed record NameInput(string Script, string Purpose, string GivenNames,
 
 public sealed record NameView(Guid Id, string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme, DateTimeOffset AddedAt);
 
-/// <param name="VettingBasis">home, visited or firstVisit (ADR-030, ADR-034).</param>
+/// <param name="VettingBasis">home, visited, firstVisit or resident (ADR-030, ADR-034, ADR-061).</param>
 /// <param name="Contact">ADR-051 decision 6: postal address and phone.</param>
-public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names, string? VettingBasis = null, ContactDetailsV1? Contact = null);
+/// <param name="Residence">ADR-061: the confirmed residence permit of a resident.</param>
+public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names, string? VettingBasis = null, ContactDetailsV1? Contact = null, ResidenceView? Residence = null);
 
 /// <summary>
 /// The traveller's reusable profile (SRS 7.1, FR-ID) at the traveller's home service (ADR-031): personal details
@@ -70,6 +78,7 @@ public sealed class SvcProfile(
     SvcTrustStore trustStore,
     DocumentTypeCatalogue documentTypes,
     SvcIdentityContinuity continuity,
+    IResidencePermitRegistry residencePermits,
     TimeProvider timeProvider)
 {
     public const int MaxNameVariants = 10;
@@ -92,8 +101,22 @@ public sealed class SvcProfile(
             evidence.Select(e => new EvidenceView(e.Id, e.DocumentId, e.Kind, e.Outcome, e.Confidence, e.Provider, e.ObservedAt, e.Modality)).ToList(),
             await ReadNamesAsync(traveller.Id, cancellationToken),
             traveller.VettingBasis,
-            ReadContact(traveller));
+            ReadContact(traveller),
+            ReadResidence(traveller));
     }
+
+    /// <summary>ADR-061: the confirmed residence permit, with the number masked.</summary>
+    public ResidenceView? ReadResidence(Traveller traveller) =>
+        traveller.VettingBasis == VettingBases.Resident && traveller.ResidencePermitProtected is not null && traveller.ResidenceValidUntil is { } until
+            ? new ResidenceView(home.Country, Mask(protector.Unprotect(traveller.ResidencePermitProtected)), until)
+            : null;
+
+    private static string Mask(string number) => number.Length <= 3 ? new string('*', number.Length) : new string('*', number.Length - 3) + number[^3..];
+
+    /// <summary>ADR-061 decision 5: the in-person confirmations recorded for the traveller, oldest first.</summary>
+    public async Task<IReadOnlyList<InPersonConfirmationV1>> ConfirmationsAsync(Guid travellerId, CancellationToken cancellationToken) =>
+        (await vault.Session.Query<InPersonConfirmation>().Where(c => c.TravellerId == travellerId).OrderBy(c => c.ConfirmedAt).ToListAsync(cancellationToken))
+            .Select(c => new InPersonConfirmationV1(c.Country, c.ConfirmedAt)).ToList();
 
     /// <summary>ADR-051 decision 6: the traveller's address and phone, encrypted in the vault.</summary>
     public ContactDetailsV1? ReadContact(Traveller traveller) =>
@@ -320,8 +343,19 @@ public sealed class SvcProfile(
         traveller.SurnameProtected = protector.Protect(details.Surname.Trim().ToUpperInvariant());
         traveller.DateOfBirthProtected = protector.Protect(details.DateOfBirth.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         traveller.Nationality = details.Nationality.ToUpperInvariant();
+        var permit = string.IsNullOrWhiteSpace(details.ResidencePermitNumber) ? null : details.ResidencePermitNumber.Trim().ToUpperInvariant();
         // After the first entry (ADR-034 decision 5) the basis stays visited, even if the traveller edits their details.
-        var basis = await VettingBasisAsync(traveller.Nationality, details.DeclaresLatestVisit, details.FirstVisit, cancellationToken);
+        var basis = await VettingBasisAsync(traveller.Nationality, details.DeclaresLatestVisit, details.FirstVisit, permit is not null, cancellationToken);
+        if (basis == VettingBases.Resident)
+        {
+            await CheckResidencePermitAsync(accountId, traveller, permit!, details, cancellationToken);
+        }
+        else
+        {
+            traveller.ResidencePermitProtected = null;
+            traveller.ResidenceValidUntil = null;
+        }
+
         traveller.VettingBasis = basis == VettingBases.FirstVisit && traveller.VettingBasis == VettingBases.Visited ? VettingBases.Visited : basis;
         traveller.Status = ProfileStatus.IdentityPending;
         traveller.UpdatedAt = timeProvider.GetUtcNow();
@@ -542,7 +576,58 @@ public sealed class SvcProfile(
     /// Who may register here (ADR-030/031): this country's nationals, and nationals of non-member countries who declare
     /// that this is the member country they visited last. A member country's nationals register with their own country.
     /// </summary>
-    private async Task<string> VettingBasisAsync(string nationality, bool? declaresLatestVisit, bool? firstVisit, CancellationToken cancellationToken)
+    /// <summary>
+    /// ADR-061 decision 1: checks the declared residence permit against this country's register. Valid: the number is
+    /// kept encrypted with the register's expiry, and the result is kept as evidence. Anything else refuses the
+    /// declaration; when the register cannot be reached nothing is stored and the traveller tries again.
+    /// </summary>
+    private async Task CheckResidencePermitAsync(Guid accountId, Traveller traveller, string permit, PersonalDetails details, CancellationToken cancellationToken)
+    {
+        if (permit.Length is < 4 or > 30 || !permit.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
+        {
+            throw ServiceProblemException.Invalid("residencePermitNumber", "the residence permit number has 4 to 30 letters, digits or hyphens");
+        }
+
+        ResidencePermitCheck check;
+        try
+        {
+            check = await residencePermits.CheckAsync(new ResidencePermitQuery(permit, traveller.Nationality!, details.DateOfBirth, details.Surname.Trim().ToUpperInvariant()), cancellationToken);
+        }
+        catch (ProviderUnavailableException)
+        {
+            await vaultAudit.AppendAsync(new AuditEntry(accountId.ToString(), "profile.residence-register-unavailable", AuditOutcomes.Failed, home.Country, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString()), cancellationToken);
+            throw new ServiceProblemException(ProblemKind.Unavailable, "residence-register-unavailable", $"the residence permit register of {home.Country} cannot be reached right now; please try again later");
+        }
+
+        var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+        var valid = check.Result == ResidencePermitResults.Valid && check.ValidUntil is { } until && until >= today;
+        if (!valid)
+        {
+            // Kept outside the transaction, which the refusal rolls back.
+            await vaultAudit.AppendAsync(new AuditEntry(accountId.ToString(), "profile.residence-refused", AuditOutcomes.Failed, home.Country, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: check.Result), cancellationToken);
+            throw ServiceProblemException.Invalid("residencePermitNumber", check.Result switch
+            {
+                ResidencePermitResults.Expired => $"{home.Country}'s register shows this residence permit as expired",
+                ResidencePermitResults.Revoked => $"{home.Country}'s register shows this residence permit as cancelled",
+                ResidencePermitResults.Mismatch => $"the residence permit does not match your name, date of birth or nationality in {home.Country}'s register",
+                _ => $"{home.Country}'s register has no residence permit with this number",
+            });
+        }
+
+        await vaultAudit.AppendAsync(vault.Session, new AuditEntry(accountId.ToString(), "profile.residence-confirmed", AuditOutcomes.Succeeded, home.Country, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: check.Reference), cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        traveller.ResidencePermitProtected = protector.Protect(permit);
+        traveller.ResidenceValidUntil = check.ValidUntil;
+        var evidence = EvidenceRecord.Create(Guid.CreateVersion7(), traveller.Id, null, EvidenceKind.ResidencePermit, EvidenceOutcome.Passed, null, AdapterIds.ResidencePermits, check.Reference, now,
+            new DateTimeOffset(check.ValidUntil!.Value.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero));
+        evidence.Method = "register lookup: permit number, nationality, date of birth, surname";
+        evidence.ProcessingLocation = home.Country;
+        evidence.VettingCountry = home.Country;
+        evidence.VettingBasis = VettingBases.Resident;
+        await vault.Session.SaveAsync(evidence, cancellationToken);
+    }
+
+    private async Task<string> VettingBasisAsync(string nationality, bool? declaresLatestVisit, bool? firstVisit, bool resident, CancellationToken cancellationToken)
     {
         if (nationality == home.NationalityCode)
         {
@@ -555,19 +640,27 @@ public sealed class SvcProfile(
             throw ServiceProblemException.Invalid("nationality", "nationals of a member country register with their own country's traveller service");
         }
 
+        if (resident)
+        {
+            // ADR-061: a residence permit from this country comes before any visit declaration.
+            return declaresLatestVisit == true || firstVisit == true
+                ? throw ServiceProblemException.Invalid("residencePermitNumber", $"choose one: you live in {home.Country} with a residence permit, or you visit it")
+                : VettingBases.Resident;
+        }
+
         return (declaresLatestVisit, firstVisit) switch
         {
             (true, true) => throw ServiceProblemException.Invalid("firstVisit", "choose one: this is the member country you visited last, or the one you will visit first"),
             (true, _) => VettingBases.Visited,
             (_, true) => VettingBases.FirstVisit,
-            _ => throw ServiceProblemException.Invalid("declaresLatestVisit", $"nationals of a non-member country register with the member country they visited last, or, if they have never visited one, with the member country they will visit first; confirm that {home.Country} is that country"),
+            _ => throw ServiceProblemException.Invalid("declaresLatestVisit", $"nationals of a non-member country register with the member country that gave them a residence permit, or else with the member country they visited last or will visit first; confirm which applies to {home.Country}"),
         };
     }
 
     /// <summary>
-    /// ADR-034 decision 5: a destination's border recorded the first entry of a first-time visitor. If that is this
-    /// service's country, the traveller now counts as having visited it (ADR-030 from here on); otherwise the entry is
-    /// only recorded, because the account belongs to the country they declared.
+    /// A member's border recorded the first entry on an authorisation that was partially verified. ADR-061 decision 5:
+    /// the home service keeps "confirmed in person by that country on that date". ADR-034 decision 5: for a first-time
+    /// visitor whose entry was to this service's country, the basis also becomes visited.
     /// </summary>
     public async Task RecordFirstEntryAsync(string sender, FirstEntryRecordedV1 entry, CancellationToken cancellationToken)
     {
@@ -579,7 +672,21 @@ public sealed class SvcProfile(
         }
 
         var traveller = await session.GetAsync<Traveller>(draft.TravellerId, global::NHibernate.LockMode.Upgrade, cancellationToken);
-        if (traveller is null || traveller.VettingBasis != VettingBases.FirstVisit)
+        if (traveller is null)
+        {
+            return;
+        }
+
+        // ADR-061 decision 5: the fact "confirmed in person by <country> on <date>", once per country (the first entry counts).
+        var country = entry.Country.ToUpperInvariant();
+        if (!await session.Query<InPersonConfirmation>().AnyAsync(c => c.TravellerId == traveller.Id && c.Country == country, cancellationToken))
+        {
+            await session.SaveAsync(InPersonConfirmation.Create(Guid.CreateVersion7(), traveller.Id, country, entry.EnteredAt, draft.Id, timeProvider.GetUtcNow()), cancellationToken);
+            await vaultAudit.AppendAsync(session, new AuditEntry(sender, "profile.confirmed-in-person", AuditOutcomes.Succeeded, home.Country,
+                TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: $"entry to {country} at {entry.EnteredAt:O}"), cancellationToken);
+        }
+
+        if (traveller.VettingBasis != VettingBases.FirstVisit)
         {
             return;
         }

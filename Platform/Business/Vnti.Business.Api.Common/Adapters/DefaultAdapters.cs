@@ -22,5 +22,6 @@ public static class DefaultAdapters
         builder.AddHttpAdapter<INationalAuthorisationProvider>(AdapterIds.NationalAuthorisation, simulators, (http, _) => new SimulatorNationalAuthorisationProvider(http, builder.Country));
         builder.AddHttpAdapter<IIdentitySessionProvider>(AdapterIds.IdentitySession, simulators, (http, _) => new SimulatorIdentitySessionProvider(http, builder.Country));
         builder.AddHttpAdapter<ICardPrintProvider>(AdapterIds.CardPrint, simulators, (http, _) => new SimulatorCardPrintProvider(http, builder.Country));
+        builder.AddHttpAdapter<IResidencePermitRegistry>(AdapterIds.ResidencePermits, simulators, (http, _) => new SimulatorResidencePermitRegistry(http, builder.Country));
     }
 }

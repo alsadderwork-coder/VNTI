@@ -172,6 +172,10 @@
     <property name="ContactProtected">
       <column name="contact_protected" unique="false" sql-type="text" />
     </property>
+    <property name="ResidencePermitProtected">
+      <column name="residence_permit_protected" unique="false" sql-type="text" />
+    </property>
+    <property name="ResidenceValidUntil" type="NHibernate.Type.DateOnlyAsDateType, NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4" column="residence_valid_until" />
     <property name="PreferredLanguage">
       <column name="preferred_language" not-null="true" unique="false" sql-type="text" />
     </property>
@@ -751,5 +755,17 @@
     <property name="CardReleasedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="card_released_at" />
     <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
+  </class>
+  <class name="InPersonConfirmation" table="in_person_confirmation">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="TravellerId" column="traveller_id" not-null="true" />
+    <property name="Country">
+      <column name="country" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ConfirmedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="confirmed_at" not-null="true" />
+    <property name="DraftId" column="draft_id" not-null="true" />
+    <property name="RecordedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="recorded_at" not-null="true" />
   </class>
 </hibernate-mapping>

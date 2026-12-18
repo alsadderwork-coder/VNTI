@@ -35,6 +35,12 @@ public class CountryProfileEntry
     /// <summary>ADR-051 decision 1: the country's traveller portal (scheme and host only).</summary>
     public virtual string? TravellerPortalUrl { get; set; }
 
+    /// <summary>ADR-061 decision 6: takes applications from travellers not yet confirmed in person.</summary>
+    public virtual bool AcceptsPartiallyVerified { get; set; } = true;
+
+    /// <summary>ADR-061 decision 6: another member's in-person confirmation counts for this country.</summary>
+    public virtual bool TrustsOtherConfirmations { get; set; } = true;
+
     protected CountryProfileEntry()
     {
     }

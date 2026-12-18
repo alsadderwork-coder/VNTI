@@ -72,6 +72,7 @@ public static class WorkflowCatalogue
         var facts = new List<FactDescriptor>
         {
             new(WorkflowFacts.FirstVisit, FactTypes.Boolean, "applicant", new("Applicant is a first-time visitor", "المتقدم زائر لأول مرة")),
+            new(WorkflowFacts.PartiallyVerified, FactTypes.Boolean, "applicant", new("Applicant is partially verified (not yet confirmed in person)", "المتقدم موثق جزئياً (لم يُؤكَّد حضورياً بعد)")),
             new(WorkflowFacts.VettingBasis, FactTypes.Choice, "applicant", new("Vetting basis", "أساس التدقيق"), WorkflowFacts.VettingValues),
             new(WorkflowFacts.Nationality, FactTypes.Text, "applicant", new("Nationality (ICAO code)", "الجنسية (رمز إيكاو)")),
             new(WorkflowFacts.Expedited, FactTypes.Boolean, "application", new("Expedited processing paid", "مدفوع للمعالجة المستعجلة")),

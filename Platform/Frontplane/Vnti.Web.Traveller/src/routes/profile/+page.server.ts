@@ -33,7 +33,9 @@ export const actions: Actions = {
 			// ADR-030: a non-member national declares that this member is the one they visited last; no proof is asked.
 			declaresLatestVisit: form.get('memberVisit') === 'latest',
 			// ADR-034: never visited a member; this member is the first one. The destination verifies the traveller itself.
-			firstVisit: form.get('memberVisit') === 'first'
+			firstVisit: form.get('memberVisit') === 'first',
+			// ADR-061: a residence permit from this member country, checked against its register.
+			residencePermitNumber: form.get('memberVisit') === 'resident' ? String(form.get('residencePermitNumber') ?? '').trim().toUpperCase() || null : null
 		};
 		try {
 			await api.call(cookies, '/api/traveller/profile/personal', { method: 'PUT', body: JSON.stringify(details) });

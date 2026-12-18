@@ -221,6 +221,18 @@ public sealed class BusinessCardPrintClient(V1.CardPrint.CardPrintClient client,
     }
 }
 
+/// <summary>ADR-061: the country's residence permit register, through its Business host.</summary>
+public sealed class BusinessResidencePermitClient(V1.ResidencePermits.ResidencePermitsClient client, BusinessCalls calls) : IResidencePermitRegistry
+{
+    public async Task<ResidencePermitCheck> CheckAsync(ResidencePermitQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var message = new V1.ResidencePermitQuery { PermitNumber = query.PermitNumber, Nationality = query.Nationality, DateOfBirth = BusinessText.Of(query.DateOfBirth), Surname = query.Surname };
+        var result = await calls.CallAsync(AdapterIds.ResidencePermits, options => client.CheckAsync(message, options), cancellationToken);
+        return new ResidencePermitCheck(result.Result, result.HasValidUntil ? BusinessText.Date(result.ValidUntil) : null, result.Reference);
+    }
+}
+
 /// <summary>Client side of the Business contract's text conventions (business.proto).</summary>
 internal static class BusinessText
 {

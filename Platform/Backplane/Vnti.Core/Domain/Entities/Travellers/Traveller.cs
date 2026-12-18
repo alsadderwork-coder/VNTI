@@ -33,6 +33,12 @@ public class Traveller : ISearchable
     /// <summary>ADR-051 decision 6: postal address and phone, encrypted JSON; sent only where a service asks for them.</summary>
     public virtual string? ContactProtected { get; set; }
 
+    /// <summary>ADR-061: the residence permit number this country's register confirmed, encrypted (basis resident).</summary>
+    public virtual string? ResidencePermitProtected { get; set; }
+
+    /// <summary>ADR-061 decision 3: the permit's expiry as the register gave it; caps this country's approval.</summary>
+    public virtual DateOnly? ResidenceValidUntil { get; set; }
+
     /// <summary>Language for notifications (FR-NOT-002); the portal language the traveller last chose.</summary>
     public virtual string PreferredLanguage { get; set; } = "en";
     public virtual DateTimeOffset CreatedAt { get; protected set; }

@@ -40,6 +40,7 @@ security team, government stakeholders, and Claude Code\
 | 3.1 | 17 December 2026 | Ahmad (15:19 UTC: "Now make sure the system is using RBac/Abac for everything including the integration client You can check how aman user permissions work for your reference Also don't forget the dynamic risk matrix builder like aman must be there") | ADR-055: FR-ADM-012 added (attribute rules on staff accounts and integration clients); FR-APP-025 amended (matrix size, step names, painted cells, criteria placed on a cell, combination method, builder with a live test); AT-062 added. Assumptions A224 to A231, open item O30 |
 | 3.2 | 18 December 2026 | Ahmad (05:17 UTC: "each country can set a form for certin nationalities , and can also set a payment every time , when the user wanted to add country to the application"; 05:30 UTC: red stars on required fields, modern controls, errors under the field instead of HTML5 messages, toasts top right, back to the list page after add or edit) | ADR-059: FR-DST-013 and FR-DST-014 added (forms per nationality, payment switch); FR-ADM-013 added (form experience in the portals); AT-063 added. Assumptions A246 to A251, open item O31 |
 | 3.3 | 18 December 2026 | Ahmad (06:28 UTC: "lets add them all"; 06:29 UTC: the ten African markets "yes also add them"; decision card 06:31 UTC "Caribbean + Jordan; Africa on a switch"; 06:39 UTC: "add user "Technical Admin" per country ... that will have all the permissions for the country") | ADR-060: FR-MKT-006 amended (nineteen simulated demo members); FR-ADM-014 added (Technical Admin role); AT-064 added. Assumptions A252 to A256, open item O32 |
+| 3.4 | 18 December 2026 | Ahmad (06:54 UTC: "if its from another nationality but user holding a residency from a member country also the application will be forwarded to the residency country , else will go with the current situation for the first country user would like to visit , but the application/card status will be partially verified until the user makes the entry movment and the member country verify this person"; 06:58 UTC "i agree" to the four rules) | ADR-061: FR-KYC-009 and FR-KYC-011 amended; FR-KYC-012 added (residents of a member country), FR-KYC-013 added (partially verified, in-person confirmation, per-country acceptance); AT-065 and AT-066 added. Assumptions A257 to A262, open item O33 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -958,6 +959,8 @@ with the participating country they will visit first, declaring a first
 visit; their vetting basis is `firstVisit` and destinations verify them
 under FR-KYC-010. The evidence MUST record the vetting country and
 whether it is the home country, a visited country or a first visit.
+(v3.4) A traveller who holds a residence permit from a participating
+country registers with that country as a resident (FR-KYC-012).
 
 **FR-KYC-010 (P1) (v1.5, v1.9):** A destination MAY run its own identity
 verification on an application as a step of its dynamic workflow, the
@@ -979,7 +982,35 @@ lanes, no lane enrolment). The authorisation MUST record the first
 visit and border verification MUST tell the officer it is the first
 arrival. The first entry recorded by the destination's border feed MUST
 clear the first-visit flag and, where the traveller's service belongs to
-that country, change the traveller's basis to `visited`.
+that country, change the traveller's basis to `visited`. (v3.4) The
+first-visit mark is superseded by the partially verified mark of
+FR-KYC-013; the refusal setting moves from deployment configuration to
+the country's settings.
+
+**FR-KYC-012 (P1) (v3.4):** A citizen of a country that is not a
+participating country who holds a residence permit from a participating
+country MUST be able to register with that country as a resident by
+declaring the permit number. The home service MUST check the permit
+against that country's residence permit register (number, nationality,
+date of birth, surname) and accept it only when valid and not expired,
+keeping the number encrypted, the register's expiry and an evidence
+record. A traveller with permits from several participating countries
+chooses one. The residency country decides first (FR-APP-022) and its
+approval MUST NOT last beyond the permit's expiry.
+
+**FR-KYC-013 (P1) (v3.4):** Citizens of participating countries and
+residents are verified. Every other traveller is partially verified for
+a destination until that destination's border, or another participating
+country's border if the destination counts other countries'
+confirmations, has confirmed them in person at an entry. The level is
+internal: officers see it, the traveller does not. Each confirmation is
+kept by the home service as a fact (country and date) and sent with
+later applications; there is no network-wide verified flag. Each country
+MUST be able to refuse partially verified travellers and to choose
+whether other countries' confirmations count. The traveller MUST see,
+before paying, which chosen countries will not take the application yet,
+and MUST NOT be charged for a submission any chosen country would refuse
+on this ground.
 
 ## 6.4 Security and intelligence screening
 
@@ -3331,6 +3362,21 @@ integrations, home attestations, cross-border requests, audit and
 reports, and with the same sign-in the citizen profile queues and trust
 store of the TT home service; it opens nothing of Jamaica, and the role
 is not offered for an outside system.
+
+**AT-065 --- Resident of a member country (v3.4):** A Syrian traveller
+signs up with Trinidad and Tobago and declares a TT residence permit.
+An unknown, mismatched or expired permit is refused with the register's
+reason; a valid one makes the traveller a resident, verified, with the
+permit number masked in the profile. TT decides first; the officer sees
+"verified" and the residence; the authorisation ends on the permit's
+last day, not after the service's 365 days.
+
+**AT-066 --- Partially verified (v3.4):** A first-time visitor's
+authorisation is partially verified and the border check says so; the
+first recorded entry clears it and the home service records "confirmed
+in person by JM". When TT's settings stop taking partially verified
+travellers, a first-time visitor hosted by TT sees TT listed before
+payment and the submission is refused with nothing charged.
 
 ## 16.3 Definition of done
 

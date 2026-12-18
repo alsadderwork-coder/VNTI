@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { BookUser, Briefcase, FolderOpen, Landmark, Languages, MapPin, ScanFace, Stamp, UserRound } from '@lucide/svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import Table from '@vnti/ui/table.svelte';
@@ -23,6 +24,8 @@
 	const activeDocument = $derived(profile.documents.find((d) => d.status === 'Active' && d.documentType === 'P'));
 	const typeLabel = (code: string) => data.documentTypes.find((t) => t.code === code)?.label ?? code;
 	const scripts = ['Arab', 'Latn', 'Cyrl', 'Grek', 'Hebr', 'Deva', 'Thai', 'Hani'];
+	// ADR-061: a resident of this country declares the permit; the register is checked when the details are saved.
+	let memberVisit = $state(untrack(() => (data.profile.vettingBasis === 'resident' ? 'resident' : data.profile.vettingBasis === 'visited' ? 'latest' : data.profile.vettingBasis === 'firstVisit' ? 'first' : '')));
 </script>
 
 <div class="grid gap-6">
@@ -49,10 +52,18 @@
 				<Label>{t('field.nationality')}<Input name="nationality" required maxlength={3} minlength={3} value={profile.personal?.nationality ?? ''} /></Label>
 				<fieldset class="grid gap-2 text-sm sm:col-span-2">
 					<legend class="mb-1 text-muted-foreground">{t('profile.personal.nonMember')}</legend>
-					<label class="flex items-start gap-2"><input type="radio" name="memberVisit" value="" checked class="mt-0.5" /><span>{t('profile.personal.member')}</span></label>
-					<label class="flex items-start gap-2"><input type="radio" name="memberVisit" value="latest" class="mt-0.5" /><span>{t('profile.personal.latestVisit', { country: data.homeCountry || '?' })}</span></label>
-					<label class="flex items-start gap-2"><input type="radio" name="memberVisit" value="first" class="mt-0.5" /><span>{t('profile.personal.firstVisit', { country: data.homeCountry || '?' })}</span></label>
+					<label class="flex items-start gap-2"><input type="radio" name="memberVisit" value="" bind:group={memberVisit} class="mt-0.5" /><span>{t('profile.personal.member')}</span></label>
+					<label class="flex items-start gap-2"><input type="radio" name="memberVisit" value="resident" bind:group={memberVisit} class="mt-0.5" /><span>{t('profile.personal.resident', { country: data.homeCountry || '?' })}</span></label>
+					{#if memberVisit === 'resident'}
+						<Label class="ms-6 max-w-sm">{t('profile.personal.permitNumber')}<Input name="residencePermitNumber" required minlength={4} maxlength={30} autocomplete="off" /></Label>
+						<p class="ms-6 text-xs text-muted-foreground">{t('profile.personal.permitHint', { country: data.homeCountry || '?' })}</p>
+					{/if}
+					<label class="flex items-start gap-2"><input type="radio" name="memberVisit" value="latest" bind:group={memberVisit} class="mt-0.5" /><span>{t('profile.personal.latestVisit', { country: data.homeCountry || '?' })}</span></label>
+					<label class="flex items-start gap-2"><input type="radio" name="memberVisit" value="first" bind:group={memberVisit} class="mt-0.5" /><span>{t('profile.personal.firstVisit', { country: data.homeCountry || '?' })}</span></label>
 				</fieldset>
+				{#if profile.residence}
+					<Alert class="sm:col-span-2" title={t('profile.personal.residenceTitle')}>{t('profile.personal.residenceBody', { number: profile.residence.permitNumberMasked, date: f.date(profile.residence.validUntil) })}</Alert>
+				{/if}
 				<div class="sm:col-span-2"><Button type="submit">{t('profile.personal.save')}</Button></div>
 			</form>
 		</CardContent>
