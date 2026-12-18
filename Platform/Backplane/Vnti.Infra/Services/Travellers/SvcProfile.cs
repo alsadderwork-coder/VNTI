@@ -59,7 +59,7 @@ public sealed record NameView(Guid Id, string Script, string Purpose, string Giv
 /// <param name="VettingBasis">home, visited, firstVisit or resident (ADR-030, ADR-034, ADR-061).</param>
 /// <param name="Contact">ADR-051 decision 6: postal address and phone.</param>
 /// <param name="Residence">ADR-061: the confirmed residence permit of a resident.</param>
-public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names, string? VettingBasis = null, ContactDetailsV1? Contact = null, ResidenceView? Residence = null);
+public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names, string? VettingBasis = null, ContactDetailsV1? Contact = null, ResidenceView? Residence = null, string? RegisteredNationality = null);
 
 /// <summary>
 /// The traveller's reusable profile (SRS 7.1, FR-ID) at the traveller's home service (ADR-031): personal details
@@ -102,7 +102,8 @@ public sealed class SvcProfile(
             await ReadNamesAsync(traveller.Id, cancellationToken),
             traveller.VettingBasis,
             ReadContact(traveller),
-            ReadResidence(traveller));
+            ReadResidence(traveller),
+            traveller.RegisteredNationality);
     }
 
     /// <summary>ADR-061: the confirmed residence permit, with the number masked.</summary>
@@ -339,13 +340,26 @@ public sealed class SvcProfile(
             throw ServiceProblemException.Invalid("details", "given names, surname and a 3-letter nationality code (ICAO Doc 9303) are required");
         }
 
+        // ADR-063 (walkthrough item 15): never in the future, not before 1900. Each country's minimum age is checked at apply.
+        if (CountryRules.DateOfBirthProblem(details.DateOfBirth, DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime)) is { } dobProblem)
+        {
+            throw ServiceProblemException.Invalid("dateOfBirth", dobProblem);
+        }
+
+        // ADR-063 (walkthrough item 2): the nationality chosen when the account was created stays; a new nationality
+        // comes only with a new passport through identity continuity (FR-ID-011).
+        if (traveller.RegisteredNationality is { } registered && !string.Equals(registered, details.Nationality, StringComparison.OrdinalIgnoreCase))
+        {
+            throw ServiceProblemException.Invalid("nationality", $"your nationality was set to {registered} when you created your account");
+        }
+
         traveller.GivenNamesProtected = protector.Protect(details.GivenNames.Trim().ToUpperInvariant());
         traveller.SurnameProtected = protector.Protect(details.Surname.Trim().ToUpperInvariant());
         traveller.DateOfBirthProtected = protector.Protect(details.DateOfBirth.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         traveller.Nationality = details.Nationality.ToUpperInvariant();
         var permit = string.IsNullOrWhiteSpace(details.ResidencePermitNumber) ? null : details.ResidencePermitNumber.Trim().ToUpperInvariant();
         // After the first entry (ADR-034 decision 5) the basis stays visited, even if the traveller edits their details.
-        var basis = await VettingBasisAsync(traveller.Nationality, details.DeclaresLatestVisit, details.FirstVisit, permit is not null, cancellationToken);
+        var basis = await VettingBasisAsync(traveller, details.DeclaresLatestVisit, details.FirstVisit, permit is not null, cancellationToken);
         if (basis == VettingBases.Resident)
         {
             await CheckResidencePermitAsync(accountId, traveller, permit!, details, cancellationToken);
@@ -627,8 +641,9 @@ public sealed class SvcProfile(
         await vault.Session.SaveAsync(evidence, cancellationToken);
     }
 
-    private async Task<string> VettingBasisAsync(string nationality, bool? declaresLatestVisit, bool? firstVisit, bool resident, CancellationToken cancellationToken)
+    private async Task<string> VettingBasisAsync(Traveller traveller, bool? declaresLatestVisit, bool? firstVisit, bool resident, CancellationToken cancellationToken)
     {
+        var nationality = traveller.Nationality!;
         if (nationality == home.NationalityCode)
         {
             return VettingBases.Home;
@@ -653,7 +668,12 @@ public sealed class SvcProfile(
             (true, true) => throw ServiceProblemException.Invalid("firstVisit", "choose one: this is the member country you visited last, or the one you will visit first"),
             (true, _) => VettingBases.Visited,
             (_, true) => VettingBases.FirstVisit,
-            _ => throw ServiceProblemException.Invalid("declaresLatestVisit", $"nationals of a non-member country register with the member country that gave them a residence permit, or else with the member country they visited last or will visit first; confirm which applies to {home.Country}"),
+            // ADR-063 (walkthrough item 15): no question asked. Without a residence permit the traveller is partially
+            // verified (ADR-061) until a border confirms them in person; this country's own confirmation makes it visited.
+            _ => traveller.VettingBasis == VettingBases.Visited
+                 || await vault.Session.Query<InPersonConfirmation>().AnyAsync(c => c.TravellerId == traveller.Id && c.Country == home.Country, cancellationToken)
+                ? VettingBases.Visited
+                : VettingBases.FirstVisit,
         };
     }
 

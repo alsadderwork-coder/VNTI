@@ -255,6 +255,7 @@ public sealed class SvcIdentityContinuity(UnitOfWork vault, SvcAudit vaultAudit,
         traveller.GivenNamesProtected = protector.Protect(proposed.GivenNames);
         traveller.SurnameProtected = protector.Protect(proposed.Surname);
         traveller.Nationality = proposed.Nationality;
+        traveller.RegisteredNationality = traveller.RegisteredNationality is null ? null : proposed.Nationality;
         traveller.UpdatedAt = timeProvider.GetUtcNow();
         return proposed;
     }

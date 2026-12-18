@@ -45,6 +45,11 @@ public sealed record EvidenceSettings(decimal? MinFaceMatchConfidence = null);
 /// </summary>
 /// <param name="AcceptPartiallyVerified">ADR-061 decision 6: take applications from travellers not yet confirmed in person by a member.</param>
 /// <param name="TrustOtherConfirmations">ADR-061 decision 6: another member's in-person confirmation counts here (false: only this country's border).</param>
+/// <param name="MinimumAge">ADR-063 (walkthrough item 15): the youngest age, in years, at which this country takes an application.</param>
+/// <param name="MinimumPassportValidityMonths">ADR-063 (walkthrough item 15): months the passport must still be valid on the day of the application.</param>
+/// <param name="ChipPassportRequired">ADR-063 (walkthrough item 8): only a passport whose chip VNTI verified is accepted; checked before payment.</param>
+/// <param name="ClearanceWindowHours">ADR-063 (walkthrough item 14): how many hours before departure a traveller may ask for trip clearance.</param>
+/// <param name="TravellerNoteFreeText">ADR-063 (walkthrough item 13): an officer may add free text to the note the traveller sees.</param>
 public sealed record ApplicationPreferences(
     bool AcceptNonMemberNationals = true,
     string PaymentMode = PaymentModes.PerCountry,
@@ -52,7 +57,12 @@ public sealed record ApplicationPreferences(
     IReadOnlyDictionary<string, decimal>? ExchangeRates = null,
     int ReapplyAfterDays = 0,
     bool AcceptPartiallyVerified = true,
-    bool TrustOtherConfirmations = true);
+    bool TrustOtherConfirmations = true,
+    int MinimumAge = 18,
+    int MinimumPassportValidityMonths = 6,
+    bool ChipPassportRequired = false,
+    int ClearanceWindowHours = 24,
+    bool TravellerNoteFreeText = true);
 
 public sealed record CountrySettingsBody(BrandingSettings? Branding = null, CaseHandlingSettings? CaseHandling = null, EvidenceSettings? Evidence = null, ApplicationPreferences? Applications = null, Vnti.Core.Services.Assessments.RiskMatrixSettings? Risk = null)
 {
@@ -286,6 +296,21 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
         if (a.ReapplyAfterDays is < 0 or > 3650)
         {
             problems.Add("waiting period after a refusal is 0 to 3650 days");
+        }
+
+        if (a.MinimumAge is < 0 or > 30)
+        {
+            problems.Add("minimum age is 0 to 30 years");
+        }
+
+        if (a.MinimumPassportValidityMonths is < 0 or > 24)
+        {
+            problems.Add("minimum passport validity is 0 to 24 months");
+        }
+
+        if (a.ClearanceWindowHours is < 1 or > 168)
+        {
+            problems.Add("trip clearance window is 1 to 168 hours");
         }
 
         foreach (var (currency, rate) in a.ExchangeRates ?? new Dictionary<string, decimal>())

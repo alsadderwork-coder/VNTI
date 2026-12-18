@@ -9,7 +9,8 @@ public sealed record EmployerRequest(EmployerV1? Employer);
 /// <summary>ADR-051 decision 6: null removes the address and phone.</summary>
 public sealed record ContactRequest(ContactDetailsV1? Contact);
 
-public sealed record RegisterRequest(string Email, string Password, string? DisplayName, string? Language = null);
+/// <param name="Nationality">ADR-063 (walkthrough item 2): alpha-3, chosen on the start page; checked before the account exists.</param>
+public sealed record RegisterRequest(string Email, string Password, string? DisplayName, string? Language = null, string? Nationality = null);
 
 public sealed record LanguageRequest(string Language);
 

@@ -159,6 +159,9 @@
     <property name="Nationality">
       <column name="nationality" unique="false" sql-type="text" />
     </property>
+    <property name="RegisteredNationality">
+      <column name="registered_nationality" unique="false" sql-type="text" />
+    </property>
     <property name="IdentityLookup">
       <column name="identity_lookup" unique="false" sql-type="text" />
     </property>

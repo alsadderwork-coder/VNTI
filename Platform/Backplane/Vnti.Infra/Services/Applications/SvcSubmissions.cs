@@ -187,6 +187,7 @@ public sealed class SvcSubmissions(
         }
 
         await CheckInPersonRequirementAsync(traveller, input.Items.Select(i => i.Destination).ToList(), cancellationToken);
+        await CheckCountryRulesAsync(context, [settings.Country, .. input.Items.Select(i => i.Destination)], cancellationToken);
 
         // ADR-049 decision 1, ADR-051 decision 1: who approves first. A citizen's own country, through its home
         // approval product; for a citizen of a country that is not a member, the member country that holds the profile.
@@ -413,6 +414,12 @@ public sealed class SvcSubmissions(
         }
 
         await CheckInPersonRequirementAsync(context.Traveller, input.Items.Select(i => i.Destination).ToList(), cancellationToken);
+        if (IsNational(context.Traveller, context.Personal.Nationality))
+        {
+            RefuseOwnCountry(input.Items);
+        }
+
+        await CheckCountryRulesAsync(context, input.Items.Select(i => i.Destination).ToList(), cancellationToken);
 
         foreach (var item in input.Items)
         {
@@ -621,6 +628,43 @@ public sealed class SvcSubmissions(
     }
 
     /// <summary>
+    /// ADR-063 (walkthrough items 8 and 15): each country's own rules, checked before any payment: the youngest age it
+    /// takes, how long the passport must still be valid, and whether it accepts only a passport whose chip VNTI verified.
+    /// </summary>
+    private async Task CheckCountryRulesAsync(ApplyContext context, IReadOnlyList<string> countries, CancellationToken cancellationToken)
+    {
+        var today = DateOnly.FromDateTime(context.Now.UtcDateTime);
+        var problems = new List<string>();
+        foreach (var country in countries.Select(c => c.ToUpperInvariant()).Distinct(StringComparer.Ordinal))
+        {
+            if (await catalogue.ProfileAsync(country, cancellationToken) is not { } profile)
+            {
+                continue;
+            }
+
+            if (CountryRules.AgeOn(context.Personal.DateOfBirth, today) < profile.MinimumAge)
+            {
+                problems.Add($"{country} takes applications from the age of {profile.MinimumAge}");
+            }
+
+            if (context.Document.ExpiresOn < today.AddMonths(profile.MinimumPassportValidityMonths))
+            {
+                problems.Add($"{country} needs your passport to be valid for at least {profile.MinimumPassportValidityMonths} more months");
+            }
+
+            if (profile.ChipPassportRequired && context.Document.ChipStatus != ChipStatus.Verified)
+            {
+                problems.Add($"{country} accepts only a passport whose chip was read and verified: read your passport chip with the VNTI app");
+            }
+        }
+
+        if (problems.Count > 0)
+        {
+            throw ServiceProblemException.Invalid("country-rules", string.Join("; ", problems) + ". Nothing has been charged.");
+        }
+    }
+
+    /// <summary>
     /// ADR-061 decision 7: refuses, before any payment, a submission or amendment that names a country which would not
     /// take the application yet. When every chosen country refuses, the message says so (the deadlock).
     /// </summary>
@@ -639,6 +683,22 @@ public sealed class SvcSubmissions(
                 : $"{string.Join(", ", refusing)} take applications only after a member country's border has confirmed you in person at an entry. Remove them for now; nothing has been charged.");
     }
 
+    /// <summary>A citizen of this home service's country (vetting basis home, or nationality before the basis is set).</summary>
+    private bool IsNational(Traveller traveller, string nationality) =>
+        traveller.VettingBasis == VettingBases.Home || (traveller.VettingBasis is null && string.Equals(nationality, settings.NationalityCode, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Walkthrough item 16 (ADR-063): a member country's citizen never names their own country as a destination. That
+    /// country takes part through its home approval, which runs first by itself.
+    /// </summary>
+    private void RefuseOwnCountry(IReadOnlyList<SubmissionItem> items)
+    {
+        if (items.Any(i => string.Equals(i.Destination, settings.Country, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw ServiceProblemException.Invalid("items", $"{settings.Country} is your own country: it approves your application first by itself, so do not choose it as a destination");
+        }
+    }
+
     /// <summary>
     /// ADR-049 decision 1, ADR-051 decision 1: the first approver. A national of this home service's country goes to its
     /// home approval product (none published: no home stage, as before ADR-049). A citizen of a country that is not a
@@ -646,9 +706,9 @@ public sealed class SvcSubmissions(
     /// </summary>
     private async Task<(FirstApprovalKind Kind, string Approver, CatalogueItem? HomeProduct, SubmissionItem? Primary)> FirstApproverAsync(Traveller traveller, string nationality, IReadOnlyList<SubmissionItem> items, CancellationToken cancellationToken)
     {
-        var national = traveller.VettingBasis == VettingBases.Home || (traveller.VettingBasis is null && string.Equals(nationality, settings.NationalityCode, StringComparison.Ordinal));
-        if (national)
+        if (IsNational(traveller, nationality))
         {
+            RefuseOwnCountry(items);
             if (items.Any(i => i.Primary))
             {
                 throw ServiceProblemException.Invalid("primary", "your home country approves first; a primary country is only for citizens of countries that are not members");

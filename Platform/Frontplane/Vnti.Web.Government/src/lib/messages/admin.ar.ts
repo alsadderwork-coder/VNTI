@@ -731,5 +731,15 @@ export const adminAr: Record<keyof typeof adminEn, string> = {
 	"svc.forms.forOthers": "يملؤه المتقدمون من كل جنسية غير مذكورة في نموذج آخر.",
 	"svc.forms.missing": "غير موجود في مكتبة النماذج",
 	"svc.forms.noLibrary": "مكتبة النماذج فارغة. صمّم نموذجًا في صفحة النماذج أولًا.",
-	"svc.forms.none": "لا نماذج: يجيب المسافرون عن أسئلة الخدمة فقط."
+	"svc.forms.none": "لا نماذج: يجيب المسافرون عن أسئلة الخدمة فقط.",
+	'set.minimumAge': "الحد الأدنى للعمر (بالسنوات)",
+	'set.minimumAgeHelp': "أصغر عمر تقبل فيه هذه الدولة طلبًا. يُتحقق منه قبل الدفع.",
+	'set.minimumPassportValidityMonths': "الحد الأدنى لصلاحية الجواز (بالأشهر)",
+	'set.minimumPassportValidityMonthsHelp': "المدة التي يجب أن يبقى فيها الجواز صالحًا يوم تقديم الطلب. يُتحقق منها قبل الدفع.",
+	'set.clearanceWindowHours': "نافذة تصريح الرحلة (ساعات قبل المغادرة)",
+	'set.clearanceWindowHoursHelp': "يمكن للمسافر الحاصل على التصريح المسبق طلب تصريح الرحلة ابتداءً من هذا العدد من الساعات قبل المغادرة.",
+	'set.chipPassportRequired': "جواز بشريحة إلكترونية مطلوب",
+	'set.chipPassportRequiredHelp': "مفعّل: يُرفض قبل الدفع المسافر الذي لم تتحقق VNTI من شريحة جوازه. معطّل: يذهب الجواز دون شريحة متحقق منها إلى مراجعة الموظف.",
+	'set.travellerNoteFreeText': "يجوز للموظفين إضافة نص حر إلى ملاحظة المسافر",
+	'set.travellerNoteFreeTextHelp': "معطّل: لا يرى المسافر إلا السبب المختار من القائمة. يمر النص الحر عبر الدولة المضيفة إلى المسافر."
 };

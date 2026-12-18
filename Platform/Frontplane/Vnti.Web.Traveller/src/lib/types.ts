@@ -34,6 +34,8 @@ export interface ProfileView {
 	evidence: EvidenceView[];
 	names: NameView[];
 	vettingBasis?: string | null;
+	/** ADR-063: the nationality chosen when the account was created; the profile keeps it. */
+	registeredNationality?: string | null;
 	/** ADR-051: postal address and phone. */
 	contact?: ContactDetails | null;
 	/** ADR-061: the residence permit this country's register confirmed (number masked). */

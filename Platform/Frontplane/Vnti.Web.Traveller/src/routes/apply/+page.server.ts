@@ -30,7 +30,9 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const heldDocuments = [...new Set(profile.documents.filter((d) => d.status === 'Active').map((d) => d.documentType))];
 	// ADR-053: one service per member country; the traveller chooses countries. Should a country publish more than one,
 	// its first authorisation product stands for it (a lanes-only country's lane enrolment otherwise).
-	const offered = catalogue.filter((c) => (!closed.has(c.destination) || c.publication.kind === 'laneEnrolment') && !included.has(c.destination));
+	// Walkthrough item 16 (ADR-063): a member country's citizen never chooses their own country; it approves first by itself.
+	const ownCountry = firstApproval?.kind === 'home' ? firstApproval.country : null;
+	const offered = catalogue.filter((c) => (!closed.has(c.destination) || c.publication.kind === 'laneEnrolment') && !included.has(c.destination) && c.destination !== ownCountry);
 	const perCountry = new Map<string, CatalogueItem>();
 	for (const item of offered) {
 		const current = perCountry.get(item.destination);

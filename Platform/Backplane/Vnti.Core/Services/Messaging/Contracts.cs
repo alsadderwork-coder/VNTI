@@ -638,9 +638,14 @@ public static class ParticipationTiers
 /// <param name="TravellerPortalUrl">ADR-051 decision 1: the country's traveller portal, where its citizens and the non-member citizens it hosts sign up.</param>
 /// <param name="AcceptsPartiallyVerified">ADR-061 decision 6: the country takes applications from travellers not yet confirmed in person.</param>
 /// <param name="TrustsOtherConfirmations">ADR-061 decision 6: another member's in-person confirmation counts here (false: only its own border's).</param>
+/// <param name="MinimumAge">ADR-063: the youngest age at which the country takes an application.</param>
+/// <param name="MinimumPassportValidityMonths">ADR-063: months the passport must still be valid when the application is made.</param>
+/// <param name="ChipPassportRequired">ADR-063: only a passport whose chip VNTI verified is accepted.</param>
+/// <param name="ClearanceWindowHours">ADR-063: how many hours before departure trip clearance opens.</param>
 public sealed record CountryProfileV1(string Country, string Participation, bool HomeAttestation, string? NationalityCode, string? FastTrackLanes, DateTimeOffset PublishedAt, IReadOnlyList<string>? LaneRecognition = null,
     bool AcceptsNonMemberNationals = true, string? PaymentMode = null, string? Currency = null, IReadOnlyDictionary<string, decimal>? ExchangeRates = null, string? CardIssue = null,
-    int ReapplyAfterDays = 0, string? TravellerPortalUrl = null, bool AcceptsPartiallyVerified = true, bool TrustsOtherConfirmations = true);
+    int ReapplyAfterDays = 0, string? TravellerPortalUrl = null, bool AcceptsPartiallyVerified = true, bool TrustsOtherConfirmations = true,
+    int MinimumAge = 18, int MinimumPassportValidityMonths = 6, bool ChipPassportRequired = false, int ClearanceWindowHours = 24);
 
 /// <summary>Home to home node: the consented data a citizen sends to ask for a home-country attestation.</summary>
 public sealed record HomeAttestationRequestV1(Guid RequestId, string SubjectId, ApplicantData Applicant, DocumentData Document, IReadOnlyList<EvidenceSummary> Evidence, Guid ConsentId, DateTimeOffset RequestedAt);

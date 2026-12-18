@@ -29,7 +29,7 @@ public sealed class TravellerAuthController : ControllerBase
     [HttpPost("register")]
     public async Task<IResult> Register([FromBody] RegisterRequest request, [FromServices] SvcTravellerAccounts svc, CancellationToken ct)
     {
-        await svc.RegisterAsync(request.Email, request.Password, request.DisplayName ?? string.Empty, request.Language, ct);
+        await svc.RegisterAsync(request.Email, request.Password, request.DisplayName ?? string.Empty, request.Language, ct, request.Nationality);
         return Results.Accepted(value: new { next = "verify-email" });
     }
 

@@ -29,6 +29,7 @@ public sealed partial class CountryProfilePublisher(IServiceScopeFactory scopes,
     private static readonly TimeSpan MaxDelay = TimeSpan.FromMinutes(2);
     private readonly CancellationTokenSource _stopping = new();
     private Task? _retries;
+    private bool _disposed;
 
     /// <summary>The first attempt runs before the node serves, as before; only a failure moves on to background retries.</summary>
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -41,6 +42,12 @@ public sealed partial class CountryProfilePublisher(IServiceScopeFactory scopes,
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
+        // A test host may dispose the services before it stops them; then there is nothing left to cancel.
+        if (Volatile.Read(ref _disposed))
+        {
+            return;
+        }
+
         await _stopping.CancelAsync();
         if (_retries is not null)
         {
@@ -48,7 +55,11 @@ public sealed partial class CountryProfilePublisher(IServiceScopeFactory scopes,
         }
     }
 
-    public void Dispose() => _stopping.Dispose();
+    public void Dispose()
+    {
+        Volatile.Write(ref _disposed, true);
+        _stopping.Dispose();
+    }
 
     private async Task RetryAsync(CancellationToken stoppingToken)
     {

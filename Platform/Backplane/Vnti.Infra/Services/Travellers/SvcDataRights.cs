@@ -189,6 +189,7 @@ public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProf
                     traveller.SurnameProtected = protector.Protect(after.Surname);
                     traveller.DateOfBirthProtected = protector.Protect(after.DateOfBirth.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
                     traveller.Nationality = after.Nationality;
+                    traveller.RegisteredNationality = traveller.RegisteredNationality is null ? null : after.Nationality;
                     break;
                 case DataRequestKind.Restriction:
                     traveller.Status = ProfileStatus.Suspended;
@@ -220,6 +221,7 @@ public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProf
             traveller.SurnameProtected = null;
             traveller.DateOfBirthProtected = null;
             traveller.Nationality = null;
+            traveller.RegisteredNationality = null;
             traveller.ResidencePermitProtected = null;
             traveller.UpdatedAt = now;
             foreach (var document in await session.Query<TravelDocument>().Where(d => d.TravellerId == traveller.Id).ToListAsync(cancellationToken))

@@ -18,6 +18,12 @@ public class Traveller : ISearchable
     public virtual string? Nationality { get; set; }
 
     /// <summary>
+    /// ADR-063 (walkthrough item 2): the nationality chosen when the account was created (alpha-3). The personal
+    /// details keep it; only identity continuity with a new passport changes it. Null for accounts made before.
+    /// </summary>
+    public virtual string? RegisteredNationality { get; set; }
+
+    /// <summary>
     /// Keyed HMAC of the normalised surname, given names, date of birth and nationality (FR-ID-012, ADR-030): an exact
     /// match with another profile of this home service holds activation for a reviewer. No biometric gallery.
     /// </summary>

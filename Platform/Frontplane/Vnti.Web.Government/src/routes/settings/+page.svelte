@@ -171,7 +171,19 @@
 							<Label>{t('set.reapplyAfterDays')}<Input name="reapplyAfterDays" type="number" min={0} max={3650} value={appPrefs?.reapplyAfterDays ?? 0} disabled={!editable} />
 								<span class="font-normal text-muted-foreground">{t('set.reapplyAfterDaysHelp')}</span>
 							</Label>
+							<!-- ADR-063 (walkthrough items 8, 13, 14, 15): this country's own rules, checked by the home service before payment. -->
+							<Label>{t('set.minimumAge')}<Input name="minimumAge" type="number" min={0} max={30} required value={appPrefs?.minimumAge ?? 18} disabled={!editable} />
+								<span class="font-normal text-muted-foreground">{t('set.minimumAgeHelp')}</span>
+							</Label>
+							<Label>{t('set.minimumPassportValidityMonths')}<Input name="minimumPassportValidityMonths" type="number" min={0} max={24} required value={appPrefs?.minimumPassportValidityMonths ?? 6} disabled={!editable} />
+								<span class="font-normal text-muted-foreground">{t('set.minimumPassportValidityMonthsHelp')}</span>
+							</Label>
+							<Label>{t('set.clearanceWindowHours')}<Input name="clearanceWindowHours" type="number" min={1} max={168} required value={appPrefs?.clearanceWindowHours ?? 24} disabled={!editable} />
+								<span class="font-normal text-muted-foreground">{t('set.clearanceWindowHoursHelp')}</span>
+							</Label>
 						</div>
+						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="chipPassportRequired" class="mt-1" checked={appPrefs?.chipPassportRequired ?? false} disabled={!editable} /><span>{t('set.chipPassportRequired')}<span class="block text-muted-foreground">{t('set.chipPassportRequiredHelp')}</span></span></label>
+						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="travellerNoteFreeText" class="mt-1" checked={appPrefs?.travellerNoteFreeText ?? true} disabled={!editable} /><span>{t('set.travellerNoteFreeText')}<span class="block text-muted-foreground">{t('set.travellerNoteFreeTextHelp')}</span></span></label>
 						<Label>{t('set.rates')}<Textarea name="exchangeRates" rows={3} class="font-mono" value={ratesText} disabled={!editable} />
 							<span class="font-normal text-muted-foreground">{t('set.ratesHelp')}</span>
 						</Label>

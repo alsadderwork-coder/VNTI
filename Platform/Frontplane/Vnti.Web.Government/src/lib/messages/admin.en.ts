@@ -729,5 +729,15 @@ export const adminEn = {
 	"svc.forms.forOthers": "Filled in by applicants of every nationality not listed in another form.",
 	"svc.forms.missing": "not in the forms library",
 	"svc.forms.noLibrary": "The forms library is empty. Design a form on the Forms page first.",
-	"svc.forms.none": "No forms: travellers answer only the questions of the service."
+	"svc.forms.none": "No forms: travellers answer only the questions of the service.",
+	'set.minimumAge': "Minimum age (years)",
+	'set.minimumAgeHelp': "The youngest age at which this country takes an application. Checked before payment.",
+	'set.minimumPassportValidityMonths': "Minimum passport validity (months)",
+	'set.minimumPassportValidityMonthsHelp': "How long the passport must still be valid on the day of the application. Checked before payment.",
+	'set.clearanceWindowHours': "Trip clearance window (hours before departure)",
+	'set.clearanceWindowHoursHelp': "A pre-cleared traveller can ask for clearance of a trip from this many hours before departure.",
+	'set.chipPassportRequired': "Chip passport required",
+	'set.chipPassportRequiredHelp': "On: a traveller whose passport chip VNTI has not verified is refused before payment. Off: a passport without a verified chip goes to officer review.",
+	'set.travellerNoteFreeText': "Officers may add free text to the traveller's note",
+	'set.travellerNoteFreeTextHelp': "Off: the traveller sees only the reason chosen from the list. The free text travels through the hosting country to the traveller."
 };

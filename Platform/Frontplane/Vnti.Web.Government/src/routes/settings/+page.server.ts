@@ -10,7 +10,7 @@ import type { RiskMatrix } from '#lib/settings/RiskMatrixEditor.svelte';
 import type { Actions, PageServerLoad } from './$types';
 
 export type Branding = { title?: string | null; titleAr?: string | null; slogan?: string | null; sloganAr?: string | null; primary?: string | null; accent?: string | null; sidebar?: string | null; loginBackdrop?: string | null; logo?: string | null };
-export type Applications = { acceptNonMemberNationals: boolean; paymentMode: 'perCountry' | 'single'; cardIssue: 'automatic' | 'onRequest'; exchangeRates?: Record<string, number> | null; reapplyAfterDays?: number; acceptPartiallyVerified?: boolean; trustOtherConfirmations?: boolean };
+export type Applications = { acceptNonMemberNationals: boolean; paymentMode: 'perCountry' | 'single'; cardIssue: 'automatic' | 'onRequest'; exchangeRates?: Record<string, number> | null; reapplyAfterDays?: number; acceptPartiallyVerified?: boolean; trustOtherConfirmations?: boolean; minimumAge?: number; minimumPassportValidityMonths?: number; chipPassportRequired?: boolean; clearanceWindowHours?: number; travellerNoteFreeText?: boolean };
 export type SettingsBody = {
 	branding?: Branding | null;
 	caseHandling?: { defaultDueHours?: number | null; rfiDefaultDays: number } | null;
@@ -71,7 +71,12 @@ function body(f: FormData): SettingsBody {
 			// ADR-051 decision 3: days after a refusal before this country can be asked again in an amendment.
 			reapplyAfterDays: num(f.get('reapplyAfterDays')) ?? 0,
 			acceptPartiallyVerified: f.get('acceptPartiallyVerified') === 'on',
-			trustOtherConfirmations: f.get('trustOtherConfirmations') === 'on'
+			trustOtherConfirmations: f.get('trustOtherConfirmations') === 'on',
+			minimumAge: num(f.get('minimumAge')) ?? 18,
+			minimumPassportValidityMonths: num(f.get('minimumPassportValidityMonths')) ?? 6,
+			chipPassportRequired: f.get('chipPassportRequired') === 'on',
+			clearanceWindowHours: num(f.get('clearanceWindowHours')) ?? 24,
+			travellerNoteFreeText: f.get('travellerNoteFreeText') === 'on'
 		},
 		risk: risk(String(f.get('riskJson') ?? ''))
 	};

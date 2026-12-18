@@ -41,6 +41,18 @@ public class CountryProfileEntry
     /// <summary>ADR-061 decision 6: another member's in-person confirmation counts for this country.</summary>
     public virtual bool TrustsOtherConfirmations { get; set; } = true;
 
+    /// <summary>ADR-063: the youngest age at which the country takes an application.</summary>
+    public virtual int MinimumAge { get; set; } = 18;
+
+    /// <summary>ADR-063: months the passport must still be valid when the application is made.</summary>
+    public virtual int MinimumPassportValidityMonths { get; set; } = 6;
+
+    /// <summary>ADR-063: only a passport whose chip VNTI verified is accepted.</summary>
+    public virtual bool ChipPassportRequired { get; set; }
+
+    /// <summary>ADR-063: how many hours before departure trip clearance opens.</summary>
+    public virtual int ClearanceWindowHours { get; set; } = 24;
+
     protected CountryProfileEntry()
     {
     }
