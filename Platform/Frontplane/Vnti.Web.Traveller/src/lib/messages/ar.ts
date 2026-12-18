@@ -550,4 +550,7 @@ export const ar = {
 	'home.control.p1': "اطّلع على من فتح سجلك",
 	'home.control.p2': "صدّر نسخة من بياناتك",
 	'home.control.p3': "صحّحها أو اطلب حذفها",
+	// ADR-059: forms per nationality and countries that take no payment.
+	'apply.form': "بيانات تطلبها هذه الدولة",
+	'apply.noPayment': "بلا دفع: تستلم {country} طلبك فور تقديمه."
 } satisfies Record<keyof typeof en, string>;

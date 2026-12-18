@@ -86,6 +86,8 @@ export interface CaseDetail {
 	risk?: { level: 'low' | 'medium' | 'high' | 'critical'; likelihood: number; severity: number; matched: { id: string; name: string; axis: string; score: number; explanation: string }[]; assessedAt: string } | null;
 	/** ADR-049: the case's part in a submission to several countries. */
 	submission?: { stage: 'firstApproval' | 'destination'; firstApprovalKind: 'home' | 'primary' | null; waitingDestinations: { country: string; productCode: string }[]; collectedForOthers: number | null; paidTo: string | null; collectedShareRefunded: boolean } | null;
+	/** ADR-059: the answers with the label they were asked with; form names the applicant form a field came from. */
+	answers?: { id: string; label: string; value: string; form: string | null }[] | null;
 }
 
 export interface AuthorisationView {

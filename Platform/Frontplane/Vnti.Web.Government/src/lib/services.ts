@@ -69,6 +69,10 @@ export interface ServiceDefinition {
 	content?: ServiceContent | null;
 	attachments?: AttachmentRequirement[] | null;
 	defaultLanguage?: string | null;
+	/** ADR-059: forms per applicant nationality (codes of the forms library); none listed means the form is for everyone else. */
+	forms?: { code: string; nationalities?: string[] | null }[] | null;
+	/** ADR-059: false when adding this country to an application costs nothing. */
+	paymentRequired?: boolean | null;
 	[key: string]: unknown;
 }
 
@@ -161,6 +165,14 @@ export function tidy(definition: ServiceDefinition): ServiceDefinition {
 			? definition.attachments.map((a) => ({ ...a, code: a.code.trim(), label: plain(a.label) ?? { [definition.defaultLanguage || 'en']: a.code }, hint: plain(a.hint), mediaTypes: a.mediaTypes?.length ? a.mediaTypes : null }))
 			: null,
 		maxEntries: definition.maxEntries ? Number(definition.maxEntries) : null,
+		// ADR-059: the design names forms by code; the node copies the layout in when the version is submitted.
+		forms: definition.forms?.length
+			? definition.forms.map((f) => {
+					const nationalities = [...new Set((f.nationalities ?? []).map((n) => n.trim().toUpperCase()).filter(Boolean))];
+					return { code: f.code, nationalities: nationalities.length ? nationalities : null };
+				})
+			: null,
+		paymentRequired: definition.paymentRequired === false ? false : null,
 		questions: (definition.questions ?? []).map((q) => ({ ...q, id: q.id.trim(), labels: plain(q.labels), hint: plain(q.hint), lookup: q.kind === 'choice' ? q.lookup || null : null })),
 		lookups: Object.keys(definition.lookups ?? {}).length
 			? Object.fromEntries(Object.entries(definition.lookups ?? {}).map(([k, options]) => [k.trim(), options.map((o) => ({ code: o.code.trim(), label: plain(o.label) ?? { [definition.defaultLanguage || 'en']: o.code } }))]))

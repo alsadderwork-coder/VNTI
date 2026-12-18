@@ -1,0 +1,253 @@
+/**
+ * ADR-059 (form behaviour in both portals). Installed once by the root layout, it works on every form without changes
+ * to the pages:
+ * - a red star after the label text of every required field;
+ * - the browser's validation pop-ups are off (novalidate); on submit the form is checked here and each rejected field
+ *   shows its message in the theme under the field, the first one is focused, and nothing is posted;
+ * - a message goes away as soon as the field changes.
+ * Server-side checks stay the authority; this only spares the traveller and the officer a round trip.
+ */
+
+type Messages = {
+	required: string;
+	email: string;
+	url: string;
+	number: string;
+	tooShort: (n: number) => string;
+	tooLong: (n: number) => string;
+	min: (v: string) => string;
+	max: (v: string) => string;
+	pattern: string;
+	step: string;
+	choose: string;
+	confirm: string;
+	file: string;
+	invalid: string;
+};
+
+const messages: Record<string, Messages> = {
+	en: {
+		required: 'This field is required.',
+		email: 'Enter a valid email address.',
+		url: 'Enter a valid web address.',
+		number: 'Enter a number.',
+		tooShort: (n) => `Enter at least ${n} characters.`,
+		tooLong: (n) => `Enter at most ${n} characters.`,
+		min: (v) => `Enter ${v} or more.`,
+		max: (v) => `Enter ${v} or less.`,
+		pattern: 'Use the format shown.',
+		step: 'Enter an allowed value.',
+		choose: 'Choose an option.',
+		confirm: 'Tick this box to continue.',
+		file: 'Choose a file.',
+		invalid: 'Check this value.'
+	},
+	ar: {
+		required: 'هذا الحقل مطلوب.',
+		email: 'أدخل بريدًا إلكترونيًا صحيحًا.',
+		url: 'أدخل عنوان ويب صحيحًا.',
+		number: 'أدخل رقمًا.',
+		tooShort: (n) => `أدخل ${n} أحرف على الأقل.`,
+		tooLong: (n) => `أدخل ${n} حرفًا على الأكثر.`,
+		min: (v) => `أدخل ${v} أو أكثر.`,
+		max: (v) => `أدخل ${v} أو أقل.`,
+		pattern: 'استخدم الصيغة المعروضة.',
+		step: 'أدخل قيمة مسموحًا بها.',
+		choose: 'اختر أحد الخيارات.',
+		confirm: 'ضع علامة في هذا المربع للمتابعة.',
+		file: 'اختر ملفًا.',
+		invalid: 'تحقق من هذه القيمة.'
+	}
+};
+
+type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+const FIELD = 'input, select, textarea';
+
+function texts(): Messages {
+	const lang = (document.documentElement.lang || 'en').slice(0, 2);
+	return messages[lang] ?? messages.en;
+}
+
+/** The message for a field the browser's constraint checks reject, in the page's language. */
+export function fieldMessage(field: Field): string {
+	const m = texts();
+	const v = field.validity;
+	const type = field instanceof HTMLInputElement ? field.type : field.tagName.toLowerCase();
+	if (v.valueMissing) {
+		if (type === 'checkbox') return m.confirm;
+		if (type === 'radio' || type === 'select') return m.choose;
+		if (type === 'file') return m.file;
+		return m.required;
+	}
+	if (v.typeMismatch) return type === 'email' ? m.email : type === 'url' ? m.url : m.invalid;
+	if (v.badInput) return type === 'number' ? m.number : m.invalid;
+	if (v.tooShort) return m.tooShort((field as HTMLInputElement).minLength);
+	if (v.tooLong) return m.tooLong((field as HTMLInputElement).maxLength);
+	if (v.rangeUnderflow) return m.min((field as HTMLInputElement).min);
+	if (v.rangeOverflow) return m.max((field as HTMLInputElement).max);
+	if (v.patternMismatch) return field.title || m.pattern;
+	if (v.stepMismatch) return m.step;
+	if (v.customError) return field.validationMessage;
+	return m.invalid;
+}
+
+function isCheckable(field: Field) {
+	return field instanceof HTMLInputElement && (field.type === 'checkbox' || field.type === 'radio');
+}
+
+/** Where the message goes: at the end of the field's group ([data-field]), after a tick box's label, else after the field. */
+function anchorOf(field: Field): Element {
+	const group = field.closest('[data-field]');
+	if (group) return group;
+	if (isCheckable(field)) return field.closest('label') ?? field;
+	return field;
+}
+
+function errorIdOf(field: Field) {
+	if (!field.dataset.errorId) field.dataset.errorId = `vnti-err-${Math.random().toString(36).slice(2, 10)}`;
+	return field.dataset.errorId;
+}
+
+export function showFieldError(field: Field, text: string) {
+	clearFieldError(field);
+	const id = errorIdOf(field);
+	const note = document.createElement('p');
+	note.className = 'vnti-field-error';
+	note.id = id;
+	note.setAttribute('role', 'alert');
+	note.textContent = text;
+	const anchor = anchorOf(field);
+	// Inside a field group the message closes the group (under its hint); elsewhere it follows the field.
+	if (anchor.hasAttribute('data-field')) anchor.append(note);
+	else anchor.insertAdjacentElement('afterend', note);
+	field.setAttribute('aria-invalid', 'true');
+	const described = (field.getAttribute('aria-describedby') ?? '').split(' ').filter((x) => x && x !== id);
+	field.setAttribute('aria-describedby', [...described, id].join(' '));
+}
+
+export function clearFieldError(field: Field) {
+	const id = field.dataset.errorId;
+	if (!id) return;
+	document.getElementById(id)?.remove();
+	field.removeAttribute('aria-invalid');
+	const rest = (field.getAttribute('aria-describedby') ?? '').split(' ').filter((x) => x && x !== id);
+	if (rest.length) field.setAttribute('aria-describedby', rest.join(' '));
+	else field.removeAttribute('aria-describedby');
+}
+
+/** Checks every field of a form; shows the messages; returns false and focuses the first rejected field. */
+export function checkForm(form: HTMLFormElement): boolean {
+	let first: Field | null = null;
+	const radios = new Set<string>();
+	for (const element of Array.from(form.elements)) {
+		if (!(element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement)) continue;
+		if (element.disabled || element.type === 'hidden' || !element.willValidate) continue;
+		if (element instanceof HTMLInputElement && element.type === 'radio') {
+			if (radios.has(element.name)) continue;
+			radios.add(element.name);
+		}
+		if (element.checkValidity()) {
+			clearFieldError(element);
+			continue;
+		}
+		showFieldError(element, fieldMessage(element));
+		first ??= element;
+	}
+	if (first) {
+		first.focus({ preventScroll: true });
+		first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+		return false;
+	}
+	return true;
+}
+
+/** Puts the red star after the label text of a required field, once. */
+function markRequired(root: ParentNode) {
+	for (const field of Array.from(root.querySelectorAll<Field>(`${FIELD}`))) {
+		const required = field.required && !(field instanceof HTMLInputElement && field.type === 'hidden');
+		const label = field.closest('label') ?? (field.id ? document.querySelector<HTMLLabelElement>(`label[for="${CSS.escape(field.id)}"]`) : null);
+		if (!label) continue;
+		const star = label.querySelector(':scope > .vnti-req, :scope > * > .vnti-req');
+		if (!required) {
+			if (star && !label.querySelector(`${FIELD}:required`)) star.remove();
+			continue;
+		}
+		if (star) continue;
+		// After the label's leading text (or its first text element), before the field itself.
+		const mark = document.createElement('span');
+		mark.className = 'vnti-req';
+		mark.setAttribute('aria-hidden', 'true');
+		mark.textContent = '*';
+		let anchor: ChildNode | null = null;
+		for (const node of Array.from(label.childNodes)) {
+			if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) anchor = node;
+			else if (node instanceof HTMLElement && !node.matches(FIELD) && !node.querySelector(FIELD) && node.textContent?.trim()) {
+				if (!anchor) anchor = node;
+				else break;
+			} else if (node instanceof HTMLElement && (node.matches(FIELD) || node.querySelector(FIELD))) break;
+		}
+		if (!anchor) continue;
+		if (anchor instanceof HTMLElement && !isCheckable(field)) anchor.append(mark);
+		else if (anchor.nodeType === Node.TEXT_NODE && getComputedStyle(label).flexDirection.startsWith('column')) {
+			// In a stacked label the text and the star would become two lines: keep them together in one line.
+			const line = document.createElement('span');
+			line.className = 'vnti-req-line';
+			anchor.replaceWith(line);
+			line.append(anchor, mark);
+		} else anchor.after(mark);
+	}
+}
+
+function prepareForms(root: ParentNode) {
+	for (const form of Array.from(root.querySelectorAll('form'))) {
+		if (!form.hasAttribute('data-native-validation')) form.noValidate = true;
+	}
+}
+
+/** Installs the behaviour on the document; returns the function that removes it. */
+export function installFormUx(): () => void {
+	let pending = false;
+	const refresh = () => {
+		if (pending) return;
+		pending = true;
+		requestAnimationFrame(() => {
+			pending = false;
+			prepareForms(document);
+			markRequired(document);
+		});
+	};
+	refresh();
+	const observer = new MutationObserver(refresh);
+	observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['required'] });
+
+	// Capture phase: runs before the form's own handlers (SvelteKit's enhance), so a rejected form posts nothing.
+	const onSubmit = (event: Event) => {
+		const form = event.target;
+		if (!(form instanceof HTMLFormElement) || form.hasAttribute('data-native-validation')) return;
+		const submitter = (event as SubmitEvent).submitter;
+		if (submitter?.hasAttribute('formnovalidate')) return;
+		if (!checkForm(form)) {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+		}
+	};
+	const onChange = (event: Event) => {
+		const field = event.target;
+		if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement || field instanceof HTMLTextAreaElement)) return;
+		if (field.getAttribute('aria-invalid') !== 'true') return;
+		if (field.checkValidity()) clearFieldError(field);
+		if (field instanceof HTMLInputElement && field.type === 'radio' && field.form) {
+			for (const other of Array.from(field.form.querySelectorAll<HTMLInputElement>(`input[type="radio"][name="${CSS.escape(field.name)}"]`))) clearFieldError(other);
+		}
+	};
+	document.addEventListener('submit', onSubmit, true);
+	document.addEventListener('input', onChange, true);
+	document.addEventListener('change', onChange, true);
+	return () => {
+		observer.disconnect();
+		document.removeEventListener('submit', onSubmit, true);
+		document.removeEventListener('input', onChange, true);
+		document.removeEventListener('change', onChange, true);
+	};
+}

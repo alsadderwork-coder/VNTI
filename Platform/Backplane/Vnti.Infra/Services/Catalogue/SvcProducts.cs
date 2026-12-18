@@ -63,7 +63,7 @@ public sealed record FeeBreakdownView(
     int ValidityDays,
     int MaxStayDays);
 
-public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, IMemberDirectory directory, Workflow.SvcWorkflowBlocks blocks, Workflow.SvcWorkflowHttp http, Core.Services.Payments.IPlatformFeeSource platformFees, TimeProvider timeProvider)
+public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, IMemberDirectory directory, Workflow.SvcWorkflowBlocks blocks, Workflow.SvcCountryForms forms, Workflow.SvcWorkflowHttp http, Core.Services.Payments.IPlatformFeeSource platformFees, TimeProvider timeProvider)
 {
     /// <summary>ADR-040: fee breakdown of one version, or of every current and draft version when <paramref name="id"/> is null.</summary>
     public async Task<IReadOnlyList<FeeBreakdownView>> FeesAsync(Guid? id, CancellationToken cancellationToken)
@@ -203,7 +203,12 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
             }
         }
 
-        var definition = design with { Workflow = expanded, NationalityWorkflows = variants };
+        // ADR-059: the forms named per nationality are copied in from the library now, like blocks.
+        var (resolvedForms, missingForms) = await forms.ResolveAsync(design.Forms, cancellationToken);
+        blockProblems.AddRange(missingForms.Select(c => $"form '{c}' is not in the forms library"));
+        var formsChanged = design.Forms is { Count: > 0 };
+
+        var definition = design with { Workflow = expanded, NationalityWorkflows = variants, Forms = resolvedForms };
         var problems = blockProblems.Concat(definition.Validate()).Concat(definition.AllWorkflows().SelectMany(w => ConnectionProblems(w.Workflow))).ToList();
         if (problems.Count > 0)
         {
@@ -213,7 +218,7 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         RequireLegalBasis();
 
         var now = timeProvider.GetUtcNow();
-        if (!ReferenceEquals(expanded, design.Workflow) || variantsChanged)
+        if (!ReferenceEquals(expanded, design.Workflow) || variantsChanged || formsChanged)
         {
             version.DesignJson = version.DefinitionJson;
             version.DefinitionJson = definition.ToJson();
@@ -232,11 +237,13 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
     {
         var design = ParseDefinition(definitionJson);
         var (expanded, blockProblems) = WorkflowBlocks.Expand(design.Workflow, await blocks.ResolverAsync(design.Workflow, cancellationToken));
+        var (resolvedForms, missingForms) = await forms.ResolveAsync(design.Forms, cancellationToken);
         var issues = design.Workflow.Issues(design.Questions).ToList();
         issues.AddRange(blockProblems.Select(p => new WorkflowIssue(WorkflowIssueCodes.Block, null, p)));
         issues.AddRange(ConnectionProblems(design.Workflow).Select(p => new WorkflowIssue(WorkflowIssueCodes.Http, null, p)));
         var workflowMessages = expanded.Validate(design.Questions).Concat(design.Workflow.Validate(design.Questions)).ToHashSet(StringComparer.Ordinal);
-        var productProblems = (design with { Workflow = expanded }).Validate().Where(p => !workflowMessages.Contains(p)).ToList();
+        var productProblems = (design with { Workflow = expanded, Forms = resolvedForms?.Where(f => f.Layout is not null).ToList() }).Validate().Where(p => !workflowMessages.Contains(p))
+            .Concat(missingForms.Select(c => $"form '{c}' is not in the forms library")).ToList();
         return new WorkflowValidationView(issues, productProblems);
     }
 

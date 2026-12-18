@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.1, attribute rules on top of roles and an AMAN-style risk matrix builder (supersedes 3.0; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.2, country forms per nationality, a payment switch per service and a common form experience (supersedes 3.1; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 17 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -38,6 +38,7 @@ security team, government stakeholders, and Claude Code\
 | 2.9 | 17 December 2026 | Ahmad (13:34 UTC: "i think no need for the Operations console it should be within the same goverment portal just with RBAC/ABAC its easier for us and will unify the technology , and for the admin seeding data, database realtionship this is pure technical so it can be there") | ADR-052 (decision card 13:50 UTC "One staff account per country"): FR-ADM-011 added (one government portal per country; citizen profile screens as a permission-controlled section; one staff account per country, accepted by the home service with only the citizen profile permissions); sections 14.3 and 14.4 amended. Assumptions A208 to A212, open item O23 narrowed, O28 added |
 | 3.0 | 17 December 2026 | Ahmad (13:38 UTC: "for now we will have only one service is the global pre-clearance and multiple entry visa for all the member countries now no need for multiple service and he select the service") | ADR-053: FR-DST-012 added (one pre-clearance service, multiple entry, per member country; traveller chooses countries; never called a visa unless the country's law gives it that effect). Assumptions A213 to A218, open item O29 |
 | 3.1 | 17 December 2026 | Ahmad (15:19 UTC: "Now make sure the system is using RBac/Abac for everything including the integration client You can check how aman user permissions work for your reference Also don't forget the dynamic risk matrix builder like aman must be there") | ADR-055: FR-ADM-012 added (attribute rules on staff accounts and integration clients); FR-APP-025 amended (matrix size, step names, painted cells, criteria placed on a cell, combination method, builder with a live test); AT-062 added. Assumptions A224 to A231, open item O30 |
+| 3.2 | 18 December 2026 | Ahmad (05:17 UTC: "each country can set a form for certin nationalities , and can also set a payment every time , when the user wanted to add country to the application"; 05:30 UTC: red stars on required fields, modern controls, errors under the field instead of HTML5 messages, toasts top right, back to the list page after add or edit) | ADR-059: FR-DST-013 and FR-DST-014 added (forms per nationality, payment switch); FR-ADM-013 added (form experience in the portals); AT-063 added. Assumptions A246 to A251, open item O31 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -1165,6 +1166,22 @@ questions, fees, validity, maximum stay and decision. The service MUST
 NOT be presented as a visa unless the destination's law gives it that
 effect (ADR-053).
 
+**FR-DST-013 (P1) (v3.2):** A country MUST be able to design applicant
+forms in a forms library (rows of one to four columns, rows nested two
+levels, with headings, text, long text, confirmations, dates and lists
+from the service's choices) and name forms in a service by applicant
+nationality, with one optional default form. When a traveller adds that
+country to the application, the portal MUST show the form for their
+nationality and the home and the node MUST refuse missing or invalid
+answers. A published service version MUST keep its own copy of each form,
+unchanged by later library edits. Officers MUST see the answers with their
+labels (ADR-059).
+
+**FR-DST-014 (P1) (v3.2):** A country MUST be able to set a destination
+service to take no payment. Such a request MUST be submitted to the
+country without a checkout and without a platform fee; otherwise the
+traveller pays the service's fees as configured (ADR-059).
+
 ## 6.7 Destination applications and workflow
 
 **FR-APP-001 (P0):** A traveller MUST be able to start an application
@@ -1765,6 +1782,13 @@ system may hold, and every client MAY have an access period checked at
 token issue and on every call. Nobody changes their own rules; every
 change MUST be audited with its reason, and a change to a client's roles
 or period MUST be approved by a second administrator (ADR-055).
+
+**FR-ADM-013 (P2) (v3.2):** In both portals every required field MUST
+show a red star; validation messages MUST appear under the field in the
+page's language, not as browser messages; notices MUST appear at the top
+right (top left in right-to-left languages); after a successful add or
+edit on a detail page the portal MUST return to the list page and show
+the notice there (ADR-059).
 
 ## 6.17 Trusted-traveller programme features (v1.4)
 
@@ -3278,6 +3302,15 @@ the officer cannot grant a case the matrix rates critical, and a
 supervisor without a ceiling can. An outside system holding the officer
 role gets `applications.read`; once its access period ends, its earlier
 token is refused.
+
+**AT-063 --- Form per nationality and no payment (v3.2):** In Jamaica, a
+form SYR-DETAILS is built and named for Syrian applicants in a service
+set to take no payment. A Syrian traveller adding Jamaica sees the form;
+submitting without a required answer, without the confirmation or with a
+bad date is refused (400); a complete submission goes to Jamaica with no
+checkout and no fee, and the officer sees the labelled answers. A
+Jordanian traveller sees no form. Editing the form after publication does
+not change what the published version asks.
 
 ## 16.3 Definition of done
 

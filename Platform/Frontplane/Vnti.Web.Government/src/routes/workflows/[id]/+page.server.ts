@@ -1,4 +1,4 @@
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { message } from '@vnti/bff';
 import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
@@ -29,26 +29,29 @@ export const actions: Actions = {
 		const form = await request.formData();
 		try {
 			await api.call(cookies, countryPath(`/products/${params.id}/publish`), { method: 'POST', body: JSON.stringify({ changeNote: String(form.get('changeNote') ?? '').trim() }) });
-			return { done: i18n(locals.locale).t('prod.done.submitted') };
 		} catch (e) {
 			return fail(400, { error: message(e) });
 		}
+		// ADR-059: back to the table page once the change is saved.
+		redirect(303, '/workflows?done=prod.done.submitted');
 	},
 	approve: async ({ cookies, params, locals }) => {
 		try {
 			await api.call(cookies, countryPath(`/products/${params.id}/approve`), { method: 'POST' });
-			return { done: i18n(locals.locale).t('prod.done.published') };
 		} catch (e) {
 			return fail(400, { error: message(e) });
 		}
+		// ADR-059: back to the table page once the change is saved.
+		redirect(303, '/workflows?done=prod.done.published');
 	},
 	return: async ({ request, cookies, params, locals }) => {
 		const form = await request.formData();
 		try {
 			await api.call(cookies, countryPath(`/products/${params.id}/return`), { method: 'POST', body: JSON.stringify({ reason: String(form.get('reason') ?? '').trim() }) });
-			return { done: i18n(locals.locale).t('prod.done.returned') };
 		} catch (e) {
 			return fail(400, { error: message(e) });
 		}
+		// ADR-059: back to the table page once the change is saved.
+		redirect(303, '/workflows?done=prod.done.returned');
 	}
 };

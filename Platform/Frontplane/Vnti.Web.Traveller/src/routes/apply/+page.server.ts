@@ -4,6 +4,7 @@ import { message } from '@vnti/bff';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import type { CatalogueItem, CountryProfile, FirstApprovalPreview, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
 import { i18n } from '#lib/i18n.js';
+import { controlsOf } from '@vnti/ui/applicant-form.svelte';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
@@ -64,7 +65,12 @@ export const actions: Actions = {
 				expedited: form.get(`${key(item)}:expedite`) === 'on',
 				priority: form.get(`${key(item)}:priority`) === 'on',
 				travelDocument: String(form.get(`${key(item)}:travelDocument`) ?? 'P'),
-				answers: Object.fromEntries(item.publication.questions.map((q) => [q.id, String(form.get(`${key(item)}:${q.id}`) ?? '').trim()]))
+				// ADR-059: the service's questions and the fields of the form shown for the traveller's nationality.
+				answers: Object.fromEntries(
+					[...item.publication.questions.map((q) => q.id), ...(item.publication.forms ?? []).flatMap((x) => controlsOf(x.layout).filter((c) => c.kind !== 'heading').map((c) => c.id))]
+						.filter((id) => form.has(`${key(item)}:${id}`))
+						.map((id) => [id, String(form.get(`${key(item)}:${id}`) ?? '').trim()])
+				)
 			}));
 		// ADR-049: the questions of the home country's approval, when it asks any.
 		const homeAnswers = Object.fromEntries([...form.entries()].filter(([k]) => k.startsWith('home:')).map(([k, v]) => [k.slice(5), String(v).trim()]));

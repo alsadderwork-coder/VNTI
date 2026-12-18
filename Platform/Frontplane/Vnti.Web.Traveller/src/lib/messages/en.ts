@@ -545,4 +545,7 @@ export const en = {
 	'home.control.p1': "See who looked at your record",
 	'home.control.p2': "Export a copy of your data",
 	'home.control.p3': "Correct it, or ask for deletion",
+	// ADR-059: forms per nationality and countries that take no payment.
+	"apply.form": "Details this country asks for",
+	"apply.noPayment": "No payment: {country} receives your request as soon as you submit it."
 };

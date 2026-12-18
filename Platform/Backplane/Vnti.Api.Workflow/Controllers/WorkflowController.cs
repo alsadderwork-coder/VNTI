@@ -98,6 +98,34 @@ public sealed class WorkflowController : ControllerBase
         return Results.Ok(await svc.ReturnAsync(id, input.Reason, user.Subject(), ct));
     }
 
+    // ADR-059: the forms library (as AMAN's Forms). A service names forms per nationality; submission copies them in.
+    [HttpGet("forms")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> ListForms([FromServices] SvcCountryForms svc, CancellationToken ct) =>
+        Results.Ok(await svc.ListAsync(ct));
+
+    [HttpGet("forms/{code}")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> GetForm([FromRoute] string code, [FromServices] SvcCountryForms svc, CancellationToken ct) =>
+        Results.Ok(await svc.GetAsync(code, ct));
+
+    [HttpPut("forms/{code}")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> SaveForm([FromRoute] string code, [FromBody] CountryFormInput input, [FromServices] SvcCountryForms svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.SaveAsync(code, input, user.Subject(), ct));
+    }
+
+    [HttpPost("forms/{code}/delete")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> DeleteForm([FromRoute] string code, [FromServices] SvcCountryForms svc, CancellationToken ct)
+    {
+        var user = User;
+        await svc.DeleteAsync(code, user.Subject(), ct);
+        return Results.NoContent();
+    }
+
     // Runs (ADR-038 C10): paged list without personal data, and one run with its history and saved facts.
     [HttpGet("workflow/runs")]
     [RequiredPermission(Permissions.ApplicationsRead)]

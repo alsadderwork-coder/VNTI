@@ -215,7 +215,7 @@ public sealed class SvcSubmissions(
         DestinationDraft gate;
         if (homeProduct is not null)
         {
-            var (homeAnswers, homeSealed) = AnswersFor(approver, homeProduct.ProductCode, homeProduct.Publication.Questions, homeProduct.Publication.Lookups, new SubmissionItem(approver, homeProduct.ProductCode, false, input.HomeAnswers ?? []));
+            var (homeAnswers, homeSealed) = AnswersFor(approver, homeProduct.ProductCode, homeProduct.Publication, context.Personal.Nationality, new SubmissionItem(approver, homeProduct.ProductCode, false, input.HomeAnswers ?? []));
             gate = await CreateHomeGateAsync(accountId, context, submission.Id, homeProduct, JsonSerializer.Serialize(homeAnswers, Outbox.JsonOptions), homeSealed, cancellationToken);
         }
         else
@@ -314,7 +314,7 @@ public sealed class SvcSubmissions(
                 }
             }
 
-            var (answers, sealedAnswers) = AnswersFor(destination, product.ProductCode, product.Publication.Questions, product.Publication.Lookups, item);
+            var (answers, sealedAnswers) = AnswersFor(destination, product.ProductCode, product.Publication, context.Personal.Nationality, item);
             var disclosed = await DisclosureForAsync(traveller.Id, destination, product.Publication, context, cancellationToken);
             var renewing = renewingFor(item);
 
@@ -1245,8 +1245,11 @@ public sealed class SvcSubmissions(
     /// The answers to send (ADR-037). Answers the app sealed are checked only for the destination's current key: the
     /// destination checks them on intake. Clear answers are checked here, then sealed when this country seals answers.
     /// </summary>
-    private (Dictionary<string, string> Answers, string? Sealed) AnswersFor(string destination, string productCode, IReadOnlyList<QuestionDefinition> questions, IReadOnlyDictionary<string, IReadOnlyList<LookupOption>>? lookups, SubmissionItem item)
+    private (Dictionary<string, string> Answers, string? Sealed) AnswersFor(string destination, string productCode, ProductPublication publication, string? nationality, SubmissionItem item)
     {
+        // ADR-059: the service's questions and the fields of the form this destination set for the traveller's nationality.
+        var questions = publication.QuestionsFor(nationality);
+        var lookups = publication.Lookups;
         if (!string.IsNullOrWhiteSpace(item.SealedAnswers))
         {
             if (item.Answers.Count > 0)
@@ -1279,6 +1282,11 @@ public sealed class SvcSubmissions(
         if (Lookup.InvalidChoice(questions, lookups, answers) is { } invalid)
         {
             throw ServiceProblemException.Invalid("answers", $"{destination}: choose one of the listed answers for {invalid}");
+        }
+
+        if (publication.FormFor(nationality)?.Layout?.InvalidAnswer(answers) is { } badField)
+        {
+            throw ServiceProblemException.Invalid("answers", $"{destination}: check your answer to {badField}");
         }
 
         if (!settings.SealedAnswers)
