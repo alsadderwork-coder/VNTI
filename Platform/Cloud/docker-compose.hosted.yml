@@ -2,8 +2,9 @@
 # with Docker. Demo only: simulated providers, synthetic data, demo secrets generated on the server. Not a government deployment.
 #   cp hosted.env.example .env && edit it (VNTI_DOMAIN, VNTI_ACME_EMAIL)
 #   docker compose -f docker-compose.yml -f docker-compose.hosted.yml up -d --build
-# The nine Caribbean and Jordan countries run by default. The ten African countries also need
-# VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO,KE,RW,UG,GH,NG,SN,CI,AO,ZM,ZA in .env and --profile africa (a KVM 4 server).
+# hosted.env.example runs the eight Caribbean countries and Jordan (VNTI_COUNTRIES plus COMPOSE_PROFILES=caribbean-all in
+# .env); without those two lines only JM, TT, BB and JO run (ADR-062). The ten African countries also need their codes in
+# VNTI_COUNTRIES and COMPOSE_PROFILES=caribbean-all,africa (a KVM 4 server).
 # Jordan (JO) runs here too, but its civil register and PKD page (ADR-050) is off on a hosted demo: no real personal
 # data on an internet-facing server.
 # Only the proxy publishes ports (80, 443); every service is reached as https://<service>-<country>.<VNTI_DOMAIN>.
@@ -20,7 +21,7 @@ services:
   devsetup:
     environment:
       VNTI_PUBLIC_DOMAIN: ${VNTI_DOMAIN:?set VNTI_DOMAIN in .env}
-    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.Admin && dotnet Vnti.Admin.dll dev-setup /secrets $${VNTI_COUNTRIES:-JM,TT,BB,GY,BS,HT,SR,BZ,JO} --public-domain=$$VNTI_PUBLIC_DOMAIN && chmod -R a+rX /secrets"]
+    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.Admin && dotnet Vnti.Admin.dll dev-setup /secrets $${VNTI_COUNTRIES:-JM,TT,BB,JO} --public-domain=$$VNTI_PUBLIC_DOMAIN && chmod -R a+rX /secrets"]
 
   proxy:
     image: caddy:2
