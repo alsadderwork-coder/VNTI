@@ -41,6 +41,8 @@ public sealed class IdentityAndRetentionTests(PostgresFixture postgres)
         Assert.Equal(2, profile.GetProperty("documents").EnumerateArray().Count(d => d.GetProperty("status").GetString() == "Active"));
         Assert.Equal(2, profile.GetProperty("names").GetArrayLength());
 
+        // ADR-063 (walkthrough item 11): the Arabic name is on JM's watchlist; the passport name is not.
+        (await sim.PostAsJsonAsync("/screening/v1/watchlist", new { surname = "حسن" }, ct)).EnsureSuccessStatusCode();
         await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM", "TT"], ct);
         await TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct);
 
@@ -52,6 +54,9 @@ public sealed class IdentityAndRetentionTests(PostgresFixture postgres)
         Assert.Equal("حسن", jmNames.EnumerateArray().Single().GetProperty("surname").GetString());
         Assert.Equal(JsonValueKind.Null, jmPackage.GetProperty("supportingDocuments").ValueKind);
         Assert.Contains("applicant.names", jmPackage.GetProperty("disclosedFields").EnumerateArray().Select(f => f.GetString()));
+        // Every name JM received is screened, and the hit names the variant that matched.
+        var jmHits = (await jmOfficer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{jmCase}", ct)).GetProperty("screeningHits");
+        Assert.Equal("native:Arab", Assert.Single(jmHits.EnumerateArray()).GetProperty("matchedName").GetString());
 
         var ttSupervisor = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");
         var ttCase = (await ttSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications", ct))[0].GetProperty("id").GetGuid();

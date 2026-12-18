@@ -60,6 +60,8 @@ export interface CaseDetail {
 			residence?: { country: string; validUntil: string } | null;
 		};
 		document: { documentType: string; issuingCountry: string; number: string; expiresOn: string; chipStatus: string };
+		/** ADR-063 (walkthrough item 12): document types withheld by the traveller's hosting country. */
+		withheldAttachments?: string[] | null;
 		supportingDocuments?: { documentType: string; issuingCountry: string; number: string; expiresOn: string }[] | null;
 		evidence: { kind: string; outcome: string; confidence: number | null; provider: string; observedAt: string; modality?: string | null; method?: string | null; quality?: number | null; processingLocation?: string | null; assuranceLevel?: number | null }[];
 		answers: Record<string, string>;
@@ -237,6 +239,8 @@ export const scopeLabel = (value: string) => crossBorderScopes.find((s) => s.val
 
 export interface ScreeningHit {
 	id: string;
+	/** ADR-063 (walkthrough item 11): the name that matched: "passport", or "purpose:script" such as "native:Arab". */
+	matchedName?: string | null;
 	source: string;
 	sourceKind: 'Official' | 'Commercial';
 	listVersion: string;

@@ -38,6 +38,9 @@ public class DestinationDraft
 
     /// <summary>ADR-063: the officer's note to the traveller, encrypted; shown only to the traveller.</summary>
     public virtual string? DecisionNoteProtected { get; set; }
+
+    /// <summary>ADR-063 (walkthrough item 12): document types the destination asks for that this hosting country withholds from it (comma separated).</summary>
+    public virtual string? WithheldAttachments { get; set; }
     public virtual DateTimeOffset? RespondBy { get; set; }
     public virtual string? CredentialJws { get; set; }
 

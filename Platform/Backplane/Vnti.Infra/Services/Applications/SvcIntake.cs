@@ -4,6 +4,7 @@ using NHibernate.Linq;
 using Vnti.Core.Domain.Entities;
 using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Catalogue;
+using Vnti.Core.Services.Financial;
 using Vnti.Core.Services.Messaging;
 using Vnti.Infra.NHibernate;
 using Vnti.Infra.NHibernate.Mapping;
@@ -170,7 +171,9 @@ public sealed class SvcIntake(
         }
 
         // ADR-040: every required document is there, in a format and size the requirement accepts, and matches its hash.
-        if (AttachmentProblem(definition.Attachments, package.Attachments) is { } attachmentProblem)
+        // ADR-063 (walkthrough item 12): a type the hosting country withholds is not missing; financial files come where the service takes financial evidence.
+        if (AttachmentProblem(definition.Attachments, package.Attachments, package.WithheldAttachments,
+                definition.FinancialEvidence is FinancialEvidenceModes.Optional or FinancialEvidenceModes.Required) is { } attachmentProblem)
         {
             await caseStatus.NotifyNotAcceptedAsync(package, home, "attachments-invalid", attachmentProblem, cancellationToken);
             return;
@@ -260,11 +263,18 @@ public sealed class SvcIntake(
         $"{node.CountryValue}-{now.Year}-{RandomNumberGenerator.GetString(NumberAlphabet, 8)}";
 
     /// <summary>ADR-040: what is wrong with the documents of a package, for the traveller; null when nothing.</summary>
-    public static string? AttachmentProblem(IReadOnlyList<AttachmentRequirement>? requirements, IReadOnlyList<AttachmentV1>? files)
+    public static string? AttachmentProblem(IReadOnlyList<AttachmentRequirement>? requirements, IReadOnlyList<AttachmentV1>? files, IReadOnlyList<string>? withheld = null, bool financialFiles = false)
     {
         var sent = files ?? [];
-        var asked = requirements ?? [];
-        if (asked.Where(r => r.Required && !sent.Any(f => f.Code == r.Code)).Select(r => r.Label.For(null)).ToList() is { Count: > 0 } missing)
+        var asked = (requirements ?? []).ToList();
+        // A financial document type the service did not list is accepted as the hosting country's financial file.
+        if (financialFiles)
+        {
+            asked.AddRange(sent.Where(f => FinancialAttachmentCodes.All.Contains(f.Code) && !asked.Any(r => r.Code == f.Code))
+                .Select(f => new AttachmentRequirement(f.Code, LocalText.Of(("en", f.Code)), null, false, FinancialAttachmentCodes.MediaTypes, FinancialAttachmentCodes.MaxBytes / 1024)).DistinctBy(r => r.Code));
+        }
+
+        if (asked.Where(r => r.Required && !sent.Any(f => f.Code == r.Code) && !(withheld ?? []).Contains(r.Code)).Select(r => r.Label.For(null)).ToList() is { Count: > 0 } missing)
         {
             return $"Missing documents: {string.Join(", ", missing)}";
         }

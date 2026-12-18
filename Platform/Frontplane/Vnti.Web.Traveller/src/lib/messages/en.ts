@@ -639,5 +639,8 @@ export const en = {
 	'profile.identity.field.givenNames': "given names",
 	'profile.identity.field.dateOfBirth': "date of birth",
 	'profile.identity.field.nationality': "nationality",
-	'status.DocumentDataMatch': "Passport data matches your details"
+	'status.DocumentDataMatch': "Passport data matches your details",
+	'flow.withheld.required': "{country} asks for \"{document}\", but your hosting country does not send this type of document to {country}. Your application still goes; {country}'s officer decides without it.",
+	'flow.withheld.optional': "Your hosting country does not send \"{document}\" to {country}.",
+	'flow.financialFiles': "Your financial documents (the files and the figures checked from them) go to: {countries}."
 };

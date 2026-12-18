@@ -319,6 +319,9 @@
     <property name="MinimumPassportValidityMonths" column="minimum_passport_validity_months" not-null="true" />
     <property name="ChipPassportRequired" column="chip_passport_required" not-null="true" />
     <property name="ClearanceWindowHours" column="clearance_window_hours" not-null="true" />
+    <property name="WithheldDocuments">
+      <column name="withheld_documents" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="StaffRole" table="staff_role">
     <id name="Id" column="id" type="Guid">

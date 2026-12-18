@@ -89,6 +89,7 @@ printf 'basic_auth {\n\tdemo %s\n}\n' "$HASH" > secrets/demo-gate.caddy
 $C exec -T proxy caddy reload --config /etc/caddy/Caddyfile
 ```
 
+- The government portal is public on the demo only. In production it is published on the country's internal network only (BR-CORE-04, see docs/deployment/kubernetes.md).
 - The home and node APIs stay open, because the mobile app and the other countries' nodes call them. They enforce their own sign-in.
 - Run the smoke test with `-e VNTI_SMOKE_AUTH=demo:<password>`.
 - Remove the gate by writing a comment line into `secrets/demo-gate.caddy` and reloading the proxy.

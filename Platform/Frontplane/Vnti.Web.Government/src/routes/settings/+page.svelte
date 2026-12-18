@@ -69,6 +69,7 @@
 		reasons = src.map((r) => ({ code: r.code, outcome: r.outcome, label: { ...r.label } }));
 	});
 	const appPrefs = $derived(fresh ? null : selected?.body.applications);
+	const withheldText = $derived((appPrefs?.withheldDocuments ?? []).map((w) => `${w.destination}:${w.documentType}`).join('\n'));
 	const ratesText = $derived(Object.entries(appPrefs?.exchangeRates ?? {}).map(([k, v]) => `${k}=${v}`).join('\n'));
 	const variant = (s: SettingsVersion['status']) => (s === 'Active' ? 'success' : s === 'Draft' || s === 'AwaitingActivation' ? 'warning' : 'secondary');
 	const field = inputClass;
@@ -208,6 +209,9 @@
 						</div>
 						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="chipPassportRequired" class="mt-1" checked={appPrefs?.chipPassportRequired ?? false} disabled={!editable} /><span>{t('set.chipPassportRequired')}<span class="block text-muted-foreground">{t('set.chipPassportRequiredHelp')}</span></span></label>
 						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="travellerNoteFreeText" class="mt-1" checked={appPrefs?.travellerNoteFreeText ?? true} disabled={!editable} /><span>{t('set.travellerNoteFreeText')}<span class="block text-muted-foreground">{t('set.travellerNoteFreeTextHelp')}</span></span></label>
+						<Label>{t('set.withheld')}<Textarea name="withheldDocuments" rows={3} class="font-mono" value={withheldText} disabled={!editable} placeholder="JM:bank-statement" />
+							<span class="font-normal text-muted-foreground">{t('set.withheldHelp')}</span>
+						</Label>
 						<Label>{t('set.rates')}<Textarea name="exchangeRates" rows={3} class="font-mono" value={ratesText} disabled={!editable} />
 							<span class="font-normal text-muted-foreground">{t('set.ratesHelp')}</span>
 						</Label>

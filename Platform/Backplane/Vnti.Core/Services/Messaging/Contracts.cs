@@ -170,7 +170,8 @@ public sealed record SubmissionPackageV1(
     IReadOnlyList<AttachmentV1>? Attachments = null,
     FirstApprovalV1? FirstApproval = null,
     PrepaidV1? Prepaid = null,
-    ContactDetailsV1? Contact = null);
+    ContactDetailsV1? Contact = null,
+    IReadOnlyList<string>? WithheldAttachments = null);
 
 /// <summary>
 /// ADR-049: this application is the submission's first approval. It lists the destinations that wait for it and,
@@ -657,10 +658,12 @@ public static class ParticipationTiers
 /// <param name="MinimumPassportValidityMonths">ADR-063: months the passport must still be valid when the application is made.</param>
 /// <param name="ChipPassportRequired">ADR-063: only a passport whose chip VNTI verified is accepted.</param>
 /// <param name="ClearanceWindowHours">ADR-063: how many hours before departure trip clearance opens.</param>
+/// <param name="WithheldDocuments">ADR-063 (walkthrough item 12): as the hosting country, document types it does not send to a destination, as "CC:type".</param>
 public sealed record CountryProfileV1(string Country, string Participation, bool HomeAttestation, string? NationalityCode, string? FastTrackLanes, DateTimeOffset PublishedAt, IReadOnlyList<string>? LaneRecognition = null,
     bool AcceptsNonMemberNationals = true, string? PaymentMode = null, string? Currency = null, IReadOnlyDictionary<string, decimal>? ExchangeRates = null, string? CardIssue = null,
     int ReapplyAfterDays = 0, string? TravellerPortalUrl = null, bool AcceptsPartiallyVerified = true, bool TrustsOtherConfirmations = true,
-    int MinimumAge = 18, int MinimumPassportValidityMonths = 6, bool ChipPassportRequired = false, int ClearanceWindowHours = 24);
+    int MinimumAge = 18, int MinimumPassportValidityMonths = 6, bool ChipPassportRequired = false, int ClearanceWindowHours = 24,
+    IReadOnlyList<string>? WithheldDocuments = null);
 
 /// <summary>Home to home node: the consented data a citizen sends to ask for a home-country attestation.</summary>
 public sealed record HomeAttestationRequestV1(Guid RequestId, string SubjectId, ApplicantData Applicant, DocumentData Document, IReadOnlyList<EvidenceSummary> Evidence, Guid ConsentId, DateTimeOffset RequestedAt);

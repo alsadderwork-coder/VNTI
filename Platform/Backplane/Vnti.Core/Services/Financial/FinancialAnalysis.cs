@@ -42,6 +42,33 @@ public static class DocumentClasses
 }
 
 /// <summary>
+/// ADR-063 (walkthrough item 12): each financial document class is also a document type a destination receives as a
+/// file (with the figures VNTI extracted). Codes follow the attachment requirement codes.
+/// </summary>
+public static class FinancialAttachmentCodes
+{
+    public static readonly IReadOnlyDictionary<string, string> ByClass = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [DocumentClasses.BankStatement] = "bank-statement",
+        [DocumentClasses.SalaryCertificate] = "salary-certificate",
+        [DocumentClasses.Payslip] = "payslip",
+        [DocumentClasses.TaxDocument] = "tax-document",
+        [DocumentClasses.Sponsorship] = "sponsorship-letter",
+    };
+
+    public static readonly IReadOnlySet<string> All = new HashSet<string>(ByClass.Values, StringComparer.Ordinal);
+
+    /// <summary>The largest financial file a destination accepts (the home service's own upload limit).</summary>
+    public const int MaxBytes = 5 * 1024 * 1024;
+
+    public static readonly IReadOnlyList<string> MediaTypes = ["application/pdf", "image/jpeg", "image/png"];
+
+    public static string? CodeFor(string? documentClass) => documentClass is not null && ByClass.TryGetValue(documentClass, out var code) ? code : null;
+
+    public static string? ClassFor(string code) => ByClass.FirstOrDefault(p => p.Value == code).Key;
+}
+
+/// <summary>
 /// VNTI's own validation and analysis of extracted financial data (FR-FIN-008, 009, 010, 012). The
 /// provider extracts; VNTI checks arithmetic, running balances, duplicates, missing pages, dates and
 /// currencies, and derives the assertions a destination may receive. OCR confidence is never taken

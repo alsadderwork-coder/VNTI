@@ -53,6 +53,9 @@ public class CountryProfileEntry
     /// <summary>ADR-063: how many hours before departure trip clearance opens.</summary>
     public virtual int ClearanceWindowHours { get; set; } = 24;
 
+    /// <summary>ADR-063 (walkthrough item 12): as the hosting country, document types not sent to a destination, "CC:type" comma separated.</summary>
+    public virtual string? WithheldDocuments { get; set; }
+
     protected CountryProfileEntry()
     {
     }

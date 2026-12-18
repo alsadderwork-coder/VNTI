@@ -14,6 +14,9 @@ podNetwork: 10.0.0.0/8
 ingress:
   className: traefik
   tls: false
+# A local cluster has no internal network: the government portal is published like the rest (never real data).
+internalIngress:
+  services: []
 networkPolicy:
   ingressFrom:
     - namespaceSelector: {}

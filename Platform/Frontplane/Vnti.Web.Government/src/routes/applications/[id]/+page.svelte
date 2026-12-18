@@ -268,6 +268,10 @@
 						{/each}
 					</ul>
 				{/if}
+				{#if d.package?.withheldAttachments?.length}
+					<!-- ADR-063 (walkthrough item 12): types this country asks for that the traveller's hosting country does not send here. -->
+					<Alert class="mt-3">{t('case.attachments.withheld', { types: d.package.withheldAttachments.join(', ') })}</Alert>
+				{/if}
 				{#if d.package?.financial}
 					{@const fin = d.package?.financial}
 					<div class="mt-4 text-sm font-medium">{t('case.financial')}</div>
@@ -305,6 +309,7 @@
 								<Badge variant={(h.status === 'Unresolved' ? 'warning' : 'outline') as never}>{status(h.status)}</Badge>
 							</div>
 							<div class="text-xs">{t('case.hits.match', { type: status(h.matchType), confidence: h.confidence.toFixed(2), when: when(h.observedAt) })}</div>
+							{#if h.matchedName}<div class="text-xs"><Badge variant="outline">{t('case.hit.matchedName', { name: h.matchedName === 'passport' ? t('case.hit.passportName') : `${t(`case.hit.purpose.${h.matchedName.split(':')[0]}` as never)} (${h.matchedName.split(':')[1] ?? ''})` })}</Badge></div>{/if}
 							<div class="font-mono text-xs break-words"><bdi dir="ltr">{h.matchAttributes}</bdi></div>
 							{#if h.status === 'Unresolved'}
 								<div class="mt-1"><Button size="sm" variant="outline" onclick={() => (resolving = h)}>{t('case.hits.resolve')}</Button></div>

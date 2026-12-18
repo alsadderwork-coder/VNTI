@@ -903,6 +903,9 @@
       <column name="resolution" unique="false" sql-type="text" />
     </property>
     <property name="ResolvedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="resolved_at" />
+    <property name="MatchedName">
+      <column name="matched_name" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="NotificationTemplate" table="notification_template">
     <id name="Id" column="id" type="Guid">

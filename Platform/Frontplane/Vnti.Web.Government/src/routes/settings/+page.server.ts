@@ -10,7 +10,7 @@ import type { RiskMatrix } from '#lib/settings/RiskMatrixEditor.svelte';
 import type { Actions, PageServerLoad } from './$types';
 
 export type Branding = { title?: string | null; titleAr?: string | null; slogan?: string | null; sloganAr?: string | null; primary?: string | null; accent?: string | null; sidebar?: string | null; loginBackdrop?: string | null; logo?: string | null };
-export type Applications = { acceptNonMemberNationals: boolean; paymentMode: 'perCountry' | 'single'; cardIssue: 'automatic' | 'onRequest'; exchangeRates?: Record<string, number> | null; reapplyAfterDays?: number; acceptPartiallyVerified?: boolean; trustOtherConfirmations?: boolean; minimumAge?: number; minimumPassportValidityMonths?: number; chipPassportRequired?: boolean; clearanceWindowHours?: number; travellerNoteFreeText?: boolean };
+export type Applications = { acceptNonMemberNationals: boolean; paymentMode: 'perCountry' | 'single'; cardIssue: 'automatic' | 'onRequest'; exchangeRates?: Record<string, number> | null; reapplyAfterDays?: number; acceptPartiallyVerified?: boolean; trustOtherConfirmations?: boolean; minimumAge?: number; minimumPassportValidityMonths?: number; chipPassportRequired?: boolean; clearanceWindowHours?: number; travellerNoteFreeText?: boolean; withheldDocuments?: { destination: string; documentType: string }[] | null };
 export type SettingsBody = {
 	branding?: Branding | null;
 	caseHandling?: { defaultDueHours?: number | null; rfiDefaultDays: number; decisionReasons?: { code: string; outcome: 'grant' | 'refuse'; label: Record<string, string> }[] | null } | null;
@@ -76,7 +76,16 @@ function body(f: FormData): SettingsBody {
 			minimumPassportValidityMonths: num(f.get('minimumPassportValidityMonths')) ?? 6,
 			chipPassportRequired: f.get('chipPassportRequired') === 'on',
 			clearanceWindowHours: num(f.get('clearanceWindowHours')) ?? 24,
-			travellerNoteFreeText: f.get('travellerNoteFreeText') === 'on'
+			travellerNoteFreeText: f.get('travellerNoteFreeText') === 'on',
+			// ADR-063 (walkthrough item 12): exceptions only, "CC:type" per line; every other type asked for is sent.
+			withheldDocuments: String(f.get('withheldDocuments') ?? '')
+				.split(/\r?\n/)
+				.map((l) => l.trim())
+				.filter(Boolean)
+				.map((l) => {
+					const [destination, documentType] = l.split(':').map((x) => x.trim());
+					return { destination: (destination ?? '').toUpperCase(), documentType: (documentType ?? '').toLowerCase() };
+				})
 		},
 		risk: risk(String(f.get('riskJson') ?? ''))
 	};

@@ -85,6 +85,19 @@ public sealed class ServiceContentTests
     }
 
     [Fact]
+    public void Financial_files_are_accepted_unlisted_and_withheld_types_are_not_missing()
+    {
+        // ADR-063 (walkthrough item 12).
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Pdf));
+        var statement = new AttachmentV1("bank-statement", "statement.pdf", "application/pdf", Pdf.Length, hash, Convert.ToBase64String(Pdf));
+        Assert.NotNull(SvcIntake.AttachmentProblem([], [statement]));
+        Assert.Null(SvcIntake.AttachmentProblem([], [statement], financialFiles: true));
+        Assert.NotNull(SvcIntake.AttachmentProblem([], [statement with { Code = "family-photo" }], financialFiles: true));
+        Assert.Contains("Missing documents", SvcIntake.AttachmentProblem([Ticket()], null), StringComparison.Ordinal);
+        Assert.Null(SvcIntake.AttachmentProblem([Ticket()], null, ["return-ticket"]));
+    }
+
+    [Fact]
     public void A_delivered_package_keeps_the_list_of_documents_but_not_the_files()
     {
         var package = JsonSerializer.Serialize(new { draftId = Guid.Empty, attachments = new[] { new AttachmentV1("return-ticket", "t.pdf", "application/pdf", 3, "ab", "AAAA") } }, Vnti.Infra.Messaging.Outbox.JsonOptions);

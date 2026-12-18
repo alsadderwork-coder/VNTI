@@ -1,5 +1,7 @@
 {{- if and .Values.ingress.enabled (not .Values.gatewayApi.enabled) }}
 {{- range (include "vnti.routes" . | fromJsonArray) }}
+{{- $internal := has .host $.Values.internalIngress.services }}
+{{- $class := ternary $.Values.internalIngress.className $.Values.ingress.className $internal }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -7,19 +9,23 @@ metadata:
   name: {{ .name }}
   labels:
     {{- include "vnti.labels" $ | nindent 4 }}
+    vnti.dev/exposure: {{ ternary "internal" "public" $internal }}
   annotations:
     {{- with $.Values.ingress.clusterIssuer }}
     cert-manager.io/cluster-issuer: {{ . }}
     {{- end }}
-    {{- if eq $.Values.ingress.className "nginx" }}
+    {{- if hasPrefix "nginx" $class }}
     # Document uploads are up to 5 MB each (FR-FIN-004, ADR-040).
     nginx.ingress.kubernetes.io/proxy-body-size: 16m
     {{- end }}
-    {{- with $.Values.ingress.annotations }}
+    {{- if and $internal $.Values.internalIngress.sourceRanges }}
+    nginx.ingress.kubernetes.io/whitelist-source-range: {{ join "," $.Values.internalIngress.sourceRanges | quote }}
+    {{- end }}
+    {{- with (ternary $.Values.internalIngress.annotations $.Values.ingress.annotations $internal) }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
 spec:
-  {{- with $.Values.ingress.className }}
+  {{- with $class }}
   ingressClassName: {{ . }}
   {{- end }}
   {{- if $.Values.ingress.tls }}

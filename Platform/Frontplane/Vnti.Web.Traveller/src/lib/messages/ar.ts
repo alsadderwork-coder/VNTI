@@ -644,5 +644,8 @@ export const ar = {
 	'profile.identity.field.givenNames': "الاسم الأول",
 	'profile.identity.field.dateOfBirth': "تاريخ الميلاد",
 	'profile.identity.field.nationality': "الجنسية",
-	'status.DocumentDataMatch': "تطابق بيانات الجواز مع بياناتك"
+	'status.DocumentDataMatch': "تطابق بيانات الجواز مع بياناتك",
+	'flow.withheld.required': "تطلب {country} «{document}»، لكن الدولة المستضيفة لا ترسل هذا النوع من المستندات إلى {country}. سيُرسل طلبك، ويقرر موظف {country} من دونه.",
+	'flow.withheld.optional': "لا ترسل الدولة المستضيفة «{document}» إلى {country}.",
+	'flow.financialFiles': "تُرسل مستنداتك المالية (الملفات والأرقام المستخرجة منها) إلى: {countries}."
 } satisfies Record<keyof typeof en, string>;

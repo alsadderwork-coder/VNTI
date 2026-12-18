@@ -338,7 +338,10 @@ public sealed class SvcSubmissions(
             await session.SaveAsync(draft, cancellationToken);
 
             // ADR-040, ADR-049, ADR-051: the documents this service asks for, copied from the profile and sent to this destination only.
-            var sentAttachments = await attachments.TakeForAsync(traveller, destination, product.ProductCode, product.Publication.Attachments, draft, renewing?.Id, cancellationToken);
+            // ADR-063 (walkthrough item 12): minus the types this hosting country withholds from the destination; financial
+            // documents go as files where the service takes financial evidence.
+            var sentAttachments = await attachments.TakeForAsync(traveller, destination, product.ProductCode, product.Publication.Attachments, draft, renewing?.Id, cancellationToken,
+                await WithheldForAsync(destination, cancellationToken), product.Publication.FinancialEvidence is FinancialEvidenceModes.Optional or FinancialEvidenceModes.Required);
             if (sentAttachments is not null)
             {
                 disclosed = [.. disclosed, "attachments"];
@@ -630,6 +633,14 @@ public sealed class SvcSubmissions(
         return refusing;
     }
 
+    /// <summary>ADR-063 (walkthrough item 12): the document types this hosting country does not send to <paramref name="destination"/>.</summary>
+    public async Task<IReadOnlySet<string>> WithheldForAsync(string destination, CancellationToken cancellationToken)
+    {
+        var prefix = $"{destination.ToUpperInvariant()}:";
+        var host = await catalogue.ProfileAsync(settings.Country, cancellationToken);
+        return (host?.WithheldDocuments ?? []).Where(w => w.StartsWith(prefix, StringComparison.Ordinal)).Select(w => w[prefix.Length..]).ToHashSet(StringComparer.Ordinal);
+    }
+
     /// <summary>
     /// ADR-063 (walkthrough items 8 and 15): each country's own rules, checked before any payment: the youngest age it
     /// takes, how long the passport must still be valid, and whether it accepts only a passport whose chip VNTI verified.
@@ -881,7 +892,8 @@ public sealed class SvcSubmissions(
             PartialVerification.LevelOf(traveller.VettingBasis), await profiles.ConfirmationsAsync(traveller.Id, cancellationToken), residence);
         var mapping = await SubjectForAsync(traveller.Id, draft.Destination, cancellationToken);
         var package = new SubmissionPackageV1(draft.Id, draft.SubmissionId, mapping.SubjectId, draft.ProductCode, draft.ProductVersion, draft.Expedited, applicant, await DocumentDataAsync(carrying, cancellationToken), evidence, answers, consent.Id, disclosed, financial, supportingData,
-            draft.Priority, attestation, employer, renews, draft.SealedAnswers, sentAttachments, firstApproval, prepaid, contact);
+            draft.Priority, attestation, employer, renews, draft.SealedAnswers, sentAttachments, firstApproval, prepaid, contact,
+            draft.WithheldAttachments?.Split(',', StringSplitOptions.RemoveEmptyEntries));
         draft.Status = DraftStatus.Submitting;
         draft.UpdatedAt = now;
         await session.EnqueueAsync(Deployments.Node(draft.Destination), MessageTypes.SubmissionPackage, MessagePurposes.ApplicationProcessing, draft.Id.ToString(), package, now, cancellationToken);

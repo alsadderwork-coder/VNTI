@@ -871,5 +871,13 @@ export const ar = {
 	'case.chip.help.NotReadable': "تعذّر على المسافر قراءة الشريحة.",
 	'case.chip.help.NotSupported': "جهاز المسافر لا يدعم قراءة الشرائح.",
 	'case.chip.dataMatch': "الاسم وتاريخ الميلاد والجنسية المدخلة تطابق الشريحة",
-	'case.chip.dataMismatch': "البيانات المدخلة لا تطابق الشريحة"
+	'case.chip.dataMismatch': "البيانات المدخلة لا تطابق الشريحة",
+	'case.hit.matchedName': "المطابقة على: {name}",
+	'case.hit.passportName': "الاسم في الجواز",
+	'case.hit.purpose.native': "الاسم بالخط الأصلي",
+	'case.hit.purpose.alias': "اسم مستعار",
+	'case.hit.purpose.previous': "اسم سابق",
+	'case.attachments.withheld': "محجوبة من الدولة المستضيفة: {types}. لا ترسل الدولة المستضيفة للمسافر هذه الأنواع من المستندات إلى هنا؛ قرّر من دونها.",
+	'set.withheld': "مستندات لا تُرسل إلى وجهة معيّنة",
+	'set.withheldHelp': "استثناءات فقط، سطر لكل استثناء بصيغة الدولة:النوع (مثل JM:bank-statement). يُرسل كل نوع آخر تطلبه الوجهة بموافقة المسافر."
 } satisfies Record<keyof typeof en, string>;

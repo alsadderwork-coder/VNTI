@@ -135,7 +135,7 @@ public static class MrzHolderCheck
 
     /// <summary>
     /// A typed name in MRZ form: upper case, apostrophes dropped, letters with diacritics written plainly (or,
-    /// <paramref name="expanded"/>, as Ä = AE, Ö = OE, Ü = UE, Å = AA, Ø = OE), anything other than A to Z as a single '&lt;'.
+    /// <paramref name="expanded"/>, as Ä = AE, Ö = OE, Ü = UE, Å = AA, Ø = OE), anything other than A to Z (and 0 to 9) as a single '&lt;'.
     /// </summary>
     public static string ToMrz(string name, bool expanded = false)
     {
@@ -148,7 +148,8 @@ public static class MrzHolderCheck
                 continue;
             }
 
-            if (c is >= 'A' and <= 'Z')
+            // Digits never appear in a real MRZ name, so a typed digit still mismatches a real chip; kept for synthetic data.
+            if (c is >= 'A' and <= 'Z' or >= '0' and <= '9')
             {
                 builder.Append(c);
             }

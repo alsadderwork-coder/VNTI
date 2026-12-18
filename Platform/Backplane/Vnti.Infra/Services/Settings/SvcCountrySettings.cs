@@ -133,7 +133,41 @@ public sealed record ApplicationPreferences(
     int MinimumPassportValidityMonths = 6,
     bool ChipPassportRequired = false,
     int ClearanceWindowHours = 24,
-    bool TravellerNoteFreeText = true);
+    bool TravellerNoteFreeText = true,
+    IReadOnlyList<DocumentBlock>? WithheldDocuments = null);
+
+/// <summary>
+/// ADR-063 (walkthrough item 12): an exception to the default of sending a document a destination asks for: this
+/// country, as the hosting country, does not send documents of <paramref name="DocumentType"/> to <paramref name="Destination"/>.
+/// </summary>
+public sealed record DocumentBlock(string Destination, string DocumentType)
+{
+    public const int MaxBlocks = 200;
+
+    public string Encoded => $"{Destination.ToUpperInvariant()}:{DocumentType}";
+
+    public static IEnumerable<string> Validate(IReadOnlyList<DocumentBlock>? blocks)
+    {
+        if (blocks is null)
+        {
+            yield break;
+        }
+
+        if (blocks.Count > MaxBlocks)
+        {
+            yield return $"at most {MaxBlocks} withheld document rules";
+        }
+
+        foreach (var b in blocks)
+        {
+            if (b.Destination is not { Length: 2 } || !b.Destination.All(char.IsAsciiLetter)
+                || b.DocumentType is not { Length: > 0 and <= 40 } || !b.DocumentType.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-'))
+            {
+                yield return $"withheld document rule '{b.Destination}:{b.DocumentType}': a two-letter country and a document type code";
+            }
+        }
+    }
+}
 
 public sealed record CountrySettingsBody(BrandingSettings? Branding = null, CaseHandlingSettings? CaseHandling = null, EvidenceSettings? Evidence = null, ApplicationPreferences? Applications = null, Vnti.Core.Services.Assessments.RiskMatrixSettings? Risk = null)
 {
@@ -352,6 +386,7 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
         }
 
         problems.AddRange(DecisionReason.Validate(c.DecisionReasons));
+        problems.AddRange(DocumentBlock.Validate(body.Applications?.WithheldDocuments));
 
         if (body.Evidence?.MinFaceMatchConfidence is < 0 or > 1)
         {

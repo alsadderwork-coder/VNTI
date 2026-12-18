@@ -175,7 +175,7 @@ public sealed class SvcCaseReview(
             decision is null ? null : new DecisionView(decision.Outcome, decision.Automated, decision.DecidedBy, decision.ReasonCode, decision.ReasonText, decision.ProductVersionNumber, decision.DecidedAt, decision.Stage, decision.TravellerNote),
             payment is null ? null : new PaymentView(payment.Amount, payment.Currency, payment.Status, payment.CompletedAt, payment.RefundedAmount, payment.RefundRequestedAmount),
             authorisation is null ? null : new AuthorisationView(authorisation.Id, authorisation.AuthorisationNumber, authorisation.ApplicationId, application.ApplicationNumber, authorisation.ProductCode, authorisation.Status, authorisation.ValidFrom, authorisation.ValidUntil, authorisation.IssuedAt, BorderSyncView.Of(authorisation), authorisation.FastTrack),
-            hits.Select(h => new ScreeningHitView(h.Id, h.Source, h.SourceKind, h.ListVersion, h.MatchType, h.Confidence, h.MatchAttributes, h.ObservedAt, h.Status, h.ResolvedBy, h.Resolution, h.ResolvedAt)).ToList(),
+            hits.Select(h => new ScreeningHitView(h.Id, h.Source, h.SourceKind, h.ListVersion, h.MatchType, h.Confidence, h.MatchAttributes, h.ObservedAt, h.Status, h.ResolvedBy, h.Resolution, h.ResolvedAt, h.MatchedName)).ToList(),
             new CaseRetentionView(application.LegalHold, application.LegalHoldReason, application.ContentRedactedAt),
             waits.Select(w => new WaitView(w.StepId, w.Kind, w.EventName, w.DueAt, w.CreatedAt)).ToList(),
             application.ContentRedactedAt is null ? await workflow.AllowedOutcomesAsync(application, cancellationToken) : null,

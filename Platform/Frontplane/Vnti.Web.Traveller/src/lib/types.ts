@@ -168,6 +168,8 @@ export interface CatalogueItem {
 		maxStayDays: number;
 		expediteAvailable: boolean;
 		reconsiderationDays?: number | null;
+		/** none, optional or required; ADR-063 (walkthrough item 12): where it is taken, the financial documents go as files. */
+		financialEvidence?: string | null;
 		targets?: { standardHours: number | null; expeditedHours: number | null } | null;
 		/** ADR-028: none, accepted or required. */
 		homeAttestation?: string | null;
@@ -267,6 +269,8 @@ export interface FirstApprovalPreview {
 /** ADR-028: what each participating country offers. */
 export interface CountryProfile {
 	country: string;
+	/** ADR-063 (walkthrough item 12): as the hosting country, document types it does not send to a destination, "CC:type". */
+	withheldDocuments?: string[] | null;
 	participation: 'full' | 'lanesOnly';
 	homeAttestation: boolean;
 	nationalityCode: string | null;

@@ -234,7 +234,8 @@ public sealed class SvcCountryProfile(UnitOfWork unitOfWork, NodeSettings node, 
         return new CountryProfileV1(node.CountryValue, programme.Participation, programme.HomeAttestation, programme.NationalityCode, programme.FastTrackLanes, timeProvider.GetUtcNow(), [.. programme.LaneRecognition.Select(c => c.ToUpperInvariant()).Order(StringComparer.Ordinal)],
             applications.AcceptNonMemberNationals, applications.PaymentMode, null, applications.ExchangeRates, applications.CardIssue, applications.ReapplyAfterDays, programme.TravellerPortalUrl,
             applications.AcceptPartiallyVerified, applications.TrustOtherConfirmations,
-            applications.MinimumAge, applications.MinimumPassportValidityMonths, applications.ChipPassportRequired, applications.ClearanceWindowHours);
+            applications.MinimumAge, applications.MinimumPassportValidityMonths, applications.ChipPassportRequired, applications.ClearanceWindowHours,
+            applications.WithheldDocuments?.Select(b => b.Encoded).Distinct(StringComparer.Ordinal).ToList());
     }
 
     /// <summary>Sends the profile to every home service; <paramref name="body"/> is a settings version activated in this transaction.</summary>

@@ -869,5 +869,13 @@ export const en = {
 	'case.chip.help.NotReadable': "The traveller could not read the chip.",
 	'case.chip.help.NotSupported': "The traveller's device cannot read chips.",
 	'case.chip.dataMatch': "Typed name, date of birth and nationality match the chip",
-	'case.chip.dataMismatch': "Typed details do not match the chip"
+	'case.chip.dataMismatch': "Typed details do not match the chip",
+	'case.hit.matchedName': "Matched on: {name}",
+	'case.hit.passportName': "passport name",
+	'case.hit.purpose.native': "name in own script",
+	'case.hit.purpose.alias': "alias",
+	'case.hit.purpose.previous': "previous name",
+	'case.attachments.withheld': "Withheld by the hosting country: {types}. The traveller's hosting country does not send these document types here; decide without them.",
+	'set.withheld': "Documents withheld from a destination",
+	'set.withheldHelp': "Exceptions only, one per line as COUNTRY:type (for example JM:bank-statement). Every other document type a destination asks for is sent with the traveller's consent."
 };

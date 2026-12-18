@@ -407,6 +407,9 @@
     <property name="DecisionNoteProtected">
       <column name="decision_note_protected" unique="false" sql-type="text" />
     </property>
+    <property name="WithheldAttachments">
+      <column name="withheld_attachments" unique="false" sql-type="text" />
+    </property>
     <property name="RespondBy" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="respond_by" />
     <property name="CredentialJws">
       <column name="credential_jws" unique="false" sql-type="text" />

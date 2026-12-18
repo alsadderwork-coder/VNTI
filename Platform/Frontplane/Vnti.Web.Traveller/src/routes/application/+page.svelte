@@ -234,6 +234,12 @@
 							{/each}
 						</div>
 					{/if}
+					{#each data.withheld as w (`${w.country}:${w.requirement.code}`)}
+						<Alert variant={w.requirement.required ? 'destructive' : 'default'}>{t(w.requirement.required ? 'flow.withheld.required' : 'flow.withheld.optional', { country: country(w.country), document: text(w.requirement.label, locale, w.defaultLanguage) })}</Alert>
+					{/each}
+					{#if chosenItems.some((i) => i.publication.financialEvidence === 'optional' || i.publication.financialEvidence === 'required')}
+						<p class="text-muted-foreground">{t('flow.financialFiles', { countries: chosenItems.filter((i) => i.publication.financialEvidence === 'optional' || i.publication.financialEvidence === 'required').map((i) => country(i.destination)).join(', ') })}</p>
+					{/if}
 					{#if hostMissing}<Alert variant="destructive">{t('apply.first.hostMissing', { country: country(fa?.country ?? '') })}</Alert>{/if}
 					{#if fa && fa.kind !== 'none'}<p class="text-muted-foreground">{fa.paymentMode === 'single' && data.chosen.length > 1 ? t('apply.first.payOnce', { country: country(fa.country ?? '') }) : t('apply.first.payEach')}</p>{/if}
 					<p class="text-muted-foreground">{t('apply.first.card')}</p>

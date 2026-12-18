@@ -43,7 +43,12 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	const chosen = offered.filter((i) => flow.countries.includes(i.destination));
 	const passport = c.profile.documents.find((d) => d.status === 'Active' && d.documentType === 'P');
 	const profileDocs = c.uploads.filter((u) => u.destination === '*');
-	const missingDocs = chosen.flatMap((i) => (i.publication.attachments ?? []).filter((r) => r.required && !profileDocs.some((u) => u.requirementCode === r.code)).map((r) => ({ country: i.destination, requirement: r, defaultLanguage: i.publication.defaultLanguage })));
+	// ADR-063 (walkthrough item 12): the hosting country may withhold a document type from a destination; such a type is
+	// not asked for, and the review step warns before payment that the destination decides without it.
+	const withheldSet = new Set(c.countries.find((p) => p.country === c.home)?.withheldDocuments ?? []);
+	const isWithheld = (destination: string, code: string) => withheldSet.has(`${destination}:${code}`);
+	const missingDocs = chosen.flatMap((i) => (i.publication.attachments ?? []).filter((r) => r.required && !isWithheld(i.destination, r.code) && !profileDocs.some((u) => u.requirementCode === r.code)).map((r) => ({ country: i.destination, requirement: r, defaultLanguage: i.publication.defaultLanguage })));
+	const withheld = chosen.flatMap((i) => (i.publication.attachments ?? []).filter((r) => isWithheld(i.destination, r.code)).map((r) => ({ country: i.destination, requirement: r, defaultLanguage: i.publication.defaultLanguage })));
 	const employerMissing = chosen.some((i) => i.publication.identity?.employerRequired) && !c.employer;
 	const nationality = c.profile.personal?.nationality ?? c.profile.registeredNationality ?? null;
 	const answersMissing = chosen.some((i) => {
@@ -76,6 +81,7 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		catalogue: c.catalogue,
 		uploads: profileDocs,
 		missingDocs,
+		withheld,
 		employer: c.employer,
 		firstApproval: c.firstApproval,
 		nationality

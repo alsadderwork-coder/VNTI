@@ -1,5 +1,6 @@
 {{- if .Values.gatewayApi.enabled }}
 {{- range (include "vnti.routes" . | fromJsonArray) }}
+{{- $internal := has .host $.Values.internalIngress.services }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -7,10 +8,16 @@ metadata:
   name: {{ .name }}
   labels:
     {{- include "vnti.labels" $ | nindent 4 }}
+    vnti.dev/exposure: {{ ternary "internal" "public" $internal }}
 spec:
   parentRefs:
+    {{- if $internal }}
+    - name: {{ $.Values.internalIngress.gatewayName }}
+      namespace: {{ $.Values.internalIngress.gatewayNamespace }}
+    {{- else }}
     - name: {{ $.Values.gatewayApi.gatewayName }}
       namespace: {{ $.Values.gatewayApi.gatewayNamespace }}
+    {{- end }}
   hostnames: [{{ .fqdn | quote }}]
   rules:
     - matches:
