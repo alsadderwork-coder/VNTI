@@ -12,15 +12,20 @@ public sealed record ChipReadProgress(string Step, int BytesRead, int BytesTotal
 
 /// <summary>
 /// What was read from the chip. <see cref="Sod"/> and <see cref="Dg1"/> go to the home service for Passive
-/// Authentication; <see cref="Dg2"/> stays on the phone.
+/// Authentication, with <see cref="Dg14"/> and <see cref="Dg15"/> (public keys) when the chip has them;
+/// <see cref="Dg2"/> stays on the phone.
 /// </summary>
-public sealed record ChipReadResult(ChipAccessProtocol Protocol, SmCipher Cipher, byte[] Com, byte[] Sod, byte[] Dg1, byte[]? Dg2, MrzData? Mrz);
+public sealed record ChipReadResult(ChipAccessProtocol Protocol, SmCipher Cipher, byte[] Com, byte[] Sod, byte[] Dg1, byte[]? Dg2, MrzData? Mrz, byte[]? Dg14 = null, byte[]? Dg15 = null);
+
+/// <summary>The chip's answers to the home service's authenticity challenges, relayed as they are.</summary>
+public sealed record ChipAuthenticityAnswer(byte[]? ActiveAuthenticationSignature, byte[]? ChipAuthenticationResponse);
 
 /// <summary>
 /// Reads an ePassport chip (Doc 9303 Parts 10 and 11): PACE when EF.CardAccess offers a supported variant,
 /// BAC otherwise (or when PACE fails and the fallback is allowed), then EF.COM, DG1, EF.SOD and optionally
-/// DG2 under secure messaging. Chip and Active Authentication are not run: Passive Authentication on the home service
-/// proves the data is genuine, not that the chip is not a clone (ADR-027 limitation).
+/// DG2 under secure messaging, and DG14 and DG15 when EF.COM lists them. In the same session
+/// <see cref="AuthenticateAsync"/> relays the home service's Active and Chip Authentication challenges (ADR-063), so the
+/// server, not the phone, decides whether the chip is a copy.
 /// </summary>
 public sealed class PassportReader(IChipTransport transport, TimeProvider? timeProvider = null)
 {
@@ -74,8 +79,49 @@ public sealed class PassportReader(IChipTransport transport, TimeProvider? timeP
         var dg1 = await ReadFileAsync(LdsFiles.Dg1, "DG1", progress, cancellationToken);
         var sod = await ReadFileAsync(LdsFiles.Sod, "EF.SOD", progress, cancellationToken);
         var dg2 = options.ReadFace ? await ReadFileAsync(LdsFiles.Dg2, "DG2", progress, cancellationToken) : null;
+        var listed = Lds.ComTags(com);
+        var dg14 = listed.Contains(0x6E) ? await ReadFileAsync(LdsFiles.ForDataGroup(14), "DG14", progress, cancellationToken) : null;
+        var dg15 = listed.Contains(0x6F) ? await ReadFileAsync(LdsFiles.ForDataGroup(15), "DG15", progress, cancellationToken) : null;
         var today = DateOnly.FromDateTime((timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime);
-        return new ChipReadResult(protocol, sm.Cipher, com, sod, dg1, dg2, Mrz.Parse(Lds.Dg1Mrz(dg1), today));
+        return new ChipReadResult(protocol, sm.Cipher, com, sod, dg1, dg2, Mrz.Parse(Lds.Dg1Mrz(dg1), today), dg14, dg15);
+    }
+
+    /// <summary>
+    /// After <see cref="ReadAsync"/>, in the same session: Active Authentication with the server's challenge, then Chip
+    /// Authentication with the server's ephemeral key and the server's protected command. The chip then speaks under
+    /// keys only the server holds, so this reader cannot send anything more.
+    /// </summary>
+    public async Task<ChipAuthenticityAnswer> AuthenticateAsync(byte[]? activeAuthenticationChallenge, ChipAuthenticationChallenge? chipAuthentication, CancellationToken cancellationToken = default)
+    {
+        if (sm is null)
+        {
+            throw new ChipException("read the chip first");
+        }
+
+        byte[]? signature = null;
+        if (activeAuthenticationChallenge is { Length: ChipAuthenticity.ChallengeLength })
+        {
+            var answer = await SendAsync(ChipAuthenticity.ActiveAuthenticationCommand(activeAuthenticationChallenge), cancellationToken);
+            signature = answer.IsSuccess ? answer.Data : null;
+        }
+
+        byte[]? response = null;
+        if (chipAuthentication is not null)
+        {
+            foreach (var command in ChipAuthenticity.ReaderCommands(chipAuthentication))
+            {
+                var answer = await SendAsync(command, cancellationToken);
+                if (!answer.IsSuccess)
+                {
+                    throw new ChipException("the chip refused Chip Authentication", answer.Sw);
+                }
+            }
+
+            sm = null;
+            response = await transport.TransceiveAsync(chipAuthentication.ProtectedCommand, cancellationToken);
+        }
+
+        return new ChipAuthenticityAnswer(signature, response);
     }
 
     private async Task<PaceInfo?> SupportedPaceAsync(CancellationToken cancellationToken)

@@ -90,12 +90,18 @@ public sealed class TravellerProfileController : ControllerBase
         return Results.NoContent();
     }
 
+    // ADR-063 (walkthrough item 7): the home service's Active/Chip Authentication challenge for the chip being read.
+    [HttpPost("profile/chip/challenge")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public IResult ChipChallenge([FromBody] ChipChallengeRequest input, [FromServices] Vnti.Infra.Security.Chip.ChipAuthenticityTerminal terminal) =>
+        Results.Ok(terminal.Challenge(User.AccountId(), input.Dg14, input.Dg15));
+
     [HttpPost("profile/verify-identity")]
     [RequiredPermission(Permissions.ProfileSelf)]
     public async Task<IResult> VerifyIdentity([FromBody] VerifyIdentityRequest input, [FromServices] SvcProfile svc, CancellationToken ct)
     {
         var user = User;
-        return Results.Ok(await svc.VerifyIdentityAsync(user.AccountId(), input.FaceToken, ct, input.AdditionalCaptures(), input.ChipData()));
+        return Results.Ok(await svc.VerifyIdentityAsync(user.AccountId(), input.FaceToken, ct, input.AdditionalCaptures(), input.ChipData(), input.Mrz));
     }
 
     [HttpGet("profile/employer")]

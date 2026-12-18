@@ -102,6 +102,7 @@ main home POST /api/traveller/data-requests profile.self
 main home POST /api/traveller/financial/documents profile.self
 main home POST /api/traveller/financial/open-banking profile.self
 main home POST /api/traveller/home-attestations profile.self
+main home POST /api/traveller/profile/chip/challenge profile.self
 main home POST /api/traveller/profile/continuity profile.self
 main home POST /api/traveller/profile/continuity/withdraw profile.self
 main home POST /api/traveller/profile/documents profile.self

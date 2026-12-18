@@ -72,8 +72,13 @@ public sealed class HomeApi(HttpClient http)
     public Task<ProfileView> AddPassportAsync(string issuingCountry, string number, DateOnly expiresOn, CancellationToken ct) =>
         SendAsync<ProfileView>(HttpMethod.Post, "/api/traveller/profile/documents", new { documentType = "P", issuingCountry, number, expiresOn = expiresOn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) }, ct);
 
-    public Task<ProfileView> VerifyIdentityAsync(string faceToken, ChipDataInput? chip, CancellationToken ct) =>
-        SendAsync<ProfileView>(HttpMethod.Post, "/api/traveller/profile/verify-identity", new { faceToken, chip }, ct);
+    /// <summary>ADR-063: the home service's Active/Chip Authentication challenge, asked while the passport is still on the phone.</summary>
+    public Task<ChipChallengeView> ChipChallengeAsync(byte[]? dg14, byte[]? dg15, CancellationToken ct) =>
+        SendAsync<ChipChallengeView>(HttpMethod.Post, "/api/traveller/profile/chip/challenge", new { dg14 = dg14 is null ? null : Convert.ToBase64String(dg14), dg15 = dg15 is null ? null : Convert.ToBase64String(dg15) }, ct);
+
+    /// <param name="mrz">ADR-063: the printed MRZ read on the phone, sent only when the chip was not read.</param>
+    public Task<ProfileView> VerifyIdentityAsync(string faceToken, ChipDataInput? chip, CancellationToken ct, string? mrz = null) =>
+        SendAsync<ProfileView>(HttpMethod.Post, "/api/traveller/profile/verify-identity", new { faceToken, chip, mrz = chip is null ? mrz : null }, ct);
 
     public async Task<IReadOnlyList<CatalogueItem>> CatalogueAsync(CancellationToken ct)
     {

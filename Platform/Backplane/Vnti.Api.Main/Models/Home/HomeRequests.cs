@@ -23,9 +23,10 @@ public sealed record SignInRequest(string Email, string Password);
 public sealed record RefreshRequest(string RefreshToken);
 
 /// <summary>Face is required; fingerprint and iris are optional captures where the provider offers them (FR-BIO-002).</summary>
-public sealed record VerifyIdentityRequest(string FaceToken, string? FingerprintToken = null, string? IrisToken = null, ChipDataInput? Chip = null)
+/// <param name="Mrz">ADR-063: the printed MRZ read on the phone when there is no chip read (lines separated by new lines).</param>
+public sealed record VerifyIdentityRequest(string FaceToken, string? FingerprintToken = null, string? IrisToken = null, ChipDataInput? Chip = null, string? Mrz = null)
 {
-    public Vnti.Core.Services.Providers.ChipReadData? ChipData() => Chip is null ? null : new(Chip.Sod, Chip.DataGroups ?? new Dictionary<int, string>());
+    public Vnti.Core.Services.Providers.ChipReadData? ChipData() => Chip is null ? null : new(Chip.Sod, Chip.DataGroups ?? new Dictionary<int, string>(), Chip.AuthenticityToken, Chip.ActiveAuthenticationSignature, Chip.ChipAuthenticationResponse);
 
     public IReadOnlyList<Vnti.Core.Services.Providers.BiometricCapture> AdditionalCaptures() =>
     [
@@ -34,8 +35,14 @@ public sealed record VerifyIdentityRequest(string FaceToken, string? Fingerprint
     ];
 }
 
-/// <summary>EF.SOD and data groups (base64) read from the passport chip by the traveller app (ADR-027).</summary>
-public sealed record ChipDataInput(string Sod, Dictionary<int, string>? DataGroups);
+/// <summary>
+/// EF.SOD and data groups (base64) read from the passport chip by the traveller app (ADR-027): DG1, and DG14/DG15 when
+/// the chip has them, with the answers to the home service's authenticity challenge (ADR-063).
+/// </summary>
+public sealed record ChipDataInput(string Sod, Dictionary<int, string>? DataGroups, string? AuthenticityToken = null, string? ActiveAuthenticationSignature = null, string? ChipAuthenticationResponse = null);
+
+/// <summary>ADR-063: DG14 and DG15 (base64) from the chip, for the home service's authenticity challenge.</summary>
+public sealed record ChipChallengeRequest(string? Dg14, string? Dg15);
 
 public sealed record RespondRequest(Guid InformationRequestId, string Response);
 

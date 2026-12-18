@@ -72,6 +72,7 @@ public sealed class SvcProfile(
     UnitOfWork vault,
     SvcAudit vaultAudit,
     FieldProtector protector,
+    ChipAuthenticityTerminal chipAuthenticity,
     IIdentityVerificationProvider kyc,
     KycProviderRegistry kycProviders,
     HomeSettings home,
@@ -325,6 +326,75 @@ public sealed class SvcProfile(
         }
     }
 
+    private static (Vnti.Mrtd.MrzData Data, string Text)? ParsePrintedMrz(string printedMrz, DateTimeOffset now)
+    {
+        var lines = printedMrz.ToUpperInvariant().Replace("\r", string.Empty, StringComparison.Ordinal)
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var text = string.Concat(lines);
+        if (printedMrz.Length > 200 || lines.Length is not (2 or 3) || !text.All(Vnti.Mrtd.Mrz.IsMrzCharacter))
+        {
+            throw ServiceProblemException.Invalid("mrz", "the machine readable zone is two lines of 44 or three lines of 30 characters");
+        }
+
+        var data = Vnti.Mrtd.Mrz.Parse(string.Join('\n', lines), DateOnly.FromDateTime(now.UtcDateTime));
+        if (data is null || !data.CheckDigitsValid)
+        {
+            throw ServiceProblemException.Invalid("mrz", "the machine readable zone was not read correctly (check digits): scan it again");
+        }
+
+        return (data, text);
+    }
+
+    /// <summary>ADR-063 (walkthrough item 9): the printed MRZ against the passport record and the typed details. Low assurance.</summary>
+    private EvidenceRecord PrintedMrzMatch((Vnti.Mrtd.MrzData Data, string Text) printed, TravelDocument document, PersonalDetails typed, Guid travellerId, DateTimeOffset now)
+    {
+        var mismatches = new List<string>();
+        if (!string.Equals(printed.Data.DocumentNumber.Replace("<", string.Empty, StringComparison.Ordinal), DecryptNumber(document), StringComparison.OrdinalIgnoreCase))
+        {
+            mismatches.Add("documentNumber");
+        }
+
+        if (!string.Equals(MrzHolderCheck.Country(printed.Data.IssuingState.Replace("<", string.Empty, StringComparison.Ordinal)), document.IssuingCountry, StringComparison.Ordinal))
+        {
+            mismatches.Add("issuingCountry");
+        }
+
+        if (printed.Data.DateOfExpiry != document.ExpiresOn)
+        {
+            mismatches.Add("dateOfExpiry");
+        }
+
+        if (MrzHolderCheck.Read(printed.Text) is { } holder)
+        {
+            mismatches.AddRange(MrzHolderCheck.Mismatches(holder, typed.Surname, typed.GivenNames, typed.DateOfBirth, typed.Nationality));
+        }
+
+        var record = EvidenceRecord.Create(Guid.CreateVersion7(), travellerId, document.Id, EvidenceKind.DocumentDataMatch, mismatches.Count == 0 ? EvidenceOutcome.Passed : EvidenceOutcome.Failed, null, VntiEvidence.HomeProvider,
+            mismatches.Count == 0 ? "mrz-printed:match" : $"mrz-printed:mismatch:{string.Join(',', mismatches)}", now, now.AddDays(365));
+        record.Method = "printed MRZ read on the traveller's phone, no chip (check digits verified by VNTI; low assurance: a photo does not prove the document is genuine)";
+        record.ProcessingLocation = VntiEvidence.HomeProvider;
+        record.AssuranceLevel = 1;
+        return record;
+    }
+
+    private EvidenceRecord? Authenticity(Guid accountId, ChipReadData chip, Guid travellerId, Guid documentId, DateTimeOffset now)
+    {
+        var groups = chip.DataGroups.Where(g => g.Key is 14 or 15).ToDictionary(g => g.Key, g => Convert.FromBase64String(g.Value));
+        if (groups.Count == 0)
+        {
+            return null;
+        }
+
+        var check = chipAuthenticity.Check(accountId, chip, groups);
+        var outcome = Enum.Parse<EvidenceOutcome>(check.Outcome);
+        var methods = string.Join(" + ", new[] { check.ActiveAuthentication ? "active-authentication" : null, check.ChipAuthentication ? "chip-authentication" : null }.Where(m => m is not null));
+        var record = EvidenceRecord.Create(Guid.CreateVersion7(), travellerId, documentId, EvidenceKind.ChipAuthenticity, outcome, null, VntiEvidence.HomeProvider,
+            $"chip-authenticity:{check.Outcome.ToLowerInvariant()}:{(methods.Length == 0 ? "none" : methods)}", now, now.AddDays(365));
+        record.Method = $"{(methods.Length == 0 ? "not run" : methods)} by the home service (ICAO Doc 9303 Part 11, section 6): {check.Detail}";
+        record.ProcessingLocation = VntiEvidence.HomeProvider;
+        return record;
+    }
+
     /// <summary>
     /// ADR-063 (walkthrough item 6): compares the typed name, date of birth and nationality with the MRZ in DG1. Null
     /// when there is no readable DG1 (nothing to compare); Failed names the parts that differ, never their values.
@@ -478,8 +548,11 @@ public sealed class SvcProfile(
     private const int MaxSodBase64 = 64 * 1024;
     private const int MaxDg1Base64 = 1024;
 
-    public async Task<ProfileView> VerifyIdentityAsync(Guid accountId, string faceToken, CancellationToken cancellationToken, IReadOnlyList<BiometricCapture>? additionalCaptures = null, ChipReadData? appChip = null)
+    public async Task<ProfileView> VerifyIdentityAsync(Guid accountId, string faceToken, CancellationToken cancellationToken, IReadOnlyList<BiometricCapture>? additionalCaptures = null, ChipReadData? appChip = null, string? printedMrz = null)
     {
+        // ADR-063 (walkthrough item 9): a passport without a chip (or a phone without NFC) can send the printed MRZ the
+        // app read on the device; VNTI checks its check digits again and records it as low-assurance evidence.
+        var printed = appChip is null && printedMrz is not null ? ParsePrintedMrz(printedMrz, timeProvider.GetUtcNow()) : null;
         if (string.IsNullOrWhiteSpace(faceToken) || faceToken.Length > 200)
         {
             throw ServiceProblemException.Invalid("face", "a face capture reference is required");
@@ -489,11 +562,12 @@ public sealed class SvcProfile(
         // stays on the phone; the KYC provider takes its own capture.
         if (appChip is not null
             && (appChip.Sod is not { Length: > 0 and <= MaxSodBase64 }
-                || appChip.DataGroups.Count != 1
                 || !appChip.DataGroups.TryGetValue(1, out var appDg1)
-                || appDg1 is not { Length: > 0 and <= MaxDg1Base64 }))
+                || appDg1 is not { Length: > 0 and <= MaxDg1Base64 }
+                || appChip.DataGroups.Any(g => g.Key is not (1 or 14 or 15) || g.Value is not { Length: > 0 and <= ChipAuthenticityTerminal.MaxDataGroupBase64 })))
         {
-            throw ServiceProblemException.Invalid("chip", "chip data is EF.SOD and DG1 only");
+            // ADR-063: DG14 and DG15 hold the chip's public keys for the authenticity check; no other group leaves the phone.
+            throw ServiceProblemException.Invalid("chip", "chip data is EF.SOD, DG1 and optionally DG14 and DG15");
         }
 
         additionalCaptures ??= [];
@@ -588,12 +662,30 @@ public sealed class SvcProfile(
         // A chip read by the traveller's own app is preferred to one relayed by the KYC provider; both go through
         // the same Passive Authentication, so neither is trusted for its source.
         await session.SaveAsync(await PassiveAuthenticationAsync(document, appChip ?? result.Chip, traveller.Id, now, cancellationToken), cancellationToken);
+        // ADR-063 (walkthrough item 7): with DG14/DG15 covered by Passive Authentication, the home service's own Active and
+        // Chip Authentication show the chip is not a copy. A failure fails the chip.
+        if (appChip is not null && document.ChipStatus == ChipStatus.Verified && Authenticity(accountId, appChip, traveller.Id, document.Id, now) is { } authenticity)
+        {
+            await session.SaveAsync(authenticity, cancellationToken);
+            if (authenticity.Outcome == EvidenceOutcome.Failed)
+            {
+                document.ChipStatus = ChipStatus.Failed;
+                document.ChipDetail = "chip authenticity check failed: possible copy";
+            }
+        }
+
         allPassed &= document.ChipStatus != ChipStatus.Failed;
         // ADR-063 (walkthrough item 6): what the traveller typed must be what the chip holds; a mismatch is refused.
         if (DataMatch(appChip ?? result.Chip, expected, traveller.Id, document.Id, now) is { } match)
         {
             await session.SaveAsync(match, cancellationToken);
             allPassed &= match.Outcome != EvidenceOutcome.Failed;
+        }
+        else if (printed is not null)
+        {
+            var mrzMatch = PrintedMrzMatch(printed.Value, document, expected, traveller.Id, now);
+            await session.SaveAsync(mrzMatch, cancellationToken);
+            allPassed &= mrzMatch.Outcome != EvidenceOutcome.Failed;
         }
         if (continuityCheck)
         {

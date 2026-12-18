@@ -21,10 +21,15 @@ public sealed class SimulatedPassportChip : IChipTransport
     private bool applicationSelected;
     private byte[]? bacChallenge;
     private PaceState? pace;
+    private readonly SimulatedChipKeys? chipKeys;
+    private bool chipAuthenticationPending;
+    private SecureMessaging? nextSm;
 
-    public SimulatedPassportChip(MrzKey key, IReadOnlyDictionary<ushort, byte[]> lds, SimulatedAccess? access = null)
+    /// <param name="chipKeys">Keys behind DG14 and DG15 for Active and Chip Authentication (ADR-063); the files must be in <paramref name="lds"/>.</param>
+    public SimulatedPassportChip(MrzKey key, IReadOnlyDictionary<ushort, byte[]> lds, SimulatedAccess? access = null, SimulatedChipKeys? chipKeys = null)
     {
         this.key = key;
+        this.chipKeys = chipKeys;
         this.access = access ?? new SimulatedAccess();
         files = lds.ToDictionary(f => f.Key, f => f.Value);
         if (this.access.PaceProtocol is { } protocol)
@@ -59,7 +64,15 @@ public sealed class SimulatedPassportChip : IChipTransport
                 return Task.FromResult(new ResponseApdu([], 0x6988).Encode());
             }
 
-            return Task.FromResult(sm.WrapResponse(Handle(plain), plain.Ins).Encode());
+            var wrapped = sm.WrapResponse(Handle(plain), plain.Ins).Encode();
+            if (nextSm is not null)
+            {
+                // Chip Authentication: the answer to GENERAL AUTHENTICATE goes under the old keys, then the new keys apply.
+                sm = nextSm;
+                nextSm = null;
+            }
+
+            return Task.FromResult(wrapped);
         }
 
         return Task.FromResult(Handle(apdu).Encode());
@@ -72,6 +85,8 @@ public sealed class SimulatedPassportChip : IChipTransport
         bacChallenge = null;
         selected = null;
         applicationSelected = false;
+        chipAuthenticationPending = false;
+        nextSm = null;
     }
 
     private ResponseApdu Handle(CommandApdu c) => c.Ins switch
@@ -82,7 +97,8 @@ public sealed class SimulatedPassportChip : IChipTransport
         0x84 => GetChallenge(c),
         0x82 => ExternalAuthenticate(c),
         0x22 => ManageSecurityEnvironment(c),
-        0x86 => GeneralAuthenticate(c),
+        0x86 => chipAuthenticationPending ? ChipAuthenticate(c) : GeneralAuthenticate(c),
+        0x88 => InternalAuthenticate(c),
         _ => Status(0x6D00),
     };
 
@@ -227,8 +243,55 @@ public sealed class SimulatedPassportChip : IChipTransport
         return response;
     }
 
+    private ResponseApdu InternalAuthenticate(CommandApdu c)
+    {
+        if (sm is null || chipKeys is not { HasActiveAuthentication: true } || c.Data is not { Length: ChipAuthenticity.ChallengeLength })
+        {
+            return Status(sm is null ? (ushort)0x6982 : (ushort)0x6D00);
+        }
+
+        return new ResponseApdu(chipKeys.Sign(c.Data), 0x9000);
+    }
+
+    private ResponseApdu ChipAuthenticate(CommandApdu c)
+    {
+        chipAuthenticationPending = false;
+        try
+        {
+            var point = chipKeys!.Curve.Decode(Tlv.Unwrap(Tlv.Unwrap(c.Data ?? [], 0x7C), 0x80));
+            var secret = chipKeys.Curve.Fixed(chipKeys.Curve.Multiply(chipKeys.ChipAuthenticationPrivate, point).X);
+            var cipher = ChipAuthenticity.CaCipherFor(chipKeys.ChipAuthenticationProtocol)!.Value;
+            nextSm = ChipAuthenticity.Session(cipher, secret);
+            return cipher == SmCipher.TripleDes ? Status(0x9000) : new ResponseApdu(Tlv.Wrap(0x7C, []), 0x9000);
+        }
+        catch (ChipException)
+        {
+            return Status(0x6A80);
+        }
+    }
+
     private ResponseApdu ManageSecurityEnvironment(CommandApdu c)
     {
+        if (c.P1 == 0x41 && c.P2 == 0xA6 && sm is not null)
+        {
+            // MSE:Set KAT, Chip Authentication with 3DES session keys: the ephemeral key comes with the command.
+            if (chipKeys is not { HasChipAuthentication: true } || ChipAuthenticity.CaCipherFor(chipKeys.ChipAuthenticationProtocol) != SmCipher.TripleDes
+                || Tlv.Find(c.Data ?? [], 0x91) is not { } ephemeral)
+            {
+                return Status(0x6A80);
+            }
+
+            return ChipAuthenticate(new CommandApdu(0x00, 0x86, 0x00, 0x00, Tlv.Wrap(0x7C, Tlv.Wrap(0x80, ephemeral))));
+        }
+
+        if (c.P1 == 0x41 && c.P2 == 0xA4 && sm is not null)
+        {
+            var mechanism = Tlv.Find(c.Data ?? [], 0x80);
+            chipAuthenticationPending = chipKeys is { HasChipAuthentication: true } && mechanism is not null
+                && mechanism.AsSpan().SequenceEqual(PaceProtocols.OidContent(chipKeys.ChipAuthenticationProtocol));
+            return Status(chipAuthenticationPending ? (ushort)0x9000 : (ushort)0x6A80);
+        }
+
         if (access.PaceProtocol is null || c.P1 != 0xC1 || c.P2 != 0xA4 || c.Data is null)
         {
             return Status(0x6A80);

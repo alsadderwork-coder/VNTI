@@ -27,4 +27,7 @@ public enum EvidenceKind
 
     /// <summary>ADR-063 (walkthrough item 6): the name, date of birth and nationality typed by the traveller are the ones in the document's MRZ (chip DG1, or the printed MRZ).</summary>
     DocumentDataMatch,
+
+    /// <summary>ADR-063 (walkthrough item 7): Active and/or Chip Authentication run by the home service; Passed means the chip is not a copy.</summary>
+    ChipAuthenticity,
 }

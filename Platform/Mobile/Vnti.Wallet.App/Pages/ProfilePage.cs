@@ -49,7 +49,7 @@ public sealed class ProfilePage : ContentPage
         if (profile.Personal is not null && profile.Documents.Count > 0)
         {
             var verify = new Button { Text = "Verify identity (passport chip and selfie)" };
-            verify.Clicked += async (_, _) => await Navigation.PushAsync(new VerifyIdentityPage(_home, _services.GetRequiredService<IPassportChipReader>(), profile.Personal));
+            verify.Clicked += async (_, _) => await Navigation.PushAsync(new VerifyIdentityPage(_home, _services.GetRequiredService<IPassportChipReader>(), _services.GetRequiredService<IMrzScanner>(), profile.Personal));
             _body.Children.Add(verify);
         }
 

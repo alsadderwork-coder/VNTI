@@ -136,7 +136,12 @@ public sealed record AnswerKeyView(string Country, string KeyId, System.Text.Jso
 public sealed record AnswerKeys(bool SealedAnswers, IReadOnlyList<AnswerKeyView> Keys);
 
 /// <summary>EF.SOD and DG1, base64, as the home service's verify-identity request takes them (ADR-027).</summary>
-public sealed record ChipDataInput(string Sod, Dictionary<int, string> DataGroups);
+public sealed record ChipDataInput(string Sod, Dictionary<int, string> DataGroups, string? AuthenticityToken = null, string? ActiveAuthenticationSignature = null, string? ChipAuthenticationResponse = null);
+
+/// <summary>ADR-063: the home service's challenge for the chip being read (base64 fields).</summary>
+public sealed record ChipChallengeView(string Token, string? ActiveAuthenticationChallenge, ChipAuthenticationChallengeView? ChipAuthentication);
+
+public sealed record ChipAuthenticationChallengeView(string Protocol, int? KeyId, string EphemeralPublicKey, string Command);
 
 /// <summary>ADR-041: a declared trip; status is checking, clear or actionNeeded, with reason codes.</summary>
 public sealed record TripView(

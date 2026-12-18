@@ -31,7 +31,8 @@ public sealed partial class DependencyRuleTests
     {
         // Vnti.Contracts holds the wire formats (federation protocol, credential formats) with no VNTI dependency (ADR-044).
         var references = References(Infra);
-        Assert.Equal(["Vnti.Contracts", "Vnti.Core"], references.Where(r => r.StartsWith("Vnti.", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        // ADR-063: Vnti.Mrtd (Doc 9303 chip protocols, no dependency) is shared by the phone and the home service's terminal.
+        Assert.Equal(["Vnti.Contracts", "Vnti.Core", "Vnti.Mrtd"], references.Where(r => r.StartsWith("Vnti.", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
         Assert.DoesNotContain(references, r => r.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal));
     }
 

@@ -49,7 +49,8 @@ public sealed class SyntheticChipIssuer
         return new SyntheticTrustMaterial(pki.Country, Convert.ToBase64String(pki.Csca.RawData), Convert.ToBase64String(pki.Crl));
     }
 
-    public SyntheticChip Issue(string issuingCountry, string documentNumber, string surname, string givenNames, DateOnly dateOfBirth, string faceToken)
+    /// <param name="extraGroups">ADR-063: further data groups (DG14, DG15 with a simulated chip's public keys) to sign into the SOD.</param>
+    public SyntheticChip Issue(string issuingCountry, string documentNumber, string surname, string givenNames, DateOnly dateOfBirth, string faceToken, IReadOnlyDictionary<int, byte[]>? extraGroups = null)
     {
         var number = documentNumber.ToUpperInvariant();
         var foreign = number.StartsWith("FOREIGN", StringComparison.Ordinal);
@@ -60,7 +61,13 @@ public sealed class SyntheticChipIssuer
         var printedBirth = number.StartsWith("MISMATCH", StringComparison.Ordinal) ? dateOfBirth.AddDays(1) : dateOfBirth;
         var dg1 = Dg1(Td3(issuingCountry.ToUpperInvariant(), number, surname, givenNames, printedBirth));
         var dg2 = Encoding.UTF8.GetBytes($"synthetic-dg2:{faceToken}");
-        var lds = LdsSecurityObject(new Dictionary<int, byte[]> { [1] = SHA256.HashData(dg1), [2] = SHA256.HashData(dg2) });
+        var hashes = new Dictionary<int, byte[]> { [1] = SHA256.HashData(dg1), [2] = SHA256.HashData(dg2) };
+        foreach (var (group, content) in extraGroups ?? new Dictionary<int, byte[]>())
+        {
+            hashes[group] = SHA256.HashData(content);
+        }
+
+        var lds = LdsSecurityObject(hashes);
 
         var cms = new SignedCms(new ContentInfo(new Oid(LdsSecurityObjectOid), lds), detached: false);
         var cmsSigner = new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, signer)
@@ -75,7 +82,13 @@ public sealed class SyntheticChipIssuer
             dg2 = Encoding.UTF8.GetBytes($"substituted-dg2:{faceToken}");
         }
 
-        return new SyntheticChip(Convert.ToBase64String(cms.Encode()), new Dictionary<int, string> { [1] = Convert.ToBase64String(dg1), [2] = Convert.ToBase64String(dg2) });
+        var groups = new Dictionary<int, string> { [1] = Convert.ToBase64String(dg1), [2] = Convert.ToBase64String(dg2) };
+        foreach (var (group, content) in extraGroups ?? new Dictionary<int, byte[]>())
+        {
+            groups[group] = Convert.ToBase64String(content);
+        }
+
+        return new SyntheticChip(Convert.ToBase64String(cms.Encode()), groups);
     }
 
     private CountryPki Pki(string country) => _pki.GetOrAdd(country, static c => CountryPki.Create(c));

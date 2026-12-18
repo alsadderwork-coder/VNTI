@@ -31,6 +31,20 @@ internal sealed class EcCurve
         Cofactor = h;
     }
 
+    /// <summary>Explicit domain parameters, as a passport's DG14 or DG15 often carries them.</summary>
+    public EcCurve(BigInteger p, BigInteger a, BigInteger b, EcPoint g, BigInteger n, int h)
+    {
+        Name = "explicit";
+        OpenSslName = string.Empty;
+        FieldLength = p.GetByteCount(isUnsigned: true);
+        P = p;
+        A = a;
+        B = b;
+        G = g;
+        N = n;
+        Cofactor = h;
+    }
+
     private EcCurve(EcCurve curve, EcPoint generator)
     {
         Name = curve.Name;

@@ -364,6 +364,7 @@ public static class DependencyRegister
         services.AddSingleton(new DocumentTypeCatalogue(configuration.GetSection("Profile:DocumentTypes").Get<List<DocumentTypeDefinition>>()));
         services.AddSingleton(new KycProviderRegistry(configuration.GetSection("Providers:Kyc").Get<List<Vnti.Core.Services.Providers.ProviderRegistration>>() ?? []));
         services.AddScoped(sp => Vault<SvcIdentityContinuity>(sp));
+        services.AddSingleton<Vnti.Infra.Security.Chip.ChipAuthenticityTerminal>();
         services.AddScoped(sp => Vault<SvcProfile>(sp));
         services.AddScoped(sp => Vault<SvcDuplicateReview>(sp));
         services.AddSingleton<CatalogueCache>();

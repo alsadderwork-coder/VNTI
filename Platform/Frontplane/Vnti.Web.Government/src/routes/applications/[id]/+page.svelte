@@ -41,6 +41,9 @@
 	const reasons = $derived((d.decisionReasons ?? []).filter((r) => r.outcome === (outcome === 'Grant' ? 'grant' : 'refuse')));
 	const chipVariant = (value: string | undefined) => (value === 'Verified' ? 'success' : value === 'Failed' ? 'destructive' : 'warning') as never;
 	const dataMatch = $derived(d.package?.evidence.find((e) => e.kind === 'DocumentDataMatch'));
+	// ADR-063 (walkthrough items 7 and 9): the home service's clone check, and whether the data match came from a printed MRZ only.
+	const authenticity = $derived(d.package?.evidence.find((e) => e.kind === 'ChipAuthenticity'));
+	const printedOnly = $derived(!!dataMatch?.method?.startsWith('printed MRZ'));
 	const decidable = $derived((s.status === 'UnderReview' || reconsidering) && s.claimedBy === data.me);
 	// Actions on the case that ask for a reason, each in a dialog.
 	let holding = $state(false);
@@ -168,7 +171,16 @@
 					<!-- ADR-063 (walkthrough item 8): chip status for the officer, with whether the typed details match the chip. -->
 					<Badge variant={chipVariant(d.package?.document.chipStatus)}>{status(d.package?.document.chipStatus)}</Badge>
 					<span class="ms-1 text-xs text-muted-foreground">{t(`case.chip.help.${d.package?.document.chipStatus ?? 'NotPresent'}` as never)}</span>
-					{#if dataMatch}<div class="text-xs"><Badge variant={dataMatch.outcome === 'Passed' ? 'success' : 'destructive'}>{t(dataMatch.outcome === 'Passed' ? 'case.chip.dataMatch' : 'case.chip.dataMismatch')}</Badge></div>{/if}
+					{#if authenticity}
+						<div class="text-xs" title={authenticity.method ?? ''}>
+							<Badge variant={authenticity.outcome === 'Passed' ? 'success' : authenticity.outcome === 'Failed' ? 'destructive' : 'warning'}>{t(`case.chip.authenticity.${authenticity.outcome}` as never)}</Badge>
+						</div>
+					{/if}
+					{#if dataMatch}
+						<div class="text-xs">
+							<Badge variant={dataMatch.outcome === 'Passed' ? (printedOnly ? 'warning' : 'success') : 'destructive'}>{t(printedOnly ? (dataMatch.outcome === 'Passed' ? 'case.chip.printedMatch' : 'case.chip.printedMismatch') : dataMatch.outcome === 'Passed' ? 'case.chip.dataMatch' : 'case.chip.dataMismatch')}</Badge>
+						</div>
+					{/if}
 				</div>
 				{#if d.package?.employer}
 					<div class="text-muted-foreground">{t('case.employer')}</div>

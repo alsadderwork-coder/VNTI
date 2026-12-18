@@ -8,6 +8,8 @@ COPY global.json Directory.Build.props Directory.Packages.props Vnti.slnx .edito
 COPY Platform/Backplane Platform/Backplane
 COPY Platform/Business Platform/Business
 COPY Platform/Simulation Platform/Simulation
+# ADR-063: the home service shares the Doc 9303 chip protocols with the phone.
+COPY Platform/Mobile/Vnti.Mrtd Platform/Mobile/Vnti.Mrtd
 COPY Platform/Cloud/trust Platform/Cloud/trust
 RUN set -e; \
     for p in Vnti.Api.Main Vnti.Api.Integration Vnti.Admin; do \

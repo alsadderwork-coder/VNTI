@@ -879,5 +879,10 @@ export const ar = {
 	'case.hit.purpose.previous': "اسم سابق",
 	'case.attachments.withheld': "محجوبة من الدولة المستضيفة: {types}. لا ترسل الدولة المستضيفة للمسافر هذه الأنواع من المستندات إلى هنا؛ قرّر من دونها.",
 	'set.withheld': "مستندات لا تُرسل إلى وجهة معيّنة",
-	'set.withheldHelp': "استثناءات فقط، سطر لكل استثناء بصيغة الدولة:النوع (مثل JM:bank-statement). يُرسل كل نوع آخر تطلبه الوجهة بموافقة المسافر."
+	'set.withheldHelp': "استثناءات فقط، سطر لكل استثناء بصيغة الدولة:النوع (مثل JM:bank-statement). يُرسل كل نوع آخر تطلبه الوجهة بموافقة المسافر.",
+	'case.chip.authenticity.Passed': "نجح فحص النسخ: أجابت الشريحة على تحدي VNTI بمفاتيحها الخاصة",
+	'case.chip.authenticity.Failed': "فشل فحص النسخ: قد تكون الشريحة منسوخة",
+	'case.chip.authenticity.NotChecked': "لم يُجرَ فحص النسخ (قُرئت الشريحة دون تحدي التطبيق)",
+	'case.chip.printedMatch': "المنطقة المقروءة آليًا المطبوعة فقط (دون شريحة): تطابق البيانات المدخلة، موثوقية منخفضة",
+	'case.chip.printedMismatch': "المنطقة المقروءة آليًا المطبوعة لا تطابق البيانات المدخلة أو سجل الجواز"
 } satisfies Record<keyof typeof en, string>;

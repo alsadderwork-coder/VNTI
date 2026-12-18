@@ -877,5 +877,10 @@ export const en = {
 	'case.hit.purpose.previous': "previous name",
 	'case.attachments.withheld': "Withheld by the hosting country: {types}. The traveller's hosting country does not send these document types here; decide without them.",
 	'set.withheld': "Documents withheld from a destination",
-	'set.withheldHelp': "Exceptions only, one per line as COUNTRY:type (for example JM:bank-statement). Every other document type a destination asks for is sent with the traveller's consent."
+	'set.withheldHelp': "Exceptions only, one per line as COUNTRY:type (for example JM:bank-statement). Every other document type a destination asks for is sent with the traveller's consent.",
+	'case.chip.authenticity.Passed': "Clone check passed: the chip answered VNTI's challenge with its own keys",
+	'case.chip.authenticity.Failed': "Clone check failed: the chip may be a copy",
+	'case.chip.authenticity.NotChecked': "Clone check not run (chip read without the app's challenge)",
+	'case.chip.printedMatch': "Printed MRZ only (no chip): matches the typed details, low assurance",
+	'case.chip.printedMismatch': "Printed MRZ does not match the typed details or the passport record"
 };
