@@ -65,7 +65,8 @@ The proxy (Caddy) obtains a Let's Encrypt certificate for each name the first ti
 5. **Start.** The first build takes a while.
    ```sh
    docker compose -f docker-compose.yml -f docker-compose.hosted.yml up -d --build
-   # the default nine countries; with the African ten as well: set VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO,KE,RW,UG,GH,NG,SN,CI,AO,ZM,ZA in .env and add --profile africa (see Let's Encrypt limits)
+   # hosted.env.example runs the nine Caribbean and Jordan countries (VNTI_COUNTRIES and COMPOSE_PROFILES=caribbean-all in .env, ADR-062);
+   # with the African ten as well: add their codes to VNTI_COUNTRIES and set COMPOSE_PROFILES=caribbean-all,africa (see Let's Encrypt limits)
    ```
    `devsetup` writes the demo secrets, the env files and the proxy configuration (`secrets/Caddyfile`) for your domain. The `migrator` then creates the databases, and the services start.
 6. **Check.** Run the smoke test from the server; it uses the public addresses:

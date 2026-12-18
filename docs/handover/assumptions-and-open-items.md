@@ -270,6 +270,7 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A260 | Hosting country refuses partially verified | If the country that hosts a partially verified traveller refuses such travellers, the traveller cannot apply until confirmed in person; the apply page says so | ADR-061 consequences | Let such a traveller move the profile to another member |
 | A261 | Residence sent only to the residency country | Other destinations see "verified" and the ResidencePermit evidence summary, not the permit expiry | ADR-061 decision 3; data minimisation | Send it to all |
 | A262 | Fast-track lanes stay deployment configuration | `Node:Programme:PartiallyVerified:FastTrack` (default no), renamed from `FirstVisit:FastTrack`; acceptance and trust of other confirmations are portal settings with dual control | ADR-061 decision 6 | Move lanes to the portal settings |
+| A263 | Four countries in the default local stack | JM, TT, BB and JO by default; GY, BS, HT, SR, BZ with `--profile caribbean-all`; hosted demo keeps nine through `hosted.env.example` | ADR-062; Docker Desktop on a 16 GB Windows laptop has about 8 GB by default and stopped answering with nine | Nine by default again, with the documented 10 GB minimum |
 
 ## Open items that need Ahmad or real environments
 

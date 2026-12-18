@@ -1,13 +1,13 @@
 # Running the VNTI pilot locally
 
-The local stack runs the P0 pilot on one machine with Docker: by default nine member countries, the eight Caribbean countries (Jamaica JM, Trinidad and Tobago TT, Barbados BB, Guyana GY, Bahamas BS, Haiti HT, Suriname SR, Belize BZ) and Jordan (JO, ADR-050: a simulated member with a civil register and PKD page); the ten African countries are added with one switch (see below), each with a traveller home service (its own databases and traveller portal) and a National Node (ADR-031, no central Hub), simulators for every external provider, the traveller portal, and one government portal per country with case work and, ADR-052, the Citizen profiles section that replaced the operations console. Everything uses synthetic data and development keys generated on first start.
+The local stack runs the P0 pilot on one machine with Docker: by default four member countries, Jamaica JM, Trinidad and Tobago TT, Barbados BB and Jordan (JO, ADR-050: a simulated member with a civil register and PKD page); the other Caribbean countries (Guyana GY, Bahamas BS, Haiti HT, Suriname SR, Belize BZ) and the ten African countries are added with switches (see below, ADR-062), each with a traveller home service (its own databases and traveller portal) and a National Node (ADR-031, no central Hub), simulators for every external provider, the traveller portal, and one government portal per country with case work and, ADR-052, the Citizen profiles section that replaced the operations console. Everything uses synthetic data and development keys generated on first start.
 
 To host the same stack as an internet-facing demo on one Hostinger VPS, see [deployment/hostinger.md](../deployment/hostinger.md) (ADR-036).
 
 ## Requirements
 
 - Docker Desktop (or Docker Engine) with Compose v2.
-- About 5 GB of free memory. First build downloads the .NET 10 SDK, Node 22 and PostgreSQL 17 images.
+- About 4 GB of memory for Docker for the default four countries, 10 GB for all nine (on Windows, Docker gets half of the PC's memory unless `%UserProfile%\.wslconfig` sets `[wsl2]` `memory=`). First build downloads the .NET 10 SDK, Node 22 and PostgreSQL 17 images.
 
 ## Start
 
@@ -17,10 +17,16 @@ From the repository root:
 docker compose -f Platform/Cloud/docker-compose.yml up --build -d
 ```
 
-The default set (nine countries, 66 containers) used about 5.5 GB of memory once started (measured 18 December 2026). The ten African countries (Kenya KE, Rwanda RW, Uganda UG, Ghana GH, Nigeria NG, Senegal SN, Côte d'Ivoire CI, Angola AO, Zambia ZM, South Africa ZA; ADR-060) run with the `africa` profile; all 19 countries are 136 containers and used about 13 GB, so they need a machine with 16 GB or more:
+The default set (ADR-062) is Jamaica, Trinidad and Tobago, Barbados and Jordan: 4 countries, 33 containers (31 running after setup), about 2.7 GB once started. Guyana, the Bahamas, Haiti, Suriname and Belize run with the `caribbean-all` profile; the nine countries are 68 containers and used about 6 GB (measured 18 December 2026). When Docker runs short of memory, services of some countries do not start and those countries are missing from the traveller's "Choose your nationality" list; on Windows the Docker engine itself may stop ("timed out dialing Hyper-V socket"). With a 16 GB Windows PC, set `memory=10GB` in `%UserProfile%\.wslconfig` under `[wsl2]` and run `wsl --shutdown` before starting all nine.
 
 ```bash
-VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO,KE,RW,UG,GH,NG,SN,CI,AO,ZM,ZA docker compose -f Platform/Cloud/docker-compose.yml --profile africa up --build -d
+VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO docker compose -f Platform/Cloud/docker-compose.yml --profile caribbean-all up --build -d
+```
+
+The ten African countries (Kenya KE, Rwanda RW, Uganda UG, Ghana GH, Nigeria NG, Senegal SN, Côte d'Ivoire CI, Angola AO, Zambia ZM, South Africa ZA; ADR-060) run with the `africa` profile; all 19 countries are 136 containers and used about 13 GB, so they need a machine with 24 GB or more:
+
+```bash
+VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO,KE,RW,UG,GH,NG,SN,CI,AO,ZM,ZA docker compose -f Platform/Cloud/docker-compose.yml --profile caribbean-all --profile africa up --build -d
 ```
 
 Every country runs on the simulators only: each Business host connects its payment, KYC, border, national ETA, screening, SLTD, financial evidence, card print and notification adapters to the simulators.
@@ -94,7 +100,7 @@ With the stack running, check every service and one traveller end to end (Node 2
 
 ```
 node Platform/Cloud/ops/smoke.mjs
-VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO,KE,RW,UG,GH,NG,SN,CI,AO,ZM,ZA node Platform/Cloud/ops/smoke.mjs   # with the africa profile
+VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO,KE,RW,UG,GH,NG,SN,CI,AO,ZM,ZA node Platform/Cloud/ops/smoke.mjs   # with the caribbean-all and africa profiles
 ```
 
 It checks the health of each home service, node and the simulators, each node's member list, the sign-in pages of

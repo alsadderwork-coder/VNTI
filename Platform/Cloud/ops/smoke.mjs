@@ -3,8 +3,8 @@
 // Checks every service of every country in VNTI_COUNTRIES, then runs one synthetic traveller end to end:
 // register at the first country's home service, verify the e-mail, complete the profile, apply to the second
 // country, pay at the payment simulator, and have that country's officer grant the case.
-//   node Platform/Cloud/ops/smoke.mjs                 (all nine demo countries, the default stack)
-//   VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO node Platform/Cloud/ops/smoke.mjs
+//   node Platform/Cloud/ops/smoke.mjs                 (JM, TT, BB, JO: the default stack, ADR-062)
+//   VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO node Platform/Cloud/ops/smoke.mjs   (with --profile caribbean-all)
 // Hosted demo (deployment/hostinger.md): VNTI_SMOKE_DOMAIN=<domain> uses https://<service>-<country>.<domain>; with the
 // demo gate on, VNTI_SMOKE_AUTH=user:password is sent to the portals, consoles and simulators. VNTI_SECRETS points at
 // a copy of the server's secrets folder (the test reads the demo users from it).
@@ -17,7 +17,7 @@ const secrets = process.env.VNTI_SECRETS ?? join(dirname(fileURLToPath(import.me
 const host = process.env.VNTI_SMOKE_HOST ?? 'localhost';
 const domain = process.env.VNTI_SMOKE_DOMAIN;
 const gate = process.env.VNTI_SMOKE_AUTH ? `Basic ${Buffer.from(process.env.VNTI_SMOKE_AUTH).toString('base64')}` : null;
-const countries = (process.env.VNTI_COUNTRIES ?? 'JM,TT,BB,GY,BS,HT,SR,BZ,JO').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean);
+const countries = (process.env.VNTI_COUNTRIES ?? 'JM,TT,BB,JO').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean);
 
 // Port plan of docker-compose.yml, in the order of Vnti.Admin/DevSetup/DemoCountries.cs.
 const order = ['JM', 'TT', 'BB', 'GY', 'BS', 'HT', 'SR', 'BZ', 'JO', 'KE', 'RW', 'UG', 'GH', 'NG', 'SN', 'CI', 'AO', 'ZM', 'ZA'];

@@ -3,11 +3,13 @@
 # profiles screens that used to be the operations console); plus
 # the provider simulators. ADR-044: each deployment runs a main host and an integration host, and each country one
 # Business host, so a country is five .NET processes plus its two portals. Only country names, codes and currencies are real; everything else is synthetic.
-# Default (Ahmad, 18 Dec 2026): the eight Caribbean countries (JM, TT, BB, GY, BS, HT, SR, BZ) and Jordan (JO, ADR-050: the
-# simulated member with the civil register and PKD page at http://localhost:5300/registry/jor). 68 containers.
+# Default (ADR-062, laptop-sized, about 2.7 GB): Jamaica, Trinidad and Tobago, Barbados and Jordan (JO, ADR-050: the
+# simulated member with the civil register and PKD page at http://localhost:5300/registry/jor).
 #   docker compose -f Platform/Cloud/docker-compose.yml up --build
+# All eight Caribbean countries and Jordan (ADR-060; about 6 GB, give Docker at least 10 GB):
+#   VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO docker compose -f Platform/Cloud/docker-compose.yml --profile caribbean-all up --build
 # With the ten African countries as well (KE, RW, UG, GH, NG, SN, CI, AO, ZM, ZA; 138 containers):
-#   VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO,KE,RW,UG,GH,NG,SN,CI,AO,ZM,ZA docker compose -f Platform/Cloud/docker-compose.yml --profile africa up --build
+#   VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO,KE,RW,UG,GH,NG,SN,CI,AO,ZM,ZA docker compose -f Platform/Cloud/docker-compose.yml --profile caribbean-all --profile africa up --build
 # Every country runs on the simulators only. Switching between the two sets needs fresh secrets and databases
 # (docker compose down with volumes, then a new secrets folder).
 # Redis cache and Kafka transport (ADR-043): off by default (the demo). To run as production does, switch both on
@@ -42,8 +44,8 @@ services:
     environment:
       # Optional: the LAN address of this machine, so a phone on the same network can use the stack (development/local-stack.md).
       VNTI_PUBLIC_HOST: ${VNTI_PUBLIC_HOST:-}
-      VNTI_COUNTRIES: ${VNTI_COUNTRIES:-JM,TT,BB,GY,BS,HT,SR,BZ,JO}
-    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.Admin && dotnet Vnti.Admin.dll dev-setup /secrets $${VNTI_COUNTRIES:-JM,TT,BB,GY,BS,HT,SR,BZ,JO} $${VNTI_PUBLIC_HOST:+--public-host=$$VNTI_PUBLIC_HOST} && chmod -R a+rX /secrets"]
+      VNTI_COUNTRIES: ${VNTI_COUNTRIES:-JM,TT,BB,JO}
+    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.Admin && dotnet Vnti.Admin.dll dev-setup /secrets $${VNTI_COUNTRIES:-JM,TT,BB,JO} $${VNTI_PUBLIC_HOST:+--public-host=$$VNTI_PUBLIC_HOST} && chmod -R a+rX /secrets"]
     volumes:
       - ./secrets:/secrets
 
@@ -200,6 +202,7 @@ services:
 
   business-gy:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["business-gy.env", "Vnti.Business.Guyana"]
     depends_on:
       devsetup:
@@ -207,6 +210,7 @@ services:
 
   business-bs:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["business-bs.env", "Vnti.Business.Bahamas"]
     depends_on:
       devsetup:
@@ -214,6 +218,7 @@ services:
 
   business-ht:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["business-ht.env", "Vnti.Business.Haiti"]
     depends_on:
       devsetup:
@@ -221,6 +226,7 @@ services:
 
   business-sr:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["business-sr.env", "Vnti.Business.Suriname"]
     depends_on:
       devsetup:
@@ -228,6 +234,7 @@ services:
 
   business-bz:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["business-bz.env", "Vnti.Business.Belize"]
     depends_on:
       devsetup:
@@ -401,6 +408,7 @@ services:
 
   home-gy:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["home-gy.env", "Vnti.Api.Main"]
     ports:
       - "5104:8080"
@@ -414,6 +422,7 @@ services:
 
   home-gy-integration:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["home-gy.env", "Vnti.Api.Integration"]
     ports:
       - "5114:8080"
@@ -427,6 +436,7 @@ services:
 
   home-bs:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["home-bs.env", "Vnti.Api.Main"]
     ports:
       - "5105:8080"
@@ -440,6 +450,7 @@ services:
 
   home-bs-integration:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["home-bs.env", "Vnti.Api.Integration"]
     ports:
       - "5115:8080"
@@ -453,6 +464,7 @@ services:
 
   home-ht:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["home-ht.env", "Vnti.Api.Main"]
     ports:
       - "5106:8080"
@@ -466,6 +478,7 @@ services:
 
   home-ht-integration:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["home-ht.env", "Vnti.Api.Integration"]
     ports:
       - "5116:8080"
@@ -479,6 +492,7 @@ services:
 
   home-sr:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["home-sr.env", "Vnti.Api.Main"]
     ports:
       - "5107:8080"
@@ -492,6 +506,7 @@ services:
 
   home-sr-integration:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["home-sr.env", "Vnti.Api.Integration"]
     ports:
       - "5117:8080"
@@ -505,6 +520,7 @@ services:
 
   home-bz:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["home-bz.env", "Vnti.Api.Main"]
     ports:
       - "5108:8080"
@@ -518,6 +534,7 @@ services:
 
   home-bz-integration:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["home-bz.env", "Vnti.Api.Integration"]
     ports:
       - "5118:8080"
@@ -916,6 +933,7 @@ services:
 
   node-gy:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["node-gy.env", "Vnti.Api.Main"]
     ports:
       - "5204:8080"
@@ -929,6 +947,7 @@ services:
 
   node-gy-integration:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["node-gy.env", "Vnti.Api.Integration"]
     ports:
       - "5214:8080"
@@ -942,6 +961,7 @@ services:
 
   node-bs:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["node-bs.env", "Vnti.Api.Main"]
     ports:
       - "5205:8080"
@@ -955,6 +975,7 @@ services:
 
   node-bs-integration:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["node-bs.env", "Vnti.Api.Integration"]
     ports:
       - "5215:8080"
@@ -968,6 +989,7 @@ services:
 
   node-ht:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["node-ht.env", "Vnti.Api.Main"]
     ports:
       - "5206:8080"
@@ -981,6 +1003,7 @@ services:
 
   node-ht-integration:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["node-ht.env", "Vnti.Api.Integration"]
     ports:
       - "5216:8080"
@@ -994,6 +1017,7 @@ services:
 
   node-sr:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["node-sr.env", "Vnti.Api.Main"]
     ports:
       - "5207:8080"
@@ -1007,6 +1031,7 @@ services:
 
   node-sr-integration:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["node-sr.env", "Vnti.Api.Integration"]
     ports:
       - "5217:8080"
@@ -1020,6 +1045,7 @@ services:
 
   node-bz:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["node-bz.env", "Vnti.Api.Main"]
     ports:
       - "5208:8080"
@@ -1033,6 +1059,7 @@ services:
 
   node-bz-integration:
     <<: *backplane
+    profiles: ["caribbean-all"]
     command: ["node-bz.env", "Vnti.Api.Integration"]
     ports:
       - "5218:8080"
@@ -1426,6 +1453,7 @@ services:
     restart: unless-stopped
 
   traveller-portal-gy:
+    profiles: ["caribbean-all"]
     image: vnti-traveller-portal:local
     pull_policy: never
     environment:
@@ -1449,6 +1477,7 @@ services:
     restart: unless-stopped
 
   traveller-portal-bs:
+    profiles: ["caribbean-all"]
     image: vnti-traveller-portal:local
     pull_policy: never
     environment:
@@ -1472,6 +1501,7 @@ services:
     restart: unless-stopped
 
   traveller-portal-ht:
+    profiles: ["caribbean-all"]
     image: vnti-traveller-portal:local
     pull_policy: never
     environment:
@@ -1495,6 +1525,7 @@ services:
     restart: unless-stopped
 
   traveller-portal-sr:
+    profiles: ["caribbean-all"]
     image: vnti-traveller-portal:local
     pull_policy: never
     environment:
@@ -1518,6 +1549,7 @@ services:
     restart: unless-stopped
 
   traveller-portal-bz:
+    profiles: ["caribbean-all"]
     image: vnti-traveller-portal:local
     pull_policy: never
     environment:
@@ -1880,6 +1912,7 @@ services:
     restart: unless-stopped
 
   government-portal-gy:
+    profiles: ["caribbean-all"]
     image: vnti-government-portal:local
     pull_policy: never
     environment:
@@ -1904,6 +1937,7 @@ services:
     restart: unless-stopped
 
   government-portal-bs:
+    profiles: ["caribbean-all"]
     image: vnti-government-portal:local
     pull_policy: never
     environment:
@@ -1928,6 +1962,7 @@ services:
     restart: unless-stopped
 
   government-portal-ht:
+    profiles: ["caribbean-all"]
     image: vnti-government-portal:local
     pull_policy: never
     environment:
@@ -1952,6 +1987,7 @@ services:
     restart: unless-stopped
 
   government-portal-sr:
+    profiles: ["caribbean-all"]
     image: vnti-government-portal:local
     pull_policy: never
     environment:
@@ -1976,6 +2012,7 @@ services:
     restart: unless-stopped
 
   government-portal-bz:
+    profiles: ["caribbean-all"]
     image: vnti-government-portal:local
     pull_policy: never
     environment:
