@@ -116,6 +116,9 @@
     <property name="EmailVerificationCodeHash">
       <column name="email_verification_code_hash" unique="false" sql-type="text" />
     </property>
+    <property name="PasswordResetHash">
+      <column name="password_reset_hash" unique="false" sql-type="text" />
+    </property>
     <property name="FailedSignIns" column="failed_sign_ins" not-null="true" />
     <property name="LockedUntil" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="locked_until" />
     <property name="SecondFactor">
@@ -1464,6 +1467,15 @@
     <property name="RequestedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="requested_at" not-null="true" />
     <property name="StartedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="started_at" />
     <property name="CompletedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" />
+    <property name="Purpose">
+      <column name="purpose" unique="false" sql-type="text" />
+    </property>
+    <property name="StayDays" column="stay_days" />
+    <property name="DepartureAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="departure_at" />
+    <property name="IdentityRechecked" column="identity_rechecked" not-null="true" />
+    <property name="DecidedBy">
+      <column name="decided_by" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="SeedHistory" table="seed_history">
     <id name="Id" column="id" type="Guid">

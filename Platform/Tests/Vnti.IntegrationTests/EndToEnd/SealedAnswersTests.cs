@@ -14,6 +14,8 @@ namespace Vnti.IntegrationTests.EndToEnd;
 /// </summary>
 public sealed class SealedAnswersTests(PostgresFixture postgres)
 {
+    private static readonly Dictionary<string, string> PurposeAnswers = new() { ["purpose"] = "Tourism" };
+
     [Fact]
     public async Task Answers_sealed_at_home_reach_the_destination_and_are_never_stored_readable_at_home()
     {
@@ -23,6 +25,9 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
         var home = stack.Client("home-tt");
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        // ADR-063: the seeded pre-clearances ask nothing; both destinations ask a question here.
+        await TravellerFlow.PublishVersionAsync(stack, "JM", TravellerFlow.AddPurpose, ct, home);
+        await TravellerFlow.PublishVersionAsync(stack, "TT", TravellerFlow.AddPurpose, ct, home);
 
         var keys = await home.GetFromJsonAsync<JsonElement>("/answer-keys", ct);
         Assert.True(keys.GetProperty("sealedAnswers").GetBoolean());
@@ -61,6 +66,8 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
         var home = stack.Client("home-tt"); // ADR-051: hosted by TT, which decides first
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        await TravellerFlow.PublishVersionAsync(stack, "JM", TravellerFlow.AddPurpose, ct, home);
+        await TravellerFlow.PublishVersionAsync(stack, "TT", TravellerFlow.AddPurpose, ct, home);
         var keys = await home.GetFromJsonAsync<JsonElement>("/answer-keys", ct);
         Assert.False(keys.GetProperty("sealedAnswers").GetBoolean());
         JsonObject KeyOf(string country) => JsonNode.Parse(keys.GetProperty("keys").EnumerateArray().Single(k => k.GetProperty("country").GetString() == country).GetProperty("jwk").GetRawText())!.AsObject();
@@ -72,7 +79,7 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
         var both = await home.PostAsJsonAsync("/api/traveller/submissions", new
         {
             consentGiven = true,
-            items = new[] { new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers = TravellerFlow.Answers, sealedAnswers = SealedAnswers.Seal("TT-PRECLEARANCE", TravellerFlow.Answers, KeyOf("TT")) } },
+            items = new[] { new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers = PurposeAnswers, sealedAnswers = SealedAnswers.Seal("TT-PRECLEARANCE", PurposeAnswers, KeyOf("TT")) } },
         }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, both.StatusCode);
 
@@ -82,8 +89,8 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
             consentGiven = true,
             items = new object[]
             {
-                new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers = new Dictionary<string, string>(), sealedAnswers = SealedAnswers.Seal("TT-PRECLEARANCE", TravellerFlow.Answers, KeyOf("TT")) },
-                new { destination = "JM", productCode = "JM-PRECLEARANCE", expedited = false, answers = new Dictionary<string, string>(), sealedAnswers = SealedAnswers.Seal("TT-PRECLEARANCE", TravellerFlow.Answers, KeyOf("JM")) },
+                new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers = new Dictionary<string, string>(), sealedAnswers = SealedAnswers.Seal("TT-PRECLEARANCE", PurposeAnswers, KeyOf("TT")) },
+                new { destination = "JM", productCode = "JM-PRECLEARANCE", expedited = false, answers = new Dictionary<string, string>(), sealedAnswers = SealedAnswers.Seal("TT-PRECLEARANCE", PurposeAnswers, KeyOf("JM")) },
             },
         }, ct);
         Assert.True(submitted.IsSuccessStatusCode, await submitted.Content.ReadAsStringAsync(ct));
@@ -97,7 +104,7 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
         var stale = await home.PostAsJsonAsync($"/api/traveller/submissions/{application}/countries", new
         {
             consentGiven = true,
-            items = new[] { new { destination = "JM", productCode = "JM-PRECLEARANCE", expedited = false, answers = new Dictionary<string, string>(), sealedAnswers = SealedAnswers.Seal("JM-PRECLEARANCE", TravellerFlow.Answers, KeyOf("TT")) } },
+            items = new[] { new { destination = "JM", productCode = "JM-PRECLEARANCE", expedited = false, answers = new Dictionary<string, string>(), sealedAnswers = SealedAnswers.Seal("JM-PRECLEARANCE", PurposeAnswers, KeyOf("TT")) } },
         }, ct);
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
     }

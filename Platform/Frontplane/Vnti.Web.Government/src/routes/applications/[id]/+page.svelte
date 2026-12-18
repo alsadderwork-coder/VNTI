@@ -174,16 +174,32 @@
 			<Card>
 				<CardHeader icon={Plane}><CardTitle>{t('case.trips')}</CardTitle><CardDescription>{t('case.trips.description')}</CardDescription></CardHeader>
 				<CardContent>
-					<Table columns={[t('case.trips.service'), t('case.trips.date'), t('apps.status'), t('case.trips.reasons')]}>
+					<Table columns={[t('case.trips.service'), t('case.trips.date'), t('case.trips.declared'), t('apps.status'), t('case.trips.reasons')]}>
 							{#each data.trips as trip (trip.id)}
 								<tr>
-									<td>{t(`case.trips.mode.${trip.mode}`)}{trip.serviceNumber ? ` · ${trip.serviceNumber}` : ''}{trip.carrier ? ` · ${trip.carrier}` : ''}</td>
+									<td>{t(`case.trips.mode.${trip.mode}`)}{trip.serviceNumber ? ` · ${trip.serviceNumber}` : ''}{trip.carrier ? ` · ${trip.carrier}` : ''}{#if trip.departureAt}<div class="text-xs text-muted-foreground">{t('case.trips.departs', { when: when(trip.departureAt) })}</div>{/if}</td>
 									<td><span dir="ltr">{trip.arrivalDate}</span></td>
-									<td><Badge variant={trip.status === 'Clear' ? 'success' : trip.status === 'ActionNeeded' ? 'destructive' : 'outline'}>{t(`case.trips.status.${trip.status}`)}</Badge></td>
+									<td class="text-xs">
+										{#if trip.purpose}<div>{t('case.trips.purpose', { code: trip.purpose })}</div>{/if}
+										{#if trip.stayDays}<div>{t('case.trips.stay', { days: trip.stayDays })}</div>{/if}
+										<div class="text-muted-foreground">{trip.identityRechecked ? t('case.trips.identityRechecked') : t('case.trips.identityNotRechecked')}</div>
+									</td>
+									<td>
+										<Badge variant={trip.status === 'Clear' ? 'success' : trip.status === 'ActionNeeded' ? 'destructive' : trip.status === 'AwaitingOfficer' ? 'warning' : 'outline'}>{t(`case.trips.status.${trip.status}`)}</Badge>
+										{#if trip.decidedBy}<div class="mt-1 text-xs text-muted-foreground">{t('case.trips.decidedBy', { name: trip.decidedBy })}</div>{/if}
+										{#if trip.status === 'AwaitingOfficer' && data.canDecideTrips}
+											<form method="POST" action="?/tripDecision" class="mt-2 flex flex-wrap gap-2">
+												<input type="hidden" name="checkId" value={trip.id} />
+												<Button size="sm" type="submit" name="clear" value="true">{t('case.trips.clear')}</Button>
+												<Button size="sm" variant="outline" type="submit" name="clear" value="false">{t('case.trips.actionNeeded')}</Button>
+											</form>
+										{/if}
+									</td>
 									<td class="font-mono text-xs text-muted-foreground">{trip.reasons.join(', ')}</td>
 								</tr>
 							{/each}
 					</Table>
+					<p class="mt-3 text-xs text-muted-foreground">{t('case.trips.noAnswer')}</p>
 				</CardContent>
 			</Card>
 		{/if}

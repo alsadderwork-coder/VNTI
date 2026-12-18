@@ -739,5 +739,20 @@ export const adminEn = {
 	'set.chipPassportRequired': "Chip passport required",
 	'set.chipPassportRequiredHelp': "On: a traveller whose passport chip VNTI has not verified is refused before payment. Off: a passport without a verified chip goes to officer review.",
 	'set.travellerNoteFreeText': "Officers may add free text to the traveller's note",
-	'set.travellerNoteFreeTextHelp': "Off: the traveller sees only the reason chosen from the list. The free text travels through the hosting country to the traveller."
+	'set.travellerNoteFreeTextHelp': "Off: the traveller sees only the reason chosen from the list. The free text travels through the hosting country to the traveller.",
+	'case.trips.declared': "Declared",
+	'case.trips.departs': "Departs {when}",
+	'case.trips.purpose': "Purpose: {code}",
+	'case.trips.stay': "Stay: {days} days",
+	'case.trips.identityRechecked': "Identity re-checked before the request",
+	'case.trips.identityNotRechecked': "Identity not re-checked (older trip)",
+	'case.trips.status.AwaitingOfficer': "Waiting for an officer",
+	'case.trips.decidedBy': "Decided by {name}",
+	'case.trips.clear': "Clear the trip",
+	'case.trips.actionNeeded': "Ask the traveller to contact us",
+	'case.trips.done.cleared': "Trip cleared. The traveller is told.",
+	'case.trips.done.actionNeeded': "The traveller is asked to contact you. The pre-clearance stays valid.",
+	'case.trips.noAnswer': "A trip nobody answers before departure is not refused: the traveller is processed at the border as usual. Asking the traveller to act never revokes the pre-clearance.",
+	'des.trip.autoClear': "Clear automatically when the trip path passes",
+	'des.trip.autoClearHelp': "Off: a trip that passes every check waits for an officer to clear it."
 };

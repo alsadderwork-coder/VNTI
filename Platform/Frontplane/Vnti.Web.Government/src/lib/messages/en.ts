@@ -825,4 +825,17 @@ export const en = {
 	'pkd.origin.pull': "Pull now",
 	'pkd.origin.scheduled': "Scheduled",
 	'pkd.origin.upload': "Upload",
+	'reset.forgotLink': "Forgot your password?",
+	'reset.forgotTitle': "Reset your password",
+	'reset.forgotLead': "Enter the e-mail address of your account. If it has an account, we send a code to it.",
+	'reset.send': "Send the code",
+	'reset.backToSignIn': "Back to sign in",
+	'reset.title': "Choose a new password",
+	'reset.lead': "Enter the code from the e-mail and a new password of at least 15 characters. The code works once and expires after 30 minutes.",
+	'reset.sent': "If this address has an account, a code is on its way. Check your e-mail.",
+	'reset.code': "Code from the e-mail",
+	'reset.submit': "Set the new password",
+	'reset.again': "Send a new code",
+	'reset.failed': "The code is wrong or expired. Ask for a new one.",
+	'reset.done': "Your password was changed and every session was signed out. Sign in with the new password."
 };

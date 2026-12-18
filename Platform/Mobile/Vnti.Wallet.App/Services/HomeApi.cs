@@ -138,8 +138,16 @@ public sealed class HomeApi(HttpClient http)
     /// <summary>ADR-041: the traveller's declared trips and the destinations' pre-travel answers.</summary>
     public Task<List<TripView>> TripsAsync(CancellationToken ct) => GetAsync<List<TripView>>("/api/traveller/trips", ct);
 
-    public Task<TripView> AddTripAsync(Guid draftId, string mode, string? carrier, string? serviceNumber, DateOnly arrivalDate, string? bookingReference, CancellationToken ct) =>
-        SendAsync<TripView>(HttpMethod.Post, "/api/traveller/trips", new { draftId, mode, carrier, serviceNumber, arrivalDate = arrivalDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), bookingReference }, ct);
+    public Task<List<TripClearanceOption>> TripOptionsAsync(CancellationToken ct) => GetAsync<List<TripClearanceOption>>("/api/traveller/trips/options", ct);
+
+    /// <summary>ADR-063: "Get clearance" for a trip, with a new selfie for the identity re-check.</summary>
+    public Task<TripView> AddTripAsync(Guid draftId, string mode, string? carrier, string? serviceNumber, DateOnly arrivalDate, string? bookingReference,
+        DateTimeOffset departureAt, string purpose, int stayDays, string faceToken, CancellationToken ct) =>
+        SendAsync<TripView>(HttpMethod.Post, "/api/traveller/trips", new
+        {
+            draftId, mode, carrier, serviceNumber, arrivalDate = arrivalDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), bookingReference,
+            departureAt, purpose, stayDays, faceToken,
+        }, ct);
 
     public Task RemoveTripAsync(Guid id, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Delete, $"/api/traveller/trips/{id}", null, ct);
 

@@ -93,8 +93,8 @@ public sealed class ApplicantFormTests
     [Fact]
     public void A_control_may_not_reuse_a_question_id()
     {
-        var seed = Seed();
-        Assert.NotEmpty(seed.Questions);
+        // ADR-063: the seeded pre-clearance asks no questions; give it one to clash with.
+        var seed = Seed() with { Questions = [new QuestionDefinition("purpose", "Purpose of travel", QuestionDefinition.Text, true)] };
         var clash = new FormLayout([new FormRow("r", 1, [new FormColumn("c", [new FormControl(seed.Questions[0].Id, FormControlKinds.Textbox, En("T"))])])]);
         Assert.Contains((seed with { Forms = [new ApplicantForm("A1", null, En("A"), clash)] }).Validate(), p => p.Contains("also a question"));
     }

@@ -149,7 +149,14 @@ public sealed record TripView(
     string Status,
     IReadOnlyList<string> Reasons,
     DateTimeOffset? CheckedAt,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? DepartureAt = null,
+    string? Purpose = null,
+    int? StayDays = null,
+    bool IdentityRechecked = false);
+
+/// <summary>ADR-063: a granted authorisation trip clearance can be asked under, with the destination's window, longest stay and purposes.</summary>
+public sealed record TripClearanceOption(Guid DraftId, string Destination, string? ApplicationNumber, int WindowHours, int MaxStayDays, IReadOnlyList<LookupOption> Purposes);
 
 /// <summary>ADR-040: one document the traveller uploaded for a destination's service.</summary>
 public sealed record AttachmentView(Guid Id, string Destination, string ProductCode, string RequirementCode, string FileName, string MediaType, int SizeBytes, Guid? DraftId, DateTimeOffset UploadedAt, DateTimeOffset? SentAt);

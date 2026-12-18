@@ -84,6 +84,9 @@ public static class WorkflowCatalogue
             new(WorkflowFacts.RiskSeverity, FactTypes.Number, "risk", new("Risk severity (1 to 5)", "شدة المخاطر (1 إلى 5)")),
             new(WorkflowFacts.TripMode, FactTypes.Choice, "trip", new("Trip: mode of travel", "الرحلة: وسيلة السفر"), WorkflowFacts.TripModes),
             new(WorkflowFacts.TripDaysToArrival, FactTypes.Number, "trip", new("Trip: days until arrival", "الرحلة: الأيام حتى الوصول")),
+            new(WorkflowFacts.TripPurpose, FactTypes.Text, "trip", new("Trip: purpose code", "الرحلة: رمز الغرض")),
+            new(WorkflowFacts.TripStayDays, FactTypes.Number, "trip", new("Trip: days of stay", "الرحلة: أيام الإقامة")),
+            new(WorkflowFacts.TripIdentityRechecked, FactTypes.Boolean, "trip", new("Trip: identity re-checked", "الرحلة: أُعيد التحقق من الهوية")),
         };
 
         facts.AddRange(Activities.Select(a => new FactDescriptor(WorkflowFacts.ActivityPrefix + a.Code, FactTypes.Choice, "activity", a.Name, a.Results)));

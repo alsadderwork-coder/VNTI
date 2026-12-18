@@ -17,6 +17,9 @@ public class UserAccount
     public virtual string DisplayName { get; set; } = string.Empty;
     public virtual DateTimeOffset? EmailVerifiedAt { get; set; }
     public virtual string? EmailVerificationCodeHash { get; set; }
+
+    /// <summary>ADR-063 (walkthrough item 1): hash of the single-use password reset code, its expiry and the wrong attempts so far.</summary>
+    public virtual string? PasswordResetHash { get; set; }
     public virtual int FailedSignIns { get; set; }
     public virtual DateTimeOffset? LockedUntil { get; set; }
     public virtual string? SecondFactor { get; set; }

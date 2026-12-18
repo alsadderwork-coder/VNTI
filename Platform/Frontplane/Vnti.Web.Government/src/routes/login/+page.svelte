@@ -33,9 +33,13 @@
 	<form method="POST" class="grid gap-4">
 		{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 		{#if page.url.searchParams.get('accepted')}<Alert>{t('login.accepted')}</Alert>{/if}
+		{#if page.url.searchParams.get('reset')}<Alert>{t('reset.done')}</Alert>{/if}
 		<Label>{t('common.email')}<Input name="email" type="email" required autocomplete="username" value={form?.email ?? ''} /></Label>
 		<Label>{t('common.password')}<Input name="password" type="password" required autocomplete="current-password" /></Label>
 		<Button type="submit" size="lg" class="mt-2 w-full">{t('common.signIn')}</Button>
-		<a class="text-center text-sm text-primary hover:underline" href="/accept-invitation">{t('login.haveCode')}</a>
+		<div class="flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm">
+			<a class="text-primary hover:underline" href="/forgot-password">{t('reset.forgotLink')}</a>
+			<a class="text-primary hover:underline" href="/accept-invitation">{t('login.haveCode')}</a>
+		</div>
 	</form>
 </LoginShell>

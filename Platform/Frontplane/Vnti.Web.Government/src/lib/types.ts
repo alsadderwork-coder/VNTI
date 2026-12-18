@@ -425,10 +425,16 @@ export interface TripCheckView {
 	carrier: string | null;
 	serviceNumber: string | null;
 	arrivalDate: string;
-	status: 'Queued' | 'Running' | 'Clear' | 'ActionNeeded';
+	status: 'Queued' | 'Running' | 'AwaitingOfficer' | 'Clear' | 'ActionNeeded';
 	reasons: string[];
 	requestedAt: string;
 	completedAt: string | null;
+	/** ADR-063: what the traveller declared when asking for trip clearance. */
+	departureAt: string | null;
+	purpose: string | null;
+	stayDays: number | null;
+	identityRechecked: boolean;
+	decidedBy: string | null;
 }
 
 /** ADR-045: a product or block with its versions, as AMAN's grouped workflow list. */

@@ -14,7 +14,7 @@ namespace Vnti.IntegrationTests.EndToEnd;
 /// </summary>
 public sealed class HomeFirstTests(PostgresFixture postgres)
 {
-    private static readonly Dictionary<string, string> Answers = new() { ["purpose"] = "Business", ["arrivalDate"] = "2027-04-01", ["stayDays"] = "7", ["funds"] = "4000" };
+    private static readonly Dictionary<string, string> Answers = new();
 
     private static Task<PilotStack> StartAsync(PostgresFixture postgres) =>
         PilotStack.StartAsync(postgres, (country, builder) =>

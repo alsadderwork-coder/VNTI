@@ -141,6 +141,27 @@ public sealed class SvcTravellerAccounts(UnitOfWork vault, SvcAudit vaultAudit, 
             cancellationToken);
     }
 
+    /// <summary>
+    /// ADR-063 (walkthrough item 1): "Forgot password". Sends a single-use code to the address when it has a traveller
+    /// account here; does nothing otherwise, and the caller answers the same either way.
+    /// </summary>
+    public async Task ForgotPasswordAsync(string email, CancellationToken cancellationToken)
+    {
+        if (await auth.IssueResetCodeAsync(email, AccountKind.Traveller, cancellationToken) is not { } issued)
+        {
+            return;
+        }
+
+        var traveller = await vault.Session.Query<Traveller>().SingleOrDefaultAsync(t => t.AccountId == issued.Account.Id, cancellationToken);
+        var (subject, body) = TravellerNotices.PasswordResetCode(traveller?.PreferredLanguage ?? "en", issued.Code, (int)SvcAccountAuth.ResetCodeLifetime.TotalMinutes);
+        await vault.Session.EnqueueAsync(OutboxMessage.LocalRecipient, MessageTypes.NotifyTraveller, MessagePurposes.TravellerNotification, $"{issued.Account.Id}:reset",
+            new NotifyTravellerV1(issued.Account.Id, subject, body), timeProvider.GetUtcNow(), cancellationToken);
+    }
+
+    /// <summary>ADR-063: false for a wrong or expired code. On success every session of the account ends.</summary>
+    public Task<bool> ResetPasswordAsync(string email, string code, string password, CancellationToken cancellationToken) =>
+        auth.ResetPasswordAsync(email, AccountKind.Traveller, code, password, cancellationToken);
+
     /// <summary>The language for this traveller's notifications; the portal sets it when the traveller switches language.</summary>
     public async Task SetLanguageAsync(Guid accountId, string language, CancellationToken cancellationToken)
     {

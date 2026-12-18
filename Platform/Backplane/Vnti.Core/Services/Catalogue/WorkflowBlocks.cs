@@ -110,7 +110,7 @@ public static class WorkflowBlocks
             }
         }
 
-        return (new WorkflowDefinition(steps, Outer(workflow.TripEntry)), problems);
+        return (new WorkflowDefinition(steps, Outer(workflow.TripEntry), workflow.TripAutoClear), problems);
     }
 
     private static WorkflowStep Retarget(WorkflowStep step, Func<string?, string?> map, Func<string, string> fact) => step with

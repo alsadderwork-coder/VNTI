@@ -29,7 +29,7 @@
 	const version = $derived(data.version);
 	const editable = $derived(version.status === 'Draft');
 	// The designer edits the definition as designed: block steps stay blocks until the version is submitted.
-	type Flow = { steps: Step[]; tripEntry?: string | null };
+	type Flow = { steps: Step[]; tripEntry?: string | null; tripAutoClear?: boolean };
 	type Variant = { name: string; nationalities: string[]; workflow: Flow };
 	const initial = untrack(() => JSON.parse(data.version.designJson ?? data.version.definitionJson) as Record<string, unknown> & { workflow?: Flow; nationalityWorkflows?: Variant[] | null });
 	let definition = $state(initial);
@@ -40,10 +40,12 @@
 	let steps = $state<Step[]>(initial.workflow?.steps ?? []);
 	// ADR-041: where a declared trip reopens the run; none means the destination answers from its record alone.
 	let tripEntry = $state<string | null>(initial.workflow?.tripEntry ?? null);
+	// ADR-063: off holds a trip that passed every check for an officer instead of answering "clear" at once.
+	let tripAutoClear = $state<boolean>(initial.workflow?.tripAutoClear ?? true);
 	let nationalitiesText = $state('');
 
 	function live(): Flow {
-		return { ...$state.snapshot(activeFlow < 0 ? mainFlow : variants[activeFlow].workflow), steps: $state.snapshot(steps), tripEntry: tripEntry || null };
+		return { ...$state.snapshot(activeFlow < 0 ? mainFlow : variants[activeFlow].workflow), steps: $state.snapshot(steps), tripEntry: tripEntry || null, tripAutoClear };
 	}
 	function selectFlow(index: number) {
 		const now = live();
@@ -53,6 +55,7 @@
 		const next = index < 0 ? mainFlow : variants[index].workflow;
 		steps = next.steps ?? [];
 		tripEntry = next.tripEntry ?? null;
+		tripAutoClear = next.tripAutoClear ?? true;
 		nationalitiesText = index < 0 ? '' : variants[index].nationalities.join(', ');
 	}
 	function addVariant() {
@@ -99,6 +102,7 @@
 		JSON.stringify(steps);
 		JSON.stringify(variants.map((v) => [v.name, v.nationalities]));
 		void tripEntry;
+		void tripAutoClear;
 		if (first) first = false;
 		else dirty = true;
 		clearTimeout(timer);
@@ -159,6 +163,7 @@
 			nationalitiesText = '';
 			steps = parsed.workflow?.steps ?? [];
 			tripEntry = parsed.workflow?.tripEntry ?? null;
+			tripAutoClear = parsed.workflow?.tripAutoClear ?? true;
 			toast.success(t('des.jsonApplied'));
 		} catch {
 			toast.error(t('prod.done.invalidJson'));
@@ -232,6 +237,11 @@
 				{#each steps.slice(1).filter((s) => s.type !== 'end') as s (s.id)}<option value={s.id}>{s.name ?? s.id}</option>{/each}
 			</select>
 			<span class="text-xs text-muted-foreground">{t('des.trip.help')}</span>
+			<label class="flex items-center gap-2" title={t('des.trip.autoClearHelp')}>
+				<input type="checkbox" class="size-4 accent-primary" bind:checked={tripAutoClear} disabled={!editable} />
+				{t('des.trip.autoClear')}
+			</label>
+			{#if !tripAutoClear}<span class="text-xs text-muted-foreground">{t('des.trip.autoClearHelp')}</span>{/if}
 		</div>
 		<div class="lg:h-[calc(100dvh-17rem)] lg:min-h-[34rem]">
 			<FlowDesigner {tripEntry} bind:steps catalogue={data.catalogue} connections={data.connections} blocks={data.blocks} issues={validation.issues} {run} readonly={!editable} {locale} {t} />

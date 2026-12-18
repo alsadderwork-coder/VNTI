@@ -21,7 +21,8 @@ export const load: PageServerLoad = async ({ locals, cookies, params }) => {
 	const workflow = canControl
 		? await api.call<WorkflowActions>(cookies, countryPath(`/applications/${params.id}/workflow/actions`)).catch(() => null)
 		: null;
-	return { detail, crossBorder, trips, workflow, me: account.id };
+	const canDecideTrips = permissionsOf(account).has(P.applicationsDecide);
+	return { detail, crossBorder, trips, workflow, me: account.id, canDecideTrips };
 };
 
 async function post(cookies: Parameters<typeof api.call>[0], path: string, body: unknown, done: string) {
@@ -51,6 +52,12 @@ export const actions: Actions = {
 	terminate: async ({ request, cookies, params, locals }) => {
 		const form = await request.formData();
 		return post(cookies, `/applications/${params.id}/workflow/terminate`, { reason: String(form.get('reason') ?? '').trim() }, i18n(locals.locale).t('wfc.done.terminated'));
+	},
+	// ADR-063: clear, or ask the traveller to act on, a trip the workflow held for an officer.
+	tripDecision: async ({ request, cookies, params, locals }) => {
+		const form = await request.formData();
+		const clear = form.get('clear') === 'true';
+		return post(cookies, `/applications/${params.id}/trips/${String(form.get('checkId') ?? '')}/decision`, { clear }, i18n(locals.locale).t(clear ? 'case.trips.done.cleared' : 'case.trips.done.actionNeeded'));
 	},
 	claim: ({ cookies, params, locals }) => post(cookies, `/applications/${params.id}/claim`, undefined, i18n(locals.locale).t('case.done.claimed')),
 	decide: async ({ request, cookies, params, locals }) => {

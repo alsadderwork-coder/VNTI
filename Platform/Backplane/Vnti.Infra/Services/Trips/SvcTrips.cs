@@ -25,21 +25,36 @@ using Vnti.Infra.Settings;
 
 namespace Vnti.Infra.Services.Trips;
 
-/// <summary>What the traveller declares (ADR-041 decision 1). The booking reference stays in this service.</summary>
-public sealed record TripInput(Guid DraftId, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate, string? BookingReference);
+/// <summary>
+/// What the traveller declares when they ask for trip clearance (ADR-041 decision 1, ADR-063 walkthrough item 14). The
+/// booking reference stays in this service. <paramref name="FaceToken"/> is a new capture for the identity re-check.
+/// </summary>
+public sealed record TripInput(Guid DraftId, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate, string? BookingReference,
+    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, string? FaceToken = null);
 
-public sealed record TripView(Guid Id, Guid DraftId, string Destination, string? ApplicationNumber, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate, string? BookingReference, string Status, IReadOnlyList<string> Reasons, DateTimeOffset? CheckedAt, DateTimeOffset CreatedAt);
+public sealed record TripView(Guid Id, Guid DraftId, string Destination, string? ApplicationNumber, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate, string? BookingReference, string Status, IReadOnlyList<string> Reasons, DateTimeOffset? CheckedAt, DateTimeOffset CreatedAt,
+    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false);
+
+/// <summary>What the trip clearance form offers for one granted authorisation: the destination's window, purposes and longest stay.</summary>
+public sealed record TripClearanceOption(Guid DraftId, string Destination, string? ApplicationNumber, int WindowHours, int MaxStayDays, IReadOnlyList<LookupOption> Purposes);
 
 /// <summary>
 /// Trips the traveller declares in the app or portal, and the home service's side of the pre-travel check (ADR-041):
 /// it sends the trip to the destination that granted the authorisation, keeps the answer, and answers the destination's
 /// consultIssuer request about the record it issued (profile, travel document, identity evidence, card). The answer
-/// carries a result and reason codes only.
+/// carries a result and reason codes only. ADR-063 (walkthrough item 14): a trip is "Get clearance", the second level after
+/// the pre-clearance. It opens a set number of hours before departure (each destination's setting), re-checks the
+/// traveller's identity with a new capture, and asks the trip details the pre-clearance no longer asks: dates, flight,
+/// purpose (the destination's list) and length of stay.
 /// </summary>
-public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, TimeProvider timeProvider, HomeProgrammeOptions programme)
+public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, SvcCatalogue catalogue, TimeProvider timeProvider, HomeProgrammeOptions programme)
 {
     public const int MaxUpcoming = 20;
     public const int MaxDaysAhead = 365;
+    public const string PurposeLookup = "purpose";
+
+    /// <summary>The arrival may be at most this many days after the departure (long routes, connections).</summary>
+    public const int MaxDaysInTransit = 3;
 
     public async Task<IReadOnlyList<TripView>> ListAsync(Guid accountId, CancellationToken cancellationToken)
     {
@@ -49,6 +64,30 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
         var draftIds = trips.Select(t => t.DraftId).Distinct().ToList();
         var numbers = await session.Query<DestinationDraft>().Where(d => draftIds.Contains(d.Id)).Select(d => new { d.Id, d.ApplicationNumber }).ToListAsync(cancellationToken);
         return trips.Select(t => View(t, numbers.FirstOrDefault(n => n.Id == t.DraftId)?.ApplicationNumber)).ToList();
+    }
+
+    /// <summary>The granted authorisations the traveller can ask trip clearance under, with each destination's form choices.</summary>
+    public async Task<IReadOnlyList<TripClearanceOption>> OptionsAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
+        var drafts = await vault.Session.Query<DestinationDraft>().Where(d => d.TravellerId == traveller.Id && d.Status == DraftStatus.Granted && d.Role != DraftRole.HomeApproval).ToListAsync(cancellationToken);
+        var options = new List<TripClearanceOption>();
+        foreach (var draft in drafts)
+        {
+            var (window, maxStay, purposes) = await FormChoicesAsync(draft, cancellationToken);
+            options.Add(new TripClearanceOption(draft.Id, draft.Destination, draft.ApplicationNumber, window, maxStay, purposes));
+        }
+
+        return options;
+    }
+
+    private async Task<(int WindowHours, int MaxStayDays, IReadOnlyList<LookupOption> Purposes)> FormChoicesAsync(DestinationDraft draft, CancellationToken cancellationToken)
+    {
+        var profile = await catalogue.ProfileAsync(draft.Destination, cancellationToken);
+        var publication = (await catalogue.FindCurrentAsync(draft.Destination, draft.ProductCode, cancellationToken))?.Publication
+            ?? await catalogue.PublicationAsync(draft.Destination, draft.ProductCode, draft.ProductVersion, cancellationToken);
+        var purposes = publication?.Lookups?.GetValueOrDefault(PurposeLookup) ?? [];
+        return (Math.Clamp(profile?.ClearanceWindowHours ?? 24, 1, 168), publication?.MaxStayDays ?? 0, purposes);
     }
 
     public async Task<TripView> DeclareAsync(Guid accountId, TripInput input, CancellationToken cancellationToken)
@@ -72,10 +111,46 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
             throw ServiceProblemException.Invalid("mode", $"mode is one of {string.Join(", ", WorkflowFacts.TripModes)}");
         }
 
-        var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+        var now = timeProvider.GetUtcNow();
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
         if (input.ArrivalDate < today || input.ArrivalDate > today.AddDays(MaxDaysAhead))
         {
             throw ServiceProblemException.Invalid("arrivalDate", $"the arrival date is between today and {MaxDaysAhead} days ahead");
+        }
+
+        // ADR-063: clearance opens the destination's window before departure, never earlier, and never after departure.
+        var (window, _, purposes) = await FormChoicesAsync(draft, cancellationToken);
+        if (input.DepartureAt is not { } departure)
+        {
+            throw ServiceProblemException.Invalid("departureAt", "the departure date and time are required");
+        }
+
+        departure = departure.ToUniversalTime();
+        if (departure < now)
+        {
+            throw ServiceProblemException.Invalid("departureAt", "the departure is in the past");
+        }
+
+        if (departure > now.AddHours(window))
+        {
+            throw ServiceProblemException.Invalid("departureAt", $"{draft.Destination} opens trip clearance {window} hours before departure; ask again from {departure.AddHours(-window):yyyy-MM-dd HH:mm} UTC");
+        }
+
+        var departureDay = DateOnly.FromDateTime(departure.UtcDateTime);
+        if (input.ArrivalDate < departureDay.AddDays(-1) || input.ArrivalDate > departureDay.AddDays(MaxDaysInTransit))
+        {
+            throw ServiceProblemException.Invalid("arrivalDate", $"the arrival date is within {MaxDaysInTransit} days of the departure");
+        }
+
+        var purpose = (input.Purpose ?? string.Empty).Trim();
+        if (purposes.Count > 0 ? !purposes.Any(p => p.Code == purpose) : purpose.Length is 0 or > 40)
+        {
+            throw ServiceProblemException.Invalid("purpose", "choose the purpose of travel from the list");
+        }
+
+        if (input.StayDays is not ({ } stay and >= 1 and <= 365))
+        {
+            throw ServiceProblemException.Invalid("stayDays", "the length of stay is 1 to 365 days");
         }
 
         var carrier = Clean(input.Carrier, 40, "carrier");
@@ -86,13 +161,23 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
             throw ServiceProblemException.Conflict("too-many-trips", $"at most {MaxUpcoming} upcoming trips");
         }
 
-        var now = timeProvider.GetUtcNow();
+        // ADR-063: a new capture proves the traveller still holds the verified passport. A failed re-check sends nothing.
+        if (!await profiles.RecheckIdentityAsync(traveller, input.FaceToken ?? string.Empty, cancellationToken))
+        {
+            throw ServiceProblemException.Invalid("faceToken", "the identity check did not pass; take a new selfie and try again");
+        }
+
         var trip = TravellerTrip.Create(Guid.CreateVersion7(), traveller.Id, draft.Id, draft.Destination, mode, carrier, service, input.ArrivalDate, booking, now);
+        trip.DepartureAt = departure;
+        trip.Purpose = purpose;
+        trip.StayDays = stay;
+        trip.IdentityRechecked = true;
         await session.SaveAsync(trip, cancellationToken);
 
         // The booking reference is not sent: the destination receives booking data from carriers, not from VNTI.
+        // The longest stay is judged by the destination (stay-too-long), not here.
         await session.EnqueueAsync(Deployments.Node(draft.Destination), MessageTypes.TripDeclared, MessagePurposes.PreTravelCheck, draft.Id.ToString(),
-            new TripDeclaredV1(draft.Id, trip.Id, mode, carrier, service, input.ArrivalDate), now, cancellationToken);
+            new TripDeclaredV1(draft.Id, trip.Id, mode, carrier, service, input.ArrivalDate, departure, purpose, stay, IdentityRechecked: true), now, cancellationToken);
         await vaultAudit.AppendAsync(session, new AuditEntry(traveller.AccountId.ToString(), "trip.declared", AuditOutcomes.Succeeded, TargetType: nameof(TravellerTrip), TargetId: trip.Id.ToString(), Purpose: MessagePurposes.PreTravelCheck, CorrelationId: draft.Id.ToString()), cancellationToken);
         return View(trip, draft.ApplicationNumber);
     }
@@ -275,5 +360,5 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
 
     private static TripView View(TravellerTrip t, string? applicationNumber) => new(t.Id, t.DraftId, t.Destination, applicationNumber, t.Mode, t.Carrier, t.ServiceNumber, t.ArrivalDate, t.BookingReference,
         t.Status switch { TripStatus.Clear => TripChecks.Clear, TripStatus.ActionNeeded => TripChecks.ActionNeeded, TripStatus.Cancelled => "cancelled", _ => "checking" },
-        string.IsNullOrEmpty(t.Reasons) ? [] : t.Reasons.Split(','), t.CheckedAt, t.CreatedAt);
+        string.IsNullOrEmpty(t.Reasons) ? [] : t.Reasons.Split(','), t.CheckedAt, t.CreatedAt, t.DepartureAt, t.Purpose, t.StayDays, t.IdentityRechecked);
 }

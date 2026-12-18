@@ -2,6 +2,7 @@ using System.Text.Json;
 using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Assessments;
 using Vnti.Core.Services.Catalogue;
+using Vnti.Core.Services.Messaging;
 
 namespace Vnti.UnitTests.Assessments;
 
@@ -14,6 +15,16 @@ public sealed class PolicySimulationTests
         using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack(country)));
         return ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
     }
+
+    /// <summary>
+    /// ADR-063: the seeded pre-clearances ask no trip questions any more; a product that still asks the stay (a visa from
+    /// the examples, for instance) keeps the answer-based rules the simulation exercises.
+    /// </summary>
+    private static ProductDefinition WithStayQuestions(ProductDefinition definition) => definition with
+    {
+        Questions = [.. definition.Questions, new QuestionDefinition("arrivalDate", "Intended arrival date", QuestionDefinition.Date, true), new QuestionDefinition("stayDays", "Length of stay (days)", QuestionDefinition.Number, true)],
+        Rules = [.. definition.Rules, new RuleDefinition("stay-length", AssessmentDimension.ImmigrationTravel, RuleKinds.MaxStay, Answer: "stayDays"), new RuleDefinition("doc-validity", AssessmentDimension.ImmigrationTravel, RuleKinds.DocumentValidity, Answer: "arrivalDate", MinMonths: 6)],
+    };
 
     [Theory]
     [InlineData("TT")]
@@ -37,7 +48,8 @@ public sealed class PolicySimulationTests
     [Fact]
     public void Shorter_maximum_stay_shows_which_cases_change_against_the_published_version()
     {
-        var published = Seed("TT");
+        var published = WithStayQuestions(Seed("TT"));
+        Assert.Empty(published.Validate());
         var draft = published with { MaxStayDays = 5 };
         var results = PolicySimulation.Run(draft, published, Now);
 

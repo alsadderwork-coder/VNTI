@@ -27,32 +27,7 @@
         }
       }
     ],
-    "questions": [
-      {
-        "id": "purpose",
-        "label": "Purpose of travel",
-        "kind": "text",
-        "required": true
-      },
-      {
-        "id": "arrivalDate",
-        "label": "Intended arrival date",
-        "kind": "date",
-        "required": true
-      },
-      {
-        "id": "stayDays",
-        "label": "Length of stay (days)",
-        "kind": "number",
-        "required": true
-      },
-      {
-        "id": "funds",
-        "label": "Funds available for the stay (USD)",
-        "kind": "number",
-        "required": true
-      }
-    ],
+    "questions": [],
     "validityDays": 365,
     "identity": {
       "supportingDocuments": [
@@ -120,27 +95,6 @@
         "dimension": "SecurityCompliance",
         "kind": "checkClear",
         "check": "sltd"
-      },
-      {
-        "id": "funds",
-        "dimension": "Financial",
-        "kind": "fundsPerDay",
-        "answer": "funds",
-        "stayAnswer": "stayDays",
-        "minPerDay": 150
-      },
-      {
-        "id": "doc-validity",
-        "dimension": "ImmigrationTravel",
-        "kind": "documentValidity",
-        "answer": "arrivalDate",
-        "minMonths": 6
-      },
-      {
-        "id": "stay-length",
-        "dimension": "ImmigrationTravel",
-        "kind": "maxStay",
-        "answer": "stayDays"
       }
     ],
     "workflow": {
@@ -380,6 +334,59 @@
                 }
               ]
             }
+          }
+        }
+      ]
+    },
+    "lookups": {
+      "purpose": [
+        {
+          "code": "tourism",
+          "label": {
+            "en": "Tourism or holiday",
+            "ar": "سياحة أو عطلة"
+          }
+        },
+        {
+          "code": "business",
+          "label": {
+            "en": "Business meetings",
+            "ar": "اجتماعات عمل"
+          }
+        },
+        {
+          "code": "family",
+          "label": {
+            "en": "Visiting family or friends",
+            "ar": "زيارة الأهل أو الأصدقاء"
+          }
+        },
+        {
+          "code": "conference",
+          "label": {
+            "en": "Conference or event",
+            "ar": "مؤتمر أو فعالية"
+          }
+        },
+        {
+          "code": "medical",
+          "label": {
+            "en": "Medical treatment",
+            "ar": "علاج طبي"
+          }
+        },
+        {
+          "code": "study",
+          "label": {
+            "en": "Short study or training",
+            "ar": "دراسة أو تدريب قصير"
+          }
+        },
+        {
+          "code": "transit",
+          "label": {
+            "en": "Transit",
+            "ar": "عبور"
           }
         }
       ]

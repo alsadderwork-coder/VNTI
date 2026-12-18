@@ -580,6 +580,71 @@ public sealed class SvcProfile(
         return await GetAsync(accountId, cancellationToken);
     }
 
+    /// <summary>
+    /// ADR-063 (walkthrough item 14): before a trip clearance the traveller proves again, with a new capture, that they
+    /// hold the verified passport. Only the provider's liveness and face match count; chip, continuity and the duplicate
+    /// check are not repeated. The new evidence keeps the validity of the profile's current face match, so a re-check never
+    /// extends the profile's verification. Returns false when either check did not pass.
+    /// </summary>
+    public async Task<bool> RecheckIdentityAsync(Traveller traveller, string faceToken, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(faceToken) || faceToken.Length > 200)
+        {
+            throw ServiceProblemException.Invalid("faceToken", "a new face capture is required to get clearance");
+        }
+
+        var session = vault.Session;
+        var personal = ReadPersonal(traveller) ?? throw ServiceProblemException.Invalid("details", "add your personal details first");
+        var document = await ActiveTravelDocumentAsync(traveller.Id, cancellationToken) ?? throw ServiceProblemException.Invalid("document", "add your passport first");
+        var current = await session.Query<EvidenceRecord>()
+            .Where(e => e.TravellerId == traveller.Id && e.DocumentId == document.Id && e.Kind == EvidenceKind.FaceMatch && e.Outcome == EvidenceOutcome.Passed)
+            .OrderByDescending(e => e.ObservedAt).FirstOrDefaultAsync(cancellationToken)
+            ?? throw ServiceProblemException.Conflict("identity-not-verified", "verify your identity in your profile first");
+
+        var provider = kycProviders.For(personal.Nationality);
+        IdentityVerificationResult result;
+        try
+        {
+            result = await kyc.VerifyAsync(provider.Id,
+                new IdentityVerificationRequest(traveller.Id.ToString("N"), document.DocumentType, document.IssuingCountry, DecryptNumber(document), personal.GivenNames, personal.Surname, personal.DateOfBirth, faceToken, [], null),
+                cancellationToken);
+        }
+        catch (ProviderUnavailableException)
+        {
+            await vaultAudit.AppendAsync(new AuditEntry(traveller.AccountId.ToString(), "trip.identity-provider-unavailable", AuditOutcomes.Failed, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: provider.Id), cancellationToken);
+            throw new ServiceProblemException(ProblemKind.Unavailable, "kyc-unavailable", "identity verification is unavailable right now; please try again later");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var passed = true;
+        foreach (var kind in new[] { EvidenceKind.Liveness, EvidenceKind.FaceMatch })
+        {
+            var item = result.Evidence.FirstOrDefault(e => e.Kind == kind.ToString());
+            var outcome = item is not null && Enum.TryParse<EvidenceOutcome>(item.Outcome, out var parsed) ? parsed : EvidenceOutcome.NotChecked;
+            passed &= outcome == EvidenceOutcome.Passed;
+            var record = EvidenceRecord.Create(Guid.CreateVersion7(), traveller.Id, document.Id, kind, outcome, item?.Confidence, provider.Id, item?.Reference ?? "none", now, current.ValidUntil);
+            record.Method = "trip clearance re-check";
+            record.ProcessingLocation = provider.ProcessingLocations.FirstOrDefault();
+            record.AssuranceLevel = provider.AssuranceFor(kind.ToString());
+            record.VettingCountry = home.Country;
+            record.VettingBasis = traveller.VettingBasis ?? VettingBases.Home;
+            await session.SaveAsync(record, cancellationToken);
+        }
+
+        var audit = new AuditEntry(traveller.AccountId.ToString(), "trip.identity-rechecked", passed ? AuditOutcomes.Succeeded : AuditOutcomes.Failed, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: provider.Id);
+        if (passed)
+        {
+            await vaultAudit.AppendAsync(session, audit, cancellationToken);
+        }
+        else
+        {
+            // The caller refuses the clearance, which rolls the transaction back: the failure is kept outside it.
+            await vaultAudit.AppendAsync(audit, cancellationToken);
+        }
+
+        return passed;
+    }
+
     /// <summary>Keyed HMAC of the normalised identity (FR-ID-012): the same person registering twice here matches exactly.</summary>
     public string IdentityLookupFor(PersonalDetails personal) =>
         protector.Lookup(string.Join('|', Normalise(personal.Surname), Normalise(personal.GivenNames), personal.DateOfBirth.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), personal.Nationality.ToUpperInvariant()));

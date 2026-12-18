@@ -23,6 +23,9 @@ public sealed record RefundInput(decimal Amount, string Reason);
 
 public sealed record LegalHoldRequest(bool Hold, string Reason);
 
+/// <summary>ADR-063: an officer's answer on a trip held for review. False asks the traveller to contact the destination.</summary>
+public sealed record TripDecisionRequest(bool Clear);
+
 /// <summary>An information request; without a reply time the country settings' default applies (ADR-039).</summary>
 public sealed record RfiRequest(string Question, int? RespondWithinDays);
 

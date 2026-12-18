@@ -555,7 +555,8 @@ public static class DependencyRegister
         sp.GetRequiredService<PasswordHasher>(),
         sp.GetRequiredService<INotificationProvider>(),
         sp.GetRequiredService<TimeProvider>(),
-        countryCode);
+        countryCode,
+        sp.GetRequiredService<SvcAccountAuth>());
 
     /// <summary>
     /// The provider ports (ADR-044): every adapter to an outside system runs in the country's Business host

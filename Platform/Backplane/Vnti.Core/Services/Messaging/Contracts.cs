@@ -288,7 +288,12 @@ public sealed record StatusChangedV1(
 public sealed record FirstEntryRecordedV1(Guid DraftId, string Country, DateTimeOffset EnteredAt);
 
 /// <summary>Home to destination node (ADR-041 decision 2): a trip the traveller declared; no booking data beyond this.</summary>
-public sealed record TripDeclaredV1(Guid DraftId, Guid TripId, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate);
+/// <param name="DepartureAt">ADR-063 (walkthrough item 14): when the traveller leaves; clearance opens within the destination's window.</param>
+/// <param name="Purpose">ADR-063: the purpose code from the destination's purpose lookup, asked per trip, not at pre-clearance.</param>
+/// <param name="StayDays">ADR-063: the stay the traveller declares for this trip.</param>
+/// <param name="IdentityRechecked">ADR-063: the home service re-checked liveness and face match against the profile for this trip.</param>
+public sealed record TripDeclaredV1(Guid DraftId, Guid TripId, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate,
+    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false);
 
 /// <summary>Destination node to home (ADR-041 decision 6): clear or actionNeeded, with reason codes. Never a guarantee of entry.</summary>
 public sealed record TripCheckResultV1(Guid DraftId, Guid TripId, string Result, IReadOnlyList<string> Reasons, DateTimeOffset CheckedAt);
@@ -310,6 +315,12 @@ public static class TripChecks
     public const string NotYetValid = "not-yet-valid";
     public const string ExpiresBeforeArrival = "expires-before-arrival";
     public const string EntriesUsed = "entries-used";
+
+    /// <summary>ADR-063: the declared stay is longer than the authorisation allows.</summary>
+    public const string StayTooLong = "stay-too-long";
+
+    /// <summary>ADR-063: an officer looked at the trip and asks the traveller to act (auto-clear off).</summary>
+    public const string OfficerRefused = "officer-action-needed";
     public const string ProfileNotActive = "profile-not-active";
     public const string DocumentReplaced = "document-replaced";
     public const string DocumentExpired = "document-expired";

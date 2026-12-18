@@ -2,20 +2,21 @@ import { fail } from '@sveltejs/kit';
 import { ApiError, message } from '@vnti/bff';
 import { api } from '#lib/server/api.js';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
-import type { DraftView, TripView } from '#lib/types.js';
+import type { TripClearanceOption, TripView } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
-// ADR-041: trips the traveller declares; the destination answers with its pre-travel check. No mailbox access.
+// ADR-041, ADR-063 (walkthrough item 14): "Get clearance" for a trip under a granted pre-clearance. The destination
+// answers with its pre-travel check. No mailbox access.
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	requireAccount(locals);
 	try {
-		const [trips, applications] = await Promise.all([
+		const [trips, options] = await Promise.all([
 			api.call<TripView[]>(cookies, '/api/traveller/trips'),
-			api.call<DraftView[]>(cookies, '/api/traveller/applications')
+			api.call<TripClearanceOption[]>(cookies, '/api/traveller/trips/options')
 		]);
-		return { trips, granted: applications.filter((a) => a.status === 'Granted') };
+		return { trips, options };
 	} catch (error) {
-		if (error instanceof ApiError && error.status === 409) return { trips: [], granted: [] };
+		if (error instanceof ApiError && error.status === 409) return { trips: [] as TripView[], options: [] as TripClearanceOption[] };
 		return onSessionEnd(error);
 	}
 };
@@ -25,10 +26,20 @@ const text = (data: FormData, name: string) => {
 	return value.length ? value : null;
 };
 
+/** The departure the traveller typed in their own time zone (datetime-local), as an instant. */
+function departureAt(data: FormData): string | null {
+	const local = text(data, 'departureAt');
+	const offset = Number(text(data, 'tzOffset') ?? '0');
+	if (!local || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local) || !Number.isFinite(offset)) return null;
+	const utc = Date.parse(`${local}:00Z`) + offset * 60_000;
+	return Number.isNaN(utc) ? null : new Date(utc).toISOString();
+}
+
 export const actions: Actions = {
 	add: async ({ locals, cookies, request }) => {
 		requireAccount(locals);
 		const data = await request.formData();
+		const stay = Number(text(data, 'stayDays'));
 		try {
 			await api.call(cookies, '/api/traveller/trips', {
 				method: 'POST',
@@ -38,7 +49,11 @@ export const actions: Actions = {
 					carrier: text(data, 'carrier'),
 					serviceNumber: text(data, 'serviceNumber'),
 					arrivalDate: text(data, 'arrivalDate'),
-					bookingReference: text(data, 'bookingReference')
+					bookingReference: text(data, 'bookingReference'),
+					departureAt: departureAt(data),
+					purpose: text(data, 'purpose'),
+					stayDays: Number.isInteger(stay) && stay > 0 ? stay : null,
+					faceToken: text(data, 'faceToken')
 				})
 			});
 			return { added: true };

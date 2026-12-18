@@ -1,18 +1,35 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
-/// ADR-041: the traveller declares a trip under a granted authorisation; the destination checks its own record,
-/// reopens the run at the trip entry, consults the issuer (the traveller's home service), re-screens and re-assesses,
-/// and answers clear or action needed. A second trip queues behind the first. Synthetic data only.
+/// ADR-041, ADR-063 (walkthrough item 14): the traveller asks for trip clearance under a granted pre-clearance, within the
+/// destination's window before departure, with the purpose from the destination's list, the stay and a new selfie the home
+/// country re-checks. The destination checks its own record, reopens the run at the trip entry, consults the issuer (the
+/// traveller's home service), re-screens and re-assesses, and answers clear or action needed. A second trip queues behind
+/// the first. With auto-clear off, a clean trip waits for an officer. Synthetic data only.
 /// </summary>
 public sealed class TripTests(PostgresFixture postgres)
 {
+    private static object Trip(Guid draftId, string mode, DateTimeOffset departure, string purpose = "business", int stay = 7, string? face = null, string? carrier = null, string? service = null, string? booking = null) => new
+    {
+        draftId,
+        mode,
+        carrier,
+        serviceNumber = service,
+        arrivalDate = DateOnly.FromDateTime(departure.UtcDateTime),
+        bookingReference = booking,
+        departureAt = departure,
+        purpose,
+        stayDays = stay,
+        faceToken = face ?? $"face-{Guid.NewGuid():N}",
+    };
+
     [Fact]
-    public async Task A_declared_trip_runs_the_trip_path_consults_the_issuer_and_is_answered()
+    public async Task A_trip_clearance_runs_the_trip_path_consults_the_issuer_and_is_answered()
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
@@ -24,12 +41,143 @@ public sealed class TripTests(PostgresFixture postgres)
         await TravellerFlow.ActivateProfileAsync(home, "Leah", $"Trip{Guid.NewGuid():N}"[..12], $"TR{Random.Shared.Next(1000000, 9999999)}", ct);
         await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM"], ct);
         var draftId = (await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().Single(a => a.GetProperty("destination").GetString() == "JM").GetProperty("id").GetGuid();
-        var arrival = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(10);
+        var soon = DateTimeOffset.UtcNow.AddHours(3);
 
         // Only under a granted authorisation.
-        var early = await home.PostAsJsonAsync("/api/traveller/trips", new { draftId, mode = "air", carrier = "BW", serviceNumber = "BW414", arrivalDate = arrival, bookingReference = "XYZ123" }, ct);
+        var early = await home.PostAsJsonAsync("/api/traveller/trips", Trip(draftId, "air", soon, carrier: "BW", service: "BW414", booking: "XYZ123"), ct);
         Assert.Equal(HttpStatusCode.Conflict, early.StatusCode);
 
+        var (officer, caseId) = await GrantAsync(stack, home, ct);
+
+        // The form offers JM's window, longest stay and purposes.
+        var options = await home.GetFromJsonAsync<JsonElement>("/api/traveller/trips/options", ct);
+        var option = options.EnumerateArray().Single(o => o.GetProperty("draftId").GetGuid() == draftId);
+        Assert.Equal(24, option.GetProperty("windowHours").GetInt32());
+        Assert.Equal(90, option.GetProperty("maxStayDays").GetInt32());
+        Assert.Contains(option.GetProperty("purposes").EnumerateArray(), p => p.GetProperty("code").GetString() == "business");
+
+        // Bad input is refused, and a failed selfie sends nothing.
+        async Task Refused(object body, string field)
+        {
+            var response = await home.PostAsJsonAsync("/api/traveller/trips", body, ct);
+            var text = await response.Content.ReadAsStringAsync(ct);
+            Assert.True(response.StatusCode == HttpStatusCode.BadRequest && text.Contains(field, StringComparison.Ordinal), text);
+        }
+
+        await Refused(Trip(draftId, "rocket", soon), "mode");
+        await Refused(Trip(draftId, "air", DateTimeOffset.UtcNow.AddHours(30)), "departureAt");
+        await Refused(Trip(draftId, "air", DateTimeOffset.UtcNow.AddHours(-1)), "departureAt");
+        await Refused(Trip(draftId, "air", soon, purpose: "holiday"), "purpose");
+        await Refused(Trip(draftId, "air", soon, stay: 0), "stayDays");
+        await Refused(Trip(draftId, "air", soon, face: "selfie-nomatch"), "faceToken");
+        Assert.Equal(0, (await home.GetFromJsonAsync<JsonElement>("/api/traveller/trips", ct)).GetArrayLength());
+
+        // Two trips: the second queues behind the first; both are answered. A third, longer than JM allows, needs action at once.
+        var first = await home.PostAsJsonAsync("/api/traveller/trips", Trip(draftId, "air", soon, carrier: "BW", service: "BW414", booking: "XYZ123"), ct);
+        Assert.True(first.IsSuccessStatusCode, await first.Content.ReadAsStringAsync(ct));
+        var declared = await first.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal("checking", declared.GetProperty("status").GetString());
+        Assert.True(declared.GetProperty("identityRechecked").GetBoolean());
+        (await home.PostAsJsonAsync("/api/traveller/trips", Trip(draftId, "sea", DateTimeOffset.UtcNow.AddHours(20), purpose: "tourism", stay: 10, carrier: "Island ferry"), ct)).EnsureSuccessStatusCode();
+        (await home.PostAsJsonAsync("/api/traveller/trips", Trip(draftId, "air", DateTimeOffset.UtcNow.AddHours(22), stay: 120), ct)).EnsureSuccessStatusCode();
+
+        var trips = await PilotStack.WaitForAsync(
+            () => home.GetFromJsonAsync<JsonElement>("/api/traveller/trips", ct),
+            t => t.GetArrayLength() == 3 && t.EnumerateArray().All(x => x.GetProperty("status").GetString() != "checking"),
+            "every trip answered");
+        foreach (var trip in trips.EnumerateArray())
+        {
+            if (trip.GetProperty("stayDays").GetInt32() == 120)
+            {
+                Assert.Equal("actionNeeded", trip.GetProperty("status").GetString());
+                Assert.Equal(["stay-too-long"], trip.GetProperty("reasons").EnumerateArray().Select(r => r.GetString()).ToArray());
+            }
+            else
+            {
+                Assert.True(trip.GetProperty("status").GetString() == "clear", trip.ToString());
+                Assert.Equal(0, trip.GetProperty("reasons").GetArrayLength());
+            }
+        }
+
+        // The destination sees the checks with what was declared, the issuer's answer and a fresh assessment round; the booking reference never reached it.
+        var checks = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}/trips", ct);
+        Assert.Equal(3, checks.GetArrayLength());
+        Assert.Equal(2, checks.EnumerateArray().Count(c => c.GetProperty("status").GetString() == "Clear"));
+        Assert.All(checks.EnumerateArray(), c => Assert.True(c.GetProperty("identityRechecked").GetBoolean()));
+        Assert.Contains(checks.EnumerateArray(), c => c.GetProperty("purpose").GetString() == "tourism" && c.GetProperty("stayDays").GetInt32() == 10);
+        Assert.DoesNotContain("XYZ123", checks.ToString(), StringComparison.Ordinal);
+        var detail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct);
+        Assert.Equal(2, detail.GetProperty("checks").EnumerateArray().Count(c => c.GetProperty("checkKind").GetString() == "consultIssuer" && c.GetProperty("resultCode").GetString() == "passed"));
+
+        // Only a trip held for an officer can be decided.
+        var answered = checks[0].GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Conflict, (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/trips/{answered}/decision", new { clear = true }, ct)).StatusCode);
+
+        // A removed trip leaves the list.
+        var removed = trips[0].GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await home.DeleteAsync($"/api/traveller/trips/{removed}", ct)).StatusCode);
+        Assert.Equal(2, (await home.GetFromJsonAsync<JsonElement>("/api/traveller/trips", ct)).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task With_auto_clear_off_a_clean_trip_waits_for_an_officer()
+    {
+        await using var stack = await PilotStack.StartAsync(postgres);
+        var ct = TestContext.Current.CancellationToken;
+        var home = stack.Client("home");
+        var sim = stack.Client("simulators");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+
+        // JM publishes a version of its pre-clearance whose workflow does not clear trips automatically (two supervisors).
+        var seed = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Data", "Seeds"), "JM-*.CountryPack.json").Single();
+        var pack = JsonNode.Parse(await File.ReadAllTextAsync(seed, ct))!;
+        var definition = pack["definition"]!;
+        definition["workflow"]!["tripAutoClear"] = false;
+        var jm = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor@jm.vnti.test");
+        var created = await jm.PostAsJsonAsync("/api/countries/JM/products", new { productCode = "JM-PRECLEARANCE", name = pack["name"]!.GetValue<string>(), definition }, ct);
+        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync(ct));
+        var versionId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+        (await jm.PostAsJsonAsync($"/api/countries/JM/products/{versionId}/publish", new { changeNote = "Integration test: officer clears trips" }, ct)).EnsureSuccessStatusCode();
+        var second = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor2@jm.vnti.test");
+        (await second.PostAsync($"/api/countries/JM/products/{versionId}/approve", null, ct)).EnsureSuccessStatusCode();
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct),
+            c => c.EnumerateArray().Any(p => p.GetProperty("productCode").GetString() == "JM-PRECLEARANCE" && p.GetProperty("version").GetInt32() == 2), "JM version 2 at the home");
+
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"hold-{Guid.NewGuid():N}@example.test", ct));
+        await TravellerFlow.ActivateProfileAsync(home, "Noor", $"Hold{Guid.NewGuid():N}"[..12], $"HD{Random.Shared.Next(1000000, 9999999)}", ct);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM"], ct);
+        var draftId = (await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().Single(a => a.GetProperty("destination").GetString() == "JM").GetProperty("id").GetGuid();
+        var (officer, caseId) = await GrantAsync(stack, home, ct);
+
+        (await home.PostAsJsonAsync("/api/traveller/trips", Trip(draftId, "air", DateTimeOffset.UtcNow.AddHours(4)), ct)).EnsureSuccessStatusCode();
+        (await home.PostAsJsonAsync("/api/traveller/trips", Trip(draftId, "air", DateTimeOffset.UtcNow.AddHours(10), purpose: "family"), ct)).EnsureSuccessStatusCode();
+        var held = await PilotStack.WaitForAsync(
+            () => officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}/trips", ct),
+            c => c.GetArrayLength() == 2 && c.EnumerateArray().All(x => x.GetProperty("status").GetString() == "AwaitingOfficer"),
+            "both trips held for an officer");
+        Assert.All((await home.GetFromJsonAsync<JsonElement>("/api/traveller/trips", ct)).EnumerateArray(), t => Assert.Equal("checking", t.GetProperty("status").GetString()));
+
+        var cleared = held.EnumerateArray().Single(c => c.GetProperty("purpose").GetString() == "business").GetProperty("id").GetGuid();
+        var refused = held.EnumerateArray().Single(c => c.GetProperty("purpose").GetString() == "family").GetProperty("id").GetGuid();
+        (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/trips/{cleared}/decision", new { clear = true }, ct)).EnsureSuccessStatusCode();
+        var decided = await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/trips/{refused}/decision", new { clear = false }, ct);
+        Assert.True(decided.IsSuccessStatusCode, await decided.Content.ReadAsStringAsync(ct));
+        Assert.False(string.IsNullOrEmpty((await decided.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("decidedBy").GetString()));
+
+        var trips = await PilotStack.WaitForAsync(
+            () => home.GetFromJsonAsync<JsonElement>("/api/traveller/trips", ct),
+            t => t.EnumerateArray().All(x => x.GetProperty("status").GetString() != "checking"),
+            "both trips answered by the officer");
+        Assert.Contains(trips.EnumerateArray(), t => t.GetProperty("purpose").GetString() == "business" && t.GetProperty("status").GetString() == "clear");
+        Assert.Contains(trips.EnumerateArray(), t => t.GetProperty("purpose").GetString() == "family" && t.GetProperty("status").GetString() == "actionNeeded"
+            && t.GetProperty("reasons").EnumerateArray().Single().GetString() == "officer-action-needed");
+
+        // Asking the traveller to act never revokes the pre-clearance.
+        await TravellerFlow.WaitForStatusAsync(home, "JM", "Granted", ct);
+    }
+
+    private static async Task<(HttpClient Officer, Guid CaseId)> GrantAsync(PilotStack stack, HttpClient home, CancellationToken ct)
+    {
         var officer = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
         var cases = await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM case under review");
         var caseId = cases[0].GetProperty("id").GetGuid();
@@ -40,38 +188,6 @@ public sealed class TripTests(PostgresFixture postgres)
             () => officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct),
             d => d.GetProperty("checks").EnumerateArray().Any(c => c.GetProperty("checkKind").GetString() == "cardIssuance"),
             "application run ended");
-
-        // Bad input is refused.
-        Assert.Equal(HttpStatusCode.BadRequest, (await home.PostAsJsonAsync("/api/traveller/trips", new { draftId, mode = "rocket", arrivalDate = arrival }, ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await home.PostAsJsonAsync("/api/traveller/trips", new { draftId, mode = "air", arrivalDate = arrival.AddDays(-20) }, ct)).StatusCode);
-
-        // Two trips: the second queues behind the first; both are answered.
-        var first = await home.PostAsJsonAsync("/api/traveller/trips", new { draftId, mode = "air", carrier = "BW", serviceNumber = "BW414", arrivalDate = arrival, bookingReference = "XYZ123" }, ct);
-        Assert.True(first.IsSuccessStatusCode, await first.Content.ReadAsStringAsync(ct));
-        Assert.Equal("checking", (await first.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("status").GetString());
-        (await home.PostAsJsonAsync("/api/traveller/trips", new { draftId, mode = "sea", carrier = "Island ferry", arrivalDate = arrival.AddDays(30) }, ct)).EnsureSuccessStatusCode();
-
-        var trips = await PilotStack.WaitForAsync(
-            () => home.GetFromJsonAsync<JsonElement>("/api/traveller/trips", ct),
-            t => t.GetArrayLength() == 2 && t.EnumerateArray().All(x => x.GetProperty("status").GetString() != "checking"),
-            "both trips answered");
-        foreach (var trip in trips.EnumerateArray())
-        {
-            Assert.True(trip.GetProperty("status").GetString() == "clear", trip.ToString());
-            Assert.Equal(0, trip.GetProperty("reasons").GetArrayLength());
-        }
-
-        // The destination sees the checks, the issuer's answer and a fresh assessment round; the booking reference never reached it.
-        var checks = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}/trips", ct);
-        Assert.Equal(2, checks.GetArrayLength());
-        Assert.All(checks.EnumerateArray(), c => Assert.Equal("Clear", c.GetProperty("status").GetString()));
-        Assert.DoesNotContain("XYZ123", checks.ToString(), StringComparison.Ordinal);
-        var detail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct);
-        Assert.Equal(2, detail.GetProperty("checks").EnumerateArray().Count(c => c.GetProperty("checkKind").GetString() == "consultIssuer" && c.GetProperty("resultCode").GetString() == "passed"));
-
-        // A removed trip leaves the list.
-        var removed = trips[0].GetProperty("id").GetGuid();
-        Assert.Equal(HttpStatusCode.NoContent, (await home.DeleteAsync($"/api/traveller/trips/{removed}", ct)).StatusCode);
-        Assert.Equal(1, (await home.GetFromJsonAsync<JsonElement>("/api/traveller/trips", ct)).GetArrayLength());
+        return (officer, caseId);
     }
 }

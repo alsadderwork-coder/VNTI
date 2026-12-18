@@ -116,6 +116,9 @@
     <property name="EmailVerificationCodeHash">
       <column name="email_verification_code_hash" unique="false" sql-type="text" />
     </property>
+    <property name="PasswordResetHash">
+      <column name="password_reset_hash" unique="false" sql-type="text" />
+    </property>
     <property name="FailedSignIns" column="failed_sign_ins" not-null="true" />
     <property name="LockedUntil" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="locked_until" />
     <property name="SecondFactor">

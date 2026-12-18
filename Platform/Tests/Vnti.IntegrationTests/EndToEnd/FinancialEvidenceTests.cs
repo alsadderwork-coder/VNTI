@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 
@@ -20,6 +21,16 @@ public sealed class FinancialEvidenceTests(PostgresFixture postgres)
         var home = stack.Client("home-tt"); // ADR-051: a visitor hosted by TT, which decides first
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        // ADR-063: the seeded pre-clearance no longer asks the stay; JM publishes a version that does and judges funds per day of it.
+        await TravellerFlow.PublishVersionAsync(stack, "JM", d =>
+        {
+            d["questions"]!.AsArray().Add(new JsonObject { ["id"] = "stayDays", ["label"] = "Length of stay (days)", ["kind"] = "number", ["required"] = true });
+            d["rules"]!.AsArray().Add(new JsonObject
+            {
+                ["id"] = "funds-evidence", ["dimension"] = "Financial", ["kind"] = "financialEvidence", ["stayAnswer"] = "stayDays", ["minPerDay"] = 100,
+                ["values"] = new JsonArray("USD"), ["minConfidence"] = 0.8,
+            });
+        }, ct, home);
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"fin-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(home, "Rana", $"Funds{Guid.NewGuid():N}"[..12], "FIN0000001", ct);
 
@@ -39,7 +50,7 @@ public sealed class FinancialEvidenceTests(PostgresFixture postgres)
         Assert.Empty(clean.GetProperty("issues").EnumerateArray());
         Assert.True(clean.GetProperty("assertions").GetProperty("recurringIncome").GetBoolean());
 
-        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM", "TT"], ct);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM", "TT"], ct, new Dictionary<string, string> { ["stayDays"] = "10" });
         var jm = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
         var jmCase = await PilotStack.WaitForAsync(() => jm.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM review queue");
         var detail = await jm.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{jmCase[0].GetProperty("id").GetGuid()}", ct);

@@ -32,7 +32,7 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
         (await home.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames = "Rana", surname = "Watchlisted", dateOfBirth = "1988-07-21", nationality = "JOR" }, ct)).EnsureSuccessStatusCode();
         (await home.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "JOR", number = "GOV0000001", expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
         (await home.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).EnsureSuccessStatusCode();
-        var answers = new Dictionary<string, string> { ["purpose"] = "Business", ["arrivalDate"] = "2027-04-01", ["stayDays"] = "7", ["funds"] = "4000" };
+        var answers = new Dictionary<string, string>();
         (await home.PostAsJsonAsync("/api/traveller/submissions", new
         {
             consentGiven = true,

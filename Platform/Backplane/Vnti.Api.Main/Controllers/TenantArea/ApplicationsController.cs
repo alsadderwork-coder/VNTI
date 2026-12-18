@@ -56,6 +56,15 @@ public sealed class ApplicationsController : ControllerBase
     public async Task<IResult> List([FromRoute] Guid id, [FromServices] SvcTripChecks svc, CancellationToken ct) =>
         Results.Ok(await svc.ListAsync(id, ct));
 
+    // ADR-063: an officer clears, or asks the traveller to act on, a trip the workflow held for review (auto-clear off).
+    [HttpPost("applications/{id:guid}/trips/{checkId:guid}/decision")]
+    [RequiredPermission(Permissions.ApplicationsDecide)]
+    public async Task<IResult> DecideTrip([FromRoute] Guid id, [FromRoute] Guid checkId, [FromBody] TripDecisionRequest input, [FromServices] SvcTripChecks svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.DecideAsync(id, checkId, input.Clear, user.Subject(), ct));
+    }
+
     [HttpPost("applications/{id:guid}/legal-hold")]
     [RequiredPermission(Permissions.AuthorisationsManage)]
     public async Task<IResult> SetLegalHold([FromRoute] Guid id, [FromBody] LegalHoldRequest input, [FromServices] SvcCaseRetention svc, CancellationToken ct)

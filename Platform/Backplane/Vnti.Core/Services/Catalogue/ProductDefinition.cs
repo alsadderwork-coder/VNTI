@@ -815,8 +815,10 @@ public static class WorkflowIssueCodes
 /// branch is a chain of activities and waits that ends at the parallel step's join.
 /// <see cref="TripEntry"/> (ADR-041) names the first step of the trip path: a granted case's run is reopened there
 /// when the traveller declares a trip. The trip path may not decide, charge, issue or start an identity session.
+/// ADR-063 (walkthrough item 14): <see cref="TripAutoClear"/> answers "clear" for a clean trip path at once; false holds a
+/// clean trip for an officer, who clears it or asks the traveller to act. A trip with problems never waits for an officer.
 /// </summary>
-public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps, string? TripEntry = null)
+public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps, string? TripEntry = null, bool TripAutoClear = true)
 {
     public const int MaxWaitMinutes = 525_600;
     private static readonly System.Text.RegularExpressions.Regex EventName = new("^[a-zA-Z][a-zA-Z0-9]{0,63}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);

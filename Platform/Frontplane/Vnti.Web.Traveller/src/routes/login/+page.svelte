@@ -14,9 +14,13 @@
 <p class="mt-1.5 mb-6 text-sm text-pretty text-muted-foreground">{t('login.lead')}</p>
 <form method="POST" class="grid gap-4">
 	{#if data.verified}<Alert>{t('login.verified')}</Alert>{/if}
+	{#if data.reset}<Alert>{t('reset.done')}</Alert>{/if}
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	<Label>{t('field.email')}<Input name="email" type="email" required autocomplete="email" value={form?.email ?? data.email} /></Label>
 	<Label>{t('field.password')}<Input name="password" type="password" required autocomplete="current-password" /></Label>
 	<Button type="submit" size="lg" class="mt-2 w-full">{t('login.title')}</Button>
-	<a class="text-center text-sm text-primary hover:underline" href="/start">{t('login.noAccount')}</a>
+	<div class="flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm">
+		<a class="text-primary hover:underline" href="/forgot-password">{t('reset.forgotLink')}</a>
+		<a class="text-primary hover:underline" href="/start">{t('login.noAccount')}</a>
+	</div>
 </form>

@@ -363,4 +363,18 @@ export interface TripView {
 	reasons: string[];
 	checkedAt: string | null;
 	createdAt: string;
+	departureAt?: string | null;
+	purpose?: string | null;
+	stayDays?: number | null;
+	identityRechecked?: boolean;
+}
+
+/** ADR-063: one granted authorisation a trip clearance can be asked under, with the destination's window and purposes. */
+export interface TripClearanceOption {
+	draftId: string;
+	destination: string;
+	applicationNumber: string | null;
+	windowHours: number;
+	maxStayDays: number;
+	purposes: { code: string; label: LocalText }[];
 }

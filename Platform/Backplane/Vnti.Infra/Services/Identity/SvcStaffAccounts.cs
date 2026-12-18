@@ -23,7 +23,7 @@ public sealed record StaffAccountView(Guid Id, string Email, string DisplayName,
 /// manages platform staff only. Neither reaches traveller accounts or case content. New staff get an
 /// invitation code by e-mail and choose their own password; nobody else ever sees it.
 /// </summary>
-public sealed class SvcStaffAccounts(UnitOfWork unitOfWork, SvcAudit audit, PasswordHasher hasher, INotificationProvider notifications, TimeProvider timeProvider, string? countryCode)
+public sealed class SvcStaffAccounts(UnitOfWork unitOfWork, SvcAudit audit, PasswordHasher hasher, INotificationProvider notifications, TimeProvider timeProvider, string? countryCode, SvcAccountAuth? auth = null)
 {
     public static readonly TimeSpan InvitationLifetime = TimeSpan.FromHours(72);
     private const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -110,6 +110,27 @@ public sealed class SvcStaffAccounts(UnitOfWork unitOfWork, SvcAudit audit, Pass
         await audit.AppendAsync(session, new AuditEntry(account.Id.ToString(), "staff.invitation-accepted", AuditOutcomes.Succeeded, countryCode, TargetType: nameof(UserAccount), TargetId: account.Id.ToString()), cancellationToken);
         return true;
     }
+
+    /// <summary>
+    /// ADR-063 (walkthrough item 1): "Forgot password" for a staff member. Sends a single-use code to the address when it
+    /// belongs to an active staff account that accepted its invitation; does nothing otherwise. The caller answers the same.
+    /// </summary>
+    public async Task ForgotPasswordAsync(string email, CancellationToken cancellationToken)
+    {
+        if (auth is null || await auth.IssueResetCodeAsync(email, Kind, cancellationToken) is not { } issued)
+        {
+            return;
+        }
+
+        var where = Platform ? "the VNTI operations console" : $"the VNTI {countryCode} government portal";
+        await notifications.SendAsync(issued.Account.Email, "Reset your VNTI password",
+            $"Someone asked to reset the password of your account for {where}. Your code is {issued.Code}. It expires in {(int)SvcAccountAuth.ResetCodeLifetime.TotalMinutes} minutes and works once. If it was not you, ignore this message; your password stays as it is.",
+            cancellationToken);
+    }
+
+    /// <summary>ADR-063: false for a wrong or expired code. On success every session of the account ends.</summary>
+    public Task<bool> ResetPasswordAsync(string email, string code, string password, CancellationToken cancellationToken) =>
+        auth is null ? Task.FromResult(false) : auth.ResetPasswordAsync(email, Kind, code, password, cancellationToken);
 
     public async Task<StaffAccountView> ReissueInvitationAsync(Guid id, string actor, CancellationToken cancellationToken)
     {

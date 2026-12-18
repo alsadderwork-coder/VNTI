@@ -32,6 +32,12 @@ public static class TravellerNotices
         _ => ("Your VNTI verification code", $"Your verification code is {code}. It expires in {minutes} minutes."),
     };
 
+    public static (string Subject, string Body) PasswordResetCode(string language, string code, int minutes) => Normalise(language) switch
+    {
+        "ar" => ("إعادة تعيين كلمة مرور VNTI", $"طلب أحدهم إعادة تعيين كلمة مرور حسابك. رمزك هو {code}. تنتهي صلاحيته خلال {minutes} دقيقة ويُستخدم مرة واحدة. إن لم تكن أنت، تجاهل هذه الرسالة؛ تبقى كلمة مرورك كما هي."),
+        _ => ("Reset your VNTI password", $"Someone asked to reset the password of your account. Your code is {code}. It expires in {minutes} minutes and works once. If it was not you, ignore this message; your password stays as it is."),
+    };
+
     public static (string Subject, string Body) WalletCode(string language, string code, string reference) => Normalise(language) switch
     {
         "ar" => ("رمز إضافة التصريح إلى المحفظة", $"رمز إضافة التصريح {reference} إلى محفظتك هو {code}. لا تشارك هذا الرمز مع أحد."),
