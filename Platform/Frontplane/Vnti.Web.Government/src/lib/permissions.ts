@@ -5,6 +5,7 @@
 export const P = {
 	applicationsRead: 'applications.read',
 	applicationsDecide: 'applications.decide',
+	applicationsSupervise: 'applications.supervise',
 	authorisationsManage: 'authorisations.manage',
 	crossBorderRequest: 'cross-border.request',
 	crossBorderDecide: 'cross-border.decide',
@@ -16,6 +17,7 @@ export const P = {
 	auditRead: 'audit.read',
 	reportsRead: 'reports.read',
 	integrationsManage: 'integrations.manage',
+	connectionsManage: 'connections.manage',
 	usersManage: 'users.manage',
 	rolesManage: 'roles.manage',
 	settingsManage: 'settings.manage',
@@ -33,7 +35,8 @@ export const HP = {
 	trustStore: 'profiles.trust-store',
 	pkdSync: 'profiles.pkd-sync',
 	audit: 'profiles.audit',
-	integrations: 'profiles.integrations'
+	integrations: 'profiles.integrations',
+	trips: 'profiles.trips'
 } as const;
 
 /** What the built-in roles held before sign-in returned permissions; used only for a session cookie from before. */

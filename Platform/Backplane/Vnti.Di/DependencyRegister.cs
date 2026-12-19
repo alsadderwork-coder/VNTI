@@ -261,6 +261,7 @@ public static class DependencyRegister
         services.AddScoped(sp => new SvcWorkflowHttp(sp.GetRequiredService<IHttpClientFactory>().CreateClient(SvcWorkflowHttp.ClientName), sp.GetRequiredService<WorkflowConnectionOptions>()));
         services.AddScoped<SvcWorkflowFacts>();
         services.AddScoped<SvcOwnHistory>();
+        services.AddScoped<Vnti.Infra.Services.Identity.SvcStaffDirectory>();
         services.AddScoped<SvcWorkflowBlocks>();
         services.AddScoped<SvcCountryForms>();
         services.AddScoped<SvcWorkflowRuns>();
@@ -546,6 +547,7 @@ public static class DependencyRegister
     private static void AddCountrySettings(IServiceCollection services, string? countryCode)
     {
         services.AddSingleton<Vnti.Infra.Services.Settings.CountrySettingsCache>();
+        services.AddSingleton<Vnti.Infra.Services.Settings.CountryDays>();
         services.AddScoped(sp => new Vnti.Infra.Services.Settings.SvcCountrySettings(
             sp.GetRequiredService<UnitOfWork>(), sp.GetRequiredService<SvcAudit>(), sp.GetRequiredService<Vnti.Infra.Services.Settings.CountrySettingsCache>(), sp.GetRequiredService<TimeProvider>(), countryCode));
     }

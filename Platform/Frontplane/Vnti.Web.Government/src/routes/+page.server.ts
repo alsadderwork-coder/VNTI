@@ -5,7 +5,8 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = ({ locals }) => {
 	const account = locals.account;
 	if (!account) redirect(303, '/login');
-	if (account.role === 'country-admin') redirect(303, '/users');
+	// OP item 10: by permission, never by role name: an administrator without case access lands on Staff.
+	if (can(account, P.usersManage) && !can(account, P.applicationsRead)) redirect(303, '/users');
 	if (can(account, P.applicationsRead)) redirect(303, '/applications');
 	// ADR-052: citizen profile staff land on their own work.
 	if (can(account, HP.duplicates)) redirect(303, '/profiles/duplicates');

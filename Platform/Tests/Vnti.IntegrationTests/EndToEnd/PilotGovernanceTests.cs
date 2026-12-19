@@ -54,6 +54,7 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
         // ADR-063 (walkthrough item 13): the reason comes from the country's list for the outcome.
         var unknownReason = await jmOfficer.PostAsJsonAsync($"/api/countries/JM/applications/{jmCase}/decision", new { outcome = "Refuse", reasonCode = "criteria-met", reasonText = "x" }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, unknownReason.StatusCode);
+        await jmOfficer.PostAsync($"/api/countries/JM/applications/{jmCase}/claim", null, ct); // OP item 6: claim before acting
         (await jmOfficer.PostAsJsonAsync($"/api/countries/JM/applications/{jmCase}/decision", new { outcome = "Refuse", reasonCode = "documents-insufficient", reasonText = "Purpose of travel not supported.", travellerNote = "Please add an invitation letter." }, ct)).EnsureSuccessStatusCode();
         drafts = await WaitForDraftsAsync(home, d => Status(d, "JM") == "Refused" && Status(d, "TT") == "NotForwarded", "JM refused, TT not sent", ct);
         // The traveller reads the reason's label and the note; the internal note never leaves JM.

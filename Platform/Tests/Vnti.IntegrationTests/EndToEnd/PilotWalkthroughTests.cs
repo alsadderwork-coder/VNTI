@@ -177,8 +177,10 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
 
         // Refusal needs a human with an explanation.
         var caseId = queue[0].GetProperty("id").GetGuid();
+        await ttNode.PostAsync($"/api/countries/TT/applications/{caseId}/claim", null, ct); // OP item 6: claim before acting
         var noReason = await ttNode.PostAsJsonAsync($"/api/countries/TT/applications/{caseId}/decision", new { outcome = "Refuse", reasonCode = "entry-rules", reasonText = "" }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, noReason.StatusCode);
+        await ttNode.PostAsync($"/api/countries/TT/applications/{caseId}/claim", null, ct); // OP item 6: claim before acting
         (await ttNode.PostAsJsonAsync($"/api/countries/TT/applications/{caseId}/decision", new { outcome = "Refuse", reasonCode = "entry-rules", reasonText = "Possible match confirmed by the officer." }, ct)).EnsureSuccessStatusCode();
         await WaitForDraftsAsync(home, d => Status(d, "TT") == "Refused", "TT refused", ct);
 

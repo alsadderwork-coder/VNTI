@@ -1,15 +1,19 @@
 import type { Cookies } from '@sveltejs/kit';
 import { api, countryPath } from './api.js';
 import type { NodeReport, SettlementReport } from '#lib/types.js';
+import { defaultRange } from '@vnti/ui/date-range';
+import { listRange } from './range.js';
 
-/** Dates from the query string (yyyy-mm-dd); the end date is inclusive. */
-export function period(url: URL) {
-	const from = url.searchParams.get('from') ?? '';
-	const to = url.searchParams.get('to') ?? '';
-	const query = new URLSearchParams();
-	if (from) query.set('from', new Date(`${from}T00:00:00Z`).toISOString());
-	if (to) query.set('to', new Date(new Date(`${to}T00:00:00Z`).getTime() + 86_400_000).toISOString());
-	return { from, to, query: query.toString() };
+/**
+ * OP item 1: the period from the query string (yyyy-mm-dd, the country's local days, To inclusive). Opening the page
+ * shows the last 30 days. A bad range is shown under the fields and the report keeps the default range; the API checks
+ * the same rules again (400).
+ */
+export async function period(url: URL) {
+	const { range, valid } = await listRange(url);
+	const used = valid ? range : { ...range, ...defaultRange(range.today) };
+	const query = new URLSearchParams({ from: used.from, to: used.to });
+	return { from: range.from, to: range.to, range, query: query.toString() };
 }
 
 export const loadReport = (cookies: Cookies, query: string) =>

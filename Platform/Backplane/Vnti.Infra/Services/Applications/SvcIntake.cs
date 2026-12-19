@@ -202,6 +202,9 @@ public sealed class SvcIntake(
         application.Priority = package.Priority;
         application.HomeDeployment = home;
         application.IdentityLookup = SvcOwnHistory.IdentityLookupOf(protector, package.Applicant);
+        application.NameLookup = SvcOwnHistory.NameLookupOf(protector, $"{package.Applicant.GivenNames} {package.Applicant.Surname}");
+        application.SurnameLookup = SvcOwnHistory.NameLookupOf(protector, package.Applicant.Surname);
+        application.PersonLookup = SvcOwnHistory.PersonLookupOf(protector, package.Document.Number, package.Document.IssuingCountry, package.Applicant.DateOfBirth);
 
         // ADR-049 decision 4: who pays. Another member may have collected this fee; as the first approver, this country may collect others'.
         if (package.Prepaid is { } prepaid)

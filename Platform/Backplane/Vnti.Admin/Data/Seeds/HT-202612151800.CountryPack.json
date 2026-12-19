@@ -672,6 +672,9 @@
       "name": "Demo preferences (synthetic)",
       "description": "ADR-049 demo seed: payment, card and non-member preferences and example risk rules. All values synthetic.",
       "body": {
+        "caseHandling": {
+          "timeZone": "America/Port-au-Prince"
+        },
         "applications": {
           "acceptNonMemberNationals": true,
           "paymentMode": "perCountry",

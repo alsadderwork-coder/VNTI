@@ -72,6 +72,22 @@ public sealed partial class NodeJobsWorker(NHibernate.ISessionFactory store, ISe
         await RunAsync("movement reconciliation", (jobs, ct) => jobs.Movement.DueReconciliationsAsync(ct), async (jobs, id, ct) => await jobs.Movement.ReconcileAsync(id, ct), cancellationToken);
         await RunAsync("case retention", (jobs, ct) => jobs.Retention.DueRedactionsAsync(ct), (jobs, id, ct) => jobs.Retention.RedactAsync(id, ct), cancellationToken);
         await RunAsync("movement retention", (jobs, ct) => jobs.Retention.DueMovementPurgesAsync(ct), (jobs, id, ct) => jobs.Retention.PurgeMovementAsync(id, ct), cancellationToken);
+        await RunBatchAsync("idle claim release", (sp, ct) => sp.GetRequiredService<Infra.Services.Applications.SvcCaseReview>().ReleaseIdleClaimsAsync(ct), cancellationToken);
+    }
+
+    /// <summary>A job that handles its own batch in one transaction (OP item 7 idle claims).</summary>
+    private async Task RunBatchAsync(string job, Func<IServiceProvider, CancellationToken, Task<int>> run, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var scope = scopes.CreateScope();
+            await run(scope.ServiceProvider, cancellationToken);
+            await scope.ServiceProvider.GetRequiredService<UnitOfWork>().CommitAsync(cancellationToken);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            LogFailure(logger, job, e);
+        }
     }
 
     private async Task RunAsync(

@@ -13,6 +13,8 @@ export type Branding = {
 	sidebar?: string | null;
 	loginBackdrop?: string | null;
 	logo?: string | null;
+	/** OP item 1: the country's IANA time zone; list date ranges are its local days. */
+	timeZone?: string | null;
 };
 
 const colour = /^#[0-9a-fA-F]{6}$/;

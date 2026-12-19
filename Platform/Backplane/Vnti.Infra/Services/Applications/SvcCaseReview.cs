@@ -31,7 +31,7 @@ using Vnti.Infra.Storage;
 
 namespace Vnti.Infra.Services.Applications;
 
-public sealed record CaseSummary(Guid Id, string ApplicationNumber, string ApplicantName, string Nationality, string ProductCode, int ProductVersion, bool Expedited, ApplicationStatus Status, DateTimeOffset ReceivedAt, Guid? OpenTaskId, string? ClaimedBy, DateTimeOffset? DecisionDueAt = null, bool Priority = false, string? OpenTaskStep = null, string? RiskLevel = null);
+public sealed record CaseSummary(Guid Id, string ApplicationNumber, string ApplicantName, string Nationality, string ProductCode, int ProductVersion, bool Expedited, ApplicationStatus Status, DateTimeOffset ReceivedAt, Guid? OpenTaskId, string? ClaimedBy, DateTimeOffset? DecisionDueAt = null, bool Priority = false, string? OpenTaskStep = null, string? RiskLevel = null, Identity.StaffRef? Claimant = null);
 
 public sealed record FindingView(int Round, AssessmentDimension Dimension, string RuleId, FindingOutcome Outcome, string Explanation, string? EvidenceRef);
 
@@ -69,7 +69,8 @@ public sealed record CaseDetail(
     IReadOnlyList<CaseAnswerView>? Answers = null,
     IReadOnlyList<Settings.DecisionReason>? DecisionReasons = null,
     bool TravellerNoteAllowed = false,
-    IReadOnlyList<PreviousDecisionView>? PreviousDecisions = null);
+    IReadOnlyList<PreviousDecisionView>? PreviousDecisions = null,
+    IReadOnlyDictionary<string, Identity.StaffRef>? Staff = null);
 
 /// <summary>ADR-059: an answer with the label it was asked with; Form names the applicant form the field came from.</summary>
 public sealed record CaseAnswerView(string Id, string Label, string Value, string? Form);
@@ -101,7 +102,7 @@ public sealed record DecisionInput(DecisionOutcome Outcome, string ReasonCode, s
 /// Officer case work (FR-OFF, FR-DEC): queue, case view with per-dimension findings and provenance,
 /// claim, decide, request information. Every case view is audited with its purpose.
 /// </summary>
-public sealed class SvcCaseReview(
+public sealed partial class SvcCaseReview(
     UnitOfWork unitOfWork,
     SvcAudit audit,
     SvcCaseStatus caseStatus,
@@ -110,39 +111,11 @@ public sealed class SvcCaseReview(
     TimeProvider timeProvider,
     DocumentContent documents,
     Settings.CountrySettingsCache settings,
-    SvcOwnHistory history)
+    SvcOwnHistory history,
+    Identity.SvcStaffDirectory staff)
 {
     public const int MaxRfiDays = 30;
     public const int MaxTravellerNote = 1000;
-
-    public async Task<IReadOnlyList<CaseSummary>> QueueAsync(ApplicationStatus? status, CancellationToken cancellationToken) =>
-        (await QueuePageAsync(status, 1, 200, cancellationToken)).Items;
-
-    /// <summary>One page of the queue in queue order, with the total; size 1 to 200.</summary>
-    public async Task<(IReadOnlyList<CaseSummary> Items, int Total)> QueuePageAsync(ApplicationStatus? status, int page, int size, CancellationToken cancellationToken)
-    {
-        page = Math.Max(1, page);
-        size = Math.Clamp(size, 1, 200);
-        var session = unitOfWork.Session;
-        var query = session.Query<DestinationApplication>();
-        if (status is not null)
-        {
-            query = query.Where(a => a.Status == status);
-        }
-
-        var total = await query.CountAsync(cancellationToken);
-
-        // Soonest decision target first, then the traveller's priority destinations (ADR-028), then expedited, then oldest (FR-PAY-014).
-        var applications = await query.OrderBy(a => a.DecisionDueAt == null).ThenBy(a => a.DecisionDueAt).ThenByDescending(a => a.Priority).ThenByDescending(a => a.Expedited).ThenBy(a => a.ReceivedAt).ThenBy(a => a.Id)
-            .Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);
-        var ids = applications.Select(a => a.Id).ToList();
-        var tasks = await session.Query<ReviewTask>().Where(t => ids.Contains(t.ApplicationId) && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed)).ToListAsync(cancellationToken);
-        return (applications.Select(a =>
-        {
-            var task = tasks.FirstOrDefault(t => t.ApplicationId == a.Id);
-            return Summarise(a, task);
-        }).ToList(), total);
-    }
 
     public async Task<CaseDetail> GetAsync(Guid id, string actor, CancellationToken cancellationToken)
     {
@@ -162,10 +135,17 @@ public sealed class SvcCaseReview(
         var hits = await session.Query<ScreeningHit>().Where(h => h.ApplicationId == id).OrderBy(h => h.ObservedAt).ToListAsync(cancellationToken);
         var waits = await workflow.OpenWaitsAsync(id, cancellationToken);
         var countrySettings = (await settings.GetAsync(cancellationToken)).Body;
+        if (task is { Status: ReviewTaskStatus.Claimed } && task.ClaimedBy == actor)
+        {
+            task.LastActivityAt = timeProvider.GetUtcNow();
+        }
+
         await audit.AppendAsync(session, new AuditEntry(actor, "application.viewed", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: id.ToString(), Purpose: MessagePurposes.ApplicationProcessing), cancellationToken);
 
+        // OP item 8: every staff member on the page by display name (email on hover), never the account id.
+        var names = await staff.NamesAsync(new[] { task?.ClaimedBy, decision?.DecidedBy }.Concat(events.Select(e => e.Actor)).Concat(hits.Select(h => h.ResolvedBy)).Concat(requests.Select(r => r.RequestedBy)), cancellationToken);
         return new CaseDetail(
-            Summarise(application, task),
+            Summarise(application, task) with { Claimant = task?.ClaimedBy is { } by ? names[by] : null },
             application.ContentRedactedAt is null ? caseStatus.ReadPackage(application) : null,
             findings.Select(f => new FindingView(f.Round, f.Dimension, f.RuleId, f.Outcome, f.Explanation, f.EvidenceRef)).ToList(),
             checks.Select(c => new CheckView(c.CheckKind, c.Status, c.ResultCode, c.Provider, c.ProviderReference, c.CompletedAt, c.Detail)).ToList(),
@@ -189,7 +169,8 @@ public sealed class SvcCaseReview(
             (countrySettings.CaseHandling ?? new Settings.CaseHandlingSettings()).Reasons,
             (countrySettings.Applications ?? new Settings.ApplicationPreferences()).TravellerNoteFreeText,
             // ADR-063 (walkthrough item 5): this country's own earlier decisions on the person.
-            await history.ForAsync(application, cancellationToken));
+            await history.ForAsync(application, cancellationToken),
+            names);
     }
 
     /// <summary>ADR-059: the answers labelled from the pinned version: its questions, then the applicant's form fields.</summary>
@@ -272,45 +253,6 @@ public sealed class SvcCaseReview(
         return (attachment.FileName, attachment.MediaType, Convert.FromBase64String(caseStatus.Protector.Unprotect(stored)));
     }
 
-    public async Task ClaimAsync(Guid applicationId, string actor, string role, CancellationToken cancellationToken)
-    {
-        var task = await OpenTaskAsync(applicationId, cancellationToken);
-        var held = new List<string> { role };
-        if (Guid.TryParse(actor, out var actorId) && await AccessResolver.AttributesAsync(unitOfWork.Session, actorId, cancellationToken) is { } access)
-        {
-            // ADR-055: roles held on top of the main role count for a task's role too.
-            held.AddRange(AccessResolver.Parse(access.ExtraRolesJson));
-        }
-
-        if (!held.Contains(task.RequiredRole) && !held.Contains(Core.Services.Security.Roles.Supervisor) && !held.Contains(Core.Services.Security.Roles.TechnicalAdmin))
-        {
-            throw new ServiceProblemException(ProblemKind.Forbidden, "role", $"this task needs the {task.RequiredRole} role");
-        }
-
-        if (task.Status == ReviewTaskStatus.Claimed && task.ClaimedBy != actor)
-        {
-            throw ServiceProblemException.Conflict("claimed", "another officer has claimed this case");
-        }
-
-        task.Status = ReviewTaskStatus.Claimed;
-        task.ClaimedBy = actor;
-        await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "review-task.claimed", AuditOutcomes.Succeeded, TargetType: nameof(ReviewTask), TargetId: task.Id.ToString()), cancellationToken);
-    }
-
-    /// <summary>ADR-055: the person who claimed a case lets go of it, for example to refer a case above their risk limit.</summary>
-    public async Task ReleaseAsync(Guid applicationId, string actor, CancellationToken cancellationToken)
-    {
-        var task = await OpenTaskAsync(applicationId, cancellationToken);
-        if (task.Status != ReviewTaskStatus.Claimed || task.ClaimedBy != actor)
-        {
-            throw ServiceProblemException.Conflict("not-claimed-by-you", "only the person who claimed the case can release it");
-        }
-
-        task.Status = ReviewTaskStatus.Open;
-        task.ClaimedBy = null;
-        await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "review-task.released", AuditOutcomes.Succeeded, TargetType: nameof(ReviewTask), TargetId: task.Id.ToString()), cancellationToken);
-    }
-
     public async Task DecideAsync(Guid applicationId, DecisionInput input, string actor, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(input.ReasonCode))
@@ -353,11 +295,8 @@ public sealed class SvcCaseReview(
             await workflow.RequireOutcomeAsync(application, input.Outcome == DecisionOutcome.Grant ? HumanOutcomes.Grant : HumanOutcomes.Refuse, cancellationToken);
         }
 
-        var task = await session.Query<ReviewTask>().Where(t => t.ApplicationId == applicationId && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed)).FirstOrDefaultAsync(cancellationToken);
-        if (task is { Status: ReviewTaskStatus.Claimed } && task.ClaimedBy != actor)
-        {
-            throw ServiceProblemException.Conflict("claimed", "another officer has claimed this case");
-        }
+        // OP item 6: the open task must be claimed by the person deciding.
+        var task = await RequireClaimAsync(applicationId, actor, supervisorMay: false, cancellationToken);
 
         // ADR-055 (AMAN's maximum approval risk): a person may grant only cases up to their risk ceiling; refusing and
         // referring stay open to them, so a case above it goes to someone allowed to grant it.
@@ -471,6 +410,7 @@ public sealed class SvcCaseReview(
         var application = await session.GetAsync<DestinationApplication>(applicationId, LockMode.Upgrade, cancellationToken) ?? throw ServiceProblemException.NotFound("application");
         await workflow.RequireOutcomeAsync(application, HumanOutcomes.RequestInformation, cancellationToken);
         var task = await OpenTaskAsync(applicationId, cancellationToken);
+        await RequireClaimAsync(applicationId, actor, supervisorMay: false, cancellationToken);
         var now = timeProvider.GetUtcNow();
         task.Status = ReviewTaskStatus.Completed;
         task.CompletedAt = now;

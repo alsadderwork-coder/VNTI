@@ -126,7 +126,8 @@ public sealed class SvcScreening(
         (await unitOfWork.Session.Query<ScreeningHit>().Where(h => h.ApplicationId == applicationId).OrderBy(h => h.ObservedAt).ToListAsync(cancellationToken))
             .Select(ToView).ToList();
 
-    public async Task<ScreeningHitView> ResolveAsync(Guid applicationId, Guid hitId, ScreeningResolutionInput input, string actor, CancellationToken cancellationToken)
+    /// <param name="supervisor">OP item 15: the caller holds applications.supervise and may resolve a hit on a case they have not claimed.</param>
+    public async Task<ScreeningHitView> ResolveAsync(Guid applicationId, Guid hitId, ScreeningResolutionInput input, string actor, CancellationToken cancellationToken, bool supervisor = false)
     {
         if (input.Resolution == ScreeningHitStatus.Unresolved)
         {
@@ -148,6 +149,25 @@ public sealed class SvcScreening(
         if (hit.Status != ScreeningHitStatus.Unresolved)
         {
             throw ServiceProblemException.Conflict("resolved", "this hit is already resolved");
+        }
+
+        // OP item 15: only the officer holding the case's claim, or a supervisor, marks a hit.
+        if (!supervisor)
+        {
+            var task = await session.Query<ReviewTask>().Where(t => t.ApplicationId == applicationId && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed)).FirstOrDefaultAsync(cancellationToken);
+            if (task is null)
+            {
+                throw ServiceProblemException.Forbidden("supervisor-only", "no officer holds this case; a supervisor resolves its hits");
+            }
+
+            if (task.Status != ReviewTaskStatus.Claimed || task.ClaimedBy != actor)
+            {
+                throw task.Status == ReviewTaskStatus.Open
+                    ? ServiceProblemException.Conflict("claim-first", "claim the case before resolving its hits")
+                    : ServiceProblemException.Conflict("claimed", "another officer has claimed this case");
+            }
+
+            task.LastActivityAt = timeProvider.GetUtcNow();
         }
 
         var now = timeProvider.GetUtcNow();

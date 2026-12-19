@@ -28,6 +28,13 @@ public sealed class SvcOwnHistory(UnitOfWork unitOfWork)
     public static string IdentityLookupOf(FieldProtector protector, ApplicantData applicant) =>
         protector.Lookup(string.Join('|', Normalise(applicant.Surname), Normalise(applicant.GivenNames), applicant.DateOfBirth.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), applicant.Nationality.ToUpperInvariant()));
 
+    /// <summary>OP item 2: keyed HMAC of a name as typed in a search or as received (case, spaces and separators ignored).</summary>
+    public static string NameLookupOf(FieldProtector protector, string name) => protector.Lookup($"name|{Normalise(name)}");
+
+    /// <summary>OP item 19: keyed HMAC of passport number, issuing country and date of birth, as a member's direct request names the person.</summary>
+    public static string PersonLookupOf(FieldProtector protector, string documentNumber, string issuingCountry, DateOnly dateOfBirth) =>
+        protector.Lookup(string.Join('|', documentNumber.Trim().ToUpperInvariant(), issuingCountry.Trim().ToUpperInvariant(), dateOfBirth.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+
     private static string Normalise(string name) => string.Join(' ', name.ToUpperInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
     /// <summary>The latest decision of each earlier application of the person here, newest first.</summary>

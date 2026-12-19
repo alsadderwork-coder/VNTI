@@ -13,7 +13,7 @@ const cell = (value: unknown) => {
 /** Period report as CSV (FR-ADM-004): counts only, this destination only. */
 export const GET: RequestHandler = async ({ locals, cookies, url }) => {
 	requireConfiguration(locals);
-	const r = await loadReport(cookies, period(url).query).catch(onSessionEnd);
+	const r = await loadReport(cookies, (await period(url)).query).catch(onSessionEnd);
 	const rows: unknown[][] = [
 		['section', 'item', 'value'],
 		['period', 'from', r.from],

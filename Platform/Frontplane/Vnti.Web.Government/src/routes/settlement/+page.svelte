@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DateRange from '#lib/DateRange.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import CardHeader from '@vnti/ui/card-header.svelte';
 	import CardTitle from '@vnti/ui/card-title.svelte';
@@ -30,8 +31,7 @@
 		{#snippet actions()}<Button href={`/settlement/export${data.query ? `?from=${data.from}&to=${data.to}` : ''}`} variant="outline"><Download />{t('settle.export')}</Button>{/snippet}
 	</PageHeader>
 	<FilterCard submitLabel={t('common.apply')} resetLabel={t('ui.reset')} resetHref="/settlement">
-		<Label>{t('common.from')}<Input name="from" type="date" value={data.from} /></Label>
-		<Label>{t('common.to')}<Input name="to" type="date" value={data.to} /></Label>
+		<DateRange range={data.range} />
 	</FilterCard>
 
 	<div class="grid gap-4 sm:grid-cols-2">

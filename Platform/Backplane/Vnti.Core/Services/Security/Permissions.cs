@@ -30,9 +30,15 @@ public static class Permissions
     public const string ProfilesAudit = "profiles.audit";
     public const string ProfilesIntegrations = "profiles.integrations";
 
+    /// <summary>OP item 16: see the trip clearance requests of this country's profile holders to every destination (status only), audited.</summary>
+    public const string ProfilesTrips = "profiles.trips";
+
     // Officers (node)
     public const string ApplicationsRead = "applications.read";
     public const string ApplicationsDecide = "applications.decide";
+
+    /// <summary>OP items 7, 15: reassign or release any officer's claim and resolve screening hits on a case one does not hold.</summary>
+    public const string ApplicationsSupervise = "applications.supervise";
     public const string AuthorisationsManage = "authorisations.manage";
     public const string ProductsManage = "products.manage";
     public const string VerifiersManage = "verifiers.manage";
@@ -44,6 +50,9 @@ public static class Permissions
 
     /// <summary>Propose and approve adapter settings (FR-ADM-001); dual control needs two holders.</summary>
     public const string IntegrationsManage = "integrations.manage";
+
+    /// <summary>OP item 26: propose and approve the outbound connections workflow HTTP steps use; approval needs a second holder.</summary>
+    public const string ConnectionsManage = "connections.manage";
 
     /// <summary>Issue, refuse and revoke home-country attestations for this country's citizens (ADR-028).</summary>
     public const string HomeAttestationDecide = "home-attestation.decide";
@@ -108,15 +117,15 @@ public static class Roles
         [Officer] = [Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.CrossBorderRequest],
         [Supervisor] =
         [
-            Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.AuthorisationsManage, Permissions.PaymentsRefund,
+            Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.ApplicationsSupervise, Permissions.AuthorisationsManage, Permissions.PaymentsRefund,
             Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead,
             Permissions.CrossBorderRequest, Permissions.CrossBorderDecide, Permissions.IntegrationsManage, Permissions.HomeAttestationDecide,
             Permissions.WorkflowControl,
         ],
         // Administers the country deployment without reading case content (FR-ADM-001).
-        [CountryAdmin] = [Permissions.UsersManage, Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead, Permissions.IntegrationsManage, Permissions.RolesManage, Permissions.SettingsManage, Permissions.IntegrationClientsManage],
+        [CountryAdmin] = [Permissions.UsersManage, Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead, Permissions.IntegrationsManage, Permissions.ConnectionsManage, Permissions.RolesManage, Permissions.SettingsManage, Permissions.IntegrationClientsManage],
         [Verifier] = [Permissions.VerifyAuthorisation],
-        [ProfileReviewer] = [Permissions.ProfilesDuplicates, Permissions.ProfilesDataRequests, Permissions.ProfilesAudit],
+        [ProfileReviewer] = [Permissions.ProfilesDuplicates, Permissions.ProfilesDataRequests, Permissions.ProfilesAudit, Permissions.ProfilesTrips],
         [ProfileAdmin] = [Permissions.ProfilesTrustStore, Permissions.ProfilesPkdSync, Permissions.ProfilesIntegrations, Permissions.ProfilesAudit],
     };
 
@@ -172,6 +181,7 @@ public static class PermissionCatalogue
     [
         new(Permissions.ApplicationsRead, "cases", "Read applications", "قراءة الطلبات", true, false, true),
         new(Permissions.ApplicationsDecide, "cases", "Decide applications", "البت في الطلبات", true, false, false),
+        new(Permissions.ApplicationsSupervise, "cases", "Reassign or release any claim; resolve hits on any case", "إعادة إسناد أي طلب أو تحريره؛ معالجة التطابقات في أي طلب", true, false, false),
         new(Permissions.WorkflowControl, "cases", "Return or terminate a case's workflow", "إرجاع سير عمل الطلب أو إنهاؤه", true, false, false),
         new(Permissions.AuthorisationsManage, "cases", "Manage authorisations", "إدارة التصاريح", true, false, false),
         new(Permissions.CrossBorderRequest, "cases", "Send country requests", "إرسال طلبات للدول", true, false, false),
@@ -181,6 +191,7 @@ public static class PermissionCatalogue
         new(Permissions.ProductsManage, "workflow", "Design products and workflows", "تصميم المنتجات وسير العمل", true, false, false),
         new(Permissions.VerifiersManage, "configuration", "Manage verifiers", "إدارة جهات التحقق", true, false, false),
         new(Permissions.NotificationsManage, "configuration", "Manage notification wording", "إدارة نصوص الإشعارات", true, false, false),
+        new(Permissions.ConnectionsManage, "configuration", "Manage workflow connections (approval by a second person)", "إدارة اتصالات سير العمل (يعتمدها شخص آخر)", true, false, false),
         new(Permissions.IntegrationsManage, "configuration", "Manage adapters", "إدارة المحولات", true, false, false),
         new(Permissions.SettingsManage, "configuration", "Manage portal settings", "إدارة إعدادات البوابة", true, true, false),
         new(Permissions.UsersManage, "access", "Manage staff accounts", "إدارة حسابات الموظفين", true, true, false),
@@ -199,6 +210,7 @@ public static class PermissionCatalogue
         new(Permissions.ProfilesTrustStore, "profiles", "Manage the CSCA trust store", "إدارة مخزن شهادات CSCA", true, false, false),
         new(Permissions.ProfilesPkdSync, "profiles", "Pull and upload PKD certificates (approval still needs the trust store permission)", "سحب ورفع شهادات PKD (الاعتماد يتطلب صلاحية مخزن الثقة)", true, false, false),
         new(Permissions.ProfilesAudit, "profiles", "Read the citizen profile audit chains", "قراءة سلاسل تدقيق الملفات", true, false, false),
+        new(Permissions.ProfilesTrips, "profiles", "See this country's travellers' trip clearance requests (status only, audited)", "عرض طلبات تصاريح رحلات مسافري الدولة (الحالة فقط، مع التدقيق)", true, false, false),
         new(Permissions.ProfilesIntegrations, "profiles", "See the profile service adapters", "عرض محولات خدمة الملفات", true, false, false),
         new(Permissions.ExchangeApplications, "exchange-applications", "Send applications and applicants' replies", "إرسال الطلبات وردود مقدميها", false, false, false, true),
         new(Permissions.ExchangeStatus, "exchange-applications", "Send status changes and first entries", "إرسال تغييرات الحالة وأول دخول", false, false, false, true),

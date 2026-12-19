@@ -129,8 +129,12 @@ public sealed class WorkflowController : ControllerBase
     // Runs (ADR-038 C10): paged list without personal data, and one run with its history and saved facts.
     [HttpGet("workflow/runs")]
     [RequiredPermission(Permissions.ApplicationsRead)]
-    public async Task<IResult> Search([FromQuery] string? product, [FromQuery] WorkflowStatus? status, [FromQuery] string? step, [FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, [FromQuery] int? page, [FromQuery] int? size, [FromServices] SvcWorkflowRuns svc, CancellationToken ct) =>
-        Results.Ok(await svc.SearchAsync(new RunFilter(product, status, step, from, to, page, size), ct));
+    public async Task<IResult> Search([FromQuery] string? product, [FromQuery] WorkflowStatus? status, [FromQuery] string? step, [FromQuery] string? from, [FromQuery] string? to, [FromQuery] int? page, [FromQuery] int? size, [FromServices] SvcWorkflowRuns svc, [FromServices] Vnti.Infra.Services.Settings.CountryDays days, CancellationToken ct)
+    {
+        // OP item 1: the country's local days, checked on the server.
+        var range = await days.ParseAsync(from, to, ct);
+        return Results.Ok(await svc.SearchAsync(new RunFilter(product, status, step, range?.From, range?.To, page, size), ct));
+    }
 
     [HttpGet("workflow/runs/{id:guid}")]
     [RequiredPermission(Permissions.ApplicationsRead)]

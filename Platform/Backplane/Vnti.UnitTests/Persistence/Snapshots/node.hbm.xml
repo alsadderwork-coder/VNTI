@@ -221,6 +221,15 @@
     <property name="ApplicantNameProtected">
       <column name="applicant_name_protected" not-null="true" unique="false" sql-type="text" />
     </property>
+    <property name="NameLookup">
+      <column name="name_lookup" unique="false" sql-type="text" />
+    </property>
+    <property name="SurnameLookup">
+      <column name="surname_lookup" unique="false" sql-type="text" />
+    </property>
+    <property name="PersonLookup">
+      <column name="person_lookup" unique="false" sql-type="text" />
+    </property>
     <property name="Nationality">
       <column name="nationality" not-null="true" unique="false" sql-type="text" />
     </property>
@@ -462,6 +471,8 @@
     <property name="ClaimedBy">
       <column name="claimed_by" unique="false" sql-type="text" />
     </property>
+    <property name="ClaimedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="claimed_at" />
+    <property name="LastActivityAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="last_activity_at" />
     <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="CompletedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" />
     <property name="DueAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="due_at" />

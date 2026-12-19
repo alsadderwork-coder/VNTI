@@ -12,6 +12,11 @@ public class ReviewTask
     public virtual string RequiredRole { get; protected set; } = string.Empty;
     public virtual ReviewTaskStatus Status { get; set; }
     public virtual string? ClaimedBy { get; set; }
+
+    /// <summary>OP item 7: when the claim was taken and when its holder last worked on the case; idle claims are released by the job.</summary>
+    public virtual DateTimeOffset? ClaimedAt { get; set; }
+
+    public virtual DateTimeOffset? LastActivityAt { get; set; }
     public virtual DateTimeOffset CreatedAt { get; protected set; }
     public virtual DateTimeOffset? CompletedAt { get; set; }
 

@@ -12,7 +12,15 @@ export const uiEn: Record<string, string> = {
 	'ui.pages': 'Pages',
 	'ui.previousPage': 'Previous page',
 	'ui.nextPage': 'Next page',
-	'ui.showing': 'Showing {from} to {to} of {total}'
+	'ui.showing': 'Showing {from} to {to} of {total}',
+	'ui.range.from': 'From',
+	'ui.range.to': 'To',
+	'ui.range.incomplete': 'Choose both dates, or neither.',
+	'ui.range.fromFuture': 'From cannot be after today.',
+	'ui.range.toFuture': 'To cannot be after today.',
+	'ui.range.reversed': 'From cannot be after To.',
+	'ui.range.tooLong': 'The range can be at most one year.',
+	'ui.range.invalid': 'Enter a valid date.'
 };
 
 export const uiAr: Record<string, string> = {
@@ -28,5 +36,13 @@ export const uiAr: Record<string, string> = {
 	'ui.pages': 'الصفحات',
 	'ui.previousPage': 'الصفحة السابقة',
 	'ui.nextPage': 'الصفحة التالية',
-	'ui.showing': 'عرض {from} إلى {to} من {total}'
+	'ui.showing': 'عرض {from} إلى {to} من {total}',
+	'ui.range.from': 'من',
+	'ui.range.to': 'إلى',
+	'ui.range.incomplete': 'اختر التاريخين معًا أو اتركهما فارغين.',
+	'ui.range.fromFuture': 'لا يمكن أن يكون تاريخ البداية بعد اليوم.',
+	'ui.range.toFuture': 'لا يمكن أن يكون تاريخ النهاية بعد اليوم.',
+	'ui.range.reversed': 'لا يمكن أن يكون تاريخ البداية بعد تاريخ النهاية.',
+	'ui.range.tooLong': 'لا يمكن أن تزيد المدة عن سنة واحدة.',
+	'ui.range.invalid': 'أدخل تاريخًا صحيحًا.'
 };

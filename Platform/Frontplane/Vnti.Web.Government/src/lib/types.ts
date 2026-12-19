@@ -17,6 +17,15 @@ export interface CaseSummary {
 	openTaskStep?: string | null;
 	/** ADR-049: this country's risk level of the case. */
 	riskLevel?: 'low' | 'medium' | 'high' | 'critical' | null;
+	/** OP item 8: who holds the claim, by name (email on hover). */
+	claimant?: StaffRef | null;
+}
+
+/** OP item 8: a staff member as shown in lists and records, never by account id. */
+export interface StaffRef {
+	id: string;
+	name: string;
+	email?: string | null;
 }
 
 /** ADR-028: this country, as home country, is asked to attest one of its citizens. */

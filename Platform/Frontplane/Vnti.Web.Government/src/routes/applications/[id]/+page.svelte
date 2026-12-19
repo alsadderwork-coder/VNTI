@@ -20,6 +20,7 @@
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
 	import { pick } from '@vnti/ui/content-languages';
+	import { P, can } from '#lib/permissions.js';
 	import type { PageProps } from './$types';
 
 	const riskVariant = (level: string) => (level === 'low' ? 'success' : level === 'medium' ? 'warning' : 'destructive');
@@ -69,7 +70,7 @@
 			{#if s.claimedBy}<Badge variant="secondary">{s.claimedBy === data.me ? t('case.claimedByYou') : t('case.claimedBy', { name: s.claimedBy })}</Badge>{/if}
 		{/snippet}
 		{#snippet actions()}
-			{#if data.account?.role === 'supervisor' && !d.retention?.contentRedactedAt}<Button variant="outline" onclick={() => (holding = true)}>{d.retention?.legalHold ? t('case.hold.lift') : t('case.hold.place')}</Button>{/if}
+			{#if can(data.account, P.authorisationsManage) && !d.retention?.contentRedactedAt}<Button variant="outline" onclick={() => (holding = true)}>{d.retention?.legalHold ? t('case.hold.lift') : t('case.hold.place')}</Button>{/if}
 			{#if s.openTaskId && !s.claimedBy}<form method="POST" action="?/claim"><Button type="submit" class="w-full">{t('case.claim')}</Button></form>{/if}
 		{/snippet}
 	</PageHeader>
@@ -468,7 +469,7 @@
 					{#if pay.refundedAmount > 0 || pay.refundRequestedAmount > pay.refundedAmount}
 						<div class="text-xs text-muted-foreground">{t('case.payment.refunds', { refunded: fmt.money(pay.refundedAmount, pay.currency), pending: fmt.money(pay.refundRequestedAmount - pay.refundedAmount, pay.currency) })}</div>
 					{/if}
-					{#if data.account?.role === 'supervisor' && (pay.status === 'Paid' || pay.status === 'PartiallyRefunded') && pay.refundRequestedAmount < pay.amount}
+					{#if can(data.account, P.paymentsRefund) && (pay.status === 'Paid' || pay.status === 'PartiallyRefunded') && pay.refundRequestedAmount < pay.amount}
 						<div class="border-t pt-3"><Button variant="outline" onclick={() => (refunding = true)}>{t('case.payment.refund')}</Button></div>
 						<FormDialog bind:open={refunding} title={t('case.payment.refund')} description={s.applicationNumber} action="?/refund" submitLabel={t('case.payment.refund')} cancelLabel={t('ui.cancel')}>
 							<Label>{t('case.payment.amount')}<Input name="amount" type="number" min="0.01" step="0.01" max={pay.amount - pay.refundRequestedAmount} required /></Label>

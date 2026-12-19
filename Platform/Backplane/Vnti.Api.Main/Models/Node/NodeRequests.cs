@@ -23,6 +23,12 @@ public sealed record RefundInput(decimal Amount, string Reason);
 
 public sealed record LegalHoldRequest(bool Hold, string Reason);
 
+/// <summary>OP item 7: who takes the case over and why.</summary>
+public sealed record ReassignRequest(Guid AccountId, string Reason);
+
+/// <summary>OP item 7: why a supervisor releases another person's claim (not needed for one's own).</summary>
+public sealed record ReleaseRequest(string? Reason);
+
 /// <summary>ADR-063: an officer's answer on a trip held for review. False asks the traveller to contact the destination.</summary>
 public sealed record TripDecisionRequest(bool Clear);
 

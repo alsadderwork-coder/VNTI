@@ -13,7 +13,7 @@ const cell = (value: unknown) => {
 /** Treasury export (FR-PAY-009): one row per recipient, fee line and account code. Amounts and codes only. */
 export const GET: RequestHandler = async ({ locals, cookies, url }) => {
 	requireConfiguration(locals);
-	const r = await loadSettlement(cookies, period(url).query).catch(onSessionEnd);
+	const r = await loadSettlement(cookies, (await period(url)).query).catch(onSessionEnd);
 	const rows: unknown[][] = [
 		['country', 'periodFrom', 'periodTo', 'recipient', 'accountCode', 'feeLine', 'currency', 'collected', 'refunded', 'chargedBack', 'net', 'includedTax', 'exemptions', 'exemptedAmount'],
 		...r.lines.map((l) => [r.country, r.from, r.to, l.recipient, l.accountCode, l.lineCode, l.currency, l.collected, l.refunded, l.chargedBack, l.net, l.tax, l.exemptions, l.exemptedAmount])
