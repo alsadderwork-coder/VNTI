@@ -400,6 +400,24 @@
           "name": "Choose risk matrix by nationality",
           "cases": [
             {
+              "label": "Non-member nationals",
+              "condition": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "applicant.vettingBasis",
+                    "operator": "in",
+                    "values": [
+                      "visited",
+                      "firstVisit",
+                      "resident"
+                    ]
+                  }
+                ]
+              },
+              "next": "risk-non-member"
+            },
+            {
               "label": "ECOWAS nationals",
               "condition": {
                 "combine": "and",
@@ -425,24 +443,6 @@
                 ]
               },
               "next": "risk-regional"
-            },
-            {
-              "label": "Non-member nationals",
-              "condition": {
-                "combine": "and",
-                "rules": [
-                  {
-                    "field": "applicant.vettingBasis",
-                    "operator": "in",
-                    "values": [
-                      "visited",
-                      "firstVisit",
-                      "resident"
-                    ]
-                  }
-                ]
-              },
-              "next": "risk-non-member"
             }
           ],
           "else": "risk-standard"

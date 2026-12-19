@@ -155,6 +155,18 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | BR-WF-08 | Activity blocks referenced by code + version and snapshotted at submit; inline one-off blocks allowed | BUILT in PR 42 (OP item 29) | |
 | BR-WF-09 | Admins create new workflows and services from the portal (blank canvas; guided service form); workflows export/import with dependencies | BUILT in PR 42 (OP items 30, 31) | ADR-053 |
 | BR-WF-10 | Auto-grant has an explicit fallback step | BUILT in PR 42 (OP item 32) | |
+| BR-WF-11 | Several named risk matrices per country on Workflow > Risk matrices (code, EN/AR name, builder, live test); versioned; the submitter cannot publish, a second supervisor does; a published version never changes | BUILT in PR 44 | ADR-069, FR-OPS-023 |
+| BR-WF-12 | A risk assessment step has a "Risk matrix" drop-down (country default or a published matrix); the version is pinned when the service is submitted; a branch before the step chooses the matrix by nationality or any fact | BUILT in PR 44 | FR-OPS-024, FR-OPS-025 |
+| BR-WF-13 | The case page shows which matrix produced the risk level ("CARICOM v1", or DEFAULT); the country default (Country settings) still runs at intake | BUILT in PR 44 | FR-OPS-026 |
+| BR-WF-14 | Demo seed: every country has STANDARD (member nationals) and NON-MEMBER (visited, first visit, resident) matrices, and the regional one of its real community (CARICOM, EAC, ECOWAS or SADC; none for Jordan); the destination service branches to them after the policy check (non-member nationals first, then the regional community, else STANDARD), and the home approval uses NON-MEMBER for non-member nationals; scores are synthetic | BUILT in PR 44 | |
+
+### 7.1 Test scenarios (risk matrices)
+
+| ID | Level | Scenario | Status |
+|---|---|---|---|
+| TS-RM-01 | INT | supervisor@tt creates STUDENTS, submits; publishing as the same user gives 403; supervisor2@tt publishes it | READY TO TEST (PR 44) |
+| TS-RM-02 | INT | A service whose risk step names MISSING fails validation with "risk matrix 'MISSING' ... is not published" | READY TO TEST (PR 44) |
+| TS-RM-03 | E2E | Jamaican traveller applies to TT: TT's case shows risk matrix CARICOM v1; a Syrian (non-member) traveller's case shows NON-MEMBER v1; a Barbadian traveller to Jordan shows STANDARD v1 | READY TO TEST (PR 44) |
 
 ## Change log
 
@@ -175,3 +187,4 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | 0.13 | 19 Dec 2026 | Workflow step types, no auto-refuse, AMAN-style activities/blocks/new workflow/new service (OP items 28-32) |
 | 0.14 | 19 Dec 2026 | OP items 1-32 built in PR 42 (ADR-064 to ADR-068); statuses updated; test scenarios ready to test |
 | 0.15 | 19 Dec 2026 | O37-O39 built in PR 43: BR-CASE-10 information request documents and form, BR-XB-06/07 clarification and withdrawal with TS-XB-01/02, BR-HA-02 old tables dropped |
+| 0.16 | 19 Dec 2026 | BR-WF-11 to 14 several risk matrices per country, chosen in the workflow (ADR-069), TS-RM-01 to 03 |
