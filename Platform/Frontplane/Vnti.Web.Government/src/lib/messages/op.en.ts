@@ -236,5 +236,10 @@ export const opEn = {
 	"act.done.submitted": "Submitted. A second supervisor publishes it.",
 	"act.done.published": "Published.",
 	"act.done.returned": "Returned to draft.",
-	"wf.activity.requestInformation": "Request information"
+	"wf.activity.requestInformation": "Request information",
+	"wfl.newBlank": "New workflow",
+	"wfl.newBlankHelp": "A new draft version of this service with a blank workflow: one officer review and the end. A run starts at the first step.",
+	"wfl.kind.activity": "Activity",
+	"wfl.kind.form": "Form",
+	"des.defaultFlow": "Default flow"
 };

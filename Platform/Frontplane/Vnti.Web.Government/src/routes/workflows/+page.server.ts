@@ -41,6 +41,30 @@ export const actions: Actions = {
 		}
 		redirect(303, `/workflows/${id}`);
 	},
+	/**
+	 * OP item 30: a new workflow on a blank canvas. A run starts at the first step, so the blank workflow is one
+	 * officer review and the end; the service's other settings come from the version it starts from.
+	 */
+	blank: async ({ request, cookies }) => {
+		const form = await request.formData();
+		let id: string;
+		try {
+			const draft = (await post(cookies, `/products/${text(form, 'id')}/new-version`)) as ProductVersionView;
+			const definition = JSON.parse(draft.designJson ?? draft.definitionJson) as Record<string, unknown>;
+			definition.workflow = {
+				steps: [
+					{ id: 'review', type: 'humanTask', name: 'Officer review', role: 'officer', next: 'end' },
+					{ id: 'end', type: 'end', name: 'End' }
+				]
+			};
+			definition.nationalityWorkflows = null;
+			await api.call(cookies, countryPath(`/products/${draft.id}`), { method: 'PUT', body: JSON.stringify({ name: draft.name, definition }) });
+			id = draft.id;
+		} catch (error) {
+			return fail(400, { error: message(error) });
+		}
+		redirect(303, `/workflows/${id}`);
+	},
 	clone: async ({ request, cookies }) => {
 		const form = await request.formData();
 		let id: string;

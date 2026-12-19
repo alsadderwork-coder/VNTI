@@ -237,5 +237,10 @@ export const opAr = {
 	"act.done.submitted": "تم التقديم. ينشره مشرف ثانٍ.",
 	"act.done.published": "تم النشر.",
 	"act.done.returned": "أُعيد إلى مسودة.",
-	"wf.activity.requestInformation": "طلب معلومات"
+	"wf.activity.requestInformation": "طلب معلومات",
+	"wfl.newBlank": "سير عمل جديد",
+	"wfl.newBlankHelp": "إصدار مسودة جديد من هذه الخدمة بسير عمل فارغ: مراجعة موظف واحدة ثم النهاية. يبدأ التشغيل من الخطوة الأولى.",
+	"wfl.kind.activity": "نشاط",
+	"wfl.kind.form": "نموذج",
+	"des.defaultFlow": "المسار الافتراضي"
 } satisfies Record<keyof typeof opEn, string>;

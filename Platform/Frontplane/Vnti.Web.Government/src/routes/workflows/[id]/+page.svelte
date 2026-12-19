@@ -17,6 +17,7 @@
 	import Tabs from '@vnti/ui/tabs.svelte';
 	import Dialog from '@vnti/ui/dialog.svelte';
 	import FlowDesigner from '#lib/designer/FlowDesigner.svelte';
+	import DefaultFlowBar from '#lib/designer/DefaultFlowBar.svelte';
 	import type { DryRunResult, Validation } from '#lib/designer/types.js';
 	import type { Step } from '#lib/workflow.js';
 	import { i18n } from '#lib/i18n.js';
@@ -243,6 +244,7 @@
 			</label>
 			{#if !tripAutoClear}<span class="text-xs text-muted-foreground">{t('des.trip.autoClearHelp')}</span>{/if}
 		</div>
+		<DefaultFlowBar {steps} catalogue={data.catalogue} {locale} {t} />
 		<div class="lg:h-[calc(100dvh-17rem)] lg:min-h-[34rem]">
 			<FlowDesigner {tripEntry} bind:steps catalogue={data.catalogue} connections={data.connections} blocks={data.blocks} issues={validation.issues} {run} readonly={!editable} {locale} {t} />
 		</div>

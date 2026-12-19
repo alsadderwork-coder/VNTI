@@ -339,3 +339,25 @@ export function addableTypes(mode: 'product' | 'block'): StepType[] {
 	const hidden = new Set<string>(['externalCheck', ...(mode === 'block' ? ['humanTask', 'autoGrant', 'block'] : [])]);
 	return STEP_TYPES.filter((t) => !hidden.has(t));
 }
+
+/**
+ * OP item 30: the expected path of a workflow (AMAN's default flow): from the first step, follow the default way out
+ * of each step (a condition's default path, an automatic grant's next step, a parallel step's join) until the end.
+ */
+export function defaultPath(steps: Step[]): Step[] {
+	const byId = new Map(steps.map((s) => [s.id, s]));
+	const path: Step[] = [];
+	const seen = new Set<string>();
+	let current: Step | undefined = steps[0];
+	while (current && !seen.has(current.id) && path.length < 60) {
+		seen.add(current.id);
+		path.push(current);
+		const next: string | undefined =
+			current.type === 'branch' ? (current.cases?.length ? current.else : (current.then ?? current.else))
+			: current.type === 'parallel' ? current.join
+			: current.type === 'end' ? undefined
+			: current.next;
+		current = next ? byId.get(next) : undefined;
+	}
+	return path;
+}

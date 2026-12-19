@@ -49,6 +49,16 @@ public sealed class ActivityCatalogueTests(PostgresFixture postgres)
         var v2 = products.EnumerateArray().Single(p => p.GetProperty("versionNumber").GetInt32() == 2);
         Assert.Contains("\"requestInformation\"", v2.GetProperty("definitionJson").GetString()!, StringComparison.Ordinal);
 
+        // OP item 30: the export is in AMAN's shape and carries the activity the workflow uses.
+        var package = await (await supervisor.PostAsJsonAsync("/api/countries/TT/workflow/packages/export", new { productVersions = new[] { v2.GetProperty("id").GetGuid() } }, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal(2, package.GetProperty("formatVersion").GetInt32());
+        Assert.Equal(1, package.GetProperty("workflows").GetArrayLength());
+        Assert.Equal(JsonValueKind.Array, package.GetProperty("activityBlocks").ValueKind);
+        Assert.Equal(v2.GetProperty("productCode").GetString(), package.GetProperty("roots")[0].GetProperty("code").GetString());
+        Assert.Equal("EXTRA_DOCS", Assert.Single(package.GetProperty("activities").EnumerateArray()).GetProperty("code").GetString());
+        var preview = await (await supervisor.PostAsJsonAsync("/api/countries/TT/workflow/packages/preview", package, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Contains(preview.GetProperty("items").EnumerateArray(), i => i.GetProperty("kind").GetString() == "activity" && i.GetProperty("status").GetString() == "Identical");
+
         // The traveller is asked; the answer lets the run continue.
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"docs-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(home, "Lina", $"Docs{Guid.NewGuid():N}"[..12], $"DC{Random.Shared.Next(1000000, 9999999)}", ct);
