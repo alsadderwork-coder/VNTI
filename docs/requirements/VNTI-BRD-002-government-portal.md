@@ -1,0 +1,165 @@
+# VNTI-BRD-002: Government (officer) portal, agreed behaviour
+
+Companion to VNTI-BRD-001 (traveller side, kept by the traveller walkthrough). This file covers the government portal and is updated page by page in the officer portal walkthrough (thread "Explain officer portal pages"). Status values: BUILT (on trunk, or "BUILT in PR 42" until that pull request is merged), READY TO TEST (test scenario not yet run by a tester), PLANNED (agreed, in plans/officer-portal-planned-changes.md as "OP item N"), PROPOSED (awaiting the product owner).
+Test data and local URLs: see VNTI-BRD-001 section 7.
+
+## 1. Landing, menu and Applications queue
+
+Plan references "OP item N" point to plans/officer-portal-planned-changes.md (separate from the traveller plan).
+
+### 1.1 Business rules
+
+| ID | Rule | Status | Source |
+|---|---|---|---|
+| BR-GOV-01 | After sign-in: country administrator lands on Staff; anyone who can read cases lands on Applications; profile-only staff land on their own Citizen profiles page (not the dashboard) | BUILT | routes/+page.server.ts |
+| BR-GOV-02 | The menu shows only pages the account's permissions allow; the API checks the same permissions again | BUILT | ADR-039 |
+| BR-GOV-03 | Built-in roles: officer (cases only), supervisor (cases, workflow configuration, most configuration), country admin (configuration and access, no case content), profile reviewer/admin (Citizen profiles only), technical admin (everything). Roles editable; time-limited personal exceptions | BUILT | Permissions.cs, ADR-055 |
+| BR-GOV-04 | Every search/list page has a From/To date range: From not after To, neither after today, both required once one is given; errors under the field; same checks on the server (HTTP 400); default last 30 days; maximum span 1 year; dates are the country's local day | BUILT in PR 42 (OP item 1) | |
+| BR-APP-01 | The Applications queue lists every application sent to this country, 50 per page, in fixed queue order: earliest decision due, then traveller priority, then expedited, then oldest | BUILT | SvcCaseReview.cs |
+| BR-APP-02 | Search by application number (exact), passport number (exact, via protected document lookup) and name (exact normalised full name or surname, via a protected name lookup; no partial or fuzzy search); filters nationality, risk, status, overdue only, expedited/priority, date range. Every search is audited (who searched what) | BUILT in PR 42 (OP item 2) | |
+| BR-APP-03 | Quick views My cases / Unclaimed / All; "Claim next" assigns the top case in queue order to the officer | BUILT in PR 42 (OP item 3) | |
+| BR-APP-04 | List columns: no Product column (shown on the case page); Risk column shows Low/Medium/High from likelihood x severity | BUILT in PR 42 (OP item 4) | |
+| BR-APP-05 | Received, Decision due, Risk and Status sortable on the server (allow-listed columns); default order as BR-APP-01 | BUILT in PR 42 (OP item 5) | |
+| BR-APP-06 | A case is claimed (locked to one officer) before it is decided; the API refuses a decision on an unclaimed task. Today: claim exists (only the claimant can decide or release) but is optional | BUILT in PR 42 (OP item 6) | SvcCaseReview.cs |
+| BR-APP-07 | A supervisor can reassign or release any claim, with a reason, audited; a claim is released automatically after a per-country number of hours without activity | BUILT in PR 42 (OP item 7) | |
+| BR-GOV-05 | Staff are always shown by display name (email on hover), never by account id, in every list and record | BUILT in PR 42 (OP item 8) | |
+
+### 1.2 Functional behaviour (built today)
+
+- Columns: Number (opens the case), Applicant, Nationality, Product + version, Received, Status, Decision due (red "overdue" once passed), Claimed by (name, "Unclaimed" when a review task is open, empty when no officer task exists).
+- Badges on the number: Expedited, Traveller priority, risk level (medium/high only today), Employer changed.
+- Status filters: All, Under review, Under reconsideration, Information requested, Awaiting payment, In assessment, Granted, Refused, Withdrawn.
+- TT auto-grants when every finding is satisfied, so clean TT cases can be Granted with no officer.
+
+### 1.3 Test scenarios
+
+| ID | Level | Scenario | Status |
+|---|---|---|---|
+| TS-GOV-01 | E2E | Country admin signs in, lands on Staff; officer signs in, lands on Applications | BUILT behaviour |
+| TS-GOV-02 | E2E | Officer sees only Applications, Movements, Workflow runs in the menu; calling a configuration API with the officer token returns 403 | BUILT behaviour |
+| TS-GOV-03 | INT | Date range: From after To, or To after today, or span over 1 year: page shows error under the field, API returns 400 | READY TO TEST (PR 42) |
+| TS-APP-01 | INT | Search by exact passport number finds the case; partial number finds nothing; the search is written to the audit | READY TO TEST (PR 42) |
+| TS-APP-02 | E2E | "Claim next" assigns the top unclaimed case in queue order; two officers pressing at once never get the same case | READY TO TEST (PR 42) |
+| TS-APP-03 | INT | Deciding an unclaimed case returns 409 "claim first"; claim, then decide succeeds | READY TO TEST (PR 42) |
+| TS-APP-04 | INT | Supervisor releases another officer's claim with a reason: task back to Unclaimed, audit entry written; claim idle longer than the country setting is released by the job | READY TO TEST (PR 42) |
+
+### 1.4 Known weaknesses (open, not yet decided)
+
+- Separation of duties: a supervisor can both change workflow/services/fees/forms (products.manage) and decide cases. Recommended: remove configuration from the supervisor role.
+- Officers cannot see the Dashboard (their own queue figures).
+
+## 2. Case page (`/applications/<id>`)
+
+### 2.1 Business rules
+
+| ID | Rule | Status | Source |
+|---|---|---|---|
+| BR-CASE-01 | When this country decides first (home or primary country), a warning banner under the page header says so and lists the destinations waiting for this decision; they receive the application only if it is approved | BUILT in PR 42 (OP item 9) | ADR-049 |
+| BR-CASE-02 | The decision form appears only to the officer who claimed the case; grant or refuse needs a reason code; refuse also needs a written explanation | BUILT in PR 42 (OP item 6) | SvcCaseReview.cs |
+| BR-CASE-03 | Only this country's own risk (likelihood x severity, matched rules) is shown | BUILT | ADR-055 |
+| BR-CASE-04 | Actions are shown by permission, never by role name (Legal hold = supervisor-level permission, Refund = payments.refund) | BUILT in PR 42 (OP items 10,) | |
+| BR-CASE-05 | The country's traveller screening workflow is selected in Country settings and runs automatically when the application is received | BUILT in PR 42 (OP item 11) | FR-SEC-001 |
+| BR-CASE-06 | Findings show plain-language rule names (EN/AR), code on hover | BUILT in PR 42 (OP item 12) | |
+| BR-CASE-07 | Requests to another member country are made from the Country requests page (application by number, member country drop-down, purpose, legal basis from a lookup, scope), not from the case page; the case page links to the requests about that traveller | BUILT in PR 42 (OP item 13) | |
+| BR-CASE-08 | Two case views: single page (default) and tabs; the officer's choice is remembered | BUILT in PR 42 (OP item 14) | |
+| BR-CASE-09 | Only the officer holding the claim, or a supervisor, can resolve a screening hit (API enforced) | BUILT in PR 42 (OP item 15) | FR-SEC |
+### 2.2 Sections built today (top to bottom)
+
+Header (number, service, received, badges, Claim, Legal hold), Submission + Risk, Applicant, Trips, Evidence (evidence list, attachments with SHA-256, financial figures, external checks, screening hits with Resolve), Findings per dimension, Workflow control (supervisors), Decision + Request information, Decision result (authorisation, border sync), Requests and payment (Refund), History, Ask another country.
+
+## 3. Trip clearances (replaces Movements)
+
+### 3.1 Business rules
+
+| ID | Rule | Status | Source |
+|---|---|---|---|
+| BR-TRIP-01 | A trip clearance request goes only to the destination it is for; the answer returns to the traveller's profile in the hosting country | BUILT | SvcTrips.cs, ADR-041, ADR-063 |
+| BR-TRIP-02 | A destination sees only trip clearances made to itself, never those to other countries (example: a Jordanian profile asks TT and JM; TT cannot see the JM request and vice versa) | BUILT in PR 42 (OP item 16) | Agreed 19 Dec 08:37Z |
+| BR-TRIP-03 | The hosting country (profile owner) sees all its profile holders' clearance requests to every destination, with status only, never the destination's reasons; access needs its own permission, every view is audited, and the traveller is told in the consent text | BUILT in PR 42 (OP item 16) | |
+| BR-TRIP-04 | Overstay, stay limits, extensions and fines are the immigration system's business, not VNTI's; movement compliance is removed from the portal | BUILT in PR 42 (OP item 16) | SRS FR-MOV to be updated |
+| BR-TRIP-05 | Entry events from the immigration integration are still received: the first recorded entry clears "partially verified" | BUILT, kept | ADR-061 |
+
+### 3.2 Test scenarios
+
+| ID | Level | Scenario | Status |
+|---|---|---|---|
+| TS-TRIP-01 | E2E | Jordanian traveller requests clearance for TT and JM: TT portal lists only the TT trip, JM only the JM trip, Jordan's "Our travellers" lists both with status | READY TO TEST (PR 42) |
+| TS-TRIP-02 | INT | A staff member without the trips permission gets 403 on "Our travellers"; each allowed view writes an audit entry | READY TO TEST (PR 42) |
+
+## 4. Country requests (`/cross-border`)
+
+### 4.1 Business rules
+
+| ID | Rule | Status | Source |
+|---|---|---|---|
+| BR-XB-01 | A destination may ask another member about an applicant (scopes: application history, decision history, authorisation status); the provider's supervisor releases selected scopes or refuses, with a note; the answer is signed by the provider's node; both sides audit | BUILT | SvcCrossBorder.cs, FR-FED-003..007 |
+| BR-XB-02 | One page "Country requests" with Incoming and Outgoing tabs; requests are created there, not on the case page | BUILT in PR 42 (OP items 13, 17) | Agreed 19 Dec 08:41Z |
+| BR-XB-03 | Each country sets a response target (days); overdue requests are flagged on both sides | BUILT in PR 42 (OP item 18) | Agreed 19 Dec 08:41Z |
+| BR-XB-04 | Requests and answers go directly between requester and provider nodes, never through the traveller's hosting country; the provider matches by passport number + issuing country + date of birth (and earlier passport numbers the requester holds); no match answers "no record" | BUILT in PR 42 (OP item 19) | Today routed via hosting country |
+| BR-XB-05 | The request may carry free text "Extra information requested" and the answer free text "Extra information shared"; both optional, audited and part of the signed answer | BUILT in PR 42 (OP item 19) | |
+
+### 4.2 Accepted consequences
+- The provider receives the passport number from the requester and can infer the person applied there.
+- A changed passport matches only if the requester sends the earlier number.
+
+## 5. Authorisations (`/authorisations`)
+
+### 5.1 Business rules
+
+| ID | Rule | Status | Source |
+|---|---|---|---|
+| BR-AUTHZ-01 | Lists every authorisation this country issued, newest first; supervisor-level only | BUILT | SvcAuthorisations.cs |
+| BR-AUTHZ-02 | Active -> Suspend or Revoke; Suspended -> Reinstate or Revoke; Revoked and Expired are final; every change needs a reason and is audited; the wallet offer is withdrawn or reissued and the hosting country is notified | BUILT | |
+| BR-AUTHZ-03 | A national ETA/eVisa revocation or suspension is followed automatically (reason national-system) | BUILT | ADR-033 |
+| BR-AUTHZ-04 | The traveller sees Suspended and Revoked as different statuses | BUILT in PR 42 (OP item 20) | |
+| BR-AUTHZ-05 | Revoke takes effect only after a second supervisor approves | BUILT in PR 42 (OP item 21) | |
+| BR-AUTHZ-06 | Reason from a country-managed lookup (EN/AR) + optional free text | BUILT in PR 42 (OP item 22) | |
+| BR-AUTHZ-07 | Optional suspension end date with automatic reinstatement | BUILT in PR 42 (OP item 23) | |
+| BR-AUTHZ-08 | Date range, search (number, passport, name), status filter, traveller name and passport columns; no Product column | BUILT in PR 42 (OP item 24) | |
+
+### 5.2 Test scenarios
+
+| ID | Level | Scenario | Status |
+|---|---|---|---|
+| TS-AUTHZ-01 | INT | Supervisor A requests revoke: status unchanged until supervisor B approves; A cannot approve own request | READY TO TEST (PR 42) |
+| TS-AUTHZ-02 | INT | Suspend with end date: after the date the job reinstates, issues a new wallet offer and notifies the traveller; traveller saw "Suspended", not "Revoked" | READY TO TEST (PR 42) |
+
+## 6. Home attestations (to be removed)
+
+| ID | Rule | Status | Source |
+|---|---|---|---|
+| BR-HA-01 | There is no separate home-country "good standing" attestation; the home/primary country's first approval of the application is the evidence destinations receive ("approved by X on date Y"), and each destination's service says whether it requires it, uses it if present or ignores it | BUILT in PR 42 (OP item 25) | ADR-028, ADR-049 |
+
+## 7. Workflow, layer 1: facts
+
+| ID | Rule | Status | Source |
+|---|---|---|---|
+| BR-WF-01 | Workflow conditions read only named facts from this country's own case (applicant, application, answers, activity results, worst finding per dimension, all-satisfied, risk, own history, trip, HTTP results); never another country's data | BUILT | WorkflowConditions.cs, ADR-038 |
+| BR-WF-02 | Conditions are nested AND/OR groups; operators equals, not equals, in, not in, greater/less (or equal), empty, not empty, contains; operators offered by fact type; facts shown by EN/AR name | BUILT | ConditionBuilder.svelte |
+| BR-WF-03 | Outbound connections for HTTP steps are managed in the portal with dual control; secrets only in the secret store | BUILT in PR 42 (OP item 26) | |
+| BR-WF-04 | Age, passport expiry and months of validity left are facts | BUILT in PR 42 (OP item 27) | |
+| BR-WF-05 | Step types (built): activity/external check, policy, branch (labelled cases + else), parallel, timer, wait for event (timeout path), HTTP, notification, human task (role, due hours, allowed outcomes), auto-grant (only if every finding Satisfied, otherwise to a human), block (copied in at submit), end | BUILT | SvcWorkflowRuntime.cs |
+| BR-WF-06 | No step refuses automatically; only a person refuses | BUILT, confirmed 19 Dec 09:09Z | SRS v1.2 |
+| BR-WF-07 | Activities are catalogue entries managed in the portal (Operational = built-in behaviour keyed by code; HTTP via named connection; Notification; Document; Additional information via Forms); versioned with second-approver publish | BUILT in PR 42 (OP item 28) | AMAN FlowActivity model |
+| BR-WF-08 | Activity blocks referenced by code + version and snapshotted at submit; inline one-off blocks allowed | BUILT in PR 42 (OP item 29) | |
+| BR-WF-09 | Admins create new workflows and services from the portal (blank canvas; guided service form); workflows export/import with dependencies | BUILT in PR 42 (OP items 30, 31) | ADR-053 |
+| BR-WF-10 | Auto-grant has an explicit fallback step | BUILT in PR 42 (OP item 32) | |
+
+## Change log
+
+| Version | Date | Change |
+|---|---|---|
+| 0.1 | 18 Dec 2026 | Section 1: landing, menu, roles, Applications queue; date range rule and queue search/views/columns/sorting (OP items 1-5) |
+| 0.2 | 18 Dec 2026 | Claims: required before decision, supervisor reassign, auto-release; staff shown by name (OP items 6-8) |
+| 0.3 | 18 Dec 2026 | Section 2 case page; primary-country banner (OP item 9) |
+| 0.4 | 18-19 Dec 2026 | Case page rules: permission-based actions, screening workflow from settings, rule names, no ask-another-country, two views (OP items 10-14) |
+| 0.5 | 19 Dec 2026 | BR-CASE-07: ask another country kept, moved to Country requests page with drop-downs |
+| 0.6 | 19 Dec 2026 | BR-CASE-09 hit resolution needs the claim (OP item 15) |
+| 0.7 | 19 Dec 2026 | Section 3 trip clearances replace Movements (OP item 16) |
+| 0.8 | 19 Dec 2026 | Section 4 country requests (OP items 17, 18; direct routing decided) |
+| 0.9 | 19 Dec 2026 | BR-XB-04/05 direct requests matched by passport, free-text extra information (OP item 19) |
+| 0.10 | 19 Dec 2026 | Section 5 authorisations (OP items 20-24) |
+| 0.11 | 19 Dec 2026 | Section 6 home attestations removed (OP item 25) |
+| 0.12 | 19 Dec 2026 | Section 7 workflow facts (OP items 26, 27) |
+| 0.13 | 19 Dec 2026 | Workflow step types, no auto-refuse, AMAN-style activities/blocks/new workflow/new service (OP items 28-32) |
+| 0.14 | 19 Dec 2026 | OP items 1-32 built in PR 42 (ADR-064 to ADR-068); statuses updated; test scenarios ready to test |

@@ -287,6 +287,45 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A277 | Withheld document rules | Per hosting country, entries "destination:type", at most 200, dual control through Settings; the officer sees the withheld types, not why | ADR-063 decision 16 | Reason per rule |
 | A278 | Hosted demo government portal | The hosted demo keeps the government portal public, behind the optional demo gate | ADR-063 decision 17; synthetic data only | Internal address on the demo too |
 | A279 | Local stack reset | After this change the local stack needs `docker compose down -v`, the secrets folder deleted and a fresh start | Seed packs and settings changed | None |
+| A280 | Default list range | A list page opens on the last 30 days of the country's local days; a span over one year is refused | ADR-064 decision 1; plan item 1 | Other default per page |
+| A281 | Exact name search | Name search matches the full name or the surname exactly, upper-cased with spaces collapsed (accents are not folded), through a keyed lookup; no partial or fuzzy search | ADR-064 decision 2; names are encrypted at rest | In-country OpenSearch later |
+| A282 | Claim next order | Claim next takes the first open review task in queue order among the roles the officer holds (supervisors and technical admins: any), ignoring the page's filters | ADR-064 decision 2 | Respect the page's filters |
+| A283 | Idle claim release | Default 8 hours without activity (country setting, 1 to 720, empty turns it off); activity = the claim, a reassignment, a hit resolution and the officer's actions on the case | ADR-064 decision 3 | Other default |
+| A284 | Hit resolution and claim | A supervisor (permission, not role) may resolve a hit without the claim; everyone else needs it | ADR-064 decision 3; plan item 15 | Claim for everyone |
+| A285 | Screening workflow copy | The country's screening workflow is copied in front of the service's workflow at receipt and stored on the case; a running case is not changed by later edits to either | ADR-064 decision 6 | Live reference |
+| A286 | Screening workflow default | No screening workflow is selected after a reset; a country selects one in Settings, otherwise only the service's own steps run | ADR-064 decision 6 | Seed one per country |
+| A287 | Case layout memory | The single-page or tabbed choice is kept in a browser cookie, not in the staff account | ADR-064 decision 8 | Account preference |
+| A288 | Movement compliance removed | Discrepancies, stay counting, extensions and the movement summary are deleted from code; their tables stay, unused | ADR-064 decision 9; plan item 16 | Keep read-only history page |
+| A289 | Our travellers view | The hosting country sees destination, dates and status of its profile holders' trip clearances, never reasons; each page view is one audit entry | ADR-064 decision 9 | Per-trip audit |
+| A290 | Status note | The officer's note on a suspension, revocation or reinstatement is staff-only; the traveller sees the reason label | ADR-064 decision 10 | Show to traveller |
+| A291 | Suspension end | "Suspended until" is a local day; reinstatement happens at the start of the next day by the job (within its run interval) | ADR-064 decision 10 | Exact instant |
+| A292 | National revocation | A revocation coming from the national system is applied at once without a second supervisor | ADR-064 decision 10 | Dual control too |
+| A293 | Reason lists | Each country starts with default suspend, revoke and reinstate reasons in English and Arabic, editable in Settings | ADR-064 decision 10 | Lookup service |
+| A294 | Dated facts | `applicant.age` and `passport.monthsValidLeft` count completed years and months on the receipt day (trip: arrival day); 29 February birthdays count on 28 February; an expired passport gives -1 or less | ADR-064 decision 11 | Other counting |
+| A295 | Auto-grant fallback optional | Definitions without `else` keep going to the first officer task; the seed packs name `review` | ADR-064 decision 12 | Make it mandatory |
+| A296 | Default flow bar | The bar follows `next` (and an auto-grant's grant path, a branch's default) from the first step; it is a view, not a rule | ADR-064, ADR-068 decision 4 | None |
+| A297 | Permission for trips | New permission `profiles.trips`, granted to profile-reviewer (and technical admin, which holds every permission) by default | ADR-064 decision 9 | Other roles |
+| A298 | Date range on older callers | The API also accepts ISO instants for From and To from older callers | ADR-064 decision 1 | Local days only |
+| A299 | Local stack reset | After this change the local stack needs `docker compose down -v`, the secrets folder deleted and a fresh start (Node 0044 to 0049, Home 0018, seed packs) | Migrations and seed packs changed | None |
+| A300 | First approval default | Seed services use `accepted` (shown and usable in conditions); none requires it | ADR-065 decision 2 | Required for some |
+| A301 | Old attestation rows | The old attestation tables stay unused; no data migration | ADR-065 consequences | Delete them |
+| A302 | First approval not signed | The first approval reaches the destination inside the signed submission package, not as its own credential | ADR-065 consequences | Signed credential |
+| A303 | Automatic no record | A request that matches nobody is answered "no record" at once by the system; a match always waits for an officer | ADR-066 decision 3 | Officer answers every request |
+| A304 | Response target default | 10 days per country (1 to 90) | ADR-066 decision 4 | Other default |
+| A305 | Matching fields | Passport number + issuing country + date of birth, plus earlier passport numbers the requester holds; no name matching | ADR-066 decision 3 | Name as a second key |
+| A306 | Legal bases | Each country keeps its own legal basis list in Settings (English and Arabic); the code and label travel in the signed request | ADR-066 decision 1 | Agreed shared list |
+| A307 | Connection secret storage | Encrypted in the node database with the deployment's field key; no external vault in the pilot | ADR-067 decision 4 | Country secret store |
+| A308 | Connection approval | Any administrator with `connections.manage` other than the proposer approves; the proposer may withdraw | ADR-067 decision 2 | Named approver role |
+| A309 | Deployment connections | Kept, read-only in the portal, names reserved | ADR-067 decision 3 | Move all to the portal |
+| A310 | Country activity categories | Countries add HTTP, Notification, Document and Additional information only, not Operational | ADR-068 decision 1 | Allow operational code-backed entries |
+| A311 | Activity version at submit | A step without a version takes the latest published version when the service version is submitted | ADR-068 decision 1 | Always pin |
+| A312 | Information request answer | The traveller answers a Document or Additional information request in text and adds documents to the profile; uploading in the reply and filling the named form there are not built (O37) | ADR-068 decision 2 | Upload in the reply |
+| A313 | Information request timeout | No answer within the reply period (default 14 days, 1 to 30) records Failed and the run goes on to the next step; never a refusal | ADR-068 decision 2; only a person refuses | Officer task on timeout |
+| A314 | One-off block editing | A one-off block's steps are edited as JSON in the step panel, not on the canvas | ADR-068 decision 3 | Nested canvas |
+| A315 | Blank workflow | One officer review and the end; no separate start node | ADR-068 decision 4 | Start node |
+| A316 | Export format | Format version 2 only; lookups not exported; version 1 files refused | ADR-068 decision 4 | Read version 1 |
+| A317 | New service fields | The guided form asks code, name, description, start (blank or copy), validity, longest stay, entries, payment and one fee line, first approval; a copy keeps the source's questions, rules, documents and workflow | ADR-068 decision 5 | More fields |
+| A318 | Old workflow designer | The JSON-backed workflow designer component of the Products page is no longer used; the canvas designer is the only one | ADR-068 decision 5 | None |
 
 ## Open items that need Ahmad or real environments
 
@@ -328,3 +367,7 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O34 | Chip clone check and printed MRZ tested only with the simulated chip and synthetic MRZ text; no real passport and no real phone yet (Ahmad's own passport test on his stack is the next step) | Device test by Ahmad |
 | O35 | iOS MRZ scanning (Apple Vision) and iOS NFC wait for the iOS build (O16) | After O16 |
 | O36 | The government portal's internal ingress class, its private load balancer and DNS-01 certificates are not installed on any cluster (O19) | Country platform team at first install |
+| O37 | Information requests from catalogue activities: the traveller cannot upload a document or fill the named form inside the reply (web and app); answers are text and documents go to the profile | Next round |
+| O38 | Country requests: no clarification round trip between requester and provider, and no withdrawal by the requester | Ask Ahmad |
+| O39 | The old attestation and movement compliance tables are kept unused; a clean-up migration is needed once Ahmad decides what happens to their rows | Ask Ahmad |
+| O40 | Mobile app: Suspended is shown, but the app has no screen for the per-trip clearance status the hosting country sees, nor for catalogue information requests | Next mobile round |

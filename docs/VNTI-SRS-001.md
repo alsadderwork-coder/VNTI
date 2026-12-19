@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.5, changes agreed in the page walkthrough (supersedes 3.4; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.6, changes agreed in the officer portal walkthrough (supersedes 3.5; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 18 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -42,6 +42,7 @@ security team, government stakeholders, and Claude Code\
 | 3.3 | 18 December 2026 | Ahmad (06:28 UTC: "lets add them all"; 06:29 UTC: the ten African markets "yes also add them"; decision card 06:31 UTC "Caribbean + Jordan; Africa on a switch"; 06:39 UTC: "add user "Technical Admin" per country ... that will have all the permissions for the country") | ADR-060: FR-MKT-006 amended (nineteen simulated demo members); FR-ADM-014 added (Technical Admin role); AT-064 added. Assumptions A252 to A256, open item O32 |
 | 3.4 | 18 December 2026 | Ahmad (06:54 UTC: "if its from another nationality but user holding a residency from a member country also the application will be forwarded to the residency country , else will go with the current situation for the first country user would like to visit , but the application/card status will be partially verified until the user makes the entry movment and the member country verify this person"; 06:58 UTC "i agree" to the four rules) | ADR-061: FR-KYC-009 and FR-KYC-011 amended; FR-KYC-012 added (residents of a member country), FR-KYC-013 added (partially verified, in-person confirmation, per-country acceptance); AT-065 and AT-066 added. Assumptions A257 to A262, open item O33 |
 | 3.5 | 18 December 2026 | Ahmad (thread "Explain VNTI pages and business flow", 07:15 to 11:12 UTC, items he asked to add to the plan; 11:12 UTC "start implementing") | ADR-063: new section 6.18 (FR-WLK-001 to FR-WLK-017), FR-FIN-015 amended (financial documents sent as files by default, hosting-country exceptions), acceptance tests AT-067 to AT-074. The agreed behaviour for testers is docs/requirements/VNTI-BRD-001-agreed-behaviour.md. Assumptions A264 to A279, open items O34 to O36 |
+| 3.6 | 19 December 2026 | Ahmad (thread "Explain officer portal pages", 18 December 11:49 UTC to 19 December 09:11 UTC, items he asked to add to the plan; 09:11 UTC "start new thread to implement the changes") | ADR-064 to ADR-068: new section 6.19 (FR-OPS-001 to FR-OPS-018), acceptance tests AT-075 to AT-084. Withdrawn: movement compliance FR-MOV-008 to FR-MOV-015 (ADR-064) and the home-country attestation FR-PRG-001 to FR-PRG-003 (ADR-065). Section 7.3 requests go directly between nodes (ADR-066). The agreed behaviour for testers is docs/requirements/VNTI-BRD-002-government-portal.md. Assumptions A280 to A318, open items O37 to O40 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -1623,6 +1624,12 @@ correction/reversal state.
 tolerate duplicate, delayed, corrected, reversed, and out-of-order
 events.
 
+**Withdrawn in v3.6 (ADR-064):** FR-MOV-008 to FR-MOV-015 below are no
+longer requirements. Overstay, stay counting, extensions and compliance
+attestations are the immigration system's business; VNTI keeps only the
+border entry event intake (FR-MOV-005 to FR-MOV-007), which confirms
+partially verified travellers on first entry (ADR-061).
+
 **FR-MOV-008 (P1):** The reconciliation engine MUST compare expected
 movement with actual movement and create discrepancies for review; a
 discrepancy alone is not a violation.
@@ -1839,6 +1846,10 @@ control and attribute rules MUST still apply to it (ADR-060).
 
 ## 6.17 Trusted-traveller programme features (v1.4)
 
+**Withdrawn in v3.6 (ADR-065):** FR-PRG-001 to FR-PRG-003 below are no
+longer requirements: the home-country attestation is removed and a
+destination uses the home or primary country's first approval (FR-OPS-012).
+
 **FR-PRG-001 (P1) (v1.4):** A participating country MAY offer
 home-country attestations to holders of its own passports. The traveller
 requests one through their home service with consent (v1.6: the home
@@ -2036,6 +2047,93 @@ Acceptance tests (v3.5):
 - **AT-073:** an unknown decision reason is refused; the traveller sees the reason label and the note, not the internal note (FR-WLK-012).
 - **AT-074:** a destination that takes financial evidence receives the statement file; one the hosting country withholds it from sees it as withheld (FR-WLK-015, FR-WLK-016).
 
+## 6.19 Changes agreed in the officer portal walkthrough (v3.6)
+
+Decided by Ahmad on 18 and 19 December 2026 (ADR-064 to ADR-068).
+Behaviour for testers: docs/requirements/VNTI-BRD-002-government-portal.md.
+
+**FR-OPS-001 (P0):** Every list page MUST filter by a From/To range of the
+country's local days (default the last 30, at most one year, From not
+after To, neither after today), and the API MUST refuse an invalid range.
+
+**FR-OPS-002 (P0):** The Applications queue MUST search by application
+number, passport number and name, exactly, through keyed lookups, and
+MUST audit every search.
+
+**FR-OPS-003 (P1):** The queue MUST offer My cases, Unclaimed and All, and
+Claim next MUST give two officers pressing at once two different cases.
+
+**FR-OPS-004 (P0):** A decision, an information request and a screening
+hit resolution MUST need the officer's claim (a supervisor may resolve a
+hit without it).
+
+**FR-OPS-005 (P1):** A supervisor MUST be able to release or reassign a
+claim with a reason; a claim idle longer than the country's setting MUST be
+released automatically.
+
+**FR-OPS-006 (P1):** Staff MUST be shown by display name, never by account
+id, and the portal MUST check permissions, never role names.
+
+**FR-OPS-007 (P1):** Each country MUST be able to select a screening
+workflow that runs in front of every service workflow from receipt.
+
+**FR-OPS-008 (P1):** Trip clearances MUST replace movement compliance in
+the portal: a destination sees only trips to itself; the hosting country
+sees its profile holders' trips with status only, under its own
+permission, every view audited.
+
+**FR-OPS-009 (P1):** Suspended MUST be a separate traveller status. Status
+changes MUST take a reason from the country's list; a suspension MAY end on
+a chosen day and MUST then be reinstated automatically.
+
+**FR-OPS-010 (P0):** A revocation by staff MUST take effect only after a
+second supervisor approves it.
+
+**FR-OPS-011 (P1):** Workflow facts MUST include the applicant's age, the
+passport expiry and the months of passport validity left.
+
+**FR-OPS-012 (P1):** A destination service MUST state whether it ignores,
+accepts or requires the first approval of the traveller's home or primary
+country; required MUST be checked at apply and at intake.
+
+**FR-OPS-013 (P0):** A request to another member country MUST go directly
+to that country's node, signed by the requester, and the answer MUST be
+signed by the provider and bound to the request.
+
+**FR-OPS-014 (P1):** The provider MUST match the person by passport
+number, issuing country and date of birth only, and each country MUST set
+a response target shown to both sides.
+
+**FR-OPS-015 (P1):** Connections that HTTP steps call MUST be managed in
+the portal under dual control; the secret MUST be write-only and stored
+encrypted; the deployment's allowed hosts remain the outer bound.
+
+**FR-OPS-016 (P1):** Countries MUST be able to add HTTP, Notification,
+Document and Additional information activities to a versioned catalogue
+published by a second supervisor; a Document or Additional information
+step MUST ask the traveller and wait, and no answer MUST never refuse.
+
+**FR-OPS-017 (P2):** A workflow MAY hold a one-off block; a new workflow
+MAY start blank; an export MUST carry the activities, blocks and forms it
+uses.
+
+**FR-OPS-018 (P1):** A new service MUST be created through a guided form,
+not by editing its definition as JSON; an automated grant MUST name the
+step a case goes to when not every finding is satisfied.
+
+Acceptance tests (v3.6):
+
+- **AT-075:** a list request with From after To, or To after today, returns 400 (FR-OPS-001).
+- **AT-076:** two officers pressing Claim next at once get different cases; deciding an unclaimed case returns 409 (FR-OPS-003, FR-OPS-004).
+- **AT-077:** a supervisor release frees the claim and writes an audit entry; an idle claim is released by the job (FR-OPS-005).
+- **AT-078:** the country's screening workflow runs before the service's first step (FR-OPS-007).
+- **AT-079:** a destination lists only its own trip clearances; the hosting country's view needs `profiles.trips` (FR-OPS-008).
+- **AT-080:** a revocation changes nothing until a second supervisor approves; a suspension with an end day is reinstated by the job (FR-OPS-009, FR-OPS-010).
+- **AT-081:** a request matching nobody is answered "no record" at once; a match is released by an officer with a signed answer (FR-OPS-013, FR-OPS-014).
+- **AT-082:** a connection proposed by one administrator is used by an HTTP step only after another approves it (FR-OPS-015).
+- **AT-083:** a published Document activity in a service asks the traveller; the run continues after the answer (FR-OPS-016).
+- **AT-084:** an exported workflow imported on another node brings its activity and form (FR-OPS-017).
+
 ------------------------------------------------------------------------
 
 # 7. Business workflows
@@ -2101,6 +2199,10 @@ Example: traveller applies to Saudi Arabia first, then UAE later.
 
 ## 7.3 Cross-country evidence request
 
+Since v3.6 (ADR-066) the request and the answer go directly between the
+requesting and the providing node, each signed by its sender; the
+traveller's hosting country is not involved (FR-OPS-013, FR-OPS-014).
+
 1.  A destination workflow identifies a specific evidence requirement.
 2.  The workflow creates a purpose-bound exchange request.
 3.  Request includes destination, application ID, subject pseudonymous
@@ -2135,6 +2237,9 @@ Example: traveller applies to Saudi Arabia first, then UAE later.
     and explanation.
 
 ## 7.5 Movement and compliance workflow
+
+Since v3.6 (ADR-064) only the border entry event intake remains; the
+reconciliation and compliance steps below are withdrawn.
 
 1.  Airline/API/PNR sources send expected passenger and itinerary data
     under authorised agreements.
