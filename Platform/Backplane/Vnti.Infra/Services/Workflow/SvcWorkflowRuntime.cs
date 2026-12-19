@@ -310,6 +310,10 @@ public sealed partial class SvcWorkflowRuntime(
         }
     }
 
+    /// <summary>OP item 28: whether the run waits for the traveller's answer to a request it made itself.</summary>
+    public async Task<bool> WaitsForInformationAsync(Guid applicationId, CancellationToken cancellationToken) =>
+        await unitOfWork.Session.Query<WorkflowWait>().AnyAsync(w => w.ApplicationId == applicationId && w.Status == WorkflowWaitStatus.Open && w.Kind == WorkflowWaitKind.Event && w.EventName == SystemEvents.InformationProvided, cancellationToken);
+
     /// <summary>Open waits of an application, for the officer's case view.</summary>
     public async Task<IReadOnlyList<WorkflowWait>> OpenWaitsAsync(Guid applicationId, CancellationToken cancellationToken) =>
         await unitOfWork.Session.Query<WorkflowWait>().Where(w => w.ApplicationId == applicationId && w.Status == WorkflowWaitStatus.Open).OrderBy(w => w.CreatedAt).ToListAsync(cancellationToken);
@@ -340,6 +344,25 @@ public sealed partial class SvcWorkflowRuntime(
         else if (step.ActivityName == WorkflowActivities.ConsultIssuer && result == WorkflowWaitStatus.TimedOut)
         {
             await trips.RecordIssuerTimeoutAsync(application, cancellationToken);
+        }
+        else if (step.ActivityName == WorkflowActivities.RequestInformation)
+        {
+            // OP item 28: no answer in time is a result for the workflow (and an officer) to weigh, never a refusal.
+            var answered = result != WorkflowWaitStatus.TimedOut;
+            await RecordAsync(application, WorkflowActivities.RequestInformation, CheckStatus.Completed, answered ? ActivityResults.Passed : ActivityResults.Failed,
+                answered ? "the traveller answered" : "no answer within the reply period", cancellationToken);
+            if (!answered)
+            {
+                foreach (var open in await session.Query<InformationRequest>().Where(r => r.ApplicationId == application.Id && r.Status == InformationRequestStatus.Open).ToListAsync(cancellationToken))
+                {
+                    open.Status = InformationRequestStatus.Expired;
+                }
+            }
+
+            if (application.Status == ApplicationStatus.InformationRequested)
+            {
+                await caseStatus.MoveAsync(application, ApplicationStatus.InAssessment, actor, answered ? "information provided" : "no answer in time", cancellationToken);
+            }
         }
 
         await LogAsync(instance, step, result == WorkflowWaitStatus.TimedOut ? "timed out" : step.Type == StepTypes.Timer ? "elapsed" : "received", wait.EventName, cancellationToken);
@@ -582,6 +605,20 @@ public sealed partial class SvcWorkflowRuntime(
                 (outcome, detail) = await CardIssuanceAsync(application, cancellationToken);
                 await RecordAsync(application, WorkflowActivities.CardIssuance, CheckStatus.Completed, outcome, detail, cancellationToken);
                 break;
+
+            case WorkflowActivities.RequestInformation when step.Request is { } request:
+                {
+                    // OP item 28: a Document or Additional information catalogue activity asks the traveller; the run waits.
+                    var now = timeProvider.GetUtcNow();
+                    var asked = InformationRequest.Create(Guid.CreateVersion7(), application.Id, request.Text() is { Length: > 2000 } text ? text[..2000] : request.Text(), Actor, now, now.AddDays(request.RespondWithinDays));
+                    await unitOfWork.Session.SaveAsync(asked, cancellationToken);
+                    await caseStatus.MoveAsync(application, ApplicationStatus.InformationRequested, Actor, $"information requested by step {step.Id}", cancellationToken, new StatusExtras(
+                        NextAction: "Answer the destination's question",
+                        InformationRequest: new InformationRequestView(asked.Id, asked.Question, asked.RespondBy)));
+                    await unitOfWork.Session.SaveAsync(WorkflowWait.Create(Guid.CreateVersion7(), run.Instance.Id, application.Id, branch?.Id, step.Id, WorkflowWaitKind.Event, SystemEvents.InformationProvided, asked.RespondBy, now), cancellationToken);
+                    await LogAsync(run.Instance, step, "waiting", $"the traveller answers by {asked.RespondBy:yyyy-MM-dd}", cancellationToken);
+                    return true;
+                }
 
             default:
                 outcome = "unavailable";

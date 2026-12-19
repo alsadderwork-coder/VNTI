@@ -35,7 +35,7 @@
 		History,
 		ShieldCheck,
 		Network,
-		Settings2, LayoutList, Receipt, FormInput, LogOut, Copy, IdCard, Inbox, KeyRound, FileSearch, Cable, Gauge, CloudDownload } from '@lucide/svelte';
+		Settings2, LayoutList, Receipt, FormInput, LogOut, Copy, IdCard, Inbox, KeyRound, FileSearch, Cable, Gauge, CloudDownload, Blocks } from '@lucide/svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -61,6 +61,7 @@
 		add([P.crossBorderDecide, P.crossBorderRequest], { href: '/cross-border', label: t('nav.crossBorder'), icon: Globe, group: cases });
 		add(P.authorisationsManage, { href: '/authorisations', label: t('nav.authorisations'), icon: BadgeCheck, group: cases });
 		add(P.productsManage, { href: '/workflows', label: t('nav.workflows'), icon: Workflow, group: workflow });
+		add(P.productsManage, { href: '/workflows/activities', label: t('nav.activities'), icon: Blocks, group: workflow });
 		add(P.productsManage, { href: '/workflows/blocks', label: t('nav.blocks'), icon: Boxes, group: workflow });
 		add(P.applicationsRead, { href: '/workflows/runs', label: t('nav.runs'), icon: History, group: workflow });
 		add(P.productsManage, { href: '/products', label: t('nav.products'), icon: Package, group: workflow });

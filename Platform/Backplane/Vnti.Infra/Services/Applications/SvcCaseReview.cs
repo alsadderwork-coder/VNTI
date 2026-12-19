@@ -456,6 +456,13 @@ public sealed partial class SvcCaseReview(
         request.Status = InformationRequestStatus.Answered;
         request.Response = response.Response.Length > 4000 ? response.Response[..4000] : response.Response;
         request.RespondedAt = timeProvider.GetUtcNow();
+        if (await workflow.WaitsForInformationAsync(application.Id, cancellationToken))
+        {
+            // OP item 28: the run asked (a Document or Additional information activity); it continues from there.
+            await workflow.SignalAsync(application.Id, SystemEvents.InformationProvided, "applicant", system: true, cancellationToken);
+            return;
+        }
+
         await caseStatus.MoveAsync(application, ApplicationStatus.UnderReview, "applicant", "information provided", cancellationToken);
         await workflow.ReopenHumanTaskAsync(application, cancellationToken);
     }

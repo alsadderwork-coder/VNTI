@@ -624,10 +624,16 @@ public static class WorkflowActivities
     /// <summary>ADR-049 decision 5: re-runs this country's risk matrix with everything the run knows so far. Never waits.</summary>
     public const string RiskAssessment = "riskAssessment";
 
-    public static readonly IReadOnlyList<string> All = [Screening, Sltd, ChipVerification, IdentityEvidence, FinancialEvidence, Payment, DestinationIdentity, CardIssuance, ConsultIssuer, RiskAssessment];
+    /// <summary>
+    /// OP item 28: asks the traveller, through their home service, for extra documents or information named by a
+    /// Document or Additional information catalogue activity. The run waits for the answer or the reply period.
+    /// </summary>
+    public const string RequestInformation = "requestInformation";
+
+    public static readonly IReadOnlyList<string> All = [Screening, Sltd, ChipVerification, IdentityEvidence, FinancialEvidence, Payment, DestinationIdentity, CardIssuance, ConsultIssuer, RiskAssessment, RequestInformation];
 
     /// <summary>Activities that wait for something outside the run; they cannot sit in a parallel branch.</summary>
-    public static bool Waits(string? activity) => activity is Payment or DestinationIdentity or ConsultIssuer;
+    public static bool Waits(string? activity) => activity is Payment or DestinationIdentity or ConsultIssuer or RequestInformation;
 
     /// <summary>ADR-041 decision 3: what a trip path may not do. A pre-travel check never decides, charges or issues.</summary>
     public static bool ForbiddenOnTrip(string? activity) => activity is Payment or DestinationIdentity or CardIssuance;
@@ -653,7 +659,10 @@ public static class SystemEvents
     /// <summary>ADR-041: the traveller's home service answered a consultIssuer request.</summary>
     public const string IssuerAnswered = "issuerAnswered";
 
-    public static bool IsReserved(string name) => name is PaymentConfirmed or IdentityVerified or IssuerAnswered;
+    /// <summary>OP item 28: the traveller answered a request for information made by a requestInformation activity.</summary>
+    public const string InformationProvided = "informationProvided";
+
+    public static bool IsReserved(string name) => name is PaymentConfirmed or IdentityVerified or IssuerAnswered or InformationProvided;
 }
 
 public static class BranchConditions
@@ -729,6 +738,42 @@ public sealed record NotificationStepConfig(string Message)
     public const int MaxLength = 500;
 }
 
+/// <summary>OP item 28: one document a Document activity asks for.</summary>
+public sealed record RequestedDocument(string Name, bool Required = true);
+
+/// <summary>
+/// OP item 28: what a requestInformation activity asks the traveller (a Document or Additional information catalogue
+/// activity): the question shown, how many days they have to answer, and the documents or form it names.
+/// </summary>
+public sealed record InformationStepConfig(string Question, int RespondWithinDays = 14, IReadOnlyList<RequestedDocument>? Documents = null, string? FormCode = null)
+{
+    public const int MaxQuestionLength = 1000;
+    public const int MaxDocuments = 10;
+
+    public IEnumerable<string> Problems()
+    {
+        if (string.IsNullOrWhiteSpace(Question) || Question.Length > MaxQuestionLength)
+        {
+            yield return $"the question is 1 to {MaxQuestionLength} characters";
+        }
+
+        if (RespondWithinDays is < 1 or > 30)
+        {
+            yield return "the reply period is 1 to 30 days";
+        }
+
+        if (Documents is { Count: > MaxDocuments } || Documents?.Any(d => string.IsNullOrWhiteSpace(d.Name) || d.Name.Length > 100) == true)
+        {
+            yield return $"at most {MaxDocuments} documents, each named in 1 to 100 characters";
+        }
+    }
+
+    /// <summary>The text the traveller receives: the question, then the documents asked for.</summary>
+    public string Text() => Documents is { Count: > 0 } docs
+        ? $"{Question.Trim()} {string.Join("; ", docs.Select(d => d.Required ? d.Name.Trim() : $"{d.Name.Trim()} (optional)"))}."
+        : Question.Trim();
+}
+
 /// <summary>
 /// One workflow step. Which optional fields apply depends on <see cref="Type"/>: activity names
 /// <see cref="Activity"/>; timer waits <see cref="Minutes"/>; waitForEvent waits for <see cref="Event"/>
@@ -759,7 +804,9 @@ public sealed record WorkflowStep(
     HttpStepConfig? Http = null,
     NotificationStepConfig? Notification = null,
     string? Block = null,
-    int? BlockVersion = null)
+    int? BlockVersion = null,
+    int? ActivityVersion = null,
+    InformationStepConfig? Request = null)
 {
     /// <summary>The activity this step runs: the activity name, or the check of a legacy externalCheck step.</summary>
     public string? ActivityName => Type == StepTypes.ExternalCheck ? Check : Activity;
@@ -876,7 +923,11 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps, strin
                 case StepTypes.ExternalCheck when step.Check is not (CheckKinds.Screening or CheckKinds.Sltd):
                     Add(WorkflowIssueCodes.UnknownCheck, step.Id, $"step '{step.Id}': unknown check '{step.Check}'");
                     break;
-                case StepTypes.Activity when !WorkflowActivities.All.Contains(step.Activity ?? string.Empty):
+                case StepTypes.Activity when step.Activity == WorkflowActivities.RequestInformation && (step.Request is null || step.Request.Problems().Any()):
+                    Add(WorkflowIssueCodes.UnknownActivity, step.Id, $"step '{step.Id}': {(step.Request is null ? "a request for information needs its question" : string.Join("; ", step.Request.Problems()))}");
+                    break;
+                // OP item 28: an upper-case code names an activity of the country's catalogue, copied in when the version is submitted.
+                case StepTypes.Activity when !WorkflowActivities.All.Contains(step.Activity ?? string.Empty) && !ActivityCatalogue.IsCatalogueCode(step.Activity):
                     Add(WorkflowIssueCodes.UnknownActivity, step.Id, $"step '{step.Id}': unknown activity '{step.Activity}' ({string.Join(", ", WorkflowActivities.All)})");
                     break;
                 case StepTypes.Branch when step.Cases is { Count: > 0 }:

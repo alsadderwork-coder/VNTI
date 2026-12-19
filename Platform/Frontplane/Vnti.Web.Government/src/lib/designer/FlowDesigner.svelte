@@ -67,7 +67,7 @@
 
 	function title(step: Step) {
 		if (step.name) return step.name;
-		if (step.type === 'activity' && step.activity) return catalogue.activities.find((a) => a.code === step.activity)?.name[locale] ?? step.id;
+		if (step.type === 'activity' && step.activity) return (catalogue.activities.find((a) => a.code === step.activity) ?? catalogue.countryActivities?.find((a) => a.code === step.activity))?.name[locale] ?? step.id;
 		return step.id;
 	}
 

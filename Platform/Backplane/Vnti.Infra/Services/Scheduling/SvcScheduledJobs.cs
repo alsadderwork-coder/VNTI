@@ -81,6 +81,12 @@ public sealed class SvcScheduledJobs(
             return;
         }
 
+        // OP item 28: a request the run made itself ends with the run's own wait (it records the result and continues).
+        if (await workflow.WaitsForInformationAsync(request.ApplicationId, cancellationToken))
+        {
+            return;
+        }
+
         request.Status = InformationRequestStatus.Expired;
         var application = await session.GetAsync<DestinationApplication>(request.ApplicationId, LockMode.Upgrade, cancellationToken);
         if (application.Status == ApplicationStatus.InformationRequested)

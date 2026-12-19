@@ -63,7 +63,7 @@ public sealed record FeeBreakdownView(
     int ValidityDays,
     int MaxStayDays);
 
-public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, IMemberDirectory directory, Workflow.SvcWorkflowBlocks blocks, Workflow.SvcCountryForms forms, Workflow.SvcWorkflowHttp http, Core.Services.Payments.IPlatformFeeSource platformFees, TimeProvider timeProvider)
+public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, IMemberDirectory directory, Workflow.SvcWorkflowBlocks blocks, Workflow.SvcActivityCatalogue activities, Workflow.SvcCountryForms forms, Workflow.SvcWorkflowHttp http, Core.Services.Payments.IPlatformFeeSource platformFees, TimeProvider timeProvider)
 {
     /// <summary>ADR-040: fee breakdown of one version, or of every current and draft version when <paramref name="id"/> is null.</summary>
     public async Task<IReadOnlyList<FeeBreakdownView>> FeesAsync(Guid? id, CancellationToken cancellationToken)
@@ -187,7 +187,7 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         var design = ProductDefinition.Parse(version.DefinitionJson);
 
         // ADR-038 C7: blocks are copied in now, so this version never changes when a block does (ADR-049: nationality workflows too).
-        var (expanded, mainProblems) = WorkflowBlocks.Expand(design.Workflow, await blocks.ResolverAsync(design.Workflow, cancellationToken));
+        var (expanded, mainProblems) = await ExpandAsync(design.Workflow, cancellationToken);
         var blockProblems = mainProblems.ToList();
         var variantsChanged = false;
         List<NationalityWorkflow>? variants = null;
@@ -196,7 +196,7 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
             variants = [];
             foreach (var variant in designed)
             {
-                var (variantExpanded, variantProblems) = WorkflowBlocks.Expand(variant.Workflow, await blocks.ResolverAsync(variant.Workflow, cancellationToken));
+                var (variantExpanded, variantProblems) = await ExpandAsync(variant.Workflow, cancellationToken);
                 blockProblems.AddRange(variantProblems.Select(p => $"{variant.Name}: {p}"));
                 variantsChanged |= !ReferenceEquals(variantExpanded, variant.Workflow);
                 variants.Add(variant with { Workflow = variantExpanded });
@@ -237,11 +237,11 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
     public async Task<WorkflowValidationView> ValidateAsync(string definitionJson, CancellationToken cancellationToken)
     {
         var design = ParseDefinition(definitionJson);
-        var (expanded, blockProblems) = WorkflowBlocks.Expand(design.Workflow, await blocks.ResolverAsync(design.Workflow, cancellationToken));
+        var (expanded, blockProblems) = await ExpandAsync(design.Workflow, cancellationToken);
         var (resolvedForms, missingForms) = await forms.ResolveAsync(design.Forms, cancellationToken);
         var issues = design.Workflow.Issues(design.Questions).ToList();
         issues.AddRange(blockProblems.Select(p => new WorkflowIssue(WorkflowIssueCodes.Block, null, p)));
-        issues.AddRange(ConnectionProblems(design.Workflow, await http.AllAsync(cancellationToken)).Select(p => new WorkflowIssue(WorkflowIssueCodes.Http, null, p)));
+        issues.AddRange(ConnectionProblems(expanded, await http.AllAsync(cancellationToken)).Select(p => new WorkflowIssue(WorkflowIssueCodes.Http, null, p)));
         var workflowMessages = expanded.Validate(design.Questions).Concat(design.Workflow.Validate(design.Questions)).ToHashSet(StringComparer.Ordinal);
         var productProblems = (design with { Workflow = expanded, Forms = resolvedForms?.Where(f => f.Layout is not null).ToList() }).Validate().Where(p => !workflowMessages.Contains(p))
             .Concat(missingForms.Select(c => $"form '{c}' is not in the forms library")).ToList();
@@ -253,7 +253,7 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
     {
         var version = await unitOfWork.Session.GetAsync<ProductVersion>(id, cancellationToken) ?? throw ServiceProblemException.NotFound("product version");
         var design = ProductDefinition.Parse(version.DefinitionJson);
-        var (expanded, blockProblems) = WorkflowBlocks.Expand(design.Workflow, await blocks.ResolverAsync(design.Workflow, cancellationToken));
+        var (expanded, blockProblems) = await ExpandAsync(design.Workflow, cancellationToken);
         if (blockProblems.Count > 0)
         {
             throw ServiceProblemException.Invalid("definition-invalid", string.Join("; ", blockProblems));
@@ -273,6 +273,18 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
     {
         var version = await unitOfWork.Session.GetAsync<ProductVersion>(id, cancellationToken) ?? throw ServiceProblemException.NotFound("product version");
         return PolicySimulation.Cases(ProductDefinition.Parse(version.DefinitionJson), null, timeProvider.GetUtcNow()).Select(c => new SimulationCaseView(c.Id, c.Description)).ToList();
+    }
+
+    /// <summary>ADR-038 C7 blocks, then OP item 28 catalogue activities (also those inside blocks), copied in.</summary>
+    private async Task<(WorkflowDefinition Workflow, IReadOnlyList<string> Problems)> ExpandAsync(WorkflowDefinition workflow, CancellationToken cancellationToken)
+    {
+        var (withBlocks, problems) = WorkflowBlocks.Expand(workflow, await blocks.ResolverAsync(workflow, cancellationToken));
+        if (problems.Count > 0)
+        {
+            return (withBlocks, problems);
+        }
+
+        return ActivityCatalogue.Expand(withBlocks, await activities.ResolverAsync([withBlocks], cancellationToken));
     }
 
     private IEnumerable<string> ConnectionProblems(WorkflowDefinition workflow, IReadOnlyDictionary<string, Workflow.WorkflowConnection> connections) =>

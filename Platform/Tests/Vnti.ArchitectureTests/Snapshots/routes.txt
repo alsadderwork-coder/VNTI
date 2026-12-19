@@ -191,6 +191,8 @@ main node GET /api/countries/{countryCode}/trip-clearances applications.read cou
 main node GET /api/countries/{countryCode}/users users.manage country
 main node GET /api/countries/{countryCode}/users/{id:guid}/access roles.manage country
 main node GET /api/countries/{countryCode}/verifiers verifiers.manage country
+main node GET /api/countries/{countryCode}/workflow/activities products.manage country
+main node GET /api/countries/{countryCode}/workflow/activities/{id:guid} products.manage country
 main node GET /api/countries/{countryCode}/workflow/blocks products.manage country
 main node GET /api/countries/{countryCode}/workflow/blocks/{id:guid} products.manage country
 main node GET /api/countries/{countryCode}/workflow/catalogue products.manage country
@@ -266,6 +268,10 @@ main node POST /api/countries/{countryCode}/users/{id:guid}/role users.manage co
 main node POST /api/countries/{countryCode}/users/{id:guid}/unlock users.manage country
 main node POST /api/countries/{countryCode}/verification/check authorisations.verify country
 main node POST /api/countries/{countryCode}/verifiers verifiers.manage country
+main node POST /api/countries/{countryCode}/workflow/activities products.manage country
+main node POST /api/countries/{countryCode}/workflow/activities/{id:guid}/approve products.manage country
+main node POST /api/countries/{countryCode}/workflow/activities/{id:guid}/return products.manage country
+main node POST /api/countries/{countryCode}/workflow/activities/{id:guid}/submit products.manage country
 main node POST /api/countries/{countryCode}/workflow/blocks products.manage country
 main node POST /api/countries/{countryCode}/workflow/blocks/{id:guid}/approve products.manage country
 main node POST /api/countries/{countryCode}/workflow/blocks/{id:guid}/return products.manage country
@@ -296,6 +302,7 @@ main node PUT /api/countries/{countryCode}/products/{id:guid} products.manage co
 main node PUT /api/countries/{countryCode}/roles/{code} roles.manage country
 main node PUT /api/countries/{countryCode}/settings/{id:guid} settings.manage country
 main node PUT /api/countries/{countryCode}/users/{id:guid}/attributes roles.manage country
+main node PUT /api/countries/{countryCode}/workflow/activities/{id:guid} products.manage country
 main node PUT /api/countries/{countryCode}/workflow/blocks/{id:guid} products.manage country
 main node PUT /api/countries/{countryCode}/workflow/connections/{name} connections.manage country
 main node PUT /api/countries/{countryCode}/workflow/library/{kind}/{code}/classifications products.manage country

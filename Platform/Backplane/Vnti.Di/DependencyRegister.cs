@@ -265,6 +265,7 @@ public static class DependencyRegister
         services.AddScoped<SvcOwnHistory>();
         services.AddScoped<Vnti.Infra.Services.Identity.SvcStaffDirectory>();
         services.AddScoped<SvcWorkflowBlocks>();
+        services.AddScoped<SvcActivityCatalogue>();
         services.AddScoped<SvcCountryForms>();
         services.AddScoped<SvcWorkflowRuns>();
         services.AddScoped<SvcWorkflowLibrary>();

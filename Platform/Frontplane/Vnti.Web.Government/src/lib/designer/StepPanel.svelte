@@ -108,9 +108,16 @@
 		<Label>
 			{t('wf.activityLabel')}
 			<select class={field} disabled={readonly} value={step.activity} onchange={(e) => set('activity', e.currentTarget.value)}>
-				{#each catalogue.activities as a (a.code)}<option value={a.code}>{a.name[locale]}</option>{/each}
+				<optgroup label={t('act.builtIn')}>
+					{#each catalogue.activities.filter((a) => a.code !== 'requestInformation' || step.activity === 'requestInformation') as a (a.code)}<option value={a.code}>{a.name[locale]}</option>{/each}
+				</optgroup>
+				{#if catalogue.countryActivities?.length}
+					<optgroup label={t('act.countryActivities')}>
+						{#each catalogue.countryActivities as a (a.code)}<option value={a.code}>{a.name[locale]} ({t(`act.cat.${a.category}`)}, v{a.version})</option>{/each}
+					</optgroup>
+				{/if}
 			</select>
-			<span class="font-normal text-muted-foreground">{catalogue.activities.find((a) => a.code === step.activity)?.description[locale] ?? ''}</span>
+			<span class="font-normal text-muted-foreground">{(catalogue.activities.find((a) => a.code === step.activity) ?? catalogue.countryActivities?.find((a) => a.code === step.activity))?.description?.[locale] ?? ''}</span>
 		</Label>
 	{:else if step.type === 'externalCheck'}
 		<Label>

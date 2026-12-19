@@ -29,6 +29,9 @@ export type Step = {
 	notification?: { message: string };
 	block?: string;
 	blockVersion?: number;
+	/** OP item 28: a catalogue activity's version (latest published when absent). */
+	activityVersion?: number;
+	request?: { question: string; respondWithinDays: number; documents?: { name: string; required: boolean }[] | null; formCode?: string | null };
 	next?: string;
 	check?: string;
 	when?: string;
