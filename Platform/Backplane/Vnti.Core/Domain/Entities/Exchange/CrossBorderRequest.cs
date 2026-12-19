@@ -37,6 +37,16 @@ public class CrossBorderRequest
     public virtual string RelayDeployment { get; set; } = string.Empty;
     public virtual DateTimeOffset CreatedAt { get; protected set; }
 
+    /// <summary>OP item 18: when the provider's response target falls due (set by the provider, told to the requester).</summary>
+    public virtual DateTimeOffset? DueAt { get; set; }
+
+    /// <summary>OP item 19: optional free text asked for, and shared with the answer (part of the signed answer).</summary>
+    public virtual string? ExtraRequested { get; set; }
+    public virtual string? ExtraShared { get; set; }
+
+    /// <summary>OP item 19, provider side: the subject ids of this country's own cases that matched the person; empty = no record.</summary>
+    public virtual string? MatchedSubjects { get; set; }
+
     protected CrossBorderRequest()
     {
     }

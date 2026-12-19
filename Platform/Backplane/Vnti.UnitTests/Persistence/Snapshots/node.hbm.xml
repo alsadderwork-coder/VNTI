@@ -877,6 +877,16 @@
       <column name="relay_deployment" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="DueAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="due_at" />
+    <property name="ExtraRequested">
+      <column name="extra_requested" unique="false" sql-type="text" />
+    </property>
+    <property name="ExtraShared">
+      <column name="extra_shared" unique="false" sql-type="text" />
+    </property>
+    <property name="MatchedSubjects">
+      <column name="matched_subjects" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="ScreeningHit" table="screening_hit">
     <id name="Id" column="id" type="Guid">

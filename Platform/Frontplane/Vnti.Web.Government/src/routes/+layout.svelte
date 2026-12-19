@@ -19,7 +19,7 @@
 	import { HP, P, permissionsOf } from '#lib/permissions.js';
 	import {
 		FileText,
-		Footprints,
+		Plane,
 		Globe,
 		BadgeCheck,
 		Stamp,
@@ -58,8 +58,8 @@
 			if ((Array.isArray(permission) ? permission : [permission]).some((p) => can.has(p))) list.push(item);
 		};
 		add(P.applicationsRead, { href: '/applications', label: t('nav.applications'), icon: FileText, group: cases });
-		add(P.applicationsRead, { href: '/movements', label: t('nav.movements'), icon: Footprints, group: cases });
-		add(P.crossBorderDecide, { href: '/cross-border', label: t('nav.crossBorder'), icon: Globe, group: cases });
+		add([P.applicationsRead, HP.trips], { href: '/trips', label: t('nav.trips'), icon: Plane, group: cases });
+		add([P.crossBorderDecide, P.crossBorderRequest], { href: '/cross-border', label: t('nav.crossBorder'), icon: Globe, group: cases });
 		add(P.authorisationsManage, { href: '/authorisations', label: t('nav.authorisations'), icon: BadgeCheck, group: cases });
 		add(P.homeAttestationDecide, { href: '/home-attestations', label: t('nav.homeAttestations'), icon: Stamp, group: cases });
 		add(P.productsManage, { href: '/workflows', label: t('nav.workflows'), icon: Workflow, group: workflow });

@@ -20,6 +20,9 @@ public static class Permissions
     public const string TrustStoreSync = "trust-store.sync";
     public const string DataRequestsDecide = "data-requests.decide";
 
+    /// <summary>OP item 16: the profile holders' trip clearance requests, status only (home side of <see cref="ProfilesTrips"/>).</summary>
+    public const string TripsRead = "trips.read";
+
     // ADR-052: citizen profile work, held by the country's staff accounts (node) and honoured by the same country's home
     // service, which maps each one to its own permission (CountryStaffPermissions). Separate from the node's own codes, so
     // node audit or staff rights never open the citizen profile store.
@@ -112,7 +115,7 @@ public static class Roles
     private static readonly Dictionary<string, string[]> Grants = new(StringComparer.Ordinal)
     {
         [Traveller] = [Permissions.ProfileSelf],
-        [PlatformReviewer] = [Permissions.PlatformStaff, Permissions.DuplicateReview, Permissions.DataRequestsDecide, Permissions.AuditRead],
+        [PlatformReviewer] = [Permissions.PlatformStaff, Permissions.DuplicateReview, Permissions.DataRequestsDecide, Permissions.AuditRead, Permissions.TripsRead],
         [PlatformAdmin] = [Permissions.PlatformStaff, Permissions.TrustStoreManage, Permissions.TrustStoreSync, Permissions.UsersManage, Permissions.AuditRead, Permissions.RolesManage, Permissions.SettingsManage],
         [Officer] = [Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.CrossBorderRequest],
         [Supervisor] =
@@ -205,6 +208,7 @@ public static class PermissionCatalogue
         new(Permissions.TrustStoreManage, "platform", "Manage the trust store", "إدارة مخزن الثقة", false, true, false),
         new(Permissions.TrustStoreSync, "platform", "Pull and upload PKD material", "سحب ورفع مواد PKD", false, true, false),
         new(Permissions.DataRequestsDecide, "platform", "Decide data requests", "البت في طلبات البيانات", false, true, false),
+        new(Permissions.TripsRead, "platform", "See profile holders' trip clearance requests (status only)", "عرض طلبات تصاريح رحلات أصحاب الملفات (الحالة فقط)", false, true, false),
         new(Permissions.ProfilesDuplicates, "profiles", "Review possible duplicates and identity continuity", "مراجعة التكرار واستمرارية الهوية", true, false, false),
         new(Permissions.ProfilesDataRequests, "profiles", "Decide travellers' data requests", "البت في طلبات بيانات المسافرين", true, false, false),
         new(Permissions.ProfilesTrustStore, "profiles", "Manage the CSCA trust store", "إدارة مخزن شهادات CSCA", true, false, false),
@@ -284,6 +288,7 @@ public static class CountryStaffPermissions
         [Permissions.ProfilesTrustStore] = [Permissions.TrustStoreManage],
         [Permissions.ProfilesPkdSync] = [Permissions.TrustStoreSync],
         [Permissions.ProfilesAudit] = [Permissions.AuditRead],
+        [Permissions.ProfilesTrips] = [Permissions.TripsRead],
         [Permissions.ProfilesIntegrations] = [Permissions.PlatformStaff],
     };
 

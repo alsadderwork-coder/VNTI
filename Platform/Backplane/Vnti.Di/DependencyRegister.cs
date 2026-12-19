@@ -307,6 +307,7 @@ public static class DependencyRegister
         services.AddScoped<SvcScheduledJobs>();
         services.AddScoped<SvcMovement>();
         services.AddScoped<SvcTripChecks>();
+        services.AddScoped<SvcTripClearances>();
         services.AddSingleton(configuration.GetSection("Retention").Get<CaseRetentionOptions>() ?? new CaseRetentionOptions());
         services.AddScoped<SvcCaseRetention>();
         services.AddSingleton(sp => new NodeJobsWorker(
@@ -332,7 +333,8 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, WorkflowAdvanceHandler>();
         services.AddScoped<IMessageHandler, BorderWriteBackHandler>();
         services.AddScoped<IMessageHandler, NationalAuthorisationSyncHandler>();
-        services.AddScoped<IMessageHandler, DataAccessForwardHandler>();
+        services.AddScoped<IMessageHandler, CountryRequestHandler>();
+        services.AddScoped<IMessageHandler, CountryRequestAcknowledgedHandler>();
         services.AddScoped<IMessageHandler, DataAccessAnswerHandler>();
         services.AddScoped<IMessageHandler, HomeAttestationRequestHandler>();
         services.AddScoped<IMessageHandler, EmployerChangedHandler>();
@@ -401,7 +403,6 @@ public static class DependencyRegister
         services.AddSingleton(sp => new HttpAndroidRevocationList(sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(HttpAndroidRevocationList)), walletProvider, sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<SvcWalletProvider>();
         services.AddScoped(sp => Vault<SvcDisclosureLog>(sp));
-        services.AddScoped(sp => Vault<SvcDataAccessRouting>(sp));
         services.AddScoped(sp => Vault<SvcFinancialEvidence>(sp));
         // O14: the malware scanner for uploads; "none" until a country chooses an engine (its Business project may replace it).
         var scanOptions = configuration.GetSection(AttachmentScanOptions.Section).Get<AttachmentScanOptions>() ?? new AttachmentScanOptions();
@@ -416,6 +417,7 @@ public static class DependencyRegister
         services.AddSingleton(configuration.GetSection(CardOptions.Section).Get<CardOptions>() ?? new CardOptions());
         services.AddScoped(sp => Vault<SvcCards>(sp));
         services.AddScoped(sp => Vault<SvcTrips>(sp));
+        services.AddScoped(sp => Vault<SvcOurTravellersTrips>(sp));
 
         services.AddSingleton(sp => new HomeJobsWorker(
             sp.GetRequiredKeyedService<ISessionFactory>(VaultStoreKey),
@@ -436,8 +438,6 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, IssuerConsultationRequestHandler>();
         services.AddScoped<IMessageHandler, ProductPublishedHandler>();
         services.AddScoped<IMessageHandler, CarrierPolicyPublishedHandler>();
-        services.AddScoped<IMessageHandler, DataAccessRequestHandler>();
-        services.AddScoped<IMessageHandler, DataAccessResponseRouteHandler>();
         services.AddScoped<IMessageHandler, CountryProfileHandler>();
         services.AddScoped<IMessageHandler, CountryGrantChangedHandler>();
         services.AddSingleton<IGrantTokenSource, HomeGrantTokenSource>();

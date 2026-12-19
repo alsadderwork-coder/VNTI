@@ -80,24 +80,37 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
         var jmDetail = await jmSupervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{jmCase}", ct);
         Assert.Equal("Reconsideration", jmDetail.GetProperty("decision").GetProperty("stage").GetString());
 
-        // TT officer asks JM for the applicant's application and decision history.
+        // TT officer asks JM directly (OP items 17-19): the application by number, a legal basis from TT's list, the person
+        // matched at JM by passport, issuing country and date of birth.
         var ttOfficer = await SignedInAsync(stack, "TT", "officer@tt.vnti.test");
         var ttQueue = await PilotStack.WaitForAsync(() => ttOfficer.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "TT queue");
         var ttCase = ttQueue[0].GetProperty("id").GetGuid();
-        var invalid = await ttOfficer.PostAsJsonAsync($"/api/countries/TT/applications/{ttCase}/cross-border-requests", new { sourceCountry = "JM", purpose = "Assess travel history", legalBasis = "Bilateral agreement", scope = NotAScope }, ct);
+        var ttNumber = ttQueue[0].GetProperty("applicationNumber").GetString();
+        var options = await ttOfficer.GetFromJsonAsync<JsonElement>("/api/countries/TT/cross-border-requests/options", ct);
+        Assert.Equal(["JM"], options.GetProperty("members").EnumerateArray().Select(m => m.GetString()).ToArray());
+        Assert.Contains(options.GetProperty("legalBases").EnumerateArray(), b => b.GetProperty("code").GetString() == "immigration-cooperation");
+        var invalid = await ttOfficer.PostAsJsonAsync("/api/countries/TT/cross-border-requests", new { applicationNumber = ttNumber, providerCountry = "JM", purpose = "Assess travel history", legalBasisCode = "border-security", scope = NotAScope }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
-        (await ttOfficer.PostAsJsonAsync($"/api/countries/TT/applications/{ttCase}/cross-border-requests", new
+        var unknownBasis = await ttOfficer.PostAsJsonAsync("/api/countries/TT/cross-border-requests", new { applicationNumber = ttNumber, providerCountry = "JM", purpose = "Assess travel history", legalBasisCode = "made-up", scope = HistoryScopes }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, unknownBasis.StatusCode);
+        var sent = await ttOfficer.PostAsJsonAsync("/api/countries/TT/cross-border-requests", new
         {
-            sourceCountry = "JM",
+            applicationNumber = ttNumber,
+            providerCountry = "JM",
             purpose = "Assess the applicant's travel history for this application",
-            legalBasis = "TT-JM data exchange arrangement, article 4 (synthetic)",
+            legalBasisCode = "immigration-cooperation",
             scope = HistoryScopes,
-        }, ct)).EnsureSuccessStatusCode();
+            extraRequested = "Any note on the invitation letter (synthetic).",
+        }, ct);
+        Assert.True(sent.IsSuccessStatusCode, await sent.Content.ReadAsStringAsync(ct));
 
-        // JM's supervisor sees the request and releases application history only.
+        // JM's supervisor sees the request (with its response target) and releases application history only.
         var incoming = await PilotStack.WaitForAsync(() => jmSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/cross-border-requests/incoming", ct), r => r.GetArrayLength() == 1, "JM incoming request");
         var request = incoming[0];
         Assert.Equal("TT", request.GetProperty("counterpartCountry").GetString());
+        Assert.Equal("Any note on the invitation letter (synthetic).", request.GetProperty("extraRequested").GetString());
+        Assert.NotEqual(JsonValueKind.Null, request.GetProperty("dueAt").ValueKind);
+        Assert.False(request.GetProperty("overdue").GetBoolean());
         Assert.Equal(1, request.GetProperty("availableRecords").GetProperty("application-history").GetInt32());
         Assert.Equal(2, request.GetProperty("availableRecords").GetProperty("decision-history").GetInt32());
         var tooMuch = await jmSupervisor.PostAsJsonAsync($"/api/countries/JM/cross-border-requests/{request.GetProperty("id").GetGuid()}/decide", new { release = true, scope = NotRequested, note = "x" }, ct);
@@ -108,25 +121,27 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
             release = true,
             scope = ApplicationHistory,
             note = "Application history only; decision reasons stay with JM.",
+            extraShared = "The letter was checked with the inviting company (synthetic).",
         }, ct)).EnsureSuccessStatusCode();
 
-        // TT receives a verified answer with only the released scope.
+        // TT receives a verified answer with only the released scope, the extra information, and JM's response target.
         var answered = await PilotStack.WaitForAsync(
-            () => ttOfficer.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{ttCase}/cross-border-requests", ct),
+            () => ttOfficer.GetFromJsonAsync<JsonElement>($"/api/countries/TT/cross-border-requests/outgoing?application={ttNumber}", ct),
             r => r.GetArrayLength() == 1 && r[0].GetProperty("status").GetString() != "Pending",
             "TT answer");
         var answer = answered[0];
         Assert.Equal("Released", answer.GetProperty("status").GetString());
         Assert.Equal(["application-history"], answer.GetProperty("releasedScope").EnumerateArray().Select(s => s.GetString()).ToArray());
+        Assert.Equal("The letter was checked with the inviting company (synthetic).", answer.GetProperty("extraShared").GetString());
+        Assert.NotEqual(JsonValueKind.Null, answer.GetProperty("dueAt").ValueKind);
         var data = answer.GetProperty("data");
         Assert.Equal("Granted", data.GetProperty("applications")[0].GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, data.GetProperty("decisions").ValueKind);
+        Assert.Single((await ttOfficer.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{ttCase}/cross-border-requests", ct)).EnumerateArray());
 
-        // The traveller's export lists the request, without the released data.
+        // ADR-066: the hosting country never carried it, so the traveller's export lists no routed request.
         var export = await home.GetFromJsonAsync<JsonElement>("/api/traveller/data-export", ct);
-        var routed = export.GetProperty("crossBorderRequests");
-        Assert.Equal(1, routed.GetArrayLength());
-        Assert.Equal("Released", routed[0].GetProperty("outcome").GetString());
+        Assert.Equal(0, export.GetProperty("crossBorderRequests").GetArrayLength());
 
         // Operations report for the period.
         var report = await jmSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/reports/operations", ct);

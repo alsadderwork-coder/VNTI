@@ -237,14 +237,22 @@ export interface CrossBorderView {
 	scope: string[];
 	requestedBy: string;
 	requestedAt: string;
-	status: 'Pending' | 'Released' | 'Refused' | 'Undeliverable' | 'InvalidResponse';
+	status: 'Pending' | 'Released' | 'Refused' | 'Undeliverable' | 'InvalidResponse' | 'NoRecord';
 	releasedScope: string[];
 	decidedBy: string | null;
 	decisionNote: string | null;
 	decidedAt: string | null;
 	data: ReleasedData | null;
 	availableRecords: Record<string, number> | null;
+	/** OP items 18, 19: the provider's response target, whether it has passed, and the free text both ways. */
+	dueAt?: string | null;
+	overdue?: boolean;
+	extraRequested?: string | null;
+	extraShared?: string | null;
 }
+
+/** What the New request form offers (OP item 13). */
+export interface CountryRequestOptions { members: string[]; legalBases: { code: string; label: Record<string, string> }[]; scopes: string[]; responseDays: number }
 
 export const scopeLabel = (value: string) => crossBorderScopes.find((s) => s.value === value)?.label ?? value;
 
@@ -284,46 +292,6 @@ export interface FinancialAssertions {
 	analysedAt: string;
 }
 
-export type MovementDiscrepancy = {
-	id: string;
-	authorisationId: string;
-	authorisationNumber: string;
-	kind: 'ExpectedEntryNotObserved' | 'ExitNotRecorded' | 'OverstayCandidate';
-	detail: string;
-	status: 'Open' | 'Dismissed' | 'Established';
-	detectedAt: string;
-	reviewedBy: string | null;
-	reviewNote: string | null;
-	reviewedAt: string | null;
-};
-
-export type MovementEvent = {
-	source: string;
-	sourceEventId: string;
-	direction: 'Entry' | 'Exit';
-	eventTime: string;
-	sourceTimeZone: string;
-	checkpoint: string;
-	documentReference: string;
-	state: 'Active' | 'Corrected' | 'Reversed';
-	correctsSourceEventId: string | null;
-	ingestedAt: string;
-};
-
-export type MovementStay = { entryEventId: string; exitEventId: string | null; entryDate: string; exitDate: string | null; days: number; open: boolean };
-
-export type MovementHistory = {
-	authorisationId: string;
-	authorisationNumber: string;
-	permittedDaysPerStay: number;
-	extensionDays: number;
-	rules: { countingRule: string; graceDays: number; maxDaysInWindow: number | null; windowDays: number | null };
-	borderEvents: MovementEvent[];
-	stays: MovementStay[];
-	bookings: { sourceRecordId: string; bookingReference: string; expectedArrival: string; expectedDeparture: string | null; inboundFlight: string | null }[];
-	airlineEvents: { flight: string; eventType: string; eventTime: string }[];
-	discrepancies: MovementDiscrepancy[];
-};
 
 export type StaffAccount = {
 	id: string;
@@ -545,3 +513,12 @@ export type DecisionReason = { code: string; outcome: 'grant' | 'refuse'; label:
 
 /** ADR-063 (walkthrough item 5): one of this country's earlier decisions on the same person. */
 export type PreviousDecision = { applicationNumber: string; productCode: string; outcome: 'Grant' | 'Refuse'; stage: string; decidedAt: string; matchedOn: 'document' | 'identity' | 'both'; revoked: boolean };
+
+/** OP item 16: a trip coming to this country ("Coming to us"). */
+export interface ArrivingTrip {
+	id: string; applicationId: string; applicationNumber: string; applicantName: string; nationality: string; arrivalDate: string; departureAt: string | null;
+	mode: string; carrier: string | null; serviceNumber: string | null; purpose: string | null; stayDays: number | null; status: string; awaitingOfficer: boolean; requestedAt: string;
+}
+
+/** OP item 16: one of this country's profile holders' trip clearance requests ("Our travellers"), status only. */
+export interface OurTravellerTrip { id: string; travellerId: string; travellerName: string | null; destination: string; arrivalDate: string; status: string; requestedAt: string }

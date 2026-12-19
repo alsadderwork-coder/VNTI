@@ -158,7 +158,7 @@ export const en = {
 	'apply.quoteNote': 'The destination confirms the final quote after it receives your application.',
 	'apply.expedite': 'Expedited processing (paid; does not change the decision criteria)',
 	'apply.noProducts': 'No destination has published a product yet.',
-	'apply.consent': 'I consent to VNTI sending each chosen destination my personal details, passport data and verification results needed for its product. Raw biometric data is not shared. I understand that the VNTI service of the country where I registered sends these applications for me and can see which destinations I apply to and what I send them.',
+	'apply.consent': 'I consent to VNTI sending each chosen destination my personal details, passport data and verification results needed for its product. Raw biometric data is not shared. I understand that the VNTI service of the country where I registered sends these applications for me and can see which destinations I apply to and what I send them, and the status (not the reasons) of the trip clearances I ask for.',
 	'apply.shared.title': 'Documents for all chosen countries',
 	'apply.shared.lead': 'These documents are asked for by more than one of the countries you chose. Upload each once; every country that asks for it receives its own copy with its application.',
 	'apply.shared.for': 'For {countries}',

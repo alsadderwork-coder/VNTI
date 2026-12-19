@@ -170,18 +170,33 @@ public sealed class NationalAuthorisationSyncHandler(SvcNationalAuthorisation na
         national.SyncAsync(message.Read<NationalAuthorisationSyncV1>().AuthorisationId, cancellationToken);
 }
 
-public sealed class DataAccessForwardHandler(SvcCrossBorder crossBorder) : IMessageHandler
+/// <summary>ADR-066: another member's node asks this node directly; never through a home service.</summary>
+public sealed class CountryRequestHandler(SvcCrossBorder crossBorder) : IMessageHandler
 {
-    public string MessageType => MessageTypes.DataAccessForward;
+    public string MessageType => MessageTypes.CountryRequest;
 
     public string Purpose => MessagePurposes.CrossBorderDataRequest;
 
     public StoreKind Store => StoreKind.Node;
 
-    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
 
     public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
-        crossBorder.ReceiveAsync(message.Read<DataAccessForwardV1>(), message.Sender, cancellationToken);
+        crossBorder.ReceiveRequestAsync(message.Sender, message.Read<CountryRequestV1>(), cancellationToken);
+}
+
+public sealed class CountryRequestAcknowledgedHandler(SvcCrossBorder crossBorder) : IMessageHandler
+{
+    public string MessageType => MessageTypes.CountryRequestAcknowledged;
+
+    public string Purpose => MessagePurposes.CrossBorderDataRequest;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        crossBorder.ReceiveAcknowledgementAsync(message.Sender, message.Read<CountryRequestAcknowledgedV1>(), cancellationToken);
 }
 
 public sealed class DataAccessAnswerHandler(SvcCrossBorder crossBorder) : IMessageHandler
@@ -192,7 +207,8 @@ public sealed class DataAccessAnswerHandler(SvcCrossBorder crossBorder) : IMessa
 
     public StoreKind Store => StoreKind.Node;
 
-    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+    // ADR-066: the provider node answers directly; answers to requests from before it still come through a home service.
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender) || Deployments.IsHome(sender);
 
     public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
         crossBorder.ReceiveResponseAsync(message.Read<DataAccessResponseV1>(), message.Sender, cancellationToken);

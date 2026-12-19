@@ -13,13 +13,16 @@ public static class MessageTypes
     public const string DocumentChanged = "Traveller.DocumentChanged.v1";
     public const string RelinkRequest = "Authorisation.RelinkRequest.v1";
 
-    /// <summary>Requesting node to home: ask another country for data about an applicant (FR-FED-003).</summary>
-    public const string DataAccessRequest = "DataAccess.Request.v1";
+    /// <summary>
+    /// OP item 19 (ADR-066): requesting node to provider node, directly: a signed request about a person, matched by the
+    /// provider on passport number, issuing country and date of birth. Never routed through the traveller's hosting country.
+    /// </summary>
+    public const string CountryRequest = "CountryRequest.v1";
 
-    /// <summary>Home to source node: the request under the source country's own subject id.</summary>
-    public const string DataAccessForward = "DataAccess.Forward.v1";
+    /// <summary>Provider node to requesting node: the request arrived; when the provider's response target falls due.</summary>
+    public const string CountryRequestAcknowledged = "CountryRequest.Acknowledged.v1";
 
-    /// <summary>Source node to home, and home to requesting node: the source country's answer.</summary>
+    /// <summary>Provider node to requesting node, directly: the signed answer.</summary>
     public const string DataAccessResponse = "DataAccess.Response.v1";
 
     /// <summary>Node to home: a verifier or carrier received data about a traveller (FR-AUD-011 disclosure log).</summary>
@@ -541,7 +544,8 @@ public static class DataAccessScopes
     /// <summary>A signed movement compliance summary of the source country only (FR-MOV-013..015).</summary>
     public const string MovementCompliance = "movement-compliance";
 
-    public static readonly IReadOnlyList<string> All = [ApplicationHistory, DecisionHistory, AuthorisationStatus, MovementCompliance];
+    /// <summary>OP item 16: movement compliance is withdrawn; its code stays only so an old request reads.</summary>
+    public static readonly IReadOnlyList<string> All = [ApplicationHistory, DecisionHistory, AuthorisationStatus];
 }
 
 public static class DataAccessOutcomes
@@ -549,33 +553,39 @@ public static class DataAccessOutcomes
     public const string Released = "Released";
     public const string Refused = "Refused";
 
-    /// <summary>Set by the home when it cannot route the request; the source country never saw it.</summary>
+    /// <summary>Set by the home when it cannot route the request; the source country never saw it. Old requests only.</summary>
     public const string Undeliverable = "Undeliverable";
+
+    /// <summary>OP item 19: the provider holds no record matching the person's documents and date of birth.</summary>
+    public const string NoRecord = "NoRecord";
 }
 
-/// <summary>Requesting node to home. The subject id is the requester's own; the home maps it.</summary>
-public sealed record DataAccessRequestV1(
+/// <summary>
+/// OP item 19: requesting node to provider node. Everything about the person travels inside the signed request
+/// (<see cref="CountryRequestBody"/>, a JWS by the requesting node for the provider node).
+/// </summary>
+public sealed record CountryRequestV1(Guid RequestId, string Attestation);
+
+/// <summary>A travel document the requester holds for the person: the current one first, then earlier ones.</summary>
+public sealed record CountryRequestDocument(string Number, string IssuingCountry);
+
+/// <summary>The signed content of a country request.</summary>
+public sealed record CountryRequestBody(
     Guid RequestId,
-    string SubjectId,
-    string SourceCountry,
+    string RequesterCountry,
+    string ProviderCountry,
     string ApplicationNumber,
+    IReadOnlyList<CountryRequestDocument> Documents,
+    DateOnly DateOfBirth,
     string Purpose,
     string LegalBasis,
     IReadOnlyList<string> Scope,
+    string? ExtraRequested,
     string RequestedBy,
     DateTimeOffset RequestedAt);
 
-/// <summary>Home to source node, under the source country's subject id. The requester's subject id never travels.</summary>
-public sealed record DataAccessForwardV1(
-    Guid RequestId,
-    string RequesterCountry,
-    string SubjectId,
-    string ApplicationNumber,
-    string Purpose,
-    string LegalBasis,
-    IReadOnlyList<string> Scope,
-    string RequestedBy,
-    DateTimeOffset RequestedAt);
+/// <summary>OP item 18: the provider's response target for this request, so both sides flag it when overdue.</summary>
+public sealed record CountryRequestAcknowledgedV1(Guid RequestId, DateTimeOffset DueAt);
 
 /// <summary>
 /// The source country's answer. Attestation is a JWS signed by the source node's federation key and

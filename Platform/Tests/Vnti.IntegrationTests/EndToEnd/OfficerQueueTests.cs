@@ -12,6 +12,8 @@ namespace Vnti.IntegrationTests.EndToEnd;
 /// </summary>
 public sealed class OfficerQueueTests(PostgresFixture postgres)
 {
+    private static readonly string[] HistoryScope = ["application-history"];
+
     [Fact]
     public async Task The_queue_searches_exactly_and_a_case_must_be_claimed_before_it_is_decided()
     {
@@ -102,6 +104,20 @@ public sealed class OfficerQueueTests(PostgresFixture postgres)
         // Item 12: findings carry the rule kind so the portal can name them in plain language.
         var findings = (await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{id}", ct)).GetProperty("findings");
         Assert.All(findings.EnumerateArray(), f => Assert.False(string.IsNullOrEmpty(f.GetProperty("kind").GetString())));
+
+        // OP item 19: TT has never seen this traveller, so it answers "no record" at once, signed, without a person deciding.
+        (await officer.PostAsJsonAsync("/api/countries/JM/cross-border-requests", new
+        {
+            applicationNumber = number,
+            providerCountry = "TT",
+            purpose = "Earlier travel to TT (synthetic)",
+            legalBasisCode = "border-security",
+            scope = HistoryScope,
+        }, ct)).EnsureSuccessStatusCode();
+        var noRecord = await PilotStack.WaitForAsync(
+            () => officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/cross-border-requests/outgoing?application={number}", ct),
+            r => r.GetArrayLength() == 1 && r[0].GetProperty("status").GetString() != "Pending", "TT answer");
+        Assert.Equal("NoRecord", noRecord[0].GetProperty("status").GetString());
 
         // The claimant decides.
         (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{id}/decision", new { outcome = "Grant", reasonCode = "criteria-met" }, ct)).EnsureSuccessStatusCode();

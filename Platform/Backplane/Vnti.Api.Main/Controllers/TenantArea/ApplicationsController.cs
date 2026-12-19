@@ -169,14 +169,6 @@ public sealed class ApplicationsController : ControllerBase
     public async Task<IResult> ForApplication([FromRoute] Guid id, [FromServices] SvcCrossBorder svc, CancellationToken ct) =>
         Results.Ok(await svc.ForApplicationAsync(id, ct));
 
-    [HttpPost("applications/{id:guid}/cross-border-requests")]
-    [RequiredPermission(Permissions.CrossBorderRequest)]
-    public async Task<IResult> RequestCrossBorder([FromRoute] Guid id, [FromBody] CrossBorderRequestInput input, [FromServices] SvcCrossBorder svc, CancellationToken ct)
-    {
-        var user = User;
-        return Results.Ok(await svc.RequestAsync(id, input, user.Subject(), ct));
-    }
-
     [HttpPost("applications/{id:guid}/employer-review")]
     [RequiredPermission(Permissions.ApplicationsDecide)]
     public async Task<IResult> CompleteEmployerReview([FromRoute] Guid id, [FromBody] ReasonRequest input, [FromServices] SvcAuthorisations svc, CancellationToken ct)

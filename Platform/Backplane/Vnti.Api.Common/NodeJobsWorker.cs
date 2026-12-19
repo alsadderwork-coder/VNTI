@@ -69,7 +69,6 @@ public sealed partial class NodeJobsWorker(NHibernate.ISessionFactory store, ISe
         await RunAsync("national registration", (jobs, ct) => jobs.National.DueAsync(ct), (jobs, id, ct) => jobs.National.SyncAsync(id, ct), cancellationToken);
         await RunAsync("member share refunds", (jobs, ct) => jobs.Payments.DueMemberShareRefundsAsync(ct), (jobs, id, ct) => jobs.Payments.RefundMemberShareAsync(id, ct), cancellationToken);
         await RunAsync("re-screening", (jobs, ct) => jobs.DueRescreeningsAsync(ct), (jobs, id, ct) => jobs.RescreenAsync(id, ct), cancellationToken);
-        await RunAsync("movement reconciliation", (jobs, ct) => jobs.Movement.DueReconciliationsAsync(ct), async (jobs, id, ct) => await jobs.Movement.ReconcileAsync(id, ct), cancellationToken);
         await RunAsync("case retention", (jobs, ct) => jobs.Retention.DueRedactionsAsync(ct), (jobs, id, ct) => jobs.Retention.RedactAsync(id, ct), cancellationToken);
         await RunAsync("movement retention", (jobs, ct) => jobs.Retention.DueMovementPurgesAsync(ct), (jobs, id, ct) => jobs.Retention.PurgeMovementAsync(id, ct), cancellationToken);
         await RunBatchAsync("idle claim release", (sp, ct) => sp.GetRequiredService<Infra.Services.Applications.SvcCaseReview>().ReleaseIdleClaimsAsync(ct), cancellationToken);

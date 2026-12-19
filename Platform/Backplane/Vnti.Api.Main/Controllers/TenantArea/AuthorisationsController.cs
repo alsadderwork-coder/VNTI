@@ -17,15 +17,6 @@ namespace Vnti.Api.Main.Controllers.TenantArea;
 [VntiDeployment(VntiHost.Main, StoreKind.Node)]
 public sealed class AuthorisationsController : ControllerBase
 {
-    [HttpPost("authorisations/{id:guid}/stay-extension")]
-    [RequiredPermission(Permissions.AuthorisationsManage)]
-    public async Task<IResult> GrantExtension([FromRoute] Guid id, [FromBody] StayExtensionRequest input, [FromServices] SvcMovement svc, CancellationToken ct)
-    {
-        var user = User;
-        await svc.GrantExtensionAsync(id, input.Days, input.Reason, user.Subject(), ct);
-        return Results.NoContent();
-    }
-
     [HttpGet("authorisations")]
     [RequiredPermission(Permissions.AuthorisationsManage)]
     public async Task<IResult> ListPage([FromQuery] int? page, [FromQuery] int? size, [FromServices] SvcAuthorisations svc, CancellationToken ct)
