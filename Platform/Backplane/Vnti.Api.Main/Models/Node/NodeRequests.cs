@@ -23,6 +23,12 @@ public sealed record RefundInput(decimal Amount, string Reason);
 
 public sealed record LegalHoldRequest(bool Hold, string Reason);
 
+/// <summary>OP item 7: who takes the case over and why.</summary>
+public sealed record ReassignRequest(Guid AccountId, string Reason);
+
+/// <summary>OP item 7: why a supervisor releases another person's claim (not needed for one's own).</summary>
+public sealed record ReleaseRequest(string? Reason);
+
 /// <summary>ADR-063: an officer's answer on a trip held for review. False asks the traveller to contact the destination.</summary>
 public sealed record TripDecisionRequest(bool Clear);
 
@@ -31,6 +37,10 @@ public sealed record RfiRequest(string Question, int? RespondWithinDays);
 
 public sealed record AdapterDecisionInput(bool Approve, string? Note);
 
-public sealed record AuthorisationStatusRequest(AuthorisationStatus Status, string Reason);
+/// <summary>OP items 21 to 23: reason code from the country lookup, optional staff note, optional last day of a suspension.</summary>
+public sealed record AuthorisationStatusRequest(AuthorisationStatus Status, string ReasonCode, string? Note = null, DateOnly? SuspendedUntil = null);
+
+/// <summary>OP item 21: an optional note when a pending revocation is withdrawn or declined.</summary>
+public sealed record RevocationCancelRequest(string? Note = null);
 
 public sealed record VerifierRequest(string ClientId, string Name, string ClaimSet, JsonElement PublicJwk);

@@ -1,0 +1,54 @@
+// OP item 31: the guided "New service" form builds the service definition here, so no one edits raw JSON.
+// The unit test NewServiceTemplateTests (Vnti.UnitTests/Catalogue) validates the same shape on the server side.
+
+export type NewServiceInput = {
+	description: string;
+	currency: string;
+	feeAmount: number;
+	paymentRequired: boolean;
+	validityDays: number;
+	maxStayDays: number;
+	/** 0 = multiple entries without a limit. */
+	maxEntries: number;
+	firstApproval: 'none' | 'accepted' | 'required';
+};
+
+/** A service with one government fee line, no questions or rules, and a workflow of one officer review. */
+export function newServiceDefinition(input: NewServiceInput): Record<string, unknown> {
+	const fees = input.paymentRequired && input.feeAmount > 0
+		? [{ code: 'service-fee', label: 'Service fee', amount: input.feeAmount, appliesWhen: 'always', recipient: 'government' }]
+		: [];
+	return {
+		description: input.description,
+		currency: input.currency.toUpperCase(),
+		fees,
+		questions: [],
+		validityDays: input.validityDays,
+		maxStayDays: input.maxStayDays,
+		expediteAvailable: false,
+		rules: [],
+		workflow: {
+			steps: [
+				{ id: 'review', type: 'humanTask', name: 'Officer review', role: 'officer', next: 'end' },
+				{ id: 'end', type: 'end', name: 'End' }
+			]
+		},
+		firstApproval: input.firstApproval,
+		maxEntries: input.maxEntries > 0 ? input.maxEntries : null,
+		paymentRequired: input.paymentRequired
+	};
+}
+
+/** Settings copied from an existing service: only the fields the guided form shows are replaced. */
+export function copyServiceDefinition(source: Record<string, unknown>, input: NewServiceInput): Record<string, unknown> {
+	return {
+		...source,
+		description: input.description,
+		currency: input.currency.toUpperCase(),
+		validityDays: input.validityDays,
+		maxStayDays: input.maxStayDays,
+		firstApproval: input.firstApproval,
+		maxEntries: input.maxEntries > 0 ? input.maxEntries : null,
+		paymentRequired: input.paymentRequired
+	};
+}

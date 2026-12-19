@@ -189,6 +189,20 @@ public sealed class AccessAndAuthoringTests(PostgresFixture postgres)
         Assert.Equal("Officers may no longer grant this product", published.GetProperty("changeNote").GetString());
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.EnumerateArray().Any(p => p.GetProperty("name").GetString() == "JM visit (refuse only)"), "new version in catalogue");
 
+        // OP item 11: the country's own screening workflow, a published block, runs before every service's workflow.
+        var admin = await TravellerFlow.SignedInAsync(stack, "JM", "admin@jm.vnti.test");
+        await GrantAsync(admin, await AccountIdAsync(admin, "supervisor2@jm.vnti.test", ct), "settings.manage", ct);
+        second = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor2@jm.vnti.test");
+        var screening = await admin.PostAsJsonAsync("/api/countries/JM/settings", new
+        {
+            name = "Country screening",
+            body = new { branding = new { title = "Jamaica pre-clearance" }, caseHandling = new { defaultDueHours = 48, rfiDefaultDays = 10, queuePageSize = 25, screeningWorkflow = "tell-traveller" } },
+        }, ct);
+        Assert.True(screening.IsSuccessStatusCode, await screening.Content.ReadAsStringAsync(ct));
+        var screeningId = (await screening.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+        (await admin.PostAsync($"/api/countries/JM/settings/{screeningId}/submit", null, ct)).EnsureSuccessStatusCode();
+        (await second.PostAsync($"/api/countries/JM/settings/{screeningId}/activate", null, ct)).EnsureSuccessStatusCode();
+
         // A traveller applies; the officer is offered only the configured outcomes and a grant is refused.
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"wfa-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(home, "Amal", $"Auth{Guid.NewGuid():N}"[..12], $"AU{Random.Shared.Next(1000000, 9999999)}", ct);
@@ -209,5 +223,6 @@ public sealed class AccessAndAuthoringTests(PostgresFixture postgres)
         Assert.False(run.TryGetProperty("surname", out _));
         var runDetail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/workflow/runs/{run.GetProperty("id").GetGuid()}", ct);
         Assert.Contains(runDetail.GetProperty("history").EnumerateArray(), h => h.GetProperty("stepId").GetString() == "pre:tell");
+        Assert.Contains(runDetail.GetProperty("history").EnumerateArray(), h => h.GetProperty("stepId").GetString() == "country-screening:tell");
     }
 }

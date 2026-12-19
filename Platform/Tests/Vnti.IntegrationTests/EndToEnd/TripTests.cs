@@ -109,6 +109,20 @@ public sealed class TripTests(PostgresFixture postgres)
         var detail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct);
         Assert.Equal(2, detail.GetProperty("checks").EnumerateArray().Count(c => c.GetProperty("checkKind").GetString() == "consultIssuer" && c.GetProperty("resultCode").GetString() == "passed"));
 
+        // OP item 16: "Coming to us" lists JM's trip clearances with their status; "Our travellers" at the hosting home lists
+        // the same requests by destination and status, never the destination's reasons.
+        var arriving = await officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/trip-clearances", ct);
+        Assert.Equal(3, arriving.GetArrayLength());
+        Assert.Equal(2, arriving.EnumerateArray().Count(t => t.GetProperty("status").GetString() == "Clear"));
+        Assert.Equal(1, (await officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/trip-clearances?status=ActionNeeded", ct)).GetArrayLength());
+        Assert.Equal(HttpStatusCode.BadRequest, (await officer.GetAsync("/api/countries/JM/trip-clearances?status=Lost", ct)).StatusCode);
+        var reviewer = stack.Client("home");
+        PilotStack.UseToken(reviewer, await PilotStack.SignInAsync(reviewer, "/auth/v1/platform/login", "reviewer@platform.vnti.test", PilotStack.Password));
+        var ours = await reviewer.GetFromJsonAsync<JsonElement>("/api/platform/trips?destination=JM", ct);
+        Assert.Equal(3, ours.GetArrayLength());
+        Assert.All(ours.EnumerateArray(), t => Assert.False(t.TryGetProperty("reasons", out _)));
+        Assert.Equal(HttpStatusCode.Forbidden, (await home.GetAsync("/api/platform/trips", ct)).StatusCode);
+
         // Only a trip held for an officer can be decided.
         var answered = checks[0].GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.Conflict, (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/trips/{answered}/decision", new { clear = true }, ct)).StatusCode);

@@ -152,9 +152,10 @@ public sealed class SvcIntake(
             return;
         }
 
-        if (definition.HomeAttestation == HomeAttestationModes.Required && package.HomeAttestation is null)
+        // OP item 25: the service takes only applications another country (home or primary) approved first.
+        if (definition.FirstApproval == FirstApprovalModes.Required && package.FirstApprovedBy is null)
         {
-            await caseStatus.NotifyNotAcceptedAsync(package, home, "home-attestation-missing", "This product needs an attestation from your home country. Ask for it in your profile, then apply again.", cancellationToken);
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "first-approval-missing", "This country takes only applications that your home country or your first chosen country approved first.", cancellationToken);
             return;
         }
 
@@ -202,6 +203,9 @@ public sealed class SvcIntake(
         application.Priority = package.Priority;
         application.HomeDeployment = home;
         application.IdentityLookup = SvcOwnHistory.IdentityLookupOf(protector, package.Applicant);
+        application.NameLookup = SvcOwnHistory.NameLookupOf(protector, $"{package.Applicant.GivenNames} {package.Applicant.Surname}");
+        application.SurnameLookup = SvcOwnHistory.NameLookupOf(protector, package.Applicant.Surname);
+        application.PersonLookup = SvcOwnHistory.PersonLookupOf(protector, package.Document.Number, package.Document.IssuingCountry, package.Applicant.DateOfBirth);
 
         // ADR-049 decision 4: who pays. Another member may have collected this fee; as the first approver, this country may collect others'.
         if (package.Prepaid is { } prepaid)

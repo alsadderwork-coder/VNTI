@@ -51,21 +51,21 @@ public sealed class HomeFirstRulesTests
     private static readonly RiskMatrixSettings Matrix = new(
     [
         new RiskCriterion("first", "First visit", RiskAxes.Likelihood, 4, new ConditionGroup(Rules: [new ConditionRule("applicant.firstVisit", ConditionOperators.EqualTo, "true")])),
-        new RiskCriterion("no-attestation", "No attestation", RiskAxes.Severity, 3, new ConditionGroup(Rules: [new ConditionRule("application.homeAttestation", ConditionOperators.EqualTo, "false")])),
+        new RiskCriterion("no-first-approval", "Not approved first", RiskAxes.Severity, 3, new ConditionGroup(Rules: [new ConditionRule("application.firstApproved", ConditionOperators.EqualTo, "false")])),
     ]);
 
     [Fact]
     public void The_level_is_likelihood_times_severity_in_the_country_bands()
     {
-        var none = RiskEvaluator.Evaluate(Matrix, new Dictionary<string, string?> { ["applicant.firstVisit"] = "false", ["application.homeAttestation"] = "true" });
+        var none = RiskEvaluator.Evaluate(Matrix, new Dictionary<string, string?> { ["applicant.firstVisit"] = "false", ["application.firstApproved"] = "true" });
         Assert.Equal((RiskLevels.Low, 1, 1), (none.Level, none.Likelihood, none.Severity));
         Assert.Empty(none.Matched);
 
-        var both = RiskEvaluator.Evaluate(Matrix, new Dictionary<string, string?> { ["applicant.firstVisit"] = "true", ["application.homeAttestation"] = "false" });
+        var both = RiskEvaluator.Evaluate(Matrix, new Dictionary<string, string?> { ["applicant.firstVisit"] = "true", ["application.firstApproved"] = "false" });
         Assert.Equal((RiskLevels.High, 12), (both.Level, both.Score));
         Assert.Equal(2, both.Matched.Count);
 
-        var strict = RiskEvaluator.Evaluate(Matrix with { HighFrom = 13, CriticalFrom = 20 }, new Dictionary<string, string?> { ["applicant.firstVisit"] = "true", ["application.homeAttestation"] = "false" });
+        var strict = RiskEvaluator.Evaluate(Matrix with { HighFrom = 13, CriticalFrom = 20 }, new Dictionary<string, string?> { ["applicant.firstVisit"] = "true", ["application.firstApproved"] = "false" });
         Assert.Equal(RiskLevels.Medium, strict.Level);
     }
 

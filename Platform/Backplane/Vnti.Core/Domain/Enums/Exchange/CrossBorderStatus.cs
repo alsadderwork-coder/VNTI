@@ -9,4 +9,7 @@ public enum CrossBorderStatus
 
     /// <summary>An answer arrived but its attestation did not verify; nothing from it is shown.</summary>
     InvalidResponse,
+
+    /// <summary>OP item 19: the provider holds nothing on the person (signed answer).</summary>
+    NoRecord,
 }

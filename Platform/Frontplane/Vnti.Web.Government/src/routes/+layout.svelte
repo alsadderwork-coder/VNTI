@@ -19,10 +19,9 @@
 	import { HP, P, permissionsOf } from '#lib/permissions.js';
 	import {
 		FileText,
-		Footprints,
+		Plane,
 		Globe,
 		BadgeCheck,
-		Stamp,
 		Users,
 		LayoutDashboard,
 		Landmark,
@@ -36,7 +35,7 @@
 		History,
 		ShieldCheck,
 		Network,
-		Settings2, LayoutList, Receipt, FormInput, LogOut, Copy, IdCard, Inbox, KeyRound, FileSearch, Cable, Gauge, CloudDownload } from '@lucide/svelte';
+		Settings2, LayoutList, Receipt, FormInput, LogOut, Copy, IdCard, Inbox, KeyRound, FileSearch, Cable, Gauge, CloudDownload, Blocks } from '@lucide/svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -58,11 +57,11 @@
 			if ((Array.isArray(permission) ? permission : [permission]).some((p) => can.has(p))) list.push(item);
 		};
 		add(P.applicationsRead, { href: '/applications', label: t('nav.applications'), icon: FileText, group: cases });
-		add(P.applicationsRead, { href: '/movements', label: t('nav.movements'), icon: Footprints, group: cases });
-		add(P.crossBorderDecide, { href: '/cross-border', label: t('nav.crossBorder'), icon: Globe, group: cases });
+		add([P.applicationsRead, HP.trips], { href: '/trips', label: t('nav.trips'), icon: Plane, group: cases });
+		add([P.crossBorderDecide, P.crossBorderRequest], { href: '/cross-border', label: t('nav.crossBorder'), icon: Globe, group: cases });
 		add(P.authorisationsManage, { href: '/authorisations', label: t('nav.authorisations'), icon: BadgeCheck, group: cases });
-		add(P.homeAttestationDecide, { href: '/home-attestations', label: t('nav.homeAttestations'), icon: Stamp, group: cases });
 		add(P.productsManage, { href: '/workflows', label: t('nav.workflows'), icon: Workflow, group: workflow });
+		add(P.productsManage, { href: '/workflows/activities', label: t('nav.activities'), icon: Blocks, group: workflow });
 		add(P.productsManage, { href: '/workflows/blocks', label: t('nav.blocks'), icon: Boxes, group: workflow });
 		add(P.applicationsRead, { href: '/workflows/runs', label: t('nav.runs'), icon: History, group: workflow });
 		add(P.productsManage, { href: '/products', label: t('nav.products'), icon: Package, group: workflow });
@@ -72,6 +71,7 @@
 		add([P.reportsRead, P.auditRead], { href: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, group: config });
 		add(P.reportsRead, { href: '/settlement', label: t('nav.settlement'), icon: Landmark, group: config });
 		add(P.integrationsManage, { href: '/integrations', label: t('nav.integrations'), icon: Plug, group: config });
+		add(P.connectionsManage, { href: '/connections', label: t('nav.connections'), icon: Cable, group: config });
 		add(P.verifiersManage, { href: '/verifiers', label: t('nav.verifiers'), icon: ScanLine, group: config });
 		add(P.notificationsManage, { href: '/notifications', label: t('nav.notifications'), icon: Bell, group: config });
 		add(P.settingsManage, { href: '/settings', label: t('nav.settings'), icon: Settings2, group: config });

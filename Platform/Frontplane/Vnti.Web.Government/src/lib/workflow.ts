@@ -5,7 +5,7 @@
  */
 export const STEP_TYPES = ['activity', 'externalCheck', 'policy', 'branch', 'humanTask', 'autoGrant', 'timer', 'waitForEvent', 'parallel', 'http', 'notification', 'block', 'end'] as const;
 export type StepType = (typeof STEP_TYPES)[number];
-export const ACTIVITIES = ['screening', 'sltd', 'chipVerification', 'identityEvidence', 'financialEvidence', 'homeAttestation', 'payment', 'destinationIdentity', 'cardIssuance'] as const;
+export const ACTIVITIES = ['screening', 'sltd', 'chipVerification', 'identityEvidence', 'financialEvidence', 'payment', 'destinationIdentity', 'cardIssuance'] as const;
 export const CHECKS = ['screening', 'sltd'] as const;
 
 /** A rule of a condition tree (ADR-038 C5): field, operator and a value or list of values. */
@@ -29,6 +29,11 @@ export type Step = {
 	notification?: { message: string };
 	block?: string;
 	blockVersion?: number;
+	/** OP item 29: a one-off copy of a block's steps, edited only in this workflow. */
+	inline?: Step[] | null;
+	/** OP item 28: a catalogue activity's version (latest published when absent). */
+	activityVersion?: number;
+	request?: { question: string; respondWithinDays: number; documents?: { name: string; required: boolean }[] | null; formCode?: string | null };
 	next?: string;
 	check?: string;
 	when?: string;
@@ -55,6 +60,8 @@ export function targets(step: Step): { kind: EdgeKind; to: string | undefined; l
 				{ kind: 'then', to: step.then },
 				{ kind: 'else', to: step.else }
 			];
+		case 'autoGrant':
+			return step.else ? [{ kind: 'next', to: step.next }, { kind: 'else', to: step.else }] : [{ kind: 'next', to: step.next }];
 		case 'end':
 			return [];
 		case 'parallel':
@@ -89,7 +96,7 @@ export function summary(step: Step): string {
 		case 'notification':
 			return step.notification?.message ?? '';
 		case 'block':
-			return step.block ? `${step.block} v${step.blockVersion ?? '?'}` : '';
+			return step.inline?.length ? `${step.block ?? 'block'} (one-off)` : step.block ? `${step.block} v${step.blockVersion ?? '?'}` : '';
 		default:
 			return '';
 	}
@@ -333,4 +340,26 @@ export function insertOnLink(steps: Step[], fromId: string, kind: EdgeKind, inde
 export function addableTypes(mode: 'product' | 'block'): StepType[] {
 	const hidden = new Set<string>(['externalCheck', ...(mode === 'block' ? ['humanTask', 'autoGrant', 'block'] : [])]);
 	return STEP_TYPES.filter((t) => !hidden.has(t));
+}
+
+/**
+ * OP item 30: the expected path of a workflow (AMAN's default flow): from the first step, follow the default way out
+ * of each step (a condition's default path, an automatic grant's next step, a parallel step's join) until the end.
+ */
+export function defaultPath(steps: Step[]): Step[] {
+	const byId = new Map(steps.map((s) => [s.id, s]));
+	const path: Step[] = [];
+	const seen = new Set<string>();
+	let current: Step | undefined = steps[0];
+	while (current && !seen.has(current.id) && path.length < 60) {
+		seen.add(current.id);
+		path.push(current);
+		const next: string | undefined =
+			current.type === 'branch' ? (current.cases?.length ? current.else : (current.then ?? current.else))
+			: current.type === 'parallel' ? current.join
+			: current.type === 'end' ? undefined
+			: current.next;
+		current = next ? byId.get(next) : undefined;
+	}
+	return path;
 }

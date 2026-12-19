@@ -5,7 +5,7 @@ import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	requireConfiguration(locals);
-	const p = period(url);
+	const p = await period(url);
 	const report = await loadSettlement(cookies, p.query).catch(onSessionEnd);
-	return { report, from: p.from, to: p.to, query: p.query };
+	return { report, from: p.from, to: p.to, range: p.range, query: p.query };
 };

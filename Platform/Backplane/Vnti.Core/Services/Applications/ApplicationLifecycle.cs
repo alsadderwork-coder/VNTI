@@ -10,10 +10,11 @@ public static class ApplicationLifecycle
     {
         [ApplicationStatus.Received] = [ApplicationStatus.AwaitingPayment, ApplicationStatus.InAssessment, ApplicationStatus.Withdrawn],
         [ApplicationStatus.AwaitingPayment] = [ApplicationStatus.InAssessment, ApplicationStatus.Withdrawn],
-        [ApplicationStatus.InAssessment] = [ApplicationStatus.AwaitingPayment, ApplicationStatus.UnderReview, ApplicationStatus.Granted, ApplicationStatus.Withdrawn],
+        // OP item 28: a Document or Additional information activity asks the traveller during assessment.
+        [ApplicationStatus.InAssessment] = [ApplicationStatus.AwaitingPayment, ApplicationStatus.UnderReview, ApplicationStatus.Granted, ApplicationStatus.Withdrawn, ApplicationStatus.InformationRequested],
         // ADR-045: a supervisor may send the run back to an earlier step, so the case is assessed again.
         [ApplicationStatus.UnderReview] = [ApplicationStatus.Granted, ApplicationStatus.Refused, ApplicationStatus.InformationRequested, ApplicationStatus.Withdrawn, ApplicationStatus.InAssessment],
-        [ApplicationStatus.InformationRequested] = [ApplicationStatus.UnderReview, ApplicationStatus.Refused, ApplicationStatus.Withdrawn],
+        [ApplicationStatus.InformationRequested] = [ApplicationStatus.UnderReview, ApplicationStatus.Refused, ApplicationStatus.Withdrawn, ApplicationStatus.InAssessment],
         [ApplicationStatus.UnderReconsideration] = [ApplicationStatus.Granted, ApplicationStatus.Refused],
         [ApplicationStatus.Granted] = [],
         [ApplicationStatus.Refused] = [ApplicationStatus.UnderReconsideration],

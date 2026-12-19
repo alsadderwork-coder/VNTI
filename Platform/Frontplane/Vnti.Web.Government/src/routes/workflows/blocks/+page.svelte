@@ -9,6 +9,7 @@
 	import EmptyState from '@vnti/ui/empty-state.svelte';
 	import Dialog from '@vnti/ui/dialog.svelte';
 	import { Boxes, Plus, ArrowRight } from '@lucide/svelte';
+	import DefaultFlowBar from '#lib/designer/DefaultFlowBar.svelte';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
@@ -30,12 +31,14 @@
 			{@const versions = data.blocks.filter((b) => b.code === code).sort((a, b) => b.versionNumber - a.versionNumber)}
 			{@const latest = versions[0]}
 			{@const published = versions.find((v) => v.status === 'Published')}
-			<Card class="p-4 sm:p-5">
+			<Card class="grid gap-3 p-4 sm:p-5">
 				<div class="flex flex-wrap items-center gap-2">
 					<span class="font-semibold">{latest.name}</span>
 					<code class="rounded bg-muted px-1.5 text-xs">{code}</code>
 				</div>
 				{#if latest.description}<p class="text-sm text-muted-foreground">{latest.description}</p>{/if}
+				<DefaultFlowBar steps={(published ?? latest).steps} catalogue={data.catalogue} locale={page.data.locale} {t} />
+				<span class="text-xs text-muted-foreground">{t('blk.stepCount', { count: (published ?? latest).steps.length })}</span>
 				<div class="grid gap-1.5">
 					{#each versions.slice(0, 3) as v (v.id)}
 						<a href={`/workflows/blocks/${v.id}`} class="flex items-center min-h-10 gap-2 rounded-lg border px-3 py-1.5 text-sm transition-colors hover:border-primary/50 hover:bg-muted">

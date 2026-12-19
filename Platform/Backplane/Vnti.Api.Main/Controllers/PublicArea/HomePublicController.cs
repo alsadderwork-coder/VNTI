@@ -24,7 +24,7 @@ public sealed class HomePublicController : ControllerBase
     public async Task<IResult> CarrierPolicies([FromServices] SvcCatalogue svc, CancellationToken ct) =>
         Results.Ok(await svc.CarrierPoliciesAsync(ct));
 
-    // ADR-028: participation tier, home attestation offer and fast-track lanes of each country; public.
+    // ADR-028: participation tier, nationality code and fast-track lanes of each country; public.
     [HttpGet("/country-profiles")]
     [AllowAnonymous]
     [UnitOfWork]

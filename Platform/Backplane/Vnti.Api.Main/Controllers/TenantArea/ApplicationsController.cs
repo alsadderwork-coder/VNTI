@@ -22,15 +22,46 @@ namespace Vnti.Api.Main.Controllers.TenantArea;
 public sealed class ApplicationsController : ControllerBase
 {
     // Paged when page is given: the body stays a list and X-Total-Count carries the total (compatible with older clients).
+    // OP items 1-5: date range (country's local days, checked), exact search by number, passport or name (audited),
+    // filters, views all / mine / unclaimed and server-side sorting from an allow-list.
     [HttpGet("applications")]
     [RequiredPermission(Permissions.ApplicationsRead)]
-    public async Task<IResult> QueuePage([FromQuery] ApplicationStatus? status, [FromQuery] int? page, [FromQuery] int? size, [FromServices] SvcCaseReview svc, CancellationToken ct)
+    public async Task<IResult> QueuePage([FromQuery] ApplicationStatus? status, [FromQuery] int? page, [FromQuery] int? size,
+        [FromQuery] string? view, [FromQuery] string? number, [FromQuery] string? passport, [FromQuery] string? name, [FromQuery] string? nationality,
+        [FromQuery] string? risk, [FromQuery] bool? overdue, [FromQuery] bool? expedited, [FromQuery] string? from, [FromQuery] string? to,
+        [FromQuery] string? sort, [FromQuery] string? dir, [FromServices] SvcCaseReview svc, CancellationToken ct)
     {
         var response = Response;
-        var (items, total) = await svc.QueuePageAsync(status, page ?? 1, size ?? 200, ct);
+        var user = User;
+        var (items, total) = await svc.QueuePageAsync(new QueueQuery(status, view, number, passport, name, nationality, risk, overdue == true, expedited == true, from, to, sort, dir == "desc", page ?? 1, size ?? 200), user.Subject(), ct);
         response.Headers["X-Total-Count"] = total.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return Results.Ok(items);
     }
+
+    // OP item 3: the first unclaimed case in queue order that the caller may take; 204 when nothing waits.
+    [HttpPost("applications/claim-next")]
+    [RequiredPermission(Permissions.ApplicationsDecide)]
+    public async Task<IResult> ClaimNext([FromServices] SvcCaseReview svc, CancellationToken ct)
+    {
+        var user = User;
+        return await svc.ClaimNextAsync(user.Subject(), user.RoleOf(), ct) is { } id ? Results.Ok(new { applicationId = id }) : Results.NoContent();
+    }
+
+    // OP item 7: a supervisor gives the case to a named staff member, with a reason (audited).
+    [HttpPost("applications/{id:guid}/reassign")]
+    [RequiredPermission(Permissions.ApplicationsSupervise)]
+    public async Task<IResult> Reassign([FromRoute] Guid id, [FromBody] ReassignRequest input, [FromServices] SvcCaseReview svc, CancellationToken ct)
+    {
+        var user = User;
+        await svc.ReassignAsync(id, input.AccountId, input.Reason, user.Subject(), ct);
+        return Results.NoContent();
+    }
+
+    // OP item 7: who the supervisor may give the open task to.
+    [HttpGet("applications/{id:guid}/assignees")]
+    [RequiredPermission(Permissions.ApplicationsSupervise)]
+    public async Task<IResult> Assignees([FromRoute] Guid id, [FromServices] SvcCaseReview svc, CancellationToken ct) =>
+        Results.Ok(await svc.AssigneesAsync(id, ct));
 
     [HttpGet("applications/{id:guid}")]
     [RequiredPermission(Permissions.ApplicationsRead)]
@@ -85,10 +116,11 @@ public sealed class ApplicationsController : ControllerBase
 
     [HttpPost("applications/{id:guid}/release")]
     [RequiredPermission(Permissions.ApplicationsDecide)]
-    public async Task<IResult> Release([FromRoute] Guid id, [FromServices] SvcCaseReview svc, CancellationToken ct)
+    public async Task<IResult> Release([FromRoute] Guid id, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] ReleaseRequest? input, [FromServices] SvcCaseReview svc, CancellationToken ct)
     {
+        // OP item 7: a supervisor (by permission) may release anyone's claim, with a reason.
         var user = User;
-        await svc.ReleaseAsync(id, user.Subject(), ct);
+        await svc.ReleaseAsync(id, user.Subject(), ct, user.Holds(Permissions.ApplicationsSupervise), input?.Reason);
         return Results.NoContent();
     }
 
@@ -128,7 +160,7 @@ public sealed class ApplicationsController : ControllerBase
     public async Task<IResult> Resolve([FromRoute] Guid id, [FromRoute] Guid hitId, [FromBody] ScreeningResolutionInput input, [FromServices] SvcScreening svc, CancellationToken ct)
     {
         var user = User;
-        return Results.Ok(await svc.ResolveAsync(id, hitId, input, user.Subject(), ct));
+        return Results.Ok(await svc.ResolveAsync(id, hitId, input, user.Subject(), ct, user.Holds(Permissions.ApplicationsSupervise)));
     }
 
     // Cross-country data requests (FR-FED-003..006).
@@ -136,14 +168,6 @@ public sealed class ApplicationsController : ControllerBase
     [RequiredPermission(Permissions.ApplicationsRead)]
     public async Task<IResult> ForApplication([FromRoute] Guid id, [FromServices] SvcCrossBorder svc, CancellationToken ct) =>
         Results.Ok(await svc.ForApplicationAsync(id, ct));
-
-    [HttpPost("applications/{id:guid}/cross-border-requests")]
-    [RequiredPermission(Permissions.CrossBorderRequest)]
-    public async Task<IResult> RequestCrossBorder([FromRoute] Guid id, [FromBody] CrossBorderRequestInput input, [FromServices] SvcCrossBorder svc, CancellationToken ct)
-    {
-        var user = User;
-        return Results.Ok(await svc.RequestAsync(id, input, user.Subject(), ct));
-    }
 
     [HttpPost("applications/{id:guid}/employer-review")]
     [RequiredPermission(Permissions.ApplicationsDecide)]

@@ -17,26 +17,15 @@ export interface CaseSummary {
 	openTaskStep?: string | null;
 	/** ADR-049: this country's risk level of the case. */
 	riskLevel?: 'low' | 'medium' | 'high' | 'critical' | null;
+	/** OP item 8: who holds the claim, by name (email on hover). */
+	claimant?: StaffRef | null;
 }
 
-/** ADR-028: this country, as home country, is asked to attest one of its citizens. */
-export interface HomeAttestationCase {
+/** OP item 8: a staff member as shown in lists and records, never by account id. */
+export interface StaffRef {
 	id: string;
-	requestId: string;
-	applicantName: string;
-	dateOfBirth: string;
-	nationality: string;
-	documentIssuingCountry: string;
-	documentNumber: string;
-	documentExpiresOn: string;
-	chipStatus: string;
-	evidence: { kind: string; outcome: string; confidence: number | null; provider: string; observedAt: string }[];
-	status: 'Pending' | 'Issued' | 'Refused' | 'Revoked';
-	receivedAt: string;
-	decidedBy: string | null;
-	reason: string | null;
-	decidedAt: string | null;
-	expiresAt: string | null;
+	name: string;
+	email?: string | null;
 }
 
 export interface CaseDetail {
@@ -71,10 +60,11 @@ export interface CaseDetail {
 		employer?: { organisation: string; role: string; country: string; registrationNumber: string | null } | null;
 		/** ADR-051: address and phone, when the service asks for them. */
 		contact?: { addressLine1: string; addressLine2: string | null; city: string; region: string | null; postalCode: string | null; country: string; phone: string } | null;
-		homeAttestation?: { issuingCountry: string; attestation: string } | null;
+		/** OP item 25: the country that approved the application first, where the service uses it. */
+		firstApprovedBy?: { country: string; kind: 'home' | 'primary'; approvedAt: string } | null;
 		renewsApplicationNumber?: string | null;
 	} | null;
-	findings: { round: number; dimension: string; ruleId: string; outcome: string; explanation: string; evidenceRef: string | null }[];
+	findings: { round: number; dimension: string; ruleId: string; outcome: string; explanation: string; evidenceRef: string | null; kind?: string | null; subject?: string | null }[];
 	checks: { checkKind: string; status: string; resultCode: string; provider: string; reference: string | null; completedAt: string; detail: string | null }[];
 	screeningHits: ScreeningHit[];
 	events: { from: string | null; to: string; actor: string; reason: string | null; occurredAt: string }[];
@@ -83,6 +73,8 @@ export interface CaseDetail {
 	decision: { stage: string; outcome: string; automated: boolean; decidedBy: string; reasonCode: string; reasonText: string | null; productVersionNumber: number; decidedAt: string; travellerNote?: string | null } | null;
 	payment: { amount: number; currency: string; status: string; completedAt: string | null; refundedAmount: number; refundRequestedAmount: number } | null;
 	authorisation: AuthorisationView | null;
+	/** OP item 8: staff on the page by account id. */
+	staff?: Record<string, StaffRef> | null;
 	waits?: { stepId: string; kind: 'Timer' | 'Event'; eventName: string | null; dueAt: string | null; createdAt: string }[] | null;
 	/** Officer outcomes the workflow's review step allows now (ADR-038); null = every outcome. */
 	allowedOutcomes?: string[] | null;
@@ -114,6 +106,22 @@ export interface AuthorisationView {
 	issuedAt: string;
 	fastTrack?: boolean;
 	border?: { state: 'Pending' | 'Synced' | 'Failing'; revision: number; syncedRevision: number | null; syncedAt: string | null; attempts: number; nextAttemptAt: string | null; error: string | null } | null;
+	/** OP item 24: the traveller's name and passport number. */
+	travellerName?: string | null;
+	passportNumber?: string | null;
+	/** OP items 22 and 23: reason code and staff note of the latest change, and when a suspension ends by itself. */
+	statusReasonCode?: string | null;
+	statusNote?: string | null;
+	suspendedUntil?: string | null;
+	/** OP item 21: a revocation waiting for a second supervisor. */
+	pendingRevocation?: { requestedBy: StaffRef; requestedAt: string; reasonCode: string; note: string | null } | null;
+}
+
+/** OP item 22: a reason from the country lookup and the actions it is offered for. */
+export interface AuthorisationStatusReason {
+	code: string;
+	actions: ('suspend' | 'revoke' | 'reinstate')[];
+	label: Record<string, string>;
 }
 
 export interface ProductVersionView {
@@ -226,14 +234,22 @@ export interface CrossBorderView {
 	scope: string[];
 	requestedBy: string;
 	requestedAt: string;
-	status: 'Pending' | 'Released' | 'Refused' | 'Undeliverable' | 'InvalidResponse';
+	status: 'Pending' | 'Released' | 'Refused' | 'Undeliverable' | 'InvalidResponse' | 'NoRecord';
 	releasedScope: string[];
 	decidedBy: string | null;
 	decisionNote: string | null;
 	decidedAt: string | null;
 	data: ReleasedData | null;
 	availableRecords: Record<string, number> | null;
+	/** OP items 18, 19: the provider's response target, whether it has passed, and the free text both ways. */
+	dueAt?: string | null;
+	overdue?: boolean;
+	extraRequested?: string | null;
+	extraShared?: string | null;
 }
+
+/** What the New request form offers (OP item 13). */
+export interface CountryRequestOptions { members: string[]; legalBases: { code: string; label: Record<string, string> }[]; scopes: string[]; responseDays: number }
 
 export const scopeLabel = (value: string) => crossBorderScopes.find((s) => s.value === value)?.label ?? value;
 
@@ -273,46 +289,6 @@ export interface FinancialAssertions {
 	analysedAt: string;
 }
 
-export type MovementDiscrepancy = {
-	id: string;
-	authorisationId: string;
-	authorisationNumber: string;
-	kind: 'ExpectedEntryNotObserved' | 'ExitNotRecorded' | 'OverstayCandidate';
-	detail: string;
-	status: 'Open' | 'Dismissed' | 'Established';
-	detectedAt: string;
-	reviewedBy: string | null;
-	reviewNote: string | null;
-	reviewedAt: string | null;
-};
-
-export type MovementEvent = {
-	source: string;
-	sourceEventId: string;
-	direction: 'Entry' | 'Exit';
-	eventTime: string;
-	sourceTimeZone: string;
-	checkpoint: string;
-	documentReference: string;
-	state: 'Active' | 'Corrected' | 'Reversed';
-	correctsSourceEventId: string | null;
-	ingestedAt: string;
-};
-
-export type MovementStay = { entryEventId: string; exitEventId: string | null; entryDate: string; exitDate: string | null; days: number; open: boolean };
-
-export type MovementHistory = {
-	authorisationId: string;
-	authorisationNumber: string;
-	permittedDaysPerStay: number;
-	extensionDays: number;
-	rules: { countingRule: string; graceDays: number; maxDaysInWindow: number | null; windowDays: number | null };
-	borderEvents: MovementEvent[];
-	stays: MovementStay[];
-	bookings: { sourceRecordId: string; bookingReference: string; expectedArrival: string; expectedDeparture: string | null; inboundFlight: string | null }[];
-	airlineEvents: { flight: string; eventType: string; eventTime: string }[];
-	discrepancies: MovementDiscrepancy[];
-};
 
 export type StaffAccount = {
 	id: string;
@@ -534,3 +510,47 @@ export type DecisionReason = { code: string; outcome: 'grant' | 'refuse'; label:
 
 /** ADR-063 (walkthrough item 5): one of this country's earlier decisions on the same person. */
 export type PreviousDecision = { applicationNumber: string; productCode: string; outcome: 'Grant' | 'Refuse'; stage: string; decidedAt: string; matchedOn: 'document' | 'identity' | 'both'; revoked: boolean };
+
+/** OP item 16: a trip coming to this country ("Coming to us"). */
+export interface ArrivingTrip {
+	id: string; applicationId: string; applicationNumber: string; applicantName: string; nationality: string; arrivalDate: string; departureAt: string | null;
+	mode: string; carrier: string | null; serviceNumber: string | null; purpose: string | null; stayDays: number | null; status: string; awaitingOfficer: boolean; requestedAt: string;
+}
+
+/** OP item 16: one of this country's profile holders' trip clearance requests ("Our travellers"), status only. */
+export interface OurTravellerTrip { id: string; travellerId: string; travellerName: string | null; destination: string; arrivalDate: string; status: string; requestedAt: string }
+
+/** OP item 26: a workflow connection as the Connections page shows it; never the secret. */
+export interface WorkflowConnectionDetails {
+	baseUrl: string;
+	allowedHost: string;
+	description: string | null;
+	authHeader: string | null;
+	authScheme: string | null;
+	secretConfigured: boolean;
+	timeoutSeconds: number;
+}
+
+export interface WorkflowConnectionChange {
+	id: string;
+	name: string;
+	removal: boolean;
+	details: WorkflowConnectionDetails;
+	secretChanged: boolean;
+	reason: string;
+	proposedBy: string;
+	proposedAt: string;
+	status: 'Proposed' | 'Applied' | 'Rejected' | 'Superseded';
+	decidedBy: string | null;
+	decidedAt: string | null;
+	decisionNote: string | null;
+}
+
+export interface WorkflowConnectionAdmin {
+	name: string;
+	source: 'deployment' | 'portal';
+	current: WorkflowConnectionDetails | null;
+	problem: string | null;
+	pending: WorkflowConnectionChange | null;
+	history: WorkflowConnectionChange[];
+}

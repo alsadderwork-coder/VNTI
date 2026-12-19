@@ -124,7 +124,7 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
             throw new InvalidOperationException($"{sender} may not publish the profile of {profile.Country}.");
         }
 
-        if (!ParticipationTiers.IsKnown(profile.Participation) || (profile.HomeAttestation && profile.NationalityCode is not { Length: 3 }))
+        if (!ParticipationTiers.IsKnown(profile.Participation))
         {
             throw new InvalidOperationException($"Invalid country profile from {sender}.");
         }
@@ -133,7 +133,7 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
         var entry = await home.Session.GetAsync<CountryProfileEntry>(profile.Country, global::NHibernate.LockMode.Upgrade, cancellationToken);
         if (entry is null)
         {
-            entry = CountryProfileEntry.Create(profile.Country, profile.Participation, profile.HomeAttestation, profile.NationalityCode, profile.FastTrackLanes, profile.PublishedAt);
+            entry = CountryProfileEntry.Create(profile.Country, profile.Participation, profile.NationalityCode, profile.FastTrackLanes, profile.PublishedAt);
             entry.LaneRecognition = string.Join(',', profile.LaneRecognition ?? []);
             ApplyPreferences(entry, profile);
             await home.Session.SaveAsync(entry, cancellationToken);
@@ -141,7 +141,6 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
         else if (profile.PublishedAt >= entry.PublishedAt)
         {
             entry.Participation = profile.Participation;
-            entry.HomeAttestation = profile.HomeAttestation;
             entry.NationalityCode = profile.NationalityCode;
             entry.FastTrackLanes = profile.FastTrackLanes;
             entry.LaneRecognition = string.Join(',', profile.LaneRecognition ?? []);
@@ -171,7 +170,7 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
     }
 
     internal static CountryProfileV1 ToProfile(CountryProfileEntry e) =>
-        new(e.Id, e.Participation, e.HomeAttestation, e.NationalityCode, e.FastTrackLanes, e.PublishedAt, e.LaneRecognition.Split(',', StringSplitOptions.RemoveEmptyEntries),
+        new(e.Id, e.Participation, e.NationalityCode, e.FastTrackLanes, e.PublishedAt, e.LaneRecognition.Split(',', StringSplitOptions.RemoveEmptyEntries),
             e.AcceptsNonMemberNationals, e.PaymentMode, null,
             e.ExchangeRatesJson is null ? null : JsonSerializer.Deserialize<Dictionary<string, decimal>>(e.ExchangeRatesJson, Outbox.JsonOptions), e.CardIssue, e.ReapplyAfterDays, e.TravellerPortalUrl,
             e.AcceptsPartiallyVerified, e.TrustsOtherConfirmations, e.MinimumAge, e.MinimumPassportValidityMonths, e.ChipPassportRequired, e.ClearanceWindowHours,
@@ -190,12 +189,6 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
     /// <summary>A country that has not published a profile takes applications (the pilot default before ADR-028).</summary>
     public async Task<bool> TakesApplicationsAsync(string country, CancellationToken cancellationToken) =>
         await home.Session.GetAsync<CountryProfileEntry>(country, cancellationToken) is not { } entry || entry.Participation == ParticipationTiers.Full;
-
-    /// <summary>The participating country that attests holders of passports of this nationality, if one does.</summary>
-    public async Task<CountryProfileEntry?> HomeCountryForAsync(string nationality, CancellationToken cancellationToken) =>
-        string.IsNullOrEmpty(nationality)
-            ? null
-            : await home.Session.Query<CountryProfileEntry>().FirstOrDefaultAsync(e => e.HomeAttestation && e.NationalityCode == nationality, cancellationToken);
 
     /// <summary>The publication of a product version, current or earlier (for benefits shown on the combined card).</summary>
     public async Task<ProductPublication?> PublicationAsync(string destination, string productCode, int version, CancellationToken cancellationToken)

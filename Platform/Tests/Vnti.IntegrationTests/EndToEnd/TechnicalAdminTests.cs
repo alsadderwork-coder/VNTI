@@ -38,7 +38,7 @@ public sealed class TechnicalAdminTests(PostgresFixture postgres)
         {
             "/api/countries/TT/applications", "/api/countries/TT/products", "/api/countries/TT/forms", "/api/countries/TT/workflow/catalogue",
             "/api/countries/TT/users", "/api/countries/TT/roles", "/api/countries/TT/settings", "/api/countries/TT/integration-clients",
-            "/api/countries/TT/integrations/settings", "/api/countries/TT/home-attestations", "/api/countries/TT/cross-border-requests/incoming",
+            "/api/countries/TT/integrations/settings", "/api/countries/TT/cross-border-requests/incoming",
             "/api/countries/TT/audit/verify", "/api/countries/TT/reports/operations",
         })
         {

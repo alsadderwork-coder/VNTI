@@ -19,6 +19,7 @@ public sealed class PublicBrandingController : ControllerBase
     public async Task<IResult> Active([FromServices] SvcCountrySettings svc, CancellationToken ct)
     {
         var (body, version) = await svc.ActiveAsync(ct);
-        return Results.Ok(new { version, branding = body.Branding });
+        // OP item 1: the country's time zone too, so the portals show date ranges in its local days.
+        return Results.Ok(new { version, branding = body.Branding is null ? null : body.Branding with { TimeZone = body.CaseHandling?.TimeZone } });
     }
 }

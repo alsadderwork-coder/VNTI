@@ -52,6 +52,22 @@
 		idDraft = step.id;
 	});
 
+	let inlineError = $state('');
+	function makeOneOff() {
+		const source = blocks.find((b) => b.code === step.block && b.versionNumber === step.blockVersion);
+		if (source) step = { ...step, inline: structuredClone($state.snapshot(source.steps)) as Step[] };
+	}
+	function setInline(text: string) {
+		try {
+			const parsed = JSON.parse(text);
+			if (!Array.isArray(parsed)) throw new Error('not a list');
+			step = { ...step, inline: parsed as Step[] };
+			inlineError = '';
+		} catch {
+			inlineError = t('des.inlineInvalid');
+		}
+	}
+
 	function set<K extends keyof Step>(key: K, value: Step[K]) {
 		step = { ...step, [key]: value };
 	}
@@ -108,9 +124,16 @@
 		<Label>
 			{t('wf.activityLabel')}
 			<select class={field} disabled={readonly} value={step.activity} onchange={(e) => set('activity', e.currentTarget.value)}>
-				{#each catalogue.activities as a (a.code)}<option value={a.code}>{a.name[locale]}</option>{/each}
+				<optgroup label={t('act.builtIn')}>
+					{#each catalogue.activities.filter((a) => a.code !== 'requestInformation' || step.activity === 'requestInformation') as a (a.code)}<option value={a.code}>{a.name[locale]}</option>{/each}
+				</optgroup>
+				{#if catalogue.countryActivities?.length}
+					<optgroup label={t('act.countryActivities')}>
+						{#each catalogue.countryActivities as a (a.code)}<option value={a.code}>{a.name[locale]} ({t(`act.cat.${a.category}`)}, v{a.version})</option>{/each}
+					</optgroup>
+				{/if}
 			</select>
-			<span class="font-normal text-muted-foreground">{catalogue.activities.find((a) => a.code === step.activity)?.description[locale] ?? ''}</span>
+			<span class="font-normal text-muted-foreground">{(catalogue.activities.find((a) => a.code === step.activity) ?? catalogue.countryActivities?.find((a) => a.code === step.activity))?.description?.[locale] ?? ''}</span>
 		</Label>
 	{:else if step.type === 'externalCheck'}
 		<Label>
@@ -156,6 +179,11 @@
 				{@render target(t('wf.then'), step.then, (v) => set('then', v))}
 			{/if}
 			{@render target(t('des.otherwise'), step.else, (v) => set('else', v))}
+		</div>
+	{:else if step.type === 'autoGrant'}
+		<div class="grid gap-2">
+			<p class="text-xs text-muted-foreground">{t('des.autoGrantElseHelp')}</p>
+			{@render target(t('des.autoGrantElse'), step.else, (v) => set('else', v))}
 		</div>
 	{:else if step.type === 'humanTask'}
 		<Label>
@@ -279,6 +307,18 @@
 				</select>
 				<span class="font-normal text-muted-foreground">{t('des.blockHelp')}</span>
 			</Label>
+		{/if}
+		{#if step.inline?.length}
+			<Label>
+				{t('des.inlineSteps')}
+				<textarea class={cn(textareaClass, 'min-h-48 font-mono text-xs')} disabled={readonly} value={JSON.stringify(step.inline, null, 2)} onchange={(e) => setInline(e.currentTarget.value)}></textarea>
+				<span class="font-normal text-muted-foreground">{t('des.inlineHelp')}</span>
+				{#if inlineError}<span class="font-normal text-destructive">{inlineError}</span>{/if}
+			</Label>
+			{#if !readonly}<Button size="sm" variant="outline" onclick={() => { step = { ...step, inline: null }; inlineError = ''; }}>{t('des.inlineDrop')}</Button>{/if}
+		{:else if step.block && step.blockVersion && !readonly}
+			<Button size="sm" variant="outline" onclick={makeOneOff}>{t('des.inlineMake')}</Button>
+			<span class="text-xs text-muted-foreground">{t('des.inlineMakeHelp')}</span>
 		{/if}
 	{/if}
 

@@ -101,7 +101,7 @@ internal static class Ui
     public static string ToneOf(string status) => status switch
     {
         "Granted" or "clear" or "Active" => "Success",
-        "PaymentRequired" or "InformationRequested" or "RequiresRelink" or "actionNeeded" or "Incomplete" => "Warning",
+        "PaymentRequired" or "InformationRequested" or "RequiresRelink" or "Suspended" or "actionNeeded" or "Incomplete" => "Warning",
         "Refused" or "Revoked" or "NotAccepted" or "NotForwarded" => "Danger",
         _ => "Chip",
     };

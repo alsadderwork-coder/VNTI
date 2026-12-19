@@ -69,7 +69,7 @@ export const adminAr: Record<keyof typeof adminEn, string> = {
 	'des.hostBlocked': 'المضيف غير مسموح',
 	'des.secretConfigured': 'بيانات الاعتماد مهيأة',
 	'des.noSecret': 'لا توجد بيانات اعتماد',
-	'des.noConnections': 'لا توجد اتصالات مهيأة في هذه العقدة. يضيفها المشغّل في إعدادات النشر.',
+	'des.noConnections': 'لا توجد اتصالات بعد. يضيفها مسؤول في صفحة الاتصالات (الإعدادات) ويعتمدها مسؤول ثانٍ.',
 	'des.method': 'الطريقة',
 	'des.path': 'المسار',
 	'des.body': 'الحقول المرسلة',

@@ -46,7 +46,7 @@ public static class WorkflowDryRun
             package = package with { Applicant = package.Applicant with { VettingBasis = Vnti.Core.Domain.Constants.VettingBases.FirstVisit } };
         }
 
-        var facts = WorkflowFacts.FromPackage(package, "DRY-RUN", "dry-run", 0, script.Expedited, false);
+        var facts = WorkflowFacts.FromPackage(package, "DRY-RUN", "dry-run", 0, script.Expedited, false, DateOnly.FromDateTime(now.UtcDateTime));
         var checks = new List<CheckResult>(synthetic.Input.Checks);
         IReadOnlyList<FindingResult> findings = [];
         var timedOut = (script.TimedOut ?? []).ToHashSet(StringComparer.Ordinal);

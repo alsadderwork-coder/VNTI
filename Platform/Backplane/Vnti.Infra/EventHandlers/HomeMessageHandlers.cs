@@ -61,34 +61,6 @@ public sealed class CarrierPolicyPublishedHandler(SvcCatalogue catalogue) : IMes
         catalogue.MirrorCarrierPolicyAsync(message.Sender, message.Read<CarrierPolicyV1>(), cancellationToken);
 }
 
-public sealed class DataAccessRequestHandler(SvcDataAccessRouting routing) : IMessageHandler
-{
-    public string MessageType => MessageTypes.DataAccessRequest;
-
-    public string Purpose => MessagePurposes.CrossBorderDataRequest;
-
-    public StoreKind Store => StoreKind.Vault;
-
-    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
-
-    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
-        routing.RouteRequestAsync(message.Sender, message.Read<DataAccessRequestV1>(), cancellationToken);
-}
-
-public sealed class DataAccessResponseRouteHandler(SvcDataAccessRouting routing) : IMessageHandler
-{
-    public string MessageType => MessageTypes.DataAccessResponse;
-
-    public string Purpose => MessagePurposes.CrossBorderDataRequest;
-
-    public StoreKind Store => StoreKind.Vault;
-
-    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
-
-    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
-        routing.RouteResponseAsync(message.Sender, message.Read<DataAccessResponseV1>(), cancellationToken);
-}
-
 /// <summary>Sends traveller notifications after commit. A provider failure makes the relay retry later.</summary>
 public sealed class NotifyTravellerHandler(UnitOfWork vault, INotificationProvider notifications) : IMessageHandler
 {
@@ -182,20 +154,6 @@ public sealed class CountryProfileHandler(SvcCatalogue catalogue) : IMessageHand
 
     public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
         catalogue.MirrorCountryProfileAsync(message.Sender, message.Read<CountryProfileV1>(), cancellationToken);
-}
-
-public sealed class HomeAttestationResultHandler(SvcHomeAttestationRequests requests) : IMessageHandler
-{
-    public string MessageType => MessageTypes.HomeAttestationResult;
-
-    public string Purpose => MessagePurposes.HomeAttestation;
-
-    public StoreKind Store => StoreKind.Vault;
-
-    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
-
-    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
-        requests.ApplyResultAsync(message.Sender, message.Read<HomeAttestationResultV1>(), cancellationToken);
 }
 
 /// <summary>ADR-047: this country's own node says what it now grants another member. No other sender may.</summary>

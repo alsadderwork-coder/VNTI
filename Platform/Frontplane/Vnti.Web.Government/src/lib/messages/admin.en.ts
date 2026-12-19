@@ -67,7 +67,7 @@ export const adminEn = {
 	'des.hostBlocked': 'Host not allowed',
 	'des.secretConfigured': 'Credential configured',
 	'des.noSecret': 'No credential',
-	'des.noConnections': 'No connections are configured on this node. An operator adds them in the deployment configuration.',
+	'des.noConnections': 'No connections yet. An administrator adds them on the Connections page (Configuration), with a second administrator approving.',
 	'des.method': 'Method',
 	'des.path': 'Path',
 	'des.body': 'Fields sent',

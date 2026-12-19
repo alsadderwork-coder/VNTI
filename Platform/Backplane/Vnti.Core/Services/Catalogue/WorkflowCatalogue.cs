@@ -19,7 +19,8 @@ public sealed record WorkflowCatalogueView(
     IReadOnlyDictionary<string, IReadOnlyList<string>> Operators,
     IReadOnlyList<string> Outcomes,
     IReadOnlyList<string> HttpMethods,
-    IReadOnlyList<string> SendableFacts);
+    IReadOnlyList<string> SendableFacts,
+    IReadOnlyList<ActivityCatalogueEntry>? CountryActivities = null);
 
 /// <summary>
 /// The step and activity catalogue (ADR-038 C0, after AMAN's component catalogue). The source of truth for what
@@ -59,10 +60,10 @@ public static class WorkflowCatalogue
         new(WorkflowActivities.IdentityEvidence, "identity", new("Identity evidence", "أدلة الهوية"), new("Every reported identity and biometric check passed.", "اجتياز جميع فحوص الهوية والقياسات الحيوية المبلغ عنها."), [ActivityResults.Passed, ActivityResults.Review], false, true),
         new(WorkflowActivities.FinancialEvidence, "finance", new("Financial evidence", "الأدلة المالية"), new("Financial assertions are present and carry no validation issue.", "الإقرارات المالية موجودة وخالية من مشكلات التحقق."), [ActivityResults.Passed, ActivityResults.Review], false, true),
         new(WorkflowActivities.Payment, "payment", new("Payment", "الدفع"), new("The fee falls due; the run waits for the payment.", "يستحق الرسم؛ وينتظر التشغيل الدفع."), [ActivityResults.Passed], true, false),
-        new(WorkflowActivities.HomeAttestation, "attestation", new("Home attestation", "شهادة البلد الأم"), new("Re-verifies the home country's attestation in the package.", "يعيد التحقق من شهادة البلد الأم في الحزمة."), [ActivityResults.Passed, ActivityResults.Review, ActivityResults.Failed, ActivityResults.Skipped], false, true),
         new(WorkflowActivities.DestinationIdentity, "face", new("Destination identity check", "تحقق الوجهة من الهوية"), new("The traveller completes this country's identity session (chip, selfie, liveness).", "يكمل المسافر جلسة التحقق من الهوية لهذه الدولة (الشريحة، صورة ذاتية، الحيوية)."), [ActivityResults.Passed, ActivityResults.Review, ActivityResults.Failed, "unavailable"], true, false),
         new(WorkflowActivities.CardIssuance, "card", new("Card issuance", "إصدار البطاقة"), new("After a grant, the home service puts the authorisation on the traveller's card.", "بعد المنح، تضيف خدمة البلد الأم التفويض إلى بطاقة المسافر."), [ActivityResults.Requested, ActivityResults.Skipped, "unavailable"], false, true),
         new(WorkflowActivities.RiskAssessment, "risk", new("Risk assessment", "تقييم المخاطر"), new("Runs this country's risk matrix again with what the run knows now; branch on risk level.", "يعيد تشغيل مصفوفة المخاطر لهذه الدولة بما يعرفه التشغيل الآن؛ ويمكن التفرع حسب مستوى المخاطر."), [ActivityResults.Passed], false, true),
+        new(WorkflowActivities.RequestInformation, "file", new("Request information", "طلب معلومات"), new("Asks the traveller for the documents or information a Document or Additional information activity names; the run waits for the answer or the reply period.", "يطلب من المسافر الوثائق أو المعلومات التي يحددها نشاط وثائق أو معلومات إضافية؛ وينتظر التشغيل الرد أو انقضاء مهلته."), [ActivityResults.Passed, ActivityResults.Failed], true, false),
         new(WorkflowActivities.ConsultIssuer, "issuer", new("Consult issuer", "استشارة جهة الإصدار"), new("Before a trip, asks the traveller's home country whether profile, passport, identity evidence and card still stand.", "قبل الرحلة، يسأل بلد المسافر الأم إن كانت بيانات الملف والجواز وأدلة الهوية والبطاقة لا تزال سارية."), [ActivityResults.Passed, ActivityResults.Review, ActivityResults.Failed, "unavailable"], true, false),
     ];
 
@@ -75,9 +76,12 @@ public static class WorkflowCatalogue
             new(WorkflowFacts.PartiallyVerified, FactTypes.Boolean, "applicant", new("Applicant is partially verified (not yet confirmed in person)", "المتقدم موثق جزئياً (لم يُؤكَّد حضورياً بعد)")),
             new(WorkflowFacts.VettingBasis, FactTypes.Choice, "applicant", new("Vetting basis", "أساس التدقيق"), WorkflowFacts.VettingValues),
             new(WorkflowFacts.Nationality, FactTypes.Text, "applicant", new("Nationality (ICAO code)", "الجنسية (رمز إيكاو)")),
+            new(WorkflowFacts.ApplicantAge, FactTypes.Number, "applicant", new("Age in years (at receipt; at arrival on a trip)", "العمر بالسنوات (عند الاستلام؛ عند الوصول في الرحلة)")),
+            new(WorkflowFacts.PassportExpiresOn, FactTypes.Text, "applicant", new("Passport expiry date (YYYY-MM-DD)", "تاريخ انتهاء الجواز (YYYY-MM-DD)")),
+            new(WorkflowFacts.PassportMonthsValidLeft, FactTypes.Number, "applicant", new("Passport: whole months of validity left (at receipt; at arrival on a trip)", "الجواز: الأشهر الكاملة المتبقية من الصلاحية (عند الاستلام؛ عند الوصول في الرحلة)")),
             new(WorkflowFacts.Expedited, FactTypes.Boolean, "application", new("Expedited processing paid", "مدفوع للمعالجة المستعجلة")),
             new(WorkflowFacts.Priority, FactTypes.Boolean, "application", new("Priority application", "طلب ذو أولوية")),
-            new(WorkflowFacts.HomeAttestation, FactTypes.Boolean, "application", new("Home attestation attached", "شهادة البلد الأم مرفقة")),
+            new(WorkflowFacts.FirstApproved, FactTypes.Boolean, "application", new("Approved first by the home or primary country", "وافقت عليه دولة الموطن أو الدولة الأولى أولاً")),
             new(WorkflowFacts.AllSatisfied, FactTypes.Boolean, "assessment", new("Every finding Satisfied", "جميع النتائج مستوفاة")),
             new(WorkflowFacts.RiskLevel, FactTypes.Choice, "risk", new("Risk level (this country only)", "مستوى المخاطر (لهذه الدولة فقط)"), Assessments.RiskLevels.All),
             new(WorkflowFacts.RiskLikelihood, FactTypes.Number, "risk", new("Risk likelihood (1 to 5)", "احتمال المخاطر (1 إلى 5)")),

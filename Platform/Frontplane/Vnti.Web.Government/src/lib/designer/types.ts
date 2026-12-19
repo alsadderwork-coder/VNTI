@@ -1,6 +1,8 @@
 import type { Component } from 'svelte';
+import type { HttpStepConfig } from '../workflow.js';
 import {
-	Zap, Scale, GitBranch, UserCheck, BadgeCheck, Timer, Hourglass, Split, Globe, BellRing, Boxes, CircleStop
+	Zap, Scale, GitBranch, UserCheck, BadgeCheck, Timer, Hourglass, Split, Globe, BellRing, Boxes, CircleStop,
+	FileText, ClipboardList, ShieldCheck, Search, Mail, Database, CircleCheck, ShieldAlert, Cpu, Fingerprint, Wallet, CreditCard, ScanFace, IdCard, Gauge, Landmark
 } from '@lucide/svelte';
 
 /** Text in both portal languages, as the node's catalogue sends it. */
@@ -28,7 +30,54 @@ export type Catalogue = {
 	outcomes: string[];
 	httpMethods: string[];
 	sendableFacts: string[];
+	/** OP item 28: the country's published catalogue activities (HTTP, Notification, Document, Additional information). */
+	countryActivities?: CatalogueEntry[] | null;
 };
+
+/** OP item 28: one entry of the activity catalogue. */
+export type CatalogueEntry = {
+	code: string;
+	version: number;
+	category: 'operational' | 'http' | 'notification' | 'document' | 'additionalInformation';
+	name: Localised;
+	description?: Localised | null;
+	icon: string;
+	colour: string;
+	appliesTo: string[];
+	autoProcess: boolean;
+	builtIn: boolean;
+	waits: boolean;
+};
+
+export type ActivityBody = {
+	category: CatalogueEntry['category'];
+	name: Localised;
+	description?: Localised | null;
+	icon: string;
+	colour: string;
+	appliesTo: string[];
+	autoProcess: boolean;
+	http?: HttpStepConfig | null;
+	notification?: { message: string } | null;
+	request?: { question: string; respondWithinDays: number; documents?: { name: string; required: boolean }[] | null; formCode?: string | null } | null;
+};
+
+export type ActivityVersion = {
+	id: string;
+	code: string;
+	versionNumber: number;
+	category: CatalogueEntry['category'];
+	status: 'Draft' | 'AwaitingApproval' | 'Published' | 'Retired';
+	body: ActivityBody;
+	changeNote: string | null;
+	createdBy: string;
+	createdAt: string;
+	submittedBy: string | null;
+	publishedBy: string | null;
+	publishedAt: string | null;
+};
+
+export type ActivityCatalogue = { builtIn: CatalogueEntry[]; country: ActivityVersion[]; published: CatalogueEntry[] };
 
 /** GET /workflow/connections: never the secret, only whether one is configured. */
 export type Connection = { name: string; host: string; description?: string | null; secretConfigured: boolean; allowed: boolean; problem?: string | null };
@@ -70,6 +119,32 @@ export const icons: Record<string, Component<{ class?: string }>> = {
 	block: Boxes,
 	end: CircleStop
 };
+
+/** OP item 28: icons of catalogue activities (built-in and the country's own). */
+export const activityIcons: Record<string, Component<{ class?: string }>> = {
+	activity: Zap,
+	globe: Globe,
+	bell: BellRing,
+	file: FileText,
+	form: ClipboardList,
+	shield: ShieldCheck,
+	search: Search,
+	mail: Mail,
+	database: Database,
+	check: CircleCheck,
+	screening: ShieldAlert,
+	document: FileText,
+	chip: Cpu,
+	identity: Fingerprint,
+	finance: Wallet,
+	payment: CreditCard,
+	face: ScanFace,
+	card: IdCard,
+	risk: Gauge,
+	issuer: Landmark
+};
+
+export const COUNTRY_ACTIVITY_ICONS = ['activity', 'globe', 'bell', 'file', 'form', 'shield', 'search', 'mail', 'database', 'check'] as const;
 
 /** Accent of a step card by the catalogue's tone: the icon bubble and the selection ring. */
 export const tones: Record<string, { bubble: string; ring: string }> = {

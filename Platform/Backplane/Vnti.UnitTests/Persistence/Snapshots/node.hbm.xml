@@ -221,6 +221,15 @@
     <property name="ApplicantNameProtected">
       <column name="applicant_name_protected" not-null="true" unique="false" sql-type="text" />
     </property>
+    <property name="NameLookup">
+      <column name="name_lookup" unique="false" sql-type="text" />
+    </property>
+    <property name="SurnameLookup">
+      <column name="surname_lookup" unique="false" sql-type="text" />
+    </property>
+    <property name="PersonLookup">
+      <column name="person_lookup" unique="false" sql-type="text" />
+    </property>
     <property name="Nationality">
       <column name="nationality" not-null="true" unique="false" sql-type="text" />
     </property>
@@ -423,6 +432,9 @@
     <property name="Variant">
       <column name="variant" unique="false" sql-type="text" />
     </property>
+    <property name="WorkflowJson">
+      <column name="workflow_json" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="WorkflowStepLog" table="workflow_step_log" mutable="false">
     <id name="Id" column="id" type="Guid">
@@ -462,6 +474,8 @@
     <property name="ClaimedBy">
       <column name="claimed_by" unique="false" sql-type="text" />
     </property>
+    <property name="ClaimedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="claimed_at" />
+    <property name="LastActivityAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="last_activity_at" />
     <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="CompletedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" />
     <property name="DueAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="due_at" />
@@ -629,6 +643,23 @@
     <property name="NationalSyncAttempts" column="national_sync_attempts" not-null="true" />
     <property name="NationalSyncError">
       <column name="national_sync_error" unique="false" sql-type="text" />
+    </property>
+    <property name="StatusReasonCode">
+      <column name="status_reason_code" unique="false" sql-type="text" />
+    </property>
+    <property name="StatusNote">
+      <column name="status_note" unique="false" sql-type="text" />
+    </property>
+    <property name="SuspendedUntil" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="suspended_until" />
+    <property name="RevocationRequestedBy">
+      <column name="revocation_requested_by" unique="false" sql-type="text" />
+    </property>
+    <property name="RevocationRequestedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="revocation_requested_at" />
+    <property name="RevocationReasonCode">
+      <column name="revocation_reason_code" unique="false" sql-type="text" />
+    </property>
+    <property name="RevocationNote">
+      <column name="revocation_note" unique="false" sql-type="text" />
     </property>
   </class>
   <class name="AuthorisationStatusEvent" table="authorisation_status_event" mutable="false">
@@ -863,6 +894,16 @@
       <column name="relay_deployment" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="DueAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="due_at" />
+    <property name="ExtraRequested">
+      <column name="extra_requested" unique="false" sql-type="text" />
+    </property>
+    <property name="ExtraShared">
+      <column name="extra_shared" unique="false" sql-type="text" />
+    </property>
+    <property name="MatchedSubjects">
+      <column name="matched_subjects" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="ScreeningHit" table="screening_hit">
     <id name="Id" column="id" type="Guid">
@@ -989,6 +1030,89 @@
     <property name="DecisionNote">
       <column name="decision_note" unique="false" sql-type="text" />
     </property>
+  </class>
+  <class name="WorkflowConnectionChange" table="workflow_connection_change">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="Name">
+      <column name="name" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Removal" column="removal" not-null="true" />
+    <property name="BaseUrl">
+      <column name="base_url" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="AllowedHost">
+      <column name="allowed_host" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Description">
+      <column name="description" unique="false" sql-type="text" />
+    </property>
+    <property name="AuthHeader">
+      <column name="auth_header" unique="false" sql-type="text" />
+    </property>
+    <property name="AuthScheme">
+      <column name="auth_scheme" unique="false" sql-type="text" />
+    </property>
+    <property name="SecretProtected">
+      <column name="secret_protected" unique="false" sql-type="text" />
+    </property>
+    <property name="TimeoutSeconds" column="timeout_seconds" not-null="true" />
+    <property name="Reason">
+      <column name="reason" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ProposedBy">
+      <column name="proposed_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ProposedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="proposed_at" not-null="true" />
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.AdapterSettingStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DecidedBy">
+      <column name="decided_by" unique="false" sql-type="text" />
+    </property>
+    <property name="DecidedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" />
+    <property name="DecisionNote">
+      <column name="decision_note" unique="false" sql-type="text" />
+    </property>
+  </class>
+  <class name="WorkflowActivityDefinition" table="workflow_activity_definition">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="CountryCode">
+      <column name="country_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Code">
+      <column name="code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="VersionNumber" column="version_number" not-null="true" />
+    <property name="Category">
+      <column name="category" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.WorkflowBlockStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="BodyJson">
+      <column name="body_json" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ChangeNote">
+      <column name="change_note" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedBy">
+      <column name="created_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="SubmittedBy">
+      <column name="submitted_by" unique="false" sql-type="text" />
+    </property>
+    <property name="SubmittedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="submitted_at" />
+    <property name="PublishedBy">
+      <column name="published_by" unique="false" sql-type="text" />
+    </property>
+    <property name="PublishedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="published_at" />
   </class>
   <class name="PassengerBooking" table="passenger_booking">
     <id name="Id" column="id" type="Guid">
@@ -1126,47 +1250,6 @@
       <column name="reason" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="RetiredAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="retired_at" not-null="true" />
-  </class>
-  <class name="HomeAttestationCase" table="home_attestation_case">
-    <id name="Id" column="id" type="Guid">
-      <generator class="assigned" />
-    </id>
-    <version name="Version" column="version" />
-    <property name="CountryCode">
-      <column name="country_code" not-null="true" unique="false" sql-type="text" />
-    </property>
-    <property name="RequestId" column="request_id" not-null="true" />
-    <property name="SubjectId">
-      <column name="subject_id" not-null="true" unique="false" sql-type="text" />
-    </property>
-    <property name="RequestProtected">
-      <column name="request_protected" not-null="true" unique="false" sql-type="text" />
-    </property>
-    <property name="ApplicantNameProtected">
-      <column name="applicant_name_protected" not-null="true" unique="false" sql-type="text" />
-    </property>
-    <property name="Nationality">
-      <column name="nationality" not-null="true" unique="false" sql-type="text" />
-    </property>
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.HomeAttestationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
-      <column name="status" not-null="true" unique="false" sql-type="text" />
-    </property>
-    <property name="ReceivedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
-    <property name="DecidedBy">
-      <column name="decided_by" unique="false" sql-type="text" />
-    </property>
-    <property name="Reason">
-      <column name="reason" unique="false" sql-type="text" />
-    </property>
-    <property name="DecidedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" />
-    <property name="AttestationId" column="attestation_id" />
-    <property name="Attestation">
-      <column name="attestation" unique="false" sql-type="text" />
-    </property>
-    <property name="ExpiresAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" />
-    <property name="HomeDeployment">
-      <column name="home_deployment" not-null="true" unique="false" sql-type="text" />
-    </property>
   </class>
   <class name="CaseAttachment" table="case_attachment">
     <id name="Id" column="id" type="Guid">

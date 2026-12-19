@@ -11,7 +11,7 @@
 	import Dialog from '@vnti/ui/dialog.svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import EmptyState from '@vnti/ui/empty-state.svelte';
-	import { Workflow, Boxes, History, ArrowRight, GitBranch, Copy, Download, Upload, Archive, ArchiveRestore, Tags, Power, PowerOff } from '@lucide/svelte';
+	import { Workflow, Boxes, History, ArrowRight, GitBranch, Copy, Download, Upload, Archive, ArchiveRestore, Tags, Power, PowerOff, FilePlus2 } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
 	import type { WorkflowLibraryEntry } from '#lib/types.js';
@@ -79,6 +79,7 @@
 						<code class="rounded bg-muted px-1.5 text-xs">{item.code}</code>
 						{#if item.draftId && item.kind === 'product'}<a class="text-primary underline-offset-4 hover:underline" href={`/workflows/${item.draftId}`}>v{item.versionNumber}</a>{/if}
 						{#if item.draftId && item.kind === 'block'}<a class="text-primary underline-offset-4 hover:underline" href={`/workflows/blocks/${item.draftId}`}>v{item.versionNumber}</a>{/if}
+						{#if item.draftId && item.kind === 'activity'}<a class="text-primary underline-offset-4 hover:underline" href="/workflows/activities">v{item.versionNumber}</a>{/if}
 					</li>
 				{/each}
 			</ul>
@@ -171,6 +172,7 @@
 				<div class="flex flex-wrap gap-2 sm:justify-end">
 					{#if !entry.archived && latest}
 						<form method="POST" action="?/newVersion"><input type="hidden" name="id" value={latest.id} /><Button size="sm" type="submit">{t('prod.newVersion')}</Button></form>
+						<form method="POST" action="?/blank"><input type="hidden" name="id" value={latest.id} /><Button size="sm" variant="outline" type="submit" title={t('wfl.newBlankHelp')}><FilePlus2 class="size-4" />{t('wfl.newBlank')}</Button></form>
 						<Button size="sm" variant="outline" onclick={() => show('clone', entry)}><Copy class="size-4" />{t('wfl.clone')}</Button>
 						<Button size="sm" variant="outline" onclick={() => show('classify', entry)}><Tags class="size-4" />{t('wfl.classify')}</Button>
 						{#if entry.active}

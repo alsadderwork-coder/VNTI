@@ -77,6 +77,21 @@ public class Authorisation : ISearchable
     public virtual int NationalSyncAttempts { get; set; }
     public virtual string? NationalSyncError { get; set; }
 
+    /// <summary>OP item 22: the country lookup code of the reason for the latest suspend, revoke or reinstate.</summary>
+    public virtual string? StatusReasonCode { get; set; }
+
+    /// <summary>OP item 22: the officer's optional note on the latest status change (staff only).</summary>
+    public virtual string? StatusNote { get; set; }
+
+    /// <summary>OP item 23: when a suspension ends by itself (start of the day after the chosen local day); null for open-ended.</summary>
+    public virtual DateTimeOffset? SuspendedUntil { get; set; }
+
+    /// <summary>OP item 21: a revocation one supervisor asked for, waiting for a second supervisor; null when none is pending.</summary>
+    public virtual string? RevocationRequestedBy { get; set; }
+    public virtual DateTimeOffset? RevocationRequestedAt { get; set; }
+    public virtual string? RevocationReasonCode { get; set; }
+    public virtual string? RevocationNote { get; set; }
+
     protected Authorisation()
     {
     }

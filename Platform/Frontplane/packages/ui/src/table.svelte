@@ -5,6 +5,9 @@
 		end?: boolean;
 		/** Column of buttons: its name is read out but not shown. Give the cells the class "actions". */
 		actions?: boolean;
+		/** OP item 5: a sortable column links to its sorted list; `sorted` marks the current order. */
+		href?: string;
+		sorted?: 'asc' | 'desc' | null;
 	}
 
 	/** A CSS string. Column names come from translations, but quotes and line breaks in them must not end it. */
@@ -38,7 +41,7 @@
 	<table class={stack ? 'data-table-stack' : undefined} style={stack ? names : undefined}>
 		{#if caption}<caption class="sr-only">{caption}</caption>{/if}
 		<thead>
-			<tr>{#each list as c, i (i)}<th scope="col" class:end={c.end}>{#if c.actions}<span class="sr-only">{c.label}</span>{:else}{c.label}{/if}</th>{/each}</tr>
+			<tr>{#each list as c, i (i)}<th scope="col" class:end={c.end} aria-sort={c.sorted === 'asc' ? 'ascending' : c.sorted === 'desc' ? 'descending' : undefined}>{#if c.actions}<span class="sr-only">{c.label}</span>{:else if c.href}<a href={c.href} class="inline-flex items-center gap-1 hover:text-foreground">{c.label}<span aria-hidden="true" class="text-xs opacity-70">{c.sorted === 'asc' ? '▲' : c.sorted === 'desc' ? '▼' : '↕'}</span></a>{:else}{c.label}{/if}</th>{/each}</tr>
 		</thead>
 		<tbody>{@render children()}</tbody>
 		{#if footer}<tfoot>{@render footer()}</tfoot>{/if}

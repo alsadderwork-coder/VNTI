@@ -9,7 +9,7 @@ namespace Vnti.Core.Services.Movement;
 /// the whole platform. A service on Windows therefore asks the ICU library that is part of Windows (10 1903, Server 2022
 /// or later) for the Windows name. Linux hosts read IANA names directly and never reach that call.
 /// </summary>
-internal static class SourceTimeZones
+public static class SourceTimeZones
 {
     private const int MaxNameLength = 128;
 

@@ -24,16 +24,18 @@ public sealed class WorkflowController : ControllerBase
     // ADR-038: designer support. The catalogue lists step types, activities and the facts a condition may test.
     [HttpGet("workflow/catalogue")]
     [RequiredPermission(Permissions.ProductsManage)]
-    public async Task<IResult> List([FromQuery] Guid? productId, [FromServices] SvcProducts products, CancellationToken ct)
+    public async Task<IResult> List([FromQuery] Guid? productId, [FromServices] SvcProducts products, [FromServices] SvcActivityCatalogue activities, CancellationToken ct)
     {
+        // OP item 28: the designer palette also offers the country's published catalogue activities.
+        var country = (await activities.ListAsync(ct)).Published;
         if (productId is not { } id)
         {
-            return Results.Ok(WorkflowCatalogue.View());
+            return Results.Ok(WorkflowCatalogue.View() with { CountryActivities = country });
         }
 
         var version = (await products.ListAsync(ct)).FirstOrDefault(v => v.Id == id) ?? throw ServiceProblemException.NotFound("product version");
         var definition = ProductDefinition.Parse(version.DesignJson ?? version.DefinitionJson);
-        return Results.Ok(WorkflowCatalogue.View(definition.Workflow, definition.Questions));
+        return Results.Ok(WorkflowCatalogue.View(definition.Workflow, definition.Questions) with { CountryActivities = country });
     }
 
     [HttpPost("workflow/validate")]
@@ -44,8 +46,89 @@ public sealed class WorkflowController : ControllerBase
     // Named connections an HTTP step may call: names, hosts and whether a secret is configured, never the secret.
     [HttpGet("workflow/connections")]
     [RequiredPermission(Permissions.ProductsManage)]
-    public IResult GetWorkflowConnections([FromServices] SvcWorkflowHttp http) =>
-        Results.Ok(http.Connections());
+    public async Task<IResult> GetWorkflowConnections([FromServices] SvcWorkflowHttp http, CancellationToken ct) =>
+        Results.Ok(await http.ConnectionsAsync(ct));
+
+    // OP item 26: connections managed in the portal, dual control; deployment connections listed read-only.
+    [HttpGet("workflow/connections/manage")]
+    [RequiredPermission(Permissions.ConnectionsManage)]
+    public async Task<IResult> ListManagedConnections([FromServices] SvcWorkflowConnections svc, CancellationToken ct) =>
+        Results.Ok(await svc.ListAsync(ct));
+
+    [HttpPut("workflow/connections/{name}")]
+    [RequiredPermission(Permissions.ConnectionsManage)]
+    public async Task<IResult> ProposeConnection([FromRoute] string name, [FromBody] WorkflowConnectionInput input, [FromServices] SvcWorkflowConnections svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.ProposeAsync(name, input, user.Subject(), ct));
+    }
+
+    [HttpPost("workflow/connections/{name}/removal")]
+    [RequiredPermission(Permissions.ConnectionsManage)]
+    public async Task<IResult> ProposeConnectionRemoval([FromRoute] string name, [FromBody] WorkflowConnectionRemovalInput input, [FromServices] SvcWorkflowConnections svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.ProposeRemovalAsync(name, input.Reason, user.Subject(), ct));
+    }
+
+    [HttpPost("workflow/connection-changes/{id:guid}/decision")]
+    [RequiredPermission(Permissions.ConnectionsManage)]
+    public async Task<IResult> DecideConnectionChange([FromRoute] Guid id, [FromBody] WorkflowConnectionDecisionInput input, [FromServices] SvcWorkflowConnections svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.DecideAsync(id, input.Approve, input.Note, user.Subject(), ct));
+    }
+
+    // OP item 28: the activity catalogue (built-in operational entries plus the country's own), versioned with dual control.
+    [HttpGet("workflow/activities")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> ListActivities([FromServices] SvcActivityCatalogue svc, CancellationToken ct) =>
+        Results.Ok(await svc.ListAsync(ct));
+
+    [HttpGet("workflow/activities/{id:guid}")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> GetActivity([FromRoute] Guid id, [FromServices] SvcActivityCatalogue svc, CancellationToken ct) =>
+        Results.Ok(await svc.GetAsync(id, ct));
+
+    [HttpPost("workflow/activities")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> CreateActivity([FromBody] ActivityDefinitionInput input, [FromServices] SvcActivityCatalogue svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.CreateDraftAsync(input, user.Subject(), ct));
+    }
+
+    [HttpPut("workflow/activities/{id:guid}")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> UpdateActivity([FromRoute] Guid id, [FromBody] ActivityDefinitionBody body, [FromServices] SvcActivityCatalogue svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.UpdateDraftAsync(id, body, user.Subject(), ct));
+    }
+
+    [HttpPost("workflow/activities/{id:guid}/submit")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> SubmitActivity([FromRoute] Guid id, [FromBody] ActivityNoteInput input, [FromServices] SvcActivityCatalogue svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.SubmitAsync(id, input.Note, user.Subject(), ct));
+    }
+
+    [HttpPost("workflow/activities/{id:guid}/approve")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> ApproveActivity([FromRoute] Guid id, [FromServices] SvcActivityCatalogue svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.ApproveAsync(id, user.Subject(), ct));
+    }
+
+    [HttpPost("workflow/activities/{id:guid}/return")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> ReturnActivity([FromRoute] Guid id, [FromBody] ActivityNoteInput input, [FromServices] SvcActivityCatalogue svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.ReturnAsync(id, input.Note, user.Subject(), ct));
+    }
 
     // Reusable blocks (ADR-038 D2): versioned, dual control, snapshotted into a product version on submission.
     [HttpGet("workflow/blocks")]
@@ -129,8 +212,12 @@ public sealed class WorkflowController : ControllerBase
     // Runs (ADR-038 C10): paged list without personal data, and one run with its history and saved facts.
     [HttpGet("workflow/runs")]
     [RequiredPermission(Permissions.ApplicationsRead)]
-    public async Task<IResult> Search([FromQuery] string? product, [FromQuery] WorkflowStatus? status, [FromQuery] string? step, [FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, [FromQuery] int? page, [FromQuery] int? size, [FromServices] SvcWorkflowRuns svc, CancellationToken ct) =>
-        Results.Ok(await svc.SearchAsync(new RunFilter(product, status, step, from, to, page, size), ct));
+    public async Task<IResult> Search([FromQuery] string? product, [FromQuery] WorkflowStatus? status, [FromQuery] string? step, [FromQuery] string? from, [FromQuery] string? to, [FromQuery] int? page, [FromQuery] int? size, [FromServices] SvcWorkflowRuns svc, [FromServices] Vnti.Infra.Services.Settings.CountryDays days, CancellationToken ct)
+    {
+        // OP item 1: the country's local days, checked on the server.
+        var range = await days.ParseAsync(from, to, ct);
+        return Results.Ok(await svc.SearchAsync(new RunFilter(product, status, step, range?.From, range?.To, page, size), ct));
+    }
 
     [HttpGet("workflow/runs/{id:guid}")]
     [RequiredPermission(Permissions.ApplicationsRead)]

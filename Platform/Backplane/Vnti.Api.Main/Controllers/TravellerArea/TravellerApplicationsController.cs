@@ -97,7 +97,7 @@ public sealed class TravellerApplicationsController : ControllerBase
         return Results.NoContent();
     }
 
-    // ADR-028: one-step renewal, lost device, combined card, employer and home-country attestation.
+    // ADR-028: one-step renewal, lost device, combined card and employer.
     [HttpPost("applications/{id:guid}/renew")]
     [RequiredPermission(Permissions.ProfileSelf)]
     public async Task<IResult> Renew([FromRoute] Guid id, [FromBody] ConsentRequest input, [FromServices] SvcSubmissions svc, CancellationToken ct)

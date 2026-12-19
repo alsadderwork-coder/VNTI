@@ -4,11 +4,13 @@ import { en } from './messages/en.js';
 import { adminAr } from './messages/admin.ar.js';
 import { adminEn } from './messages/admin.en.js';
 import { uiAr, uiEn } from '@vnti/ui/messages';
+import { opAr } from './messages/op.ar.js';
+import { opEn } from './messages/op.en.js';
 import { ar as pcAr, en as pcEn } from '@vnti/ui/potential-countries/messages';
 
 /** Text and formatting for one request's locale. Use t('key') for text and f.date(...) for values. */
 export function i18n(locale: Locale) {
-	const t = translator({ en: { ...uiEn, ...en, ...pcEn, ...adminEn }, ar: { ...uiAr, ...ar, ...pcAr, ...adminAr } }, locale);
+	const t = translator({ en: { ...uiEn, ...en, ...pcEn, ...adminEn, ...opEn }, ar: { ...uiAr, ...ar, ...pcAr, ...adminAr, ...opAr } }, locale);
 	return {
 		locale,
 		dir: direction(locale),

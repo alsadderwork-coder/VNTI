@@ -45,7 +45,6 @@ public sealed partial class SvcWorkflowRuntime(
     SvcScreening screening,
     SvcFeeCheckout fees,
     ISltdProvider sltd,
-    ISourceAttestations attestations,
     SvcDestinationIdentity destinationIdentity,
     SvcWorkflowFacts facts,
     SvcWorkflowHttp http,
@@ -63,7 +62,7 @@ public sealed partial class SvcWorkflowRuntime(
     private sealed record Run(DestinationApplication Application, ProductVersion Product, ProductDefinition Definition, SubmissionPackageV1 Package, WorkflowInstance Instance)
     {
         /// <summary>ADR-049 decision 6: the workflow this case runs (the nationality workflow it started with, or the product's own).</summary>
-        public WorkflowDefinition Workflow => Definition.WorkflowFor(Instance.Variant);
+        public WorkflowDefinition Workflow => Definition.WorkflowFor(Instance.Variant, Instance.WorkflowJson);
     }
 
     public async Task StartAsync(DestinationApplication application, ProductVersion product, CancellationToken cancellationToken)
@@ -72,11 +71,48 @@ public sealed partial class SvcWorkflowRuntime(
         var now = timeProvider.GetUtcNow();
         // ADR-049 decision 6: the workflow this country set for the applicant's nationality, else the product's own.
         var variant = definition.VariantFor(application.Nationality);
-        var instance = WorkflowInstance.Create(Guid.CreateVersion7(), application.Id, product.Id, definition.WorkflowFor(variant).First.Id, now);
+        var workflow = definition.WorkflowFor(variant);
+        // OP item 11: the country's own screening workflow (a published block chosen in Country settings) runs first on
+        // every application received, whatever the service's workflow is; then the service's workflow starts.
+        var combined = await WithCountryScreeningAsync(workflow, cancellationToken);
+        var instance = WorkflowInstance.Create(Guid.CreateVersion7(), application.Id, product.Id, (combined ?? workflow).First.Id, now);
         instance.Variant = variant;
+        if (combined is not null)
+        {
+            instance.WorkflowJson = System.Text.Json.JsonSerializer.Serialize(combined, ProductDefinition.JsonOptions);
+        }
         await unitOfWork.Session.SaveAsync(instance, cancellationToken);
         await EnqueueAdvanceAsync(application, cancellationToken);
     }
+
+    /// <summary>
+    /// OP item 11: the service's workflow with the country's screening workflow in front of it, from the latest published
+    /// version of the block named in Country settings; null when none is set or it is not published (the service's workflow alone runs).
+    /// </summary>
+    private async Task<WorkflowDefinition?> WithCountryScreeningAsync(WorkflowDefinition workflow, CancellationToken cancellationToken)
+    {
+        var code = (await settings.ActiveAsync(cancellationToken)).Body.CaseHandling?.ScreeningWorkflow;
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return null;
+        }
+
+        var block = await unitOfWork.Session.Query<WorkflowBlock>().Where(b => b.Code == code && b.Status == WorkflowBlockStatus.Published)
+            .OrderByDescending(b => b.VersionNumber).FirstOrDefaultAsync(cancellationToken);
+        if (block is null)
+        {
+            await audit.AppendAsync(unitOfWork.Session, new AuditEntry(Actor, "workflow.screening-missing", AuditOutcomes.Failed, Reason: $"screening workflow '{code}' has no published version; the service's workflow runs alone"), cancellationToken);
+            return null;
+        }
+
+        var head = new WorkflowStep(CountryScreeningStep, StepTypes.Block, Next: workflow.First.Id) { Block = code, BlockVersion = block.VersionNumber, Name = block.Name };
+        var (expanded, problems) = WorkflowBlocks.Expand(workflow with { Steps = [head, .. workflow.Steps] },
+            (c, v) => c == code && v == block.VersionNumber ? SvcWorkflowBlocks.Steps(block) : null);
+        return problems.Count == 0 ? expanded : null;
+    }
+
+    /// <summary>OP item 11: id of the screening workflow's place in a case's run; its steps are named country-screening:&lt;step&gt;.</summary>
+    public const string CountryScreeningStep = "country-screening";
 
     public async Task AdvanceAsync(Guid applicationId, CancellationToken cancellationToken)
     {
@@ -100,7 +136,7 @@ public sealed partial class SvcWorkflowRuntime(
 
         for (var i = 0; i < MaxStepsPerRun; i++)
         {
-            var step = definition.WorkflowFor(instance.Variant).Get(instance.CurrentStepId);
+            var step = definition.WorkflowFor(instance.Variant, instance.WorkflowJson).Get(instance.CurrentStepId);
             switch (step.Type)
             {
                 case StepTypes.ExternalCheck or StepTypes.Activity:
@@ -159,10 +195,10 @@ public sealed partial class SvcWorkflowRuntime(
                 case StepTypes.AutoGrant:
                     if (!PolicyEvaluator.AllSatisfied(await LatestOutcomesAsync(application.Id, cancellationToken)))
                     {
-                        // Guard: a definition may route here wrongly; anything short of all Satisfied goes to a human.
-                        await LogAsync(instance, step, "blocked", "not every finding is Satisfied; routed to human review", cancellationToken);
-                        var human = definition.WorkflowFor(instance.Variant).Steps.First(s => s.Type == StepTypes.HumanTask);
-                        instance.CurrentStepId = human.Id;
+                        // Anything short of all Satisfied is never granted here. OP item 32: it goes to the step the workflow
+                        // named; a definition from before that goes to its first officer task.
+                        instance.CurrentStepId = step.Else ?? definition.WorkflowFor(instance.Variant, instance.WorkflowJson).Steps.First(s => s.Type == StepTypes.HumanTask).Id;
+                        await LogAsync(instance, step, "blocked", $"not every finding is Satisfied; routed to {instance.CurrentStepId}", cancellationToken);
                         break;
                     }
 
@@ -274,6 +310,10 @@ public sealed partial class SvcWorkflowRuntime(
         }
     }
 
+    /// <summary>OP item 28: whether the run waits for the traveller's answer to a request it made itself.</summary>
+    public async Task<bool> WaitsForInformationAsync(Guid applicationId, CancellationToken cancellationToken) =>
+        await unitOfWork.Session.Query<WorkflowWait>().AnyAsync(w => w.ApplicationId == applicationId && w.Status == WorkflowWaitStatus.Open && w.Kind == WorkflowWaitKind.Event && w.EventName == SystemEvents.InformationProvided, cancellationToken);
+
     /// <summary>Open waits of an application, for the officer's case view.</summary>
     public async Task<IReadOnlyList<WorkflowWait>> OpenWaitsAsync(Guid applicationId, CancellationToken cancellationToken) =>
         await unitOfWork.Session.Query<WorkflowWait>().Where(w => w.ApplicationId == applicationId && w.Status == WorkflowWaitStatus.Open).OrderBy(w => w.CreatedAt).ToListAsync(cancellationToken);
@@ -295,7 +335,7 @@ public sealed partial class SvcWorkflowRuntime(
 
         wait.Status = result;
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
-        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant).Get(wait.StepId);
+        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant, instance.WorkflowJson).Get(wait.StepId);
         var next = result == WorkflowWaitStatus.TimedOut && step.Type == StepTypes.WaitForEvent ? step.OnTimeout! : step.Next!;
         if (step.ActivityName == WorkflowActivities.Payment)
         {
@@ -304,6 +344,25 @@ public sealed partial class SvcWorkflowRuntime(
         else if (step.ActivityName == WorkflowActivities.ConsultIssuer && result == WorkflowWaitStatus.TimedOut)
         {
             await trips.RecordIssuerTimeoutAsync(application, cancellationToken);
+        }
+        else if (step.ActivityName == WorkflowActivities.RequestInformation)
+        {
+            // OP item 28: no answer in time is a result for the workflow (and an officer) to weigh, never a refusal.
+            var answered = result != WorkflowWaitStatus.TimedOut;
+            await RecordAsync(application, WorkflowActivities.RequestInformation, CheckStatus.Completed, answered ? ActivityResults.Passed : ActivityResults.Failed,
+                answered ? "the traveller answered" : "no answer within the reply period", cancellationToken);
+            if (!answered)
+            {
+                foreach (var open in await session.Query<InformationRequest>().Where(r => r.ApplicationId == application.Id && r.Status == InformationRequestStatus.Open).ToListAsync(cancellationToken))
+                {
+                    open.Status = InformationRequestStatus.Expired;
+                }
+            }
+
+            if (application.Status == ApplicationStatus.InformationRequested)
+            {
+                await caseStatus.MoveAsync(application, ApplicationStatus.InAssessment, actor, answered ? "information provided" : "no answer in time", cancellationToken);
+            }
         }
 
         await LogAsync(instance, step, result == WorkflowWaitStatus.TimedOut ? "timed out" : step.Type == StepTypes.Timer ? "elapsed" : "received", wait.EventName, cancellationToken);
@@ -496,9 +555,11 @@ public sealed partial class SvcWorkflowRuntime(
                 await RecordAsync(application, WorkflowActivities.RiskAssessment, CheckStatus.Completed, outcome, detail, cancellationToken);
                 break;
 
-            case WorkflowActivities.HomeAttestation:
-                (outcome, detail) = await HomeAttestationAsync(package);
-                await RecordAsync(application, WorkflowActivities.HomeAttestation, CheckStatus.Completed, outcome, detail, cancellationToken);
+            case LegacyHomeAttestation:
+                // OP item 25: home-country attestations were removed; a workflow published before keeps running.
+                outcome = ActivityResults.Skipped;
+                detail = "home-country attestations were removed; the package carries the first approval where the service uses it";
+                await RecordAsync(application, LegacyHomeAttestation, CheckStatus.Completed, outcome, detail, cancellationToken);
                 break;
 
             case WorkflowActivities.Payment:
@@ -544,6 +605,20 @@ public sealed partial class SvcWorkflowRuntime(
                 (outcome, detail) = await CardIssuanceAsync(application, cancellationToken);
                 await RecordAsync(application, WorkflowActivities.CardIssuance, CheckStatus.Completed, outcome, detail, cancellationToken);
                 break;
+
+            case WorkflowActivities.RequestInformation when step.Request is { } request:
+                {
+                    // OP item 28: a Document or Additional information catalogue activity asks the traveller; the run waits.
+                    var now = timeProvider.GetUtcNow();
+                    var asked = InformationRequest.Create(Guid.CreateVersion7(), application.Id, request.Text() is { Length: > 2000 } text ? text[..2000] : request.Text(), Actor, now, now.AddDays(request.RespondWithinDays));
+                    await unitOfWork.Session.SaveAsync(asked, cancellationToken);
+                    await caseStatus.MoveAsync(application, ApplicationStatus.InformationRequested, Actor, $"information requested by step {step.Id}", cancellationToken, new StatusExtras(
+                        NextAction: "Answer the destination's question",
+                        InformationRequest: new InformationRequestView(asked.Id, asked.Question, asked.RespondBy)));
+                    await unitOfWork.Session.SaveAsync(WorkflowWait.Create(Guid.CreateVersion7(), run.Instance.Id, application.Id, branch?.Id, step.Id, WorkflowWaitKind.Event, SystemEvents.InformationProvided, asked.RespondBy, now), cancellationToken);
+                    await LogAsync(run.Instance, step, "waiting", $"the traveller answers by {asked.RespondBy:yyyy-MM-dd}", cancellationToken);
+                    return true;
+                }
 
             default:
                 outcome = "unavailable";
@@ -601,42 +676,8 @@ public sealed partial class SvcWorkflowRuntime(
         return (ActivityResults.Passed, string.Join(", ", reported.Select(e => e.Kind).Distinct(StringComparer.Ordinal)) + " passed");
     }
 
-    /// <summary>
-    /// Re-verifies the home-country attestation in the package (ADR-028): signed by the named country's node
-    /// (trust bundle), not expired, about this applicant's passport and date of birth, and for their nationality.
-    /// A missing attestation goes to an officer; a bad one fails (and an officer still decides).
-    /// </summary>
-    private async Task<(string Outcome, string Detail)> HomeAttestationAsync(SubmissionPackageV1 package)
-    {
-        if (package.HomeAttestation is not { } held)
-        {
-            return (ActivityResults.Review, "no home-country attestation was disclosed");
-        }
-
-        var check = await attestations.VerifyHomeAttestationAsync(held.Attestation, Deployments.Node(held.IssuingCountry));
-        if (!check.IsValid || check.Body is not { } element)
-        {
-            return (ActivityResults.Failed, $"attestation from {held.IssuingCountry} did not verify: {check.Problem}");
-        }
-
-        var body = element.Deserialize<HomeAttestationBody>(Outbox.JsonOptions);
-        if (body is null || body.IssuingCountry != held.IssuingCountry)
-        {
-            return (ActivityResults.Failed, "attestation body does not name its signer");
-        }
-
-        if (body.Nationality != package.Applicant.Nationality)
-        {
-            return (ActivityResults.Failed, $"attestation is for nationality {body.Nationality}, the applicant declared {package.Applicant.Nationality}");
-        }
-
-        if (body.SubjectDigest != HomeAttestationBody.Digest(body.AttestationId, package.Document.IssuingCountry, package.Document.Number, package.Applicant.DateOfBirth))
-        {
-            return (ActivityResults.Failed, "attestation is about another passport or person");
-        }
-
-        return (ActivityResults.Passed, $"{body.IssuingCountry} attests {string.Join(" and ", body.Statements)}, valid until {body.ExpiresAt:yyyy-MM-dd}");
-    }
+    /// <summary>The activity code of the removed home-country attestation (ADR-028), still met in older published workflows.</summary>
+    private const string LegacyHomeAttestation = "homeAttestation";
 
     private Task RecordAsync(DestinationApplication application, string activity, CheckStatus status, string result, string? detail, CancellationToken cancellationToken) =>
         unitOfWork.Session.SaveAsync(ExternalCheck.Create(Guid.CreateVersion7(), application.Id, activity, status, "node", null, result, detail, timeProvider.GetUtcNow()), cancellationToken);
@@ -658,7 +699,7 @@ public sealed partial class SvcWorkflowRuntime(
         }
 
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
-        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant).Steps.FirstOrDefault(s => s.Id == instance.CurrentStepId);
+        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant, instance.WorkflowJson).Steps.FirstOrDefault(s => s.Id == instance.CurrentStepId);
         if (step is not { Type: StepTypes.HumanTask } || step.Outcomes is not { Count: > 0 })
         {
             return null;
@@ -687,7 +728,7 @@ public sealed partial class SvcWorkflowRuntime(
         }
 
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
-        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant).Get(instance.CurrentStepId);
+        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant, instance.WorkflowJson).Get(instance.CurrentStepId);
         await LogAsync(instance, step, outcome, null, cancellationToken);
         if (instance.Status == WorkflowStatus.Terminated)
         {
@@ -697,7 +738,7 @@ public sealed partial class SvcWorkflowRuntime(
 
         instance.CurrentStepId = step.Next ?? instance.CurrentStepId;
         instance.UpdatedAt = timeProvider.GetUtcNow();
-        var next = step.Next is null ? null : ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant).Get(step.Next);
+        var next = step.Next is null ? null : ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant, instance.WorkflowJson).Get(step.Next);
         if (next is null || next.Type == StepTypes.End)
         {
             instance.Status = WorkflowStatus.Completed;
@@ -716,7 +757,7 @@ public sealed partial class SvcWorkflowRuntime(
         var session = unitOfWork.Session;
         var instance = await session.Query<WorkflowInstance>().SingleAsync(i => i.ApplicationId == application.Id, cancellationToken);
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
-        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant).Get(instance.CurrentStepId);
+        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant, instance.WorkflowJson).Get(instance.CurrentStepId);
         await session.SaveAsync(ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, step.Id, step.Role ?? "officer", timeProvider.GetUtcNow()), cancellationToken);
         instance.Status = WorkflowStatus.WaitingHuman;
         await LogAsync(instance, step, "reopened", "applicant answered the request for information", cancellationToken);

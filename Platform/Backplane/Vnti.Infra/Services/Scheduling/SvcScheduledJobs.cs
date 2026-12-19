@@ -81,6 +81,12 @@ public sealed class SvcScheduledJobs(
             return;
         }
 
+        // OP item 28: a request the run made itself ends with the run's own wait (it records the result and continues).
+        if (await workflow.WaitsForInformationAsync(request.ApplicationId, cancellationToken))
+        {
+            return;
+        }
+
         request.Status = InformationRequestStatus.Expired;
         var application = await session.GetAsync<DestinationApplication>(request.ApplicationId, LockMode.Upgrade, cancellationToken);
         if (application.Status == ApplicationStatus.InformationRequested)
@@ -102,6 +108,13 @@ public sealed class SvcScheduledJobs(
 
     public Task ExpireAuthorisationAsync(Guid authorisationId, CancellationToken cancellationToken) =>
         authorisations.ExpireAsync(authorisationId, cancellationToken);
+
+    /// <summary>OP item 23: suspensions whose chosen end day is over.</summary>
+    public Task<IReadOnlyList<Guid>> DueReinstatementsAsync(CancellationToken cancellationToken) =>
+        authorisations.DueReinstatementsAsync(Batch, cancellationToken);
+
+    public Task ReinstateAuthorisationAsync(Guid authorisationId, CancellationToken cancellationToken) =>
+        authorisations.ReinstateDueAsync(authorisationId, cancellationToken);
 
     /// <summary>Active authorisations whose product asks for re-screening and whose last completed screening is older than that.</summary>
     public async Task<IReadOnlyList<Guid>> DueRescreeningsAsync(CancellationToken cancellationToken)

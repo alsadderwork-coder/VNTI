@@ -11,6 +11,10 @@
 			"svelte": "./src/*.svelte",
 			"default": "./src/*.svelte"
 		},
+		"./date-range": {
+			"types": "./src/date-range.ts",
+			"default": "./src/date-range.ts"
+		},
 		"./utils": {
 			"types": "./src/utils.ts",
 			"default": "./src/utils.ts"

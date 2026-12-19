@@ -17,10 +17,13 @@ public sealed class PlatformDuplicatesController : ControllerBase
 {
     [HttpGet("duplicates")]
     [RequiredPermission(Permissions.DuplicateReview)]
-    public async Task<IResult> List([FromQuery] bool? openOnly, [FromServices] SvcDuplicateReview svc, CancellationToken ct)
+    public async Task<IResult> List([FromQuery] bool? openOnly, [FromQuery] string? from, [FromQuery] string? to, [FromServices] SvcDuplicateReview svc, [FromServices] Vnti.Infra.Services.Settings.CountryDays days, CancellationToken ct)
     {
+        // OP item 1: an optional date range of when the case was opened, the country's local days, checked here too.
+        var range = await days.ParseAsync(from, to, ct);
         var user = User;
-        return Results.Ok(await svc.ListAsync(openOnly ?? true, user.Subject(), ct));
+        var cases = await svc.ListAsync(openOnly ?? true, user.Subject(), ct);
+        return Results.Ok(range is null ? cases : cases.Where(c => range.Contains(c.CreatedAt)).ToList());
     }
 
     [HttpPost("duplicates/{id:guid}/resolve")]

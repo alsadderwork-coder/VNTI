@@ -171,8 +171,8 @@ export interface CatalogueItem {
 		/** none, optional or required; ADR-063 (walkthrough item 12): where it is taken, the financial documents go as files. */
 		financialEvidence?: string | null;
 		targets?: { standardHours: number | null; expeditedHours: number | null } | null;
-		/** ADR-028: none, accepted or required. */
-		homeAttestation?: string | null;
+		/** OP item 25: how the service uses the home or primary country's first approval: none, accepted or required. */
+		firstApproval?: string | null;
 		benefits?: { fastTrackLanes: boolean } | null;
 		identity?: { employer?: boolean; employerRequired?: boolean } | null;
 		/** ADR-033 R1: accepted travel document types (P passport, ID national identity card); absent means passport only. */
@@ -272,7 +272,6 @@ export interface CountryProfile {
 	/** ADR-063 (walkthrough item 12): as the hosting country, document types it does not send to a destination, "CC:type". */
 	withheldDocuments?: string[] | null;
 	participation: 'full' | 'lanesOnly';
-	homeAttestation: boolean;
 	nationalityCode: string | null;
 	fastTrackLanes: string | null;
 	publishedAt: string;
@@ -290,22 +289,6 @@ export interface Employer {
 	role: string;
 	country: string;
 	registrationNumber: string | null;
-}
-
-export interface HomeAttestationView {
-	id: string;
-	homeCountry: string;
-	status: 'Requested' | 'Issued' | 'Refused' | 'Revoked';
-	requestedAt: string;
-	decidedAt: string | null;
-	reason: string | null;
-	expiresAt: string | null;
-	forCurrentPassport: boolean;
-}
-
-export interface HomeAttestationState {
-	offer: { homeCountry: string | null; nationality: string; available: boolean };
-	requests: HomeAttestationView[];
 }
 
 export interface CardDestination {
@@ -328,8 +311,6 @@ export interface CombinedCard {
 	documentNumberMasked: string | null;
 	documentExpiresOn: string | null;
 	destinations: CardDestination[];
-	homeAttestationCountry: string | null;
-	homeAttestationExpiresAt: string | null;
 	generatedAt: string;
 	card: CardView | null;
 }

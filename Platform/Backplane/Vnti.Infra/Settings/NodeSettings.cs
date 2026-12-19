@@ -69,9 +69,6 @@ public sealed class CountryProgramme
 {
     public string Participation { get; set; } = ParticipationTiers.Full;
 
-    /// <summary>The country attests its own citizens on request (needs <see cref="NationalityCode"/>).</summary>
-    public bool HomeAttestation { get; set; }
-
     /// <summary>ICAO alpha-3 code on the country's passports, for example JAM.</summary>
     public string? NationalityCode { get; set; }
 
@@ -80,9 +77,6 @@ public sealed class CountryProgramme
 
     /// <summary>Public description of the fast-track lanes the country provides (airports, entry and exit).</summary>
     public string? FastTrackLanes { get; set; }
-
-    /// <summary>Longest validity of a home attestation, in days (five years at most, never past the passport).</summary>
-    public int HomeAttestationMaxDays { get; set; } = 1826;
 
     /// <summary>
     /// Member countries (deployment country codes) whose lane credentials this country admits to its own
@@ -105,19 +99,9 @@ public sealed class CountryProgramme
             problems.Add("Node:Programme:Participation must be full or lanesOnly");
         }
 
-        if (HomeAttestation && (NationalityCode is not { Length: 3 } || !NationalityCode.All(char.IsAsciiLetterUpper)))
-        {
-            problems.Add("Node:Programme:NationalityCode must be an ICAO alpha-3 code when HomeAttestation is on");
-        }
-
         if (LaneRecognition.Any(c => c is not { Length: 2 } || !c.All(char.IsAsciiLetter)))
         {
             problems.Add("Node:Programme:LaneRecognition lists member country codes of two letters");
-        }
-
-        if (HomeAttestationMaxDays is < 1 or > 1826)
-        {
-            problems.Add("Node:Programme:HomeAttestationMaxDays must be between 1 and 1826");
         }
 
         return problems;

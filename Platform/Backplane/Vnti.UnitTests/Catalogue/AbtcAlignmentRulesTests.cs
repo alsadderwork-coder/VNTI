@@ -28,18 +28,17 @@ public sealed class AbtcAlignmentRulesTests
     }
 
     [Fact]
-    public void Home_attestation_mode_must_be_known_and_the_activity_needs_it()
+    public void First_approval_mode_must_be_known_and_the_removed_attestation_activity_is_refused()
     {
         var seed = Seed();
         Assert.Empty(seed.Validate());
-        Assert.Contains((seed with { HomeAttestation = "sometimes" }).Validate(), p => p.Contains("homeAttestation must be", StringComparison.Ordinal));
+        Assert.Contains((seed with { FirstApproval = "sometimes" }).Validate(), p => p.Contains("firstApproval must be", StringComparison.Ordinal));
+        Assert.Empty((seed with { FirstApproval = FirstApprovalModes.Required }).Validate());
 
+        // OP item 25: the home-country attestation activity no longer exists for new versions.
         var steps = seed.Workflow.Steps.ToList();
-        steps.Insert(0, new WorkflowStep("home", StepTypes.Activity, steps[0].Id, Activity: WorkflowActivities.HomeAttestation));
-        var withActivity = seed with { Workflow = seed.Workflow with { Steps = steps }, HomeAttestation = null };
-        Assert.Contains(withActivity.Validate(), p => p.Contains("needs homeAttestation accepted or required", StringComparison.Ordinal));
-        Assert.Empty((withActivity with { HomeAttestation = HomeAttestationModes.Accepted }).Validate());
-        Assert.Empty((withActivity with { HomeAttestation = HomeAttestationModes.Required }).Validate());
+        steps.Insert(0, new WorkflowStep("home", StepTypes.Activity, steps[0].Id, Activity: "homeAttestation"));
+        Assert.NotEmpty((seed with { Workflow = seed.Workflow with { Steps = steps } }).Validate());
     }
 
     [Fact]
@@ -53,22 +52,9 @@ public sealed class AbtcAlignmentRulesTests
     [Fact]
     public void Benefits_reach_the_publication()
     {
-        var publication = (Seed() with { Benefits = new ProductBenefits(FastTrackLanes: true), HomeAttestation = HomeAttestationModes.Accepted }).ToPublication();
+        var publication = (Seed() with { Benefits = new ProductBenefits(FastTrackLanes: true), FirstApproval = FirstApprovalModes.Accepted }).ToPublication();
         Assert.True(publication.Benefits!.FastTrackLanes);
-        Assert.Equal(HomeAttestationModes.Accepted, publication.HomeAttestation);
-    }
-
-    [Fact]
-    public void Attestation_digest_binds_the_passport_and_date_of_birth()
-    {
-        var id = Guid.Parse("0192d1a0-0000-7000-8000-000000000001");
-        var dob = new DateOnly(1991, 3, 3);
-        var digest = HomeAttestationBody.Digest(id, "jam", " a1234567 ", dob);
-        Assert.Equal(digest, HomeAttestationBody.Digest(id, "JAM", "A1234567", dob));
-        Assert.NotEqual(digest, HomeAttestationBody.Digest(id, "JAM", "A1234568", dob));
-        Assert.NotEqual(digest, HomeAttestationBody.Digest(id, "JAM", "A1234567", dob.AddDays(1)));
-        Assert.NotEqual(digest, HomeAttestationBody.Digest(Guid.CreateVersion7(), "JAM", "A1234567", dob));
-        Assert.Equal(64, digest.Length);
+        Assert.Equal(FirstApprovalModes.Accepted, publication.FirstApproval);
     }
 
     [Fact]
@@ -78,9 +64,6 @@ public sealed class AbtcAlignmentRulesTests
         Assert.True(new CountryProgramme().TakesApplications);
         Assert.False(new CountryProgramme { Participation = ParticipationTiers.LanesOnly }.TakesApplications);
         Assert.NotEmpty(new CountryProgramme { Participation = "partial" }.Validate());
-        Assert.NotEmpty(new CountryProgramme { HomeAttestation = true }.Validate());
-        Assert.NotEmpty(new CountryProgramme { HomeAttestation = true, NationalityCode = "jm" }.Validate());
-        Assert.Empty(new CountryProgramme { HomeAttestation = true, NationalityCode = "JAM" }.Validate());
-        Assert.NotEmpty(new CountryProgramme { HomeAttestationMaxDays = 4000 }.Validate());
+        Assert.Empty(new CountryProgramme { NationalityCode = "JAM" }.Validate());
     }
 }

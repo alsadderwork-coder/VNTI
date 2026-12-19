@@ -185,7 +185,7 @@
           "employer": true,
           "employerRequired": false
         },
-        "homeAttestation": "accepted",
+        "firstApproval": "accepted",
         "benefits": {
           "fastTrackLanes": true
         },
@@ -1683,7 +1683,7 @@
           "employer": true,
           "employerRequired": false
         },
-        "homeAttestation": "accepted",
+        "firstApproval": "accepted",
         "benefits": {
           "fastTrackLanes": true
         },

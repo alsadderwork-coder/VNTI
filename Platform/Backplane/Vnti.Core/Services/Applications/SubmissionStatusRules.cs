@@ -13,7 +13,7 @@ public static class SubmissionStatusRules
 {
     /// <summary>Statuses after which nothing changes without a new application.</summary>
     public static bool IsFinal(DraftStatus status) =>
-        status is DraftStatus.Granted or DraftStatus.Refused or DraftStatus.NotAccepted or DraftStatus.Withdrawn or DraftStatus.NotForwarded or DraftStatus.Revoked or DraftStatus.Expired;
+        status is DraftStatus.Granted or DraftStatus.Suspended or DraftStatus.Refused or DraftStatus.NotAccepted or DraftStatus.Withdrawn or DraftStatus.NotForwarded or DraftStatus.Revoked or DraftStatus.Expired;
 
     /// <summary>The first approval did not approve: the waiting applications are not sent.</summary>
     public static bool StopsForwarding(DraftStatus status) => status is DraftStatus.Refused or DraftStatus.NotAccepted or DraftStatus.Withdrawn;
@@ -58,7 +58,7 @@ public static class SubmissionStatusRules
         var actionDue = parts.Any(p => p.WaitsOnTraveller || p.Status is DraftStatus.InformationRequested or DraftStatus.RequiresRelink);
 
         SubmissionInternalStatus internalStatus;
-        if (gate is not null && gate.Status != DraftStatus.Granted && !(gate.Role == DraftRole.Primary && gate.Status is DraftStatus.Revoked or DraftStatus.Expired))
+        if (gate is not null && gate.Status != DraftStatus.Granted && !(gate.Role == DraftRole.Primary && gate.Status is DraftStatus.Suspended or DraftStatus.Revoked or DraftStatus.Expired))
         {
             internalStatus = gate.Status == DraftStatus.PaymentRequired ? SubmissionInternalStatus.AwaitingPayment
                 : StopsForwarding(gate.Status) ? SubmissionInternalStatus.FirstApprovalRefused
@@ -72,7 +72,7 @@ public static class SubmissionStatusRules
         var externalStatus = internalStatus switch
         {
             SubmissionInternalStatus.FirstApprovalRefused => SubmissionExternalStatus.NotApproved,
-            SubmissionInternalStatus.Completed => destinations.Any(p => p.Status is DraftStatus.Granted or DraftStatus.Revoked or DraftStatus.Expired)
+            SubmissionInternalStatus.Completed => destinations.Any(p => p.Status is DraftStatus.Granted or DraftStatus.Suspended or DraftStatus.Revoked or DraftStatus.Expired)
                 ? SubmissionExternalStatus.Completed
                 : SubmissionExternalStatus.NotApproved,
             _ when paymentDue => SubmissionExternalStatus.PaymentRequired,

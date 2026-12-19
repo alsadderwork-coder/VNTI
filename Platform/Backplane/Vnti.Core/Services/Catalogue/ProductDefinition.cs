@@ -29,7 +29,7 @@ public sealed record ProductDefinition(
     IdentityRequirements? Identity = null,
     ProcessingTargets? Targets = null,
     string? FeeDue = null,
-    string? HomeAttestation = null,
+    string? FirstApproval = null,
     ProductBenefits? Benefits = null,
     IReadOnlyList<string>? TravelDocuments = null,
     string? NationalAuthorisation = null,
@@ -62,6 +62,13 @@ public sealed record ProductDefinition(
     public WorkflowDefinition WorkflowFor(string? variant) =>
         variant is null ? Workflow : NationalityWorkflows?.FirstOrDefault(v => v.Name == variant)?.Workflow ?? Workflow;
 
+    /// <summary>
+    /// OP item 11: the workflow a running case follows. When the country's screening workflow was put in front of the
+    /// service's workflow at receipt, the instance holds that combined copy; otherwise the variant's or the default.
+    /// </summary>
+    public WorkflowDefinition WorkflowFor(string? variant, string? instanceWorkflowJson) =>
+        instanceWorkflowJson is { Length: > 0 } json ? JsonSerializer.Deserialize<WorkflowDefinition>(json, JsonOptions) ?? WorkflowFor(variant) : WorkflowFor(variant);
+
     /// <summary>The default workflow and every variant, each with its label for messages.</summary>
     public IEnumerable<(string Label, WorkflowDefinition Workflow)> AllWorkflows() =>
         new[] { ("workflow", Workflow) }.Concat((NationalityWorkflows ?? []).Select(v => ($"workflow '{v.Name}'", v.Workflow)));
@@ -76,7 +83,7 @@ public sealed record ProductDefinition(
     };
 
     public ProductPublication ToPublication(PlatformFeeSnapshot? platformFee = null) =>
-        new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions, Identity, Targets, HomeAttestation, Benefits, TravelDocuments, NationalAuthorisation, Kind,
+        new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions, Identity, Targets, FirstApproval, Benefits, TravelDocuments, NationalAuthorisation, Kind,
             Content, Attachments, MaxEntries, platformFee, DefaultLanguage, Lookups, Forms, PaymentRequired);
 
     public static ProductDefinition Parse(string json) =>
@@ -307,16 +314,10 @@ public sealed record ProductDefinition(
             }
         }
 
-        // ADR-028: a product may accept or require a home-country attestation; the activity re-verifies it.
-        if (HomeAttestation is not (null or HomeAttestationModes.None or HomeAttestationModes.Accepted or HomeAttestationModes.Required))
+        // OP item 25: how the service uses the home or primary country's first approval.
+        if (FirstApproval is not (null or FirstApprovalModes.None or FirstApprovalModes.Accepted or FirstApprovalModes.Required))
         {
-            problems.Add("homeAttestation must be none, accepted or required");
-        }
-
-        var attestationSteps = AllWorkflows().Any(w => w.Workflow.Steps?.Any(s => s.Type == StepTypes.Activity && s.Activity == WorkflowActivities.HomeAttestation) == true);
-        if (attestationSteps && !HomeAttestationModes.Uses(HomeAttestation))
-        {
-            problems.Add("a homeAttestation activity step needs homeAttestation accepted or required");
+            problems.Add("firstApproval must be none, accepted or required");
         }
 
         if (Identity is { EmployerRequired: true, Employer: false })
@@ -358,9 +359,9 @@ public sealed record ProductDefinition(
         // ADR-049 decision 1: a home approval decides for the traveller's own country only; it grants nothing to travel.
         if (Kind == ProductKinds.HomeApproval)
         {
-            if (Benefits?.FastTrackLanes == true || NationalAuthorisation == NationalAuthorisationModes.Linked || HomeAttestationModes.Uses(HomeAttestation) || Attachments is { Count: > 0 })
+            if (Benefits?.FastTrackLanes == true || NationalAuthorisation == NationalAuthorisationModes.Linked || FirstApprovalModes.Uses(FirstApproval) || Attachments is { Count: > 0 })
             {
-                problems.Add("a homeApproval product has no lanes, national link, home attestation or documents");
+                problems.Add("a homeApproval product has no lanes, national link, first approval use or documents");
             }
 
             if (AllWorkflows().Any(w => w.Workflow.Steps?.Any(s => s.Type == StepTypes.Activity && s.Activity is WorkflowActivities.CardIssuance or WorkflowActivities.ConsultIssuer) == true))
@@ -602,9 +603,6 @@ public static class WorkflowActivities
     /// <summary>FR-PAY-012: the fee falls due here; the run waits for the payment to be confirmed.</summary>
     public const string Payment = "payment";
 
-    /// <summary>ADR-028: the destination re-verifies the home-country attestation in the package.</summary>
-    public const string HomeAttestation = "homeAttestation";
-
     /// <summary>
     /// ADR-034: the destination verifies the traveller itself with its own identity provider (chip, selfie with
     /// liveness against the chip photo). The traveller completes the provider's session; the run waits for its result.
@@ -626,10 +624,16 @@ public static class WorkflowActivities
     /// <summary>ADR-049 decision 5: re-runs this country's risk matrix with everything the run knows so far. Never waits.</summary>
     public const string RiskAssessment = "riskAssessment";
 
-    public static readonly IReadOnlyList<string> All = [Screening, Sltd, ChipVerification, IdentityEvidence, FinancialEvidence, Payment, HomeAttestation, DestinationIdentity, CardIssuance, ConsultIssuer, RiskAssessment];
+    /// <summary>
+    /// OP item 28: asks the traveller, through their home service, for extra documents or information named by a
+    /// Document or Additional information catalogue activity. The run waits for the answer or the reply period.
+    /// </summary>
+    public const string RequestInformation = "requestInformation";
+
+    public static readonly IReadOnlyList<string> All = [Screening, Sltd, ChipVerification, IdentityEvidence, FinancialEvidence, Payment, DestinationIdentity, CardIssuance, ConsultIssuer, RiskAssessment, RequestInformation];
 
     /// <summary>Activities that wait for something outside the run; they cannot sit in a parallel branch.</summary>
-    public static bool Waits(string? activity) => activity is Payment or DestinationIdentity or ConsultIssuer;
+    public static bool Waits(string? activity) => activity is Payment or DestinationIdentity or ConsultIssuer or RequestInformation;
 
     /// <summary>ADR-041 decision 3: what a trip path may not do. A pre-travel check never decides, charges or issues.</summary>
     public static bool ForbiddenOnTrip(string? activity) => activity is Payment or DestinationIdentity or CardIssuance;
@@ -655,7 +659,10 @@ public static class SystemEvents
     /// <summary>ADR-041: the traveller's home service answered a consultIssuer request.</summary>
     public const string IssuerAnswered = "issuerAnswered";
 
-    public static bool IsReserved(string name) => name is PaymentConfirmed or IdentityVerified or IssuerAnswered;
+    /// <summary>OP item 28: the traveller answered a request for information made by a requestInformation activity.</summary>
+    public const string InformationProvided = "informationProvided";
+
+    public static bool IsReserved(string name) => name is PaymentConfirmed or IdentityVerified or IssuerAnswered or InformationProvided;
 }
 
 public static class BranchConditions
@@ -706,7 +713,7 @@ public sealed record HttpStepConfig(
     /// <summary>Facts an HTTP step may send. Identity data (names, document number, date of birth) never leaves by this route.</summary>
     public static bool MaySend(string fact) =>
         fact is WorkflowFacts.Expedited or WorkflowFacts.Priority or WorkflowFacts.FirstVisit or WorkflowFacts.PartiallyVerified or WorkflowFacts.VettingBasis or WorkflowFacts.Nationality
-            or WorkflowFacts.AllSatisfied or WorkflowFacts.HomeAttestation or HttpFacts.ApplicationNumber or HttpFacts.ProductCode or HttpFacts.ProductVersion
+            or WorkflowFacts.AllSatisfied or WorkflowFacts.FirstApproved or HttpFacts.ApplicationNumber or HttpFacts.ProductCode or HttpFacts.ProductVersion
         || fact.StartsWith(WorkflowFacts.ActivityPrefix, StringComparison.Ordinal)
         || fact.StartsWith(WorkflowFacts.FindingPrefix, StringComparison.Ordinal)
         || fact.StartsWith(WorkflowFacts.HttpPrefix, StringComparison.Ordinal);
@@ -729,6 +736,42 @@ public sealed record HttpOutput(string Name, string Path);
 public sealed record NotificationStepConfig(string Message)
 {
     public const int MaxLength = 500;
+}
+
+/// <summary>OP item 28: one document a Document activity asks for.</summary>
+public sealed record RequestedDocument(string Name, bool Required = true);
+
+/// <summary>
+/// OP item 28: what a requestInformation activity asks the traveller (a Document or Additional information catalogue
+/// activity): the question shown, how many days they have to answer, and the documents or form it names.
+/// </summary>
+public sealed record InformationStepConfig(string Question, int RespondWithinDays = 14, IReadOnlyList<RequestedDocument>? Documents = null, string? FormCode = null)
+{
+    public const int MaxQuestionLength = 1000;
+    public const int MaxDocuments = 10;
+
+    public IEnumerable<string> Problems()
+    {
+        if (string.IsNullOrWhiteSpace(Question) || Question.Length > MaxQuestionLength)
+        {
+            yield return $"the question is 1 to {MaxQuestionLength} characters";
+        }
+
+        if (RespondWithinDays is < 1 or > 30)
+        {
+            yield return "the reply period is 1 to 30 days";
+        }
+
+        if (Documents is { Count: > MaxDocuments } || Documents?.Any(d => string.IsNullOrWhiteSpace(d.Name) || d.Name.Length > 100) == true)
+        {
+            yield return $"at most {MaxDocuments} documents, each named in 1 to 100 characters";
+        }
+    }
+
+    /// <summary>The text the traveller receives: the question, then the documents asked for.</summary>
+    public string Text() => Documents is { Count: > 0 } docs
+        ? $"{Question.Trim()} {string.Join("; ", docs.Select(d => d.Required ? d.Name.Trim() : $"{d.Name.Trim()} (optional)"))}."
+        : Question.Trim();
 }
 
 /// <summary>
@@ -761,7 +804,10 @@ public sealed record WorkflowStep(
     HttpStepConfig? Http = null,
     NotificationStepConfig? Notification = null,
     string? Block = null,
-    int? BlockVersion = null)
+    int? BlockVersion = null,
+    int? ActivityVersion = null,
+    InformationStepConfig? Request = null,
+    IReadOnlyList<WorkflowStep>? Inline = null)
 {
     /// <summary>The activity this step runs: the activity name, or the check of a legacy externalCheck step.</summary>
     public string? ActivityName => Type == StepTypes.ExternalCheck ? Check : Activity;
@@ -774,6 +820,8 @@ public sealed record WorkflowStep(
         StepTypes.End => [],
         StepTypes.Parallel => [.. Branches ?? [], Join],
         StepTypes.WaitForEvent when TimeoutMinutes is not null => [Next, OnTimeout],
+        // OP item 32: an auto-grant names where a case goes when not every finding is Satisfied.
+        StepTypes.AutoGrant when Else is not null => [Next, Else],
         _ => [Next],
     };
 }
@@ -800,6 +848,9 @@ public static class WorkflowIssueCodes
     public const string Event = "event";
     public const string Parallel = "parallel";
     public const string Http = "http";
+
+    /// <summary>OP item 32: an auto-grant's fallback step is itself or its grant path.</summary>
+    public const string AutoGrantFallback = "autoGrantFallback";
     public const string Notification = "notification";
     public const string Block = "block";
     public const string Text = "text";
@@ -873,7 +924,11 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps, strin
                 case StepTypes.ExternalCheck when step.Check is not (CheckKinds.Screening or CheckKinds.Sltd):
                     Add(WorkflowIssueCodes.UnknownCheck, step.Id, $"step '{step.Id}': unknown check '{step.Check}'");
                     break;
-                case StepTypes.Activity when !WorkflowActivities.All.Contains(step.Activity ?? string.Empty):
+                case StepTypes.Activity when step.Activity == WorkflowActivities.RequestInformation && (step.Request is null || step.Request.Problems().Any()):
+                    Add(WorkflowIssueCodes.UnknownActivity, step.Id, $"step '{step.Id}': {(step.Request is null ? "a request for information needs its question" : string.Join("; ", step.Request.Problems()))}");
+                    break;
+                // OP item 28: an upper-case code names an activity of the country's catalogue, copied in when the version is submitted.
+                case StepTypes.Activity when !WorkflowActivities.All.Contains(step.Activity ?? string.Empty) && !ActivityCatalogue.IsCatalogueCode(step.Activity):
                     Add(WorkflowIssueCodes.UnknownActivity, step.Id, $"step '{step.Id}': unknown activity '{step.Activity}' ({string.Join(", ", WorkflowActivities.All)})");
                     break;
                 case StepTypes.Branch when step.Cases is { Count: > 0 }:
@@ -959,8 +1014,19 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps, strin
                 case StepTypes.Notification when step.Notification is null || string.IsNullOrWhiteSpace(step.Notification.Message) || step.Notification.Message.Length > NotificationStepConfig.MaxLength:
                     Add(WorkflowIssueCodes.Notification, step.Id, $"step '{step.Id}': a notification needs a message of at most {NotificationStepConfig.MaxLength} characters");
                     break;
+                // OP item 29: a one-off block holds its own steps inside the workflow instead of naming a published block.
+                case StepTypes.Block when step.Inline is { } inline:
+                    foreach (var problem in WorkflowBlocks.Validate(inline))
+                    {
+                        Add(WorkflowIssueCodes.Block, step.Id, $"step '{step.Id}' (one-off block): {problem}");
+                    }
+
+                    break;
                 case StepTypes.Block when string.IsNullOrWhiteSpace(step.Block) || step.BlockVersion is null or < 1:
                     Add(WorkflowIssueCodes.Block, step.Id, $"step '{step.Id}': a block step names a published block and its version");
+                    break;
+                case StepTypes.AutoGrant when step.Else is { } fallback && (fallback == step.Id || fallback == step.Next):
+                    Add(WorkflowIssueCodes.AutoGrantFallback, step.Id, $"step '{step.Id}': the fallback for a case that is not granted automatically must be another step than the grant path");
                     break;
                 case StepTypes.ExternalCheck or StepTypes.Activity or StepTypes.Policy or StepTypes.Branch or StepTypes.HumanTask or StepTypes.AutoGrant
                     or StepTypes.Timer or StepTypes.WaitForEvent or StepTypes.Parallel or StepTypes.End or StepTypes.Notification or StepTypes.Block:

@@ -1,41 +1,89 @@
 <script lang="ts">
-	import { FileText } from '@lucide/svelte';
+	import { FileText, Hand } from '@lucide/svelte';
 	import FilterLinks from '@vnti/ui/filter-links.svelte';
+	import FilterCard from '@vnti/ui/filter-card.svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import Table from '@vnti/ui/table.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
+	import Button from '@vnti/ui/button.svelte';
+	import Input from '@vnti/ui/input.svelte';
+	import Label from '@vnti/ui/label.svelte';
+	import Select from '@vnti/ui/select.svelte';
+	import Alert from '@vnti/ui/alert.svelte';
 	import { statusVariant } from '#lib/index.js';
 	import { page } from '$app/state';
 	import Pager from '#lib/Pager.svelte';
+	import DateRange from '#lib/DateRange.svelte';
+	import Staff from '#lib/Staff.svelte';
+	import { P, can } from '#lib/permissions.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 	const { t, f, status } = $derived(i18n(page.data.locale));
 	const now = new Date();
-	const filters = ['', 'UnderReview', 'UnderReconsideration', 'InformationRequested', 'AwaitingPayment', 'InAssessment', 'Granted', 'Refused', 'Withdrawn'];
+	const statuses = ['UnderReview', 'UnderReconsideration', 'InformationRequested', 'AwaitingPayment', 'InAssessment', 'Granted', 'Refused', 'Withdrawn'];
+	const risks = ['low', 'medium', 'high', 'critical'];
+	const views = ['all', 'mine', 'unclaimed'];
+
+	/** The same list with one parameter changed; the page number starts again. */
+	const withParam = (changes: Record<string, string>) => {
+		const q = new URLSearchParams(page.url.search);
+		for (const [k, v] of Object.entries(changes)) (v ? q.set(k, v) : q.delete(k));
+		q.delete('page');
+		return `?${q}`;
+	};
+	// OP item 5: Received, Decision due, Risk and Status sort on the server; a second click turns the order round.
+	const sortColumn = (label: string, key: string) => {
+		const current = data.filters.sort === key ? (data.filters.dir === 'desc' ? 'desc' : 'asc') : null;
+		return { label, href: withParam({ sort: key, dir: current === 'asc' ? 'desc' : 'asc' }), sorted: current as 'asc' | 'desc' | null };
+	};
+	const riskVariant = (level: string) => (level === 'low' ? 'secondary' : level === 'medium' ? 'warning' : 'destructive');
 </script>
 
 <div class="grid gap-4">
-	<PageHeader title={t('apps.title')} subtitle={t('apps.description')} icon={FileText} />
-	<FilterLinks label={t('apps.status')} items={filters.map((s) => ({ label: s ? status(s) : t('apps.all'), href: s ? `?status=${s}` : '?', active: data.status === s }))} />
-	<Table columns={[t('apps.number'), t('apps.applicant'), t('apps.nationality'), t('apps.product'), t('apps.received'), t('apps.status'), t('apps.due'), t('apps.claimedBy')]}>
+	<PageHeader title={t('apps.title')} subtitle={t('apps.description')} icon={FileText}>
+		{#snippet actions()}
+			{#if can(data.account, P.applicationsDecide)}
+				<form method="POST" action="?/claimNext"><Button type="submit"><Hand />{t('apps.claimNext')}</Button></form>
+			{/if}
+		{/snippet}
+	</PageHeader>
+	{#if form?.nothing}<Alert>{t('apps.claimNext.none')}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	<FilterLinks label={t('apps.views')} items={views.map((v) => ({ label: t(`apps.view.${v}`), href: withParam({ view: v === 'all' ? '' : v }), active: (data.filters.view || 'all') === v }))} />
+	<FilterCard submitLabel={t('ui.search')} resetLabel={t('ui.reset')} resetHref="/applications">
+		<input type="hidden" name="view" value={data.filters.view} />
+		<input type="hidden" name="sort" value={data.filters.sort} />
+		<input type="hidden" name="dir" value={data.filters.dir} />
+		<Label>{t('apps.search.number')}<Input name="number" value={data.filters.number} autocomplete="off" /></Label>
+		<Label>{t('apps.search.passport')}<Input name="passport" value={data.filters.passport} autocomplete="off" /></Label>
+		<Label>{t('apps.search.name')}<Input name="name" value={data.filters.name} autocomplete="off" /><span class="text-xs font-normal text-muted-foreground">{t('apps.search.nameHint')}</span></Label>
+		<Label>{t('apps.nationality')}<Input name="nationality" value={data.filters.nationality} maxlength={3} class="uppercase" /></Label>
+		<Label>{t('apps.status')}<Select name="status" value={data.filters.status}><option value="">{t('apps.all')}</option>{#each statuses as s (s)}<option value={s}>{status(s)}</option>{/each}</Select></Label>
+		<Label>{t('apps.risk')}<Select name="risk" value={data.filters.risk}><option value="">{t('apps.all')}</option>{#each risks as r (r)}<option value={r}>{t(`risk.level.${r}`)}</option>{/each}</Select></Label>
+		<DateRange range={data.range} />
+		<div class="flex flex-col justify-end gap-2 text-sm">
+			<label class="flex items-center gap-2"><input type="checkbox" name="overdue" value="true" checked={data.filters.overdue === 'true'} />{t('apps.filter.overdue')}</label>
+			<label class="flex items-center gap-2"><input type="checkbox" name="expedited" value="true" checked={data.filters.expedited === 'true'} />{t('apps.filter.expedited')}</label>
+		</div>
+	</FilterCard>
+	<Table columns={[t('apps.number'), t('apps.applicant'), t('apps.nationality'), sortColumn(t('apps.risk'), 'risk'), sortColumn(t('apps.received'), 'received'), sortColumn(t('apps.status'), 'status'), sortColumn(t('apps.due'), 'due'), t('apps.claimedBy')]}>
 		{#each data.cases as c (c.id)}
 			<tr>
 				<td>
 					<a class="font-mono whitespace-nowrap text-primary hover:underline" href={`/applications/${c.id}`}>{c.applicationNumber}</a>
 					{#if c.expedited}<Badge variant="warning">{t('apps.expedited')}</Badge>{/if}
 					{#if c.priority}<Badge variant="outline">{t('apps.priority')}</Badge>{/if}
-					{#if c.riskLevel && c.riskLevel !== 'low'}<Badge variant={c.riskLevel === 'medium' ? 'warning' : 'destructive'}>{t(`risk.level.${c.riskLevel}`)}</Badge>{/if}
 					{#if c.openTaskStep === 'employer-change'}<Badge variant="warning">{t('apps.employerChange')}</Badge>{/if}
 				</td>
 				<td><bdi>{c.applicantName}</bdi></td>
 				<td>{c.nationality}</td>
-				<td><span><span class="whitespace-nowrap">{c.productCode}</span> v{c.productVersion}</span></td>
+				<td>{#if c.riskLevel}<Badge variant={riskVariant(c.riskLevel) as never}>{t(`risk.level.${c.riskLevel}`)}</Badge>{/if}</td>
 				<td>{f.dateTime(c.receivedAt)}</td>
 				<td><Badge variant={statusVariant(c.status) as never}>{status(c.status)}</Badge></td>
 				<td>{#if c.decisionDueAt}<span>{f.dateTime(c.decisionDueAt)}</span>{#if new Date(c.decisionDueAt) < now}<Badge variant="destructive">{t('apps.overdue')}</Badge>{/if}{/if}</td>
-				<td>{c.claimedBy ?? (c.openTaskId ? t('apps.unclaimed') : '')}</td>
+				<td>{#if c.claimant}<Staff who={c.claimant} />{:else if c.openTaskId}{t('apps.unclaimed')}{/if}</td>
 			</tr>
 		{:else}
 			<tr><td colspan="8" class="py-10 text-center text-muted-foreground">{t('apps.none')}</td></tr>

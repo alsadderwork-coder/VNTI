@@ -96,6 +96,9 @@ public sealed class SvcCaseRetention(UnitOfWork unitOfWork, SvcAudit audit, SvcC
         application.PackageProtected = caseStatus.Protector.Protect("{}");
         application.ApplicantNameProtected = caseStatus.Protector.Protect("(removed under the retention policy)");
         application.DocumentNumberLookup = $"redacted:{application.Id:N}";
+        application.NameLookup = null;
+        application.SurnameLookup = null;
+        application.PersonLookup = null;
         application.ContentRedactedAt = now;
         foreach (var request in await session.Query<InformationRequest>().Where(r => r.ApplicationId == applicationId && r.Response != null).ToListAsync(cancellationToken))
         {

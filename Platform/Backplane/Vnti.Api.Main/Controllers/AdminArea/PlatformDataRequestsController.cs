@@ -17,10 +17,13 @@ public sealed class PlatformDataRequestsController : ControllerBase
 {
     [HttpGet("data-requests")]
     [RequiredPermission(Permissions.DataRequestsDecide)]
-    public async Task<IResult> ReviewList([FromQuery] bool? openOnly, [FromServices] SvcDataRights svc, CancellationToken ct)
+    public async Task<IResult> ReviewList([FromQuery] bool? openOnly, [FromQuery] string? from, [FromQuery] string? to, [FromServices] SvcDataRights svc, [FromServices] Vnti.Infra.Services.Settings.CountryDays days, CancellationToken ct)
     {
+        // OP item 1: an optional date range of when the request was made, the country's local days, checked here too.
+        var range = await days.ParseAsync(from, to, ct);
         var user = User;
-        return Results.Ok(await svc.ReviewListAsync(openOnly ?? true, user.Subject(), ct));
+        var requests = await svc.ReviewListAsync(openOnly ?? true, user.Subject(), ct);
+        return Results.Ok(range is null ? requests : requests.Where(r => range.Contains(r.CreatedAt)).ToList());
     }
 
     [HttpPost("data-requests/{id:guid}/decide")]

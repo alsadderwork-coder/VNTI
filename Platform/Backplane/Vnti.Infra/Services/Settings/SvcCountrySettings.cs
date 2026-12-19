@@ -27,16 +27,108 @@ public sealed record BrandingSettings(
     string? Accent = null,
     string? Sidebar = null,
     string? LoginBackdrop = null,
-    string? Logo = null);
+    string? Logo = null)
+{
+    /// <summary>OP item 1: copied from case handling when branding is served, so portals know the country's local day; not stored here.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? TimeZone { get; init; }
+}
 
 /// <summary>
 /// Defaults for officer work that a country may tune without a release: the review due time when a human task sets
 /// none, and the reply time of an information request when the officer gives none.
 /// </summary>
 /// <param name="DecisionReasons">ADR-063 (walkthrough item 13): the reasons an officer picks from when deciding; null keeps <see cref="DecisionReason.Defaults"/>.</param>
-public sealed record CaseHandlingSettings(int? DefaultDueHours = null, int RfiDefaultDays = 14, IReadOnlyList<DecisionReason>? DecisionReasons = null)
+/// <param name="TimeZone">OP item 1: IANA zone of the country; list date ranges are its local days. Null or unknown: UTC.</param>
+/// <param name="ClaimIdleHours">OP item 7: a claim with no activity for this many hours is released by the job; null turns it off.</param>
+/// <param name="ScreeningWorkflow">OP item 11: code of the workflow that screens every application on receipt, before officer review; null: none.</param>
+/// <param name="RequestResponseDays">OP item 18: days this country aims to answer another member's request in; overdue is flagged on both sides.</param>
+/// <param name="LegalBases">OP item 13: the legal bases an officer picks from when asking another member (EN/AR); null keeps the defaults.</param>
+/// <param name="StatusReasons">OP item 22: the reasons a supervisor picks from to suspend, revoke or reinstate an authorisation; null keeps the defaults.</param>
+public sealed record CaseHandlingSettings(
+    int? DefaultDueHours = null,
+    int RfiDefaultDays = 14,
+    IReadOnlyList<DecisionReason>? DecisionReasons = null,
+    string? TimeZone = null,
+    int? ClaimIdleHours = 8,
+    string? ScreeningWorkflow = null,
+    int RequestResponseDays = 10,
+    IReadOnlyList<CodedLabel>? LegalBases = null,
+    IReadOnlyList<StatusReason>? StatusReasons = null)
 {
     public IReadOnlyList<DecisionReason> Reasons => DecisionReasons is { Count: > 0 } list ? list : DecisionReason.Defaults;
+
+    public IReadOnlyList<CodedLabel> LegalBasisList => LegalBases is { Count: > 0 } list ? list : CodedLabel.DefaultLegalBases;
+
+    public IReadOnlyList<StatusReason> StatusReasonList => StatusReasons is { Count: > 0 } list ? list : StatusReason.Defaults;
+
+    public TimeZoneInfo Zone => Vnti.Core.Services.Common.DateRange.Zone(TimeZone);
+}
+
+/// <summary>A country-managed lookup entry: a stable code and its label in each language (OP items 13, 22).</summary>
+public sealed record CodedLabel(string Code, LocalText Label)
+{
+    public const int MaxEntries = 50;
+
+    public static readonly IReadOnlyList<CodedLabel> DefaultLegalBases =
+    [
+        new("border-security", LocalText.Of(("en", "Border security cooperation agreement"), ("ar", "اتفاقية التعاون في أمن الحدود"))),
+        new("immigration-cooperation", LocalText.Of(("en", "Immigration cooperation memorandum"), ("ar", "مذكرة التعاون في شؤون الهجرة"))),
+        new("traveller-consent", LocalText.Of(("en", "The traveller's consent given with the application"), ("ar", "موافقة المسافر المقدمة مع الطلب"))),
+    ];
+
+    public static IEnumerable<string> Validate(string what, IEnumerable<CodedLabel>? entries)
+    {
+        var list = entries?.ToList();
+        if (list is null || list.Count == 0)
+        {
+            yield break;
+        }
+
+        if (list.Count > MaxEntries)
+        {
+            yield return $"at most {MaxEntries} {what}";
+        }
+
+        if (list.Select(r => r.Code).Distinct(StringComparer.Ordinal).Count() != list.Count)
+        {
+            yield return $"{what} codes must be unique";
+        }
+
+        foreach (var entry in list)
+        {
+            if (string.IsNullOrWhiteSpace(entry.Code) || entry.Code.Length > 40 || !entry.Code.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-'))
+            {
+                yield return $"{what} '{entry.Code}': code is 1 to 40 lowercase letters, digits or '-'";
+            }
+
+            if (entry.Label is null || !entry.Label.TryGetValue("en", out var en) || string.IsNullOrWhiteSpace(en)
+                || entry.Label.Count > 10 || entry.Label.Values.Any(v => v is null || v.Length > 200))
+            {
+                yield return $"{what} '{entry.Code}': an English label and at most 10 languages of 200 characters";
+            }
+        }
+    }
+}
+
+/// <summary>OP item 22: a reason for an authorisation status change; <paramref name="Actions"/> lists suspend, revoke and/or reinstate.</summary>
+public sealed record StatusReason(string Code, IReadOnlyList<string> Actions, LocalText Label)
+{
+    public const string Suspend = "suspend";
+    public const string Revoke = "revoke";
+    public const string Reinstate = "reinstate";
+
+    public static readonly IReadOnlyList<StatusReason> Defaults =
+    [
+        new("new-information", [Suspend, Revoke], LocalText.Of(("en", "New information about the traveller"), ("ar", "معلومات جديدة عن المسافر"))),
+        new("document-invalid", [Suspend, Revoke], LocalText.Of(("en", "The travel document is no longer valid"), ("ar", "وثيقة السفر لم تعد سارية"))),
+        new("conditions-breached", [Suspend, Revoke], LocalText.Of(("en", "The conditions of the authorisation were breached"), ("ar", "مخالفة شروط التصريح"))),
+        new("security-concern", [Suspend, Revoke], LocalText.Of(("en", "A security concern"), ("ar", "مخاوف أمنية"))),
+        new("issue-resolved", [Reinstate], LocalText.Of(("en", "The issue was resolved"), ("ar", "تمت معالجة المسألة"))),
+        new("suspension-ended", [Reinstate], LocalText.Of(("en", "The suspension period ended"), ("ar", "انتهت مدة الإيقاف"))),
+    ];
+
+    public bool Allows(string action) => Actions.Contains(action, StringComparer.Ordinal);
 }
 
 /// <summary>
@@ -344,7 +436,12 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
         body.Risk ?? Vnti.Core.Services.Assessments.RiskMatrixSettings.Empty);
 
     // ADR-063: the reason list in force is always written out, so an editor starts from it.
-    private static CaseHandlingSettings WithReasons(CaseHandlingSettings handling) => handling with { DecisionReasons = handling.Reasons };
+    private static CaseHandlingSettings WithReasons(CaseHandlingSettings handling) => handling with
+    {
+        DecisionReasons = handling.Reasons,
+        LegalBases = handling.LegalBasisList,
+        StatusReasons = handling.StatusReasonList,
+    };
 
     public static CountrySettingsBody Parse(string json) => JsonSerializer.Deserialize<CountrySettingsBody>(json, Json) ?? CountrySettingsBody.Defaults;
 
@@ -386,6 +483,27 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
         }
 
         problems.AddRange(DecisionReason.Validate(c.DecisionReasons));
+        problems.AddRange(CodedLabel.Validate("legal bases", c.LegalBases));
+        problems.AddRange(CodedLabel.Validate("status reasons", c.StatusReasons?.Select(r => new CodedLabel(r.Code, r.Label))));
+        if (c.StatusReasons?.Any(r => r.Actions is not { Count: > 0 } || r.Actions.Any(a => a is not (StatusReason.Suspend or StatusReason.Revoke or StatusReason.Reinstate))) == true)
+        {
+            problems.Add("each status reason applies to suspend, revoke and/or reinstate");
+        }
+
+        if (!string.IsNullOrWhiteSpace(c.TimeZone) && Vnti.Core.Services.Movement.SourceTimeZones.Find(c.TimeZone) is null)
+        {
+            problems.Add($"time zone '{c.TimeZone}' is not a known IANA zone");
+        }
+
+        if (c.ClaimIdleHours is < 1 or > 720 || c.RequestResponseDays is < 1 or > 90)
+        {
+            problems.Add("claim release 1 to 720 hours, request response target 1 to 90 days");
+        }
+
+        if (c.ScreeningWorkflow is { Length: > 60 })
+        {
+            problems.Add("screening workflow code is at most 60 characters");
+        }
         problems.AddRange(DocumentBlock.Validate(body.Applications?.WithheldDocuments));
 
         if (body.Evidence?.MinFaceMatchConfidence is < 0 or > 1)
@@ -471,4 +589,14 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
 
     [GeneratedRegex("^data:image/(png|webp|svg\\+xml);base64,[A-Za-z0-9+/=]+$", RegexOptions.CultureInvariant)]
     private static partial Regex Logo();
+}
+
+/// <summary>OP item 1: reads a From/To range in this country's local days, from its settings' time zone; a bad range is refused (400).</summary>
+public sealed class CountryDays(CountrySettingsCache settings, TimeProvider timeProvider)
+{
+    public async Task<Vnti.Core.Services.Common.DateRange?> ParseAsync(string? from, string? to, CancellationToken cancellationToken)
+    {
+        var handling = (await settings.GetAsync(cancellationToken)).Body.CaseHandling ?? new CaseHandlingSettings();
+        return Vnti.Core.Services.Common.DateRange.Parse(from, to, handling.Zone, timeProvider.GetUtcNow());
+    }
 }

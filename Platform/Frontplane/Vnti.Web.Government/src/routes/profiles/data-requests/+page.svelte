@@ -1,4 +1,6 @@
 <script lang="ts">
+	import FilterCard from '@vnti/ui/filter-card.svelte';
+	import DateRange from '#lib/DateRange.svelte';
 	import { Inbox } from '@lucide/svelte';
 	import Alert from '@vnti/ui/alert.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
@@ -23,6 +25,10 @@
 	<PageHeader title={t('nav.profiles.dataRequests')} subtitle={t('prof.dsr.description')} icon={Inbox}>
 		{#snippet actions()}<OpenToggle all={data.all} />{/snippet}
 	</PageHeader>
+	<FilterCard submitLabel={t('ui.search')} resetLabel={t('ui.reset')} resetHref="/profiles/data-requests">
+		{#if data.all}<input type="hidden" name="all" value="1" />{/if}
+		<DateRange range={data.range} />
+	</FilterCard>
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 	{#if data.requests.length === 0}<EmptyState title={t('prof.none')} icon={Inbox} />{/if}

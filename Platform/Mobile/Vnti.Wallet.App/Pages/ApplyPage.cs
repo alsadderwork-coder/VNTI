@@ -41,7 +41,7 @@ public sealed class ApplyPage : ContentPage
             _mode,
             selectAll,
             _products,
-            Ui.Card(new HorizontalStackLayout { Spacing = 8, Children = { consent, new Label { Text = "I consent to sending my verified profile, answers and documents to the destinations I selected. The service of the country where I registered sends them for me and can see which destinations I apply to and what I send.", VerticalOptions = LayoutOptions.Center, WidthRequest = 280, FontSize = 13 } } }),
+            Ui.Card(new HorizontalStackLayout { Spacing = 8, Children = { consent, new Label { Text = "I consent to sending my verified profile, answers and documents to the destinations I selected. The service of the country where I registered sends them for me and can see which destinations I apply to, what I send, and the status (not the reasons) of my trip clearances.", VerticalOptions = LayoutOptions.Center, WidthRequest = 280, FontSize = 13 } } }),
             submit);
     }
 

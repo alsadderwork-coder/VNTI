@@ -95,5 +95,8 @@ public static class ApiPipeline
 
     public static Guid AccountId(this ClaimsPrincipal user) => Guid.Parse(user.Subject());
 
+    /// <summary>OP item 10: a check by permission, never by role name.</summary>
+    public static bool Holds(this ClaimsPrincipal user, string permission) => user.FindAll(Core.Services.Security.VntiClaims.Permission).Any(c => c.Value == permission);
+
     public static string RoleOf(this ClaimsPrincipal user) => user.FindFirst(Core.Services.Security.VntiClaims.Role)?.Value ?? string.Empty;
 }

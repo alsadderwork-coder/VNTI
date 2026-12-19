@@ -89,7 +89,7 @@ public sealed class WalletIssuanceTests(PostgresFixture postgres)
         var supervisor = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");
         var number = verified.Disclosed["authorisation_number"]!.GetValue<string>();
         var authorisationId = (await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/TT/authorisations", ct)).EnumerateArray().Single(a => a.GetProperty("authorisationNumber").GetString() == number).GetProperty("id").GetGuid();
-        (await supervisor.PostAsJsonAsync($"/api/countries/TT/authorisations/{authorisationId}/status", new { status = "Suspended", reason = "Synthetic check pending" }, ct)).EnsureSuccessStatusCode();
+        (await supervisor.PostAsJsonAsync($"/api/countries/TT/authorisations/{authorisationId}/status", new { status = "Suspended", reasonCode = "new-information", note = "Synthetic check pending" }, ct)).EnsureSuccessStatusCode();
         var snapshot = await StatusAsync(tt, keys, status, ct);
         Assert.Equal(TokenStatus.Suspended, snapshot.StatusOf(status.Index));
         Assert.False(snapshot.IsExpired(DateTimeOffset.UtcNow.AddHours(23)));
@@ -98,7 +98,7 @@ public sealed class WalletIssuanceTests(PostgresFixture postgres)
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct), d => d[0].GetProperty("walletOffer").ValueKind == JsonValueKind.Null, "offer withdrawn at home");
 
         // Reinstated: valid again, and a new offer reaches the traveller.
-        (await supervisor.PostAsJsonAsync($"/api/countries/TT/authorisations/{authorisationId}/status", new { status = "Active", reason = "Check completed" }, ct)).EnsureSuccessStatusCode();
+        (await supervisor.PostAsJsonAsync($"/api/countries/TT/authorisations/{authorisationId}/status", new { status = "Active", reasonCode = "issue-resolved" }, ct)).EnsureSuccessStatusCode();
         Assert.Equal(TokenStatus.Valid, (await StatusAsync(tt, keys, status, ct)).StatusOf(status.Index));
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct), d => d[0].GetProperty("walletOffer").ValueKind == JsonValueKind.String, "offer after reinstatement");
 

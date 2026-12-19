@@ -25,6 +25,9 @@ public class WorkflowInstance
     /// <summary>ADR-049 decision 6: the nationality workflow the case runs; null for the product's default workflow.</summary>
     public virtual string? Variant { get; set; }
 
+    /// <summary>OP item 11: the country's screening workflow followed by the service's workflow, copied at receipt (JSON); null when none was set.</summary>
+    public virtual string? WorkflowJson { get; set; }
+
     protected WorkflowInstance()
     {
     }

@@ -60,6 +60,15 @@ public sealed class SvcWorkflowFacts(UnitOfWork unitOfWork, NodeSettings node, S
             facts[key] = value;
         }
 
+        // OP item 27: on a trip path, age and passport validity are read at the arrival date.
+        if (instance?.TripCheckId is { } tripCheckId && await session.GetAsync<TripCheck>(tripCheckId, cancellationToken) is { } trip)
+        {
+            foreach (var (key, value) in WorkflowFacts.DatedFacts(package.Applicant.DateOfBirth, package.Document.ExpiresOn, trip.ArrivalDate))
+            {
+                facts[key] = value;
+            }
+        }
+
         foreach (var (key, value) in Saved(instance))
         {
             facts[key] = value;
@@ -71,7 +80,7 @@ public sealed class SvcWorkflowFacts(UnitOfWork unitOfWork, NodeSettings node, S
     /// <summary>Facts that come from the package alone.</summary>
     public static Dictionary<string, string?> Static(DestinationApplication application, SubmissionPackageV1 package)
     {
-        var facts = WorkflowFacts.FromPackage(package, application.ApplicationNumber, application.ProductCode, application.ProductVersionNumber, application.Expedited, application.Priority);
+        var facts = WorkflowFacts.FromPackage(package, application.ApplicationNumber, application.ProductCode, application.ProductVersionNumber, application.Expedited, application.Priority, DateOnly.FromDateTime(application.ReceivedAt.UtcDateTime));
 
         // ADR-049 decision 5: this country's risk level, once assessed.
         if (application.RiskLevel is { } level)

@@ -50,7 +50,7 @@
       "employer": true,
       "employerRequired": false
     },
-    "homeAttestation": "accepted",
+    "firstApproval": "accepted",
     "benefits": {
       "fastTrackLanes": true
     },
@@ -572,6 +572,7 @@
               {
                 "id": "grant",
                 "type": "autoGrant",
+                "else": "review",
                 "next": "end"
               },
               {
@@ -731,6 +732,9 @@
       "name": "Demo preferences (synthetic)",
       "description": "ADR-049 demo seed: payment, card and non-member preferences and example risk rules. All values synthetic.",
       "body": {
+        "caseHandling": {
+          "timeZone": "America/Jamaica"
+        },
         "applications": {
           "acceptNonMemberNationals": true,
           "paymentMode": "single",
@@ -766,15 +770,15 @@
               }
             },
             {
-              "id": "no-home-attestation",
-              "name": "No home country attestation",
+              "id": "no-first-approval",
+              "name": "Not approved first by another country",
               "axis": "severity",
               "score": 2,
               "when": {
                 "combine": "and",
                 "rules": [
                   {
-                    "field": "application.homeAttestation",
+                    "field": "application.firstApproved",
                     "operator": "equals",
                     "value": "false"
                   }

@@ -10,6 +10,9 @@ public static class ConsentNotices
     /// <summary>Records made before the wording was versioned, and consents given without a traveller-facing text.</summary>
     public const string Unversioned = "unversioned";
 
-    /// <summary>Submission consent stating that the registering country's service sees the applications (ADR-037, 15 December 2026).</summary>
-    public const string SubmissionHomeVisibility = "submission-2026-12-15";
+    /// <summary>
+    /// Submission consent stating that the registering country's service sees the applications (ADR-037, 15 December 2026)
+    /// and, since OP item 16 (19 December 2026), the status of the traveller's trip clearances.
+    /// </summary>
+    public const string SubmissionHomeVisibility = "submission-2026-12-19";
 }

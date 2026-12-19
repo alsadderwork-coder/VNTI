@@ -10,7 +10,7 @@ using Vnti.Api.Common;
 namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
-/// ADR-028 (APEC Business Travel Card alignment): optional home-country attestation, the combined card,
+/// ADR-028 (APEC Business Travel Card alignment): the combined card, a service that requires a first approval (OP item 25),
 /// lanes-only participation, priority and fast-track, employer changes, lost-device reset, expiry
 /// reminders and one-step renewal. Synthetic data only.
 /// </summary>
@@ -19,87 +19,31 @@ public sealed class AbtcAlignmentTests(PostgresFixture postgres)
     private const string Lanes = "Synthetic fast-track lanes at all international airports (test only)";
 
     [Fact]
-    public async Task Home_country_attests_its_citizen_and_the_destination_that_requires_it_verifies_the_attestation()
+    public async Task A_service_that_requires_a_first_approval_cannot_be_the_first_approval_itself()
     {
-        await using var stack = await PilotStack.StartAsync(postgres, (country, builder) =>
-        {
-            if (country == "JM")
-            {
-                builder.UseSetting("Node:Programme:HomeAttestation", "true");
-                builder.UseSetting("Node:Programme:NationalityCode", "JAM");
-            }
-        });
+        // OP item 25 (replaces the home-country attestation): without a home approval product at JM and with no
+        // primary country, nobody approves before TT, so TT's service that requires it cannot be applied for.
+        await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
         var home = stack.Client("home");
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        await PublishAsync(stack, "TT", "TT visit (first approval required)", d => d["firstApproval"] = "required", ct);
         await PilotStack.WaitForAsync(
-            () => home.GetFromJsonAsync<JsonElement>("/country-profiles", ct),
-            p => p.EnumerateArray().Any(c => c.GetProperty("country").GetString() == "JM" && c.GetProperty("homeAttestation").GetBoolean()),
-            "JM country profile");
+            () => home.GetFromJsonAsync<JsonElement>("/catalogue", ct),
+            c => c.EnumerateArray().Any(e => e.GetProperty("destination").GetString() == "TT" && e.GetProperty("publication").GetProperty("firstApproval").GetString() == "required"),
+            "TT requires a first approval");
 
-        // TT now requires a home-country attestation and checks it in its workflow.
-        await PublishAsync(stack, "TT", "TT visit (home attestation)", d =>
-        {
-            d["homeAttestation"] = "required";
-            d.Remove("nationalityWorkflows"); // the sample's workflow for Jamaican citizens would skip this test's steps
-            d["workflow"] = new JsonObject
-            {
-                ["steps"] = JsonNode.Parse("""
-                    [
-                      { "id": "home", "type": "activity", "activity": "homeAttestation", "next": "assess" },
-                      { "id": "assess", "type": "policy", "next": "review" },
-                      { "id": "review", "type": "humanTask", "role": "officer", "next": "end" },
-                      { "id": "end", "type": "end" }
-                    ]
-                    """),
-            };
-        }, ct);
-
-        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"abtc-home-{Guid.NewGuid():N}@example.test", ct));
-        await TravellerFlow.ActivateProfileAsync(home, "Salem", $"Home{Guid.NewGuid():N}"[..12], "ABTCSA0001", ct, nationality: "JAM");
-
-        // Without the attestation the home does not send the application.
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"abtc-first-{Guid.NewGuid():N}@example.test", ct));
+        await TravellerFlow.ActivateProfileAsync(home, "Salem", $"First{Guid.NewGuid():N}"[..12], "ABTCSA0001", ct, nationality: "JAM");
         var refused = await SubmitAsync(home, "TT", "TT-PRECLEARANCE", priority: false, ct);
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        Assert.Contains("home-attestation", await refused.Content.ReadAsStringAsync(ct));
+        Assert.Contains("first-approval-required", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
 
-        // The traveller asks the home country; a supervisor there issues the attestation.
-        var offer = await home.GetFromJsonAsync<JsonElement>("/api/traveller/home-attestations", ct);
-        Assert.True(offer.GetProperty("offer").GetProperty("available").GetBoolean());
-        Assert.Equal("JM", offer.GetProperty("offer").GetProperty("homeCountry").GetString());
-        var requested = await home.PostAsJsonAsync("/api/traveller/home-attestations", new { consentGiven = true }, ct);
-        Assert.True(requested.IsSuccessStatusCode, await requested.Content.ReadAsStringAsync(ct));
-        Assert.Equal(HttpStatusCode.Conflict, (await home.PostAsJsonAsync("/api/traveller/home-attestations", new { consentGiven = true }, ct)).StatusCode);
-
+        // The attestation endpoints are gone.
+        Assert.Equal(HttpStatusCode.NotFound, (await home.GetAsync("/api/traveller/home-attestations", ct)).StatusCode);
         var jmSupervisor = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor@jm.vnti.test");
-        var officer = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
-        Assert.Equal(HttpStatusCode.Forbidden, (await officer.GetAsync("/api/countries/JM/home-attestations", ct)).StatusCode);
-        var queue = await PilotStack.WaitForAsync(() => jmSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/home-attestations", ct), q => q.GetArrayLength() == 1, "attestation request at JM");
-        var request = queue[0];
-        Assert.Equal("ABTCSA0001", request.GetProperty("documentNumber").GetString());
-        var issued = await jmSupervisor.PostAsJsonAsync($"/api/countries/JM/home-attestations/{request.GetProperty("id").GetGuid()}/issue", new { validityDays = 365, note = "Citizen in good standing (synthetic)" }, ct);
-        Assert.True(issued.IsSuccessStatusCode, await issued.Content.ReadAsStringAsync(ct));
-
-        await PilotStack.WaitForAsync(
-            () => home.GetFromJsonAsync<JsonElement>("/api/traveller/home-attestations", ct),
-            a => a.GetProperty("requests").EnumerateArray().Any(r => r.GetProperty("status").GetString() == "Issued"),
-            "attestation issued at the home");
-
-        // Now TT receives it and its workflow verifies the signature and the passport binding.
-        var submitted = await SubmitAsync(home, "TT", "TT-PRECLEARANCE", priority: true, ct);
-        Assert.True(submitted.IsSuccessStatusCode, await submitted.Content.ReadAsStringAsync(ct));
-        await PayAsync(home, sim, "TT", ct);
-        var ttOfficer = await TravellerFlow.SignedInAsync(stack, "TT", "officer@tt.vnti.test");
-        var cases = await PilotStack.WaitForAsync(() => ttOfficer.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "TT case under review");
-        Assert.True(cases[0].GetProperty("priority").GetBoolean());
-        var detail = await ttOfficer.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{cases[0].GetProperty("id").GetGuid()}", ct);
-        Assert.Contains(detail.GetProperty("checks").EnumerateArray(), c => c.GetProperty("checkKind").GetString() == "homeAttestation" && c.GetProperty("resultCode").GetString() == "passed");
-
-        // The combined card lists the attestation; it never shows the full passport number.
-        var card = await home.GetFromJsonAsync<JsonElement>("/api/traveller/card", ct);
-        Assert.Equal("JM", card.GetProperty("homeAttestationCountry").GetString());
-        Assert.DoesNotContain("ABTCSA0001", card.GetRawText());
+        Assert.Equal(HttpStatusCode.NotFound, (await jmSupervisor.GetAsync("/api/countries/JM/home-attestations", ct)).StatusCode);
     }
 
     [Fact]

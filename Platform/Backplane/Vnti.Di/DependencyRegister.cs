@@ -258,10 +258,14 @@ public static class DependencyRegister
         // ADR-038: workflow design and runs. HTTP steps call only connections named in configuration, without redirects.
         services.AddSingleton(configuration.GetSection(WorkflowConnectionOptions.Section).Get<WorkflowConnectionOptions>() ?? new WorkflowConnectionOptions());
         services.AddHttpClient(SvcWorkflowHttp.ClientName).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
-        services.AddScoped(sp => new SvcWorkflowHttp(sp.GetRequiredService<IHttpClientFactory>().CreateClient(SvcWorkflowHttp.ClientName), sp.GetRequiredService<WorkflowConnectionOptions>()));
+        services.AddSingleton<WorkflowConnectionsCache>();
+        services.AddScoped(sp => new SvcWorkflowHttp(sp.GetRequiredService<IHttpClientFactory>().CreateClient(SvcWorkflowHttp.ClientName), sp.GetRequiredService<WorkflowConnectionOptions>(), sp.GetRequiredService<WorkflowConnectionsCache>(), sp.GetRequiredService<FieldProtector>()));
+        services.AddScoped<SvcWorkflowConnections>();
         services.AddScoped<SvcWorkflowFacts>();
         services.AddScoped<SvcOwnHistory>();
+        services.AddScoped<Vnti.Infra.Services.Identity.SvcStaffDirectory>();
         services.AddScoped<SvcWorkflowBlocks>();
+        services.AddScoped<SvcActivityCatalogue>();
         services.AddScoped<SvcCountryForms>();
         services.AddScoped<SvcWorkflowRuns>();
         services.AddScoped<SvcWorkflowLibrary>();
@@ -300,12 +304,12 @@ public static class DependencyRegister
         services.AddScoped<SvcNodeReports>();
         services.AddScoped<SvcCrossBorder>();
         services.AddScoped<SvcCountryProfile>();
-        services.AddScoped<SvcHomeAttestations>();
         services.AddScoped<SvcScreening>();
         services.AddScoped<SvcRiskAssessment>();
         services.AddScoped<SvcScheduledJobs>();
         services.AddScoped<SvcMovement>();
         services.AddScoped<SvcTripChecks>();
+        services.AddScoped<SvcTripClearances>();
         services.AddSingleton(configuration.GetSection("Retention").Get<CaseRetentionOptions>() ?? new CaseRetentionOptions());
         services.AddScoped<SvcCaseRetention>();
         services.AddSingleton(sp => new NodeJobsWorker(
@@ -331,9 +335,9 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, WorkflowAdvanceHandler>();
         services.AddScoped<IMessageHandler, BorderWriteBackHandler>();
         services.AddScoped<IMessageHandler, NationalAuthorisationSyncHandler>();
-        services.AddScoped<IMessageHandler, DataAccessForwardHandler>();
+        services.AddScoped<IMessageHandler, CountryRequestHandler>();
+        services.AddScoped<IMessageHandler, CountryRequestAcknowledgedHandler>();
         services.AddScoped<IMessageHandler, DataAccessAnswerHandler>();
-        services.AddScoped<IMessageHandler, HomeAttestationRequestHandler>();
         services.AddScoped<IMessageHandler, EmployerChangedHandler>();
         services.AddScoped<IMessageHandler, WalletResetHandler>();
         services.AddScoped<IMessageHandler, TripDeclaredHandler>();
@@ -380,7 +384,6 @@ public static class DependencyRegister
         AddCountrySettings(services, homeCountry);
         services.AddSingleton(configuration.GetSection(HomeProgrammeOptions.Section).Get<HomeProgrammeOptions>() ?? new HomeProgrammeOptions());
         services.AddScoped(sp => Vault<SvcSubmissions>(sp));
-        services.AddScoped(sp => Vault<SvcHomeAttestationRequests>(sp));
         services.AddScoped(sp => Vault<SvcDataRights>(sp));
         var homeWallet = configuration.GetSection("Wallet").Get<HomeWalletOptions>() ?? new HomeWalletOptions();
         services.AddSingleton(new HomeWalletOptions { CredentialIssuers = new Dictionary<string, string>(homeWallet.CredentialIssuers, StringComparer.OrdinalIgnoreCase) });
@@ -400,7 +403,6 @@ public static class DependencyRegister
         services.AddSingleton(sp => new HttpAndroidRevocationList(sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(HttpAndroidRevocationList)), walletProvider, sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<SvcWalletProvider>();
         services.AddScoped(sp => Vault<SvcDisclosureLog>(sp));
-        services.AddScoped(sp => Vault<SvcDataAccessRouting>(sp));
         services.AddScoped(sp => Vault<SvcFinancialEvidence>(sp));
         // O14: the malware scanner for uploads; "none" until a country chooses an engine (its Business project may replace it).
         var scanOptions = configuration.GetSection(AttachmentScanOptions.Section).Get<AttachmentScanOptions>() ?? new AttachmentScanOptions();
@@ -415,6 +417,7 @@ public static class DependencyRegister
         services.AddSingleton(configuration.GetSection(CardOptions.Section).Get<CardOptions>() ?? new CardOptions());
         services.AddScoped(sp => Vault<SvcCards>(sp));
         services.AddScoped(sp => Vault<SvcTrips>(sp));
+        services.AddScoped(sp => Vault<SvcOurTravellersTrips>(sp));
 
         services.AddSingleton(sp => new HomeJobsWorker(
             sp.GetRequiredKeyedService<ISessionFactory>(VaultStoreKey),
@@ -435,12 +438,9 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, IssuerConsultationRequestHandler>();
         services.AddScoped<IMessageHandler, ProductPublishedHandler>();
         services.AddScoped<IMessageHandler, CarrierPolicyPublishedHandler>();
-        services.AddScoped<IMessageHandler, DataAccessRequestHandler>();
-        services.AddScoped<IMessageHandler, DataAccessResponseRouteHandler>();
         services.AddScoped<IMessageHandler, CountryProfileHandler>();
         services.AddScoped<IMessageHandler, CountryGrantChangedHandler>();
         services.AddSingleton<IGrantTokenSource, HomeGrantTokenSource>();
-        services.AddScoped<IMessageHandler, HomeAttestationResultHandler>();
         services.AddScoped<IMessageHandler>(sp => ActivatorUtilities.CreateInstance<NotifyTravellerHandler>(sp, sp.GetRequiredKeyedService<UnitOfWork>(VaultStoreKey)));
         return builder;
     }
@@ -546,6 +546,7 @@ public static class DependencyRegister
     private static void AddCountrySettings(IServiceCollection services, string? countryCode)
     {
         services.AddSingleton<Vnti.Infra.Services.Settings.CountrySettingsCache>();
+        services.AddSingleton<Vnti.Infra.Services.Settings.CountryDays>();
         services.AddScoped(sp => new Vnti.Infra.Services.Settings.SvcCountrySettings(
             sp.GetRequiredService<UnitOfWork>(), sp.GetRequiredService<SvcAudit>(), sp.GetRequiredService<Vnti.Infra.Services.Settings.CountrySettingsCache>(), sp.GetRequiredService<TimeProvider>(), countryCode));
     }
@@ -718,15 +719,6 @@ public sealed class SourceAttestations(AttestationService service) : ISourceAtte
     public async Task<AttestationCheck> VerifyAsync(string attestation, string issuer, Guid requestId)
     {
         var (body, problem) = await service.VerifyAsync(attestation, issuer, requestId.ToString("N"));
-        return new AttestationCheck(body is not null, body, problem);
-    }
-
-    public string SignHomeAttestation(Guid attestationId, System.Text.Json.JsonElement body, DateTimeOffset expiresAt) =>
-        service.SignHomeAttestation(attestationId.ToString("N"), body, expiresAt);
-
-    public async Task<AttestationCheck> VerifyHomeAttestationAsync(string attestation, string issuer)
-    {
-        var (body, _, problem) = await service.VerifyHomeAttestationAsync(attestation, issuer);
         return new AttestationCheck(body is not null, body, problem);
     }
 }

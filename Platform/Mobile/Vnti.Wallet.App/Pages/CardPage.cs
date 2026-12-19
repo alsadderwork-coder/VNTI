@@ -106,11 +106,6 @@ public sealed class CardPage : ContentPage
             _content.Children.Add(Ui.Note($"Passport {card.DocumentIssuingCountry} {number}{(card.DocumentExpiresOn is { } exp ? $" · expires {exp.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}" : string.Empty)}"));
         }
 
-        if (card.HomeAttestationCountry is { } home)
-        {
-            _content.Children.Add(Ui.Note($"Home-country attestation: {home}{(card.HomeAttestationExpiresAt is { } until ? $", until {until.LocalDateTime.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}" : string.Empty)}"));
-        }
-
         if (card.Destinations.Count == 0)
         {
             _content.Children.Add(Ui.Note("No valid authorisations yet."));

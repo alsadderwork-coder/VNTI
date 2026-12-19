@@ -5,10 +5,10 @@
 export const P = {
 	applicationsRead: 'applications.read',
 	applicationsDecide: 'applications.decide',
+	applicationsSupervise: 'applications.supervise',
 	authorisationsManage: 'authorisations.manage',
 	crossBorderRequest: 'cross-border.request',
 	crossBorderDecide: 'cross-border.decide',
-	homeAttestationDecide: 'home-attestation.decide',
 	paymentsRefund: 'payments.refund',
 	productsManage: 'products.manage',
 	verifiersManage: 'verifiers.manage',
@@ -16,6 +16,7 @@ export const P = {
 	auditRead: 'audit.read',
 	reportsRead: 'reports.read',
 	integrationsManage: 'integrations.manage',
+	connectionsManage: 'connections.manage',
 	usersManage: 'users.manage',
 	rolesManage: 'roles.manage',
 	settingsManage: 'settings.manage',
@@ -33,7 +34,8 @@ export const HP = {
 	trustStore: 'profiles.trust-store',
 	pkdSync: 'profiles.pkd-sync',
 	audit: 'profiles.audit',
-	integrations: 'profiles.integrations'
+	integrations: 'profiles.integrations',
+	trips: 'profiles.trips'
 } as const;
 
 /** What the built-in roles held before sign-in returned permissions; used only for a session cookie from before. */
@@ -41,7 +43,7 @@ const legacy: Record<string, string[]> = {
 	officer: [P.applicationsRead, P.applicationsDecide, P.crossBorderRequest],
 	supervisor: [
 		P.applicationsRead, P.applicationsDecide, P.authorisationsManage, P.paymentsRefund, P.productsManage, P.verifiersManage, P.notificationsManage,
-		P.auditRead, P.reportsRead, P.crossBorderRequest, P.crossBorderDecide, P.integrationsManage, P.homeAttestationDecide
+		P.auditRead, P.reportsRead, P.crossBorderRequest, P.crossBorderDecide, P.integrationsManage
 	],
 	'country-admin': [
 		P.usersManage, P.productsManage, P.verifiersManage, P.notificationsManage, P.auditRead, P.reportsRead, P.integrationsManage, P.rolesManage,

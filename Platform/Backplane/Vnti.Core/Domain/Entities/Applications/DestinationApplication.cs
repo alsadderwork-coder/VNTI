@@ -30,6 +30,14 @@ public class DestinationApplication : ISearchable
     /// <summary>ADR-063 (walkthrough item 5): keyed HMAC of name, date of birth and nationality, to find this country's own earlier decisions on the person.</summary>
     public virtual string? IdentityLookup { get; set; }
     public virtual string ApplicantNameProtected { get; set; } = string.Empty;
+
+    /// <summary>OP item 2: keyed HMAC of the normalised full name and of the surname, for exact name search.</summary>
+    public virtual string? NameLookup { get; set; }
+
+    public virtual string? SurnameLookup { get; set; }
+
+    /// <summary>OP item 19: keyed HMAC of passport number, issuing country and date of birth; another member's direct request matches on it.</summary>
+    public virtual string? PersonLookup { get; set; }
     public virtual string Nationality { get; protected set; } = string.Empty;
     public virtual DateTimeOffset ReceivedAt { get; protected set; }
     public virtual DateTimeOffset UpdatedAt { get; set; }

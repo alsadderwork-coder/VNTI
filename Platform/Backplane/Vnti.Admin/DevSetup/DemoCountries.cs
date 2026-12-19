@@ -117,7 +117,6 @@ public static class DemoCountries
         }
 
         settings.Add(new("Node:Programme:Participation", demo.Participation));
-        settings.Add(new("Node:Programme:HomeAttestation", "true"));
         settings.Add(new("Node:Programme:FastTrackLanes", $"Synthetic fast-track lanes at {demo.Name} international airports (demo only)"));
         var index = 0;
         foreach (var recognised in demo.LaneRecognition.Where(present.Contains))

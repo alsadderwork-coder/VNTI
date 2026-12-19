@@ -81,7 +81,7 @@ public sealed record CardDestination(string Destination, string ProductCode, str
 /// The combined card (ADR-028 decision 2): a view built from separately signed authorisations, not a credential.
 /// Verifiers check each destination's own credential.
 /// </summary>
-public sealed record CombinedCard(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, string? DocumentIssuingCountry, string? DocumentNumberMasked, DateOnly? DocumentExpiresOn, IReadOnlyList<CardDestination> Destinations, string? HomeAttestationCountry, DateTimeOffset? HomeAttestationExpiresAt, DateTimeOffset GeneratedAt, CardView? Card = null);
+public sealed record CombinedCard(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, string? DocumentIssuingCountry, string? DocumentNumberMasked, DateOnly? DocumentExpiresOn, IReadOnlyList<CardDestination> Destinations, DateTimeOffset GeneratedAt, CardView? Card = null);
 
 /// <summary>Home settings for the programme features of ADR-028.</summary>
 public sealed class HomeProgrammeOptions
@@ -128,7 +128,7 @@ public sealed class SvcSubmissions(
         SubmitAsync(accountId, input, renewing: null, cancellationToken);
 
     /// <summary>What every new line of an application is built from: the profile as it is now.</summary>
-    private sealed record ApplyContext(Traveller Traveller, PersonalDetails Personal, TravelDocument Document, FinancialAssertionsV1? Financial, IReadOnlyList<NameView> Names, EmployerV1? Employer, ContactDetailsV1? Contact, HomeAttestationRecord? HomeAttestation, DateTimeOffset Now);
+    private sealed record ApplyContext(Traveller Traveller, PersonalDetails Personal, TravelDocument Document, FinancialAssertionsV1? Financial, IReadOnlyList<NameView> Names, EmployerV1? Employer, ContactDetailsV1? Contact, DateTimeOffset Now);
 
     private async Task<ApplyContext> ContextAsync(Guid accountId, bool consentGiven, CancellationToken cancellationToken)
     {
@@ -154,8 +154,7 @@ public sealed class SvcSubmissions(
 
         var financial = await financialEvidence.LatestAssertionsAsync(traveller.Id, cancellationToken);
         var names = await profiles.ReadNamesAsync(traveller.Id, cancellationToken);
-        var homeAttestation = await LatestAttestationAsync(traveller.Id, document.Id, now, cancellationToken);
-        return new ApplyContext(traveller, personal, document, financial, names, ReadEmployer(traveller), profiles.ReadContact(traveller), homeAttestation, now);
+        return new ApplyContext(traveller, personal, document, financial, names, ReadEmployer(traveller), profiles.ReadContact(traveller), now);
     }
 
     private static void CheckItems(IReadOnlyList<SubmissionItem>? items)
@@ -195,6 +194,16 @@ public sealed class SvcSubmissions(
         // ADR-049 decision 1, ADR-051 decision 1: who approves first. A citizen's own country, through its home
         // approval product; for a citizen of a country that is not a member, the member country that holds the profile.
         var (firstApproval, approver, homeProduct, primary) = await FirstApproverAsync(traveller, context.Personal.Nationality, input.Items, cancellationToken);
+
+        // OP item 25: a service that requires another country's first approval cannot be that approval itself.
+        foreach (var item in input.Items)
+        {
+            var (product, _) = await ProductForAsync(item, cancellationToken);
+            if (product.Publication.FirstApproval == FirstApprovalModes.Required && ((homeProduct is null && primary is null) || ReferenceEquals(item, primary)))
+            {
+                throw ServiceProblemException.Invalid("first-approval-required", $"{item.Destination.ToUpperInvariant()} takes only applications that your home country or another chosen country approved first: choose another country to approve first");
+            }
+        }
         var approverProfile = await catalogue.ProfileAsync(approver, cancellationToken);
         var paymentMode = approverProfile?.PaymentMode is { } mode && PaymentModes.IsKnown(mode) ? mode : PaymentModes.PerCountry;
         var submission = Submission.Create(Guid.CreateVersion7(), traveller.Id, firstApproval, approver, paymentMode, context.Now);
@@ -751,7 +760,7 @@ public sealed class SvcSubmissions(
     /// <summary>The fields a destination receives (and the consent records), from what its product asks for. Throws when the profile lacks something required.</summary>
     private async Task<List<string>> DisclosureForAsync(Guid travellerId, string destination, ProductPublication publication, ApplyContext context, CancellationToken cancellationToken)
     {
-        var (financial, names, homeAttestation, employer) = (context.Financial, context.Names, context.HomeAttestation, context.Employer);
+        var (financial, names, employer) = (context.Financial, context.Names, context.Employer);
         // FR-FIN-002, 015: a product may require financial evidence; it receives only its authorised assertion groups.
         if (publication.FinancialEvidence == FinancialEvidenceModes.Required && financial is null)
         {
@@ -788,16 +797,14 @@ public sealed class SvcSubmissions(
             disclosed.Add("documents.supporting");
         }
 
-        // ADR-028: a home-country attestation and the employer go only where the product asks for them.
-        if (publication.HomeAttestation == HomeAttestationModes.Required && homeAttestation is null)
+        // OP item 25: which country approved first, and when, goes only where the service uses it. A service that
+        // requires it is checked when the first approver is known (SubmitAsync) and again at the destination's intake.
+        if (FirstApprovalModes.Uses(publication.FirstApproval))
         {
-            throw ServiceProblemException.Invalid("home-attestation", $"{destination} requires an attestation from your home country for this passport: ask for it in your profile first");
+            disclosed.Add(FirstApprovalField);
         }
 
-        if (HomeAttestationModes.Uses(publication.HomeAttestation) && homeAttestation is not null)
-        {
-            disclosed.Add("homeAttestation");
-        }
+        // ADR-028: the employer goes only where the product asks for it.
 
         if (identity?.EmployerRequired == true && employer is null)
         {
@@ -871,11 +878,7 @@ public sealed class SvcSubmissions(
             supportingData = supporting.Count == 0 ? null : supporting.Select(d => new DocumentData(d.DocumentType, d.IssuingCountry, profiles.DecryptNumber(d), d.ExpiresOn, d.ChipStatus.ToString())).ToList();
         }
 
-        HomeAttestationV1? attestation = null;
-        if (disclosed.Contains("homeAttestation") && passport is not null && await LatestAttestationAsync(traveller.Id, passport.Id, now, cancellationToken) is { } record)
-        {
-            attestation = new HomeAttestationV1(record.HomeCountry, record.Attestation!);
-        }
+        var firstApproved = disclosed.Contains(FirstApprovalField) ? await FirstApprovedAsync(draft, cancellationToken) : null;
 
         var employer = disclosed.Contains("employer") ? ReadEmployer(traveller) : null;
         var contact = disclosed.Contains("contact") ? profiles.ReadContact(traveller) : null;
@@ -892,18 +895,33 @@ public sealed class SvcSubmissions(
             PartialVerification.LevelOf(traveller.VettingBasis), await profiles.ConfirmationsAsync(traveller.Id, cancellationToken), residence);
         var mapping = await SubjectForAsync(traveller.Id, draft.Destination, cancellationToken);
         var package = new SubmissionPackageV1(draft.Id, draft.SubmissionId, mapping.SubjectId, draft.ProductCode, draft.ProductVersion, draft.Expedited, applicant, await DocumentDataAsync(carrying, cancellationToken), evidence, answers, consent.Id, disclosed, financial, supportingData,
-            draft.Priority, attestation, employer, renews, draft.SealedAnswers, sentAttachments, firstApproval, prepaid, contact,
+            draft.Priority, firstApproved, employer, renews, draft.SealedAnswers, sentAttachments, firstApproval, prepaid, contact,
             draft.WithheldAttachments?.Split(',', StringSplitOptions.RemoveEmptyEntries));
         draft.Status = DraftStatus.Submitting;
         draft.UpdatedAt = now;
         await session.EnqueueAsync(Deployments.Node(draft.Destination), MessageTypes.SubmissionPackage, MessagePurposes.ApplicationProcessing, draft.Id.ToString(), package, now, cancellationToken);
     }
 
-    private Task<HomeAttestationRecord?> LatestAttestationAsync(Guid travellerId, Guid documentId, DateTimeOffset now, CancellationToken cancellationToken) =>
-        vault.Session.Query<HomeAttestationRecord>()
-            .Where(r => r.TravellerId == travellerId && r.DocumentId == documentId && r.Status == HomeAttestationRecordStatus.Issued && r.ExpiresAt > now)
-            .OrderByDescending(r => r.ExpiresAt)
-            .FirstOrDefaultAsync(cancellationToken)!;
+    /// <summary>The disclosed-field name under which a destination receives the first approval (OP item 25).</summary>
+    public const string FirstApprovalField = "firstApproval";
+
+    /// <summary>
+    /// OP item 25: the country that approved this line's application first, when another line of the same application
+    /// is that approval and it was granted. Null for the first approval itself and for an application without one.
+    /// </summary>
+    private async Task<FirstApprovedV1?> FirstApprovedAsync(DestinationDraft draft, CancellationToken cancellationToken)
+    {
+        var submission = await vault.Session.GetAsync<Submission>(draft.SubmissionId, cancellationToken);
+        if (submission?.FirstApprovalDraftId is not { } gateId || gateId == draft.Id)
+        {
+            return null;
+        }
+
+        var gate = await vault.Session.GetAsync<DestinationDraft>(gateId, cancellationToken);
+        return gate is { Status: DraftStatus.Granted }
+            ? new FirstApprovedV1(submission.FirstApprover, submission.FirstApproval == FirstApprovalKind.Home ? "home" : "primary", gate.UpdatedAt)
+            : null;
+    }
 
     public async Task<IReadOnlyList<DraftView>> ListAsync(Guid accountId, CancellationToken cancellationToken)
     {
@@ -960,7 +978,7 @@ public sealed class SvcSubmissions(
     public async Task WithdrawAsync(Guid accountId, Guid draftId, CancellationToken cancellationToken)
     {
         var draft = await OwnDraftAsync(accountId, draftId, cancellationToken);
-        if (draft.Status is DraftStatus.Granted or DraftStatus.Refused or DraftStatus.Withdrawn or DraftStatus.Revoked or DraftStatus.NotAccepted or DraftStatus.NotForwarded)
+        if (draft.Status is DraftStatus.Granted or DraftStatus.Suspended or DraftStatus.Refused or DraftStatus.Withdrawn or DraftStatus.Revoked or DraftStatus.NotAccepted or DraftStatus.NotForwarded)
         {
             throw ServiceProblemException.Conflict("final", "this application is already decided");
         }
@@ -1076,12 +1094,12 @@ public sealed class SvcSubmissions(
             draft.WalletTxCodeProtected = protector.ProtectOptional(status.WalletTxCode);
         }
 
-        if (newStatus is DraftStatus.Revoked or DraftStatus.RequiresRelink)
+        if (newStatus is DraftStatus.Suspended or DraftStatus.Revoked or DraftStatus.RequiresRelink)
         {
             draft.CredentialJws = null;
         }
 
-        if (newStatus is DraftStatus.Revoked or DraftStatus.RequiresRelink or DraftStatus.Expired)
+        if (newStatus is DraftStatus.Suspended or DraftStatus.Revoked or DraftStatus.RequiresRelink or DraftStatus.Expired)
         {
             draft.WalletOffer = null;
             draft.WalletTxCodeProtected = null;
@@ -1089,7 +1107,7 @@ public sealed class SvcSubmissions(
 
         // ADR-063 (walkthrough item 13): the destination's reason and note for the traveller; this country's staff see
         // only the code (the note is stored encrypted and shown to the traveller alone).
-        if (status.ReasonCode is not null && newStatus is DraftStatus.Granted or DraftStatus.Refused)
+        if (status.ReasonCode is not null && newStatus is DraftStatus.Granted or DraftStatus.Refused or DraftStatus.Suspended or DraftStatus.Revoked)
         {
             draft.DecisionReasonCode = status.ReasonCode;
             draft.DecisionReasonLabelJson = status.ReasonLabel is null ? null : JsonSerializer.Serialize(status.ReasonLabel, Outbox.JsonOptions);
@@ -1286,10 +1304,6 @@ public sealed class SvcSubmissions(
             destinations.Add(new CardDestination(draft.Destination, draft.ProductCode, draft.ApplicationNumber, draft.ValidUntil, fastTrack, fastTrack ? profilesByCountry.GetValueOrDefault(draft.Destination)?.FastTrackLanes : null, draft.CredentialJws));
         }
 
-        var attestation = document is null ? null : await vault.Session.Query<HomeAttestationRecord>()
-            .Where(r => r.TravellerId == traveller.Id && r.DocumentId == document.Id && r.Status == HomeAttestationRecordStatus.Issued && r.ExpiresAt > now)
-            .OrderByDescending(r => r.ExpiresAt)
-            .FirstOrDefaultAsync(cancellationToken);
         var number = document is null ? null : profiles.DecryptNumber(document);
         return new CombinedCard(
             personal.GivenNames,
@@ -1300,8 +1314,6 @@ public sealed class SvcSubmissions(
             number is null ? null : new string('*', Math.Max(0, number.Length - 3)) + number[^Math.Min(3, number.Length)..],
             document?.ExpiresOn,
             destinations,
-            attestation?.HomeCountry,
-            attestation?.ExpiresAt,
             now);
     }
 

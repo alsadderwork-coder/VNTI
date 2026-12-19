@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DateRange from '#lib/DateRange.svelte';
 	import FilterCard from '@vnti/ui/filter-card.svelte';
 	import Input from '@vnti/ui/input.svelte';
 	import Label from '@vnti/ui/label.svelte';
@@ -30,8 +31,7 @@
 				</Select>
 			</Label>
 			<Label>{t('runs.step')}<Input name="step" class="font-mono" value={data.filter.step ?? ''} /></Label>
-			<Label>{t('runs.from')}<Input type="date" name="from" value={data.filter.from ?? ''} /></Label>
-			<Label>{t('runs.to')}<Input type="date" name="to" value={data.filter.to ?? ''} /></Label>
+			<DateRange range={data.range} />
 	</FilterCard>
 	{#if !data.runs.items.length}
 		<EmptyState icon={History} title={t('runs.empty')} />

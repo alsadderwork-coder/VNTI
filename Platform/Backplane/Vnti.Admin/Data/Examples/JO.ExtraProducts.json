@@ -304,6 +304,7 @@
             {
               "id": "grant",
               "type": "autoGrant",
+              "else": "review",
               "next": "card"
             },
             {

@@ -17,9 +17,4 @@ public interface ISourceAttestations
     /// <summary>Checks that <paramref name="attestation"/> was signed by <paramref name="issuer"/>, for this deployment, about this request.</summary>
     Task<AttestationCheck> VerifyAsync(string attestation, string issuer, Guid requestId);
 
-    /// <summary>Signs a home-country attestation that any destination can check (ADR-028); the attestation id becomes the token id.</summary>
-    string SignHomeAttestation(Guid attestationId, JsonElement body, DateTimeOffset expiresAt);
-
-    /// <summary>Checks a home-country attestation signed by <paramref name="issuer"/>.</summary>
-    Task<AttestationCheck> VerifyHomeAttestationAsync(string attestation, string issuer);
 }

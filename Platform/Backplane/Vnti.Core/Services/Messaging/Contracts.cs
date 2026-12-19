@@ -13,13 +13,16 @@ public static class MessageTypes
     public const string DocumentChanged = "Traveller.DocumentChanged.v1";
     public const string RelinkRequest = "Authorisation.RelinkRequest.v1";
 
-    /// <summary>Requesting node to home: ask another country for data about an applicant (FR-FED-003).</summary>
-    public const string DataAccessRequest = "DataAccess.Request.v1";
+    /// <summary>
+    /// OP item 19 (ADR-066): requesting node to provider node, directly: a signed request about a person, matched by the
+    /// provider on passport number, issuing country and date of birth. Never routed through the traveller's hosting country.
+    /// </summary>
+    public const string CountryRequest = "CountryRequest.v1";
 
-    /// <summary>Home to source node: the request under the source country's own subject id.</summary>
-    public const string DataAccessForward = "DataAccess.Forward.v1";
+    /// <summary>Provider node to requesting node: the request arrived; when the provider's response target falls due.</summary>
+    public const string CountryRequestAcknowledged = "CountryRequest.Acknowledged.v1";
 
-    /// <summary>Source node to home, and home to requesting node: the source country's answer.</summary>
+    /// <summary>Provider node to requesting node, directly: the signed answer.</summary>
     public const string DataAccessResponse = "DataAccess.Response.v1";
 
     /// <summary>Node to home: a verifier or carrier received data about a traveller (FR-AUD-011 disclosure log).</summary>
@@ -39,12 +42,6 @@ public static class MessageTypes
 
     /// <summary>Node to home: the country's participation tier, home attestation offer and fast-track lanes (ADR-028).</summary>
     public const string CountryProfile = "Catalogue.CountryProfile.v1";
-
-    /// <summary>Home to the traveller's home node: a citizen asks for a home-country attestation (ADR-028).</summary>
-    public const string HomeAttestationRequest = "HomeAttestation.Request.v1";
-
-    /// <summary>Home node to home: the attestation was issued, refused or revoked.</summary>
-    public const string HomeAttestationResult = "HomeAttestation.Result.v1";
 
     /// <summary>Home to node: the traveller changed the employer a destination received (ADR-028).</summary>
     public const string EmployerChanged = "Traveller.EmployerChanged.v1";
@@ -81,7 +78,6 @@ public static class MessagePurposes
     public const string TravellerNotification = "traveller-notification";
     public const string CrossBorderDataRequest = "cross-border-data-request";
     public const string DisclosureLog = "disclosure-log";
-    public const string HomeAttestation = "home-attestation";
 
     /// <summary>ADR-041: a declared trip, its pre-travel check and the issuer consultation it may make.</summary>
     public const string PreTravelCheck = "pre-travel-check";
@@ -163,7 +159,7 @@ public sealed record SubmissionPackageV1(
     FinancialAssertionsV1? Financial = null,
     IReadOnlyList<DocumentData>? SupportingDocuments = null,
     bool Priority = false,
-    HomeAttestationV1? HomeAttestation = null,
+    FirstApprovedV1? FirstApprovedBy = null,
     EmployerV1? Employer = null,
     string? RenewsApplicationNumber = null,
     string? SealedAnswers = null,
@@ -196,8 +192,11 @@ public sealed record EmployerV1(string Organisation, string Role, string Country
 /// <summary>ADR-051 decision 6: the traveller's postal address and phone, sent only where a service asks for them.</summary>
 public sealed record ContactDetailsV1(string AddressLine1, string? AddressLine2, string City, string? Region, string? PostalCode, string Country, string Phone);
 
-/// <summary>A home-country attestation as the home node signed it, forwarded unchanged (ADR-028).</summary>
-public sealed record HomeAttestationV1(string IssuingCountry, string Attestation);
+/// <summary>
+/// OP item 25 (replaces the home-country attestation of ADR-028): the country that approved this application first,
+/// <paramref name="Kind"/> home or primary, and when. Sent only where the destination's service uses it.
+/// </summary>
+public sealed record FirstApprovedV1(string Country, string Kind, DateTimeOffset ApprovedAt);
 
 /// <summary>
 /// Financial assertions derived by VNTI from a financial document or an open-banking connection
@@ -401,7 +400,7 @@ public sealed record ProductPublication(
     IReadOnlyList<string>? FinancialAssertions = null,
     IdentityRequirements? Identity = null,
     ProcessingTargets? Targets = null,
-    string? HomeAttestation = null,
+    string? FirstApproval = null,
     ProductBenefits? Benefits = null,
     IReadOnlyList<string>? TravelDocuments = null,
     string? NationalAuthorisation = null,
@@ -468,8 +467,11 @@ public static class NationalAuthorisationModes
 /// <summary>Facilitation a product grants beyond permission to travel (ADR-028). Admission stays the border's decision.</summary>
 public sealed record ProductBenefits(bool FastTrackLanes = false);
 
-/// <summary>How a product uses home-country attestations (ADR-028): never asked, sent when held, or needed to apply.</summary>
-public static class HomeAttestationModes
+/// <summary>
+/// OP item 25: how a destination's service uses the first approval by the traveller's home or primary country: ignored
+/// (not sent), used if present, or required (the application must come after another country's approval).
+/// </summary>
+public static class FirstApprovalModes
 {
     public const string None = "none";
     public const string Accepted = "accepted";
@@ -541,7 +543,8 @@ public static class DataAccessScopes
     /// <summary>A signed movement compliance summary of the source country only (FR-MOV-013..015).</summary>
     public const string MovementCompliance = "movement-compliance";
 
-    public static readonly IReadOnlyList<string> All = [ApplicationHistory, DecisionHistory, AuthorisationStatus, MovementCompliance];
+    /// <summary>OP item 16: movement compliance is withdrawn; its code stays only so an old request reads.</summary>
+    public static readonly IReadOnlyList<string> All = [ApplicationHistory, DecisionHistory, AuthorisationStatus];
 }
 
 public static class DataAccessOutcomes
@@ -549,33 +552,39 @@ public static class DataAccessOutcomes
     public const string Released = "Released";
     public const string Refused = "Refused";
 
-    /// <summary>Set by the home when it cannot route the request; the source country never saw it.</summary>
+    /// <summary>Set by the home when it cannot route the request; the source country never saw it. Old requests only.</summary>
     public const string Undeliverable = "Undeliverable";
+
+    /// <summary>OP item 19: the provider holds no record matching the person's documents and date of birth.</summary>
+    public const string NoRecord = "NoRecord";
 }
 
-/// <summary>Requesting node to home. The subject id is the requester's own; the home maps it.</summary>
-public sealed record DataAccessRequestV1(
+/// <summary>
+/// OP item 19: requesting node to provider node. Everything about the person travels inside the signed request
+/// (<see cref="CountryRequestBody"/>, a JWS by the requesting node for the provider node).
+/// </summary>
+public sealed record CountryRequestV1(Guid RequestId, string Attestation);
+
+/// <summary>A travel document the requester holds for the person: the current one first, then earlier ones.</summary>
+public sealed record CountryRequestDocument(string Number, string IssuingCountry);
+
+/// <summary>The signed content of a country request.</summary>
+public sealed record CountryRequestBody(
     Guid RequestId,
-    string SubjectId,
-    string SourceCountry,
+    string RequesterCountry,
+    string ProviderCountry,
     string ApplicationNumber,
+    IReadOnlyList<CountryRequestDocument> Documents,
+    DateOnly DateOfBirth,
     string Purpose,
     string LegalBasis,
     IReadOnlyList<string> Scope,
+    string? ExtraRequested,
     string RequestedBy,
     DateTimeOffset RequestedAt);
 
-/// <summary>Home to source node, under the source country's subject id. The requester's subject id never travels.</summary>
-public sealed record DataAccessForwardV1(
-    Guid RequestId,
-    string RequesterCountry,
-    string SubjectId,
-    string ApplicationNumber,
-    string Purpose,
-    string LegalBasis,
-    IReadOnlyList<string> Scope,
-    string RequestedBy,
-    DateTimeOffset RequestedAt);
+/// <summary>OP item 18: the provider's response target for this request, so both sides flag it when overdue.</summary>
+public sealed record CountryRequestAcknowledgedV1(Guid RequestId, DateTimeOffset DueAt);
 
 /// <summary>
 /// The source country's answer. Attestation is a JWS signed by the source node's federation key and
@@ -659,43 +668,11 @@ public static class ParticipationTiers
 /// <param name="ChipPassportRequired">ADR-063: only a passport whose chip VNTI verified is accepted.</param>
 /// <param name="ClearanceWindowHours">ADR-063: how many hours before departure trip clearance opens.</param>
 /// <param name="WithheldDocuments">ADR-063 (walkthrough item 12): as the hosting country, document types it does not send to a destination, as "CC:type".</param>
-public sealed record CountryProfileV1(string Country, string Participation, bool HomeAttestation, string? NationalityCode, string? FastTrackLanes, DateTimeOffset PublishedAt, IReadOnlyList<string>? LaneRecognition = null,
+public sealed record CountryProfileV1(string Country, string Participation, string? NationalityCode, string? FastTrackLanes, DateTimeOffset PublishedAt, IReadOnlyList<string>? LaneRecognition = null,
     bool AcceptsNonMemberNationals = true, string? PaymentMode = null, string? Currency = null, IReadOnlyDictionary<string, decimal>? ExchangeRates = null, string? CardIssue = null,
     int ReapplyAfterDays = 0, string? TravellerPortalUrl = null, bool AcceptsPartiallyVerified = true, bool TrustsOtherConfirmations = true,
     int MinimumAge = 18, int MinimumPassportValidityMonths = 6, bool ChipPassportRequired = false, int ClearanceWindowHours = 24,
     IReadOnlyList<string>? WithheldDocuments = null);
-
-/// <summary>Home to home node: the consented data a citizen sends to ask for a home-country attestation.</summary>
-public sealed record HomeAttestationRequestV1(Guid RequestId, string SubjectId, ApplicantData Applicant, DocumentData Document, IReadOnlyList<EvidenceSummary> Evidence, Guid ConsentId, DateTimeOffset RequestedAt);
-
-public static class HomeAttestationOutcomes
-{
-    public const string Issued = "Issued";
-    public const string Refused = "Refused";
-    public const string Revoked = "Revoked";
-}
-
-/// <summary>Home node to home. The attestation is set when issued; the reason when refused or revoked.</summary>
-public sealed record HomeAttestationResultV1(Guid RequestId, string Outcome, string? Attestation, DateTimeOffset? ExpiresAt, string? Reason, DateTimeOffset OccurredAt);
-
-public static class HomeAttestationStatements
-{
-    public const string Citizen = "citizen";
-    public const string NoConvictionOnRecord = "noConvictionOnRecord";
-}
-
-/// <summary>
-/// The signed body of a home-country attestation (ADR-028). It names no one: the subject digest binds it to
-/// the passport and date of birth, and a destination recomputes it from the package it received.
-/// </summary>
-public sealed record HomeAttestationBody(Guid AttestationId, string IssuingCountry, string Nationality, IReadOnlyList<string> Statements, string SubjectDigest, DateTimeOffset IssuedAt, DateTimeOffset ExpiresAt)
-{
-    public static string Digest(Guid attestationId, string documentIssuingCountry, string documentNumber, DateOnly dateOfBirth)
-    {
-        var input = $"{attestationId:N}|{documentIssuingCountry.ToUpperInvariant()}|{documentNumber.Trim().ToUpperInvariant()}|{dateOfBirth:yyyy-MM-dd}";
-        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(input)));
-    }
-}
 
 /// <summary>Home to node: the employer the destination holds for an application changed (null: removed).</summary>
 public sealed record EmployerChangedV1(Guid DraftId, string SubjectId, EmployerV1? Employer, Guid ConsentId, DateTimeOffset OccurredAt);
