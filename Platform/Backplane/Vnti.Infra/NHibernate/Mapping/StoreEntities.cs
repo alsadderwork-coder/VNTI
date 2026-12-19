@@ -26,7 +26,7 @@ public static class StoreEntities
     private static readonly Type[] Vault =
     [
         .. Common, typeof(Traveller), typeof(TravelDocument), typeof(TravellerName), typeof(EvidenceRecord), typeof(DuplicateReview),
-        typeof(SubjectMapping), typeof(ConsentRecord), typeof(DestinationDraft), typeof(DataSubjectRequest), typeof(IdentityContinuityCase), typeof(DataAccessRoute), typeof(FinancialDocument), typeof(DisclosureRecord), typeof(HomeAttestationRecord), typeof(TravellerCard), typeof(CardPrintOrder),
+        typeof(SubjectMapping), typeof(ConsentRecord), typeof(DestinationDraft), typeof(DataSubjectRequest), typeof(IdentityContinuityCase), typeof(DataAccessRoute), typeof(FinancialDocument), typeof(DisclosureRecord), typeof(TravellerCard), typeof(CardPrintOrder),
         typeof(TravellerAttachment), typeof(TravellerTrip), typeof(Submission), typeof(InPersonConfirmation),
     ];
 
@@ -38,7 +38,7 @@ public static class StoreEntities
         typeof(WorkflowStepLog), typeof(ReviewTask), typeof(WorkflowBranch), typeof(WorkflowWait), typeof(ExternalCheck), typeof(AssessmentFinding),
         typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(WalletOffer), typeof(WalletNonce), typeof(WalletAuthorization), typeof(WalletAccessToken), typeof(PresentationSession), typeof(Verifier), typeof(CrossBorderRequest), typeof(ScreeningHit), typeof(NotificationTemplate), typeof(CarrierPolicy), typeof(AdapterSettingChange),
         typeof(PassengerBooking), typeof(AirlineEvent), typeof(MovementEvent), typeof(MovementDiscrepancy),
-        typeof(RetiredStatusIndex), typeof(HomeAttestationCase), typeof(CaseAttachment),
+        typeof(RetiredStatusIndex), typeof(CaseAttachment),
         typeof(WorkflowBlock), typeof(WorkflowLibraryItem), typeof(StaffRole), typeof(PermissionOverride), typeof(AccountAccess), typeof(IntegrationClient), typeof(PartnerCredential), typeof(CountrySettingsVersion),
         typeof(TripCheck), typeof(SeedHistory), typeof(CountryForm),
     ];

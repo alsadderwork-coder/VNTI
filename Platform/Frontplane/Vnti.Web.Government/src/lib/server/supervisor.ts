@@ -12,8 +12,8 @@ export function requirePermission(locals: App.Locals, ...permissions: string[]) 
 	return account;
 }
 
-/** Supervisor pages: authorisations, country requests, home attestations. */
-export const requireSupervisor = (locals: App.Locals) => requirePermission(locals, P.authorisationsManage, P.crossBorderDecide, P.homeAttestationDecide);
+/** Supervisor pages: authorisations, country requests. */
+export const requireSupervisor = (locals: App.Locals) => requirePermission(locals, P.authorisationsManage, P.crossBorderDecide);
 
 /** Configuration pages (products, verifiers, audit, dashboard). */
 export const requireConfiguration = (locals: App.Locals) => requirePermission(locals, P.auditRead, P.productsManage);

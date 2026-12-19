@@ -29,7 +29,7 @@ public sealed record ProductDefinition(
     IdentityRequirements? Identity = null,
     ProcessingTargets? Targets = null,
     string? FeeDue = null,
-    string? HomeAttestation = null,
+    string? FirstApproval = null,
     ProductBenefits? Benefits = null,
     IReadOnlyList<string>? TravelDocuments = null,
     string? NationalAuthorisation = null,
@@ -83,7 +83,7 @@ public sealed record ProductDefinition(
     };
 
     public ProductPublication ToPublication(PlatformFeeSnapshot? platformFee = null) =>
-        new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions, Identity, Targets, HomeAttestation, Benefits, TravelDocuments, NationalAuthorisation, Kind,
+        new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions, Identity, Targets, FirstApproval, Benefits, TravelDocuments, NationalAuthorisation, Kind,
             Content, Attachments, MaxEntries, platformFee, DefaultLanguage, Lookups, Forms, PaymentRequired);
 
     public static ProductDefinition Parse(string json) =>
@@ -314,16 +314,10 @@ public sealed record ProductDefinition(
             }
         }
 
-        // ADR-028: a product may accept or require a home-country attestation; the activity re-verifies it.
-        if (HomeAttestation is not (null or HomeAttestationModes.None or HomeAttestationModes.Accepted or HomeAttestationModes.Required))
+        // OP item 25: how the service uses the home or primary country's first approval.
+        if (FirstApproval is not (null or FirstApprovalModes.None or FirstApprovalModes.Accepted or FirstApprovalModes.Required))
         {
-            problems.Add("homeAttestation must be none, accepted or required");
-        }
-
-        var attestationSteps = AllWorkflows().Any(w => w.Workflow.Steps?.Any(s => s.Type == StepTypes.Activity && s.Activity == WorkflowActivities.HomeAttestation) == true);
-        if (attestationSteps && !HomeAttestationModes.Uses(HomeAttestation))
-        {
-            problems.Add("a homeAttestation activity step needs homeAttestation accepted or required");
+            problems.Add("firstApproval must be none, accepted or required");
         }
 
         if (Identity is { EmployerRequired: true, Employer: false })
@@ -365,9 +359,9 @@ public sealed record ProductDefinition(
         // ADR-049 decision 1: a home approval decides for the traveller's own country only; it grants nothing to travel.
         if (Kind == ProductKinds.HomeApproval)
         {
-            if (Benefits?.FastTrackLanes == true || NationalAuthorisation == NationalAuthorisationModes.Linked || HomeAttestationModes.Uses(HomeAttestation) || Attachments is { Count: > 0 })
+            if (Benefits?.FastTrackLanes == true || NationalAuthorisation == NationalAuthorisationModes.Linked || FirstApprovalModes.Uses(FirstApproval) || Attachments is { Count: > 0 })
             {
-                problems.Add("a homeApproval product has no lanes, national link, home attestation or documents");
+                problems.Add("a homeApproval product has no lanes, national link, first approval use or documents");
             }
 
             if (AllWorkflows().Any(w => w.Workflow.Steps?.Any(s => s.Type == StepTypes.Activity && s.Activity is WorkflowActivities.CardIssuance or WorkflowActivities.ConsultIssuer) == true))
@@ -609,9 +603,6 @@ public static class WorkflowActivities
     /// <summary>FR-PAY-012: the fee falls due here; the run waits for the payment to be confirmed.</summary>
     public const string Payment = "payment";
 
-    /// <summary>ADR-028: the destination re-verifies the home-country attestation in the package.</summary>
-    public const string HomeAttestation = "homeAttestation";
-
     /// <summary>
     /// ADR-034: the destination verifies the traveller itself with its own identity provider (chip, selfie with
     /// liveness against the chip photo). The traveller completes the provider's session; the run waits for its result.
@@ -633,7 +624,7 @@ public static class WorkflowActivities
     /// <summary>ADR-049 decision 5: re-runs this country's risk matrix with everything the run knows so far. Never waits.</summary>
     public const string RiskAssessment = "riskAssessment";
 
-    public static readonly IReadOnlyList<string> All = [Screening, Sltd, ChipVerification, IdentityEvidence, FinancialEvidence, Payment, HomeAttestation, DestinationIdentity, CardIssuance, ConsultIssuer, RiskAssessment];
+    public static readonly IReadOnlyList<string> All = [Screening, Sltd, ChipVerification, IdentityEvidence, FinancialEvidence, Payment, DestinationIdentity, CardIssuance, ConsultIssuer, RiskAssessment];
 
     /// <summary>Activities that wait for something outside the run; they cannot sit in a parallel branch.</summary>
     public static bool Waits(string? activity) => activity is Payment or DestinationIdentity or ConsultIssuer;
@@ -713,7 +704,7 @@ public sealed record HttpStepConfig(
     /// <summary>Facts an HTTP step may send. Identity data (names, document number, date of birth) never leaves by this route.</summary>
     public static bool MaySend(string fact) =>
         fact is WorkflowFacts.Expedited or WorkflowFacts.Priority or WorkflowFacts.FirstVisit or WorkflowFacts.PartiallyVerified or WorkflowFacts.VettingBasis or WorkflowFacts.Nationality
-            or WorkflowFacts.AllSatisfied or WorkflowFacts.HomeAttestation or HttpFacts.ApplicationNumber or HttpFacts.ProductCode or HttpFacts.ProductVersion
+            or WorkflowFacts.AllSatisfied or WorkflowFacts.FirstApproved or HttpFacts.ApplicationNumber or HttpFacts.ProductCode or HttpFacts.ProductVersion
         || fact.StartsWith(WorkflowFacts.ActivityPrefix, StringComparison.Ordinal)
         || fact.StartsWith(WorkflowFacts.FindingPrefix, StringComparison.Ordinal)
         || fact.StartsWith(WorkflowFacts.HttpPrefix, StringComparison.Ordinal);

@@ -211,36 +211,4 @@
 		</CardContent>
 	</Card>
 
-	{#if data.attestations}
-		{@const att = data.attestations}
-		{@const latest = att.requests[0]}
-		<Card>
-			<CardHeader icon={Stamp}>
-				<CardTitle>{t('profile.attestation.title')}</CardTitle>
-				<CardDescription>{t('profile.attestation.lead')}</CardDescription>
-			</CardHeader>
-			<CardContent class="grid gap-4 text-sm">
-				{#if form?.section === 'attestation' && form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
-				{#each att.requests as r (r.id)}
-					<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
-						<span>{r.homeCountry} · {f.dateTime(r.requestedAt)}{r.forCurrentPassport ? '' : ` · ${t('profile.attestation.oldPassport')}`}</span>
-						<span class="flex items-center gap-2">
-							{#if r.expiresAt && r.status === 'Issued'}<span class="text-xs text-muted-foreground">{t('card.until', { when: f.date(r.expiresAt) })}</span>{/if}
-							<Badge variant={statusVariant(r.status) as never}>{status(r.status)}</Badge>
-						</span>
-						{#if r.reason}<p class="w-full text-xs text-muted-foreground">{r.reason}</p>{/if}
-					</div>
-				{/each}
-				{#if !att.offer.available}
-					<p class="text-muted-foreground">{t('profile.attestation.notOffered', { nationality: att.offer.nationality || '?' })}</p>
-				{:else if !latest || !latest.forCurrentPassport || latest.status === 'Refused' || latest.status === 'Revoked' || (latest.expiresAt && new Date(latest.expiresAt) < new Date())}
-					<form method="POST" action="?/homeAttestation" class="grid gap-3">
-						<p class="text-muted-foreground">{t('profile.attestation.offer', { country: att.offer.homeCountry ?? '' })}</p>
-						<label class="flex items-start gap-2"><input type="checkbox" name="consent" required class="mt-0.5" /><span>{t('profile.attestation.consent', { country: att.offer.homeCountry ?? '' })}</span></label>
-						<div><Button type="submit" variant="outline" disabled={!activeDocument}>{t('profile.attestation.request')}</Button></div>
-					</form>
-				{/if}
-			</CardContent>
-		</Card>
-	{/if}
 </div>

@@ -5,7 +5,7 @@
  */
 export const STEP_TYPES = ['activity', 'externalCheck', 'policy', 'branch', 'humanTask', 'autoGrant', 'timer', 'waitForEvent', 'parallel', 'http', 'notification', 'block', 'end'] as const;
 export type StepType = (typeof STEP_TYPES)[number];
-export const ACTIVITIES = ['screening', 'sltd', 'chipVerification', 'identityEvidence', 'financialEvidence', 'homeAttestation', 'payment', 'destinationIdentity', 'cardIssuance'] as const;
+export const ACTIVITIES = ['screening', 'sltd', 'chipVerification', 'identityEvidence', 'financialEvidence', 'payment', 'destinationIdentity', 'cardIssuance'] as const;
 export const CHECKS = ['screening', 'sltd'] as const;
 
 /** A rule of a condition tree (ADR-038 C5): field, operator and a value or list of values. */

@@ -152,9 +152,10 @@ public sealed class SvcIntake(
             return;
         }
 
-        if (definition.HomeAttestation == HomeAttestationModes.Required && package.HomeAttestation is null)
+        // OP item 25: the service takes only applications another country (home or primary) approved first.
+        if (definition.FirstApproval == FirstApprovalModes.Required && package.FirstApprovedBy is null)
         {
-            await caseStatus.NotifyNotAcceptedAsync(package, home, "home-attestation-missing", "This product needs an attestation from your home country. Ask for it in your profile, then apply again.", cancellationToken);
+            await caseStatus.NotifyNotAcceptedAsync(package, home, "first-approval-missing", "This country takes only applications that your home country or your first chosen country approved first.", cancellationToken);
             return;
         }
 

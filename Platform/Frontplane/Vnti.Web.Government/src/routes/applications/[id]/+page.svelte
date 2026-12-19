@@ -229,9 +229,9 @@
 					<div class="text-muted-foreground">{t('case.contact')}</div>
 					<div>{[d.package.contact.addressLine1, d.package.contact.addressLine2, d.package.contact.city, d.package.contact.region, d.package.contact.postalCode, d.package.contact.country].filter(Boolean).join(', ')} · <span dir="ltr">{d.package.contact.phone}</span> <span class="text-xs text-muted-foreground">{t('case.selfDeclared')}</span></div>
 				{/if}
-				{#if d.package?.homeAttestation}
-					<div class="text-muted-foreground">{t('case.homeAttestation')}</div>
-					<div>{t('case.homeAttestation.from', { country: d.package.homeAttestation.issuingCountry })}</div>
+				{#if d.package?.firstApprovedBy}
+					<div class="text-muted-foreground">{t('case.firstApproved')}</div>
+					<div>{t(d.package.firstApprovedBy.kind === 'home' ? 'case.firstApproved.home' : 'case.firstApproved.primary', { country: d.package.firstApprovedBy.country, date: fmt.date(d.package.firstApprovedBy.approvedAt) })}</div>
 				{/if}
 				{#each d.package?.applicant.names ?? [] as n, i (i)}
 					<div class="text-muted-foreground">{t('case.nameIn', { script: n.script, purpose: n.purpose })}</div>

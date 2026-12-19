@@ -8,7 +8,7 @@ public sealed class RiskMatrixBuilderTests
 {
     private static ConditionGroup When(string field, string value) => new(Rules: [new ConditionRule(field, ConditionOperators.EqualTo, value)]);
 
-    private static readonly Dictionary<string, string?> BothMatch = new() { ["applicant.firstVisit"] = "true", ["application.homeAttestation"] = "false" };
+    private static readonly Dictionary<string, string?> BothMatch = new() { ["applicant.firstVisit"] = "true", ["application.firstApproved"] = "false" };
 
     private static IReadOnlyList<string> Paint(int size, Func<int, int, string> level) =>
         [.. Enumerable.Range(1, size).SelectMany(l => Enumerable.Range(1, size).Select(s => level(l, s)))];
@@ -37,7 +37,7 @@ public sealed class RiskMatrixBuilderTests
         IReadOnlyList<RiskCriterion> criteria =
         [
             new("likely", "Likely but minor", RiskAxes.Cell, 0, When("applicant.firstVisit", "true"), Likelihood: 5, Severity: 1),
-            new("severe", "Severe but rare", RiskAxes.Cell, 0, When("application.homeAttestation", "false"), Likelihood: 1, Severity: 4),
+            new("severe", "Severe but rare", RiskAxes.Cell, 0, When("application.firstApproved", "false"), Likelihood: 1, Severity: 4),
         ];
 
         var axes = RiskEvaluator.Evaluate(new RiskMatrixSettings(criteria), BothMatch);

@@ -109,8 +109,6 @@ public sealed record CombinedCard(
     string? DocumentNumberMasked,
     DateOnly? DocumentExpiresOn,
     IReadOnlyList<CardDestination> Destinations,
-    string? HomeAttestationCountry,
-    DateTimeOffset? HomeAttestationExpiresAt,
     DateTimeOffset GeneratedAt,
     IssuedCard? Card = null);
 

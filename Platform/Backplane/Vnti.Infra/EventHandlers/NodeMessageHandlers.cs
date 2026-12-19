@@ -214,20 +214,6 @@ public sealed class DataAccessAnswerHandler(SvcCrossBorder crossBorder) : IMessa
         crossBorder.ReceiveResponseAsync(message.Read<DataAccessResponseV1>(), message.Sender, cancellationToken);
 }
 
-public sealed class HomeAttestationRequestHandler(SvcHomeAttestations homeAttestations) : IMessageHandler
-{
-    public string MessageType => MessageTypes.HomeAttestationRequest;
-
-    public string Purpose => MessagePurposes.HomeAttestation;
-
-    public StoreKind Store => StoreKind.Node;
-
-    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
-
-    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
-        homeAttestations.ReceiveAsync(message.Read<HomeAttestationRequestV1>(), message.Sender, cancellationToken);
-}
-
 public sealed class EmployerChangedHandler(SvcAuthorisations authorisations, UnitOfWork unitOfWork) : IMessageHandler
 {
     public string MessageType => MessageTypes.EmployerChanged;

@@ -8,6 +8,7 @@
     "contact": ""
   },
   "definition": {
+    "firstApproval": "accepted",
     "description": "Synthetic demo: the VNTI pre-clearance for Haiti, multiple entries while valid. Granted automatically when every finding is Satisfied; anything else goes to an officer.",
     "currency": "HTG",
     "fees": [
@@ -699,15 +700,15 @@
               }
             },
             {
-              "id": "no-home-attestation",
-              "name": "No home country attestation",
+              "id": "no-first-approval",
+              "name": "Not approved first by another country",
               "axis": "severity",
               "score": 2,
               "when": {
                 "combine": "and",
                 "rules": [
                   {
-                    "field": "application.homeAttestation",
+                    "field": "application.firstApproved",
                     "operator": "equals",
                     "value": "false"
                   }

@@ -14,9 +14,6 @@ public sealed class AttestationService(string deploymentId, SigningCredentials c
     public const string AttestationType = "vnti-attestation+jwt";
     public const string BodyClaim = "vnti_attestation";
 
-    /// <summary>Home-country attestations (ADR-028): typed apart from answers, addressed to any destination.</summary>
-    public const string HomeAttestationType = "vnti-home-attestation+jwt";
-    public const string AnyDestination = "vnti:destinations";
 
     /// <summary>Attestations are records the receiver keeps; they stay checkable for this long.</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(365);
@@ -43,45 +40,6 @@ public sealed class AttestationService(string deploymentId, SigningCredentials c
                 [BodyClaim] = body.Clone(),
             },
         });
-    }
-
-    /// <summary>Signs a home-country attestation valid until <paramref name="expires"/> for every destination.</summary>
-    public string SignHomeAttestation(string tokenId, JsonElement body, DateTimeOffset expires)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(tokenId);
-        var now = timeProvider.GetUtcNow().UtcDateTime;
-        if (expires.UtcDateTime <= now)
-        {
-            throw new ArgumentOutOfRangeException(nameof(expires), "An attestation must expire in the future.");
-        }
-
-        return _handler.CreateToken(new SecurityTokenDescriptor
-        {
-            TokenType = HomeAttestationType,
-            Issuer = deploymentId,
-            Audience = AnyDestination,
-            IssuedAt = now,
-            NotBefore = now,
-            Expires = expires.UtcDateTime,
-            SigningCredentials = credentials,
-            Claims = new Dictionary<string, object>
-            {
-                [JwtRegisteredClaimNames.Jti] = tokenId,
-                [BodyClaim] = body.Clone(),
-            },
-        });
-    }
-
-    /// <summary>Checks a home-country attestation from <paramref name="issuer"/>; returns its body and token id.</summary>
-    public async Task<(JsonElement? Body, string? TokenId, string? Problem)> VerifyHomeAttestationAsync(string attestation, string issuer)
-    {
-        var (token, problem) = await ValidateAsync(attestation, issuer, AnyDestination, HomeAttestationType);
-        if (token is null)
-        {
-            return (null, null, problem);
-        }
-
-        return token.TryGetPayloadValue<JsonElement>(BodyClaim, out var body) ? (body, token.Id, null) : (null, null, "attestation has no body");
     }
 
     /// <summary>Returns the body when the attestation is valid, otherwise the reason it is not.</summary>

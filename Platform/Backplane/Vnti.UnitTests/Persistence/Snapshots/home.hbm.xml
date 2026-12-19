@@ -288,7 +288,6 @@
     <property name="Participation">
       <column name="participation" not-null="true" unique="false" sql-type="text" />
     </property>
-    <property name="HomeAttestation" column="home_attestation" not-null="true" />
     <property name="NationalityCode">
       <column name="nationality_code" unique="false" sql-type="text" />
     </property>

@@ -45,7 +45,6 @@ public sealed partial class SvcWorkflowRuntime(
     SvcScreening screening,
     SvcFeeCheckout fees,
     ISltdProvider sltd,
-    ISourceAttestations attestations,
     SvcDestinationIdentity destinationIdentity,
     SvcWorkflowFacts facts,
     SvcWorkflowHttp http,
@@ -533,9 +532,11 @@ public sealed partial class SvcWorkflowRuntime(
                 await RecordAsync(application, WorkflowActivities.RiskAssessment, CheckStatus.Completed, outcome, detail, cancellationToken);
                 break;
 
-            case WorkflowActivities.HomeAttestation:
-                (outcome, detail) = await HomeAttestationAsync(package);
-                await RecordAsync(application, WorkflowActivities.HomeAttestation, CheckStatus.Completed, outcome, detail, cancellationToken);
+            case LegacyHomeAttestation:
+                // OP item 25: home-country attestations were removed; a workflow published before keeps running.
+                outcome = ActivityResults.Skipped;
+                detail = "home-country attestations were removed; the package carries the first approval where the service uses it";
+                await RecordAsync(application, LegacyHomeAttestation, CheckStatus.Completed, outcome, detail, cancellationToken);
                 break;
 
             case WorkflowActivities.Payment:
@@ -638,42 +639,8 @@ public sealed partial class SvcWorkflowRuntime(
         return (ActivityResults.Passed, string.Join(", ", reported.Select(e => e.Kind).Distinct(StringComparer.Ordinal)) + " passed");
     }
 
-    /// <summary>
-    /// Re-verifies the home-country attestation in the package (ADR-028): signed by the named country's node
-    /// (trust bundle), not expired, about this applicant's passport and date of birth, and for their nationality.
-    /// A missing attestation goes to an officer; a bad one fails (and an officer still decides).
-    /// </summary>
-    private async Task<(string Outcome, string Detail)> HomeAttestationAsync(SubmissionPackageV1 package)
-    {
-        if (package.HomeAttestation is not { } held)
-        {
-            return (ActivityResults.Review, "no home-country attestation was disclosed");
-        }
-
-        var check = await attestations.VerifyHomeAttestationAsync(held.Attestation, Deployments.Node(held.IssuingCountry));
-        if (!check.IsValid || check.Body is not { } element)
-        {
-            return (ActivityResults.Failed, $"attestation from {held.IssuingCountry} did not verify: {check.Problem}");
-        }
-
-        var body = element.Deserialize<HomeAttestationBody>(Outbox.JsonOptions);
-        if (body is null || body.IssuingCountry != held.IssuingCountry)
-        {
-            return (ActivityResults.Failed, "attestation body does not name its signer");
-        }
-
-        if (body.Nationality != package.Applicant.Nationality)
-        {
-            return (ActivityResults.Failed, $"attestation is for nationality {body.Nationality}, the applicant declared {package.Applicant.Nationality}");
-        }
-
-        if (body.SubjectDigest != HomeAttestationBody.Digest(body.AttestationId, package.Document.IssuingCountry, package.Document.Number, package.Applicant.DateOfBirth))
-        {
-            return (ActivityResults.Failed, "attestation is about another passport or person");
-        }
-
-        return (ActivityResults.Passed, $"{body.IssuingCountry} attests {string.Join(" and ", body.Statements)}, valid until {body.ExpiresAt:yyyy-MM-dd}");
-    }
+    /// <summary>The activity code of the removed home-country attestation (ADR-028), still met in older published workflows.</summary>
+    private const string LegacyHomeAttestation = "homeAttestation";
 
     private Task RecordAsync(DestinationApplication application, string activity, CheckStatus status, string result, string? detail, CancellationToken cancellationToken) =>
         unitOfWork.Session.SaveAsync(ExternalCheck.Create(Guid.CreateVersion7(), application.Id, activity, status, "node", null, result, detail, timeProvider.GetUtcNow()), cancellationToken);

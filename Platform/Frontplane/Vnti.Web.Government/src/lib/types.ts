@@ -28,26 +28,6 @@ export interface StaffRef {
 	email?: string | null;
 }
 
-/** ADR-028: this country, as home country, is asked to attest one of its citizens. */
-export interface HomeAttestationCase {
-	id: string;
-	requestId: string;
-	applicantName: string;
-	dateOfBirth: string;
-	nationality: string;
-	documentIssuingCountry: string;
-	documentNumber: string;
-	documentExpiresOn: string;
-	chipStatus: string;
-	evidence: { kind: string; outcome: string; confidence: number | null; provider: string; observedAt: string }[];
-	status: 'Pending' | 'Issued' | 'Refused' | 'Revoked';
-	receivedAt: string;
-	decidedBy: string | null;
-	reason: string | null;
-	decidedAt: string | null;
-	expiresAt: string | null;
-}
-
 export interface CaseDetail {
 	summary: CaseSummary;
 	retention?: { legalHold: boolean; legalHoldReason: string | null; contentRedactedAt: string | null } | null;
@@ -80,7 +60,8 @@ export interface CaseDetail {
 		employer?: { organisation: string; role: string; country: string; registrationNumber: string | null } | null;
 		/** ADR-051: address and phone, when the service asks for them. */
 		contact?: { addressLine1: string; addressLine2: string | null; city: string; region: string | null; postalCode: string | null; country: string; phone: string } | null;
-		homeAttestation?: { issuingCountry: string; attestation: string } | null;
+		/** OP item 25: the country that approved the application first, where the service uses it. */
+		firstApprovedBy?: { country: string; kind: 'home' | 'primary'; approvedAt: string } | null;
 		renewsApplicationNumber?: string | null;
 	} | null;
 	findings: { round: number; dimension: string; ruleId: string; outcome: string; explanation: string; evidenceRef: string | null; kind?: string | null; subject?: string | null }[];

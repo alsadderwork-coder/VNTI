@@ -58,7 +58,6 @@ public static class Permissions
     public const string ConnectionsManage = "connections.manage";
 
     /// <summary>Issue, refuse and revoke home-country attestations for this country's citizens (ADR-028).</summary>
-    public const string HomeAttestationDecide = "home-attestation.decide";
 
     // Relying parties (node)
     public const string VerifyAuthorisation = "authorisations.verify";
@@ -81,7 +80,6 @@ public static class Permissions
     public const string ExchangeStatus = "exchange.status";
     public const string ExchangeCards = "exchange.cards";
     public const string ExchangeAuthorisations = "exchange.authorisations";
-    public const string ExchangeAttestations = "exchange.attestations";
     public const string ExchangeDataRequests = "exchange.data-requests";
     public const string ExchangeTrips = "exchange.trips";
     public const string ExchangeCatalogue = "exchange.catalogue";
@@ -122,7 +120,7 @@ public static class Roles
         [
             Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.ApplicationsSupervise, Permissions.AuthorisationsManage, Permissions.PaymentsRefund,
             Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead,
-            Permissions.CrossBorderRequest, Permissions.CrossBorderDecide, Permissions.IntegrationsManage, Permissions.HomeAttestationDecide,
+            Permissions.CrossBorderRequest, Permissions.CrossBorderDecide, Permissions.IntegrationsManage,
             Permissions.WorkflowControl,
         ],
         // Administers the country deployment without reading case content (FR-ADM-001).
@@ -189,7 +187,6 @@ public static class PermissionCatalogue
         new(Permissions.AuthorisationsManage, "cases", "Manage authorisations", "إدارة التصاريح", true, false, false),
         new(Permissions.CrossBorderRequest, "cases", "Send country requests", "إرسال طلبات للدول", true, false, false),
         new(Permissions.CrossBorderDecide, "cases", "Decide country requests", "البت في طلبات الدول", true, false, false),
-        new(Permissions.HomeAttestationDecide, "cases", "Decide home attestations", "البت في شهادات البلد الأم", true, false, false),
         new(Permissions.PaymentsRefund, "cases", "Refund payments", "رد المدفوعات", true, false, false),
         new(Permissions.ProductsManage, "workflow", "Design products and workflows", "تصميم المنتجات وسير العمل", true, false, false),
         new(Permissions.VerifiersManage, "configuration", "Manage verifiers", "إدارة جهات التحقق", true, false, false),
@@ -220,7 +217,6 @@ public static class PermissionCatalogue
         new(Permissions.ExchangeStatus, "exchange-applications", "Send status changes and first entries", "إرسال تغييرات الحالة وأول دخول", false, false, false, true),
         new(Permissions.ExchangeCards, "exchange-applications", "Add a grant to a traveller's card", "إضافة تصريح إلى بطاقة المسافر", false, false, false, true),
         new(Permissions.ExchangeAuthorisations, "exchange-authorisations", "Report document, employer and device changes", "الإبلاغ عن تغيّر الوثيقة أو جهة العمل أو الجهاز", false, false, false, true),
-        new(Permissions.ExchangeAttestations, "exchange-authorisations", "Ask for home attestations and send results", "طلب شهادات البلد الأم وإرسال نتائجها", false, false, false, true),
         new(Permissions.ExchangeDataRequests, "exchange-requests", "Send and answer information requests", "إرسال طلبات المعلومات والرد عليها", false, false, false, true),
         new(Permissions.ExchangeTrips, "exchange-trips", "Send trips, check results and issuer questions", "إرسال الرحلات ونتائج الفحص وأسئلة جهة الإصدار", false, false, false, true),
         new(Permissions.ExchangeCatalogue, "exchange-publications", "Publish products, carrier rules and country profile", "نشر المنتجات وقواعد الناقلين وملف الدولة", false, false, false, true),

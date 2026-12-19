@@ -75,6 +75,11 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         Assert.Equal("destination", ttDetail.GetProperty("submission").GetProperty("stage").GetString());
         Assert.Equal("JM", ttDetail.GetProperty("submission").GetProperty("paidTo").GetString());
 
+        // OP item 25: TT's service uses the first approval, so the package says JM, the home country, approved it first.
+        var firstApproved = ttDetail.GetProperty("package").GetProperty("firstApprovedBy");
+        Assert.Equal("JM", firstApproved.GetProperty("country").GetString());
+        Assert.Equal("home", firstApproved.GetProperty("kind").GetString());
+
         await DecideAsync(stack, home, "TT", "Destination", grant: true, ct);
         submission = await PilotStack.WaitForAsync(() => SubmissionAsync(home, ct), s => s.GetProperty("cardReleasedAt").ValueKind != JsonValueKind.Null, "card released after every country decided");
         Assert.Equal("Completed", submission.GetProperty("status").GetString());

@@ -301,7 +301,6 @@ public static class DependencyRegister
         services.AddScoped<SvcNodeReports>();
         services.AddScoped<SvcCrossBorder>();
         services.AddScoped<SvcCountryProfile>();
-        services.AddScoped<SvcHomeAttestations>();
         services.AddScoped<SvcScreening>();
         services.AddScoped<SvcRiskAssessment>();
         services.AddScoped<SvcScheduledJobs>();
@@ -336,7 +335,6 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, CountryRequestHandler>();
         services.AddScoped<IMessageHandler, CountryRequestAcknowledgedHandler>();
         services.AddScoped<IMessageHandler, DataAccessAnswerHandler>();
-        services.AddScoped<IMessageHandler, HomeAttestationRequestHandler>();
         services.AddScoped<IMessageHandler, EmployerChangedHandler>();
         services.AddScoped<IMessageHandler, WalletResetHandler>();
         services.AddScoped<IMessageHandler, TripDeclaredHandler>();
@@ -383,7 +381,6 @@ public static class DependencyRegister
         AddCountrySettings(services, homeCountry);
         services.AddSingleton(configuration.GetSection(HomeProgrammeOptions.Section).Get<HomeProgrammeOptions>() ?? new HomeProgrammeOptions());
         services.AddScoped(sp => Vault<SvcSubmissions>(sp));
-        services.AddScoped(sp => Vault<SvcHomeAttestationRequests>(sp));
         services.AddScoped(sp => Vault<SvcDataRights>(sp));
         var homeWallet = configuration.GetSection("Wallet").Get<HomeWalletOptions>() ?? new HomeWalletOptions();
         services.AddSingleton(new HomeWalletOptions { CredentialIssuers = new Dictionary<string, string>(homeWallet.CredentialIssuers, StringComparer.OrdinalIgnoreCase) });
@@ -441,7 +438,6 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, CountryProfileHandler>();
         services.AddScoped<IMessageHandler, CountryGrantChangedHandler>();
         services.AddSingleton<IGrantTokenSource, HomeGrantTokenSource>();
-        services.AddScoped<IMessageHandler, HomeAttestationResultHandler>();
         services.AddScoped<IMessageHandler>(sp => ActivatorUtilities.CreateInstance<NotifyTravellerHandler>(sp, sp.GetRequiredKeyedService<UnitOfWork>(VaultStoreKey)));
         return builder;
     }
@@ -720,15 +716,6 @@ public sealed class SourceAttestations(AttestationService service) : ISourceAtte
     public async Task<AttestationCheck> VerifyAsync(string attestation, string issuer, Guid requestId)
     {
         var (body, problem) = await service.VerifyAsync(attestation, issuer, requestId.ToString("N"));
-        return new AttestationCheck(body is not null, body, problem);
-    }
-
-    public string SignHomeAttestation(Guid attestationId, System.Text.Json.JsonElement body, DateTimeOffset expiresAt) =>
-        service.SignHomeAttestation(attestationId.ToString("N"), body, expiresAt);
-
-    public async Task<AttestationCheck> VerifyHomeAttestationAsync(string attestation, string issuer)
-    {
-        var (body, _, problem) = await service.VerifyHomeAttestationAsync(attestation, issuer);
         return new AttestationCheck(body is not null, body, problem);
     }
 }

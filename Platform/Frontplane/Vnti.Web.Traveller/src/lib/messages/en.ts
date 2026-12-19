@@ -315,8 +315,6 @@ export const en = {
 	'apply.travelDocument': "Travel document for this destination",
 	'apply.travelDocument.passport': "Passport",
 	'apply.travelDocument.id': "National identity card",
-	'apply.attestationRequired': "Home-country attestation required",
-	'apply.attestationAccepted': "Home-country attestation accepted",
 	'apply.employerShared': "Employer shared",
 	'apply.employerRequired': "Employer required",
 	'apply.lanesOnly.title': "Fast-track lanes only (no applications taken)",
@@ -336,7 +334,6 @@ export const en = {
 	'card.noProfile': "Complete your profile first.",
 	'card.born': "Born {when}",
 	'card.passport': "Passport",
-	'card.attestation': "Home-country attestation",
 	'card.until': "until {when}",
 	'card.fastTrack': "Fast track",
 	'card.none': "No valid authorisations yet.",
@@ -369,13 +366,6 @@ export const en = {
 	'profile.employer.save': "Save employer",
 	'profile.employer.remove': "Remove employer",
 	'profile.employer.informed': "Told about the change: {destinations}.",
-	'profile.attestation.title': "Home-country attestation",
-	'profile.attestation.lead': "Optional. Your country of nationality can confirm that you are a citizen in good standing. Each destination decides whether it needs it.",
-	'profile.attestation.oldPassport': "earlier passport",
-	'profile.attestation.notOffered': "Your country of nationality ({nationality}) does not issue attestations through VNTI.",
-	'profile.attestation.offer': "{country} can attest your current passport.",
-	'profile.attestation.consent': "I agree that my name, date of birth, nationality, passport details and identity check summary are sent to {country} for this request.",
-	'profile.attestation.request': "Ask for an attestation",
 	'status.Requested': "Requested",
 	'status.Issued': "Issued",
 	'login.lead': "Sign in to your traveller account.",
@@ -642,5 +632,6 @@ export const en = {
 	'status.DocumentDataMatch': "Passport data matches your details",
 	'flow.withheld.required': "{country} asks for \"{document}\", but your hosting country does not send this type of document to {country}. Your application still goes; {country}'s officer decides without it.",
 	'flow.withheld.optional': "Your hosting country does not send \"{document}\" to {country}.",
-	'flow.financialFiles': "Your financial documents (the files and the figures checked from them) go to: {countries}."
+	'flow.financialFiles': "Your financial documents (the files and the figures checked from them) go to: {countries}.",
+	'apply.firstApprovalRequired': "Needs your home or first country's approval first"
 };

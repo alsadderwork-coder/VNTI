@@ -51,7 +51,6 @@ main home GET /api/traveller/data-requests profile.self
 main home GET /api/traveller/disclosures profile.self
 main home GET /api/traveller/document-types profile.self
 main home GET /api/traveller/financial profile.self
-main home GET /api/traveller/home-attestations profile.self
 main home GET /api/traveller/profile profile.self
 main home GET /api/traveller/profile/continuity profile.self
 main home GET /api/traveller/profile/employer profile.self
@@ -102,7 +101,6 @@ main home POST /api/traveller/card/reprint profile.self
 main home POST /api/traveller/data-requests profile.self
 main home POST /api/traveller/financial/documents profile.self
 main home POST /api/traveller/financial/open-banking profile.self
-main home POST /api/traveller/home-attestations profile.self
 main home POST /api/traveller/profile/chip/challenge profile.self
 main home POST /api/traveller/profile/continuity profile.self
 main home POST /api/traveller/profile/continuity/withdraw profile.self
@@ -163,7 +161,6 @@ main node GET /api/countries/{countryCode}/cross-border-requests/options cross-b
 main node GET /api/countries/{countryCode}/cross-border-requests/outgoing cross-border.request country
 main node GET /api/countries/{countryCode}/forms products.manage country
 main node GET /api/countries/{countryCode}/forms/{code} products.manage country
-main node GET /api/countries/{countryCode}/home-attestations home-attestation.decide country
 main node GET /api/countries/{countryCode}/integration-clients integration-clients.manage country
 main node GET /api/countries/{countryCode}/integration-clients/options integration-clients.manage country
 main node GET /api/countries/{countryCode}/integrations reports.read country
@@ -231,9 +228,6 @@ main node POST /api/countries/{countryCode}/country-profile/republish products.m
 main node POST /api/countries/{countryCode}/cross-border-requests cross-border.request country
 main node POST /api/countries/{countryCode}/cross-border-requests/{id:guid}/decide cross-border.decide country
 main node POST /api/countries/{countryCode}/forms/{code}/delete products.manage country
-main node POST /api/countries/{countryCode}/home-attestations/{id:guid}/issue home-attestation.decide country
-main node POST /api/countries/{countryCode}/home-attestations/{id:guid}/refuse home-attestation.decide country
-main node POST /api/countries/{countryCode}/home-attestations/{id:guid}/revoke home-attestation.decide country
 main node POST /api/countries/{countryCode}/integration-clients integration-clients.manage country
 main node POST /api/countries/{countryCode}/integration-clients/{id:guid}/approve integration-clients.manage country
 main node POST /api/countries/{countryCode}/integration-clients/{id:guid}/reinstate integration-clients.manage country

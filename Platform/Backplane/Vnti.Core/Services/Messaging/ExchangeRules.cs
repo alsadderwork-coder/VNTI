@@ -21,8 +21,6 @@ public static class ExchangeRules
         [MessageTypes.RelinkRequest] = Permissions.ExchangeAuthorisations,
         [MessageTypes.EmployerChanged] = Permissions.ExchangeAuthorisations,
         [MessageTypes.WalletReset] = Permissions.ExchangeAuthorisations,
-        [MessageTypes.HomeAttestationRequest] = Permissions.ExchangeAttestations,
-        [MessageTypes.HomeAttestationResult] = Permissions.ExchangeAttestations,
         [MessageTypes.CountryRequest] = Permissions.ExchangeDataRequests,
         [MessageTypes.CountryRequestAcknowledged] = Permissions.ExchangeDataRequests,
         [MessageTypes.DataAccessResponse] = Permissions.ExchangeDataRequests,

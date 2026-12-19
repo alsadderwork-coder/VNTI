@@ -236,7 +236,8 @@ public static class WorkflowFacts
     public const string Nationality = "applicant.nationality";
     public const string Expedited = "application.expedited";
     public const string Priority = "application.priority";
-    public const string HomeAttestation = "application.homeAttestation";
+    /// <summary>OP item 25: the home or primary country approved the application before it reached this country.</summary>
+    public const string FirstApproved = "application.firstApproved";
     public const string AllSatisfied = "assessment.allSatisfied";
     public const string ActivityPrefix = "activity.";
     public const string FindingPrefix = "finding.";
@@ -286,7 +287,7 @@ public static class WorkflowFacts
             [Nationality] = package.Applicant.Nationality,
             [Expedited] = Bool(expedited),
             [Priority] = Bool(priority),
-            [HomeAttestation] = Bool(package.HomeAttestation is not null),
+            [FirstApproved] = Bool(package.FirstApprovedBy is not null),
             [HttpFacts.ApplicationNumber] = applicationNumber,
             [HttpFacts.ProductCode] = productCode,
             [HttpFacts.ProductVersion] = productVersion.ToString(CultureInfo.InvariantCulture),
@@ -305,7 +306,7 @@ public static class WorkflowFacts
     {
         switch (field)
         {
-            case FirstVisit or PartiallyVerified or Expedited or Priority or HomeAttestation or AllSatisfied or TripIdentityRechecked or PreviouslyRefused or PreviouslyGranted or PreviouslyRevoked:
+            case FirstVisit or PartiallyVerified or Expedited or Priority or FirstApproved or AllSatisfied or TripIdentityRechecked or PreviouslyRefused or PreviouslyGranted or PreviouslyRevoked:
                 return FactTypes.Boolean;
             case VettingBasis:
                 return FactTypes.Choice;

@@ -118,5 +118,8 @@ export const opAr = {
 	"auth.confirm": "تأكيد",
 	"auth.revokeRequested": "طُلب إلغاء {number}. يجب أن يوافق عليه مشرف آخر.",
 	"auth.revokeApproved": "أُلغي التصريح {number}.",
-	"auth.revokeCancelled": "أُغلق طلب إلغاء {number}."
+	"auth.revokeCancelled": "أُغلق طلب إلغاء {number}.",
+	"case.firstApproved": "الموافقة الأولى",
+	"case.firstApproved.home": "وافقت عليه {country}، دولة موطن المسافر، بتاريخ {date}",
+	"case.firstApproved.primary": "وافقت عليه {country}، الدولة الأولى التي اختارها المسافر، بتاريخ {date}"
 } satisfies Record<keyof typeof opEn, string>;

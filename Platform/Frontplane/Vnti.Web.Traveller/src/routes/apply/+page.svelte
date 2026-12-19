@@ -45,7 +45,7 @@
 	const needsCheck = $derived(new Set(fa?.needsInPersonCheck ?? []));
 	const allKeys = $derived(data.catalogue.filter((i) => !needsCheck.has(i.destination)).map(key));
 	const deadlock = $derived(!data.amend && data.catalogue.length > 0 && data.catalogue.every((i) => needsCheck.has(i.destination)));
-	const attestationLabel = (mode: string | null | undefined) => (mode === 'required' ? t('apply.attestationRequired') : mode === 'accepted' ? t('apply.attestationAccepted') : null);
+	const firstApprovalLabel = (mode: string | null | undefined) => (mode === 'required' ? t('apply.firstApprovalRequired') : null);
 	const accepted = (item: CatalogueItem) => (item.publication.travelDocuments?.length ? item.publication.travelDocuments : ['P']);
 	const documentChoices = (item: CatalogueItem) => accepted(item).filter((d) => data.heldDocuments.includes(d));
 	const inputType = (kind: string) => (kind === 'number' ? 'number' : kind === 'date' ? 'date' : 'text');
@@ -104,7 +104,7 @@
 								{#if item.publication.kind === 'laneEnrolment'}<Badge variant="outline">{t('apply.laneEnrolment')}</Badge>{/if}
 								{#if item.publication.nationalAuthorisation === 'linked'}<Badge variant="outline">{t('apply.nationallyLinked')}</Badge>{/if}
 								{#if accepted(item).includes('ID')}<Badge variant="outline">{t('apply.idCardAccepted')}</Badge>{/if}
-								{#if attestationLabel(item.publication.homeAttestation)}<Badge variant="outline">{attestationLabel(item.publication.homeAttestation)}</Badge>{/if}
+								{#if firstApprovalLabel(item.publication.firstApproval)}<Badge variant="outline">{firstApprovalLabel(item.publication.firstApproval)}</Badge>{/if}
 								{#if item.publication.identity?.employer}<Badge variant="outline">{item.publication.identity.employerRequired ? t('apply.employerRequired') : t('apply.employerShared')}</Badge>{/if}
 							</div>
 						</div>

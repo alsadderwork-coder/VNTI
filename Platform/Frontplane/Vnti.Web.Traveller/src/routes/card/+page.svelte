@@ -88,12 +88,6 @@
 						<span dir="ltr">{card.documentIssuingCountry} {card.documentNumberMasked}{card.documentExpiresOn ? ` · ${f.date(card.documentExpiresOn)}` : ''}</span>
 					</div>
 				{/if}
-				{#if card.homeAttestationCountry}
-					<div class="flex flex-wrap justify-between gap-x-4 gap-y-1 border-b pb-2">
-						<span class="text-muted-foreground">{t('card.attestation')}</span>
-						<span>{card.homeAttestationCountry}{card.homeAttestationExpiresAt ? ` · ${t('card.until', { when: f.date(card.homeAttestationExpiresAt) })}` : ''}</span>
-					</div>
-				{/if}
 				{#each card.destinations as d (d.destination + d.productCode)}
 					<div class="grid gap-1 rounded-lg border p-3">
 						<div class="flex flex-wrap items-center justify-between gap-2">

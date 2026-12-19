@@ -320,8 +320,6 @@ export const ar = {
 	'apply.travelDocument': "وثيقة السفر لهذه الوجهة",
 	'apply.travelDocument.passport': "جواز السفر",
 	'apply.travelDocument.id': "بطاقة الهوية الوطنية",
-	'apply.attestationRequired': "شهادة بلد الجنسية مطلوبة",
-	'apply.attestationAccepted': "شهادة بلد الجنسية مقبولة",
 	'apply.employerShared': "تتم مشاركة جهة العمل",
 	'apply.employerRequired': "جهة العمل مطلوبة",
 	'apply.lanesOnly.title': "مسارات سريعة فقط (لا تستقبل طلبات)",
@@ -341,7 +339,6 @@ export const ar = {
 	'card.noProfile': "أكمل ملفك الشخصي أولاً.",
 	'card.born': "تاريخ الميلاد {when}",
 	'card.passport': "جواز السفر",
-	'card.attestation': "شهادة بلد الجنسية",
 	'card.until': "حتى {when}",
 	'card.fastTrack': "مسار سريع",
 	'card.none': "لا توجد تصاريح سارية بعد.",
@@ -374,13 +371,6 @@ export const ar = {
 	'profile.employer.save': "حفظ جهة العمل",
 	'profile.employer.remove': "حذف جهة العمل",
 	'profile.employer.informed': "تم إبلاغ: {destinations}.",
-	'profile.attestation.title': "شهادة بلد الجنسية",
-	'profile.attestation.lead': "اختياري. يمكن لبلد جنسيتك تأكيد أنك مواطن بوضع سليم. كل وجهة تقرر إن كانت تحتاجها.",
-	'profile.attestation.oldPassport': "جواز سابق",
-	'profile.attestation.notOffered': "بلد جنسيتك ({nationality}) لا يصدر شهادات عبر VNTI.",
-	'profile.attestation.offer': "يمكن لـ {country} إصدار شهادة لجواز سفرك الحالي.",
-	'profile.attestation.consent': "أوافق على إرسال اسمي وتاريخ ميلادي وجنسيتي وبيانات جوازي وملخص التحقق من الهوية إلى {country} لهذا الطلب.",
-	'profile.attestation.request': "طلب شهادة",
 	'status.Requested': "مطلوب",
 	'status.Issued': "صادر",
 	'login.lead': "سجّل الدخول إلى حساب المسافر.",
@@ -647,5 +637,6 @@ export const ar = {
 	'status.DocumentDataMatch': "تطابق بيانات الجواز مع بياناتك",
 	'flow.withheld.required': "تطلب {country} «{document}»، لكن الدولة المستضيفة لا ترسل هذا النوع من المستندات إلى {country}. سيُرسل طلبك، ويقرر موظف {country} من دونه.",
 	'flow.withheld.optional': "لا ترسل الدولة المستضيفة «{document}» إلى {country}.",
-	'flow.financialFiles': "تُرسل مستنداتك المالية (الملفات والأرقام المستخرجة منها) إلى: {countries}."
+	'flow.financialFiles': "تُرسل مستنداتك المالية (الملفات والأرقام المستخرجة منها) إلى: {countries}.",
+	'apply.firstApprovalRequired': "يتطلب موافقة دولة موطنك أو دولتك الأولى أولاً"
 } satisfies Record<keyof typeof en, string>;

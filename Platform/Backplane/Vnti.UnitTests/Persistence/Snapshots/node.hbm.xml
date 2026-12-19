@@ -1168,47 +1168,6 @@
     </property>
     <property name="RetiredAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="retired_at" not-null="true" />
   </class>
-  <class name="HomeAttestationCase" table="home_attestation_case">
-    <id name="Id" column="id" type="Guid">
-      <generator class="assigned" />
-    </id>
-    <version name="Version" column="version" />
-    <property name="CountryCode">
-      <column name="country_code" not-null="true" unique="false" sql-type="text" />
-    </property>
-    <property name="RequestId" column="request_id" not-null="true" />
-    <property name="SubjectId">
-      <column name="subject_id" not-null="true" unique="false" sql-type="text" />
-    </property>
-    <property name="RequestProtected">
-      <column name="request_protected" not-null="true" unique="false" sql-type="text" />
-    </property>
-    <property name="ApplicantNameProtected">
-      <column name="applicant_name_protected" not-null="true" unique="false" sql-type="text" />
-    </property>
-    <property name="Nationality">
-      <column name="nationality" not-null="true" unique="false" sql-type="text" />
-    </property>
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.HomeAttestationStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
-      <column name="status" not-null="true" unique="false" sql-type="text" />
-    </property>
-    <property name="ReceivedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
-    <property name="DecidedBy">
-      <column name="decided_by" unique="false" sql-type="text" />
-    </property>
-    <property name="Reason">
-      <column name="reason" unique="false" sql-type="text" />
-    </property>
-    <property name="DecidedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" />
-    <property name="AttestationId" column="attestation_id" />
-    <property name="Attestation">
-      <column name="attestation" unique="false" sql-type="text" />
-    </property>
-    <property name="ExpiresAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" />
-    <property name="HomeDeployment">
-      <column name="home_deployment" not-null="true" unique="false" sql-type="text" />
-    </property>
-  </class>
   <class name="CaseAttachment" table="case_attachment">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />

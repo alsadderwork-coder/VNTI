@@ -4,17 +4,16 @@ import { message } from '@vnti/bff';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import { members as loadMembers } from '#lib/server/members.js';
 import * as profileActions from '#lib/server/profile-actions.js';
-import type { CatalogueItem, DocumentTypeView, Employer, FinancialDocumentView, HomeAttestationState, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
+import type { CatalogueItem, DocumentTypeView, Employer, FinancialDocumentView, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	requireAccount(locals);
 	const profile = await api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd);
-	const [financial, documentTypes, employer, attestations, unsent, { members, home }, catalogue, submissions] = await Promise.all([
+	const [financial, documentTypes, employer, unsent, { members, home }, catalogue, submissions] = await Promise.all([
 		api.call<FinancialDocumentView[]>(cookies, '/api/traveller/financial').catch(() => [] as FinancialDocumentView[]),
 		api.call<DocumentTypeView[]>(cookies, '/api/traveller/document-types').catch(() => [{ code: 'P', label: 'Passport', travelDocument: true }]),
 		api.call<{ employer: Employer | null }>(cookies, '/api/traveller/profile/employer').then((r) => r.employer).catch(() => null),
-		api.call<HomeAttestationState>(cookies, '/api/traveller/home-attestations').catch(() => null),
 		api.call<TravellerAttachment[]>(cookies, '/api/traveller/attachments').catch(() => [] as TravellerAttachment[]),
 		loadMembers(),
 		api.anonymous<CatalogueItem[]>('/catalogue').then((r) => (r.ok ? r.body : [])),
@@ -32,7 +31,6 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		financial: financial.filter((f) => f.method !== 'open-banking'),
 		documentTypes,
 		employer,
-		attestations,
 		profileDocuments,
 		catalogue,
 		chosenCountries,
@@ -53,15 +51,5 @@ export const actions: Actions = {
 	employer: profileActions.saveEmployer,
 	contact: profileActions.saveContact,
 	fileDelete: profileActions.deleteFile,
-	identity: profileActions.verifyIdentity,
-	// ADR-028: ask the home country (the country of nationality) to attest the traveller; optional.
-	homeAttestation: async ({ request, cookies }) => {
-		const form = await request.formData();
-		try {
-			await api.call(cookies, '/api/traveller/home-attestations', { method: 'POST', body: JSON.stringify({ consentGiven: form.get('consent') === 'on' }) });
-			return { section: 'attestation', saved: true };
-		} catch (error) {
-			return fail(400, { section: 'attestation', error: message(error) });
-		}
-	}
+	identity: profileActions.verifyIdentity
 };

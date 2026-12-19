@@ -117,5 +117,8 @@ export const opEn = {
 	"auth.confirm": "Confirm",
 	"auth.revokeRequested": "Revocation of {number} requested. Another supervisor must approve it.",
 	"auth.revokeApproved": "Authorisation {number} is revoked.",
-	"auth.revokeCancelled": "The revocation request for {number} was closed."
+	"auth.revokeCancelled": "The revocation request for {number} was closed.",
+	"case.firstApproved": "First approval",
+	"case.firstApproved.home": "Approved by {country}, the traveller's home country, on {date}",
+	"case.firstApproved.primary": "Approved by {country}, the first country the traveller chose, on {date}"
 };

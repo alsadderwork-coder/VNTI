@@ -22,7 +22,6 @@
 		Plane,
 		Globe,
 		BadgeCheck,
-		Stamp,
 		Users,
 		LayoutDashboard,
 		Landmark,
@@ -61,7 +60,6 @@
 		add([P.applicationsRead, HP.trips], { href: '/trips', label: t('nav.trips'), icon: Plane, group: cases });
 		add([P.crossBorderDecide, P.crossBorderRequest], { href: '/cross-border', label: t('nav.crossBorder'), icon: Globe, group: cases });
 		add(P.authorisationsManage, { href: '/authorisations', label: t('nav.authorisations'), icon: BadgeCheck, group: cases });
-		add(P.homeAttestationDecide, { href: '/home-attestations', label: t('nav.homeAttestations'), icon: Stamp, group: cases });
 		add(P.productsManage, { href: '/workflows', label: t('nav.workflows'), icon: Workflow, group: workflow });
 		add(P.productsManage, { href: '/workflows/blocks', label: t('nav.blocks'), icon: Boxes, group: workflow });
 		add(P.applicationsRead, { href: '/workflows/runs', label: t('nav.runs'), icon: History, group: workflow });
