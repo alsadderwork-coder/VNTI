@@ -261,7 +261,15 @@ public sealed record FeeLineQuote(string Code, string Label, decimal Amount, str
 
 public sealed record FeeQuote(string Currency, IReadOnlyList<FeeLineQuote> Lines, decimal Total);
 
-public sealed record InformationRequestView(Guid Id, string Question, DateTimeOffset RespondBy);
+/// <summary>
+/// A question to the traveller. O37: a Document activity names the documents to upload with the answer
+/// (<paramref name="Documents"/>); an Additional information activity may name a form of the destination's library
+/// (<paramref name="Form"/>), filled in with the answer.
+/// </summary>
+public sealed record InformationRequestView(Guid Id, string Question, DateTimeOffset RespondBy, IReadOnlyList<Catalogue.RequestedDocument>? Documents = null, InformationForm? Form = null);
+
+/// <summary>O37: the form an information request asks the traveller to fill in, with the options of its lists.</summary>
+public sealed record InformationForm(string Code, LocalText? Name, Catalogue.FormLayout Layout, string DefaultLanguage, IReadOnlyDictionary<string, IReadOnlyList<LookupOption>>? Lookups = null);
 
 /// <summary>Node to home: the traveller-visible state of one application. Internal findings never travel.</summary>
 /// <param name="ReasonLabel">ADR-063 (walkthrough item 13): the label of the decision reason, from the destination's list.</param>
@@ -350,7 +358,11 @@ public sealed record RenderedNotice(string Language, string Channel, string Subj
 /// </summary>
 public sealed record WalletSignInV1(string SubjectId, string State, Guid? DraftId, DateTimeOffset IssuedAt);
 
-public sealed record ApplicantResponseV1(Guid DraftId, Guid InformationRequestId, string Response);
+/// <summary>
+/// Home to node: the traveller's answer. O37: with the form's answers and the requested documents (each file's
+/// <see cref="AttachmentV1.Code"/> is the requested document's position, "rfi-1", "rfi-2", ...).
+/// </summary>
+public sealed record ApplicantResponseV1(Guid DraftId, Guid InformationRequestId, string Response, IReadOnlyDictionary<string, string>? Answers = null, IReadOnlyList<AttachmentV1>? Attachments = null);
 
 public sealed record WithdrawV1(Guid DraftId, string Reason);
 

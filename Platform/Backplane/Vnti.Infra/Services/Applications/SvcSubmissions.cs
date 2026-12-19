@@ -956,23 +956,39 @@ public sealed class SvcSubmissions(
         }).ToList();
     }
 
-    public async Task RespondAsync(Guid accountId, Guid draftId, Guid requestId, string response, CancellationToken cancellationToken)
+    /// <summary>
+    /// The traveller answers the destination's question. O37: with the documents the request names (one file each) and
+    /// the answers to its form; the answer is checked here and again by the destination.
+    /// </summary>
+    public async Task RespondAsync(Guid accountId, Guid draftId, Guid requestId, string? response, IReadOnlyDictionary<string, string>? answers, IReadOnlyList<ReplyFile>? files, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(response) || response.Length > 4000)
-        {
-            throw ServiceProblemException.Invalid("response", "an answer of up to 4000 characters is required");
-        }
-
         var draft = await OwnDraftAsync(accountId, draftId, cancellationToken);
-        if (draft.Status != DraftStatus.InformationRequested)
+        if (draft.Status != DraftStatus.InformationRequested || draft.InformationRequest is null)
         {
             throw ServiceProblemException.Conflict("no-request", "there is no open question on this application");
         }
 
+        var request = JsonSerializer.Deserialize<InformationRequestView>(draft.InformationRequest, Outbox.JsonOptions)!;
+        if (request.Id != requestId)
+        {
+            throw ServiceProblemException.Conflict("no-request", "this question was replaced; reload the page");
+        }
+
+        var text = (response ?? string.Empty).Trim();
+        var formAnswers = InformationReplies.FormAnswers(request.Form, answers);
+        var problems = InformationReplies.Problems(request, text, formAnswers, (files ?? []).Select(f => f.Code).ToList());
+        if (problems.Count > 0)
+        {
+            throw ServiceProblemException.Invalid("response", string.Join("; ", problems));
+        }
+
+        var sent = files is { Count: > 0 } ? await attachments.ReplyFilesAsync(accountId, draft, files, cancellationToken) : null;
         draft.NextAction = "Answer sent to the destination";
         draft.UpdatedAt = timeProvider.GetUtcNow();
-        await vault.Session.EnqueueAsync(Deployments.Node(draft.Destination), MessageTypes.ApplicantResponse, MessagePurposes.ApplicationProcessing, draft.Id.ToString(), new ApplicantResponseV1(draft.Id, requestId, response.Trim()), timeProvider.GetUtcNow(), cancellationToken);
-        await vaultAudit.AppendAsync(vault.Session, new AuditEntry(accountId.ToString(), "application.information-provided", AuditOutcomes.Succeeded, draft.Destination, TargetType: nameof(DestinationDraft), TargetId: draft.Id.ToString()), cancellationToken);
+        await vault.Session.EnqueueAsync(Deployments.Node(draft.Destination), MessageTypes.ApplicantResponse, MessagePurposes.ApplicationProcessing, draft.Id.ToString(),
+            new ApplicantResponseV1(draft.Id, requestId, text, formAnswers.Count == 0 ? null : formAnswers, sent), timeProvider.GetUtcNow(), cancellationToken);
+        await vaultAudit.AppendAsync(vault.Session, new AuditEntry(accountId.ToString(), "application.information-provided", AuditOutcomes.Succeeded, draft.Destination, TargetType: nameof(DestinationDraft), TargetId: draft.Id.ToString(),
+            Reason: $"{sent?.Count ?? 0} document(s), {formAnswers.Count} form answer(s)"), cancellationToken);
     }
 
     public async Task WithdrawAsync(Guid accountId, Guid draftId, CancellationToken cancellationToken)

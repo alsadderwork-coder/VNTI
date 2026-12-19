@@ -271,5 +271,8 @@ export const opAr = {
 	"svcNew.firstApproval.none": "لا تُعتبر",
 	"svcNew.firstApproval.accepted": "تُعرض على الموظفين ويمكن استخدامها في مسار العمل",
 	"svcNew.firstApproval.required": "مطلوبة قبل أن تقرر هذه الدولة",
-	"svcNew.create": "إنشاء مسودة"
+	"svcNew.create": "إنشاء مسودة",
+	"case.rfi.documents": "المستندات المطلوبة:",
+	"case.rfi.form": "النموذج:",
+	"case.rfi.filesInAttachments": "المستندات المرسلة مع الإجابة موجودة ضمن المستندات في هذه الصفحة."
 } satisfies Record<keyof typeof opEn, string>;

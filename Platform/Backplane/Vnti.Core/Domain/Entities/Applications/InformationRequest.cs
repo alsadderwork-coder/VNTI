@@ -15,6 +15,15 @@ public class InformationRequest
     public virtual string? Response { get; set; }
     public virtual DateTimeOffset? RespondedAt { get; set; }
 
+    /// <summary>O37: the documents asked for, as JSON (list of name and required), or null.</summary>
+    public virtual string? DocumentsJson { get; set; }
+
+    /// <summary>O37: the form asked for, as JSON (an <c>InformationForm</c> snapshot taken when the question was asked), or null.</summary>
+    public virtual string? FormJson { get; set; }
+
+    /// <summary>O37: the traveller's answers to the form, as JSON (field id to answer), or null.</summary>
+    public virtual string? AnswersJson { get; set; }
+
     protected InformationRequest()
     {
     }

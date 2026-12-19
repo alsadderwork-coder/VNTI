@@ -51,6 +51,7 @@ public sealed partial class SvcWorkflowRuntime(
     SvcTripChecks trips,
     SvcRiskAssessment risk,
     Settings.SvcCountrySettings settings,
+    SvcCountryForms forms,
     NodeSettings node,
     TimeProvider timeProvider)
 {
@@ -611,10 +612,14 @@ public sealed partial class SvcWorkflowRuntime(
                     // OP item 28: a Document or Additional information catalogue activity asks the traveller; the run waits.
                     var now = timeProvider.GetUtcNow();
                     var asked = InformationRequest.Create(Guid.CreateVersion7(), application.Id, request.Text() is { Length: > 2000 } text ? text[..2000] : request.Text(), Actor, now, now.AddDays(request.RespondWithinDays));
+                    // O37: the documents to upload and the form to fill in travel with the question; the form is copied as it is now.
+                    var form = await InformationFormAsync(request.FormCode, run.Definition, cancellationToken);
+                    asked.DocumentsJson = request.Documents is { Count: > 0 } documents ? JsonSerializer.Serialize(documents, ProductDefinition.JsonOptions) : null;
+                    asked.FormJson = form is null ? null : JsonSerializer.Serialize(form, ProductDefinition.JsonOptions);
                     await unitOfWork.Session.SaveAsync(asked, cancellationToken);
                     await caseStatus.MoveAsync(application, ApplicationStatus.InformationRequested, Actor, $"information requested by step {step.Id}", cancellationToken, new StatusExtras(
                         NextAction: "Answer the destination's question",
-                        InformationRequest: new InformationRequestView(asked.Id, asked.Question, asked.RespondBy)));
+                        InformationRequest: InformationRequests.View(asked)));
                     await unitOfWork.Session.SaveAsync(WorkflowWait.Create(Guid.CreateVersion7(), run.Instance.Id, application.Id, branch?.Id, step.Id, WorkflowWaitKind.Event, SystemEvents.InformationProvided, asked.RespondBy, now), cancellationToken);
                     await LogAsync(run.Instance, step, "waiting", $"the traveller answers by {asked.RespondBy:yyyy-MM-dd}", cancellationToken);
                     return true;
@@ -842,4 +847,24 @@ public sealed partial class SvcWorkflowRuntime(
         unitOfWork.Session.SaveAsync(WorkflowStepLog.Create(Guid.CreateVersion7(), instance.Id, step.Id, step.Type, outcome, detail, timeProvider.GetUtcNow()), cancellationToken);
 
     private const string OutboxMessageLocal = OutboxMessage.LocalRecipient;
+
+    /// <summary>O37: the form of this country's library an information request names, with the service's lists; null when there is none.</summary>
+    private async Task<InformationForm?> InformationFormAsync(string? code, ProductDefinition definition, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return null;
+        }
+
+        try
+        {
+            var form = await forms.GetAsync(code, cancellationToken);
+            return new InformationForm(form.Code, form.Name, form.Layout, definition.ContentLanguage, definition.Lookups);
+        }
+        catch (ServiceProblemException)
+        {
+            // The form was removed from the library after the service was published: the question is asked without it.
+            return null;
+        }
+    }
 }

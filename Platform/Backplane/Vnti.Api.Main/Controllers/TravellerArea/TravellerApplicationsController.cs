@@ -75,7 +75,7 @@ public sealed class TravellerApplicationsController : ControllerBase
     public async Task<IResult> Respond([FromRoute] Guid id, [FromBody] RespondRequest input, [FromServices] SvcSubmissions svc, CancellationToken ct)
     {
         var user = User;
-        await svc.RespondAsync(user.AccountId(), id, input.InformationRequestId, input.Response, ct);
+        await svc.RespondAsync(user.AccountId(), id, input.InformationRequestId, input.Response, input.Answers, input.Files, ct);
         return Results.NoContent();
     }
 

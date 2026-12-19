@@ -196,6 +196,7 @@ export const ar = {
 	'applications.asks': 'تسأل الوجهة:',
 	'applications.respondBy': 'الرد قبل {when}',
 	'applications.answer': 'إجابتك',
+	'applications.replyFiles': 'ملف PDF أو JPEG أو PNG، بحد أقصى 5 ميغابايت لكل ملف و10 ميغابايت للمجموع.',
 	'applications.sendAnswer': 'إرسال الإجابة',
 	'applications.reconsider': 'اطلب من {destination} إعادة النظر (خلال {days} يوماً من القرار)',
 	'applications.grounds': 'أسبابك',

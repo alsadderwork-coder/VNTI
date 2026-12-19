@@ -270,5 +270,8 @@ export const opEn = {
 	"svcNew.firstApproval.none": "Not considered",
 	"svcNew.firstApproval.accepted": "Shown to officers and usable in the workflow",
 	"svcNew.firstApproval.required": "Required before this country decides",
-	"svcNew.create": "Create draft"
+	"svcNew.create": "Create draft",
+	"case.rfi.documents": "Documents asked for:",
+	"case.rfi.form": "Form:",
+	"case.rfi.filesInAttachments": "The documents sent with the answer are under Documents on this page."
 };

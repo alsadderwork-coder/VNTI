@@ -330,6 +330,15 @@
       <column name="response" unique="false" sql-type="text" />
     </property>
     <property name="RespondedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="responded_at" />
+    <property name="DocumentsJson">
+      <column name="documents_json" unique="false" sql-type="text" />
+    </property>
+    <property name="FormJson">
+      <column name="form_json" unique="false" sql-type="text" />
+    </property>
+    <property name="AnswersJson">
+      <column name="answers_json" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="PaymentOrder" table="payment_order">
     <id name="Id" column="id" type="Guid">

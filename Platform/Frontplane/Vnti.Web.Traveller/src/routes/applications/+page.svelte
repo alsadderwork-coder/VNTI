@@ -4,6 +4,7 @@
 	import EmptyState from '@vnti/ui/empty-state.svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import Card from '@vnti/ui/card.svelte';
 	import CardHeader from '@vnti/ui/card-header.svelte';
 	import CardTitle from '@vnti/ui/card-title.svelte';
@@ -15,6 +16,7 @@
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
 	import Journey from '#lib/ui/Journey.svelte';
+	import ApplicantFormView from '@vnti/ui/applicant-form.svelte';
 	import { credentialClaims, statusVariant } from '#lib/index.js';
 	import { i18n } from '#lib/i18n.js';
 	import { pick } from '@vnti/ui/content-languages';
@@ -146,12 +148,23 @@
 				{/if}
 
 				{#if d.status === 'InformationRequested' && d.informationRequest}
-					<form method="POST" action="?/respond" class="grid gap-3 rounded-lg border p-3">
+					{@const ir = d.informationRequest}
+					<form method="POST" action="?/respond" enctype="multipart/form-data" class="grid gap-3 rounded-lg border p-3">
 						<input type="hidden" name="id" value={d.id} />
-						<input type="hidden" name="requestId" value={d.informationRequest.id} />
-						<div class="text-sm"><span class="font-medium">{t('applications.asks')}</span> {d.informationRequest.question}</div>
-						<div class="text-xs text-muted-foreground">{t('applications.respondBy', { when: f.dateTime(d.informationRequest.respondBy) })}</div>
-						<Label>{t('applications.answer')}<Textarea name="response" required /></Label>
+						<input type="hidden" name="requestId" value={ir.id} />
+						<div class="text-sm"><span class="font-medium">{t('applications.asks')}</span> {ir.question}</div>
+						<div class="text-xs text-muted-foreground">{t('applications.respondBy', { when: f.dateTime(ir.respondBy) })}</div>
+						{#each ir.documents ?? [] as doc, i (i)}
+							<Label>
+								<span>{doc.name}{#if doc.required} <span class="text-destructive">*</span>{/if}</span>
+								<input type="file" name={`rfi-${i + 1}`} accept="application/pdf,image/jpeg,image/png" required={doc.required} class="text-sm file:me-3 file:rounded-md file:border file:bg-muted file:px-3 file:py-1.5" />
+							</Label>
+						{/each}
+						{#if ir.documents?.length}<span class="text-xs text-muted-foreground">{t('applications.replyFiles')}</span>{/if}
+						{#if ir.form}
+							<ApplicantFormView layout={ir.form.layout} language={page.data.locale} defaultLanguage={ir.form.defaultLanguage} lookups={ir.form.lookups} namePrefix="form:" chooseLabel={t('apply.choose')} />
+						{/if}
+						<Label>{t('applications.answer')}<Textarea name="response" required={!ir.documents?.length && !ir.form} maxlength={4000} /></Label>
 						<div><Button type="submit">{t('applications.sendAnswer')}</Button></div>
 					</form>
 				{/if}

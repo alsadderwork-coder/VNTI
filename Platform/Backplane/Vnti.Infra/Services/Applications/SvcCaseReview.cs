@@ -1,3 +1,4 @@
+using System.Text.Json;
 using NHibernate;
 using NHibernate.Linq;
 using Vnti.Core.Domain.Common;
@@ -42,7 +43,13 @@ public sealed record EventView(ApplicationStatus? From, ApplicationStatus To, st
 
 public sealed record StepLogView(string StepId, string StepType, string Outcome, string? Detail, DateTimeOffset OccurredAt);
 
-public sealed record RequestView(Guid Id, string Question, InformationRequestStatus Status, DateTimeOffset RequestedAt, DateTimeOffset RespondBy, string? Response, DateTimeOffset? RespondedAt);
+/// <param name="Documents">O37: the documents asked for; the files are among the case attachments (code "rfi-N/request id").</param>
+/// <param name="Answers">O37: the traveller's answers to the form asked for, with the field labels.</param>
+public sealed record RequestView(Guid Id, string Question, InformationRequestStatus Status, DateTimeOffset RequestedAt, DateTimeOffset RespondBy, string? Response, DateTimeOffset? RespondedAt,
+    IReadOnlyList<RequestedDocument>? Documents = null, string? FormName = null, IReadOnlyList<RequestAnswerView>? Answers = null);
+
+/// <summary>O37: one answer to an information request's form, as the officer reads it.</summary>
+public sealed record RequestAnswerView(string Field, string Label, string Value);
 
 public sealed record DecisionView(DecisionOutcome Outcome, bool Automated, string DecidedBy, string ReasonCode, string? ReasonText, int ProductVersionNumber, DateTimeOffset DecidedAt, DecisionStage Stage, string? TravellerNote = null);
 
@@ -153,7 +160,7 @@ public sealed partial class SvcCaseReview(
             checks.Select(c => new CheckView(c.CheckKind, c.Status, c.ResultCode, c.Provider, c.ProviderReference, c.CompletedAt, c.Detail)).ToList(),
             events.Select(e => new EventView(e.FromStatus, e.ToStatus, e.Actor, e.Reason, e.OccurredAt)).ToList(),
             log.Select(l => new StepLogView(l.StepId, l.StepType, l.Outcome, l.Detail, l.OccurredAt)).ToList(),
-            requests.Select(r => new RequestView(r.Id, r.Question, r.Status, r.RequestedAt, r.RespondBy, r.Response, r.RespondedAt)).ToList(),
+            requests.Select(RequestViewOf).ToList(),
             decision is null ? null : new DecisionView(decision.Outcome, decision.Automated, decision.DecidedBy, decision.ReasonCode, decision.ReasonText, decision.ProductVersionNumber, decision.DecidedAt, decision.Stage, decision.TravellerNote),
             payment is null ? null : new PaymentView(payment.Amount, payment.Currency, payment.Status, payment.CompletedAt, payment.RefundedAmount, payment.RefundRequestedAmount),
             authorisation is null ? null : new AuthorisationView(authorisation.Id, authorisation.AuthorisationNumber, authorisation.ApplicationId, application.ApplicationNumber, authorisation.ProductCode, authorisation.Status, authorisation.ValidFrom, authorisation.ValidUntil, authorisation.IssuedAt, BorderSyncView.Of(authorisation), authorisation.FastTrack),
@@ -245,7 +252,21 @@ public sealed partial class SvcCaseReview(
 
         var product = await unitOfWork.Session.GetAsync<ProductVersion>(application.ProductVersionId, cancellationToken);
         var requirements = product is null ? [] : ProductDefinition.Parse(product.DefinitionJson).Attachments ?? [];
-        return rows.Select(a => new CaseAttachmentView(a.Id, a.RequirementCode, requirements.FirstOrDefault(r => r.Code == a.RequirementCode)?.Label.For(null), a.FileName, a.MediaType, a.SizeBytes, a.Sha256, a.ReceivedAt, DocumentContent.Has(a))).ToList();
+        // O37: a document sent with an answer to an information request is labelled with the name the request gave it.
+        var asked = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (rows.Any(a => a.RequirementCode.StartsWith("rfi-", StringComparison.Ordinal)))
+        {
+            foreach (var request in await unitOfWork.Session.Query<InformationRequest>().Where(r => r.ApplicationId == application.Id && r.DocumentsJson != null).ToListAsync(cancellationToken))
+            {
+                var named = InformationRequests.Documents(request) ?? [];
+                for (var i = 0; i < named.Count; i++)
+                {
+                    asked[$"{InformationReplies.DocumentCode(i)}/{request.Id:N}"] = named[i].Name;
+                }
+            }
+        }
+
+        return rows.Select(a => new CaseAttachmentView(a.Id, a.RequirementCode, asked.GetValueOrDefault(a.RequirementCode) ?? requirements.FirstOrDefault(r => r.Code == a.RequirementCode)?.Label.For(null), a.FileName, a.MediaType, a.SizeBytes, a.Sha256, a.ReceivedAt, DocumentContent.Has(a))).ToList();
     }
 
     /// <summary>ADR-040: one received document, for an officer of this destination. Every opening is audited.</summary>
@@ -435,7 +456,7 @@ public sealed partial class SvcCaseReview(
         await session.SaveAsync(request, cancellationToken);
         await caseStatus.MoveAsync(application, ApplicationStatus.InformationRequested, actor, "information requested", cancellationToken, new StatusExtras(
             NextAction: "Answer the destination's question",
-            InformationRequest: new InformationRequestView(request.Id, request.Question, request.RespondBy)));
+            InformationRequest: InformationRequests.View(request)));
     }
 
     public async Task ApplicantRespondedAsync(ApplicantResponseV1 response, CancellationToken cancellationToken)
@@ -453,9 +474,27 @@ public sealed partial class SvcCaseReview(
             return;
         }
 
+        // O37: the home service checked the answer; it is checked again here, and an answer that does not meet the
+        // request is kept for the officer with what is missing rather than lost.
+        var now = timeProvider.GetUtcNow();
+        var view = InformationRequests.View(request);
+        var formAnswers = InformationReplies.FormAnswers(view.Form, response.Answers);
+        var files = (response.Attachments ?? []).Where(f => f.ContentBase64 is not null).ToList();
+        var problems = InformationReplies.Problems(view, response.Response, formAnswers, files.Select(f => f.Code).ToList());
         request.Status = InformationRequestStatus.Answered;
-        request.Response = response.Response.Length > 4000 ? response.Response[..4000] : response.Response;
-        request.RespondedAt = timeProvider.GetUtcNow();
+        request.Response = response.Response.Length > InformationReplies.MaxResponseLength ? response.Response[..InformationReplies.MaxResponseLength] : response.Response;
+        request.RespondedAt = now;
+        request.AnswersJson = formAnswers.Count == 0 ? null : JsonSerializer.Serialize(formAnswers, ProductDefinition.JsonOptions);
+        foreach (var file in files.Where(f => (view.Documents?.Count ?? 0) > 0 && f.Code.StartsWith("rfi-", StringComparison.Ordinal)))
+        {
+            var attachment = CaseAttachment.Create(Guid.CreateVersion7(), application.Id, $"{file.Code}/{request.Id:N}", file.FileName, file.MediaType, file.SizeBytes, file.Sha256, now);
+            await documents.SetAsync(attachment, DocumentContent.CaseAttachments, caseStatus.Protector.Protect(file.ContentBase64!), cancellationToken);
+            await session.SaveAsync(attachment, cancellationToken);
+        }
+
+        await audit.AppendAsync(session, new AuditEntry("applicant", "information.answered", problems.Count == 0 ? AuditOutcomes.Succeeded : AuditOutcomes.Failed, application.CountryCode,
+            TargetType: nameof(InformationRequest), TargetId: request.Id.ToString(),
+            Reason: problems.Count == 0 ? $"{files.Count} document(s), {formAnswers.Count} form answer(s)" : string.Join("; ", problems)), cancellationToken);
         if (await workflow.WaitsForInformationAsync(application.Id, cancellationToken))
         {
             // OP item 28: the run asked (a Document or Additional information activity); it continues from there.
@@ -500,4 +539,23 @@ public sealed partial class SvcCaseReview(
 
     private CaseSummary Summarise(DestinationApplication a, ReviewTask? task) =>
         new(a.Id, a.ApplicationNumber, caseStatus.ApplicantName(a), a.Nationality, a.ProductCode, a.ProductVersionNumber, a.Expedited, a.Status, a.ReceivedAt, task?.Id, task?.ClaimedBy, a.DecidedAt is null ? a.DecisionDueAt : null, a.Priority, task?.StepId, a.RiskLevel);
+
+    /// <summary>O37: an information request as the officer reads it, with the documents asked for and the labelled form answers.</summary>
+    private static RequestView RequestViewOf(InformationRequest r)
+    {
+        var form = InformationRequests.Form(r);
+        var answers = InformationRequests.Answers(r);
+        IReadOnlyList<RequestAnswerView>? labelled = null;
+        if (form is not null && answers is { Count: > 0 })
+        {
+            labelled = form.Layout.Questions(form.DefaultLanguage).Where(q => answers.ContainsKey(q.Id)).Select(q =>
+            {
+                var value = answers[q.Id];
+                var option = q.Kind == QuestionDefinition.Choice && q.Lookup is { } lookup ? form.Lookups?.GetValueOrDefault(lookup)?.FirstOrDefault(o => o.Code == value) : null;
+                return new RequestAnswerView(q.Id, q.Label, option?.Label.For(form.DefaultLanguage) ?? value);
+            }).ToList();
+        }
+
+        return new RequestView(r.Id, r.Question, r.Status, r.RequestedAt, r.RespondBy, r.Response, r.RespondedAt, InformationRequests.Documents(r), form?.Name?.For(form.DefaultLanguage) ?? form?.Code, labelled);
+    }
 }

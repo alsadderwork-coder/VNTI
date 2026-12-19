@@ -31,11 +31,20 @@ async function post(cookies: Parameters<typeof api.call>[0], path: string, body?
 }
 
 export const actions: Actions = {
+	/** O37: the answer with one file per requested document ("rfi-1", ...) and the answers to the request's form ("form:<field>"). */
 	respond: async ({ request, cookies }) => {
 		const form = await request.formData();
+		const files: { code: string; fileName: string; mediaType: string; contentBase64: string }[] = [];
+		for (const [key, value] of form.entries()) {
+			if (!key.startsWith('rfi-') || typeof value === 'string' || value.size === 0) continue;
+			files.push({ code: key, fileName: value.name, mediaType: value.type, contentBase64: Buffer.from(await value.arrayBuffer()).toString('base64') });
+		}
+		const answers = Object.fromEntries([...form.keys()].filter((k) => k.startsWith('form:')).map((k) => [k.slice(5), String(form.get(k) ?? '').trim()]));
 		return post(cookies, `/api/traveller/applications/${form.get('id')}/response`, {
 			informationRequestId: form.get('requestId'),
-			response: String(form.get('response') ?? '').trim()
+			response: String(form.get('response') ?? '').trim(),
+			answers,
+			files
 		});
 	},
 	withdraw: async ({ request, cookies }) => {

@@ -44,7 +44,8 @@ public sealed record ChipDataInput(string Sod, Dictionary<int, string>? DataGrou
 /// <summary>ADR-063: DG14 and DG15 (base64) from the chip, for the home service's authenticity challenge.</summary>
 public sealed record ChipChallengeRequest(string? Dg14, string? Dg15);
 
-public sealed record RespondRequest(Guid InformationRequestId, string Response);
+/// <summary>The traveller's answer. O37: with the form's answers and one file per requested document.</summary>
+public sealed record RespondRequest(Guid InformationRequestId, string? Response, IReadOnlyDictionary<string, string>? Answers = null, IReadOnlyList<Vnti.Infra.Services.Attachments.ReplyFile>? Files = null);
 
 public sealed record ReconsiderationInput(string Grounds);
 

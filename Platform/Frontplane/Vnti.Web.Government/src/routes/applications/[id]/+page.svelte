@@ -506,7 +506,15 @@
 					<div class="rounded-lg border p-3">
 						<div class="flex items-start justify-between gap-2"><span class="min-w-0 font-medium" dir="auto">{r.question}</span><Badge variant="outline">{status(r.status)}</Badge></div>
 						<div class="text-xs text-muted-foreground">{t('case.rfi.asked', { asked: when(r.requestedAt), due: when(r.respondBy) })}</div>
+						{#if r.documents?.length}<div class="mt-1 text-xs">{t('case.rfi.documents')} {r.documents.map((x) => x.name).join(', ')}</div>{/if}
+						{#if r.formName}<div class="text-xs">{t('case.rfi.form')} {r.formName}</div>{/if}
 						{#if r.response}<div class="mt-1">{t('case.rfi.answer')} <span dir="auto">{r.response}</span></div>{/if}
+						{#if r.answers?.length}
+							<dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+								{#each r.answers as a (a.field)}<dt class="text-muted-foreground" dir="auto">{a.label}</dt><dd dir="auto">{a.value}</dd>{/each}
+							</dl>
+						{/if}
+						{#if r.documents?.length && r.respondedAt}<div class="mt-1 text-xs text-muted-foreground">{t('case.rfi.filesInAttachments')}</div>{/if}
 					</div>
 				{:else}
 					<div class="text-muted-foreground">{t('case.rfi.none')}</div>

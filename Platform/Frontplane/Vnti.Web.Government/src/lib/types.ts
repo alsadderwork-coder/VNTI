@@ -69,7 +69,7 @@ export interface CaseDetail {
 	screeningHits: ScreeningHit[];
 	events: { from: string | null; to: string; actor: string; reason: string | null; occurredAt: string }[];
 	workflowLog: { stepId: string; stepType: string; outcome: string; detail: string | null; occurredAt: string }[];
-	informationRequests: { id: string; question: string; status: string; requestedAt: string; respondBy: string; response: string | null; respondedAt: string | null }[];
+	informationRequests: { id: string; question: string; status: string; requestedAt: string; respondBy: string; response: string | null; respondedAt: string | null; documents?: { name: string; required: boolean }[] | null; formName?: string | null; answers?: { field: string; label: string; value: string }[] | null }[];
 	decision: { stage: string; outcome: string; automated: boolean; decidedBy: string; reasonCode: string; reasonText: string | null; productVersionNumber: number; decidedAt: string; travellerNote?: string | null } | null;
 	payment: { amount: number; currency: string; status: string; completedAt: string | null; refundedAmount: number; refundRequestedAmount: number } | null;
 	authorisation: AuthorisationView | null;
