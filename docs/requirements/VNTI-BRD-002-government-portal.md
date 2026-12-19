@@ -63,6 +63,7 @@ Plan references "OP item N" point to plans/officer-portal-planned-changes.md (se
 | BR-CASE-07 | Requests to another member country are made from the Country requests page (application by number, member country drop-down, purpose, legal basis from a lookup, scope), not from the case page; the case page links to the requests about that traveller | BUILT in PR 42 (OP item 13) | |
 | BR-CASE-08 | Two case views: single page (default) and tabs; the officer's choice is remembered | BUILT in PR 42 (OP item 14) | |
 | BR-CASE-09 | Only the officer holding the claim, or a supervisor, can resolve a screening hit (API enforced) | BUILT in PR 42 (OP item 15) | FR-SEC |
+| BR-CASE-10 | An information request (manual or from a Document / Additional information step) may name documents and a form; the case page shows the documents asked, the form's name, the traveller's text, the form answers with their labels (list answers shown by option label), and the files among the attachments under the requested document's name | BUILT in PR 43 (O37) | FR-OPS-019 |
 ### 2.2 Sections built today (top to bottom)
 
 Header (number, service, received, badges, Claim, Legal hold), Submission + Risk, Applicant, Trips, Evidence (evidence list, attachments with SHA-256, financial figures, external checks, screening hits with Resolve), Findings per dimension, Workflow control (supervisors), Decision + Request information, Decision result (authorisation, border sync), Requests and payment (Refund), History, Ask another country.
@@ -97,8 +98,17 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | BR-XB-03 | Each country sets a response target (days); overdue requests are flagged on both sides | BUILT in PR 42 (OP item 18) | Agreed 19 Dec 08:41Z |
 | BR-XB-04 | Requests and answers go directly between requester and provider nodes, never through the traveller's hosting country; the provider matches by passport number + issuing country + date of birth (and earlier passport numbers the requester holds); no match answers "no record" | BUILT in PR 42 (OP item 19) | Today routed via hosting country |
 | BR-XB-05 | The request may carry free text "Extra information requested" and the answer free text "Extra information shared"; both optional, audited and part of the signed answer | BUILT in PR 42 (OP item 19) | |
+| BR-XB-06 | The provider may ask the requester a clarification question (3 to 2,000 characters) on an incoming pending request; the request shows "Clarification requested" on both sides until the requester answers; the answer returns it to Pending with a new response target counted from the answer; every question and answer is listed on the request, audited on both nodes | BUILT in PR 43 (O38) | FR-OPS-020 |
+| BR-XB-07 | The requester may withdraw an outgoing request with a reason while it is Pending or Clarification requested; the provider sees "Withdrawn" and can no longer answer; an answered request cannot be withdrawn (HTTP 409) | BUILT in PR 43 (O38) | FR-OPS-021 |
 
-### 4.2 Accepted consequences
+### 4.2 Test scenarios
+
+| ID | Level | Scenario | Status |
+|---|---|---|---|
+| TS-XB-01 | INT | JM asks TT a clarification question; TT sees "Clarification requested", answers; JM sees the answer and the request back in Pending, then releases | READY TO TEST (PR 43) |
+| TS-XB-02 | INT | TT withdraws a pending request; JM sees "Withdrawn" and its decision returns 409; withdrawing an already answered request returns 409 | READY TO TEST (PR 43) |
+
+### 4.3 Accepted consequences
 - The provider receives the passport number from the requester and can infer the person applied there.
 - A changed passport matches only if the requester sends the earlier number.
 
@@ -124,11 +134,12 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | TS-AUTHZ-01 | INT | Supervisor A requests revoke: status unchanged until supervisor B approves; A cannot approve own request | READY TO TEST (PR 42) |
 | TS-AUTHZ-02 | INT | Suspend with end date: after the date the job reinstates, issues a new wallet offer and notifies the traveller; traveller saw "Suspended", not "Revoked" | READY TO TEST (PR 42) |
 
-## 6. Home attestations (to be removed)
+## 6. Home attestations (removed)
 
 | ID | Rule | Status | Source |
 |---|---|---|---|
 | BR-HA-01 | There is no separate home-country "good standing" attestation; the home/primary country's first approval of the application is the evidence destinations receive ("approved by X on date Y"), and each destination's service says whether it requires it, uses it if present or ignores it | BUILT in PR 42 (OP item 25) | ADR-028, ADR-049 |
+| BR-HA-02 | The old attestation tables, the stay-compliance discrepancies and the stay extension column are dropped with their rows (demo data only) | BUILT in PR 43 (O39) | FR-OPS-022 |
 
 ## 7. Workflow, layer 1: facts
 
@@ -163,3 +174,4 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | 0.12 | 19 Dec 2026 | Section 7 workflow facts (OP items 26, 27) |
 | 0.13 | 19 Dec 2026 | Workflow step types, no auto-refuse, AMAN-style activities/blocks/new workflow/new service (OP items 28-32) |
 | 0.14 | 19 Dec 2026 | OP items 1-32 built in PR 42 (ADR-064 to ADR-068); statuses updated; test scenarios ready to test |
+| 0.15 | 19 Dec 2026 | O37-O39 built in PR 43: BR-CASE-10 information request documents and form, BR-XB-06/07 clarification and withdrawal with TS-XB-01/02, BR-HA-02 old tables dropped |

@@ -319,13 +319,23 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A309 | Deployment connections | Kept, read-only in the portal, names reserved | ADR-067 decision 3 | Move all to the portal |
 | A310 | Country activity categories | Countries add HTTP, Notification, Document and Additional information only, not Operational | ADR-068 decision 1 | Allow operational code-backed entries |
 | A311 | Activity version at submit | A step without a version takes the latest published version when the service version is submitted | ADR-068 decision 1 | Always pin |
-| A312 | Information request answer | The traveller answers a Document or Additional information request in text and adds documents to the profile; uploading in the reply and filling the named form there are not built (O37) | ADR-068 decision 2 | Upload in the reply |
+| A312 | Information request answer | Superseded 19 December 2026 by A319 to A323: the reply carries the requested documents and the named form | ADR-068 decision 2; FR-OPS-019 | None |
 | A313 | Information request timeout | No answer within the reply period (default 14 days, 1 to 30) records Failed and the run goes on to the next step; never a refusal | ADR-068 decision 2; only a person refuses | Officer task on timeout |
 | A314 | One-off block editing | A one-off block's steps are edited as JSON in the step panel, not on the canvas | ADR-068 decision 3 | Nested canvas |
 | A315 | Blank workflow | One officer review and the end; no separate start node | ADR-068 decision 4 | Start node |
 | A316 | Export format | Format version 2 only; lookups not exported; version 1 files refused | ADR-068 decision 4 | Read version 1 |
 | A317 | New service fields | The guided form asks code, name, description, start (blank or copy), validity, longest stay, entries, payment and one fee line, first approval; a copy keeps the source's questions, rules, documents and workflow | ADR-068 decision 5 | More fields |
 | A318 | Old workflow designer | The JSON-backed workflow designer component of the Products page is no longer used; the canvas designer is the only one | ADR-068 decision 5 | None |
+| A319 | Reply files | One file per requested document, PDF, JPEG or PNG, at most 5 MB each and 10 MB together, signature and malware checked as profile uploads; codes rfi-1, rfi-2 in the order the officer listed the documents | My choice (same checks as profile uploads); FR-OPS-019 | `InformationReplies` limits |
+| A320 | Reply text | Text is required only when the request asks for neither documents nor a form; otherwise it is optional | My reading of O37 | `InformationReplies.Problems` |
+| A321 | Form snapshot | The form is copied into the request when the officer asks, so a later change in the forms library does not change what the traveller sees or how the answer is checked; a form that cannot be loaded makes the request text-only | My choice | `SvcWorkflowRuntime.InformationFormAsync` |
+| A322 | Non-conforming answer at the node | The home checks the answer before sending; if the node still finds a problem (for example a form changed between versions) it keeps the answer, records an audit entry with outcome Failed and the officer sees what arrived | My choice (an answer is never lost) | Refuse at node and tell the traveller |
+| A323 | Reply files at the destination | The files are stored as case attachments named "requested document / request id", shown to the officer under the requested document's name; they are not added to the traveller's reusable profile documents | My choice (each request is case-specific) | Also save to the profile |
+| A324 | Clarification | Only the provider asks; the requester answers once per question; while it waits the request is "Clarification requested" and the response target is paused; the answer sets a new target of the provider's response days from arrival | My reading of O38 | `SvcCrossBorder.ReceiveClarifiedAsync` |
+| A325 | Withdrawal | The requester may withdraw with a reason only while the request is pending or waiting for clarification; an answered request cannot be withdrawn; a withdrawn request cannot be answered | My reading of O38 | `SvcCrossBorder.WithdrawAsync` |
+| A326 | Old tables | The home-attestation tables (node home_attestation_case, vault home_attestation_record), movement_discrepancy and authorisation.stay_extension_days are dropped with their rows, because no deployment holds real traveller data yet. A deployment that does would need an export before Node 0052 and Vault 0034 run | Ahmad 19 December 2026 12:11 UTC asked to close O39; synthetic data only | Restore from backup; add an archive table |
+| A327 | Upload size at the traveller portal | The traveller portal accepts request bodies up to 12 MB (BODY_SIZE_LIMIT) so a 10 MB reply fits after encoding overhead | My choice | Compose and Helm value |
+| A328 | Mobile scope of O40 | The app answers information requests with files, photos and the form, and describes Suspended and Revoked. The hosting country's view of its travellers' trip clearances is a staff page in the government portal, not an app screen; the traveller already sees their own trip status under My trips. Country forms in the apply flow are still web only (O31) | My reading of O40 | App screen if wanted |
 
 ## Open items that need Ahmad or real environments
 
@@ -367,7 +377,7 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O34 | Chip clone check and printed MRZ tested only with the simulated chip and synthetic MRZ text; no real passport and no real phone yet (Ahmad's own passport test on his stack is the next step) | Device test by Ahmad |
 | O35 | iOS MRZ scanning (Apple Vision) and iOS NFC wait for the iOS build (O16) | After O16 |
 | O36 | The government portal's internal ingress class, its private load balancer and DNS-01 certificates are not installed on any cluster (O19) | Country platform team at first install |
-| O37 | Information requests from catalogue activities: the traveller cannot upload a document or fill the named form inside the reply (web and app); answers are text and documents go to the profile | Next round |
-| O38 | Country requests: no clarification round trip between requester and provider, and no withdrawal by the requester | Ask Ahmad |
-| O39 | The old attestation and movement compliance tables are kept unused; a clean-up migration is needed once Ahmad decides what happens to their rows | Ask Ahmad |
-| O40 | Mobile app: Suspended is shown, but the app has no screen for the per-trip clearance status the hosting country sees, nor for catalogue information requests | Next mobile round |
+| O37 | Closed 19 December 2026: the reply carries the requested documents and the named form on the web portal and in the app (FR-OPS-019, A319 to A323) | Closed |
+| O38 | Closed 19 December 2026: clarification round trip and withdrawal built (FR-OPS-020, FR-OPS-021, A324, A325) | Closed |
+| O39 | Closed 19 December 2026: tables dropped with their rows by Node 0052 and Vault 0034 (FR-OPS-022, A326) | Closed |
+| O40 | Closed 19 December 2026: app screen for information requests with documents and form; Suspended and Revoked described (A328) | Closed |

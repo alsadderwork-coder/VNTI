@@ -60,4 +60,18 @@ public sealed class MigrationAndMappingTests(PostgresFixture db)
         await using var command = new NpgsqlCommand("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'", conn);
         Assert.Equal(0L, (long)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))!);
     }
+
+    [Theory]
+    [InlineData(StoreKind.Node, "movement_discrepancy")]
+    [InlineData(StoreKind.Node, "home_attestation_case")]
+    [InlineData(StoreKind.Vault, "home_attestation_record")]
+    public async Task Tables_of_withdrawn_functions_are_gone(StoreKind store, string table)
+    {
+        // AT-088 (FR-OPS-022, O39): Node 0052 and Vault 0034 drop them with their rows.
+        await using var conn = new NpgsqlConnection(store == StoreKind.Vault ? db.Vault : db.NodeSa);
+        await conn.OpenAsync(TestContext.Current.CancellationToken);
+        await using var command = new NpgsqlCommand("SELECT to_regclass(@table) IS NULL", conn);
+        command.Parameters.AddWithValue("table", "public." + table);
+        Assert.True((bool)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))!);
+    }
 }
