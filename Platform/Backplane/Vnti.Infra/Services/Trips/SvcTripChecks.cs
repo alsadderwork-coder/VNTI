@@ -356,7 +356,7 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
         var session = unitOfWork.Session;
         var instance = await session.Query<WorkflowInstance>().SingleOrDefaultAsync(i => i.ApplicationId == application.Id, cancellationToken);
         var product = await session.GetAsync<ProductVersion>(instance?.ProductVersionId ?? application.ProductVersionId, cancellationToken);
-        return product is null || ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance?.Variant).TripAutoClear;
+        return product is null || ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance?.Variant, instance?.WorkflowJson).TripAutoClear;
     }
 
     private async Task SendAsync(DestinationApplication application, TripCheck check, IReadOnlyList<string> reasons, CancellationToken cancellationToken)

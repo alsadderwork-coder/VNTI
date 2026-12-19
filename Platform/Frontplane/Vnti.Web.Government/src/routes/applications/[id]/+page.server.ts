@@ -3,7 +3,7 @@ import { message } from '@vnti/bff';
 import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
 import { requireCaseworker } from '#lib/server/supervisor.js';
-import type { CaseDetail, CrossBorderView, TripCheckView, WorkflowActions } from '#lib/types.js';
+import type { CaseDetail, CrossBorderView, StaffRef, TripCheckView, WorkflowActions } from '#lib/types.js';
 import { P, permissionsOf } from '#lib/permissions.js';
 import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -22,7 +22,12 @@ export const load: PageServerLoad = async ({ locals, cookies, params }) => {
 		? await api.call<WorkflowActions>(cookies, countryPath(`/applications/${params.id}/workflow/actions`)).catch(() => null)
 		: null;
 	const canDecideTrips = permissionsOf(account).has(P.applicationsDecide);
-	return { detail, crossBorder, trips, workflow, me: account.id, canDecideTrips };
+	// OP item 7: a supervisor can give the open task to someone who may take it.
+	const assignees =
+		permissionsOf(account).has(P.applicationsSupervise) && detail.summary.openTaskId
+			? await api.call<StaffRef[]>(cookies, countryPath(`/applications/${params.id}/assignees`)).catch(() => [] as StaffRef[])
+			: [];
+	return { detail, crossBorder, trips, workflow, me: account.id, canDecideTrips, assignees };
 };
 
 async function post(cookies: Parameters<typeof api.call>[0], path: string, body: unknown, done: string) {
@@ -83,19 +88,15 @@ export const actions: Actions = {
 			i18n(locals.locale).t('case.done.hitResolved')
 		);
 	},
-	ask: async ({ request, cookies, params, locals }) => {
+	// OP item 7: the holder releases their own claim; a supervisor releases anyone's with a reason.
+	release: async ({ request, cookies, params, locals }) => {
 		const form = await request.formData();
-		return post(
-			cookies,
-			`/applications/${params.id}/cross-border-requests`,
-			{
-				sourceCountry: String(form.get('sourceCountry') ?? '').trim().toUpperCase(),
-				purpose: String(form.get('purpose') ?? '').trim(),
-				legalBasis: String(form.get('legalBasis') ?? '').trim(),
-				scope: form.getAll('scope').map(String)
-			},
-			i18n(locals.locale).t('case.done.asked')
-		);
+		const reason = String(form.get('reason') ?? '').trim();
+		return post(cookies, `/applications/${params.id}/release`, reason ? { reason } : {}, i18n(locals.locale).t('case.done.released'));
+	},
+	reassign: async ({ request, cookies, params, locals }) => {
+		const form = await request.formData();
+		return post(cookies, `/applications/${params.id}/reassign`, { accountId: String(form.get('accountId') ?? ''), reason: String(form.get('reason') ?? '').trim() }, i18n(locals.locale).t('case.done.reassigned'));
 	},
 	refund: async ({ request, cookies, params, locals }) => {
 		const form = await request.formData();

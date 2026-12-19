@@ -13,7 +13,17 @@ export type Branding = { title?: string | null; titleAr?: string | null; slogan?
 export type Applications = { acceptNonMemberNationals: boolean; paymentMode: 'perCountry' | 'single'; cardIssue: 'automatic' | 'onRequest'; exchangeRates?: Record<string, number> | null; reapplyAfterDays?: number; acceptPartiallyVerified?: boolean; trustOtherConfirmations?: boolean; minimumAge?: number; minimumPassportValidityMonths?: number; chipPassportRequired?: boolean; clearanceWindowHours?: number; travellerNoteFreeText?: boolean; withheldDocuments?: { destination: string; documentType: string }[] | null };
 export type SettingsBody = {
 	branding?: Branding | null;
-	caseHandling?: { defaultDueHours?: number | null; rfiDefaultDays: number; decisionReasons?: { code: string; outcome: 'grant' | 'refuse'; label: Record<string, string> }[] | null } | null;
+	caseHandling?: {
+		defaultDueHours?: number | null;
+		rfiDefaultDays: number;
+		decisionReasons?: { code: string; outcome: 'grant' | 'refuse'; label: Record<string, string> }[] | null;
+		timeZone?: string | null;
+		claimIdleHours?: number | null;
+		screeningWorkflow?: string | null;
+		requestResponseDays?: number;
+		legalBases?: { code: string; label: Record<string, string> }[] | null;
+		statusReasons?: { code: string; actions: string[]; label: Record<string, string> }[] | null;
+	} | null;
 	evidence?: { minFaceMatchConfidence?: number | null } | null;
 	applications?: Applications | null;
 	risk?: RiskMatrix | null;
@@ -35,14 +45,17 @@ export type SettingsVersion = {
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const account = requirePermission(locals, P.settingsManage);
-	const [versions, retention, catalogue] = await Promise.all([
+	const [versions, retention, catalogue, blocks] = await Promise.all([
 		api.call<SettingsVersion[]>(cookies, countryPath('/settings')).catch(onSessionEnd),
 		// Governance settings stay in deployment configuration (agreed between countries); shown, not edited.
 		can(account, P.reportsRead) ? api.call<Record<string, unknown>>(cookies, countryPath('/retention')).catch(() => null) : null,
 		// ADR-049: the facts risk criteria can read are the workflow's condition facts.
-		api.call<Catalogue>(cookies, countryPath('/workflow/catalogue')).catch(() => null)
+		api.call<Catalogue>(cookies, countryPath('/workflow/catalogue')).catch(() => null),
+		// OP item 11: published blocks a country may choose as its screening workflow.
+		api.call<{ code: string; name: string; status: string; versionNumber: number }[]>(cookies, countryPath('/workflow/blocks')).catch(() => [])
 	]);
-	return { versions, retention, catalogue, me: account.id };
+	const screeningChoices = [...new Map(blocks.filter((b) => b.status === 'Published').map((b) => [b.code, b.name])).entries()];
+	return { versions, retention, catalogue, screeningChoices, me: account.id };
 };
 
 const num = (v: FormDataEntryValue | null) => (v === null || String(v).trim() === '' ? null : Number(v));
@@ -61,7 +74,18 @@ function body(f: FormData): SettingsBody {
 			loginBackdrop: text(f.get('loginBackdrop')),
 			logo: text(f.get('logo'))
 		},
-		caseHandling: { defaultDueHours: num(f.get('defaultDueHours')), rfiDefaultDays: num(f.get('rfiDefaultDays')) ?? 14, decisionReasons: reasonList(String(f.get('decisionReasonsJson') ?? '')) },
+		caseHandling: {
+			defaultDueHours: num(f.get('defaultDueHours')),
+			rfiDefaultDays: num(f.get('rfiDefaultDays')) ?? 14,
+			decisionReasons: reasonList(String(f.get('decisionReasonsJson') ?? '')),
+			// OP items 1, 7, 11, 13, 18, 22.
+			timeZone: text(f.get('timeZone')),
+			claimIdleHours: num(f.get('claimIdleHours')),
+			screeningWorkflow: text(f.get('screeningWorkflow')),
+			requestResponseDays: num(f.get('requestResponseDays')) ?? 10,
+			legalBases: lines(String(f.get('legalBases') ?? '')).map(([code, en, ar]) => ({ code, label: labels(en, ar) })),
+			statusReasons: lines(String(f.get('statusReasons') ?? '')).map(([code, actions, en, ar]) => ({ code, actions: (actions ?? '').split(',').map((a) => a.trim()).filter(Boolean), label: labels(en, ar) }))
+		},
 		evidence: { minFaceMatchConfidence: num(f.get('minFaceMatchConfidence')) },
 		applications: {
 			acceptNonMemberNationals: f.get('acceptNonMemberNationals') === 'on',
@@ -90,6 +114,17 @@ function body(f: FormData): SettingsBody {
 		risk: risk(String(f.get('riskJson') ?? ''))
 	};
 }
+
+/** "code | ... " per line, split on "|"; the node validates codes and labels. */
+function lines(text: string): string[][] {
+	return text
+		.split(/\r?\n/)
+		.map((l) => l.trim())
+		.filter(Boolean)
+		.map((l) => l.split('|').map((x) => x.trim()));
+}
+
+const labels = (en?: string, ar?: string) => Object.fromEntries([['en', en ?? ''], ['ar', ar ?? '']].filter(([, v]) => v));
 
 /** "JMD=0.0064" per line; the node validates codes and ranges. */
 function rates(text: string): Record<string, number> | null {

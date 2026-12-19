@@ -92,8 +92,16 @@ public sealed class OfficerQueueTests(PostgresFixture postgres)
         Assert.Equal(1, (await officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?view=unclaimed", ct)).GetArrayLength());
         var officerId = (await officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/me", ct)).GetProperty("id").GetGuid();
         (await supervisor.PostAsJsonAsync($"/api/countries/JM/applications/{id}/reassign", new { accountId = officerId, reason = "Back from leave (synthetic)." }, ct)).EnsureSuccessStatusCode();
+        // The supervisor's list of people who may take the task names the officer.
+        var assignees = await supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{id}/assignees", ct);
+        Assert.Contains(assignees.EnumerateArray(), a => a.GetProperty("email").GetString() == "officer@jm.vnti.test");
+        Assert.Equal(HttpStatusCode.Forbidden, (await officer.GetAsync($"/api/countries/JM/applications/{id}/assignees", ct)).StatusCode);
         var officerCannotReassign = await officer.PostAsJsonAsync($"/api/countries/JM/applications/{id}/reassign", new { accountId = officerId, reason = "x" }, ct);
         Assert.Equal(HttpStatusCode.Forbidden, officerCannotReassign.StatusCode);
+
+        // Item 12: findings carry the rule kind so the portal can name them in plain language.
+        var findings = (await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{id}", ct)).GetProperty("findings");
+        Assert.All(findings.EnumerateArray(), f => Assert.False(string.IsNullOrEmpty(f.GetProperty("kind").GetString())));
 
         // The claimant decides.
         (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{id}/decision", new { outcome = "Grant", reasonCode = "criteria-met" }, ct)).EnsureSuccessStatusCode();

@@ -277,6 +277,27 @@ public sealed partial class SvcCaseReview
     }
 
     /// <summary>OP item 7: a supervisor gives a claimed or unclaimed case to a named staff member who may take its task, with a reason.</summary>
+    /// <summary>
+    /// OP item 7: the active staff members a supervisor may hand the open task to (those holding its role, a supervisor or a
+    /// technical admin), by name. Staff accounts of one country are few, so the role check per account is acceptable here.
+    /// </summary>
+    public async Task<IReadOnlyList<Identity.StaffRef>> AssigneesAsync(Guid applicationId, CancellationToken cancellationToken)
+    {
+        var task = await OpenTaskAsync(applicationId, cancellationToken);
+        var accounts = await unitOfWork.Session.Query<UserAccount>().Where(a => a.Kind != AccountKind.Traveller && a.Active)
+            .Select(a => new { a.Id, a.DisplayName, a.Email, a.Role }).ToListAsync(cancellationToken);
+        var result = new List<Identity.StaffRef>();
+        foreach (var a in accounts)
+        {
+            if (MayTake(task, await HeldRolesAsync(a.Id.ToString(), a.Role, cancellationToken)))
+            {
+                result.Add(new Identity.StaffRef(a.Id.ToString(), string.IsNullOrWhiteSpace(a.DisplayName) ? a.Email : a.DisplayName, a.Email));
+            }
+        }
+
+        return result.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
     public async Task ReassignAsync(Guid applicationId, Guid toAccount, string reason, string actor, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(reason))

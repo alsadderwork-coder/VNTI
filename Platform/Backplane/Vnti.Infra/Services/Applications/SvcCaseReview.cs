@@ -33,7 +33,8 @@ namespace Vnti.Infra.Services.Applications;
 
 public sealed record CaseSummary(Guid Id, string ApplicationNumber, string ApplicantName, string Nationality, string ProductCode, int ProductVersion, bool Expedited, ApplicationStatus Status, DateTimeOffset ReceivedAt, Guid? OpenTaskId, string? ClaimedBy, DateTimeOffset? DecisionDueAt = null, bool Priority = false, string? OpenTaskStep = null, string? RiskLevel = null, Identity.StaffRef? Claimant = null);
 
-public sealed record FindingView(int Round, AssessmentDimension Dimension, string RuleId, FindingOutcome Outcome, string Explanation, string? EvidenceRef);
+/// <summary>A finding; <paramref name="Kind"/> and <paramref name="Subject"/> (evidence or check) let the portal name the rule in plain language (OP item 12).</summary>
+public sealed record FindingView(int Round, AssessmentDimension Dimension, string RuleId, FindingOutcome Outcome, string Explanation, string? EvidenceRef, string? Kind = null, string? Subject = null);
 
 public sealed record CheckView(string CheckKind, CheckStatus Status, string ResultCode, string Provider, string? Reference, DateTimeOffset CompletedAt, string? Detail);
 
@@ -143,11 +144,12 @@ public sealed partial class SvcCaseReview(
         await audit.AppendAsync(session, new AuditEntry(actor, "application.viewed", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: id.ToString(), Purpose: MessagePurposes.ApplicationProcessing), cancellationToken);
 
         // OP item 8: every staff member on the page by display name (email on hover), never the account id.
+        var rules = await RulesAsync(application, cancellationToken);
         var names = await staff.NamesAsync(new[] { task?.ClaimedBy, decision?.DecidedBy }.Concat(events.Select(e => e.Actor)).Concat(hits.Select(h => h.ResolvedBy)).Concat(requests.Select(r => r.RequestedBy)), cancellationToken);
         return new CaseDetail(
             Summarise(application, task) with { Claimant = task?.ClaimedBy is { } by ? names[by] : null },
             application.ContentRedactedAt is null ? caseStatus.ReadPackage(application) : null,
-            findings.Select(f => new FindingView(f.Round, f.Dimension, f.RuleId, f.Outcome, f.Explanation, f.EvidenceRef)).ToList(),
+            findings.Select(f => new FindingView(f.Round, f.Dimension, f.RuleId, f.Outcome, f.Explanation, f.EvidenceRef, rules.GetValueOrDefault(f.RuleId)?.Kind, rules.GetValueOrDefault(f.RuleId) is { } r ? r.Evidence ?? r.Check : null)).ToList(),
             checks.Select(c => new CheckView(c.CheckKind, c.Status, c.ResultCode, c.Provider, c.ProviderReference, c.CompletedAt, c.Detail)).ToList(),
             events.Select(e => new EventView(e.FromStatus, e.ToStatus, e.Actor, e.Reason, e.OccurredAt)).ToList(),
             log.Select(l => new StepLogView(l.StepId, l.StepType, l.Outcome, l.Detail, l.OccurredAt)).ToList(),
@@ -171,6 +173,21 @@ public sealed partial class SvcCaseReview(
             // ADR-063 (walkthrough item 5): this country's own earlier decisions on the person.
             await history.ForAsync(application, cancellationToken),
             names);
+    }
+
+    /// <summary>OP item 12: the pinned version's rules by id, so findings can be named in plain language. An unreadable definition gives none.</summary>
+    private async Task<IReadOnlyDictionary<string, RuleDefinition>> RulesAsync(DestinationApplication application, CancellationToken cancellationToken)
+    {
+        var version = await unitOfWork.Session.GetAsync<ProductVersion>(application.ProductVersionId, cancellationToken);
+        try
+        {
+            return version is null ? new Dictionary<string, RuleDefinition>() : ProductDefinition.Parse(version.DefinitionJson).Rules
+                .GroupBy(r => r.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return new Dictionary<string, RuleDefinition>();
+        }
     }
 
     /// <summary>ADR-059: the answers labelled from the pinned version: its questions, then the applicant's form fields.</summary>

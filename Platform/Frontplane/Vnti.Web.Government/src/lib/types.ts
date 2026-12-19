@@ -83,7 +83,7 @@ export interface CaseDetail {
 		homeAttestation?: { issuingCountry: string; attestation: string } | null;
 		renewsApplicationNumber?: string | null;
 	} | null;
-	findings: { round: number; dimension: string; ruleId: string; outcome: string; explanation: string; evidenceRef: string | null }[];
+	findings: { round: number; dimension: string; ruleId: string; outcome: string; explanation: string; evidenceRef: string | null; kind?: string | null; subject?: string | null }[];
 	checks: { checkKind: string; status: string; resultCode: string; provider: string; reference: string | null; completedAt: string; detail: string | null }[];
 	screeningHits: ScreeningHit[];
 	events: { from: string | null; to: string; actor: string; reason: string | null; occurredAt: string }[];
@@ -92,6 +92,8 @@ export interface CaseDetail {
 	decision: { stage: string; outcome: string; automated: boolean; decidedBy: string; reasonCode: string; reasonText: string | null; productVersionNumber: number; decidedAt: string; travellerNote?: string | null } | null;
 	payment: { amount: number; currency: string; status: string; completedAt: string | null; refundedAmount: number; refundRequestedAmount: number } | null;
 	authorisation: AuthorisationView | null;
+	/** OP item 8: staff on the page by account id. */
+	staff?: Record<string, StaffRef> | null;
 	waits?: { stepId: string; kind: 'Timer' | 'Event'; eventName: string | null; dueAt: string | null; createdAt: string }[] | null;
 	/** Officer outcomes the workflow's review step allows now (ADR-038); null = every outcome. */
 	allowedOutcomes?: string[] | null;

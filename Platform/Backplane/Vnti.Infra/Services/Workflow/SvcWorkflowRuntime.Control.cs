@@ -62,7 +62,7 @@ public sealed partial class SvcWorkflowRuntime
 
         var application = await session.GetAsync<DestinationApplication>(applicationId, LockMode.Upgrade, cancellationToken);
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
-        var from = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant).Get(instance.CurrentStepId);
+        var from = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant, instance.WorkflowJson).Get(instance.CurrentStepId);
         await CancelOpenTasksAsync(applicationId, cancellationToken);
         await CancelWaitsAsync(applicationId, cancellationToken);
         await LogAsync(instance, from, "returned", $"to {input.StepId} by {actor}: {input.Reason.Trim()}", cancellationToken);
@@ -94,7 +94,7 @@ public sealed partial class SvcWorkflowRuntime
         }
 
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
-        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant).Get(instance.CurrentStepId);
+        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant, instance.WorkflowJson).Get(instance.CurrentStepId);
         await CancelOpenTasksAsync(applicationId, cancellationToken);
         await CancelWaitsAsync(applicationId, cancellationToken);
         await LogAsync(instance, step, "terminated", $"by {actor}: {reason.Trim()}", cancellationToken);

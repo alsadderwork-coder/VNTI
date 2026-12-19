@@ -69,6 +69,10 @@
 		reasons = src.map((r) => ({ code: r.code, outcome: r.outcome, label: { ...r.label } }));
 	});
 	const appPrefs = $derived(fresh ? null : selected?.body.applications);
+	// OP items 1, 7, 11, 13, 18, 22: a new draft starts from the active version's values.
+	const handling = $derived((fresh ? active : selected)?.body.caseHandling);
+	const legalText = $derived((handling?.legalBases ?? []).map((l) => [l.code, l.label.en ?? '', l.label.ar ?? ''].join(' | ')).join('\n'));
+	const statusText = $derived((handling?.statusReasons ?? []).map((r) => [r.code, r.actions.join(','), r.label.en ?? '', r.label.ar ?? ''].join(' | ')).join('\n'));
 	const withheldText = $derived((appPrefs?.withheldDocuments ?? []).map((w) => `${w.destination}:${w.documentType}`).join('\n'));
 	const ratesText = $derived(Object.entries(appPrefs?.exchangeRates ?? {}).map(([k, v]) => `${k}=${v}`).join('\n'));
 	const variant = (s: SettingsVersion['status']) => (s === 'Active' ? 'success' : s === 'Draft' || s === 'AwaitingActivation' ? 'warning' : 'secondary');
@@ -148,6 +152,16 @@
 							<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Timer class="size-4" /></span>{t('set.caseHandling')}</h2>
 							<Label>{t('set.dueHours')}<input name="defaultDueHours" type="number" min="1" max="8760" class={field} value={fresh ? '' : (selected?.body.caseHandling?.defaultDueHours ?? '')} disabled={!editable} /></Label>
 							<Label>{t('set.rfiDays')}<input name="rfiDefaultDays" type="number" min="1" max="30" class={field} value={fresh ? 14 : (selected?.body.caseHandling?.rfiDefaultDays ?? 14)} disabled={!editable} /></Label>
+							<Label>{t('set.timeZone')}<input name="timeZone" class={field} placeholder="America/Jamaica" value={handling?.timeZone ?? ''} disabled={!editable} /><span class="font-normal text-muted-foreground">{t('set.timeZoneHelp')}</span></Label>
+							<Label>{t('set.claimIdleHours')}<input name="claimIdleHours" type="number" min="1" max="720" class={field} value={handling ? (handling.claimIdleHours ?? '') : 8} disabled={!editable} /><span class="font-normal text-muted-foreground">{t('set.claimIdleHelp')}</span></Label>
+							<Label>{t('set.screeningWorkflow')}
+								<select name="screeningWorkflow" class={field} value={handling?.screeningWorkflow ?? ''} disabled={!editable}>
+									<option value="">{t('set.screeningNone')}</option>
+									{#each data.screeningChoices as [code, name] (code)}<option value={code}>{name} ({code})</option>{/each}
+								</select>
+								<span class="font-normal text-muted-foreground">{t('set.screeningHelp')}</span>
+							</Label>
+							<Label>{t('set.requestDays')}<input name="requestResponseDays" type="number" min="1" max="90" class={field} value={handling?.requestResponseDays ?? 10} disabled={!editable} /><span class="font-normal text-muted-foreground">{t('set.requestDaysHelp')}</span></Label>
 						</Card>
 						<Card class="p-4 sm:p-5">
 							<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><ScanFace class="size-4" /></span>{t('set.evidence')}</h2>
@@ -157,6 +171,14 @@
 						</Card>
 					</div>
 
+					<Card class="p-4 sm:p-5">
+						<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Gavel class="size-4" /></span>{t('set.lookups')}</h2>
+						<p class="text-sm text-muted-foreground">{t('set.lookupsHelp')}</p>
+						<div class="grid gap-4 md:grid-cols-2">
+							<Label>{t('set.legalBases')}<Textarea name="legalBases" rows={5} class="font-mono text-xs" value={legalText} disabled={!editable} /></Label>
+							<Label>{t('set.statusReasons')}<Textarea name="statusReasons" rows={5} class="font-mono text-xs" value={statusText} disabled={!editable} /></Label>
+						</div>
+					</Card>
 					<Card class="p-4 sm:p-5">
 						<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Gavel class="size-4" /></span>{t('set.decisionReasons')}</h2>
 						<p class="text-sm text-muted-foreground">{t('set.decisionReasonsHelp')}</p>

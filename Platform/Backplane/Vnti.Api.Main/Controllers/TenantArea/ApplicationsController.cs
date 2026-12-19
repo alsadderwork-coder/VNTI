@@ -57,6 +57,12 @@ public sealed class ApplicationsController : ControllerBase
         return Results.NoContent();
     }
 
+    // OP item 7: who the supervisor may give the open task to.
+    [HttpGet("applications/{id:guid}/assignees")]
+    [RequiredPermission(Permissions.ApplicationsSupervise)]
+    public async Task<IResult> Assignees([FromRoute] Guid id, [FromServices] SvcCaseReview svc, CancellationToken ct) =>
+        Results.Ok(await svc.AssigneesAsync(id, ct));
+
     [HttpGet("applications/{id:guid}")]
     [RequiredPermission(Permissions.ApplicationsRead)]
     public async Task<IResult> Get([FromRoute] Guid id, [FromServices] SvcCaseReview svc, CancellationToken ct)

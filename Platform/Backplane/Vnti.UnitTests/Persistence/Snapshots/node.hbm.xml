@@ -432,6 +432,9 @@
     <property name="Variant">
       <column name="variant" unique="false" sql-type="text" />
     </property>
+    <property name="WorkflowJson">
+      <column name="workflow_json" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="WorkflowStepLog" table="workflow_step_log" mutable="false">
     <id name="Id" column="id" type="Guid">

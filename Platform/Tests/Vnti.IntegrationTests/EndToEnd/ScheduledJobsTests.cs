@@ -64,6 +64,7 @@ public sealed class ScheduledJobsTests(PostgresFixture postgres)
         Assert.Single(detail.GetProperty("screeningHits").EnumerateArray(), h => h.GetProperty("status").GetString() == "Unresolved");
 
         // The officer resolves the hit; the review closes and the authorisation stays as it was.
+        (await officer.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
         (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/screening-hits/{hit.GetProperty("id").GetGuid()}/resolve", new { resolution = "FalsePositive", reason = "Different date of birth on the source record." }, ct)).EnsureSuccessStatusCode();
         detail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct);
         Assert.Equal(JsonValueKind.Null, detail.GetProperty("summary").GetProperty("openTaskId").ValueKind);

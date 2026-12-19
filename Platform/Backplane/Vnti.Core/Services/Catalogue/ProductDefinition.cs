@@ -62,6 +62,13 @@ public sealed record ProductDefinition(
     public WorkflowDefinition WorkflowFor(string? variant) =>
         variant is null ? Workflow : NationalityWorkflows?.FirstOrDefault(v => v.Name == variant)?.Workflow ?? Workflow;
 
+    /// <summary>
+    /// OP item 11: the workflow a running case follows. When the country's screening workflow was put in front of the
+    /// service's workflow at receipt, the instance holds that combined copy; otherwise the variant's or the default.
+    /// </summary>
+    public WorkflowDefinition WorkflowFor(string? variant, string? instanceWorkflowJson) =>
+        instanceWorkflowJson is { Length: > 0 } json ? JsonSerializer.Deserialize<WorkflowDefinition>(json, JsonOptions) ?? WorkflowFor(variant) : WorkflowFor(variant);
+
     /// <summary>The default workflow and every variant, each with its label for messages.</summary>
     public IEnumerable<(string Label, WorkflowDefinition Workflow)> AllWorkflows() =>
         new[] { ("workflow", Workflow) }.Concat((NationalityWorkflows ?? []).Select(v => ($"workflow '{v.Name}'", v.Workflow)));
