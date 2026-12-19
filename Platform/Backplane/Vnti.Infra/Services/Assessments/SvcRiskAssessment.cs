@@ -15,18 +15,24 @@ public sealed class SvcRiskAssessment(CountrySettingsCache settings, TimeProvide
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    /// <summary>Runs the country default matrix (country settings): at intake, and in a step that names no matrix.</summary>
     public async Task<RiskResult?> AssessAsync(DestinationApplication application, IReadOnlyDictionary<string, string?> facts, CancellationToken cancellationToken)
     {
         var matrix = (await settings.GetAsync(cancellationToken)).Body.Risk;
-        if (matrix?.Criteria is not { Count: > 0 })
-        {
-            return null;
-        }
+        return matrix?.Criteria is { Count: > 0 } ? Apply(application, facts, matrix, RiskMatrices.Default) : null;
+    }
 
+    /// <summary>ADR-069: runs a named library matrix; the case records which one produced its level.</summary>
+    public RiskResult Assess(DestinationApplication application, IReadOnlyDictionary<string, string?> facts, RiskMatrixSettings matrix, string code, int version) =>
+        Apply(application, facts, matrix, RiskMatrices.Label(code, version));
+
+    private RiskResult Apply(DestinationApplication application, IReadOnlyDictionary<string, string?> facts, RiskMatrixSettings matrix, string label)
+    {
         var result = RiskEvaluator.Evaluate(matrix, facts);
         application.RiskLevel = result.Level;
         application.RiskLikelihood = result.Likelihood;
         application.RiskSeverity = result.Severity;
+        application.RiskMatrix = label;
         application.RiskJson = JsonSerializer.Serialize(result.Matched, Json);
         application.RiskAssessedAt = timeProvider.GetUtcNow();
         return result;

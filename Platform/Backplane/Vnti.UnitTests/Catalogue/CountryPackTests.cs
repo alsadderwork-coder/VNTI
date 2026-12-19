@@ -30,6 +30,27 @@ public sealed class CountryPackTests
 
     [Theory]
     [MemberData(nameof(Countries))]
+    public void Every_risk_matrix_a_seeded_workflow_names_is_in_the_pack_and_valid(string country)
+    {
+        // ADR-069: the pack's matrices are seeded before its products, so every name a risk step uses must be there.
+        using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack(country)));
+        var matrices = file.RootElement.GetProperty("riskMatrices").Deserialize<List<Vnti.Infra.Services.Workflow.RiskMatrixInput>>(ProductDefinition.JsonOptions)!;
+        Assert.All(matrices, m => Assert.Empty(Vnti.Core.Services.Assessments.RiskMatrices.Problems(m.Code, m.Body)));
+        var codes = matrices.Select(m => m.Code).ToHashSet(StringComparer.Ordinal);
+        var definitions = new List<ProductDefinition> { ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText()) };
+        if (file.RootElement.GetProperty("pack").TryGetProperty("products", out var products))
+        {
+            definitions.AddRange(products.EnumerateArray().Select(p => ProductDefinition.Parse(p.GetProperty("definition").GetRawText())));
+        }
+
+        var named = definitions.SelectMany(d => new[] { d.Workflow }.Concat(d.NationalityWorkflows?.Select(n => n.Workflow) ?? [])).SelectMany(w => w.Steps).Where(s => s.RiskMatrix is not null).Select(s => s.RiskMatrix!).ToList();
+        Assert.NotEmpty(named);
+        Assert.All(named, code => Assert.Contains(code, codes));
+        Assert.All(definitions, d => Assert.Empty(d.Validate()));
+    }
+
+    [Theory]
+    [MemberData(nameof(Countries))]
     public void Pack_and_example_products_validate_and_publish(string country)
     {
         var products = Pack(country).GetProperty("products").EnumerateArray().Concat(Examples(country)).ToList();
@@ -94,8 +115,9 @@ public sealed class CountryPackTests
         Assert.Empty(definition.Validate());
         Assert.Equal("Jamaican citizens", definition.VariantFor("JAM"));
         Assert.Null(definition.VariantFor("HTI"));
-        Assert.Contains(definition.WorkflowFor("Jamaican citizens").Steps, s => s.Activity == WorkflowActivities.RiskAssessment);
-        Assert.DoesNotContain(definition.WorkflowFor(null).Steps, s => s.Activity == WorkflowActivities.RiskAssessment);
+        // ADR-069: the Jamaican variant runs the CARICOM matrix; the main workflow chooses CARICOM, NON-MEMBER or STANDARD by nationality.
+        Assert.Contains(definition.WorkflowFor("Jamaican citizens").Steps, s => s.Activity == WorkflowActivities.RiskAssessment && s.RiskMatrix == "CARICOM");
+        Assert.Equal(["CARICOM", "NON-MEMBER", "STANDARD"], definition.WorkflowFor(null).Steps.Where(s => s.Activity == WorkflowActivities.RiskAssessment).Select(s => s.RiskMatrix!).Order(StringComparer.Ordinal));
     }
 
     [Theory]

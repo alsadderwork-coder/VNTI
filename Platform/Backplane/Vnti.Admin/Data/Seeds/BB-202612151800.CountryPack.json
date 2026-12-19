@@ -1,4 +1,287 @@
 {
+  "riskMatrices": [
+    {
+      "code": "STANDARD",
+      "body": {
+        "name": {
+          "en": "Member-country nationals",
+          "ar": "مواطنو الدول الأعضاء"
+        },
+        "description": "Synthetic demo matrix for nationals of VNTI member countries outside the regional community.",
+        "matrix": {
+          "criteria": [
+            {
+              "id": "screening-not-clear",
+              "name": "Screening not clear",
+              "axis": "severity",
+              "score": 4,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "activity.screening",
+                    "operator": "notEquals",
+                    "value": "passed"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "refused-before",
+              "name": "Refused by this country before",
+              "axis": "likelihood",
+              "score": 4,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "history.previouslyRefused",
+                    "operator": "equals",
+                    "value": "true"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "passport-short",
+              "name": "Passport valid for less than 6 months",
+              "axis": "likelihood",
+              "score": 3,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "passport.monthsValidLeft",
+                    "operator": "lessThan",
+                    "value": "6"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "no-first-approval",
+              "name": "Not approved first by another country",
+              "axis": "severity",
+              "score": 2,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "application.firstApproved",
+                    "operator": "equals",
+                    "value": "false"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "expedited",
+              "name": "Expedited request",
+              "axis": "likelihood",
+              "score": 2,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "application.expedited",
+                    "operator": "equals",
+                    "value": "true"
+                  }
+                ]
+              }
+            }
+          ],
+          "mediumFrom": 5,
+          "highFrom": 10,
+          "criticalFrom": 17,
+          "size": 5,
+          "method": "axes"
+        }
+      }
+    },
+    {
+      "code": "NON-MEMBER",
+      "body": {
+        "name": {
+          "en": "Non-member nationals",
+          "ar": "مواطنو الدول غير الأعضاء"
+        },
+        "description": "Synthetic demo matrix for nationals of non-member countries (visited, first visit or resident): stricter scores and bands.",
+        "matrix": {
+          "criteria": [
+            {
+              "id": "screening-not-clear",
+              "name": "Screening not clear",
+              "axis": "severity",
+              "score": 5,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "activity.screening",
+                    "operator": "notEquals",
+                    "value": "passed"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "first-visit",
+              "name": "First visit to a member country",
+              "axis": "likelihood",
+              "score": 4,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "applicant.firstVisit",
+                    "operator": "equals",
+                    "value": "true"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "partially-verified",
+              "name": "Not yet confirmed in person at a member border",
+              "axis": "likelihood",
+              "score": 3,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "applicant.partiallyVerified",
+                    "operator": "equals",
+                    "value": "true"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "refused-before",
+              "name": "Refused by this country before",
+              "axis": "likelihood",
+              "score": 5,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "history.previouslyRefused",
+                    "operator": "equals",
+                    "value": "true"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "no-first-approval",
+              "name": "Not approved first by another country",
+              "axis": "severity",
+              "score": 3,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "application.firstApproved",
+                    "operator": "equals",
+                    "value": "false"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "passport-short",
+              "name": "Passport valid for less than 6 months",
+              "axis": "likelihood",
+              "score": 3,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "passport.monthsValidLeft",
+                    "operator": "lessThan",
+                    "value": "6"
+                  }
+                ]
+              }
+            }
+          ],
+          "mediumFrom": 4,
+          "highFrom": 8,
+          "criticalFrom": 15,
+          "size": 5,
+          "method": "axes"
+        }
+      }
+    },
+    {
+      "code": "CARICOM",
+      "body": {
+        "name": {
+          "en": "CARICOM nationals",
+          "ar": "مواطنو الجماعة الكاريبية (كاريكوم)"
+        },
+        "description": "Synthetic demo matrix for nationals of the regional community; free-movement partners carry lower base scores.",
+        "matrix": {
+          "criteria": [
+            {
+              "id": "screening-not-clear",
+              "name": "Screening not clear",
+              "axis": "severity",
+              "score": 4,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "activity.screening",
+                    "operator": "notEquals",
+                    "value": "passed"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "refused-before",
+              "name": "Refused by this country before",
+              "axis": "likelihood",
+              "score": 3,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "history.previouslyRefused",
+                    "operator": "equals",
+                    "value": "true"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "passport-short",
+              "name": "Passport valid for less than 3 months",
+              "axis": "likelihood",
+              "score": 2,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "passport.monthsValidLeft",
+                    "operator": "lessThan",
+                    "value": "3"
+                  }
+                ]
+              }
+            }
+          ],
+          "mediumFrom": 6,
+          "highFrom": 12,
+          "criticalFrom": 20,
+          "size": 5,
+          "method": "axes"
+        }
+      }
+    }
+  ],
   "productCode": "BB-PRECLEARANCE",
   "name": "VNTI pre-clearance, multiple entry (synthetic demo)",
   "carrierPolicy": {
@@ -108,14 +391,125 @@
         {
           "id": "assess",
           "type": "policy",
-          "next": "route"
+          "next": "pick-matrix"
+        },
+        {
+          "id": "pick-matrix",
+          "type": "branch",
+          "name": "Choose risk matrix by nationality",
+          "cases": [
+            {
+              "label": "CARICOM nationals",
+              "condition": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "applicant.nationality",
+                    "operator": "in",
+                    "values": [
+                      "ATG",
+                      "BHS",
+                      "BRB",
+                      "BLZ",
+                      "DMA",
+                      "GRD",
+                      "GUY",
+                      "HTI",
+                      "JAM",
+                      "KNA",
+                      "LCA",
+                      "VCT",
+                      "SUR",
+                      "TTO"
+                    ]
+                  }
+                ]
+              },
+              "next": "risk-regional"
+            },
+            {
+              "label": "Non-member nationals",
+              "condition": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "applicant.vettingBasis",
+                    "operator": "in",
+                    "values": [
+                      "visited",
+                      "firstVisit",
+                      "resident"
+                    ]
+                  }
+                ]
+              },
+              "next": "risk-non-member"
+            }
+          ],
+          "else": "risk-standard"
+        },
+        {
+          "id": "risk-regional",
+          "type": "activity",
+          "activity": "riskAssessment",
+          "riskMatrix": "CARICOM",
+          "next": "route",
+          "name": "Risk: CARICOM matrix"
+        },
+        {
+          "id": "risk-non-member",
+          "type": "activity",
+          "activity": "riskAssessment",
+          "riskMatrix": "NON-MEMBER",
+          "next": "route",
+          "name": "Risk: non-member matrix"
+        },
+        {
+          "id": "risk-standard",
+          "type": "activity",
+          "activity": "riskAssessment",
+          "riskMatrix": "STANDARD",
+          "next": "route",
+          "name": "Risk: member-country matrix"
         },
         {
           "id": "route",
           "type": "branch",
-          "when": "allSatisfied",
-          "then": "grant",
-          "else": "review"
+          "else": "review",
+          "name": "Risk and evidence",
+          "cases": [
+            {
+              "label": "High or critical risk",
+              "condition": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "risk.level",
+                    "operator": "in",
+                    "values": [
+                      "high",
+                      "critical"
+                    ]
+                  }
+                ]
+              },
+              "next": "review"
+            },
+            {
+              "label": "All rules satisfied",
+              "condition": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "assessment.allSatisfied",
+                    "operator": "equals",
+                    "value": "true"
+                  }
+                ]
+              },
+              "next": "grant"
+            }
+          ]
         },
         {
           "id": "grant",
@@ -452,15 +846,50 @@
                 "id": "screen",
                 "type": "activity",
                 "activity": "screening",
-                "next": "risk",
+                "next": "pick-matrix",
                 "name": "National screening"
+              },
+              {
+                "id": "pick-matrix",
+                "type": "branch",
+                "name": "Citizen or non-member national",
+                "cases": [
+                  {
+                    "label": "Non-member nationals",
+                    "condition": {
+                      "combine": "and",
+                      "rules": [
+                        {
+                          "field": "applicant.vettingBasis",
+                          "operator": "in",
+                          "values": [
+                            "visited",
+                            "firstVisit",
+                            "resident"
+                          ]
+                        }
+                      ]
+                    },
+                    "next": "risk-non-member"
+                  }
+                ],
+                "else": "risk"
+              },
+              {
+                "id": "risk-non-member",
+                "type": "activity",
+                "activity": "riskAssessment",
+                "riskMatrix": "NON-MEMBER",
+                "next": "assess",
+                "name": "Risk: non-member matrix"
               },
               {
                 "id": "risk",
                 "type": "activity",
                 "activity": "riskAssessment",
                 "next": "assess",
-                "name": "Risk rules"
+                "name": "Risk: citizens (member-country matrix)",
+                "riskMatrix": "STANDARD"
               },
               {
                 "id": "assess",

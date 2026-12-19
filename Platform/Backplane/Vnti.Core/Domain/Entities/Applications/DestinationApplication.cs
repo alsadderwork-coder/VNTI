@@ -64,6 +64,9 @@ public class DestinationApplication : ISearchable
 
     public virtual int? RiskSeverity { get; set; }
 
+    /// <summary>ADR-069: the matrix that produced <see cref="RiskLevel"/>: DEFAULT, or a library code and version (CODE v3).</summary>
+    public virtual string? RiskMatrix { get; set; }
+
     /// <summary>The criteria that matched, as JSON, for the officer.</summary>
     public virtual string? RiskJson { get; set; }
 
