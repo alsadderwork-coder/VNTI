@@ -122,8 +122,9 @@ public sealed class HomeApi(HttpClient http)
 
     public Task<List<DraftView>> ApplicationsAsync(CancellationToken ct) => GetAsync<List<DraftView>>("/api/traveller/applications", ct);
 
-    public Task RespondAsync(Guid id, Guid requestId, string response, CancellationToken ct) =>
-        SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/applications/{id}/response", new { informationRequestId = requestId, response }, ct);
+    /// <summary>O37: the answer to an information request, with the form's answers and the requested documents.</summary>
+    public Task RespondAsync(Guid id, Guid requestId, string? response, IReadOnlyDictionary<string, string>? answers, IReadOnlyList<ReplyFile>? files, CancellationToken ct) =>
+        SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/applications/{id}/response", new { informationRequestId = requestId, response, answers, files }, ct);
 
     public Task WithdrawAsync(Guid id, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/applications/{id}/withdraw", null, ct);
 

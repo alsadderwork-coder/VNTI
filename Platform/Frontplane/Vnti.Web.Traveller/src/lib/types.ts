@@ -215,7 +215,14 @@ export interface DraftView {
 	checkoutUrl: string | null;
 	/** ADR-034: the destination's identity session to complete, while its workflow waits. */
 	identityCheckUrl?: string | null;
-	informationRequest: { id: string; question: string; respondBy: string } | null;
+	/** O37: the documents to upload and the form to fill in with the answer. */
+	informationRequest: {
+		id: string;
+		question: string;
+		respondBy: string;
+		documents?: { name: string; required: boolean }[] | null;
+		form?: { code: string; name?: import('@vnti/ui/content-languages').LocalText | null; layout: import('@vnti/ui/applicant-form.svelte').FormLayout; defaultLanguage: string; lookups?: import('@vnti/ui/applicant-form.svelte').LookupOptions | null } | null;
+	} | null;
 	credentialJws: string | null;
 	validUntil: string | null;
 	createdAt: string;

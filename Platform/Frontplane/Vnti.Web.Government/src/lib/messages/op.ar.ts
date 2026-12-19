@@ -271,5 +271,22 @@ export const opAr = {
 	"svcNew.firstApproval.none": "لا تُعتبر",
 	"svcNew.firstApproval.accepted": "تُعرض على الموظفين ويمكن استخدامها في مسار العمل",
 	"svcNew.firstApproval.required": "مطلوبة قبل أن تقرر هذه الدولة",
-	"svcNew.create": "إنشاء مسودة"
+	"svcNew.create": "إنشاء مسودة",
+	"case.rfi.documents": "المستندات المطلوبة:",
+	"case.rfi.form": "النموذج:",
+	"case.rfi.filesInAttachments": "المستندات المرسلة مع الإجابة موجودة ضمن المستندات في هذه الصفحة.",
+	"status.ClarificationRequested": "طُلب توضيح",
+	"xb.done.clarificationAsked": "أُرسل السؤال إلى الدولة الطالبة. يتوقف موعد الرد حتى تجيب.",
+	"xb.done.clarified": "أُرسل توضيحك؛ الطلب مفتوح من جديد.",
+	"xb.done.withdrawn": "سُحب الطلب. لم يعد بإمكان الدولة الأخرى الرد عليه.",
+	"xb.clar.question": "سؤال من {country}",
+	"xb.clar.answer": "توضيح من {country}",
+	"xb.clar.us": "دولتنا",
+	"xb.clar.yourAnswer": "توضيحك",
+	"xb.clar.send": "إرسال التوضيح",
+	"xb.clar.ask": "طلب توضيح من الدولة الطالبة",
+	"xb.clar.yourQuestion": "سؤالك",
+	"xb.clar.help": "ينتظر الطلب ويتوقف موعد الرد. عند وصول الإجابة يبدأ الموعد من جديد من ذلك اليوم.",
+	"xb.clar.waiting": "بانتظار توضيح {country} للطلب.",
+	"xb.withdraw": "سحب هذا الطلب"
 } satisfies Record<keyof typeof opEn, string>;

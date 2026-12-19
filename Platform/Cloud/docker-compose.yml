@@ -1389,8 +1389,9 @@ services:
       HOME_API_URL: http://home-jm:8080
       HOME_COUNTRY: JM
       ORIGIN: http://localhost:3000
-      # Financial evidence uploads are up to 5 MB (FR-FIN-004); adapter-node's default body limit is 512 KB.
-      BODY_SIZE_LIMIT: 8M
+      # Financial evidence uploads are up to 5 MB (FR-FIN-004); documents sent with an answer up to 10 MB in all (O37);
+      # adapter-node's default body limit is 512 KB.
+      BODY_SIZE_LIMIT: 12M
       # Development only: the sign-in page lists the demo travellers of this home (ADR-029). Never set in Helm.
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-jm.json
       VNTI_ALLOW_TEST_USERS: "true"
@@ -1412,7 +1413,7 @@ services:
       HOME_API_URL: http://home-tt:8080
       HOME_COUNTRY: TT
       ORIGIN: http://localhost:3003
-      BODY_SIZE_LIMIT: 8M
+      BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-tt.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1436,7 +1437,7 @@ services:
       HOME_API_URL: http://home-bb:8080
       HOME_COUNTRY: BB
       ORIGIN: http://localhost:3004
-      BODY_SIZE_LIMIT: 8M
+      BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-bb.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1460,7 +1461,7 @@ services:
       HOME_API_URL: http://home-gy:8080
       HOME_COUNTRY: GY
       ORIGIN: http://localhost:3005
-      BODY_SIZE_LIMIT: 8M
+      BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-gy.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1484,7 +1485,7 @@ services:
       HOME_API_URL: http://home-bs:8080
       HOME_COUNTRY: BS
       ORIGIN: http://localhost:3006
-      BODY_SIZE_LIMIT: 8M
+      BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-bs.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1508,7 +1509,7 @@ services:
       HOME_API_URL: http://home-ht:8080
       HOME_COUNTRY: HT
       ORIGIN: http://localhost:3007
-      BODY_SIZE_LIMIT: 8M
+      BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ht.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1532,7 +1533,7 @@ services:
       HOME_API_URL: http://home-sr:8080
       HOME_COUNTRY: SR
       ORIGIN: http://localhost:3008
-      BODY_SIZE_LIMIT: 8M
+      BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-sr.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1556,7 +1557,7 @@ services:
       HOME_API_URL: http://home-bz:8080
       HOME_COUNTRY: BZ
       ORIGIN: http://localhost:3009
-      BODY_SIZE_LIMIT: 8M
+      BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-bz.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1580,7 +1581,7 @@ services:
       HOME_API_URL: http://home-jo:8080
       HOME_COUNTRY: JO
       ORIGIN: http://localhost:3010
-      BODY_SIZE_LIMIT: 8M
+      BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-jo.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1604,7 +1605,7 @@ services:
       HOME_API_URL: http://home-ke:8080
       HOME_COUNTRY: KE
       ORIGIN: http://localhost:3101
-      BODY_SIZE_LIMIT: 8M
+      BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ke.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1628,7 +1629,7 @@ services:
       HOME_API_URL: http://home-rw:8080
       HOME_COUNTRY: RW
       ORIGIN: http://localhost:3102
-      BODY_SIZE_LIMIT: 8M
+      BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-rw.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1652,7 +1653,7 @@ services:
       HOME_API_URL: http://home-ug:8080
       HOME_COUNTRY: UG
       ORIGIN: http://localhost:3103
-      BODY_SIZE_LIMIT: 8M
+      BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ug.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1676,7 +1677,7 @@ services:
       HOME_API_URL: http://home-gh:8080
       HOME_COUNTRY: GH
       ORIGIN: http://localhost:3104
-      BODY_SIZE_LIMIT: 8M
+      BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-gh.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1700,7 +1701,7 @@ services:
       HOME_API_URL: http://home-ng:8080
       HOME_COUNTRY: NG
       ORIGIN: http://localhost:3105
-      BODY_SIZE_LIMIT: 8M
+      BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ng.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1724,7 +1725,7 @@ services:
       HOME_API_URL: http://home-sn:8080
       HOME_COUNTRY: SN
       ORIGIN: http://localhost:3106
-      BODY_SIZE_LIMIT: 8M
+      BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-sn.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1748,7 +1749,7 @@ services:
       HOME_API_URL: http://home-ci:8080
       HOME_COUNTRY: CI
       ORIGIN: http://localhost:3107
-      BODY_SIZE_LIMIT: 8M
+      BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ci.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1772,7 +1773,7 @@ services:
       HOME_API_URL: http://home-ao:8080
       HOME_COUNTRY: AO
       ORIGIN: http://localhost:3108
-      BODY_SIZE_LIMIT: 8M
+      BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ao.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1796,7 +1797,7 @@ services:
       HOME_API_URL: http://home-zm:8080
       HOME_COUNTRY: ZM
       ORIGIN: http://localhost:3109
-      BODY_SIZE_LIMIT: 8M
+      BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-zm.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:
@@ -1820,7 +1821,7 @@ services:
       HOME_API_URL: http://home-za:8080
       HOME_COUNTRY: ZA
       ORIGIN: http://localhost:3110
-      BODY_SIZE_LIMIT: 8M
+      BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-za.json
       VNTI_ALLOW_TEST_USERS: "true"
     volumes:

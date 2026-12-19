@@ -109,16 +109,6 @@ public sealed class ServiceContentTests
     }
 
     [Fact]
-    public void Entries_beyond_the_limit_are_discrepancies_each()
-    {
-        static MovementPoint At(string id, MovementDirection direction, int day) => new(id, direction, new DateTimeOffset(2026, 11, day, 10, 0, 0, TimeSpan.Zero), "UTC");
-        MovementPoint[] events = [At("e1", MovementDirection.Entry, 1), At("x1", MovementDirection.Exit, 3), At("e2", MovementDirection.Entry, 10), At("x2", MovementDirection.Exit, 12), At("e3", MovementDirection.Entry, 20)];
-        var single = StayCalculator.Evaluate(events, [], [], 30, 0, new StayRules(), Now, maxEntries: 1);
-        Assert.Equal(["e2", "e3"], single.Discrepancies.Where(d => d.Kind == DiscrepancyKind.EntryLimitExceeded).Select(d => d.OccurrenceKey));
-        Assert.DoesNotContain(StayCalculator.Evaluate(events, [], [], 30, 0, new StayRules(), Now).Discrepancies, d => d.Kind == DiscrepancyKind.EntryLimitExceeded);
-    }
-
-    [Fact]
     public void Fee_breakdown_matches_the_quote_and_shows_tax_and_the_platform_fee()
     {
         var seed = Seed();

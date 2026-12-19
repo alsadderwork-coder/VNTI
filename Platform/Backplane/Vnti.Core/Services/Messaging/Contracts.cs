@@ -22,6 +22,15 @@ public static class MessageTypes
     /// <summary>Provider node to requesting node: the request arrived; when the provider's response target falls due.</summary>
     public const string CountryRequestAcknowledged = "CountryRequest.Acknowledged.v1";
 
+    /// <summary>O38: provider node to requesting node: the provider asks the requester to clarify before it decides.</summary>
+    public const string CountryRequestClarification = "CountryRequest.Clarification.v1";
+
+    /// <summary>O38: requesting node to provider node: the requester's clarification; the request is open again.</summary>
+    public const string CountryRequestClarified = "CountryRequest.Clarified.v1";
+
+    /// <summary>O38: requesting node to provider node: the requester withdraws a request that is not answered yet.</summary>
+    public const string CountryRequestWithdrawn = "CountryRequest.Withdrawn.v1";
+
     /// <summary>Provider node to requesting node, directly: the signed answer.</summary>
     public const string DataAccessResponse = "DataAccess.Response.v1";
 
@@ -261,7 +270,15 @@ public sealed record FeeLineQuote(string Code, string Label, decimal Amount, str
 
 public sealed record FeeQuote(string Currency, IReadOnlyList<FeeLineQuote> Lines, decimal Total);
 
-public sealed record InformationRequestView(Guid Id, string Question, DateTimeOffset RespondBy);
+/// <summary>
+/// A question to the traveller. O37: a Document activity names the documents to upload with the answer
+/// (<paramref name="Documents"/>); an Additional information activity may name a form of the destination's library
+/// (<paramref name="Form"/>), filled in with the answer.
+/// </summary>
+public sealed record InformationRequestView(Guid Id, string Question, DateTimeOffset RespondBy, IReadOnlyList<Catalogue.RequestedDocument>? Documents = null, InformationForm? Form = null);
+
+/// <summary>O37: the form an information request asks the traveller to fill in, with the options of its lists.</summary>
+public sealed record InformationForm(string Code, LocalText? Name, Catalogue.FormLayout Layout, string DefaultLanguage, IReadOnlyDictionary<string, IReadOnlyList<LookupOption>>? Lookups = null);
 
 /// <summary>Node to home: the traveller-visible state of one application. Internal findings never travel.</summary>
 /// <param name="ReasonLabel">ADR-063 (walkthrough item 13): the label of the decision reason, from the destination's list.</param>
@@ -350,7 +367,11 @@ public sealed record RenderedNotice(string Language, string Channel, string Subj
 /// </summary>
 public sealed record WalletSignInV1(string SubjectId, string State, Guid? DraftId, DateTimeOffset IssuedAt);
 
-public sealed record ApplicantResponseV1(Guid DraftId, Guid InformationRequestId, string Response);
+/// <summary>
+/// Home to node: the traveller's answer. O37: with the form's answers and the requested documents (each file's
+/// <see cref="AttachmentV1.Code"/> is the requested document's position, "rfi-1", "rfi-2", ...).
+/// </summary>
+public sealed record ApplicantResponseV1(Guid DraftId, Guid InformationRequestId, string Response, IReadOnlyDictionary<string, string>? Answers = null, IReadOnlyList<AttachmentV1>? Attachments = null);
 
 public sealed record WithdrawV1(Guid DraftId, string Reason);
 
@@ -585,6 +606,15 @@ public sealed record CountryRequestBody(
 
 /// <summary>OP item 18: the provider's response target for this request, so both sides flag it when overdue.</summary>
 public sealed record CountryRequestAcknowledgedV1(Guid RequestId, DateTimeOffset DueAt);
+
+/// <summary>O38: the provider's question about a request (text only, at most 2,000 characters).</summary>
+public sealed record CountryRequestClarificationV1(Guid RequestId, string Question, DateTimeOffset AskedAt);
+
+/// <summary>O38: the requester's clarification; the provider's response target starts again from its arrival.</summary>
+public sealed record CountryRequestClarifiedV1(Guid RequestId, string Answer, DateTimeOffset AnsweredAt);
+
+/// <summary>O38: the requester withdraws the request before it is answered.</summary>
+public sealed record CountryRequestWithdrawnV1(Guid RequestId, string Reason, DateTimeOffset WithdrawnAt);
 
 /// <summary>
 /// The source country's answer. Attestation is a JWS signed by the source node's federation key and

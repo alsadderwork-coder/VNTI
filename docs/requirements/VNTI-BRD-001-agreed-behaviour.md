@@ -283,6 +283,19 @@ The profile is the reusable identity held by the hosting country's home service.
 | TS-DEC-01 | E2E: JM officer refuses with lookup "insufficient funds" + free text; traveller sees both in Arabic/English; JO (host) staff see outcome + code only; internal note visible only in JM | BUILT IN PR 41 (plan item 13); INT test PilotGovernanceTests |
 | TS-DEC-02 | E2E: JM turns free text off; the decision form has no traveller free-text field | BUILT IN PR 41 (plan item 13) |
 
+## 6A. Answering a destination's information request (web `/applications` and the Android app)
+
+| ID | Rule / behaviour | Status |
+|---|---|---|
+| BR-RFI-01 | When a destination asks for information, the application shows "Action" with the question and the answer-by date | BUILT |
+| BR-RFI-02 | If the request names documents, the traveller attaches one file per document in the answer (web: file field; app: choose a file or take a photo); PDF, JPEG or PNG, at most 5 MB each and 10 MB together; optional documents are marked "(optional)" | BUILT IN PR 43 (O37, O40) |
+| BR-RFI-03 | If the request names a form, its fields appear in the answer in the traveller's language, required fields marked; lists show labels and send codes; dates as yyyy-mm-dd; yes/no as a switch | BUILT IN PR 43 (O37, O40) |
+| BR-RFI-04 | The text answer is required only when neither documents nor a form are asked | BUILT IN PR 43 (O37) |
+| BR-RFI-05 | The files go only to the destination that asked, for that application; they are not added to the traveller's reusable profile documents | BUILT IN PR 43 (O37) |
+| BR-RFI-06 | The app describes Suspended ("not valid for travel until the destination lifts the suspension") separately from Revoked | BUILT IN PR 43 (O40) |
+| TS-RFI-01 | INT: a Document step asks for "Bank reference letter"; a text-only answer returns 400, a non-PDF file returns 400, a PDF with text is accepted and the officer sees it under "Bank reference letter" | BUILT IN PR 43; INT test ActivityCatalogueTests |
+| TS-RFI-02 | Device: on the Android app, open the application in "Action", take a photo for the requested document, fill the form, send; the officer sees the photo and the labelled answers | READY TO TEST (PR 43, app built in CI only) |
+
 ## 7. Test data (local stack)
 
 - Travellers: `demo01@travellers.vnti.test` to `demo12@travellers.vnti.test` (created by the simulator about four minutes after start; progress at `http://localhost:5300/seed`).
@@ -312,3 +325,4 @@ The profile is the reusable identity held by the hosting country's home service.
 | 0.16 | 18 Dec 2026 | Profile form rules BR-PRF-21 (item 15); BR-CORE-07 home country not a destination (item 16) |
 | 0.17 | 18 Dec 2026 | Documents only in the profile (item 17); purpose of travel is a drop-down in the trip form |
 | 0.18 | 18 Dec 2026 | Guided profile-and-application flow, countries at step 2 (item 18) |
+| 0.19 | 19 Dec 2026 | Section 6A information request answers with documents and form, web and app (O37, O40) |

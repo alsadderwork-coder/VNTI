@@ -85,7 +85,14 @@ public sealed record CrossBorderView(
     DateTimeOffset? DueAt = null,
     bool Overdue = false,
     string? ExtraRequested = null,
-    string? ExtraShared = null);
+    string? ExtraShared = null,
+    IReadOnlyList<ClarificationEntry>? Clarifications = null);
+
+/// <summary>O38: one turn of a clarification: <paramref name="From"/> is provider (the question) or requester (the answer).</summary>
+public sealed record ClarificationEntry(string From, string Text, string? By, DateTimeOffset At);
+
+/// <summary>O38: a question to the requester, a clarification to the provider, or the reason for withdrawing.</summary>
+public sealed record CountryRequestTextInput(string Text);
 
 /// <summary>
 /// Country requests (FR-FED-003..007; OP items 17 to 19, ADR-066). The requesting node signs a request naming the person by
@@ -284,7 +291,10 @@ public sealed partial class SvcCrossBorder(
 
         if (q.Status is { } status)
         {
-            query = query.Where(r => r.Status == status);
+            // O38: the open view also lists requests waiting for a clarification.
+            query = status == CrossBorderStatus.Pending
+                ? query.Where(r => r.Status == CrossBorderStatus.Pending || r.Status == CrossBorderStatus.ClarificationRequested)
+                : query.Where(r => r.Status == status);
         }
 
         if (q.ApplicationNumber is { Length: > 0 } number)
@@ -491,7 +501,7 @@ public sealed partial class SvcCrossBorder(
     private static CrossBorderView ToView(CrossBorderRequest r, ReleasedData? data, IReadOnlyDictionary<string, int>? available, DateTimeOffset now) => new(
         r.Id, r.RequestId, r.Direction, r.CounterpartCountry, r.ApplicationNumber, r.Purpose, r.LegalBasis, Split(r.Scope), r.RequestedBy,
         r.RequestedAt, r.Status, Split(r.ReleasedScope), r.DecidedBy, r.DecisionNote, r.DecidedAt, data, available,
-        r.DueAt, r.Status == CrossBorderStatus.Pending && r.DueAt is { } due && due < now, r.ExtraRequested, r.ExtraShared);
+        r.DueAt, r.Status == CrossBorderStatus.Pending && r.DueAt is { } due && due < now, r.ExtraRequested, r.ExtraShared, Clarifications(r));
 
     /// <summary>The provider's matched subjects; rows from before ADR-066 carry the one subject the home mapped.</summary>
     private static List<string> Subjects(CrossBorderRequest row) =>
@@ -539,4 +549,143 @@ public sealed partial class SvcCrossBorder(
 
     [GeneratedRegex("^[A-Z]{2}$")]
     private static partial Regex CountryPattern();
+
+    /// <summary>O38: the provider asks the requester to clarify; the request waits and its response target is paused.</summary>
+    public async Task<CrossBorderView> AskClarificationAsync(Guid id, CountryRequestTextInput input, string actor, CancellationToken cancellationToken)
+    {
+        var question = RequireClarificationText(input.Text, "text");
+        var row = await LockAsync(id, CrossBorderDirection.Incoming, cancellationToken);
+        if (row.Status != CrossBorderStatus.Pending)
+        {
+            throw ServiceProblemException.Conflict("not-open", "only an open request can be clarified");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        row.Status = CrossBorderStatus.ClarificationRequested;
+        AddClarification(row, new ClarificationEntry("provider", question, actor, now));
+        await unitOfWork.Session.EnqueueAsync(row.RelayDeployment, MessageTypes.CountryRequestClarification, MessagePurposes.CrossBorderDataRequest, row.RequestId.ToString(),
+            new CountryRequestClarificationV1(row.RequestId, question, now), now, cancellationToken);
+        await AuditAsync(row, actor, "cross-border.clarification-asked", $"asked {row.CounterpartCountry} to clarify", cancellationToken);
+        return ToView(row, null, null, now);
+    }
+
+    /// <summary>O38: the requester's node receives the provider's question.</summary>
+    public async Task ReceiveClarificationAsync(string sender, CountryRequestClarificationV1 message, CancellationToken cancellationToken)
+    {
+        var row = await unitOfWork.Session.Query<CrossBorderRequest>()
+            .SingleOrDefaultAsync(r => r.RequestId == message.RequestId && r.Direction == CrossBorderDirection.Outgoing, cancellationToken);
+        if (row is null || sender != Deployments.Node(row.CounterpartCountry) || row.Status != CrossBorderStatus.Pending)
+        {
+            return;
+        }
+
+        row.Status = CrossBorderStatus.ClarificationRequested;
+        AddClarification(row, new ClarificationEntry("provider", Truncate(message.Question, MaxExtraText), null, message.AskedAt));
+        await AuditAsync(row, sender, "cross-border.clarification-received", $"{row.CounterpartCountry} asks for a clarification", cancellationToken);
+    }
+
+    /// <summary>O38: the requester answers the provider's question; the request is open again at the provider.</summary>
+    public async Task<CrossBorderView> ClarifyAsync(Guid id, CountryRequestTextInput input, string actor, CancellationToken cancellationToken)
+    {
+        var answer = RequireClarificationText(input.Text, "text");
+        var row = await LockAsync(id, CrossBorderDirection.Outgoing, cancellationToken);
+        if (row.Status != CrossBorderStatus.ClarificationRequested)
+        {
+            throw ServiceProblemException.Conflict("no-question", "the provider has not asked anything about this request");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        row.Status = CrossBorderStatus.Pending;
+        AddClarification(row, new ClarificationEntry("requester", answer, actor, now));
+        await unitOfWork.Session.EnqueueAsync(Deployments.Node(row.CounterpartCountry), MessageTypes.CountryRequestClarified, MessagePurposes.CrossBorderDataRequest, row.RequestId.ToString(),
+            new CountryRequestClarifiedV1(row.RequestId, answer, now), now, cancellationToken);
+        await AuditAsync(row, actor, "cross-border.clarified", $"clarification sent to {row.CounterpartCountry}", cancellationToken);
+        return ToView(row, null, null, now);
+    }
+
+    /// <summary>O38: the provider receives the clarification; its response target starts again and the requester is told the new date.</summary>
+    public async Task ReceiveClarifiedAsync(string sender, CountryRequestClarifiedV1 message, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var row = await session.Query<CrossBorderRequest>()
+            .SingleOrDefaultAsync(r => r.RequestId == message.RequestId && r.Direction == CrossBorderDirection.Incoming, cancellationToken);
+        if (row is null || sender != row.RelayDeployment || row.Status != CrossBorderStatus.ClarificationRequested)
+        {
+            return;
+        }
+
+        var handling = (await countrySettings.GetAsync(cancellationToken)).Body.CaseHandling ?? new Settings.CaseHandlingSettings();
+        var now = timeProvider.GetUtcNow();
+        row.Status = CrossBorderStatus.Pending;
+        row.DueAt = now.AddDays(handling.RequestResponseDays);
+        AddClarification(row, new ClarificationEntry("requester", Truncate(message.Answer, MaxExtraText), null, message.AnsweredAt));
+        await session.EnqueueAsync(sender, MessageTypes.CountryRequestAcknowledged, MessagePurposes.CrossBorderDataRequest, row.RequestId.ToString(),
+            new CountryRequestAcknowledgedV1(row.RequestId, row.DueAt.Value), now, cancellationToken);
+        await AuditAsync(row, sender, "cross-border.clarification-received", $"{row.CounterpartCountry} clarified the request", cancellationToken);
+    }
+
+    /// <summary>O38: the requester withdraws a request that is not answered yet; the provider can no longer answer it.</summary>
+    public async Task<CrossBorderView> WithdrawAsync(Guid id, CountryRequestTextInput input, string actor, CancellationToken cancellationToken)
+    {
+        var reason = RequireClarificationText(input.Text, "text");
+        var row = await LockAsync(id, CrossBorderDirection.Outgoing, cancellationToken);
+        if (row.Status is not (CrossBorderStatus.Pending or CrossBorderStatus.ClarificationRequested))
+        {
+            throw ServiceProblemException.Conflict("answered", "only a request that is not answered yet can be withdrawn");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        row.Status = CrossBorderStatus.Withdrawn;
+        row.DecisionNote = reason;
+        row.DecidedBy = actor;
+        row.DecidedAt = now;
+        await unitOfWork.Session.EnqueueAsync(Deployments.Node(row.CounterpartCountry), MessageTypes.CountryRequestWithdrawn, MessagePurposes.CrossBorderDataRequest, row.RequestId.ToString(),
+            new CountryRequestWithdrawnV1(row.RequestId, reason, now), now, cancellationToken);
+        await AuditAsync(row, actor, "cross-border.withdrawn", $"withdrawn from {row.CounterpartCountry}: {reason}", cancellationToken);
+        return ToView(row, null, null, now);
+    }
+
+    /// <summary>O38: the provider receives the withdrawal; an answer already sent stays as it is.</summary>
+    public async Task ReceiveWithdrawnAsync(string sender, CountryRequestWithdrawnV1 message, CancellationToken cancellationToken)
+    {
+        var row = await unitOfWork.Session.Query<CrossBorderRequest>()
+            .SingleOrDefaultAsync(r => r.RequestId == message.RequestId && r.Direction == CrossBorderDirection.Incoming, cancellationToken);
+        if (row is null || sender != row.RelayDeployment || row.Status is not (CrossBorderStatus.Pending or CrossBorderStatus.ClarificationRequested))
+        {
+            return;
+        }
+
+        row.Status = CrossBorderStatus.Withdrawn;
+        row.DecisionNote = Truncate(message.Reason, MaxExtraText);
+        row.DecidedAt = message.WithdrawnAt;
+        await AuditAsync(row, sender, "cross-border.withdrawn", $"{row.CounterpartCountry} withdrew the request", cancellationToken);
+    }
+
+    private async Task<CrossBorderRequest> LockAsync(Guid id, CrossBorderDirection direction, CancellationToken cancellationToken)
+    {
+        var row = await unitOfWork.Session.GetAsync<CrossBorderRequest>(id, global::NHibernate.LockMode.Upgrade, cancellationToken);
+        return row is null || row.Direction != direction ? throw ServiceProblemException.NotFound("request") : row;
+    }
+
+    private Task AuditAsync(CrossBorderRequest row, string actor, string action, string reason, CancellationToken cancellationToken) =>
+        audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, action, AuditOutcomes.Succeeded, settings.CountryValue,
+            TargetType: "subject", TargetId: row.SubjectId, Reason: reason, Purpose: row.Purpose, CorrelationId: row.RequestId.ToString()), cancellationToken);
+
+    private static string RequireClarificationText(string? value, string field)
+    {
+        var text = (value ?? string.Empty).Trim();
+        return text.Length is < 3 or > MaxExtraText
+            ? throw ServiceProblemException.Invalid(field, $"write 3 to {MaxExtraText} characters")
+            : text;
+    }
+
+    private static IReadOnlyList<ClarificationEntry>? Clarifications(CrossBorderRequest row) =>
+        row.ClarificationsJson is null ? null : JsonSerializer.Deserialize<List<ClarificationEntry>>(row.ClarificationsJson, Outbox.JsonOptions);
+
+    private static void AddClarification(CrossBorderRequest row, ClarificationEntry entry)
+    {
+        var list = Clarifications(row)?.ToList() ?? [];
+        list.Add(entry);
+        row.ClarificationsJson = JsonSerializer.Serialize(list, Outbox.JsonOptions);
+    }
 }

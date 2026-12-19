@@ -25,7 +25,6 @@ public sealed record ProductDefinition(
     int? RescreeningDays = null,
     string? FinancialEvidence = null,
     IReadOnlyList<string>? FinancialAssertions = null,
-    Movement.StayRules? Stay = null,
     IdentityRequirements? Identity = null,
     ProcessingTargets? Targets = null,
     string? FeeDue = null,
@@ -272,11 +271,6 @@ public sealed record ProductDefinition(
             {
                 problems.Add("a financialEvidence rule needs the balances and quality assertion groups");
             }
-        }
-
-        if (Stay is not null)
-        {
-            problems.AddRange(Stay.Validate());
         }
 
         if (Identity?.NameScripts?.FirstOrDefault(s => !IdentityRules.NameScripts.IsKnown(s)) is { } unknownScript)

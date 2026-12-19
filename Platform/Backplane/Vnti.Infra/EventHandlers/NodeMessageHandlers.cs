@@ -295,3 +295,48 @@ internal static class HomeOwnership
         }
     }
 }
+
+/// <summary>O38: the provider asks this node, the requester, to clarify a request.</summary>
+public sealed class CountryRequestClarificationHandler(SvcCrossBorder crossBorder) : IMessageHandler
+{
+    public string MessageType => MessageTypes.CountryRequestClarification;
+
+    public string Purpose => MessagePurposes.CrossBorderDataRequest;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        crossBorder.ReceiveClarificationAsync(message.Sender, message.Read<CountryRequestClarificationV1>(), cancellationToken);
+}
+
+/// <summary>O38: the requester's clarification reaches this node, the provider.</summary>
+public sealed class CountryRequestClarifiedHandler(SvcCrossBorder crossBorder) : IMessageHandler
+{
+    public string MessageType => MessageTypes.CountryRequestClarified;
+
+    public string Purpose => MessagePurposes.CrossBorderDataRequest;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        crossBorder.ReceiveClarifiedAsync(message.Sender, message.Read<CountryRequestClarifiedV1>(), cancellationToken);
+}
+
+/// <summary>O38: the requester withdrew a request this node, the provider, has not answered.</summary>
+public sealed class CountryRequestWithdrawnHandler(SvcCrossBorder crossBorder) : IMessageHandler
+{
+    public string MessageType => MessageTypes.CountryRequestWithdrawn;
+
+    public string Purpose => MessagePurposes.CrossBorderDataRequest;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        crossBorder.ReceiveWithdrawnAsync(message.Sender, message.Read<CountryRequestWithdrawnV1>(), cancellationToken);
+}

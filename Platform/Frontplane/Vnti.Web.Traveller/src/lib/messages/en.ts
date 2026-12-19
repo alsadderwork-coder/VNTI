@@ -191,6 +191,7 @@ export const en = {
 	'applications.asks': 'The destination asks:',
 	'applications.respondBy': 'Respond by {when}',
 	'applications.answer': 'Your answer',
+	'applications.replyFiles': 'PDF, JPEG or PNG, at most 5 MB each and 10 MB in all.',
 	'applications.sendAnswer': 'Send answer',
 	'applications.reconsider': 'Ask {destination} to reconsider (within {days} days of the decision)',
 	'applications.grounds': 'Your grounds',

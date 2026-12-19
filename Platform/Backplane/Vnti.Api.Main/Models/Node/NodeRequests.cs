@@ -7,7 +7,6 @@ public sealed record SignInRequest(string Email, string Password);
 
 public sealed record DiscrepancyReviewRequest(bool Establish, string Note);
 
-public sealed record StayExtensionRequest(int Days, string Reason);
 
 public sealed record RefreshRequest(string RefreshToken);
 

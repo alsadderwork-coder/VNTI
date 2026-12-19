@@ -5,6 +5,7 @@ using Vnti.Core.Domain.Constants;
 using Vnti.Core.Domain.Entities;
 using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services;
+using Vnti.Core.Services.Applications;
 using Vnti.Core.Services.Financial;
 using Vnti.Core.Services.Messaging;
 using Vnti.Core.Services.Providers;
@@ -29,6 +30,9 @@ using Vnti.Infra.Settings;
 namespace Vnti.Infra.Services.Attachments;
 
 /// <param name="Services">ADR-049: for one upload that serves several chosen services, those services; Destination and ProductCode are then ignored.</param>
+/// <summary>O37: one file the traveller sends with an answer: <paramref name="Code"/> is the requested document's code ("rfi-1", ...).</summary>
+public sealed record ReplyFile(string Code, string FileName, string MediaType, string ContentBase64);
+
 public sealed record AttachmentUpload(string Destination, string ProductCode, string RequirementCode, string FileName, string MediaType, string ContentBase64, IReadOnlyList<ServiceRef>? Services = null);
 
 /// <summary>A destination's service, as the traveller chose it.</summary>
@@ -185,35 +189,11 @@ public sealed class SvcAttachments(
             throw ServiceProblemException.Invalid("content", $"the file must be at most {maxSizeKb} KB");
         }
 
-        // Checked by content, not by name or the declared type alone.
-        if (!acceptedMediaTypes.Contains(mediaType) || !Signatures.TryGetValue(mediaType, out var signatures) || !signatures.Any(sig => content.AsSpan().StartsWith(sig)))
-        {
-            throw ServiceProblemException.Invalid("mediaType", $"upload {string.Join(", ", acceptedMediaTypes.Select(Short))}");
-        }
-
+        // Checked by content, not by name or the declared type alone; O14: the country's malware scanner sees the file
+        // before it is stored. An infected file is refused and never kept; an unreachable scanner refuses only where the
+        // country requires a clean verdict.
+        var scan = await CheckContentAsync(content, mediaType, acceptedMediaTypes, cancellationToken);
         var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
-
-        // O14: the country's malware scanner sees the file before it is stored. An infected file is refused and never
-        // kept; an unreachable scanner refuses only where the country requires a clean verdict.
-        DocumentScanResult scan;
-        try
-        {
-            scan = await scanner.ScanAsync(content, mediaType, cancellationToken);
-        }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or TimeoutException)
-        {
-            scan = new DocumentScanResult(ScanVerdicts.Unavailable, scanner.Engine, e.GetType().Name);
-        }
-
-        if (scan.Verdict == ScanVerdicts.Infected)
-        {
-            throw ServiceProblemException.Invalid("content", "this file was refused by the malware check; upload a clean copy");
-        }
-
-        if (scanOptions.RequireScan && scan.Verdict != ScanVerdicts.Clean)
-        {
-            throw ServiceProblemException.Conflict("scanner-unavailable", "documents cannot be checked right now; try again later");
-        }
 
         var now = timeProvider.GetUtcNow();
         var name = Path.GetFileName(upload.FileName ?? "document");
@@ -236,6 +216,88 @@ public sealed class SvcAttachments(
         await session.SaveAsync(attachment, cancellationToken);
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "attachment.uploaded", AuditOutcomes.Succeeded, destination == Shared ? null : destination, TargetType: nameof(TravellerAttachment), TargetId: attachment.Id.ToString(), Reason: $"{productCode}/{requirementCode}, {content.Length} bytes"), cancellationToken);
         return ToView(attachment);
+    }
+
+    /// <summary>
+    /// O37: the documents the traveller sends with an answer to an information request. Each file is checked by its
+    /// content and by the malware check as an upload is, kept with the application (the traveller's record of what was
+    /// sent) and returned for the answer to the destination.
+    /// </summary>
+    public async Task<IReadOnlyList<AttachmentV1>> ReplyFilesAsync(Guid accountId, DestinationDraft draft, IReadOnlyList<ReplyFile> files, CancellationToken cancellationToken)
+    {
+        if (files.Select(f => f.Code).Distinct(StringComparer.Ordinal).Count() != files.Count)
+        {
+            throw ServiceProblemException.Invalid("files", "send one file per requested document");
+        }
+
+        var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        var sent = new List<AttachmentV1>();
+        long total = 0;
+        foreach (var file in files)
+        {
+            byte[] content;
+            try
+            {
+                content = Convert.FromBase64String(file.ContentBase64 ?? string.Empty);
+            }
+            catch (FormatException)
+            {
+                throw ServiceProblemException.Invalid("content", "base64 content expected");
+            }
+
+            total += content.Length;
+            if (content.Length == 0 || content.Length > InformationReplies.MaxFileBytes || total > InformationReplies.MaxTotalBytes)
+            {
+                throw ServiceProblemException.Invalid("content", $"each file must be at most {InformationReplies.MaxFileBytes / (1024 * 1024)} MB and all of them at most {InformationReplies.MaxTotalBytes / (1024 * 1024)} MB");
+            }
+
+            var mediaType = (file.MediaType ?? string.Empty).Trim().ToLowerInvariant();
+            await CheckContentAsync(content, mediaType, InformationReplies.MediaTypes, cancellationToken);
+            var name = Path.GetFileName(file.FileName ?? "document");
+            name = string.IsNullOrWhiteSpace(name) ? "document" : name.Length > 120 ? name[..120] : name;
+            var sha = Convert.ToHexStringLower(SHA256.HashData(content));
+            var base64 = Convert.ToBase64String(content);
+            var attachment = TravellerAttachment.Create(Guid.CreateVersion7(), traveller.Id, draft.Destination, draft.ProductCode, file.Code, name, mediaType, content.Length, sha, now);
+            await documents.SetAsync(attachment, DocumentContent.TravellerAttachments, protector.Protect(base64), cancellationToken);
+            attachment.DraftId = draft.Id;
+            attachment.SentAt = now;
+            await vault.Session.SaveAsync(attachment, cancellationToken);
+            sent.Add(new AttachmentV1(file.Code, name, mediaType, content.Length, sha, base64));
+        }
+
+        return sent;
+    }
+
+    /// <summary>The file is of an accepted type by its content, and the country's malware check does not refuse it.</summary>
+    private async Task<DocumentScanResult> CheckContentAsync(byte[] content, string mediaType, IReadOnlyList<string> acceptedMediaTypes, CancellationToken cancellationToken)
+    {
+        if (!acceptedMediaTypes.Contains(mediaType) || !Signatures.TryGetValue(mediaType, out var signatures) || !signatures.Any(sig => content.AsSpan().StartsWith(sig)))
+        {
+            throw ServiceProblemException.Invalid("mediaType", $"upload {string.Join(", ", acceptedMediaTypes.Select(Short))}");
+        }
+
+        DocumentScanResult scan;
+        try
+        {
+            scan = await scanner.ScanAsync(content, mediaType, cancellationToken);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or TimeoutException)
+        {
+            scan = new DocumentScanResult(ScanVerdicts.Unavailable, scanner.Engine, e.GetType().Name);
+        }
+
+        if (scan.Verdict == ScanVerdicts.Infected)
+        {
+            throw ServiceProblemException.Invalid("content", "this file was refused by the malware check; upload a clean copy");
+        }
+
+        if (scanOptions.RequireScan && scan.Verdict != ScanVerdicts.Clean)
+        {
+            throw ServiceProblemException.Conflict("scanner-unavailable", "documents cannot be checked right now; try again later");
+        }
+
+        return scan;
     }
 
     /// <summary>Unsent uploads by default; one application's documents with a draft id; every sent document with <paramref name="sent"/>.</summary>

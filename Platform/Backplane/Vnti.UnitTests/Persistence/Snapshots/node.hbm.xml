@@ -330,6 +330,15 @@
       <column name="response" unique="false" sql-type="text" />
     </property>
     <property name="RespondedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="responded_at" />
+    <property name="DocumentsJson">
+      <column name="documents_json" unique="false" sql-type="text" />
+    </property>
+    <property name="FormJson">
+      <column name="form_json" unique="false" sql-type="text" />
+    </property>
+    <property name="AnswersJson">
+      <column name="answers_json" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="PaymentOrder" table="payment_order">
     <id name="Id" column="id" type="Guid">
@@ -609,7 +618,6 @@
       <column name="credential_jws" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="IssuedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="issued_at" not-null="true" />
-    <property name="StayExtensionDays" column="stay_extension_days" not-null="true" />
     <property name="StatusListIndex" column="status_list_index" />
     <property name="FastTrack" column="fast_track" not-null="true" />
     <property name="DocumentNumberProtected">
@@ -903,6 +911,9 @@
     </property>
     <property name="MatchedSubjects">
       <column name="matched_subjects" unique="false" sql-type="text" />
+    </property>
+    <property name="ClarificationsJson">
+      <column name="clarifications_json" unique="false" sql-type="text" />
     </property>
   </class>
   <class name="ScreeningHit" table="screening_hit">
@@ -1210,36 +1221,6 @@
       <column name="corrects_source_event_id" unique="false" sql-type="text" />
     </property>
     <property name="AuthorisationId" column="authorisation_id" />
-  </class>
-  <class name="MovementDiscrepancy" table="movement_discrepancy">
-    <id name="Id" column="id" type="Guid">
-      <generator class="assigned" />
-    </id>
-    <version name="Version" column="version" />
-    <property name="AuthorisationId" column="authorisation_id" not-null="true" />
-    <property name="SubjectId">
-      <column name="subject_id" not-null="true" unique="false" sql-type="text" />
-    </property>
-    <property name="Kind" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.DiscrepancyKind, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
-      <column name="kind" not-null="true" unique="false" sql-type="text" />
-    </property>
-    <property name="OccurrenceKey">
-      <column name="occurrence_key" not-null="true" unique="false" sql-type="text" />
-    </property>
-    <property name="Detail">
-      <column name="detail" not-null="true" unique="false" sql-type="text" />
-    </property>
-    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.DiscrepancyStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
-      <column name="status" not-null="true" unique="false" sql-type="text" />
-    </property>
-    <property name="DetectedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="detected_at" not-null="true" />
-    <property name="ReviewedBy">
-      <column name="reviewed_by" unique="false" sql-type="text" />
-    </property>
-    <property name="ReviewNote">
-      <column name="review_note" unique="false" sql-type="text" />
-    </property>
-    <property name="ReviewedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="reviewed_at" />
   </class>
   <class name="RetiredStatusIndex" table="retired_status_index">
     <id name="Id" column="id" type="Int32">

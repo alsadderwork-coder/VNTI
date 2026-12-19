@@ -101,7 +101,7 @@ public sealed class SvcBorderWriteBack(UnitOfWork unitOfWork, SvcAudit audit, Sv
             authorisation.ProductCode,
             authorisation.ValidFrom,
             authorisation.ValidUntil,
-            ProductDefinition.Parse(product.DefinitionJson).MaxStayDays + authorisation.StayExtensionDays,
+            ProductDefinition.Parse(product.DefinitionJson).MaxStayDays,
             package?.Document.DocumentType ?? Core.Services.Identity.DocumentTypes.Passport,
             authorisation.DocumentIssuingCountry,
             documentNumber,

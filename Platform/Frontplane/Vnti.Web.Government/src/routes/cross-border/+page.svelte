@@ -26,8 +26,8 @@
 	const { t, f: fmt, status, scope, country } = $derived(i18n(page.data.locale));
 	const when = (value: string | null | undefined) => fmt.dateTime(value);
 	const scopes = (values: string[]) => values.map(scope).join(t('common.listSeparator'));
-	const statuses = ['Pending', 'Released', 'Refused', 'NoRecord', 'Undeliverable', 'InvalidResponse'];
-	const variant = (s: string) => (s === 'Pending' ? 'warning' : s === 'Released' ? 'success' : 'outline') as never;
+	const statuses = ['Pending', 'ClarificationRequested', 'Released', 'Refused', 'NoRecord', 'Withdrawn', 'Undeliverable', 'InvalidResponse'];
+	const variant = (s: string) => (s === 'Pending' || s === 'ClarificationRequested' ? 'warning' : s === 'Released' ? 'success' : 'outline') as never;
 	const values = $derived((form as { values?: Record<string, unknown> } | null)?.values);
 </script>
 
@@ -107,7 +107,45 @@
 					<dt class="text-muted-foreground">{t('xb.askedFor')}</dt><dd>{scopes(r.scope)}</dd>
 					{#if r.extraRequested}<dt class="text-muted-foreground">{t('xb.extraRequested')}</dt><dd dir="auto">{r.extraRequested}</dd>{/if}
 				</dl>
-				{#if r.direction === 'Incoming' && r.status === 'Pending'}
+				{#if r.clarifications?.length}
+					<ol class="grid gap-2 border-t pt-3">
+						{#each r.clarifications as c, i (i)}
+							<li class="rounded-lg bg-muted/60 p-2.5">
+								<div class="text-xs font-medium text-muted-foreground">{c.from === 'provider' ? t('xb.clar.question', { country: r.direction === 'Incoming' ? t('xb.clar.us') : r.counterpartCountry }) : t('xb.clar.answer', { country: r.direction === 'Outgoing' ? t('xb.clar.us') : r.counterpartCountry })} · {when(c.at)}</div>
+								<p dir="auto">{c.text}</p>
+							</li>
+						{/each}
+					</ol>
+				{/if}
+				{#if r.direction === 'Outgoing' && r.status === 'ClarificationRequested'}
+					<form method="POST" action="?/clarify" class="grid gap-3 border-t pt-4">
+						<input type="hidden" name="id" value={r.id} />
+						<Label>{t('xb.clar.yourAnswer')} <Textarea name="text" required minlength={3} maxlength={2000} rows={3} /></Label>
+						<div><Button type="submit" class="max-sm:w-full">{t('xb.clar.send')}</Button></div>
+					</form>
+				{/if}
+				{#if r.direction === 'Outgoing' && (r.status === 'Pending' || r.status === 'ClarificationRequested')}
+					<details class="border-t pt-3">
+						<summary class="cursor-pointer font-medium">{t('xb.withdraw')}</summary>
+						<form method="POST" action="?/withdraw" class="mt-3 grid gap-3">
+							<input type="hidden" name="id" value={r.id} />
+							<Label>{t('common.reason')} <span class="text-destructive">*</span><Input name="text" required minlength={3} maxlength={2000} /></Label>
+							<div><Button type="submit" variant="destructive" class="max-sm:w-full">{t('xb.withdraw')}</Button></div>
+						</form>
+					</details>
+				{/if}
+				{#if r.direction === 'Incoming' && r.status === 'ClarificationRequested'}
+					<p class="border-t pt-3 text-muted-foreground">{t('xb.clar.waiting', { country: r.counterpartCountry })}</p>
+				{:else if r.direction === 'Incoming' && r.status === 'Pending'}
+					<details class="border-t pt-3">
+						<summary class="cursor-pointer font-medium">{t('xb.clar.ask')}</summary>
+						<form method="POST" action="?/clarification" class="mt-3 grid gap-3">
+							<input type="hidden" name="id" value={r.id} />
+							<Label>{t('xb.clar.yourQuestion')} <span class="text-destructive">*</span><Textarea name="text" required minlength={3} maxlength={2000} rows={3} /></Label>
+							<span class="text-xs text-muted-foreground">{t('xb.clar.help')}</span>
+							<div><Button type="submit" variant="outline" class="max-sm:w-full">{t('xb.clar.ask')}</Button></div>
+						</form>
+					</details>
 					<form method="POST" action="?/decide" class="grid gap-4 border-t pt-4">
 						<input type="hidden" name="id" value={r.id} />
 						<fieldset class="grid gap-2">
@@ -128,7 +166,7 @@
 						<Label>{t('xb.extraShared')}<Textarea name="extraShared" maxlength={2000} rows={2} /><span class="font-normal text-muted-foreground">{t('xb.extraHelp')}</span></Label>
 						<div><Button type="submit" class="max-sm:w-full">{t('xb.record')}</Button></div>
 					</form>
-				{:else if r.status !== 'Pending'}
+				{:else if r.status !== 'Pending' && r.status !== 'ClarificationRequested'}
 					<div class="grid gap-1 border-t pt-3">
 						<p class="text-muted-foreground">{status(r.status)} {when(r.decidedAt)}{r.releasedScope.length ? `: ${scopes(r.releasedScope)}` : ''}. <span dir="auto">{r.decisionNote ?? ''}</span></p>
 						{#if r.extraShared}<p><span class="font-medium">{t('xb.extraShared')}:</span> <span dir="auto">{r.extraShared}</span></p>{/if}

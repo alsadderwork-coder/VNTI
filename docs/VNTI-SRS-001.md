@@ -1,8 +1,8 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.6, changes agreed in the officer portal walkthrough (supersedes 3.5; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
-**Date:** 18 December 2026\
+**Version:** 3.7, officer portal open items O37 to O40 closed (supersedes 3.6; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Date:** 19 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
 security team, government stakeholders, and Claude Code\
@@ -43,6 +43,7 @@ security team, government stakeholders, and Claude Code\
 | 3.4 | 18 December 2026 | Ahmad (06:54 UTC: "if its from another nationality but user holding a residency from a member country also the application will be forwarded to the residency country , else will go with the current situation for the first country user would like to visit , but the application/card status will be partially verified until the user makes the entry movment and the member country verify this person"; 06:58 UTC "i agree" to the four rules) | ADR-061: FR-KYC-009 and FR-KYC-011 amended; FR-KYC-012 added (residents of a member country), FR-KYC-013 added (partially verified, in-person confirmation, per-country acceptance); AT-065 and AT-066 added. Assumptions A257 to A262, open item O33 |
 | 3.5 | 18 December 2026 | Ahmad (thread "Explain VNTI pages and business flow", 07:15 to 11:12 UTC, items he asked to add to the plan; 11:12 UTC "start implementing") | ADR-063: new section 6.18 (FR-WLK-001 to FR-WLK-017), FR-FIN-015 amended (financial documents sent as files by default, hosting-country exceptions), acceptance tests AT-067 to AT-074. The agreed behaviour for testers is docs/requirements/VNTI-BRD-001-agreed-behaviour.md. Assumptions A264 to A279, open items O34 to O36 |
 | 3.6 | 19 December 2026 | Ahmad (thread "Explain officer portal pages", 18 December 11:49 UTC to 19 December 09:11 UTC, items he asked to add to the plan; 09:11 UTC "start new thread to implement the changes") | ADR-064 to ADR-068: new section 6.19 (FR-OPS-001 to FR-OPS-018), acceptance tests AT-075 to AT-084. Withdrawn: movement compliance FR-MOV-008 to FR-MOV-015 (ADR-064) and the home-country attestation FR-PRG-001 to FR-PRG-003 (ADR-065). Section 7.3 requests go directly between nodes (ADR-066). The agreed behaviour for testers is docs/requirements/VNTI-BRD-002-government-portal.md. Assumptions A280 to A318, open items O37 to O40 |
+| 3.7 | 19 December 2026 | Ahmad (12:11 UTC "lets implement these: O37 ... O38 ... O39 ... O40 ... and add it to the SRS/BRD document") | New section 6.20 (FR-OPS-019 to FR-OPS-022), acceptance tests AT-085 to AT-088: the traveller's answer to an information request carries the requested documents and the named form (web and Android app); country requests get a clarification round trip and can be withdrawn before the answer; the unused home-attestation and stay-compliance tables are dropped with their rows (synthetic data only). Assumptions A319 to A328; open items O37 to O40 closed |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -2133,6 +2134,41 @@ Acceptance tests (v3.6):
 - **AT-082:** a connection proposed by one administrator is used by an HTTP step only after another approves it (FR-OPS-015).
 - **AT-083:** a published Document activity in a service asks the traveller; the run continues after the answer (FR-OPS-016).
 - **AT-084:** an exported workflow imported on another node brings its activity and form (FR-OPS-017).
+
+## 6.20 Officer portal open items closed (v3.7)
+
+Source: Ahmad, 19 December 2026 12:11 UTC, open items O37 to O40 of v3.6.
+
+**FR-OPS-019 (P1):** When an information request asks for documents or a
+form, the traveller MUST be able to attach one file per requested document
+and fill the form inside the answer, on the web portal and in the mobile
+app. The node MUST check the answer again: every required document has a
+file (PDF, JPEG or PNG, at most 5 MB each and 10 MB together, signature and
+malware checked), every required form field is answered with a valid value,
+and text is required only when neither documents nor a form are asked. The
+form MUST be the one the officer asked for, frozen when asked. The officer
+MUST see the files among the case attachments under the requested document's
+name and the form answers with their labels.
+
+**FR-OPS-020 (P1):** The provider of a country request MUST be able to ask
+the requester for clarification; the request then waits for the requester,
+the requester's answer restarts the response target, and every question and
+answer MUST be kept with the request and audited on both sides.
+
+**FR-OPS-021 (P1):** The requester MUST be able to withdraw a country
+request with a reason while it is unanswered (pending or waiting for
+clarification); a withdrawn request MUST NOT be answered.
+
+**FR-OPS-022 (P2):** Tables of withdrawn functions (home-country
+attestation, stay-compliance discrepancies and stay extensions) MUST be
+removed by migration once no deployment holds real data in them.
+
+Acceptance tests (v3.7):
+
+- **AT-085:** an answer without a required document, or with a file that is not PDF, JPEG or PNG, returns 400; a valid answer stores the file, and the officer sees it under the document's name (FR-OPS-019).
+- **AT-086:** a provider's clarification question reaches the requester; the requester's answer sets the request back to pending with a new response target (FR-OPS-020).
+- **AT-087:** a withdrawal reaches the provider, which can no longer answer; withdrawing an answered request returns 409 (FR-OPS-021).
+- **AT-088:** after migration the node has no movement_discrepancy or home_attestation_case table and the vault no home_attestation_record (FR-OPS-022).
 
 ------------------------------------------------------------------------
 

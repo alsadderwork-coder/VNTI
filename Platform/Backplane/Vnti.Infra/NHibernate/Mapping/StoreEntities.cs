@@ -37,7 +37,7 @@ public static class StoreEntities
         typeof(InformationRequest), typeof(PaymentOrder), typeof(PaymentEvent), typeof(FeeLedgerEntry), typeof(WorkflowInstance),
         typeof(WorkflowStepLog), typeof(ReviewTask), typeof(WorkflowBranch), typeof(WorkflowWait), typeof(ExternalCheck), typeof(AssessmentFinding),
         typeof(Authorisation), typeof(AuthorisationStatusEvent), typeof(WalletOffer), typeof(WalletNonce), typeof(WalletAuthorization), typeof(WalletAccessToken), typeof(PresentationSession), typeof(Verifier), typeof(CrossBorderRequest), typeof(ScreeningHit), typeof(NotificationTemplate), typeof(CarrierPolicy), typeof(AdapterSettingChange), typeof(WorkflowConnectionChange), typeof(WorkflowActivityDefinition),
-        typeof(PassengerBooking), typeof(AirlineEvent), typeof(MovementEvent), typeof(MovementDiscrepancy),
+        typeof(PassengerBooking), typeof(AirlineEvent), typeof(MovementEvent),
         typeof(RetiredStatusIndex), typeof(CaseAttachment),
         typeof(WorkflowBlock), typeof(WorkflowLibraryItem), typeof(StaffRole), typeof(PermissionOverride), typeof(AccountAccess), typeof(IntegrationClient), typeof(PartnerCredential), typeof(CountrySettingsVersion),
         typeof(TripCheck), typeof(SeedHistory), typeof(CountryForm),

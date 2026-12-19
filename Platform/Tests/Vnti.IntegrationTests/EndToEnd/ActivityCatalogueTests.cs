@@ -66,12 +66,37 @@ public sealed class ActivityCatalogueTests(PostgresFixture postgres)
         var asked = (await TravellerFlow.WaitForStatusAsync(home, "TT", "InformationRequested", ct)).Single(d => d.GetProperty("destination").GetString() == "TT");
         var request = asked.GetProperty("informationRequest");
         Assert.Contains("Bank reference letter", request.GetProperty("question").GetString(), StringComparison.Ordinal);
-        (await home.PostAsJsonAsync($"/api/traveller/applications/{asked.GetProperty("id").GetGuid()}/response", new { informationRequestId = request.GetProperty("id").GetGuid(), response = "Added to my profile." }, ct)).EnsureSuccessStatusCode();
+        // O37: the request names the document; an answer without it is refused, the file goes with the answer.
+        Assert.Equal("Bank reference letter", Assert.Single(request.GetProperty("documents").EnumerateArray()).GetProperty("name").GetString());
+        var draftId = asked.GetProperty("id").GetGuid();
+        var textOnly = await home.PostAsJsonAsync($"/api/traveller/applications/{draftId}/response", new { informationRequestId = request.GetProperty("id").GetGuid(), response = "Added to my profile." }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, textOnly.StatusCode);
+        var notPdf = await home.PostAsJsonAsync($"/api/traveller/applications/{draftId}/response", new
+        {
+            informationRequestId = request.GetProperty("id").GetGuid(),
+            files = new[] { new { code = "rfi-1", fileName = "letter.pdf", mediaType = "application/pdf", contentBase64 = Convert.ToBase64String("not a pdf"u8.ToArray()) } },
+        }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, notPdf.StatusCode);
+        var pdf = Convert.ToBase64String("%PDF-1.4\n% synthetic bank reference letter\n%%EOF\n"u8.ToArray());
+        var answered = await home.PostAsJsonAsync($"/api/traveller/applications/{draftId}/response", new
+        {
+            informationRequestId = request.GetProperty("id").GetGuid(),
+            response = "Here is the letter.",
+            files = new[] { new { code = "rfi-1", fileName = "letter.pdf", mediaType = "application/pdf", contentBase64 = pdf } },
+        }, ct);
+        Assert.True(answered.IsSuccessStatusCode, await answered.Content.ReadAsStringAsync(ct));
         await PilotStack.WaitForAsync(async () => (await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().ToList(),
             d => d.Any(x => x.GetProperty("destination").GetString() == "TT" && x.GetProperty("status").GetString() != "InformationRequested"), "TT run continued");
         var runs = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>("/api/countries/TT/workflow/runs", ct), r => r.GetProperty("total").GetInt32() == 1, "TT run");
         var run = await supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/TT/workflow/runs/{runs.GetProperty("items")[0].GetProperty("id").GetGuid()}", ct);
         Assert.Contains(run.GetProperty("history").EnumerateArray(), h => h.GetProperty("stepId").GetString() == "docs" && h.GetProperty("outcome").GetString() == "received");
+
+        // The officer sees what was asked and the file, labelled with the requested document's name.
+        var caseId = runs.GetProperty("items")[0].GetProperty("applicationId").GetGuid();
+        var detail = await supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{caseId}", ct);
+        var rfi = Assert.Single(detail.GetProperty("informationRequests").EnumerateArray());
+        Assert.Equal("Here is the letter.", rfi.GetProperty("response").GetString());
+        Assert.Contains(detail.GetProperty("attachments").EnumerateArray(), a => a.GetProperty("label").GetString() == "Bank reference letter" && a.GetProperty("fileName").GetString() == "letter.pdf");
     }
 
     private static object Activity(string code, string category) => new

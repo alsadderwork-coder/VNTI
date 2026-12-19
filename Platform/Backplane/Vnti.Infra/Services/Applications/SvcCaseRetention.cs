@@ -129,11 +129,6 @@ public sealed class SvcCaseRetention(UnitOfWork unitOfWork, SvcAudit audit, SvcC
         var session = unitOfWork.Session;
         var cutoff = timeProvider.GetUtcNow().AddDays(-options.MovementDays);
         Guid? linked = authorisationId == Guid.Empty ? null : authorisationId;
-        if (linked is not null && await session.Query<MovementDiscrepancy>().AnyAsync(d => d.AuthorisationId == linked && d.Status == DiscrepancyStatus.Open, cancellationToken))
-        {
-            return;
-        }
-
         var events = await session.Query<MovementEvent>().Where(e => e.AuthorisationId == linked && e.EventTime < cutoff).ToListAsync(cancellationToken);
         var airline = await session.Query<AirlineEvent>().Where(e => e.AuthorisationId == linked && e.EventTime < cutoff).ToListAsync(cancellationToken);
         var cutoffDate = DateOnly.FromDateTime(cutoff.UtcDateTime);
