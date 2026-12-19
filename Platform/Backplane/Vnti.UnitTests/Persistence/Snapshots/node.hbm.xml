@@ -1031,6 +1031,52 @@
       <column name="decision_note" unique="false" sql-type="text" />
     </property>
   </class>
+  <class name="WorkflowConnectionChange" table="workflow_connection_change">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="Name">
+      <column name="name" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Removal" column="removal" not-null="true" />
+    <property name="BaseUrl">
+      <column name="base_url" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="AllowedHost">
+      <column name="allowed_host" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Description">
+      <column name="description" unique="false" sql-type="text" />
+    </property>
+    <property name="AuthHeader">
+      <column name="auth_header" unique="false" sql-type="text" />
+    </property>
+    <property name="AuthScheme">
+      <column name="auth_scheme" unique="false" sql-type="text" />
+    </property>
+    <property name="SecretProtected">
+      <column name="secret_protected" unique="false" sql-type="text" />
+    </property>
+    <property name="TimeoutSeconds" column="timeout_seconds" not-null="true" />
+    <property name="Reason">
+      <column name="reason" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ProposedBy">
+      <column name="proposed_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ProposedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="proposed_at" not-null="true" />
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.AdapterSettingStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DecidedBy">
+      <column name="decided_by" unique="false" sql-type="text" />
+    </property>
+    <property name="DecidedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" />
+    <property name="DecisionNote">
+      <column name="decision_note" unique="false" sql-type="text" />
+    </property>
+  </class>
   <class name="PassengerBooking" table="passenger_booking">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />

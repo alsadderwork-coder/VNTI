@@ -196,6 +196,7 @@ main node GET /api/countries/{countryCode}/workflow/blocks/{id:guid} products.ma
 main node GET /api/countries/{countryCode}/workflow/catalogue products.manage country
 main node GET /api/countries/{countryCode}/workflow/classifications products.manage country
 main node GET /api/countries/{countryCode}/workflow/connections products.manage country
+main node GET /api/countries/{countryCode}/workflow/connections/manage connections.manage country
 main node GET /api/countries/{countryCode}/workflow/library/{kind} products.manage country
 main node GET /api/countries/{countryCode}/workflow/library/{kind}/{code}/versions products.manage country
 main node GET /api/countries/{countryCode}/workflow/runs applications.read country
@@ -269,6 +270,8 @@ main node POST /api/countries/{countryCode}/workflow/blocks products.manage coun
 main node POST /api/countries/{countryCode}/workflow/blocks/{id:guid}/approve products.manage country
 main node POST /api/countries/{countryCode}/workflow/blocks/{id:guid}/return products.manage country
 main node POST /api/countries/{countryCode}/workflow/blocks/{id:guid}/submit products.manage country
+main node POST /api/countries/{countryCode}/workflow/connection-changes/{id:guid}/decision connections.manage country
+main node POST /api/countries/{countryCode}/workflow/connections/{name}/removal connections.manage country
 main node POST /api/countries/{countryCode}/workflow/library/{kind}/{code}/archive products.manage country
 main node POST /api/countries/{countryCode}/workflow/library/{kind}/{code}/restore products.manage country
 main node POST /api/countries/{countryCode}/workflow/packages/export products.manage country
@@ -294,4 +297,5 @@ main node PUT /api/countries/{countryCode}/roles/{code} roles.manage country
 main node PUT /api/countries/{countryCode}/settings/{id:guid} settings.manage country
 main node PUT /api/countries/{countryCode}/users/{id:guid}/attributes roles.manage country
 main node PUT /api/countries/{countryCode}/workflow/blocks/{id:guid} products.manage country
+main node PUT /api/countries/{countryCode}/workflow/connections/{name} connections.manage country
 main node PUT /api/countries/{countryCode}/workflow/library/{kind}/{code}/classifications products.manage country
