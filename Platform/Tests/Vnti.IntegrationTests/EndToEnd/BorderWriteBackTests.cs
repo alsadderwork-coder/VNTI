@@ -46,7 +46,7 @@ public sealed class BorderWriteBackTests(PostgresFixture postgres)
         // The border system goes down; a suspension cannot be delivered and the case shows it failing.
         (await sim.PostAsync("/outages/border", null, ct)).EnsureSuccessStatusCode();
         var authorisationId = authorisation.GetProperty("id").GetGuid();
-        (await supervisor.PostAsJsonAsync($"/api/countries/JM/authorisations/{authorisationId}/status", new { status = "Suspended", reason = "Pending a liaison check." }, ct)).EnsureSuccessStatusCode();
+        (await supervisor.PostAsJsonAsync($"/api/countries/JM/authorisations/{authorisationId}/status", new { status = "Suspended", reasonCode = "security-concern", note = "Pending a liaison check." }, ct)).EnsureSuccessStatusCode();
         detail = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct), d => Border(d).GetProperty("state").GetString() == "Failing", "write-back failing");
         Assert.Equal(2, Border(detail).GetProperty("revision").GetInt32());
         Assert.Equal(1, Border(detail).GetProperty("syncedRevision").GetInt32());

@@ -24,4 +24,7 @@ public enum DraftStatus
 
     /// <summary>ADR-049: never sent, because the first approving country refused or did not accept.</summary>
     NotForwarded,
+
+    /// <summary>OP item 20: the destination suspended the authorisation; it may be reinstated, unlike Revoked.</summary>
+    Suspended,
 }

@@ -24,11 +24,15 @@ public sealed class OneApplicationRulesTests
         Assert.False(SubmissionStatusRules.IsClosed(SubmissionInternalStatus.Completed, [Gate(DraftStatus.Granted), Destination(DraftStatus.Granted), Destination(DraftStatus.Refused)]));
         Assert.False(SubmissionStatusRules.IsClosed(SubmissionInternalStatus.AwaitingDestinations, [Gate(DraftStatus.Granted), Destination(DraftStatus.InAssessment)]));
         Assert.False(SubmissionStatusRules.IsClosed(SubmissionInternalStatus.Completed, [Destination(DraftStatus.Expired)]));
+        // OP item 20: a suspended line is not closed and counts as completed, like a granted one.
+        Assert.False(SubmissionStatusRules.IsClosed(SubmissionInternalStatus.Completed, [Destination(DraftStatus.Suspended)]));
+        Assert.Equal(SubmissionExternalStatus.Completed, SubmissionStatusRules.Compute([Destination(DraftStatus.Suspended)]).External);
         Assert.False(SubmissionStatusRules.IsClosed(SubmissionInternalStatus.AwaitingFirstApproval, [Gate(DraftStatus.InAssessment), Destination(DraftStatus.WaitingForApproval)]));
     }
 
     [Theory]
     [InlineData(DraftStatus.Granted, true)]
+    [InlineData(DraftStatus.Suspended, true)]
     [InlineData(DraftStatus.InAssessment, true)]
     [InlineData(DraftStatus.WaitingForApproval, true)]
     [InlineData(DraftStatus.PaymentRequired, true)]

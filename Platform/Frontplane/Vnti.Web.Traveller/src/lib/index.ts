@@ -12,7 +12,7 @@ export const statusVariant = (status: string) =>
 		DuplicateReview: 'warning',
 		ContinuityReview: 'warning',
 		CorrectionRequired: 'destructive',
-		Suspended: 'destructive',
+		Suspended: 'warning',
 		NotForwarded: 'destructive',
 		NotApproved: 'destructive',
 		Completed: 'success',

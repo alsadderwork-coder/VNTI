@@ -42,7 +42,16 @@ public sealed record AuthorisationView(
     string DocumentType = "P",
     bool VisaEffect = true,
     NationalSyncView? National = null,
-    bool PartiallyVerified = false);
+    bool PartiallyVerified = false,
+    string? TravellerName = null,
+    string? PassportNumber = null,
+    string? StatusReasonCode = null,
+    string? StatusNote = null,
+    DateTimeOffset? SuspendedUntil = null,
+    PendingRevocationView? PendingRevocation = null);
+
+/// <summary>OP item 21: a revocation waiting for a second supervisor.</summary>
+public sealed record PendingRevocationView(Identity.StaffRef RequestedBy, DateTimeOffset RequestedAt, string ReasonCode, string? Note);
 
 /// <summary>Where the national border system stands on this authorisation (FR-INT-002, FR-INT-007).</summary>
 public sealed record BorderSyncView(BorderSyncState State, int Revision, int? SyncedRevision, DateTimeOffset? SyncedAt, int Attempts, DateTimeOffset? NextAttemptAt, string? Error)
@@ -55,7 +64,7 @@ public sealed record BorderSyncView(BorderSyncState State, int Revision, int? Sy
 /// Granted authorisations (FR-CRE): issue with a signed credential bound to one travel document,
 /// revoke and suspend, and re-link to a new document after the traveller replaced it (SRS v1.2).
 /// </summary>
-public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, CredentialSigner signer, SvcWalletIssuance wallet, SvcBorderWriteBack border, NodeSettings node, Settings.CountrySettingsCache settings, TimeProvider timeProvider)
+public sealed partial class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, CredentialSigner signer, SvcWalletIssuance wallet, SvcBorderWriteBack border, NodeSettings node, Settings.CountrySettingsCache settings, Identity.SvcStaffDirectory staff, TimeProvider timeProvider)
 {
     private const string NumberAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -123,98 +132,6 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
             ReasonLabel: reasonLabel,
             TravellerNote: travellerNote));
         return authorisation;
-    }
-
-    public async Task<IReadOnlyList<AuthorisationView>> ListAsync(CancellationToken cancellationToken) => (await ListPageAsync(1, 200, cancellationToken)).Items;
-
-    /// <summary>One page, newest first, with the total; size 1 to 200.</summary>
-    public async Task<(IReadOnlyList<AuthorisationView> Items, int Total)> ListPageAsync(int page, int size, CancellationToken cancellationToken)
-    {
-        page = Math.Max(1, page);
-        size = Math.Clamp(size, 1, 200);
-        var session = unitOfWork.Session;
-        var total = await session.Query<Authorisation>().CountAsync(cancellationToken);
-        var rows = await session.Query<Authorisation>().OrderByDescending(a => a.IssuedAt).ThenBy(a => a.Id).Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);
-        var applicationIds = rows.Select(r => r.ApplicationId).ToList();
-        var numbers = (await session.Query<DestinationApplication>().Where(a => applicationIds.Contains(a.Id)).Select(a => new { a.Id, a.ApplicationNumber }).ToListAsync(cancellationToken))
-            .ToDictionary(a => a.Id, a => a.ApplicationNumber);
-        return (rows.Select(a => ToView(a, numbers.GetValueOrDefault(a.ApplicationId, string.Empty))).ToList(), total);
-    }
-
-    public async Task ChangeStatusAsync(Guid authorisationId, AuthorisationStatus status, string actor, string reason, CancellationToken cancellationToken)
-    {
-        if (status is not (AuthorisationStatus.Revoked or AuthorisationStatus.Suspended or AuthorisationStatus.Active))
-        {
-            throw ServiceProblemException.Invalid("bad-status", "officers may revoke, suspend or reinstate");
-        }
-
-        if (string.IsNullOrWhiteSpace(reason))
-        {
-            throw ServiceProblemException.Invalid("reason-required", "a reason is required");
-        }
-
-        var session = unitOfWork.Session;
-        var authorisation = await session.GetAsync<Authorisation>(authorisationId, LockMode.Upgrade, cancellationToken) ?? throw ServiceProblemException.NotFound("authorisation");
-        if (authorisation.Status == AuthorisationStatus.Revoked)
-        {
-            throw ServiceProblemException.Conflict("revoked", "a revoked authorisation cannot change");
-        }
-
-        if (status == AuthorisationStatus.Active && authorisation.Status != AuthorisationStatus.Suspended)
-        {
-            throw ServiceProblemException.Conflict("not-suspended", "only a suspended authorisation can be reinstated");
-        }
-
-        await SetStatusAsync(authorisation, status, actor, reason, cancellationToken);
-        var offer = status == AuthorisationStatus.Active ? await wallet.CreateOfferAsync(authorisation, cancellationToken) : null;
-        if (offer is null)
-        {
-            await wallet.WithdrawOffersAsync(authorisation.Id, cancellationToken);
-        }
-
-        var application = await session.GetAsync<DestinationApplication>(authorisation.ApplicationId, cancellationToken);
-        var travellerStatus = status switch
-        {
-            AuthorisationStatus.Revoked => DraftStatus.Revoked,
-            AuthorisationStatus.Suspended => DraftStatus.Revoked,
-            _ => DraftStatus.Granted,
-        };
-        await caseStatus.NotifyHomeAsync(application, new StatusExtras(
-            NextAction: status == AuthorisationStatus.Active ? "Your authorisation is valid again" : $"The destination {status.ToString().ToLowerInvariant()} your authorisation",
-            ReasonCode: status == AuthorisationStatus.Active ? null : $"authorisation-{status.ToString().ToLowerInvariant()}",
-            CredentialJws: status == AuthorisationStatus.Active ? authorisation.CredentialJws : null,
-            ValidUntil: authorisation.ValidUntil,
-            TravellerStatus: travellerStatus,
-            WalletOffer: offer?.Uri,
-            WalletTxCode: offer?.TxCode), cancellationToken);
-    }
-
-    /// <summary>
-    /// The national ETA or eVisa system revoked (or suspended) its record (ADR-033 R2). The linked VNTI
-    /// authorisation follows with reason national-system; an unknown reference changes nothing.
-    /// </summary>
-    public async Task<bool> NationalRevocationAsync(SvcNationalAuthorisation national, NationalRevocationInput input, CancellationToken cancellationToken)
-    {
-        var status = input.Status?.ToLowerInvariant() switch
-        {
-            "revoked" => AuthorisationStatus.Revoked,
-            "suspended" => AuthorisationStatus.Suspended,
-            _ => throw ServiceProblemException.Invalid("status", "status must be revoked or suspended"),
-        };
-        var found = await national.FindByReferenceAsync(input.Reference, cancellationToken);
-        if (found is null)
-        {
-            return false;
-        }
-
-        if (found.Status == AuthorisationStatus.Revoked || found.Status == status)
-        {
-            return true;
-        }
-
-        var reason = string.IsNullOrWhiteSpace(input.Reason) ? "national-system" : $"national-system: {input.Reason.Trim()}";
-        await ChangeStatusAsync(found.Id, status, SvcNationalAuthorisation.Actor, reason[..Math.Min(reason.Length, 500)], cancellationToken);
-        return true;
     }
 
     /// <summary>Marks an authorisation past its validity as Expired and tells the traveller (scheduled job).</summary>
@@ -406,16 +323,4 @@ public sealed class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, Svc
     }
 
     public const string EmployerChangeStep = "employer-change";
-
-    private async Task SetStatusAsync(Authorisation authorisation, AuthorisationStatus status, string actor, string reason, CancellationToken cancellationToken)
-    {
-        authorisation.Status = status;
-        var session = unitOfWork.Session;
-        await session.SaveAsync(AuthorisationStatusEvent.Create(Guid.CreateVersion7(), authorisation.Id, status, actor, reason, timeProvider.GetUtcNow()), cancellationToken);
-        await audit.AppendAsync(session, new AuditEntry(actor, "authorisation.status-changed", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: $"{status}: {reason}"), cancellationToken);
-        await border.MarkChangedAsync(authorisation, authorisation.ApplicationId.ToString(), cancellationToken);
-    }
-
-    private static AuthorisationView ToView(Authorisation a, string applicationNumber) =>
-        new(a.Id, a.AuthorisationNumber, a.ApplicationId, applicationNumber, a.ProductCode, a.Status, a.ValidFrom, a.ValidUntil, a.IssuedAt, BorderSyncView.Of(a), a.FastTrack, a.DocumentType, a.VisaEffect, NationalSyncView.Of(a), a.PartiallyVerified);
 }

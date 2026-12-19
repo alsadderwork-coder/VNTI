@@ -125,6 +125,22 @@ export interface AuthorisationView {
 	issuedAt: string;
 	fastTrack?: boolean;
 	border?: { state: 'Pending' | 'Synced' | 'Failing'; revision: number; syncedRevision: number | null; syncedAt: string | null; attempts: number; nextAttemptAt: string | null; error: string | null } | null;
+	/** OP item 24: the traveller's name and passport number. */
+	travellerName?: string | null;
+	passportNumber?: string | null;
+	/** OP items 22 and 23: reason code and staff note of the latest change, and when a suspension ends by itself. */
+	statusReasonCode?: string | null;
+	statusNote?: string | null;
+	suspendedUntil?: string | null;
+	/** OP item 21: a revocation waiting for a second supervisor. */
+	pendingRevocation?: { requestedBy: StaffRef; requestedAt: string; reasonCode: string; note: string | null } | null;
+}
+
+/** OP item 22: a reason from the country lookup and the actions it is offered for. */
+export interface AuthorisationStatusReason {
+	code: string;
+	actions: ('suspend' | 'revoke' | 'reinstate')[];
+	label: Record<string, string>;
 }
 
 export interface ProductVersionView {

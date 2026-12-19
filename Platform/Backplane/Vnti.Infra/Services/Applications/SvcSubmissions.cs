@@ -960,7 +960,7 @@ public sealed class SvcSubmissions(
     public async Task WithdrawAsync(Guid accountId, Guid draftId, CancellationToken cancellationToken)
     {
         var draft = await OwnDraftAsync(accountId, draftId, cancellationToken);
-        if (draft.Status is DraftStatus.Granted or DraftStatus.Refused or DraftStatus.Withdrawn or DraftStatus.Revoked or DraftStatus.NotAccepted or DraftStatus.NotForwarded)
+        if (draft.Status is DraftStatus.Granted or DraftStatus.Suspended or DraftStatus.Refused or DraftStatus.Withdrawn or DraftStatus.Revoked or DraftStatus.NotAccepted or DraftStatus.NotForwarded)
         {
             throw ServiceProblemException.Conflict("final", "this application is already decided");
         }
@@ -1076,12 +1076,12 @@ public sealed class SvcSubmissions(
             draft.WalletTxCodeProtected = protector.ProtectOptional(status.WalletTxCode);
         }
 
-        if (newStatus is DraftStatus.Revoked or DraftStatus.RequiresRelink)
+        if (newStatus is DraftStatus.Suspended or DraftStatus.Revoked or DraftStatus.RequiresRelink)
         {
             draft.CredentialJws = null;
         }
 
-        if (newStatus is DraftStatus.Revoked or DraftStatus.RequiresRelink or DraftStatus.Expired)
+        if (newStatus is DraftStatus.Suspended or DraftStatus.Revoked or DraftStatus.RequiresRelink or DraftStatus.Expired)
         {
             draft.WalletOffer = null;
             draft.WalletTxCodeProtected = null;
@@ -1089,7 +1089,7 @@ public sealed class SvcSubmissions(
 
         // ADR-063 (walkthrough item 13): the destination's reason and note for the traveller; this country's staff see
         // only the code (the note is stored encrypted and shown to the traveller alone).
-        if (status.ReasonCode is not null && newStatus is DraftStatus.Granted or DraftStatus.Refused)
+        if (status.ReasonCode is not null && newStatus is DraftStatus.Granted or DraftStatus.Refused or DraftStatus.Suspended or DraftStatus.Revoked)
         {
             draft.DecisionReasonCode = status.ReasonCode;
             draft.DecisionReasonLabelJson = status.ReasonLabel is null ? null : JsonSerializer.Serialize(status.ReasonLabel, Outbox.JsonOptions);

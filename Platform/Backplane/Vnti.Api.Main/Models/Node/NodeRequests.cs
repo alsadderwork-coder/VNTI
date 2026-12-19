@@ -37,6 +37,10 @@ public sealed record RfiRequest(string Question, int? RespondWithinDays);
 
 public sealed record AdapterDecisionInput(bool Approve, string? Note);
 
-public sealed record AuthorisationStatusRequest(AuthorisationStatus Status, string Reason);
+/// <summary>OP items 21 to 23: reason code from the country lookup, optional staff note, optional last day of a suspension.</summary>
+public sealed record AuthorisationStatusRequest(AuthorisationStatus Status, string ReasonCode, string? Note = null, DateOnly? SuspendedUntil = null);
+
+/// <summary>OP item 21: an optional note when a pending revocation is withdrawn or declined.</summary>
+public sealed record RevocationCancelRequest(string? Note = null);
 
 public sealed record VerifierRequest(string ClientId, string Name, string ClaimSet, JsonElement PublicJwk);

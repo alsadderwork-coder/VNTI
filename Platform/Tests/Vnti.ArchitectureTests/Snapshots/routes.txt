@@ -155,6 +155,7 @@ main node GET /api/countries/{countryCode}/audit/entries audit.read country
 main node GET /api/countries/{countryCode}/audit/head audit.read country
 main node GET /api/countries/{countryCode}/audit/verify audit.read country
 main node GET /api/countries/{countryCode}/authorisations authorisations.manage country
+main node GET /api/countries/{countryCode}/authorisations/reasons authorisations.manage country
 main node GET /api/countries/{countryCode}/carrier-policy verifiers.manage country
 main node GET /api/countries/{countryCode}/country-profile applications.read country
 main node GET /api/countries/{countryCode}/cross-border-requests/incoming cross-border.decide country
@@ -222,6 +223,8 @@ main node POST /api/countries/{countryCode}/applications/{id:guid}/trips/{checkI
 main node POST /api/countries/{countryCode}/applications/{id:guid}/workflow/events applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/workflow/return workflow.control country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/workflow/terminate workflow.control country
+main node POST /api/countries/{countryCode}/authorisations/{id:guid}/revocation/approve authorisations.manage country
+main node POST /api/countries/{countryCode}/authorisations/{id:guid}/revocation/cancel authorisations.manage country
 main node POST /api/countries/{countryCode}/authorisations/{id:guid}/status authorisations.manage country
 main node POST /api/countries/{countryCode}/carrier-policy verifiers.manage country
 main node POST /api/countries/{countryCode}/country-profile/republish products.manage country

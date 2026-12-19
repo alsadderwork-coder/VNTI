@@ -422,7 +422,7 @@ export const en = {
 	'ver.submit': 'Register',
 	'ver.done.invalidJwk': 'The public key is not valid JSON (JWK).',
 	'ver.done.registered': 'Verifier registered.',
-	'auth.description': 'Authorisations this country has issued. Suspend, revoke or reinstate one with a reason; every change is audited.',
+	'auth.description': 'Authorisations this country has issued. Suspend, revoke or reinstate one with a reason from the list; a revocation needs a second supervisor. Every change is audited.',
 	'auth.application': 'Application',
 	'auth.validUntil': 'Valid until',
 	'auth.reinstate': 'Reinstate',

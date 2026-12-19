@@ -234,7 +234,7 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
         var supervisor = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");
         var authorisation = (await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/TT/authorisations", ct)).EnumerateArray().Single();
         Assert.False(authorisation.GetProperty("visaEffect").GetBoolean());
-        (await supervisor.PostAsJsonAsync($"/api/countries/TT/authorisations/{authorisation.GetProperty("id").GetGuid()}/status", new { status = "Suspended", reason = "Synthetic check." }, ct)).EnsureSuccessStatusCode();
+        (await supervisor.PostAsJsonAsync($"/api/countries/TT/authorisations/{authorisation.GetProperty("id").GetGuid()}/status", new { status = "Suspended", reasonCode = "new-information", note = "Synthetic check." }, ct)).EnsureSuccessStatusCode();
         jm = await VerifierAsync(stack, "JM", border.ClientId, border.PrivateKeyPath, ct);
         Assert.Equal("not-lane-eligible", (await PresentAsync(stack, jm, sdJwt, holder, ct)).GetProperty("result").GetString());
     }

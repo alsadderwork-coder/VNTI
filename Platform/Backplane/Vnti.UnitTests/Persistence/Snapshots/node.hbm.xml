@@ -644,6 +644,23 @@
     <property name="NationalSyncError">
       <column name="national_sync_error" unique="false" sql-type="text" />
     </property>
+    <property name="StatusReasonCode">
+      <column name="status_reason_code" unique="false" sql-type="text" />
+    </property>
+    <property name="StatusNote">
+      <column name="status_note" unique="false" sql-type="text" />
+    </property>
+    <property name="SuspendedUntil" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="suspended_until" />
+    <property name="RevocationRequestedBy">
+      <column name="revocation_requested_by" unique="false" sql-type="text" />
+    </property>
+    <property name="RevocationRequestedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="revocation_requested_at" />
+    <property name="RevocationReasonCode">
+      <column name="revocation_reason_code" unique="false" sql-type="text" />
+    </property>
+    <property name="RevocationNote">
+      <column name="revocation_note" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="AuthorisationStatusEvent" table="authorisation_status_event" mutable="false">
     <id name="Id" column="id" type="Guid">

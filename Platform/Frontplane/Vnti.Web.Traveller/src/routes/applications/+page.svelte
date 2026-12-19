@@ -22,14 +22,14 @@
 
 	let { data, form }: PageProps = $props();
 	const { t, country, f, status } = $derived(i18n(data.locale));
-	const terminal = new Set(['Granted', 'Refused', 'Withdrawn', 'Revoked', 'NotAccepted']);
+	const terminal = new Set(['Granted', 'Suspended', 'Refused', 'Withdrawn', 'Revoked', 'NotAccepted']);
 	const closedRenewal = new Set(['NotAccepted', 'Withdrawn', 'Refused']);
 	const renewing = $derived(new Set(data.drafts.filter((d) => d.renewsDraftId && !closedRenewal.has(d.status)).map((d) => d.renewsDraftId)));
 	const anyGranted = $derived(data.drafts.some((d) => d.status === 'Granted'));
 	const pending = $derived(data.drafts.some((d) => ['Submitting', 'Submitted', 'InAssessment', 'UnderReconsideration', 'WaitingForApproval'].includes(d.status)));
 
 	const stopState = (s: string): 'done' | 'refused' | 'active' | 'waiting' =>
-		s === 'Granted' ? 'done' : ['Refused', 'Revoked', 'NotAccepted', 'Withdrawn', 'NotForwarded'].includes(s) ? 'refused' : ['WaitingForApproval', 'Submitting'].includes(s) ? 'waiting' : 'active';
+		s === 'Granted' ? 'done' : ['Refused', 'Revoked', 'NotAccepted', 'Withdrawn', 'NotForwarded'].includes(s) ? 'refused' : ['WaitingForApproval', 'Submitting', 'Suspended'].includes(s) ? 'waiting' : 'active';
 
 	let walletReset = $state(false);
 

@@ -103,6 +103,13 @@ public sealed class SvcScheduledJobs(
     public Task ExpireAuthorisationAsync(Guid authorisationId, CancellationToken cancellationToken) =>
         authorisations.ExpireAsync(authorisationId, cancellationToken);
 
+    /// <summary>OP item 23: suspensions whose chosen end day is over.</summary>
+    public Task<IReadOnlyList<Guid>> DueReinstatementsAsync(CancellationToken cancellationToken) =>
+        authorisations.DueReinstatementsAsync(Batch, cancellationToken);
+
+    public Task ReinstateAuthorisationAsync(Guid authorisationId, CancellationToken cancellationToken) =>
+        authorisations.ReinstateDueAsync(authorisationId, cancellationToken);
+
     /// <summary>Active authorisations whose product asks for re-screening and whose last completed screening is older than that.</summary>
     public async Task<IReadOnlyList<Guid>> DueRescreeningsAsync(CancellationToken cancellationToken)
     {
