@@ -29,6 +29,8 @@ export type Step = {
 	notification?: { message: string };
 	block?: string;
 	blockVersion?: number;
+	/** OP item 29: a one-off copy of a block's steps, edited only in this workflow. */
+	inline?: Step[] | null;
 	/** OP item 28: a catalogue activity's version (latest published when absent). */
 	activityVersion?: number;
 	request?: { question: string; respondWithinDays: number; documents?: { name: string; required: boolean }[] | null; formCode?: string | null };
@@ -94,7 +96,7 @@ export function summary(step: Step): string {
 		case 'notification':
 			return step.notification?.message ?? '';
 		case 'block':
-			return step.block ? `${step.block} v${step.blockVersion ?? '?'}` : '';
+			return step.inline?.length ? `${step.block ?? 'block'} (one-off)` : step.block ? `${step.block} v${step.blockVersion ?? '?'}` : '';
 		default:
 			return '';
 	}

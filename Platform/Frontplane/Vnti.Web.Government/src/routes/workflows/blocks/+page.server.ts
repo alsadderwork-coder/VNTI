@@ -4,12 +4,16 @@ import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
 import { requirePermission } from '#lib/server/supervisor.js';
 import { P } from '#lib/permissions.js';
-import type { BlockView } from '#lib/designer/types.js';
+import type { BlockView, Catalogue } from '#lib/designer/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	requirePermission(locals, P.productsManage);
-	return { blocks: await api.call<BlockView[]>(cookies, countryPath('/workflow/blocks')).catch(onSessionEnd) };
+	const [blocks, catalogue] = await Promise.all([
+		api.call<BlockView[]>(cookies, countryPath('/workflow/blocks')),
+		api.call<Catalogue>(cookies, countryPath('/workflow/catalogue'))
+	]).catch(onSessionEnd);
+	return { blocks, catalogue };
 };
 
 export const actions: Actions = {

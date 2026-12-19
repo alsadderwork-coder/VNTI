@@ -806,7 +806,8 @@ public sealed record WorkflowStep(
     string? Block = null,
     int? BlockVersion = null,
     int? ActivityVersion = null,
-    InformationStepConfig? Request = null)
+    InformationStepConfig? Request = null,
+    IReadOnlyList<WorkflowStep>? Inline = null)
 {
     /// <summary>The activity this step runs: the activity name, or the check of a legacy externalCheck step.</summary>
     public string? ActivityName => Type == StepTypes.ExternalCheck ? Check : Activity;
@@ -1012,6 +1013,14 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps, strin
                     break;
                 case StepTypes.Notification when step.Notification is null || string.IsNullOrWhiteSpace(step.Notification.Message) || step.Notification.Message.Length > NotificationStepConfig.MaxLength:
                     Add(WorkflowIssueCodes.Notification, step.Id, $"step '{step.Id}': a notification needs a message of at most {NotificationStepConfig.MaxLength} characters");
+                    break;
+                // OP item 29: a one-off block holds its own steps inside the workflow instead of naming a published block.
+                case StepTypes.Block when step.Inline is { } inline:
+                    foreach (var problem in WorkflowBlocks.Validate(inline))
+                    {
+                        Add(WorkflowIssueCodes.Block, step.Id, $"step '{step.Id}' (one-off block): {problem}");
+                    }
+
                     break;
                 case StepTypes.Block when string.IsNullOrWhiteSpace(step.Block) || step.BlockVersion is null or < 1:
                     Add(WorkflowIssueCodes.Block, step.Id, $"step '{step.Id}': a block step names a published block and its version");

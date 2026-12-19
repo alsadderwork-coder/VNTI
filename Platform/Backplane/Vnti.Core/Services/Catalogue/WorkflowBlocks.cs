@@ -60,10 +60,11 @@ public static class WorkflowBlocks
         var copies = new Dictionary<string, List<WorkflowStep>>(StringComparer.Ordinal);
         foreach (var block in blockSteps)
         {
-            var inner = block.Block is null || block.BlockVersion is null ? null : resolve(block.Block, block.BlockVersion.Value);
+            var inner = block.Inline is { Count: > 0 } inline ? inline
+                : block.Block is null || block.BlockVersion is null ? null : resolve(block.Block, block.BlockVersion.Value);
             if (inner is null || inner.Count == 0)
             {
-                problems.Add($"step '{block.Id}': block '{block.Block}' version {block.BlockVersion} is not published");
+                problems.Add(block.Inline is not null ? $"step '{block.Id}': a one-off block has no steps" : $"step '{block.Id}': block '{block.Block}' version {block.BlockVersion} is not published");
                 continue;
             }
 

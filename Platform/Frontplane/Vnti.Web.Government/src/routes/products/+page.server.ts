@@ -1,10 +1,11 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { message } from '@vnti/bff';
 import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
 import { requireConfiguration } from '#lib/server/supervisor.js';
 import type { LegalBasisView, PolicySimulation, ProductVersionView } from '#lib/types.js';
 import { i18n } from '#lib/i18n.js';
+import { copyServiceDefinition, newServiceDefinition, type NewServiceInput } from '#lib/service-template.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
@@ -17,30 +18,49 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	return { products, legalBasis, me: account.id };
 };
 
-function parse(text: string): unknown {
-	try {
-		return JSON.parse(text);
-	} catch {
-		return undefined;
-	}
-}
+const int = (form: FormData, key: string, fallback: number) => {
+	const value = Number(form.get(key));
+	return Number.isFinite(value) ? Math.trunc(value) : fallback;
+};
 
 export const actions: Actions = {
-	save: async ({ request, cookies, locals }) => {
+	/** OP item 31: the guided "New service" form; the definition is built from the fields, never typed as JSON. */
+	create: async ({ request, cookies }) => {
 		const form = await request.formData();
-		const id = String(form.get('id') ?? '');
-		const productCode = String(form.get('productCode') ?? '').trim();
+		const productCode = String(form.get('productCode') ?? '').trim().toUpperCase();
 		const name = String(form.get('name') ?? '').trim();
-		const text = String(form.get('definition') ?? '');
-		const definition = parse(text);
-		if (definition === undefined) return fail(400, { error: i18n(locals.locale).t('prod.done.invalidJson'), productCode, name, definition: text });
+		const from = String(form.get('from') ?? '');
+		const entries = String(form.get('entries') ?? 'multiple');
+		const input: NewServiceInput = {
+			description: String(form.get('description') ?? '').trim() || name,
+			currency: String(form.get('currency') ?? '').trim(),
+			feeAmount: Number(form.get('feeAmount') ?? 0) || 0,
+			paymentRequired: form.get('paymentRequired') === 'on',
+			validityDays: int(form, 'validityDays', 365),
+			maxStayDays: int(form, 'maxStayDays', 90),
+			maxEntries: entries === 'single' ? 1 : entries === 'limited' ? int(form, 'maxEntries', 2) : 0,
+			firstApproval: (['none', 'accepted', 'required'].includes(String(form.get('firstApproval'))) ? String(form.get('firstApproval')) : 'none') as NewServiceInput['firstApproval']
+		};
+		let id: string;
 		try {
-			if (id) await api.call(cookies, countryPath(`/products/${id}`), { method: 'PUT', body: JSON.stringify({ name, definition }) });
-			else await api.call(cookies, countryPath('/products'), { method: 'POST', body: JSON.stringify({ productCode, name, definition }) });
-			return { done: i18n(locals.locale).t('prod.done.saved') };
+			const source = from ? (await api.call<ProductVersionView[]>(cookies, countryPath('/products'))).find((p) => p.id === from) ?? null : null;
+			const definition = source ? copyServiceDefinition(JSON.parse(source.definitionJson) as Record<string, unknown>, input) : newServiceDefinition(input);
+			const created = await api.call<ProductVersionView>(cookies, countryPath('/products'), { method: 'POST', body: JSON.stringify({ productCode, name, definition }) });
+			id = created.id;
 		} catch (error) {
-			return fail(400, { error: message(error), productCode, name, definition: text });
+			return fail(400, { error: message(error), creating: true });
 		}
+		redirect(303, `/services/${id}`);
+	},
+	newVersion: async ({ request, cookies }) => {
+		const form = await request.formData();
+		let id: string;
+		try {
+			id = (await api.call<ProductVersionView>(cookies, countryPath(`/products/${form.get('id')}/new-version`), { method: 'POST' })).id;
+		} catch (error) {
+			return fail(400, { error: message(error) });
+		}
+		redirect(303, `/services/${id}`);
 	},
 	publish: async ({ request, cookies, locals }) => {
 		const form = await request.formData();

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { FileCheck2, FlaskConical, PenLine, Scale } from '@lucide/svelte';
+	import { FileCheck2, FlaskConical, Plus, Scale } from '@lucide/svelte';
 	import FormDialog from '@vnti/ui/form-dialog.svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import Table from '@vnti/ui/table.svelte';
@@ -17,17 +17,27 @@
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
 	import type { ProductVersionView } from '#lib/types.js';
-	import WorkflowDesigner from '#lib/WorkflowDesigner.svelte';
+	import Dialog from '@vnti/ui/dialog.svelte';
+	import { inputClass } from '@vnti/ui/input.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	const { t, f: fmt, status } = $derived(i18n(page.data.locale));
 	const when = (value: string | null | undefined) => fmt.dateTime(value);
-	let editing = $state<{ id: string; productCode: string; name: string } | null>(null);
-	// The definition text: the JSON view and the workflow designer edit the same document.
-	let definition = $state('');
+	// OP item 31: a guided form for a new service; content, fees and the workflow are then edited on their own pages.
+	let creating = $state(false);
 	$effect(() => {
-		if (form?.definition) definition = form.definition;
+		if (form && 'creating' in form && form.creating) creating = true;
+	});
+	let entries = $state<'multiple' | 'single' | 'limited'>('multiple');
+	let paid = $state(true);
+	const published = $derived(data.products.filter((p) => p.status === 'Published'));
+	const currency = $derived.by(() => {
+		try {
+			return (JSON.parse(published[0]?.definitionJson ?? '{}') as { currency?: string }).currency ?? '';
+		} catch {
+			return '';
+		}
 	});
 
 	// Submit a draft, or return one to its author: the note is asked for in a dialog.
@@ -35,15 +45,12 @@
 	let returning = $state<ProductVersionView | null>(null);
 	const versionOf = (p: ProductVersionView | null) => (p ? `${p.productCode} v${p.versionNumber}` : '');
 
-	const pretty = (json: string) => JSON.stringify(JSON.parse(json), null, 2);
-	function edit(p: ProductVersionView) {
-		editing = { id: p.status === 'Draft' ? p.id : '', productCode: p.productCode, name: p.name };
-		definition = pretty(p.definitionJson);
-	}
 </script>
 
 <div class="grid gap-6">
-	<PageHeader title={t('nav.products')} subtitle={t('prod.description')} icon={FileCheck2} />
+	<PageHeader title={t('nav.products')} subtitle={t('prod.description')} icon={FileCheck2}>
+		{#snippet actions()}<Button size="sm" onclick={() => (creating = true)}><Plus class="size-4" />{t('svcNew.title')}</Button>{/snippet}
+	</PageHeader>
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 	{#if data.legalBasis}
@@ -84,10 +91,12 @@
 								{#if p.status !== 'Retired'}
 									<form method="POST" action="?/simulate"><input type="hidden" name="id" value={p.id} /><Button size="sm" variant="outline" type="submit">{t('prod.simulate')}</Button></form>
 								{/if}
-								<Button size="sm" variant="outline" onclick={() => edit(p)}>{p.status === 'Draft' ? t('prod.editDraft') : t('prod.newVersion')}</Button>
 								{#if p.status === 'Draft'}
+									<Button size="sm" variant="outline" href={`/services/${p.id}`}>{t('prod.editDraft')}</Button>
 									<Button size="sm" variant="outline" href={`/workflows/${p.id}`}>{t('nav.workflows')}</Button>
 									<Button size="sm" onclick={() => (submitting = p)}>{t('prod.submit')}</Button>
+								{:else if p.status === 'Published'}
+									<form method="POST" action="?/newVersion"><input type="hidden" name="id" value={p.id} /><Button size="sm" variant="outline" type="submit">{t('prod.newVersion')}</Button></form>
 								{:else if p.status === 'AwaitingApproval'}
 									{#if p.submittedBy === data.me}
 										<span class="text-xs text-muted-foreground">{t('prod.waiting')}</span>
@@ -130,32 +139,6 @@
 		</Card>
 	{/if}
 
-	{#if editing || form?.definition}
-		<Card>
-			<CardHeader icon={PenLine}>
-				<CardTitle>{editing?.id ? t('prod.editDraft') : t('prod.newDraft')}</CardTitle>
-				<CardDescription>{t('prod.editor.help')}</CardDescription>
-			</CardHeader>
-			<CardContent>
-				<form method="POST" action="?/save" class="grid gap-4">
-					<input type="hidden" name="id" value={editing?.id ?? ''} />
-					<div class="grid gap-4 sm:grid-cols-2">
-						<Label>{t('prod.code')}<Input name="productCode" required readonly={!!editing?.id} value={editing?.productCode ?? form?.productCode ?? ''} /></Label>
-						<Label>{t('case.name')}<Input name="name" required value={editing?.name ?? form?.name ?? ''} /></Label>
-					</div>
-					<div class="grid gap-2">
-						<h3 class="text-sm font-medium">{t('wf.title')}</h3>
-						<WorkflowDesigner bind:definition {t} />
-					</div>
-					<details>
-						<summary class="cursor-pointer text-sm font-medium">{t('prod.definition')}</summary>
-						<Textarea name="definition" class="mt-2 h-96 font-mono text-xs" required bind:value={definition} />
-					</details>
-					<div class="flex flex-wrap gap-2"><Button type="submit">{t('prod.save')}</Button><Button type="button" variant="outline" onclick={() => (editing = null)}>{t('common.cancel')}</Button></div>
-				</form>
-			</CardContent>
-		</Card>
-	{/if}
 </div>
 
 <FormDialog bind:open={() => submitting !== null, (v) => !v && (submitting = null)} title={t('prod.submit')} description={versionOf(submitting)} action="?/publish" hidden={{ id: submitting?.id }} submitLabel={t('prod.submit')} cancelLabel={t('ui.cancel')}>
@@ -165,3 +148,53 @@
 <FormDialog bind:open={() => returning !== null, (v) => !v && (returning = null)} title={t('prod.return')} description={versionOf(returning)} action="?/return" hidden={{ id: returning?.id }} submitLabel={t('prod.return')} cancelLabel={t('ui.cancel')}>
 	<Label>{t('common.reason')}<Textarea name="reason" required rows={3} /></Label>
 </FormDialog>
+
+<Dialog bind:open={creating} title={t('svcNew.title')} description={t('svcNew.help')} class="sm:max-w-2xl">
+	<form method="POST" action="?/create" class="grid gap-4">
+		<div class="grid gap-4 sm:grid-cols-2">
+			<Label>{t('prod.code')} <span class="text-destructive">*</span><Input name="productCode" required pattern="[A-Za-z0-9][A-Za-z0-9-]{'{'}1,39{'}'}" placeholder="TT-STUDENT" /></Label>
+			<Label>{t('case.name')} <span class="text-destructive">*</span><Input name="name" required maxlength={120} /></Label>
+		</div>
+		<Label>{t('svcNew.description')}<Input name="description" maxlength={500} /></Label>
+		<Label>
+			{t('svcNew.from')}
+			<select name="from" class={inputClass}>
+				<option value="">{t('svcNew.fromBlank')}</option>
+				{#each published as p (p.id)}<option value={p.id}>{p.name} ({p.productCode} v{p.versionNumber})</option>{/each}
+			</select>
+			<span class="font-normal text-muted-foreground">{t('svcNew.fromHelp')}</span>
+		</Label>
+		<div class="grid gap-4 sm:grid-cols-3">
+			<Label>{t('svcNew.validity')} <span class="text-destructive">*</span><Input name="validityDays" type="number" min={1} max={3650} required value="365" /></Label>
+			<Label>{t('svcNew.maxStay')} <span class="text-destructive">*</span><Input name="maxStayDays" type="number" min={1} max={365} required value="90" /></Label>
+			<Label>
+				{t('svcNew.entries')}
+				<select name="entries" class={inputClass} bind:value={entries}>
+					<option value="multiple">{t('svcNew.entries.multiple')}</option>
+					<option value="single">{t('svcNew.entries.single')}</option>
+					<option value="limited">{t('svcNew.entries.limited')}</option>
+				</select>
+			</Label>
+		</div>
+		{#if entries === 'limited'}<Label>{t('svcNew.maxEntries')}<Input name="maxEntries" type="number" min={2} max={999} required value="2" /></Label>{/if}
+		<label class="flex items-center gap-2 text-sm"><input type="checkbox" name="paymentRequired" bind:checked={paid} class="size-4" />{t('svcNew.paid')}</label>
+		{#if paid}
+			<div class="grid gap-4 sm:grid-cols-2">
+				<Label>{t('svcNew.fee')}<Input name="feeAmount" type="number" min={0} step="0.01" value="0" /></Label>
+				<Label>{t('svcNew.currency')} <span class="text-destructive">*</span><Input name="currency" required pattern="[A-Za-z]{'{'}3{'}'}" value={currency} /></Label>
+			</div>
+			<span class="text-xs text-muted-foreground">{t('svcNew.feeHelp')}</span>
+		{:else}
+			<input type="hidden" name="currency" value={currency || 'USD'} />
+		{/if}
+		<Label>
+			{t('svcNew.firstApproval')}
+			<select name="firstApproval" class={inputClass}>
+				<option value="none">{t('svcNew.firstApproval.none')}</option>
+				<option value="accepted">{t('svcNew.firstApproval.accepted')}</option>
+				<option value="required">{t('svcNew.firstApproval.required')}</option>
+			</select>
+		</Label>
+		<div class="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" onclick={() => (creating = false)}>{t('ui.cancel')}</Button><Button type="submit">{t('svcNew.create')}</Button></div>
+	</form>
+</Dialog>

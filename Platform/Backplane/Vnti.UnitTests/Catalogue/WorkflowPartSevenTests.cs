@@ -54,3 +54,32 @@ public sealed class WorkflowPartSevenTests
         Assert.Contains(new WorkflowDefinition(toNext).Issues(), i => i.Code == WorkflowIssueCodes.AutoGrantFallback);
     }
 }
+
+/// <summary>Officer portal plan item 29: a one-off block holds its steps inside the workflow and is copied in like a published one.</summary>
+public sealed class InlineBlockTests
+{
+    [Fact]
+    public void A_one_off_block_expands_without_a_published_block()
+    {
+        List<WorkflowStep> inner =
+        [
+            new("tell", StepTypes.Notification, "done", Notification: new NotificationStepConfig("Checks started.")),
+            new("done", StepTypes.End),
+        ];
+        List<WorkflowStep> steps =
+        [
+            new("pre", StepTypes.Block, "review", Inline: inner),
+            new("review", StepTypes.HumanTask, "end", Role: "officer"),
+            new("end", StepTypes.End),
+        ];
+        var design = new WorkflowDefinition(steps);
+        Assert.DoesNotContain(design.Issues(), i => i.Code == WorkflowIssueCodes.Block);
+        var (expanded, problems) = WorkflowBlocks.Expand(design, (_, _) => null);
+        Assert.Empty(problems);
+        Assert.Equal("pre:tell", expanded.Steps[0].Id);
+        Assert.Equal("review", expanded.Get("pre:tell").Next);
+
+        var withOfficer = steps.Select(s => s.Id == "pre" ? s with { Inline = [new("x", StepTypes.HumanTask, "done", Role: "officer"), new("done", StepTypes.End)] } : s).ToList();
+        Assert.Contains(new WorkflowDefinition(withOfficer).Issues(), i => i.Code == WorkflowIssueCodes.Block && i.StepId == "pre");
+    }
+}

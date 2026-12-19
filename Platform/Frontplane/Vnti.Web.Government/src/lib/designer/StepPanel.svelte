@@ -52,6 +52,22 @@
 		idDraft = step.id;
 	});
 
+	let inlineError = $state('');
+	function makeOneOff() {
+		const source = blocks.find((b) => b.code === step.block && b.versionNumber === step.blockVersion);
+		if (source) step = { ...step, inline: structuredClone($state.snapshot(source.steps)) as Step[] };
+	}
+	function setInline(text: string) {
+		try {
+			const parsed = JSON.parse(text);
+			if (!Array.isArray(parsed)) throw new Error('not a list');
+			step = { ...step, inline: parsed as Step[] };
+			inlineError = '';
+		} catch {
+			inlineError = t('des.inlineInvalid');
+		}
+	}
+
 	function set<K extends keyof Step>(key: K, value: Step[K]) {
 		step = { ...step, [key]: value };
 	}
@@ -291,6 +307,18 @@
 				</select>
 				<span class="font-normal text-muted-foreground">{t('des.blockHelp')}</span>
 			</Label>
+		{/if}
+		{#if step.inline?.length}
+			<Label>
+				{t('des.inlineSteps')}
+				<textarea class={cn(textareaClass, 'min-h-48 font-mono text-xs')} disabled={readonly} value={JSON.stringify(step.inline, null, 2)} onchange={(e) => setInline(e.currentTarget.value)}></textarea>
+				<span class="font-normal text-muted-foreground">{t('des.inlineHelp')}</span>
+				{#if inlineError}<span class="font-normal text-destructive">{inlineError}</span>{/if}
+			</Label>
+			{#if !readonly}<Button size="sm" variant="outline" onclick={() => { step = { ...step, inline: null }; inlineError = ''; }}>{t('des.inlineDrop')}</Button>{/if}
+		{:else if step.block && step.blockVersion && !readonly}
+			<Button size="sm" variant="outline" onclick={makeOneOff}>{t('des.inlineMake')}</Button>
+			<span class="text-xs text-muted-foreground">{t('des.inlineMakeHelp')}</span>
 		{/if}
 	{/if}
 
