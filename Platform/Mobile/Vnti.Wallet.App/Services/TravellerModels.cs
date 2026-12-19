@@ -68,7 +68,44 @@ public sealed record FeeLineQuote(string Code, string Label, decimal Amount, str
 
 public sealed record FeeQuote(string Currency, IReadOnlyList<FeeLineQuote> Lines, decimal Total);
 
-public sealed record InformationRequestView(Guid Id, string Question, DateTimeOffset RespondBy);
+/// <summary>O37: a destination's request for information; it may ask for named documents and a form from its library.</summary>
+public sealed record InformationRequestView(Guid Id, string Question, DateTimeOffset RespondBy, IReadOnlyList<RequestedDocumentView>? Documents = null, InformationFormView? Form = null);
+
+public sealed record RequestedDocumentView(string Name, bool Required = true);
+
+/// <summary>O37: the form as it was when the officer asked (a snapshot), with the lookups its lists use.</summary>
+public sealed record InformationFormView(string Code, Dictionary<string, string>? Name, FormLayoutView Layout, string DefaultLanguage, Dictionary<string, List<LookupOption>>? Lookups = null);
+
+public sealed record FormLayoutView(IReadOnlyList<FormRowView> Rows)
+{
+    /// <summary>Every control in reading order: row by row, column by column, a column's nested rows after its controls.</summary>
+    public IEnumerable<FormControlView> Controls() => Walk(Rows);
+
+    private static IEnumerable<FormControlView> Walk(IReadOnlyList<FormRowView>? rows)
+    {
+        foreach (var column in (rows ?? []).SelectMany(r => r.Columns ?? []))
+        {
+            foreach (var control in column.Controls ?? [])
+            {
+                yield return control;
+            }
+
+            foreach (var nested in Walk(column.Rows))
+            {
+                yield return nested;
+            }
+        }
+    }
+}
+
+public sealed record FormRowView(string Id, IReadOnlyList<FormColumnView> Columns);
+
+public sealed record FormColumnView(string Id, IReadOnlyList<FormControlView> Controls, IReadOnlyList<FormRowView>? Rows = null);
+
+public sealed record FormControlView(string Id, string Kind, Dictionary<string, string> Label, Dictionary<string, string>? Hint = null, bool Required = false, string? Lookup = null);
+
+/// <summary>O37: one file sent with an answer; its code is the requested document's (rfi-1, rfi-2, ...).</summary>
+public sealed record ReplyFile(string Code, string FileName, string MediaType, string ContentBase64);
 
 public sealed record DraftView(
     Guid Id,

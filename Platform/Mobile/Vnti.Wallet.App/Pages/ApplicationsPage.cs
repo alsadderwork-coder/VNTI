@@ -131,6 +131,8 @@ public sealed class ApplicationsPage : ContentPage
         "InformationRequested" => "The destination asks for information",
         "Granted" => draft.ValidUntil is { } until ? $"Granted, valid until {until.LocalDateTime:d MMM yyyy}" : "Granted",
         "Refused" => "Refused",
+        "Suspended" => "Suspended by the destination; it is not valid for travel until the destination lifts the suspension",
+        "Revoked" => "Revoked by the destination",
         "UnderReconsideration" => "Under reconsideration",
         "RequiresRelink" => "Link your new passport to keep this authorisation",
         "WaitingForApproval" or "NotForwarded" => draft.NextAction ?? (draft.Status == "NotForwarded" ? "Not sent" : "Waiting for the first country to approve"),
@@ -195,14 +197,7 @@ public sealed class ApplicationPage : ContentPage
 
         if (draft.InformationRequest is { } rfi)
         {
-            var answer = new Editor { Placeholder = "Your answer", HeightRequest = 120 };
-            var send = new Button { Text = "Send answer" };
-            send.Clicked += async (_, _) => await Ui.RunAsync(this, send, async () =>
-            {
-                await home.RespondAsync(draft.Id, rfi.Id, answer.Text?.Trim() ?? string.Empty, CancellationToken.None);
-                await Navigation.PopAsync();
-            });
-            stack.Children.Add(Ui.Card(new Label { Text = rfi.Question }, Ui.Note($"Answer by {rfi.RespondBy.LocalDateTime:d MMM yyyy HH:mm}"), answer, send));
+            stack.Children.Add(new InformationReplyView(this, home, draft, rfi, () => Navigation.PopAsync()));
         }
 
         if (draft.WalletOffer is { } offer)
