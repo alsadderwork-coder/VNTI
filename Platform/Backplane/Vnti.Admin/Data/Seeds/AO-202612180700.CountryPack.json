@@ -20,8 +20,36 @@
                 "rules": [
                   {
                     "field": "activity.screening",
-                    "operator": "notEquals",
-                    "value": "passed"
+                    "operator": "in",
+                    "values": [
+                      "review",
+                      "failed",
+                      "possibleMatch",
+                      "match",
+                      "unavailable"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "id": "sltd-not-clear",
+              "name": "Lost or stolen document check not clear",
+              "axis": "severity",
+              "score": 4,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "activity.sltd",
+                    "operator": "in",
+                    "values": [
+                      "review",
+                      "failed",
+                      "possibleMatch",
+                      "match",
+                      "unavailable"
+                    ]
                   }
                 ]
               }
@@ -54,22 +82,6 @@
                     "field": "passport.monthsValidLeft",
                     "operator": "lessThan",
                     "value": "6"
-                  }
-                ]
-              }
-            },
-            {
-              "id": "no-first-approval",
-              "name": "Not approved first by another country",
-              "axis": "severity",
-              "score": 2,
-              "when": {
-                "combine": "and",
-                "rules": [
-                  {
-                    "field": "application.firstApproved",
-                    "operator": "equals",
-                    "value": "false"
                   }
                 ]
               }
@@ -119,8 +131,36 @@
                 "rules": [
                   {
                     "field": "activity.screening",
-                    "operator": "notEquals",
-                    "value": "passed"
+                    "operator": "in",
+                    "values": [
+                      "review",
+                      "failed",
+                      "possibleMatch",
+                      "match",
+                      "unavailable"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "id": "sltd-not-clear",
+              "name": "Lost or stolen document check not clear",
+              "axis": "severity",
+              "score": 5,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "activity.sltd",
+                    "operator": "in",
+                    "values": [
+                      "review",
+                      "failed",
+                      "possibleMatch",
+                      "match",
+                      "unavailable"
+                    ]
                   }
                 ]
               }
@@ -174,22 +214,6 @@
               }
             },
             {
-              "id": "no-first-approval",
-              "name": "Not approved first by another country",
-              "axis": "severity",
-              "score": 3,
-              "when": {
-                "combine": "and",
-                "rules": [
-                  {
-                    "field": "application.firstApproved",
-                    "operator": "equals",
-                    "value": "false"
-                  }
-                ]
-              }
-            },
-            {
               "id": "passport-short",
               "name": "Passport valid for less than 6 months",
               "axis": "likelihood",
@@ -234,8 +258,36 @@
                 "rules": [
                   {
                     "field": "activity.screening",
-                    "operator": "notEquals",
-                    "value": "passed"
+                    "operator": "in",
+                    "values": [
+                      "review",
+                      "failed",
+                      "possibleMatch",
+                      "match",
+                      "unavailable"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "id": "sltd-not-clear",
+              "name": "Lost or stolen document check not clear",
+              "axis": "severity",
+              "score": 4,
+              "when": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "activity.sltd",
+                    "operator": "in",
+                    "values": [
+                      "review",
+                      "failed",
+                      "possibleMatch",
+                      "match",
+                      "unavailable"
+                    ]
                   }
                 ]
               }
