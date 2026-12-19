@@ -340,7 +340,7 @@ export const adminAr: Record<keyof typeof adminEn, string> = {
 	'risk.level.medium': 'متوسط',
 	'risk.level.high': 'مرتفع',
 	'risk.level.critical': 'حرج',
-	'nav.riskMatrix': 'مصفوفة المخاطر',
+	'nav.riskMatrix': 'مصفوفة المخاطر الافتراضية',
 	'set.riskBuilder': 'افتح منشئ مصفوفة المخاطر.',
 	'risk.size': 'حجم المصفوفة',
 	'risk.method': 'طريقة جمع المعايير المتحققة',

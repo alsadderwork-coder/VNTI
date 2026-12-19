@@ -338,7 +338,7 @@ export const adminEn = {
 	'risk.level.medium': 'Medium',
 	'risk.level.high': 'High',
 	'risk.level.critical': 'Critical',
-	'nav.riskMatrix': 'Risk matrix',
+	'nav.riskMatrix': 'Default risk matrix',
 	'set.riskBuilder': 'Open the risk matrix builder.',
 	'risk.size': 'Matrix size',
 	'risk.method': 'How matched criteria combine',

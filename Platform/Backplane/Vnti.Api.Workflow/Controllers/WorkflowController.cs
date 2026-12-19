@@ -137,6 +137,18 @@ public sealed class WorkflowController : ControllerBase
     public async Task<IResult> ListRiskMatrices([FromServices] SvcRiskMatrices svc, CancellationToken ct) =>
         Results.Ok(await svc.ListAsync(ct));
 
+    // The builder's live test for library matrices (country settings keep their own, under settings.manage).
+    [HttpPost("workflow/risk-matrices/test")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public IResult TestRiskMatrix([FromBody] Vnti.Api.Common.Controllers.RiskTestInput input)
+    {
+        var matrix = input.Matrix ?? Core.Services.Assessments.RiskMatrixSettings.Empty;
+        var problems = Core.Services.Assessments.RiskEvaluator.Validate(matrix);
+        return problems.Count > 0
+            ? Results.Ok(new Vnti.Api.Common.Controllers.RiskTestResult(problems, null))
+            : Results.Ok(new Vnti.Api.Common.Controllers.RiskTestResult([], Core.Services.Assessments.RiskEvaluator.Evaluate(matrix, input.Facts ?? new Dictionary<string, string?>())));
+    }
+
     [HttpGet("workflow/risk-matrices/{id:guid}")]
     [RequiredPermission(Permissions.ProductsManage)]
     public async Task<IResult> GetRiskMatrix([FromRoute] Guid id, [FromServices] SvcRiskMatrices svc, CancellationToken ct) =>
