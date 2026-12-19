@@ -289,6 +289,7 @@ main node POST /api/countries/{countryCode}/workflow/packages/export products.ma
 main node POST /api/countries/{countryCode}/workflow/packages/import products.manage country
 main node POST /api/countries/{countryCode}/workflow/packages/preview products.manage country
 main node POST /api/countries/{countryCode}/workflow/risk-matrices products.manage country
+main node POST /api/countries/{countryCode}/workflow/risk-matrices/test products.manage country
 main node POST /api/countries/{countryCode}/workflow/risk-matrices/{id:guid}/approve products.manage country
 main node POST /api/countries/{countryCode}/workflow/risk-matrices/{id:guid}/return products.manage country
 main node POST /api/countries/{countryCode}/workflow/risk-matrices/{id:guid}/submit products.manage country
