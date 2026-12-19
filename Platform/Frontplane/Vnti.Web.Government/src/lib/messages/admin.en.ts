@@ -547,7 +547,7 @@ export const adminEn = {
 	'svc.entries.max': 'Number of entries allowed',
 	'svc.entries.count': '{count} entries',
 	'svc.entries.help': 'How many times the authorisation can be used to enter, how long it is valid, and the longest stay.',
-	'svc.entries.border': "The border check refuses an entry beyond the limit with \"entries used\", and the movement record opens a discrepancy for review.",
+	'svc.entries.border': "The border check refuses an entry beyond the limit with \"entries used\".",
 	'svc.expedite': 'Expedited processing can be bought',
 	'svc.preview.help': 'How the traveller portal and app show this version, in each language.',
 	'fees.description': 'The fee breakdown of each service version: government lines, tax included, exemptions, expedite and the platform fee, with totals.',

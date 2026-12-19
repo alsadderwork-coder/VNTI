@@ -122,12 +122,6 @@
           "supportingDocumentsRequired": false
         },
         "maxStayDays": 3650,
-        "stay": {
-          "countingRule": "calendarDays",
-          "graceDays": 0,
-          "maxDaysInWindow": 90,
-          "windowDays": 180
-        },
         "reconsiderationDays": 14,
         "expediteAvailable": false,
         "targets": {
@@ -1164,12 +1158,6 @@
           "supportingDocumentsRequired": false
         },
         "maxStayDays": 30,
-        "stay": {
-          "countingRule": "calendarDays",
-          "graceDays": 0,
-          "maxDaysInWindow": 90,
-          "windowDays": 180
-        },
         "reconsiderationDays": 14,
         "expediteAvailable": true,
         "targets": {
