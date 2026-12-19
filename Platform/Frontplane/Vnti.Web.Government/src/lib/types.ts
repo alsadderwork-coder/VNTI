@@ -234,7 +234,7 @@ export interface CrossBorderView {
 	scope: string[];
 	requestedBy: string;
 	requestedAt: string;
-	status: 'Pending' | 'Released' | 'Refused' | 'Undeliverable' | 'InvalidResponse' | 'NoRecord';
+	status: 'Pending' | 'Released' | 'Refused' | 'Undeliverable' | 'InvalidResponse' | 'NoRecord' | 'ClarificationRequested' | 'Withdrawn';
 	releasedScope: string[];
 	decidedBy: string | null;
 	decisionNote: string | null;
@@ -246,6 +246,8 @@ export interface CrossBorderView {
 	overdue?: boolean;
 	extraRequested?: string | null;
 	extraShared?: string | null;
+	/** O38: the clarification exchange between provider and requester. */
+	clarifications?: { from: 'provider' | 'requester'; text: string; by?: string | null; at: string }[] | null;
 }
 
 /** What the New request form offers (OP item 13). */

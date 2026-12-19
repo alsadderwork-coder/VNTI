@@ -22,6 +22,15 @@ public static class MessageTypes
     /// <summary>Provider node to requesting node: the request arrived; when the provider's response target falls due.</summary>
     public const string CountryRequestAcknowledged = "CountryRequest.Acknowledged.v1";
 
+    /// <summary>O38: provider node to requesting node: the provider asks the requester to clarify before it decides.</summary>
+    public const string CountryRequestClarification = "CountryRequest.Clarification.v1";
+
+    /// <summary>O38: requesting node to provider node: the requester's clarification; the request is open again.</summary>
+    public const string CountryRequestClarified = "CountryRequest.Clarified.v1";
+
+    /// <summary>O38: requesting node to provider node: the requester withdraws a request that is not answered yet.</summary>
+    public const string CountryRequestWithdrawn = "CountryRequest.Withdrawn.v1";
+
     /// <summary>Provider node to requesting node, directly: the signed answer.</summary>
     public const string DataAccessResponse = "DataAccess.Response.v1";
 
@@ -597,6 +606,15 @@ public sealed record CountryRequestBody(
 
 /// <summary>OP item 18: the provider's response target for this request, so both sides flag it when overdue.</summary>
 public sealed record CountryRequestAcknowledgedV1(Guid RequestId, DateTimeOffset DueAt);
+
+/// <summary>O38: the provider's question about a request (text only, at most 2,000 characters).</summary>
+public sealed record CountryRequestClarificationV1(Guid RequestId, string Question, DateTimeOffset AskedAt);
+
+/// <summary>O38: the requester's clarification; the provider's response target starts again from its arrival.</summary>
+public sealed record CountryRequestClarifiedV1(Guid RequestId, string Answer, DateTimeOffset AnsweredAt);
+
+/// <summary>O38: the requester withdraws the request before it is answered.</summary>
+public sealed record CountryRequestWithdrawnV1(Guid RequestId, string Reason, DateTimeOffset WithdrawnAt);
 
 /// <summary>
 /// The source country's answer. Attestation is a JWS signed by the source node's federation key and

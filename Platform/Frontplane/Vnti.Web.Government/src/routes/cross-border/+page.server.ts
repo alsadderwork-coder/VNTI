@@ -69,6 +69,10 @@ export const actions: Actions = {
 			return fail(400, { error: message(e) });
 		}
 	},
+	/** O38: the provider asks to clarify; the requester answers or withdraws. */
+	clarification: ({ request, cookies, locals }) => textAction(request, cookies, locals, 'clarification', allowed(locals).incoming, 'xb.done.clarificationAsked'),
+	clarify: ({ request, cookies, locals }) => textAction(request, cookies, locals, 'clarify', allowed(locals).outgoing, 'xb.done.clarified'),
+	withdraw: ({ request, cookies, locals }) => textAction(request, cookies, locals, 'withdraw', allowed(locals).outgoing, 'xb.done.withdrawn'),
 	// OP item 13: the New request form (application by number, member, purpose, legal basis from the lookup, scope).
 	request: async ({ request, cookies, locals }) => {
 		if (!allowed(locals).outgoing) error(403, 'Not allowed');
@@ -89,3 +93,14 @@ export const actions: Actions = {
 		redirect(303, `/cross-border?tab=outgoing&application=${encodeURIComponent(values.applicationNumber)}`);
 	}
 };
+
+async function textAction(request: Request, cookies: import('@sveltejs/kit').Cookies, locals: App.Locals, path: 'clarification' | 'clarify' | 'withdraw', permitted: boolean, done: string) {
+	if (!permitted) error(403, 'Not allowed');
+	const form = await request.formData();
+	try {
+		await api.call(cookies, countryPath(`/cross-border-requests/${form.get('id')}/${path}`), { method: 'POST', body: JSON.stringify({ text: String(form.get('text') ?? '').trim() }) });
+		return { done: i18n(locals.locale).t(done) };
+	} catch (e) {
+		return fail(400, { error: message(e) });
+	}
+}

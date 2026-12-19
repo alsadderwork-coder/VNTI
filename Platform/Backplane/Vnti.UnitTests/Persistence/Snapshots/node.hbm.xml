@@ -913,6 +913,9 @@
     <property name="MatchedSubjects">
       <column name="matched_subjects" unique="false" sql-type="text" />
     </property>
+    <property name="ClarificationsJson">
+      <column name="clarifications_json" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="ScreeningHit" table="screening_hit">
     <id name="Id" column="id" type="Guid">

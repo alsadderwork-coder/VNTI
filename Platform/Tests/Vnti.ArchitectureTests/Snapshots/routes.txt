@@ -229,7 +229,10 @@ main node POST /api/countries/{countryCode}/authorisations/{id:guid}/status auth
 main node POST /api/countries/{countryCode}/carrier-policy verifiers.manage country
 main node POST /api/countries/{countryCode}/country-profile/republish products.manage country
 main node POST /api/countries/{countryCode}/cross-border-requests cross-border.request country
+main node POST /api/countries/{countryCode}/cross-border-requests/{id:guid}/clarification cross-border.decide country
+main node POST /api/countries/{countryCode}/cross-border-requests/{id:guid}/clarify cross-border.request country
 main node POST /api/countries/{countryCode}/cross-border-requests/{id:guid}/decide cross-border.decide country
+main node POST /api/countries/{countryCode}/cross-border-requests/{id:guid}/withdraw cross-border.request country
 main node POST /api/countries/{countryCode}/forms/{code}/delete products.manage country
 main node POST /api/countries/{countryCode}/integration-clients integration-clients.manage country
 main node POST /api/countries/{countryCode}/integration-clients/{id:guid}/approve integration-clients.manage country

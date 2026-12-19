@@ -47,6 +47,9 @@ public class CrossBorderRequest
     /// <summary>OP item 19, provider side: the subject ids of this country's own cases that matched the person; empty = no record.</summary>
     public virtual string? MatchedSubjects { get; set; }
 
+    /// <summary>O38: the clarification exchange, as JSON (list of who asked or answered, the text and when), or null.</summary>
+    public virtual string? ClarificationsJson { get; set; }
+
     protected CrossBorderRequest()
     {
     }

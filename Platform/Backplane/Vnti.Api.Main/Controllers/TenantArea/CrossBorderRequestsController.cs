@@ -55,4 +55,31 @@ public sealed class CrossBorderRequestsController : ControllerBase
         var user = User;
         return Results.Ok(await svc.DecideAsync(id, input, user.Subject(), ct));
     }
+
+    // O38: the provider asks the requester to clarify before deciding.
+    [HttpPost("cross-border-requests/{id:guid}/clarification")]
+    [RequiredPermission(Permissions.CrossBorderDecide)]
+    public async Task<IResult> AskClarification([FromRoute] Guid id, [FromBody] CountryRequestTextInput input, [FromServices] SvcCrossBorder svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.AskClarificationAsync(id, input, user.Subject(), ct));
+    }
+
+    // O38: the requester answers the provider's question.
+    [HttpPost("cross-border-requests/{id:guid}/clarify")]
+    [RequiredPermission(Permissions.CrossBorderRequest)]
+    public async Task<IResult> Clarify([FromRoute] Guid id, [FromBody] CountryRequestTextInput input, [FromServices] SvcCrossBorder svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.ClarifyAsync(id, input, user.Subject(), ct));
+    }
+
+    // O38: the requester withdraws a request that is not answered yet.
+    [HttpPost("cross-border-requests/{id:guid}/withdraw")]
+    [RequiredPermission(Permissions.CrossBorderRequest)]
+    public async Task<IResult> Withdraw([FromRoute] Guid id, [FromBody] CountryRequestTextInput input, [FromServices] SvcCrossBorder svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.WithdrawAsync(id, input, user.Subject(), ct));
+    }
 }

@@ -116,6 +116,19 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
         var tooMuch = await jmSupervisor.PostAsJsonAsync($"/api/countries/JM/cross-border-requests/{request.GetProperty("id").GetGuid()}/decide", new { release = true, scope = NotRequested, note = "x" }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, tooMuch.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await jmOfficer.GetAsync("/api/countries/JM/cross-border-requests/incoming", ct)).StatusCode);
+
+        // O38: JM asks TT to clarify first; TT answers and the request is open again at JM with the exchange.
+        var requestId = request.GetProperty("id").GetGuid();
+        (await jmSupervisor.PostAsJsonAsync($"/api/countries/JM/cross-border-requests/{requestId}/clarification", new { text = "Which trip does the invitation letter cover?" }, ct)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await jmSupervisor.PostAsJsonAsync($"/api/countries/JM/cross-border-requests/{requestId}/decide", new { release = false, note = "x" }, ct)).StatusCode);
+        var toClarify = await PilotStack.WaitForAsync(
+            () => ttOfficer.GetFromJsonAsync<JsonElement>($"/api/countries/TT/cross-border-requests/outgoing?application={ttNumber}", ct),
+            r => r.GetArrayLength() == 1 && r[0].GetProperty("status").GetString() == "ClarificationRequested", "TT asked to clarify");
+        Assert.Equal("Which trip does the invitation letter cover?", toClarify[0].GetProperty("clarifications")[0].GetProperty("text").GetString());
+        (await ttOfficer.PostAsJsonAsync($"/api/countries/TT/cross-border-requests/{toClarify[0].GetProperty("id").GetGuid()}/clarify", new { text = "The March business trip (synthetic)." }, ct)).EnsureSuccessStatusCode();
+        await PilotStack.WaitForAsync(() => jmSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/cross-border-requests/incoming", ct),
+            r => r.GetArrayLength() == 1 && r[0].GetProperty("status").GetString() == "Pending" && r[0].GetProperty("clarifications").GetArrayLength() == 2, "JM clarified request");
+
         (await jmSupervisor.PostAsJsonAsync($"/api/countries/JM/cross-border-requests/{request.GetProperty("id").GetGuid()}/decide", new
         {
             release = true,
@@ -138,6 +151,21 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
         Assert.Equal("Granted", data.GetProperty("applications")[0].GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, data.GetProperty("decisions").ValueKind);
         Assert.Single((await ttOfficer.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{ttCase}/cross-border-requests", ct)).EnumerateArray());
+
+        // O38: a second request is withdrawn before JM answers; JM can no longer decide it, and an answered one cannot be withdrawn.
+        Assert.Equal(HttpStatusCode.Conflict, (await ttOfficer.PostAsJsonAsync($"/api/countries/TT/cross-border-requests/{answer.GetProperty("id").GetGuid()}/withdraw", new { text = "No longer needed" }, ct)).StatusCode);
+        var again = await (await ttOfficer.PostAsJsonAsync("/api/countries/TT/cross-border-requests", new
+        {
+            applicationNumber = ttNumber,
+            providerCountry = "JM",
+            purpose = "Assess the applicant's travel history again",
+            legalBasisCode = "immigration-cooperation",
+            scope = HistoryScopes,
+        }, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
+        var jmSecond = await PilotStack.WaitForAsync(() => jmSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/cross-border-requests/incoming", ct), r => r.GetArrayLength() == 1, "JM second request");
+        (await ttOfficer.PostAsJsonAsync($"/api/countries/TT/cross-border-requests/{again.GetProperty("id").GetGuid()}/withdraw", new { text = "Asked by mistake" }, ct)).EnsureSuccessStatusCode();
+        await PilotStack.WaitForAsync(() => jmSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/cross-border-requests/incoming?status=Withdrawn", ct), r => r.GetArrayLength() == 1, "JM sees the withdrawal");
+        Assert.Equal(HttpStatusCode.Conflict, (await jmSupervisor.PostAsJsonAsync($"/api/countries/JM/cross-border-requests/{jmSecond[0].GetProperty("id").GetGuid()}/decide", new { release = false, note = "x" }, ct)).StatusCode);
 
         // ADR-066: the hosting country never carried it, so the traveller's export lists no routed request.
         var export = await home.GetFromJsonAsync<JsonElement>("/api/traveller/data-export", ct);

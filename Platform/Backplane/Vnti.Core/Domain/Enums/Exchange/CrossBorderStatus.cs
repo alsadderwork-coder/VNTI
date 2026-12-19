@@ -12,4 +12,10 @@ public enum CrossBorderStatus
 
     /// <summary>OP item 19: the provider holds nothing on the person (signed answer).</summary>
     NoRecord,
+
+    /// <summary>O38: the provider asked the requester to clarify; the response target is paused until the answer arrives.</summary>
+    ClarificationRequested,
+
+    /// <summary>O38: the requester withdrew the request before it was answered.</summary>
+    Withdrawn,
 }

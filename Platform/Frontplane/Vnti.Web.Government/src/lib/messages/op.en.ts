@@ -273,5 +273,19 @@ export const opEn = {
 	"svcNew.create": "Create draft",
 	"case.rfi.documents": "Documents asked for:",
 	"case.rfi.form": "Form:",
-	"case.rfi.filesInAttachments": "The documents sent with the answer are under Documents on this page."
+	"case.rfi.filesInAttachments": "The documents sent with the answer are under Documents on this page.",
+	"status.ClarificationRequested": "Clarification asked",
+	"xb.done.clarificationAsked": "The question was sent to the requesting country. The response target is paused until it answers.",
+	"xb.done.clarified": "Your clarification was sent; the request is open again.",
+	"xb.done.withdrawn": "The request was withdrawn. The other country can no longer answer it.",
+	"xb.clar.question": "Question from {country}",
+	"xb.clar.answer": "Clarification from {country}",
+	"xb.clar.us": "us",
+	"xb.clar.yourAnswer": "Your clarification",
+	"xb.clar.send": "Send clarification",
+	"xb.clar.ask": "Ask the requesting country to clarify",
+	"xb.clar.yourQuestion": "Your question",
+	"xb.clar.help": "The request waits and its response target is paused. When the answer arrives, the target starts again from that day.",
+	"xb.clar.waiting": "Waiting for {country} to clarify the request.",
+	"xb.withdraw": "Withdraw this request"
 };
