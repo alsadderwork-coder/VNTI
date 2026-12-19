@@ -119,7 +119,7 @@ public sealed class SvcWorkflowPackages(UnitOfWork unitOfWork, SvcAudit audit, N
         var session = unitOfWork.Session;
         var localProducts = await session.Query<ProductVersion>().ToListAsync(cancellationToken);
         var localBlocks = await session.Query<WorkflowBlock>().ToListAsync(cancellationToken);
-        var connections = http.Connections().Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
+        var connections = (await http.AllAsync(cancellationToken)).Keys.ToHashSet(StringComparer.Ordinal);
         var items = new List<PackagePreviewItem>();
 
         foreach (var block in package.Blocks)

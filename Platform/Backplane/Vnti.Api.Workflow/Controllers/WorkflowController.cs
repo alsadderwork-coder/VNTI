@@ -44,8 +44,38 @@ public sealed class WorkflowController : ControllerBase
     // Named connections an HTTP step may call: names, hosts and whether a secret is configured, never the secret.
     [HttpGet("workflow/connections")]
     [RequiredPermission(Permissions.ProductsManage)]
-    public IResult GetWorkflowConnections([FromServices] SvcWorkflowHttp http) =>
-        Results.Ok(http.Connections());
+    public async Task<IResult> GetWorkflowConnections([FromServices] SvcWorkflowHttp http, CancellationToken ct) =>
+        Results.Ok(await http.ConnectionsAsync(ct));
+
+    // OP item 26: connections managed in the portal, dual control; deployment connections listed read-only.
+    [HttpGet("workflow/connections/manage")]
+    [RequiredPermission(Permissions.ConnectionsManage)]
+    public async Task<IResult> ListManagedConnections([FromServices] SvcWorkflowConnections svc, CancellationToken ct) =>
+        Results.Ok(await svc.ListAsync(ct));
+
+    [HttpPut("workflow/connections/{name}")]
+    [RequiredPermission(Permissions.ConnectionsManage)]
+    public async Task<IResult> ProposeConnection([FromRoute] string name, [FromBody] WorkflowConnectionInput input, [FromServices] SvcWorkflowConnections svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.ProposeAsync(name, input, user.Subject(), ct));
+    }
+
+    [HttpPost("workflow/connections/{name}/removal")]
+    [RequiredPermission(Permissions.ConnectionsManage)]
+    public async Task<IResult> ProposeConnectionRemoval([FromRoute] string name, [FromBody] WorkflowConnectionRemovalInput input, [FromServices] SvcWorkflowConnections svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.ProposeRemovalAsync(name, input.Reason, user.Subject(), ct));
+    }
+
+    [HttpPost("workflow/connection-changes/{id:guid}/decision")]
+    [RequiredPermission(Permissions.ConnectionsManage)]
+    public async Task<IResult> DecideConnectionChange([FromRoute] Guid id, [FromBody] WorkflowConnectionDecisionInput input, [FromServices] SvcWorkflowConnections svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.DecideAsync(id, input.Approve, input.Note, user.Subject(), ct));
+    }
 
     // Reusable blocks (ADR-038 D2): versioned, dual control, snapshotted into a product version on submission.
     [HttpGet("workflow/blocks")]

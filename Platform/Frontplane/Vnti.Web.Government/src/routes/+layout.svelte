@@ -70,6 +70,7 @@
 		add([P.reportsRead, P.auditRead], { href: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, group: config });
 		add(P.reportsRead, { href: '/settlement', label: t('nav.settlement'), icon: Landmark, group: config });
 		add(P.integrationsManage, { href: '/integrations', label: t('nav.integrations'), icon: Plug, group: config });
+		add(P.connectionsManage, { href: '/connections', label: t('nav.connections'), icon: Cable, group: config });
 		add(P.verifiersManage, { href: '/verifiers', label: t('nav.verifiers'), icon: ScanLine, group: config });
 		add(P.notificationsManage, { href: '/notifications', label: t('nav.notifications'), icon: Bell, group: config });
 		add(P.settingsManage, { href: '/settings', label: t('nav.settings'), icon: Settings2, group: config });

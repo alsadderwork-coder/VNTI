@@ -258,7 +258,9 @@ public static class DependencyRegister
         // ADR-038: workflow design and runs. HTTP steps call only connections named in configuration, without redirects.
         services.AddSingleton(configuration.GetSection(WorkflowConnectionOptions.Section).Get<WorkflowConnectionOptions>() ?? new WorkflowConnectionOptions());
         services.AddHttpClient(SvcWorkflowHttp.ClientName).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
-        services.AddScoped(sp => new SvcWorkflowHttp(sp.GetRequiredService<IHttpClientFactory>().CreateClient(SvcWorkflowHttp.ClientName), sp.GetRequiredService<WorkflowConnectionOptions>()));
+        services.AddSingleton<WorkflowConnectionsCache>();
+        services.AddScoped(sp => new SvcWorkflowHttp(sp.GetRequiredService<IHttpClientFactory>().CreateClient(SvcWorkflowHttp.ClientName), sp.GetRequiredService<WorkflowConnectionOptions>(), sp.GetRequiredService<WorkflowConnectionsCache>(), sp.GetRequiredService<FieldProtector>()));
+        services.AddScoped<SvcWorkflowConnections>();
         services.AddScoped<SvcWorkflowFacts>();
         services.AddScoped<SvcOwnHistory>();
         services.AddScoped<Vnti.Infra.Services.Identity.SvcStaffDirectory>();

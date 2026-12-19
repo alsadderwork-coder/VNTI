@@ -157,6 +157,11 @@
 			{/if}
 			{@render target(t('des.otherwise'), step.else, (v) => set('else', v))}
 		</div>
+	{:else if step.type === 'autoGrant'}
+		<div class="grid gap-2">
+			<p class="text-xs text-muted-foreground">{t('des.autoGrantElseHelp')}</p>
+			{@render target(t('des.autoGrantElse'), step.else, (v) => set('else', v))}
+		</div>
 	{:else if step.type === 'humanTask'}
 		<Label>
 			{t('wf.role')}

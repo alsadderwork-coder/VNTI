@@ -772,6 +772,8 @@ public sealed record WorkflowStep(
         StepTypes.End => [],
         StepTypes.Parallel => [.. Branches ?? [], Join],
         StepTypes.WaitForEvent when TimeoutMinutes is not null => [Next, OnTimeout],
+        // OP item 32: an auto-grant names where a case goes when not every finding is Satisfied.
+        StepTypes.AutoGrant when Else is not null => [Next, Else],
         _ => [Next],
     };
 }
@@ -798,6 +800,9 @@ public static class WorkflowIssueCodes
     public const string Event = "event";
     public const string Parallel = "parallel";
     public const string Http = "http";
+
+    /// <summary>OP item 32: an auto-grant's fallback step is itself or its grant path.</summary>
+    public const string AutoGrantFallback = "autoGrantFallback";
     public const string Notification = "notification";
     public const string Block = "block";
     public const string Text = "text";
@@ -959,6 +964,9 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps, strin
                     break;
                 case StepTypes.Block when string.IsNullOrWhiteSpace(step.Block) || step.BlockVersion is null or < 1:
                     Add(WorkflowIssueCodes.Block, step.Id, $"step '{step.Id}': a block step names a published block and its version");
+                    break;
+                case StepTypes.AutoGrant when step.Else is { } fallback && (fallback == step.Id || fallback == step.Next):
+                    Add(WorkflowIssueCodes.AutoGrantFallback, step.Id, $"step '{step.Id}': the fallback for a case that is not granted automatically must be another step than the grant path");
                     break;
                 case StepTypes.ExternalCheck or StepTypes.Activity or StepTypes.Policy or StepTypes.Branch or StepTypes.HumanTask or StepTypes.AutoGrant
                     or StepTypes.Timer or StepTypes.WaitForEvent or StepTypes.Parallel or StepTypes.End or StepTypes.Notification or StepTypes.Block:

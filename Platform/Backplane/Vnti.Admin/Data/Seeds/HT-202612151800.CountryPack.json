@@ -126,6 +126,7 @@
         {
           "id": "grant",
           "type": "autoGrant",
+          "else": "review",
           "next": "card"
         },
         {
@@ -528,6 +529,7 @@
               {
                 "id": "grant",
                 "type": "autoGrant",
+                "else": "review",
                 "next": "end"
               },
               {

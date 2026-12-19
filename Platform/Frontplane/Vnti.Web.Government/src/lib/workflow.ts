@@ -55,6 +55,8 @@ export function targets(step: Step): { kind: EdgeKind; to: string | undefined; l
 				{ kind: 'then', to: step.then },
 				{ kind: 'else', to: step.else }
 			];
+		case 'autoGrant':
+			return step.else ? [{ kind: 'next', to: step.next }, { kind: 'else', to: step.else }] : [{ kind: 'next', to: step.next }];
 		case 'end':
 			return [];
 		case 'parallel':

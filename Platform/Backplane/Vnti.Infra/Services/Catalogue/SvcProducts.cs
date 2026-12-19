@@ -209,7 +209,8 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         var formsChanged = design.Forms is { Count: > 0 };
 
         var definition = design with { Workflow = expanded, NationalityWorkflows = variants, Forms = resolvedForms };
-        var problems = blockProblems.Concat(definition.Validate()).Concat(definition.AllWorkflows().SelectMany(w => ConnectionProblems(w.Workflow))).ToList();
+        var connections = await http.AllAsync(cancellationToken);
+        var problems = blockProblems.Concat(definition.Validate()).Concat(definition.AllWorkflows().SelectMany(w => ConnectionProblems(w.Workflow, connections))).ToList();
         if (problems.Count > 0)
         {
             throw ServiceProblemException.Invalid("definition-invalid", string.Join("; ", problems));
@@ -240,7 +241,7 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         var (resolvedForms, missingForms) = await forms.ResolveAsync(design.Forms, cancellationToken);
         var issues = design.Workflow.Issues(design.Questions).ToList();
         issues.AddRange(blockProblems.Select(p => new WorkflowIssue(WorkflowIssueCodes.Block, null, p)));
-        issues.AddRange(ConnectionProblems(design.Workflow).Select(p => new WorkflowIssue(WorkflowIssueCodes.Http, null, p)));
+        issues.AddRange(ConnectionProblems(design.Workflow, await http.AllAsync(cancellationToken)).Select(p => new WorkflowIssue(WorkflowIssueCodes.Http, null, p)));
         var workflowMessages = expanded.Validate(design.Questions).Concat(design.Workflow.Validate(design.Questions)).ToHashSet(StringComparer.Ordinal);
         var productProblems = (design with { Workflow = expanded, Forms = resolvedForms?.Where(f => f.Layout is not null).ToList() }).Validate().Where(p => !workflowMessages.Contains(p))
             .Concat(missingForms.Select(c => $"form '{c}' is not in the forms library")).ToList();
@@ -274,8 +275,8 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         return PolicySimulation.Cases(ProductDefinition.Parse(version.DefinitionJson), null, timeProvider.GetUtcNow()).Select(c => new SimulationCaseView(c.Id, c.Description)).ToList();
     }
 
-    private IEnumerable<string> ConnectionProblems(WorkflowDefinition workflow) =>
-        workflow.Steps.Where(s => s.Type == StepTypes.Http && s.Http is not null).Select(s => (Step: s, Connection: http.Find(s.Http!.Connection)))
+    private IEnumerable<string> ConnectionProblems(WorkflowDefinition workflow, IReadOnlyDictionary<string, Workflow.WorkflowConnection> connections) =>
+        workflow.Steps.Where(s => s.Type == StepTypes.Http && s.Http is not null).Select(s => (Step: s, Connection: http.Find(s.Http!.Connection, connections)))
             .Where(x => x.Connection is not { Problem: null })
             .Select(x => x.Connection is null ? $"step '{x.Step.Id}': connection '{x.Step.Http!.Connection}' is not configured on this node" : $"step '{x.Step.Id}': connection '{x.Connection.Name}' cannot be used: {x.Connection.Problem}");
 

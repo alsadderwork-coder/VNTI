@@ -234,6 +234,11 @@ public static class WorkflowFacts
     public const string PartiallyVerified = "applicant.partiallyVerified";
     public const string VettingBasis = "applicant.vettingBasis";
     public const string Nationality = "applicant.nationality";
+
+    /// <summary>OP item 27: whole years of age, the passport's expiry date and whole months of validity left. Read at receipt; a trip path reads them at the arrival date.</summary>
+    public const string ApplicantAge = "applicant.age";
+    public const string PassportExpiresOn = "passport.expiresOn";
+    public const string PassportMonthsValidLeft = "passport.monthsValidLeft";
     public const string Expedited = "application.expedited";
     public const string Priority = "application.priority";
     /// <summary>OP item 25: the home or primary country approved the application before it reached this country.</summary>
@@ -274,7 +279,7 @@ public static class WorkflowFacts
     public static readonly IReadOnlyList<string> VettingValues = ["home", "visited", "firstVisit", "resident"];
 
     /// <summary>Facts that come from the submission package and the case references alone (no database).</summary>
-    public static Dictionary<string, string?> FromPackage(Messaging.SubmissionPackageV1 package, string applicationNumber, string productCode, int productVersion, bool expedited, bool priority)
+    public static Dictionary<string, string?> FromPackage(Messaging.SubmissionPackageV1 package, string applicationNumber, string productCode, int productVersion, bool expedited, bool priority, DateOnly asOf)
     {
         static string Bool(bool value) => value ? "true" : "false";
         var firstVisit = package.Applicant.VettingBasis == Vnti.Core.Domain.Constants.VettingBases.FirstVisit || package.Evidence.Any(e => e.VettingBasis == Vnti.Core.Domain.Constants.VettingBases.FirstVisit);
@@ -288,6 +293,7 @@ public static class WorkflowFacts
             [Expedited] = Bool(expedited),
             [Priority] = Bool(priority),
             [FirstApproved] = Bool(package.FirstApprovedBy is not null),
+            [PassportExpiresOn] = package.Document.ExpiresOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             [HttpFacts.ApplicationNumber] = applicationNumber,
             [HttpFacts.ProductCode] = productCode,
             [HttpFacts.ProductVersion] = productVersion.ToString(CultureInfo.InvariantCulture),
@@ -298,8 +304,43 @@ public static class WorkflowFacts
             facts[AnswerPrefix + question] = answer;
         }
 
+        foreach (var (key, value) in DatedFacts(package.Applicant.DateOfBirth, package.Document.ExpiresOn, asOf))
+        {
+            facts[key] = value;
+        }
+
         return facts;
     }
+
+    /// <summary>Age and passport validity on a given day (receipt, or a trip's arrival date).</summary>
+    public static Dictionary<string, string?> DatedFacts(DateOnly dateOfBirth, DateOnly passportExpiresOn, DateOnly asOf) => new(StringComparer.Ordinal)
+    {
+        [ApplicantAge] = WholeYears(dateOfBirth, asOf).ToString(CultureInfo.InvariantCulture),
+        [PassportMonthsValidLeft] = WholeMonths(asOf, passportExpiresOn).ToString(CultureInfo.InvariantCulture),
+    };
+
+    /// <summary>Completed years from one day to another (a birthday on 29 February counts on 28 February in other years).</summary>
+    public static int WholeYears(DateOnly from, DateOnly to)
+    {
+        var years = to.Year - from.Year;
+        var anniversary = SafeDate(to.Year, from.Month, from.Day);
+        return anniversary > to ? years - 1 : years;
+    }
+
+    /// <summary>Completed months from one day to another; at most -1 when the second day is earlier (an expired passport is never "0 months left").</summary>
+    public static int WholeMonths(DateOnly from, DateOnly to)
+    {
+        if (to < from)
+        {
+            return Math.Min(-1, -WholeMonths(to, from));
+        }
+
+        var months = ((to.Year - from.Year) * 12) + to.Month - from.Month;
+        var stepped = from.AddMonths(months);
+        return stepped > to ? months - 1 : months;
+    }
+
+    private static DateOnly SafeDate(int year, int month, int day) => new(year, month, Math.Min(day, DateTime.DaysInMonth(year, month)));
 
     /// <summary>The type of a field in the context of a definition, or null when the field is unknown.</summary>
     public static string? TypeOf(string field, WorkflowDefinition workflow, IReadOnlyList<Messaging.QuestionDefinition>? questions)
@@ -316,7 +357,9 @@ public static class WorkflowFacts
                 return FactTypes.Choice;
             case TripPurpose:
                 return FactTypes.Text;
-            case TripDaysToArrival or TripStayDays or RiskLikelihood or RiskSeverity or PreviousRefusals:
+            case PassportExpiresOn:
+                return FactTypes.Text;
+            case TripDaysToArrival or TripStayDays or ApplicantAge or PassportMonthsValidLeft or RiskLikelihood or RiskSeverity or PreviousRefusals:
                 return FactTypes.Number;
             case RiskLevel:
                 return FactTypes.Choice;

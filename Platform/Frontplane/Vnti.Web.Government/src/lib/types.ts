@@ -519,3 +519,38 @@ export interface ArrivingTrip {
 
 /** OP item 16: one of this country's profile holders' trip clearance requests ("Our travellers"), status only. */
 export interface OurTravellerTrip { id: string; travellerId: string; travellerName: string | null; destination: string; arrivalDate: string; status: string; requestedAt: string }
+
+/** OP item 26: a workflow connection as the Connections page shows it; never the secret. */
+export interface WorkflowConnectionDetails {
+	baseUrl: string;
+	allowedHost: string;
+	description: string | null;
+	authHeader: string | null;
+	authScheme: string | null;
+	secretConfigured: boolean;
+	timeoutSeconds: number;
+}
+
+export interface WorkflowConnectionChange {
+	id: string;
+	name: string;
+	removal: boolean;
+	details: WorkflowConnectionDetails;
+	secretChanged: boolean;
+	reason: string;
+	proposedBy: string;
+	proposedAt: string;
+	status: 'Proposed' | 'Applied' | 'Rejected' | 'Superseded';
+	decidedBy: string | null;
+	decidedAt: string | null;
+	decisionNote: string | null;
+}
+
+export interface WorkflowConnectionAdmin {
+	name: string;
+	source: 'deployment' | 'portal';
+	current: WorkflowConnectionDetails | null;
+	problem: string | null;
+	pending: WorkflowConnectionChange | null;
+	history: WorkflowConnectionChange[];
+}

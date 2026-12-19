@@ -572,6 +572,7 @@
               {
                 "id": "grant",
                 "type": "autoGrant",
+                "else": "review",
                 "next": "end"
               },
               {

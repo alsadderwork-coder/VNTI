@@ -57,8 +57,6 @@ public static class Permissions
     /// <summary>OP item 26: propose and approve the outbound connections workflow HTTP steps use; approval needs a second holder.</summary>
     public const string ConnectionsManage = "connections.manage";
 
-    /// <summary>Issue, refuse and revoke home-country attestations for this country's citizens (ADR-028).</summary>
-
     // Relying parties (node)
     public const string VerifyAuthorisation = "authorisations.verify";
 

@@ -195,10 +195,10 @@ public sealed partial class SvcWorkflowRuntime(
                 case StepTypes.AutoGrant:
                     if (!PolicyEvaluator.AllSatisfied(await LatestOutcomesAsync(application.Id, cancellationToken)))
                     {
-                        // Guard: a definition may route here wrongly; anything short of all Satisfied goes to a human.
-                        await LogAsync(instance, step, "blocked", "not every finding is Satisfied; routed to human review", cancellationToken);
-                        var human = definition.WorkflowFor(instance.Variant, instance.WorkflowJson).Steps.First(s => s.Type == StepTypes.HumanTask);
-                        instance.CurrentStepId = human.Id;
+                        // Anything short of all Satisfied is never granted here. OP item 32: it goes to the step the workflow
+                        // named; a definition from before that goes to its first officer task.
+                        instance.CurrentStepId = step.Else ?? definition.WorkflowFor(instance.Variant, instance.WorkflowJson).Steps.First(s => s.Type == StepTypes.HumanTask).Id;
+                        await LogAsync(instance, step, "blocked", $"not every finding is Satisfied; routed to {instance.CurrentStepId}", cancellationToken);
                         break;
                     }
 
