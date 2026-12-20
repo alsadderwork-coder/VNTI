@@ -84,7 +84,7 @@ public sealed record CaseDetail(
 public sealed record CaseAnswerView(string Id, string Label, string Value, string? Form);
 
 /// <summary>ADR-049 decision 5: this country's risk level of the case and the criteria that matched; never sent to another country.</summary>
-public sealed record CaseRiskView(string Level, int Likelihood, int Severity, IReadOnlyList<Vnti.Core.Services.Assessments.RiskMatch> Matched, DateTimeOffset AssessedAt);
+public sealed record CaseRiskView(string Level, int Likelihood, int Severity, IReadOnlyList<Vnti.Core.Services.Assessments.RiskMatch> Matched, DateTimeOffset AssessedAt, string? Matrix = null);
 
 /// <summary>
 /// ADR-049: the case's part in a submission to several countries, as this country knows it. Stage is the internal
@@ -171,7 +171,7 @@ public sealed partial class SvcCaseReview(
             task?.DueAt,
             await AttachmentsAsync(application, cancellationToken),
             application.RiskLevel is null ? null : new CaseRiskView(application.RiskLevel, application.RiskLikelihood ?? 1, application.RiskSeverity ?? 1,
-                application.RiskJson is null ? [] : System.Text.Json.JsonSerializer.Deserialize<List<Vnti.Core.Services.Assessments.RiskMatch>>(application.RiskJson, RiskJson) ?? [], application.RiskAssessedAt ?? application.ReceivedAt),
+                application.RiskJson is null ? [] : System.Text.Json.JsonSerializer.Deserialize<List<Vnti.Core.Services.Assessments.RiskMatch>>(application.RiskJson, RiskJson) ?? [], application.RiskAssessedAt ?? application.ReceivedAt, application.RiskMatrix),
             SubmissionOf(application, application.ContentRedactedAt is null ? caseStatus.ReadPackage(application) : null),
             application.ContentRedactedAt is null ? await AnswersAsync(application, caseStatus.ReadPackage(application), cancellationToken) : null,
             // ADR-063 (walkthrough item 13): the reasons the officer picks from and whether a note to the traveller is allowed.

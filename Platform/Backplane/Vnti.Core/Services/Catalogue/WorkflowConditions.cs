@@ -255,6 +255,9 @@ public static class WorkflowFacts
     public const string RiskLikelihood = "risk.likelihood";
     public const string RiskSeverity = "risk.severity";
 
+    /// <summary>ADR-069: the matrix that produced the level: DEFAULT, or a library code (without its version).</summary>
+    public const string RiskMatrix = "risk.matrix";
+
     /// <summary>ADR-041: set when a run is reopened for a declared trip; absent otherwise.</summary>
     public const string TripMode = "trip.mode";
     public const string TripDaysToArrival = "trip.daysToArrival";
@@ -351,7 +354,7 @@ public static class WorkflowFacts
                 return FactTypes.Boolean;
             case VettingBasis:
                 return FactTypes.Choice;
-            case Nationality:
+            case Nationality or RiskMatrix:
                 return FactTypes.Text;
             case TripMode:
                 return FactTypes.Choice;

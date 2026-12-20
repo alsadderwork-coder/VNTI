@@ -32,6 +32,8 @@ export type Catalogue = {
 	sendableFacts: string[];
 	/** OP item 28: the country's published catalogue activities (HTTP, Notification, Document, Additional information). */
 	countryActivities?: CatalogueEntry[] | null;
+	/** ADR-069: the country's published risk matrices a riskAssessment step may name. */
+	riskMatrices?: { code: string; version: number; name: Record<string, string>; description?: string | null; criteria: number; size: number }[] | null;
 };
 
 /** OP item 28: one entry of the activity catalogue. */

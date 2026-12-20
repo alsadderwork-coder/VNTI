@@ -33,6 +33,9 @@ export type Step = {
 	inline?: Step[] | null;
 	/** OP item 28: a catalogue activity's version (latest published when absent). */
 	activityVersion?: number;
+	/** ADR-069: the library risk matrix a riskAssessment step runs (the country default when absent), and its pinned version. */
+	riskMatrix?: string | null;
+	riskMatrixVersion?: number | null;
 	request?: { question: string; respondWithinDays: number; documents?: { name: string; required: boolean }[] | null; formCode?: string | null };
 	next?: string;
 	check?: string;

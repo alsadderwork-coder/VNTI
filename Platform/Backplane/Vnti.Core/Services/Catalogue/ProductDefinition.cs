@@ -801,7 +801,10 @@ public sealed record WorkflowStep(
     int? BlockVersion = null,
     int? ActivityVersion = null,
     InformationStepConfig? Request = null,
-    IReadOnlyList<WorkflowStep>? Inline = null)
+    IReadOnlyList<WorkflowStep>? Inline = null,
+    string? RiskMatrix = null,
+    int? RiskMatrixVersion = null,
+    Assessments.RiskMatrixSettings? RiskSnapshot = null)
 {
     /// <summary>The activity this step runs: the activity name, or the check of a legacy externalCheck step.</summary>
     public string? ActivityName => Type == StepTypes.ExternalCheck ? Check : Activity;
@@ -920,6 +923,12 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps, strin
                     break;
                 case StepTypes.Activity when step.Activity == WorkflowActivities.RequestInformation && (step.Request is null || step.Request.Problems().Any()):
                     Add(WorkflowIssueCodes.UnknownActivity, step.Id, $"step '{step.Id}': {(step.Request is null ? "a request for information needs its question" : string.Join("; ", step.Request.Problems()))}");
+                    break;
+                // ADR-069: only a risk assessment step names a matrix of the country's library, by its code.
+                case StepTypes.Activity when step.RiskMatrix is not null && (step.Activity != WorkflowActivities.RiskAssessment || !Assessments.RiskMatrices.IsCode(step.RiskMatrix)):
+                    Add(WorkflowIssueCodes.UnknownActivity, step.Id, step.Activity != WorkflowActivities.RiskAssessment
+                        ? $"step '{step.Id}': only a risk assessment step names a risk matrix"
+                        : $"step '{step.Id}': risk matrix code '{step.RiskMatrix}' is 2 to 40 capital letters, digits or '-', starting with a letter");
                     break;
                 // OP item 28: an upper-case code names an activity of the country's catalogue, copied in when the version is submitted.
                 case StepTypes.Activity when !WorkflowActivities.All.Contains(step.Activity ?? string.Empty) && !ActivityCatalogue.IsCatalogueCode(step.Activity):

@@ -63,7 +63,7 @@ public sealed record FeeBreakdownView(
     int ValidityDays,
     int MaxStayDays);
 
-public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, IMemberDirectory directory, Workflow.SvcWorkflowBlocks blocks, Workflow.SvcActivityCatalogue activities, Workflow.SvcCountryForms forms, Workflow.SvcWorkflowHttp http, Core.Services.Payments.IPlatformFeeSource platformFees, TimeProvider timeProvider)
+public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, IMemberDirectory directory, Workflow.SvcWorkflowBlocks blocks, Workflow.SvcActivityCatalogue activities, Workflow.SvcCountryForms forms, Workflow.SvcRiskMatrices riskMatrices, Workflow.SvcWorkflowHttp http, Core.Services.Payments.IPlatformFeeSource platformFees, TimeProvider timeProvider)
 {
     /// <summary>ADR-040: fee breakdown of one version, or of every current and draft version when <paramref name="id"/> is null.</summary>
     public async Task<IReadOnlyList<FeeBreakdownView>> FeesAsync(Guid? id, CancellationToken cancellationToken)
@@ -275,7 +275,7 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         return PolicySimulation.Cases(ProductDefinition.Parse(version.DefinitionJson), null, timeProvider.GetUtcNow()).Select(c => new SimulationCaseView(c.Id, c.Description)).ToList();
     }
 
-    /// <summary>ADR-038 C7 blocks, then OP item 28 catalogue activities (also those inside blocks), copied in.</summary>
+    /// <summary>ADR-038 C7 blocks, then OP item 28 catalogue activities (also those inside blocks), then ADR-069 risk matrices, copied in.</summary>
     private async Task<(WorkflowDefinition Workflow, IReadOnlyList<string> Problems)> ExpandAsync(WorkflowDefinition workflow, CancellationToken cancellationToken)
     {
         var (withBlocks, problems) = WorkflowBlocks.Expand(workflow, await blocks.ResolverAsync(workflow, cancellationToken));
@@ -284,7 +284,14 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
             return (withBlocks, problems);
         }
 
-        return ActivityCatalogue.Expand(withBlocks, await activities.ResolverAsync([withBlocks], cancellationToken));
+        var (withActivities, activityProblems) = ActivityCatalogue.Expand(withBlocks, await activities.ResolverAsync([withBlocks], cancellationToken));
+        if (activityProblems.Count > 0)
+        {
+            return (withActivities, activityProblems);
+        }
+
+        // ADR-069: risk assessment steps that name a library matrix get its published version pinned and copied in.
+        return Core.Services.Assessments.RiskMatrices.Expand(withActivities, await riskMatrices.ResolverAsync([withActivities], cancellationToken));
     }
 
     private IEnumerable<string> ConnectionProblems(WorkflowDefinition workflow, IReadOnlyDictionary<string, Workflow.WorkflowConnection> connections) =>

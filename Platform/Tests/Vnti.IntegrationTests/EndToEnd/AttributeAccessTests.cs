@@ -103,6 +103,15 @@ public sealed class AttributeAccessTests(PostgresFixture postgres)
         var home = stack.Client("home");
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() >= 1, "catalogue mirror");
+
+        // ADR-069: the seeded service names library matrices; a risk step that names none runs the country default.
+        await TravellerFlow.PublishVersionAsync(stack, "JM", d =>
+        {
+            foreach (var step in d["workflow"]!["steps"]!.AsArray())
+            {
+                step!.AsObject().Remove("riskMatrix");
+            }
+        }, ct, home);
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"abac-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(home, "Rana", $"Abac{Guid.NewGuid():N}"[..12], $"AB{Random.Shared.Next(1000000, 9999999)}", ct);
         await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM"], ct);

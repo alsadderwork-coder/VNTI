@@ -201,6 +201,8 @@ main node GET /api/countries/{countryCode}/workflow/connections products.manage 
 main node GET /api/countries/{countryCode}/workflow/connections/manage connections.manage country
 main node GET /api/countries/{countryCode}/workflow/library/{kind} products.manage country
 main node GET /api/countries/{countryCode}/workflow/library/{kind}/{code}/versions products.manage country
+main node GET /api/countries/{countryCode}/workflow/risk-matrices products.manage country
+main node GET /api/countries/{countryCode}/workflow/risk-matrices/{id:guid} products.manage country
 main node GET /api/countries/{countryCode}/workflow/runs applications.read country
 main node GET /api/countries/{countryCode}/workflow/runs/{id:guid} applications.read country
 main node GET /health anonymous
@@ -286,6 +288,11 @@ main node POST /api/countries/{countryCode}/workflow/library/{kind}/{code}/resto
 main node POST /api/countries/{countryCode}/workflow/packages/export products.manage country
 main node POST /api/countries/{countryCode}/workflow/packages/import products.manage country
 main node POST /api/countries/{countryCode}/workflow/packages/preview products.manage country
+main node POST /api/countries/{countryCode}/workflow/risk-matrices products.manage country
+main node POST /api/countries/{countryCode}/workflow/risk-matrices/test products.manage country
+main node POST /api/countries/{countryCode}/workflow/risk-matrices/{id:guid}/approve products.manage country
+main node POST /api/countries/{countryCode}/workflow/risk-matrices/{id:guid}/return products.manage country
+main node POST /api/countries/{countryCode}/workflow/risk-matrices/{id:guid}/submit products.manage country
 main node POST /api/countries/{countryCode}/workflow/validate products.manage country
 main node POST /auth/v1/accept-invitation anonymous limit:sign-in
 main node POST /auth/v1/forgot-password anonymous limit:sign-in
@@ -309,3 +316,4 @@ main node PUT /api/countries/{countryCode}/workflow/activities/{id:guid} product
 main node PUT /api/countries/{countryCode}/workflow/blocks/{id:guid} products.manage country
 main node PUT /api/countries/{countryCode}/workflow/connections/{name} connections.manage country
 main node PUT /api/countries/{countryCode}/workflow/library/{kind}/{code}/classifications products.manage country
+main node PUT /api/countries/{countryCode}/workflow/risk-matrices/{id:guid} products.manage country

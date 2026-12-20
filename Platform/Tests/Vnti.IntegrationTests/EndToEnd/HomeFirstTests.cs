@@ -72,6 +72,8 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
             d => d.GetProperty("workflowLog").EnumerateArray().Any(s => s.GetProperty("stepId").GetString() == "risk"),
             "TT ran the Jamaican citizens workflow");
         Assert.Equal(JsonValueKind.Object, ttDetail.GetProperty("risk").ValueKind);
+        // ADR-069: the Jamaican citizens workflow names TT's CARICOM matrix, pinned at version 1 when the seed published it.
+        Assert.Equal("CARICOM v1", ttDetail.GetProperty("risk").GetProperty("matrix").GetString());
         Assert.Equal("destination", ttDetail.GetProperty("submission").GetProperty("stage").GetString());
         Assert.Equal("JM", ttDetail.GetProperty("submission").GetProperty("paidTo").GetString());
 

@@ -50,6 +50,7 @@ public sealed partial class SvcWorkflowRuntime(
     SvcWorkflowHttp http,
     SvcTripChecks trips,
     SvcRiskAssessment risk,
+    SvcRiskMatrices riskMatrices,
     Settings.SvcCountrySettings settings,
     SvcCountryForms forms,
     NodeSettings node,
@@ -550,9 +551,33 @@ public sealed partial class SvcWorkflowRuntime(
 
             case WorkflowActivities.RiskAssessment:
                 // ADR-049 decision 5: assessed again with what the earlier steps found; the level only routes the case.
-                var assessed = await risk.AssessAsync(application, await facts.ForAsync(application, run.Package, run.Instance, cancellationToken), cancellationToken);
+                // ADR-069: a step may name a library matrix (copied in at submission; looked up when the step has no copy).
+                var riskFacts = await facts.ForAsync(application, run.Package, run.Instance, cancellationToken);
+                Core.Services.Assessments.RiskResult? assessed;
+                string used;
+                if (step.RiskMatrix is { } matrixCode)
+                {
+                    var named = step.RiskSnapshot is { } snapshot && step.RiskMatrixVersion is { } pinned ? (pinned, snapshot) : await riskMatrices.PublishedAsync(matrixCode, step.RiskMatrixVersion, cancellationToken);
+                    if (named is { } found)
+                    {
+                        assessed = risk.Assess(application, riskFacts, found.Item2, matrixCode, found.Item1);
+                        used = Core.Services.Assessments.RiskMatrices.Label(matrixCode, found.Item1);
+                    }
+                    else
+                    {
+                        // Never stops the case: the default matrix runs and the step says why.
+                        assessed = await risk.AssessAsync(application, riskFacts, cancellationToken);
+                        used = $"{Core.Services.Assessments.RiskMatrices.Default} (matrix {matrixCode} is not published)";
+                    }
+                }
+                else
+                {
+                    assessed = await risk.AssessAsync(application, riskFacts, cancellationToken);
+                    used = Core.Services.Assessments.RiskMatrices.Default;
+                }
+
                 outcome = ActivityResults.Passed;
-                detail = assessed is null ? "this country has no risk rules" : $"{assessed.Level}: likelihood {assessed.Likelihood}, severity {assessed.Severity}" + (assessed.Matched.Count == 0 ? string.Empty : $" ({string.Join(", ", assessed.Matched.Select(m => m.Name))})");
+                detail = assessed is null ? "this country has no risk rules" : $"{used}: {assessed.Level}, likelihood {assessed.Likelihood}, severity {assessed.Severity}" + (assessed.Matched.Count == 0 ? string.Empty : $" ({string.Join(", ", assessed.Matched.Select(m => m.Name))})");
                 await RecordAsync(application, WorkflowActivities.RiskAssessment, CheckStatus.Completed, outcome, detail, cancellationToken);
                 break;
 

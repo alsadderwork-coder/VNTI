@@ -20,6 +20,8 @@ using Vnti.Infra.Services.Scheduling;
 using Vnti.Infra.Services.Seeding;
 using Vnti.Infra.Services.Trips;
 using Vnti.Infra.Services.Wallet;
+using Vnti.Infra.Services.Workflow;
+using Vnti.Core.Services.Catalogue;
 using Vnti.Infra.Settings;
 
 namespace Vnti.Api.Main.Node;
@@ -93,6 +95,12 @@ public sealed class NodeSeeder(IServiceScopeFactory scopes, SeedOptions options,
         // ADR-050: the country's seed files from Vnti.Admin/Data/Seeds, each part applied once and recorded with its checksum.
         foreach (var file in SeedFiles.CountryPacks(SeedFiles.Folder, node.CountryValue))
         {
+            // ADR-069: the demo risk matrices first, so the products' risk steps can name them when they are submitted.
+            if (options.SampleProducts || options.CountryPack)
+            {
+                await ApplyOnceAsync(unitOfWork, file, "risk", () => SeedRiskMatricesAsync(services, unitOfWork, file.Path, cancellationToken), cancellationToken);
+            }
+
             if (options.SampleProducts)
             {
                 await ApplyOnceAsync(unitOfWork, file, "sample", () => SeedSampleAsync(services, unitOfWork, file.Path, cancellationToken), cancellationToken);
@@ -137,6 +145,32 @@ public sealed class NodeSeeder(IServiceScopeFactory scopes, SeedOptions options,
         await apply();
         await unitOfWork.Session.SaveAsync(SeedHistory.Create(Guid.CreateVersion7(), file.FileName, part, checksum, "seed", DateTimeOffset.UtcNow), cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>ADR-069: each risk matrix of the file that the library does not have yet: draft, submit, second-person publish.</summary>
+    private static async Task SeedRiskMatricesAsync(IServiceProvider services, UnitOfWork unitOfWork, string path, CancellationToken cancellationToken)
+    {
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path, cancellationToken));
+        if (!document.RootElement.TryGetProperty("riskMatrices", out var seeded))
+        {
+            return;
+        }
+
+        var matrices = services.GetRequiredService<SvcRiskMatrices>();
+        var existing = (await matrices.ListAsync(cancellationToken)).Versions.Select(m => m.Code).ToHashSet(StringComparer.Ordinal);
+        foreach (var item in seeded.EnumerateArray())
+        {
+            var input = item.Deserialize<RiskMatrixInput>(ProductDefinition.JsonOptions)!;
+            if (existing.Contains(input.Code))
+            {
+                continue;
+            }
+
+            var draft = await matrices.CreateDraftAsync(input, "seed", cancellationToken);
+            await matrices.SubmitAsync(draft.Id, "Seeded by the demo setup (synthetic scores)", "seed:submitter", cancellationToken);
+            await matrices.ApproveAsync(draft.Id, "seed:approver", cancellationToken);
+            await unitOfWork.CommitAsync(cancellationToken);
+        }
     }
 
     /// <summary>The file's sample product and carrier policy, when the node has no product yet.</summary>

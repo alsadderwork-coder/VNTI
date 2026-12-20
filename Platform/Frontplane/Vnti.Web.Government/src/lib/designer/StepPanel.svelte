@@ -135,6 +135,18 @@
 			</select>
 			<span class="font-normal text-muted-foreground">{(catalogue.activities.find((a) => a.code === step.activity) ?? catalogue.countryActivities?.find((a) => a.code === step.activity))?.description?.[locale] ?? ''}</span>
 		</Label>
+		{#if step.activity === 'riskAssessment'}
+			<!-- ADR-069: which of the country's risk matrices this step runs; the version is pinned when the service is submitted. -->
+			<Label>
+				{t('des.riskMatrix')}
+				<select class={field} disabled={readonly} value={step.riskMatrix ?? ''} onchange={(e) => (step = { ...step, riskMatrix: e.currentTarget.value || null, riskMatrixVersion: null })}>
+					<option value="">{t('des.riskMatrixDefault')}</option>
+					{#each catalogue.riskMatrices ?? [] as m (m.code)}<option value={m.code}>{m.name[locale] || m.name.en || m.code} ({m.code}, v{m.version})</option>{/each}
+					{#if step.riskMatrix && !(catalogue.riskMatrices ?? []).some((m) => m.code === step.riskMatrix)}<option value={step.riskMatrix}>{step.riskMatrix} ({t('des.riskMatrixMissing')})</option>{/if}
+				</select>
+				<span class="font-normal text-muted-foreground">{step.riskMatrixVersion ? t('des.riskMatrixPinned', { version: step.riskMatrixVersion }) : t('des.riskMatrixHelp')}</span>
+			</Label>
+		{/if}
 	{:else if step.type === 'externalCheck'}
 		<Label>
 			{t('wf.check')}

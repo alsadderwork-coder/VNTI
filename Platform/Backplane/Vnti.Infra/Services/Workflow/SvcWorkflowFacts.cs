@@ -88,6 +88,7 @@ public sealed class SvcWorkflowFacts(UnitOfWork unitOfWork, NodeSettings node, S
             facts[WorkflowFacts.RiskLevel] = level;
             facts[WorkflowFacts.RiskLikelihood] = application.RiskLikelihood?.ToString(System.Globalization.CultureInfo.InvariantCulture);
             facts[WorkflowFacts.RiskSeverity] = application.RiskSeverity?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            facts[WorkflowFacts.RiskMatrix] = application.RiskMatrix is { } matrix ? matrix.Split(' ')[0] : null;
         }
 
         return facts;

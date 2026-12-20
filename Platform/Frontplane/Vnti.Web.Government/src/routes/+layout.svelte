@@ -68,6 +68,7 @@
 		add(P.productsManage, { href: '/services', label: t('nav.services'), icon: LayoutList, group: workflow });
 		add(P.productsManage, { href: '/fees', label: t('nav.fees'), icon: Receipt, group: workflow });
 		add(P.productsManage, { href: '/forms', label: t('nav.forms'), icon: FormInput, group: workflow });
+		add(P.productsManage, { href: '/risk-matrices', label: t('nav.riskMatrices'), icon: Gauge, group: workflow });
 		add([P.reportsRead, P.auditRead], { href: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, group: config });
 		add(P.reportsRead, { href: '/settlement', label: t('nav.settlement'), icon: Landmark, group: config });
 		add(P.integrationsManage, { href: '/integrations', label: t('nav.integrations'), icon: Plug, group: config });

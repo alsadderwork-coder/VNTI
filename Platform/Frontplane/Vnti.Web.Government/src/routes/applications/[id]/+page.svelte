@@ -154,6 +154,7 @@
 				<Card class="p-4 sm:p-5">
 					<h2 class="font-semibold">{t('case.riskTitle')}</h2>
 					<p class="text-sm">{t('case.riskScore', { level: t(`risk.level.${d.risk.level}`), likelihood: d.risk.likelihood, severity: d.risk.severity })}</p>
+					{#if d.risk.matrix}<p class="text-xs text-muted-foreground">{t('case.riskMatrix')} <code dir="ltr">{d.risk.matrix}</code></p>{/if}
 					{#if d.risk.matched.length}
 						<ul class="list-disc ps-5 text-sm text-muted-foreground">
 							{#each d.risk.matched as m (m.id)}<li>{m.name}: {t(`risk.${m.axis}`)} {m.score}</li>{/each}

@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.7, officer portal open items O37 to O40 closed (supersedes 3.6; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.8, several risk matrices per country chosen in the workflow (supersedes 3.7; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 19 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -44,6 +44,7 @@ security team, government stakeholders, and Claude Code\
 | 3.5 | 18 December 2026 | Ahmad (thread "Explain VNTI pages and business flow", 07:15 to 11:12 UTC, items he asked to add to the plan; 11:12 UTC "start implementing") | ADR-063: new section 6.18 (FR-WLK-001 to FR-WLK-017), FR-FIN-015 amended (financial documents sent as files by default, hosting-country exceptions), acceptance tests AT-067 to AT-074. The agreed behaviour for testers is docs/requirements/VNTI-BRD-001-agreed-behaviour.md. Assumptions A264 to A279, open items O34 to O36 |
 | 3.6 | 19 December 2026 | Ahmad (thread "Explain officer portal pages", 18 December 11:49 UTC to 19 December 09:11 UTC, items he asked to add to the plan; 09:11 UTC "start new thread to implement the changes") | ADR-064 to ADR-068: new section 6.19 (FR-OPS-001 to FR-OPS-018), acceptance tests AT-075 to AT-084. Withdrawn: movement compliance FR-MOV-008 to FR-MOV-015 (ADR-064) and the home-country attestation FR-PRG-001 to FR-PRG-003 (ADR-065). Section 7.3 requests go directly between nodes (ADR-066). The agreed behaviour for testers is docs/requirements/VNTI-BRD-002-government-portal.md. Assumptions A280 to A318, open items O37 to O40 |
 | 3.7 | 19 December 2026 | Ahmad (12:11 UTC "lets implement these: O37 ... O38 ... O39 ... O40 ... and add it to the SRS/BRD document") | New section 6.20 (FR-OPS-019 to FR-OPS-022), acceptance tests AT-085 to AT-088: the traveller's answer to an information request carries the requested documents and the named form (web and Android app); country requests get a clarification round trip and can be withdrawn before the answer; the unused home-attestation and stay-compliance tables are dropped with their rows (synthetic data only). Assumptions A319 to A328; open items O37 to O40 closed |
+| 3.8 | 19 December 2026 | Ahmad (18:48 UTC "should not i have multiple risk matrix and i can use it dynamically in the work flow"; 18:49 UTC "yes and add seed data for simulation risk matrix and reflect it to existing work flow") | ADR-069: new section 6.21 (FR-OPS-023 to FR-OPS-026), acceptance tests AT-089 to AT-091: a library of named, versioned risk matrices per country with dual control; the risk assessment step names one, pinned and copied in at submission; the country settings matrix stays the default; each case records the matrix that produced its level. Seed packs carry demo matrices and choose them by nationality. Assumptions A329 to A336, open item O41 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -2169,6 +2170,38 @@ Acceptance tests (v3.7):
 - **AT-086:** a provider's clarification question reaches the requester; the requester's answer sets the request back to pending with a new response target (FR-OPS-020).
 - **AT-087:** a withdrawal reaches the provider, which can no longer answer; withdrawing an answered request returns 409 (FR-OPS-021).
 - **AT-088:** after migration the node has no movement_discrepancy or home_attestation_case table and the vault no home_attestation_record (FR-OPS-022).
+
+## 6.21 Several risk matrices per country (v3.8)
+
+Source: Ahmad, 19 December 2026 18:48 and 18:49 UTC; ADR-069.
+
+**FR-OPS-023 (P1):** Each country MUST be able to keep several named risk
+matrices (code, name per language, description, size, criteria, painted
+cells, bands). A matrix MUST be versioned; a version MUST be published by a
+supervisor other than the one who submitted it, and a published version
+MUST NOT change.
+
+**FR-OPS-024 (P1):** A risk assessment step MAY name a matrix of the
+library. When the service version is submitted, the latest published
+version (or the version the step names) MUST be pinned in the step and the
+matrix copied in; submission MUST fail when the matrix is not published. A
+step that names no matrix MUST run the country default kept in country
+settings, which also runs when an application is received.
+
+**FR-OPS-025 (P1):** The matrix a case runs MUST be chosen with ordinary
+workflow routing (branch on nationality, vetting basis or any other fact,
+or a nationality workflow); no separate routing mechanism.
+
+**FR-OPS-026 (P1):** Each assessment MUST record which matrix and version
+produced the level; the officer MUST see it next to the level, and the
+fact `risk.matrix` MUST name it for later conditions. The level stays the
+country's own and never refuses on its own (ADR-049).
+
+Acceptance tests (v3.8):
+
+- **AT-089:** the submitter of a matrix version cannot publish it (403); a second supervisor can (FR-OPS-023).
+- **AT-090:** validating a service whose risk step names an unpublished matrix reports it (FR-OPS-024).
+- **AT-091:** a Jamaican citizen's application to Trinidad and Tobago runs the Jamaican citizens workflow, whose risk step names the CARICOM matrix; the case shows "CARICOM v1" (FR-OPS-025, FR-OPS-026).
 
 ------------------------------------------------------------------------
 
