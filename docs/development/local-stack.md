@@ -57,6 +57,7 @@ Access between countries: government portal, *Integration clients*, signed in as
 | http://localhost:5300/payments, /identity | ADR-056: the SimPay checkouts (test cards 9000 0000 0000 0001 approved, ...0002 declined, ...0003 asks for 3-D Secure code 123456) and the SimID Verify identity sessions |
 | http://localhost:5300/national-console, /border-console | ADR-056: the simulated national ETA register (revoke or suspend) and the border and airline feeds (crossing, airline event, booking), each showing the node's answer |
 | http://localhost:3010, 3017 | Jordan (ADR-050): traveller portal (JOR nationals, and visitors), government portal. Home API 5109, node 5209, integration hosts 5119 and 5219 |
+| http://localhost:5300/checks | Watchlists and stolen documents (synthetic): each country's national watchlist, the shared UN list and SLTD, per-country service switches and the queries each country made. Kept in `vnti_simulation`. See docs/development/country-adapter-sample.md |
 | http://localhost:5300/registry/jor | Jordan's simulated civil register and PKD page (ADR-050), described below |
 | http://localhost:5300/residence/jo | Residence permit register of a member country (ADR-061, synthetic, in memory); change `jo` to any member code |
 | http://localhost:5300/pkd/v1/masterlist.ml, /pkd/v1/download.ldif, /pkd/v1/download.pem | ADR-057: synthetic PKD of the demo countries, for the government portal's PKD page (`/profiles/pkd`, add a source with address `http://simulators/pkd/v1/masterlist.ml`) |

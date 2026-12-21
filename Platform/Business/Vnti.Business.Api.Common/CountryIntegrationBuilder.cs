@@ -37,6 +37,9 @@ public sealed class CountryIntegrationBuilder(IServiceCollection services, IConf
     /// <summary>The address configured at Business:&lt;key&gt;:BaseUrl, or the simulators.</summary>
     public Uri BaseUrlOf(string key) => Settings[$"{key}:BaseUrl"] is { Length: > 0 } url ? new Uri(url.EndsWith('/') ? url : url + "/") : SimulatorBaseUrl;
 
+    /// <summary>The header that tells the simulators which country is calling. Sent to the simulators only.</summary>
+    public const string SimulatorCountryHeader = "X-Vnti-Country";
+
     public static string KeyOf(CountryDeployment deployment) => deployment == CountryDeployment.Node ? "node" : "home";
 
     /// <summary>Registers an HTTP adapter for a port of this deployment, replacing the default. <paramref name="adapterId"/> is its id (<see cref="AdapterIds"/>).</summary>
@@ -50,6 +53,13 @@ public sealed class CountryIntegrationBuilder(IServiceCollection services, IConf
             client.BaseAddress = baseAddress;
             // The caller's deadline (its adapter timeout setting) cancels the call first; this is only the outer limit.
             client.Timeout = TimeSpan.FromSeconds(AdapterDeclaration.MaxTimeoutSeconds + 5);
+            // Only the simulators are told which country asks (per-country watchlists and switches); a real system is not.
+            // A country adapter replacing a default configures the same named client again, after it: the last one decides.
+            client.DefaultRequestHeaders.Remove(SimulatorCountryHeader);
+            if (baseAddress == SimulatorBaseUrl)
+            {
+                client.DefaultRequestHeaders.Add(SimulatorCountryHeader, country);
+            }
         }).AddHttpMessageHandler(() => new ProviderCallObserver());
         services.AddKeyedTransient(DeploymentKey, (sp, _) => create(sp.GetRequiredService<IHttpClientFactory>().CreateClient(name), sp));
         return this;

@@ -54,7 +54,7 @@ public sealed class ScheduledJobsTests(PostgresFixture postgres)
         detail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct);
         Assert.Equal("Active", detail.GetProperty("authorisation").GetProperty("status").GetString());
         var hit = detail.GetProperty("screeningHits").EnumerateArray().Single(h => h.GetProperty("status").GetString() == "Unresolved");
-        Assert.Equal("sim-national-watchlist", hit.GetProperty("source").GetString());
+        Assert.Equal("jm-screening/JCF-WATCHLIST", hit.GetProperty("source").GetString());
         Assert.NotEqual(JsonValueKind.Null, detail.GetProperty("summary").GetProperty("openTaskId").ValueKind);
 
         // Running again finds nothing new and opens nothing more.

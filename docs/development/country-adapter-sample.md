@@ -1,6 +1,8 @@
-# Country adapter: worked sample (Jordan screening)
+# Country adapters: worked samples (screening in Jordan, Jamaica, Trinidad and Tobago)
 
-This is how a country replaces a simulator with its own system. The sample is Jordan's watchlist screening. Its contract is **synthetic**: it is not the interface of any real Jordanian system. When a country supplies the real specification, only the files listed below change.
+This is how a country replaces a simulator with its own system. There are three samples, all for watchlist screening: Jordan, Jamaica, and Trinidad and Tobago.
+
+Their contracts are **synthetic**: none is the interface of a real Jordanian, Jamaican or Trinidadian system. The three are shaped differently on purpose, to show that the adapter absorbs the difference and the node does not change. When a country supplies the real specification, only that country's files change.
 
 ## Where the country part lives
 
@@ -16,9 +18,23 @@ The built-in activities run the same code in every country's node. What differs 
 
 Chip verification, identity evidence, financial evidence, risk assessment, consult issuer and request information call no country system.
 
-Every country project registers the simulator adapters. Jordan's screening is the only adapter that has been replaced.
+Every country project registers the simulator adapters. Screening in JO, JM and TT is the only adapter that has been replaced.
 
-## The sample, file by file
+## The three samples
+
+| | Jordan | Jamaica | Trinidad and Tobago |
+|---|---|---|---|
+| Project folder | `Vnti.Business.Jordan/Screening` | `Vnti.Business.Jamaica/Screening` | `Vnti.Business.TrinidadAndTobago/Screening` |
+| Simulated endpoint | `POST /jor/watchlist/v2/inquiries` | `POST /jam/screening/v1/person-checks` | `POST /tto/watchlist/api/search` |
+| Credential (settings) | `X-Api-Key` (`Business:Screening:ApiKey`) | Bearer token (`Business:Screening:Token`) | `X-Client-Id` and `X-Client-Secret` (`Business:Screening:ClientId`, `ClientSecret`) |
+| Date of birth | dd/MM/yyyy | ISO yyyy-MM-dd | yyyyMMdd |
+| Lists that must be searched | UN, NATIONAL (`Business:Screening:Lists`) | UN-SANCTIONS, JCF-WATCHLIST | UNSC, TTPS-WL |
+| Confirmed / for review | HIT / REVIEW, score 0 to 100 | STRONG / WEAK, similarity 0 to 1 | EXACT / PARTIAL, percent |
+| VNTI source names | `jo-watchlist/<list>` | `jm-screening/<source>` | `tt-watchlist/<list>` |
+
+Jamaica also returns one overall outcome. ERROR is Unavailable. A MATCH or POSSIBLE_MATCH with no match listed goes to an officer as a possible match.
+
+## Jordan's sample, file by file (the others follow the same layout)
 
 | File | What it does |
 |---|---|
@@ -55,14 +71,35 @@ Every country project registers the simulator adapters. Jordan's screening is th
 | `Business:Screening:ApiKey` | Credential (secret store) | none: screening Unavailable |
 | `Business:Screening:Lists` | Lists to search, comma separated | `UN,NATIONAL` |
 
-## Demo behaviour
+## Demo behaviour: the Checks page
 
-The synthetic service answers like the generic screening simulator, so demo results do not change:
-- A surname containing `SANCTION` is a HIT on the UN list.
-- A surname containing `WATCH`, or one added through `POST /screening/v1/watchlist`, is a REVIEW on the national list.
-- Switching the `screening` outage on reports both lists DOWN.
+The simulated services answer from the **Checks page**, http://localhost:5300/checks, which has one tab per simulated country. Entries are kept in the simulators' database (`vnti_simulation`), so they survive a restart.
 
-The service checks only that a key is sent, not its value.
+| What | Scope | Effect |
+|---|---|---|
+| National watchlist entry | One country | Hits only in that country, as Match or Review |
+| UN sanctions entry | Shared | Hits in every country |
+| Stolen or lost document | Shared, like INTERPOL's SLTD | Every country's SLTD check finds it; the issuing country must match |
+| Screening or SLTD switch | One country | That country's check is Unavailable and goes to an officer; the others carry on |
+| Query log | One country | Time, service, surname or masked document number, result, reference |
+
+An entry matches on surname. Given names and date of birth also have to match when the entry has them; a blank one matches anyone. The same lists also feed the generic screening and SLTD simulators that the other countries use.
+
+How a simulated service knows who asks: every adapter whose address is the simulators sends `X-Vnti-Country: <alpha-2>`. A real system is never sent this header.
+
+The old shortcuts still work in every country:
+- A surname containing `SANCTION` is a match on the UN list.
+- A surname containing `WATCH`, or one added through `POST /screening/v1/watchlist`, is a possible match on the national list.
+- A document number starting with `LOST` is reported stolen.
+- The Outages page switches a service off for every country.
+
+A JSON API does the same as the page, for scripts:
+- `POST /checks/v1/watchlist` and `POST /checks/v1/stolen-documents`
+- `GET` on the same two paths, and `DELETE /checks/v1/.../{id}`
+- `GET /checks/v1/log?country=JM`
+- `POST /checks/v1/{country}/{screening|sltd}/toggle`
+
+The simulated services check only that a credential is sent, not its value.
 
 ## Replacing another adapter the same way
 

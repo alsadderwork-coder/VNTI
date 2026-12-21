@@ -346,10 +346,19 @@ public static class EnvFiles
                 .AppendLine($"ASPNETCORE_ENVIRONMENT={urls.EnvironmentName}")
                 .AppendLine($"Business__ApiKey={node.BusinessApiKey}")
                 .AppendLine("Providers__SimulatorBaseUrl=http://simulators:8080/");
-            if (node.Country == "JO")
+            // The worked adapter samples (synthetic national screening services): their credentials, as real ones would come from the Business Secret.
+            static string DevCredential() => $"dev-{Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16))}";
+            switch (node.Country)
             {
-                // The worked adapter sample (Vnti.Business.Jordan, synthetic watchlist): its credential, as a real one would come from the Business Secret.
-                business.AppendLine($"Business__Screening__ApiKey=dev-{Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16))}");
+                case "JO":
+                    business.AppendLine($"Business__Screening__ApiKey={DevCredential()}");
+                    break;
+                case "JM":
+                    business.AppendLine($"Business__Screening__Token={DevCredential()}");
+                    break;
+                case "TT":
+                    business.AppendLine("Business__Screening__ClientId=vnti-tt-node").AppendLine($"Business__Screening__ClientSecret={DevCredential()}");
+                    break;
             }
 
             File.WriteAllText(Path.Combine(set.Directory, $"business-{node.Country.ToLowerInvariant()}.env"), business.ToString());

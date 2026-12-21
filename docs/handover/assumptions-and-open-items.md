@@ -360,6 +360,11 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A350 | Jordan watchlist contract | The worked adapter sample uses a made-up contract (POST jor/watchlist/v2/inquiries, X-Api-Key, HIT/REVIEW, lists UN and NATIONAL); it is not any real Jordanian system | Ahmad 21 Dec 08:33 UTC: add a worked adapter sample for Jordan | Replace with Jordan's real specification |
 | A351 | Unknown watchlist decision | A decision other than HIT or REVIEW becomes a possible match for an officer, never dropped and never a match | Fail safe (FR-SEC-008) | Map further decisions |
 | A352 | Watchlist list not reported | A list asked for but missing or DOWN in the answer makes screening Unavailable | FR-SEC-008: an official source not consulted is never clear | Accept partial results |
+| A353 | Jamaica and Trinidad and Tobago screening contracts | Two more worked adapter samples with made-up contracts (JM bearer token, ISO dates, STRONG/WEAK; TT client id and secret, yyyyMMdd, EXACT/PARTIAL); not any real system | Ahmad 21 Dec 08:45 UTC: "also add it for TT and JM" | Replace with each country's real specification |
+| A354 | Scope of simulated lists | UN sanctions and SLTD entries are shared by every country; a national watchlist entry hits only in its own country | Matches how UN lists and INTERPOL SLTD work; national lists are national | Make UN entries per country |
+| A355 | Simulated watchlist matching | Exact surname, plus given names and date of birth when the entry has them; no fuzzy or transliteration matching in the simulator | Deterministic demos | Add fuzzy matching |
+| A356 | Telling the simulators which country asks | Adapters pointed at the simulators send X-Vnti-Country; adapters pointed at a real system never do | Per-country lists and switches need it; a real system must not receive VNTI internals | Use separate simulator addresses per country |
+| A357 | Checks page state | Lists in the simulators' database; service switches and the query log in memory (last 300 queries), lost on restart | They describe one run of the simulators | Keep them |
 
 ## Open items that need Ahmad or real environments
 

@@ -1,11 +1,14 @@
 using Vnti.Business.Api.Common;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Vnti.Business.Api.Common.Adapters;
+using Vnti.Business.Jamaica.Screening;
 using Vnti.Core.Services.Providers;
 
 namespace Vnti.Business.Jamaica;
 
 /// <summary>
-/// Jamaica's integration services (ADR-032 A1, ADR-044 Business host). Pilot: every adapter is still the simulator, at the address
+/// Jamaica's integration services (ADR-032 A1, ADR-044 Business host). Pilot: every adapter except screening is still the simulator, at the address
 /// configured for JM (Business:&lt;Integration&gt;:BaseUrl), with JM's own merchant for payments. Replace an adapter
 /// here when JM contracts the real system (its payment gateway, the civil ID or KYC provider, its border system).
 /// </summary>
@@ -36,7 +39,10 @@ public sealed class JamaicaIntegrations : ICountryIntegrations
         // JM's national ETA or eVisa system, for products linked to it (ADR-033 R2).
         builder.AddHttpAdapter<INationalAuthorisationProvider>(AdapterIds.NationalAuthorisation, builder.BaseUrlOf("NationalAuthorisation"), (http, _) => new SimulatorNationalAuthorisationProvider(http, Country));
         builder.AddHttpAdapter<IIdentitySessionProvider>(AdapterIds.IdentitySession, builder.BaseUrlOf("IdentitySession"), (http, _) => new SimulatorIdentitySessionProvider(http, Country));
-        builder.AddHttpAdapter<IScreeningProvider>(AdapterIds.Screening, builder.BaseUrlOf("Screening"), (http, _) => new SimulatorScreeningProvider(http));
+        // Worked sample (synthetic contract): JM screens against its own screening service (docs/development/country-adapter-sample.md).
+        var token = builder.Settings["Screening:Token"];
+        builder.AddHttpAdapter<IScreeningProvider>(AdapterIds.Screening, builder.BaseUrlOf("Screening"), (http, sp) =>
+            new JamaicaScreeningProvider(http, token, sp.GetRequiredService<ILogger<JamaicaScreeningProvider>>()));
         builder.AddHttpAdapter<ISltdProvider>(AdapterIds.Sltd, builder.BaseUrlOf("Sltd"), (http, _) => new SimulatorSltdProvider(http));
         builder.AddHttpAdapter<IFinancialEvidenceProvider>(AdapterIds.Financial, builder.BaseUrlOf("Financial"), (http, _) => new SimulatorFinancialEvidenceProvider(http));
     }
