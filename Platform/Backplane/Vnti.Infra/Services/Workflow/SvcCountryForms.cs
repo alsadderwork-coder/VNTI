@@ -23,7 +23,7 @@ public sealed record CountryFormInput(LocalText Name, string? Description, FormL
 /// ADR-059: this country's forms library (as AMAN's Forms in system configuration). Forms change freely: a service
 /// version copies the layout in when it is submitted for publication, and that copy is what travellers fill in.
 /// </summary>
-public sealed class SvcCountryForms(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, TimeProvider timeProvider)
+public sealed class SvcCountryForms(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, SvcCountryLookups lookups, TimeProvider timeProvider)
 {
     public const int MaxForms = 200;
 
@@ -56,7 +56,11 @@ public sealed class SvcCountryForms(UnitOfWork unitOfWork, SvcAudit audit, NodeS
         try
         {
             var form = await GetAsync(code, cancellationToken);
-            return new InformationForm(form.Code, form.Name, form.Layout, definition.ContentLanguage, definition.Lookups);
+
+            // ADR-072: the form's lists take the library's active items now; the service's own copy only for a lookup the library lacks.
+            var named = form.Layout.Controls().Where(c => c.Kind == FormControlKinds.ComboList).Select(c => c.Lookup);
+            var resolved = Lookup.Resolve(definition.Lookups, named, await lookups.ActiveAsync(cancellationToken));
+            return new InformationForm(form.Code, form.Name, form.Layout, definition.ContentLanguage, resolved);
         }
         catch (ServiceProblemException)
         {

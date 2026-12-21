@@ -11,7 +11,7 @@ namespace Vnti.Admin.Commands;
 /// </summary>
 public static class SeedCommand
 {
-    private static readonly string[] Parts = ["risk", "blocks", "sample", "pack"];
+    private static readonly string[] Parts = ["risk", "lookups", "blocks", "sample", "pack"];
 
     public static async Task<int> RunAsync(string[] args)
     {

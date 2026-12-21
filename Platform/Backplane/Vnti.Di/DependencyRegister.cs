@@ -269,6 +269,7 @@ public static class DependencyRegister
         services.AddScoped<Vnti.Infra.Services.Notifications.SvcStaffNotifications>();
         services.AddScoped<SvcRiskMatrices>();
         services.AddScoped<SvcCountryForms>();
+        services.AddScoped<SvcCountryLookups>();
         services.AddScoped<SvcWorkflowRuns>();
         services.AddScoped<SvcWorkflowLibrary>();
         services.AddScoped<SvcWorkflowPackages>();

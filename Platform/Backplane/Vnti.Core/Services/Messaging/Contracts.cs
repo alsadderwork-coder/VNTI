@@ -800,4 +800,65 @@ public static class Lookup
 
     private static bool IsCode(string name) =>
         name is { Length: >= 1 and <= 40 } && char.IsAsciiLetterLower(name[0]) && name.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
+
+    /// <summary>ADR-072: a lookup code of the country's library is a service lookup name.</summary>
+    public static bool IsLookupCode(string? code) => code is not null && IsCode(code);
+
+    public static bool IsItemCode(string? code) => code is { Length: >= 1 and <= 40 } && code.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    /// <summary>ADR-072: the checks of a library lookup's name.</summary>
+    public static IEnumerable<string> NameProblems(string code, LocalText? name, string defaultLanguage)
+    {
+        if (!IsCode(code))
+        {
+            yield return $"lookup '{code}': code must be 1 to 40 lowercase letters, digits or '-', starting with a letter";
+        }
+
+        foreach (var problem in name?.Validate($"lookup '{code}' name", defaultLanguage, 100) ?? [$"lookup '{code}': name required"])
+        {
+            yield return problem;
+        }
+    }
+
+    /// <summary>ADR-072: the checks of a library item; the same rules a service's own option follows.</summary>
+    public static IEnumerable<string> ItemProblems(string lookup, string code, LocalText? label, string defaultLanguage)
+    {
+        if (!IsItemCode(code))
+        {
+            yield return $"lookup '{lookup}': option code '{code}' must be 1 to 40 letters, digits, '-' or '_'";
+        }
+
+        foreach (var problem in label?.Validate($"lookup '{lookup}' option '{code}'", defaultLanguage, 200) ?? [$"lookup '{lookup}' option '{code}': label required"])
+        {
+            yield return problem;
+        }
+    }
+
+    /// <summary>
+    /// ADR-072: the lookups a definition carries once submitted. Every lookup the definition names (its own lookups, its
+    /// choice questions, the list controls of its forms, and <paramref name="alwaysNamed"/>) is taken from the library
+    /// when the library has it with at least one active item; otherwise the definition's own copy is kept.
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<LookupOption>>? Resolve(
+        IReadOnlyDictionary<string, IReadOnlyList<LookupOption>>? own,
+        IEnumerable<string?> named,
+        IReadOnlyDictionary<string, IReadOnlyList<LookupOption>> library,
+        params string[] alwaysNamed)
+    {
+        var names = (own?.Keys ?? []).Concat(named.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!)).Concat(alwaysNamed).Distinct(StringComparer.Ordinal);
+        var result = new Dictionary<string, IReadOnlyList<LookupOption>>(StringComparer.Ordinal);
+        foreach (var name in names)
+        {
+            if (library.TryGetValue(name, out var options) && options.Count > 0)
+            {
+                result[name] = options;
+            }
+            else if (own?.TryGetValue(name, out var mine) == true)
+            {
+                result[name] = mine;
+            }
+        }
+
+        return result.Count == 0 && own is null ? null : result;
+    }
 }

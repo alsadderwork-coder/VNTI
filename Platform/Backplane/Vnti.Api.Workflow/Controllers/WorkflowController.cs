@@ -301,6 +301,76 @@ public sealed class WorkflowController : ControllerBase
         return Results.NoContent();
     }
 
+    // ADR-072: the lookup library (as AMAN's System > Lookups). Forms and service questions name a lookup by code;
+    // submitting a service version copies the active items in. Items are retired, never deleted.
+    [HttpGet("lookups")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> ListLookups([FromServices] SvcCountryLookups svc, CancellationToken ct) =>
+        Results.Ok(await svc.ListAsync(ct));
+
+    [HttpGet("lookups/active")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> ActiveLookups([FromServices] SvcCountryLookups svc, CancellationToken ct) =>
+        Results.Ok(await svc.ActiveAsync(ct));
+
+    [HttpGet("lookups/export")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> ExportLookups([FromQuery] string? codes, [FromServices] SvcCountryLookups svc, CancellationToken ct) =>
+        Results.Ok(await svc.ExportAsync((codes ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), ct));
+
+    [HttpPost("lookups/import")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> ImportLookups([FromBody] LookupImportInput input, [FromServices] SvcCountryLookups svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.ImportAsync(input, user.Subject(), ct));
+    }
+
+    [HttpPost("lookups")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> CreateLookup([FromBody] CountryLookupInput input, [FromServices] SvcCountryLookups svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.CreateAsync(input, user.Subject(), ct));
+    }
+
+    [HttpGet("lookups/{code}")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> GetLookup([FromRoute] string code, [FromServices] SvcCountryLookups svc, CancellationToken ct) =>
+        Results.Ok(await svc.GetAsync(code, ct));
+
+    [HttpPut("lookups/{code}")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> UpdateLookup([FromRoute] string code, [FromBody] CountryLookupInput input, [FromServices] SvcCountryLookups svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.UpdateAsync(code, input, user.Subject(), ct));
+    }
+
+    [HttpPost("lookups/{code}/items")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> AddLookupItem([FromRoute] string code, [FromBody] CountryLookupItemInput input, [FromServices] SvcCountryLookups svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.AddItemAsync(code, input, user.Subject(), ct));
+    }
+
+    [HttpPut("lookups/{code}/items/{id:guid}")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> UpdateLookupItem([FromRoute] string code, [FromRoute] Guid id, [FromBody] CountryLookupItemInput input, [FromServices] SvcCountryLookups svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.UpdateItemAsync(code, id, input, user.Subject(), ct));
+    }
+
+    [HttpPost("lookups/{code}/items/{id:guid}/retire")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> RetireLookupItem([FromRoute] string code, [FromRoute] Guid id, [FromServices] SvcCountryLookups svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.RetireItemAsync(code, id, user.Subject(), ct));
+    }
+
     // Runs (ADR-038 C10): paged list without personal data, and one run with its history and saved facts.
     [HttpGet("workflow/runs")]
     [RequiredPermission(Permissions.ApplicationsRead)]

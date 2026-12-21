@@ -63,7 +63,7 @@ public sealed record FeeBreakdownView(
     int ValidityDays,
     int MaxStayDays);
 
-public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, IMemberDirectory directory, Workflow.SvcWorkflowBlocks blocks, Workflow.SvcActivityCatalogue activities, Workflow.SvcCountryForms forms, Workflow.SvcRiskMatrices riskMatrices, Workflow.SvcWorkflowHttp http, Core.Services.Payments.IPlatformFeeSource platformFees, TimeProvider timeProvider)
+public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, IMemberDirectory directory, Workflow.SvcWorkflowBlocks blocks, Workflow.SvcActivityCatalogue activities, Workflow.SvcCountryForms forms, Workflow.SvcCountryLookups lookups, Workflow.SvcRiskMatrices riskMatrices, Workflow.SvcWorkflowHttp http, Core.Services.Payments.IPlatformFeeSource platformFees, TimeProvider timeProvider)
 {
     /// <summary>ADR-040: fee breakdown of one version, or of every current and draft version when <paramref name="id"/> is null.</summary>
     public async Task<IReadOnlyList<FeeBreakdownView>> FeesAsync(Guid? id, CancellationToken cancellationToken)
@@ -209,6 +209,11 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         var formsChanged = design.Forms is { Count: > 0 };
 
         var definition = design with { Workflow = expanded, NationalityWorkflows = variants, Forms = resolvedForms };
+
+        // ADR-072: the lookups the version names are copied in from the library now (active items only), like forms.
+        var resolvedLookups = Lookup.Resolve(design.Lookups, definition.LookupNames(), await lookups.ActiveAsync(cancellationToken), SvcTrips.PurposeLookup);
+        var lookupsChanged = JsonSerializer.Serialize(resolvedLookups, ProductDefinition.JsonOptions) != JsonSerializer.Serialize(design.Lookups, ProductDefinition.JsonOptions);
+        definition = definition with { Lookups = resolvedLookups };
         var connections = await http.AllAsync(cancellationToken);
         var problems = blockProblems.Concat(definition.Validate()).Concat(definition.AllWorkflows().SelectMany(w => ConnectionProblems(w.Workflow, connections))).ToList();
         if (problems.Count > 0)
@@ -219,7 +224,7 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         RequireLegalBasis();
 
         var now = timeProvider.GetUtcNow();
-        if (!ReferenceEquals(expanded, design.Workflow) || variantsChanged || formsChanged)
+        if (!ReferenceEquals(expanded, design.Workflow) || variantsChanged || formsChanged || lookupsChanged)
         {
             version.DesignJson = version.DefinitionJson;
             version.DefinitionJson = definition.ToJson();
@@ -243,7 +248,9 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
         issues.AddRange(blockProblems.Select(p => new WorkflowIssue(WorkflowIssueCodes.Block, null, p)));
         issues.AddRange(ConnectionProblems(expanded, await http.AllAsync(cancellationToken)).Select(p => new WorkflowIssue(WorkflowIssueCodes.Http, null, p)));
         var workflowMessages = expanded.Validate(design.Questions).Concat(design.Workflow.Validate(design.Questions)).ToHashSet(StringComparer.Ordinal);
-        var productProblems = (design with { Workflow = expanded, Forms = resolvedForms?.Where(f => f.Layout is not null).ToList() }).Validate().Where(p => !workflowMessages.Contains(p))
+        var checkedDesign = design with { Workflow = expanded, Forms = resolvedForms?.Where(f => f.Layout is not null).ToList() };
+        checkedDesign = checkedDesign with { Lookups = Lookup.Resolve(design.Lookups, checkedDesign.LookupNames(), await lookups.ActiveAsync(cancellationToken), SvcTrips.PurposeLookup) };
+        var productProblems = checkedDesign.Validate().Where(p => !workflowMessages.Contains(p))
             .Concat(missingForms.Select(c => $"form '{c}' is not in the forms library")).ToList();
         return new WorkflowValidationView(issues, productProblems);
     }
