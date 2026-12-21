@@ -169,6 +169,7 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | BR-WF-22 | No Document activity: the officer asks for named documents (required or optional) and a form from the claimed case's Request information | BUILT in PR 47 | FR-OPS-036 |
 | BR-WF-23 | Additional information picks a form of Workflow > Forms (required); its question is the introduction | BUILT in PR 47 | FR-OPS-037 |
 | BR-WF-24 | "Applies to" is enforced when a service is submitted; "Auto process" is gone; each information step has its own result for conditions | BUILT in PR 47 | FR-OPS-038, FR-OPS-039 |
+| BR-WF-25 | An HTTP activity sets what it sends (Send: field name + fact, up to 20) and what it reads back (Read back: name + JSON pointer, up to 10); GET sends nothing; personal data to a connection not approved for it is refused at submission; Submit and Publish are labelled buttons and each version says the next step | BUILT in PR 50 | FR-OPS-040, FR-OPS-041 |
 
 ### 7.1 Test scenarios (risk matrices)
 
@@ -184,6 +185,7 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | TS-WF-05 | E2E | Add a Notification step to officers (role officer) before review; submit an application; the officer's bell shows 1; opening the message goes to the case and clears it | READY TO TEST (PR 47) |
 | TS-WF-06 | E2E | Claim a case, Request information with "Bank reference letter" (required) and a form; in the app, the traveller cannot send without the file; the officer sees the file and the form answers | READY TO TEST (PR 47) |
 | TS-WF-07 | E2E | Workflow > Activities: the category list has HTTP, Notification and Additional information; Additional information needs a form; there is no Auto process | READY TO TEST (PR 47) |
+| TS-WF-08 | E2E | Workflow > Activities: New activity, HTTP, add Send rows and a Read back row, save; Submit as supervisor@ with a note; the row says another account publishes; sign in as supervisor2@ and Publish; sending Surname to a connection not approved for personal data is refused at Submit | READY TO TEST (PR 50) |
 
 ## Change log
 
@@ -207,3 +209,4 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | 0.16 | 19 Dec 2026 | BR-WF-11 to 14 several risk matrices per country, chosen in the workflow (ADR-069), TS-RM-01 to 03 |
 | 0.17 | 21 Dec 2026 | BR-WF-15 to 19 seeded blocks, activities without icon or colour, draft deletion, clickable risk matrix cards, Products page folded in (ADR-070), TS-WF-01 to 03 |
 | 0.18 | 21 Dec 2026 | BR-WF-20 to 24 activity changes (ADR-071): personal data to approved connections, officer notifications, officer document requests, forms for additional information, Applies to enforced; TS-WF-04 to 07 |
+| 0.19 | 21 Dec 2026 | BR-WF-25 HTTP activity Send and Read back, labelled Submit/Publish; TS-WF-08 |

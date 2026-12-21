@@ -365,6 +365,9 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A355 | Simulated watchlist matching | Exact surname, plus given names and date of birth when the entry has them; no fuzzy or transliteration matching in the simulator | Deterministic demos | Add fuzzy matching |
 | A356 | Telling the simulators which country asks | Adapters pointed at the simulators send X-Vnti-Country; adapters pointed at a real system never do | Per-country lists and switches need it; a real system must not receive VNTI internals | Use separate simulator addresses per country |
 | A357 | Checks page state | Lists in the simulators' database; service switches and the query log in memory (last 300 queries), lost on restart | They describe one run of the simulators | Keep them |
+| A358 | Facts offered in the activity Send list | Case references, case facts any connection may receive (nationality, vetting basis, first visit, partially verified, expedited, priority, first approved, all satisfied, activity and finding results) and personal data; no step facts (`http.*`, `info.*`) | A catalogue activity is not inside a workflow, so another step's facts have no meaning there | Offer step facts and check them when the workflow is submitted |
+| A359 | Personal data check at activity submission | Refused only when the connection exists and is not approved; a missing or pending connection is not refused here | Lets the author prepare the activity while the connection waits for approval; the service submission still checks it | Require an approved connection before an activity can be submitted |
+| A360 | Fields on a GET | Refused for catalogue activities only; the workflow designer keeps its earlier rule (fields on a GET are ignored at run time) | Avoids changing validation of existing workflows | Refuse them in workflows too |
 
 ## Open items that need Ahmad or real environments
 

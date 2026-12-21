@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Blocks, Plus, Pencil, Send, CheckCheck, Undo2, Copy, Trash2 } from '@lucide/svelte';
+	import { Blocks, Plus, Pencil, Send, CheckCheck, Undo2, Copy, Trash2, X } from '@lucide/svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
@@ -28,6 +28,20 @@
 	let filter = $state<string>('all');
 	let recipients = $state<string>('traveller');
 	let noteFor = $state<{ id: string; action: 'submit' | 'return' } | null>(null);
+	// HTTP activity: what is sent (body field name + fact) and what is read back (name + JSON pointer), within the engine's limits.
+	const MAX_FIELDS = 20;
+	const MAX_OUTPUTS = 10;
+	let connection = $state('');
+	let method = $state<'GET' | 'POST' | 'PUT'>('POST');
+	let sendRows = $state<{ name: string; fact: string }[]>([]);
+	let readRows = $state<{ name: string; path: string }[]>([]);
+
+	// Case facts any connection may receive (HttpStepConfig.MaySendWithoutPersonalData); step facts (http.*, info.*) need a workflow, so they are left to the designer.
+	const CASE_FACTS = ['applicant.nationality', 'applicant.vettingBasis', 'applicant.firstVisit', 'applicant.partiallyVerified', 'application.expedited', 'application.priority', 'application.firstApproved', 'assessment.allSatisfied'];
+	const caseFacts = $derived(data.facts.facts.filter((x) => CASE_FACTS.includes(x.field) || x.field.startsWith('activity.') || x.field.startsWith('finding.')));
+	const personalFacts = $derived(data.facts.personalFacts ?? []);
+	const chosen = $derived(data.connections.find((c) => c.name === connection));
+	const sendsPersonal = $derived(sendRows.some((r) => personalFacts.some((p) => p.field === r.fact)));
 
 	const codes = $derived([...new Set(data.catalogue.country.map((a) => a.code))]);
 	const builtIn = $derived(data.catalogue.builtIn.filter((a) => filter === 'all' || filter === 'operational'));
@@ -37,12 +51,20 @@
 		editing = null;
 		category = 'additionalInformation';
 		recipients = 'traveller';
+		connection = '';
+		method = 'POST';
+		sendRows = [];
+		readRows = [];
 		open = true;
 	}
 	function startEdit(v: ActivityVersion) {
 		editing = v;
 		category = v.category;
 		recipients = v.body.notification?.recipients ?? 'traveller';
+		connection = v.body.http?.connection ?? '';
+		method = v.body.http?.method ?? 'POST';
+		sendRows = (v.body.http?.body ?? []).map((x) => ({ ...x }));
+		readRows = (v.body.http?.outputs ?? []).map((x) => ({ ...x }));
 		open = true;
 	}
 	const b = $derived(editing?.body);
@@ -90,17 +112,22 @@
 									<span class="ms-auto flex gap-1">
 										{#if v.status === 'Draft'}
 											<Button size="sm" variant="ghost" onclick={() => startEdit(v)} aria-label={t('act.edit')}><Pencil class="size-3.5" /></Button>
-											<Button size="sm" variant="ghost" onclick={() => (noteFor = { id: v.id, action: 'submit' })} aria-label={t('act.submit')}><Send class="size-3.5" /></Button>
+											<Button size="sm" variant="outline" onclick={() => (noteFor = { id: v.id, action: 'submit' })} title={t('act.submit')}><Send class="size-3.5" />{t('act.submitShort')}</Button>
 											<form method="POST" action="?/remove" onsubmit={(e) => { if (!confirm(t('common.deleteDraftConfirm'))) e.preventDefault(); }}><input type="hidden" name="id" value={v.id} /><Button size="sm" variant="ghost" type="submit" class="text-destructive" aria-label={t('common.deleteDraft')} title={t('common.deleteDraft')}><Trash2 class="size-3.5" /></Button></form>
 										{:else if v.status === 'AwaitingApproval'}
 											{#if v.submittedBy !== data.me}
-												<form method="POST" action="?/approve"><input type="hidden" name="id" value={v.id} /><Button size="sm" variant="ghost" type="submit" aria-label={t('act.publish')}><CheckCheck class="size-3.5" /></Button></form>
+												<form method="POST" action="?/approve"><input type="hidden" name="id" value={v.id} /><Button size="sm" variant="outline" type="submit" title={t('act.publish')}><CheckCheck class="size-3.5" />{t('act.publish')}</Button></form>
 											{/if}
 											<Button size="sm" variant="ghost" onclick={() => (noteFor = { id: v.id, action: 'return' })} aria-label={t('act.return')}><Undo2 class="size-3.5" /></Button>
 										{:else if v.status === 'Published' && v === latest}
 											<form method="POST" action="?/newVersion"><input type="hidden" name="from" value={v.id} /><Button size="sm" variant="ghost" type="submit" aria-label={t('prod.newVersion')}><Copy class="size-3.5" /></Button></form>
 										{/if}
 									</span>
+									{#if v.status === 'Draft'}
+										<p class="basis-full text-xs text-muted-foreground">{t('act.next.draft')}</p>
+									{:else if v.status === 'AwaitingApproval'}
+										<p class="basis-full text-xs text-muted-foreground">{v.submittedBy === data.me ? t('act.next.mine') : t('act.next.yours')}</p>
+									{/if}
 								</div>
 							{/each}
 						</div>
@@ -158,16 +185,67 @@
 
 		{#if category === 'http'}
 			<Label>{t('des.connection')}<span class="text-destructive">*</span>
-				<Select name="connection" required value={b?.http?.connection ?? ''}>
+				<Select name="connection" required bind:value={connection}>
 					<option value=""></option>
 					{#each data.connections as c (c.name)}<option value={c.name}>{c.name} ({c.host})</option>{/each}
 				</Select>
 			</Label>
 			<div class="grid grid-cols-[6rem_minmax(0,1fr)] gap-2">
-				<Label>{t('des.method')}<Select name="method" value={b?.http?.method ?? 'POST'}>{#each ['GET', 'POST', 'PUT'] as m (m)}<option value={m}>{m}</option>{/each}</Select></Label>
+				<Label>{t('des.method')}<Select name="method" bind:value={method}>{#each ['GET', 'POST', 'PUT'] as m (m)}<option value={m}>{m}</option>{/each}</Select></Label>
 				<Label>{t('des.path')}<Input name="path" dir="ltr" class="font-mono" value={b?.http?.path ?? '/'} /></Label>
 			</div>
 			<p class="text-xs text-muted-foreground sm:col-span-2">{t('act.httpHelp')}</p>
+
+			<fieldset class="grid gap-2 sm:col-span-2">
+				<legend class="mb-1 text-sm font-medium">{t('act.send')} <span class="font-normal text-muted-foreground">({sendRows.length}/{MAX_FIELDS})</span></legend>
+				{#if method === 'GET'}
+					<p class="text-xs text-muted-foreground">{t('act.sendGet')}</p>
+				{:else}
+					<p class="text-xs text-muted-foreground">{t('act.sendHelp')}</p>
+					{#if sendsPersonal}
+						<p class="text-xs {chosen && !chosen.personalData ? 'text-destructive' : 'text-amber-700 dark:text-amber-400'}">{chosen && !chosen.personalData ? t('act.personalBlocked', { connection: chosen.name }) : t('des.personalDataHelp')}</p>
+					{/if}
+					{#each sendRows as row, i (i)}
+						<div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] items-center gap-2">
+							<Input name="sendName" bind:value={row.name} required pattern="[A-Za-z][A-Za-z0-9]{'{0,31}'}" placeholder="passportNumber" class="font-mono" dir="ltr" aria-label={t('des.fieldName')} />
+							<Select name="sendFact" bind:value={row.fact} aria-label={t('des.fact')}>
+								<optgroup label={t('act.factsReference')}>
+									{#each data.facts.sendableFacts as x (x)}<option value={x}>{x}</option>{/each}
+								</optgroup>
+								<optgroup label={t('act.factsCase')}>
+									{#each caseFacts as x (x.field)}<option value={x.field}>{x.name[locale]}</option>{/each}
+								</optgroup>
+								{#if personalFacts.length}
+									<optgroup label={t('des.personalData')}>
+										{#each personalFacts as x (x.field)}<option value={x.field}>{x.name[locale]}</option>{/each}
+									</optgroup>
+								{/if}
+							</Select>
+							<Button type="button" size="sm" variant="ghost" class="text-muted-foreground hover:text-destructive" aria-label={t('des.remove')} title={t('des.remove')} onclick={() => (sendRows = sendRows.filter((_, j) => j !== i))}><X class="size-3.5" /></Button>
+						</div>
+					{/each}
+					{#if sendRows.length < MAX_FIELDS}
+						<Button type="button" size="sm" variant="outline" class="justify-self-start" onclick={() => (sendRows = [...sendRows, { name: '', fact: data.facts.sendableFacts[0] ?? 'application.number' }])}><Plus class="size-3.5" />{t('des.addField')}</Button>
+					{/if}
+				{/if}
+			</fieldset>
+
+			<fieldset class="grid gap-2 sm:col-span-2">
+				<legend class="mb-1 text-sm font-medium">{t('act.read')} <span class="font-normal text-muted-foreground">({readRows.length}/{MAX_OUTPUTS})</span></legend>
+				<p class="text-xs text-muted-foreground">{t('act.readHelp')}</p>
+				{#each readRows as row, i (i)}
+					<div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] items-center gap-2">
+						<Input name="readName" bind:value={row.name} required pattern="[A-Za-z][A-Za-z0-9]{'{0,31}'}" placeholder="decision" class="font-mono" dir="ltr" aria-label={t('des.outputName')} />
+						<Input name="readPath" bind:value={row.path} required pattern="/.*" maxlength={200} placeholder="/result/decision" class="font-mono" dir="ltr" aria-label={t('des.pointer')} />
+						<Button type="button" size="sm" variant="ghost" class="text-muted-foreground hover:text-destructive" aria-label={t('des.remove')} title={t('des.remove')} onclick={() => (readRows = readRows.filter((_, j) => j !== i))}><X class="size-3.5" /></Button>
+					</div>
+				{/each}
+				{#if readRows.length < MAX_OUTPUTS}
+					<Button type="button" size="sm" variant="outline" class="justify-self-start" onclick={() => (readRows = [...readRows, { name: '', path: '/' }])}><Plus class="size-3.5" />{t('des.addOutput')}</Button>
+				{/if}
+			</fieldset>
+
+			<Label class="sm:col-span-2">{t('des.successCodes')}<Input name="successCodes" dir="ltr" class="font-mono" placeholder="200, 201" value={(b?.http?.successCodes ?? []).join(', ')} /></Label>
 		{:else if category === 'notification'}
 			<Label class="sm:col-span-2">{t('act.message')}<span class="text-destructive">*</span><textarea name="message" required maxlength={500} rows="3" class={textareaClass}>{b?.notification?.message ?? ''}</textarea></Label>
 			<Label>{t('des.recipients')}

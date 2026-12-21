@@ -105,6 +105,17 @@ public static partial class ActivityCatalogue
                 {
                     var probe = new WorkflowDefinition([new WorkflowStep("probe", StepTypes.Http, "end", Http: body.Http), new WorkflowStep("end", StepTypes.End)]);
                     problems.AddRange(probe.Issues().Where(i => i.StepId == "probe").Select(i => i.Message.Replace("step 'probe': ", string.Empty, StringComparison.Ordinal)));
+
+                    // A GET sends no body (the runtime sends fields only with POST or PUT), so fields on a GET would silently go nowhere.
+                    if (body.Http.Method == "GET" && body.Http.Body is { Count: > 0 })
+                    {
+                        problems.Add("a GET sends no fields: choose POST or PUT to send them");
+                    }
+
+                    if ((body.Http.Body ?? []).Select(f => f.Name).Concat((body.Http.Outputs ?? []).Select(o => $"out:{o.Name}")).GroupBy(n => n, StringComparer.Ordinal).Any(g => g.Count() > 1))
+                    {
+                        problems.Add("each field sent and each value read back has its own name");
+                    }
                 }
 
                 break;

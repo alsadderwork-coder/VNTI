@@ -84,7 +84,7 @@ export type ActivityVersion = {
 export type ActivityCatalogue = { builtIn: CatalogueEntry[]; country: ActivityVersion[]; published: CatalogueEntry[] };
 
 /** GET /workflow/connections: never the secret, only whether one is configured. */
-export type Connection = { name: string; host: string; description?: string | null; secretConfigured: boolean; allowed: boolean; problem?: string | null };
+export type Connection = { name: string; host: string; description?: string | null; secretConfigured: boolean; allowed: boolean; problem?: string | null; personalData?: boolean };
 
 export type Issue = { code: string; stepId?: string | null; message: string };
 export type Validation = { issues: Issue[]; productProblems: string[] };

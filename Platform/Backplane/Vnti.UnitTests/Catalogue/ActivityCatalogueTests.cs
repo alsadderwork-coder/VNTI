@@ -20,6 +20,22 @@ public sealed class ActivityCatalogueTests
         Assert.DoesNotContain(builtIns, b => ActivityCatalogue.IsCatalogueCode(b.Code));
     }
 
+    private static ActivityDefinitionBody Http(string method, IReadOnlyList<HttpField> body, IReadOnlyList<HttpOutput>? outputs = null) => new(
+        ActivityCatalogue.Http, new("Register check", "فحص السجل"), null, null, null, [ActivityCatalogue.Application], false,
+        Http: new HttpStepConfig("national-register", method, "/history", body, outputs));
+
+    [Fact]
+    public void An_http_activity_sends_known_facts_reads_named_values_and_a_get_sends_nothing()
+    {
+        Assert.Empty(ActivityCatalogue.Validate("REGISTER_CHECK", Http("POST", [new("number", "application.number"), new("surname", "person.surname")], [new("decision", "/result/decision")])));
+        Assert.Contains(ActivityCatalogue.Validate("REGISTER_CHECK", Http("GET", [new("number", "application.number")])), p => p.Contains("GET sends no fields", StringComparison.Ordinal));
+        Assert.Empty(ActivityCatalogue.Validate("REGISTER_CHECK", Http("GET", [], [new("decision", "/result/decision")])));
+        Assert.Contains(ActivityCatalogue.Validate("REGISTER_CHECK", Http("POST", [new("number", "application.number"), new("number", "applicant.nationality")])), p => p.Contains("own name", StringComparison.Ordinal));
+        Assert.NotEmpty(ActivityCatalogue.Validate("REGISTER_CHECK", Http("POST", [new("x", "not.a.fact")])));
+        Assert.NotEmpty(ActivityCatalogue.Validate("REGISTER_CHECK", Http("POST", [], [new("status", "/status")])));
+        Assert.NotEmpty(ActivityCatalogue.Validate("REGISTER_CHECK", Http("POST", Enumerable.Range(0, HttpStepConfig.MaxFields + 1).Select(i => new HttpField($"f{i}", "application.number")).ToList())));
+    }
+
     private static ActivityDefinitionBody Information(string? form = "TRAVEL-HISTORY") => new(
         ActivityCatalogue.AdditionalInformation, new("Travel history", "سجل السفر"), null, null, null, [ActivityCatalogue.Application], false,
         Request: new InformationStepConfig("Tell us about your recent travel.", 7, FormCode: form));
