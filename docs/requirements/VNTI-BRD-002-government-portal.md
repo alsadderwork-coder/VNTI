@@ -163,7 +163,7 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | BR-WF-16 | Country activities have no icon or colour | BUILT in PR 45 | FR-OPS-028 |
 | BR-WF-17 | A draft version of a workflow, block, activity or risk matrix has "Delete draft" (with a confirmation); submitted and published versions cannot be deleted | BUILT in PR 45 | FR-OPS-029 |
 | BR-WF-18 | On Workflow > Risk matrices the whole card opens the matrix | BUILT in PR 45 | FR-OPS-030 |
-| BR-WF-19 | No Products page: "New service" is on Workflows, Simulate is in the workflow editor's Test tab, the legal-basis register is on Country settings (red banner on Workflows while it blocks publication); /products opens Workflows | BUILT in PR 45 | FR-OPS-031 |
+| BR-WF-19 | No Products page: "New service" is on Workflows, Simulate is in the workflow editor's Test tab, the legal-basis register is on Country settings (red banner on Workflows while it blocks publication); /products opens Workflows | BUILT in PR 46 | FR-OPS-031 |
 
 ### 7.1 Test scenarios (risk matrices)
 
