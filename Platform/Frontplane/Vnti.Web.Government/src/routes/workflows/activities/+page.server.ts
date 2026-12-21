@@ -10,7 +10,7 @@ import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
 
 // OP item 28: the activity catalogue (after AMAN's Activities page). Built-in operational activities are listed;
-// the country adds HTTP, Notification, Document and Additional information activities, published by a second supervisor.
+// the country adds HTTP, Notification and Additional information activities (ADR-071: no Document), published by a second supervisor.
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const account = requirePermission(locals, P.productsManage);
 	const [catalogue, connections, forms] = await Promise.all([

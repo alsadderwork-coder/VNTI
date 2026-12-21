@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\Mobile\Vnti.Wallet.Core\Vnti.Wallet.Core.csproj" />
     <ProjectReference Include="..\..\Mobile\Vnti.Mrtd\Vnti.Mrtd.csproj" />
     <ProjectReference Include="..\..\Business\Vnti.Business.Api.Common\Vnti.Business.Api.Common.csproj" />
+    <ProjectReference Include="..\..\Business\Vnti.Business.Jordan\Vnti.Business.Jordan.csproj" />
     <ProjectReference Include="..\Vnti.Di\Vnti.Di.csproj" />
     <ProjectReference Include="..\Vnti.Admin\Vnti.Admin.csproj" />
   </ItemGroup>

@@ -1,11 +1,14 @@
 using Vnti.Business.Api.Common;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Vnti.Business.Api.Common.Adapters;
+using Vnti.Business.Jordan.Screening;
 using Vnti.Core.Services.Providers;
 
 namespace Vnti.Business.Jordan;
 
 /// <summary>
-/// Jordan's integration services (ADR-032 A1, ADR-044 Business host, ADR-050 simulated member country). Pilot: every adapter is still the simulator, at the address
+/// Jordan's integration services (ADR-032 A1, ADR-044 Business host, ADR-050 simulated member country). Pilot: every adapter except screening is still the simulator, at the address
 /// configured for JO (Business:&lt;Integration&gt;:BaseUrl), with JO's own merchant for payments. Replace an adapter
 /// here when JO contracts the real system (its payment gateway, the civil ID or KYC provider, its border system).
 /// </summary>
@@ -36,7 +39,11 @@ public sealed class JordanIntegrations : ICountryIntegrations
         // JO's national ETA or eVisa system, for products linked to it (ADR-033 R2).
         builder.AddHttpAdapter<INationalAuthorisationProvider>(AdapterIds.NationalAuthorisation, builder.BaseUrlOf("NationalAuthorisation"), (http, _) => new SimulatorNationalAuthorisationProvider(http, Country));
         builder.AddHttpAdapter<IIdentitySessionProvider>(AdapterIds.IdentitySession, builder.BaseUrlOf("IdentitySession"), (http, _) => new SimulatorIdentitySessionProvider(http, Country));
-        builder.AddHttpAdapter<IScreeningProvider>(AdapterIds.Screening, builder.BaseUrlOf("Screening"), (http, _) => new SimulatorScreeningProvider(http));
+        // Worked sample (synthetic contract): JO screens against its own watchlist service instead of the generic simulator.
+        // See docs/development/country-adapter-sample.md for how to replace any other adapter the same way.
+        var watchlist = JordanWatchlistOptions.From(builder.Settings["Screening:ApiKey"], builder.Settings["Screening:Lists"]);
+        builder.AddHttpAdapter<IScreeningProvider>(AdapterIds.Screening, builder.BaseUrlOf("Screening"), (http, sp) =>
+            new JordanWatchlistScreeningProvider(http, watchlist, sp.GetRequiredService<ILogger<JordanWatchlistScreeningProvider>>()));
         builder.AddHttpAdapter<ISltdProvider>(AdapterIds.Sltd, builder.BaseUrlOf("Sltd"), (http, _) => new SimulatorSltdProvider(http));
         builder.AddHttpAdapter<IFinancialEvidenceProvider>(AdapterIds.Financial, builder.BaseUrlOf("Financial"), (http, _) => new SimulatorFinancialEvidenceProvider(http));
     }

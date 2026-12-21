@@ -619,8 +619,8 @@ public static class WorkflowActivities
     public const string RiskAssessment = "riskAssessment";
 
     /// <summary>
-    /// OP item 28: asks the traveller, through their home service, for extra documents or information named by a
-    /// Document or Additional information catalogue activity. The run waits for the answer or the reply period.
+    /// OP item 28: asks the traveller, through their home service, for the information named by an Additional information
+    /// catalogue activity (ADR-071; officers ask for documents from the case). The run waits for the answer or the reply period.
     /// </summary>
     public const string RequestInformation = "requestInformation";
 

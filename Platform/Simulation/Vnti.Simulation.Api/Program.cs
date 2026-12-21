@@ -49,6 +49,7 @@ if (register.Enabled)
 }
 
 app.MapCivilRegister();
+app.MapJordanWatchlist();
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
 app.MapProviderConsoles(json);
