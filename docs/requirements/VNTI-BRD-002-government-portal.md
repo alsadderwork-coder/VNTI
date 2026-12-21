@@ -164,6 +164,11 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | BR-WF-17 | A draft version of a workflow, block, activity or risk matrix has "Delete draft" (with a confirmation); submitted and published versions cannot be deleted | BUILT in PR 45 | FR-OPS-029 |
 | BR-WF-18 | On Workflow > Risk matrices the whole card opens the matrix | BUILT in PR 45 | FR-OPS-030 |
 | BR-WF-19 | No Products page: "New service" is on Workflows, Simulate is in the workflow editor's Test tab, the legal-basis register is on Country settings (red banner on Workflows while it blocks publication); /products opens Workflows | BUILT in PR 46 | FR-OPS-031 |
+| BR-WF-20 | An HTTP step may send personal data (names, date of birth, passport details, answers) only to a connection marked "may receive personal data", approved by a second administrator; only in a POST or PUT body; the run log names the fields, never the values | BUILT in PR 47 | FR-OPS-034 |
+| BR-WF-21 | A notification goes to the traveller, officers or both; officers see a bell with the unread count and a My notifications page; the claiming officer is told, else every officer with the step's role | BUILT in PR 47 | FR-OPS-035 |
+| BR-WF-22 | No Document activity: the officer asks for named documents (required or optional) and a form from the claimed case's Request information | BUILT in PR 47 | FR-OPS-036 |
+| BR-WF-23 | Additional information picks a form of Workflow > Forms (required); its question is the introduction | BUILT in PR 47 | FR-OPS-037 |
+| BR-WF-24 | "Applies to" is enforced when a service is submitted; "Auto process" is gone; each information step has its own result for conditions | BUILT in PR 47 | FR-OPS-038, FR-OPS-039 |
 
 ### 7.1 Test scenarios (risk matrices)
 
@@ -175,6 +180,10 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | TS-WF-01 | E2E | Workflow > Blocks lists passport-checks, risk-by-nationality and trip-recheck (v1 published); opening the TT pre-clearance shows block steps "Passport and watchlist checks", "Risk by nationality" and "Re-check before a trip" | READY TO TEST (PR 45) |
 | TS-WF-02 | INT | Create a new version of a workflow, delete the draft: it disappears; deleting a published version is refused | READY TO TEST (PR 45) |
 | TS-WF-03 | E2E | Workflow > Activities: the add form has no icon or colour field | READY TO TEST (PR 45) |
+| TS-WF-04 | E2E | Connections: propose a connection with "may receive personal data"; a second administrator applies it; an HTTP step can then send the surname; to the deployment's national-register the same service is refused | READY TO TEST (PR 47) |
+| TS-WF-05 | E2E | Add a Notification step to officers (role officer) before review; submit an application; the officer's bell shows 1; opening the message goes to the case and clears it | READY TO TEST (PR 47) |
+| TS-WF-06 | E2E | Claim a case, Request information with "Bank reference letter" (required) and a form; in the app, the traveller cannot send without the file; the officer sees the file and the form answers | READY TO TEST (PR 47) |
+| TS-WF-07 | E2E | Workflow > Activities: the category list has HTTP, Notification and Additional information; Additional information needs a form; there is no Auto process | READY TO TEST (PR 47) |
 
 ## Change log
 
@@ -197,3 +206,4 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | 0.15 | 19 Dec 2026 | O37-O39 built in PR 43: BR-CASE-10 information request documents and form, BR-XB-06/07 clarification and withdrawal with TS-XB-01/02, BR-HA-02 old tables dropped |
 | 0.16 | 19 Dec 2026 | BR-WF-11 to 14 several risk matrices per country, chosen in the workflow (ADR-069), TS-RM-01 to 03 |
 | 0.17 | 21 Dec 2026 | BR-WF-15 to 19 seeded blocks, activities without icon or colour, draft deletion, clickable risk matrix cards, Products page folded in (ADR-070), TS-WF-01 to 03 |
+| 0.18 | 21 Dec 2026 | BR-WF-20 to 24 activity changes (ADR-071): personal data to approved connections, officer notifications, officer document requests, forms for additional information, Applies to enforced; TS-WF-04 to 07 |
