@@ -74,7 +74,7 @@ public static partial class ActivityCatalogue
         if (!CountryCategories.Contains(body.Category))
         {
             problems.Add(body.Category == Document
-                ? "documents are asked for by the officer from the case (Request information), not by a workflow activity"
+                ? "the category document is no longer offered: the officer asks for documents from the case (Request information)"
                 : $"the category must be one of {string.Join(", ", CountryCategories)}; operational activities are built in");
         }
 

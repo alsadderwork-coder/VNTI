@@ -57,6 +57,30 @@ public sealed class WorkflowConnectionsTests(PostgresFixture postgres)
         Assert.Equal(JsonValueKind.Null, watchlist.GetProperty("problem").ValueKind);
         Assert.DoesNotContain(secret, live.GetRawText(), StringComparison.Ordinal);
 
+        // ADR-071: personal data goes only to a connection approved for it. The deployment's national-register is not;
+        // a service whose HTTP step sends the surname there is refused when submitted.
+        var seed = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Data", "Seeds"), "TT-*.CountryPack.json").Single();
+        var pack = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(seed, ct))!;
+        var definition = pack["definition"]!;
+        var steps = definition["workflow"]!["steps"]!.AsArray();
+        var firstId = steps[0]!["id"]!.GetValue<string>();
+        steps.Insert(0, System.Text.Json.Nodes.JsonNode.Parse($$"""{ "id": "cir", "type": "http", "next": "{{firstId}}", "http": { "connection": "national-register", "method": "POST", "path": "/person", "body": [ { "name": "surname", "fact": "person.surname" } ] } }"""));
+        var supervisor = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");
+        var draft = await supervisor.PostAsJsonAsync("/api/countries/TT/products", new { productCode = pack["productCode"]!.GetValue<string>(), name = pack["name"]!.GetValue<string>(), definition }, ct);
+        Assert.True(draft.IsSuccessStatusCode, await draft.Content.ReadAsStringAsync(ct));
+        var draftId = (await draft.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+        var refused = await supervisor.PostAsJsonAsync($"/api/countries/TT/products/{draftId}/publish", new { changeNote = "Sends personal data" }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("not approved to receive personal data", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
+        // A connection proposed for personal data shows it once applied.
+        var cir = await (await admin.PutAsJsonAsync("/api/countries/TT/workflow/connections/cir", new { baseUrl = "http://simulators:8080/national/v1/TT/", description = "Synthetic civil register", timeoutSeconds = 5, personalData = true, reason = "Civil register lookup." }, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.True(cir.GetProperty("details").GetProperty("personalData").GetBoolean());
+        (await second.PostAsJsonAsync($"/api/countries/TT/workflow/connection-changes/{cir.GetProperty("id").GetGuid()}/decision", new { approve = true }, ct)).EnsureSuccessStatusCode();
+        var managed = await admin.GetFromJsonAsync<JsonElement>("/api/countries/TT/workflow/connections/manage", ct);
+        Assert.True(managed.EnumerateArray().Single(c => c.GetProperty("name").GetString() == "cir").GetProperty("current").GetProperty("personalData").GetBoolean());
+        Assert.False(managed.EnumerateArray().Single(c => c.GetProperty("name").GetString() == "national-register").GetProperty("current").GetProperty("personalData").GetBoolean());
+
         // Removal is a change like any other.
         var removal = await (await second.PostAsJsonAsync("/api/countries/TT/workflow/connections/watchlist/removal", new { reason = "No longer used." }, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
         (await admin.PostAsJsonAsync($"/api/countries/TT/workflow/connection-changes/{removal.GetProperty("id").GetGuid()}/decision", new { approve = true }, ct)).EnsureSuccessStatusCode();
