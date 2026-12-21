@@ -103,6 +103,10 @@ public sealed class PilotStack : IAsyncDisposable
             builder.UseSetting("Federation:TrustBundlePath", secrets.TrustBundlePath);
             builder.UseSetting("Kafka:Enabled", "false");
             builder.UseSetting("Providers:SimulatorBaseUrl", "http://simulators/");
+            // The screening adapter samples (JM token, TT client id and secret); the simulators check only that one is sent.
+            builder.UseSetting("Business:Screening:Token", "test-token");
+            builder.UseSetting("Business:Screening:ClientId", "test-client");
+            builder.UseSetting("Business:Screening:ClientSecret", "test-secret");
             builder.ConfigureTestServices(services =>
             {
                 services.AddSingleton<IStartupFilter, RemoteAddressFilter>().ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router)));
@@ -412,6 +416,10 @@ public sealed class PilotStack : IAsyncDisposable
         {
             builder.UseEnvironment("Testing");
             builder.UseSetting("Providers:SimulatorBaseUrl", "http://simulators/");
+            // The screening adapter samples (JM token, TT client id and secret); the simulators check only that one is sent.
+            builder.UseSetting("Business:Screening:Token", "test-token");
+            builder.UseSetting("Business:Screening:ClientId", "test-client");
+            builder.UseSetting("Business:Screening:ClientSecret", "test-secret");
             builder.ConfigureTestServices(services => services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router))));
         });
 

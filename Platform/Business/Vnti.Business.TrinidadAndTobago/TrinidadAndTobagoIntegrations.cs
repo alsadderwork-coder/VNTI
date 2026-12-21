@@ -1,11 +1,14 @@
 using Vnti.Business.Api.Common;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Vnti.Business.Api.Common.Adapters;
+using Vnti.Business.TrinidadAndTobago.Screening;
 using Vnti.Core.Services.Providers;
 
 namespace Vnti.Business.TrinidadAndTobago;
 
 /// <summary>
-/// Trinidad and Tobago's integration services (ADR-032 A1, ADR-044 Business host). Pilot: every adapter is still the simulator, at the address
+/// Trinidad and Tobago's integration services (ADR-032 A1, ADR-044 Business host). Pilot: every adapter except screening is still the simulator, at the address
 /// configured for TT (Business:&lt;Integration&gt;:BaseUrl), with TT's own merchant for payments. Replace an adapter
 /// here when TT contracts the real system (its payment gateway, the civil ID or KYC provider, its border system).
 /// </summary>
@@ -36,7 +39,10 @@ public sealed class TrinidadAndTobagoIntegrations : ICountryIntegrations
         // TT's national ETA or eVisa system, for products linked to it (ADR-033 R2).
         builder.AddHttpAdapter<INationalAuthorisationProvider>(AdapterIds.NationalAuthorisation, builder.BaseUrlOf("NationalAuthorisation"), (http, _) => new SimulatorNationalAuthorisationProvider(http, Country));
         builder.AddHttpAdapter<IIdentitySessionProvider>(AdapterIds.IdentitySession, builder.BaseUrlOf("IdentitySession"), (http, _) => new SimulatorIdentitySessionProvider(http, Country));
-        builder.AddHttpAdapter<IScreeningProvider>(AdapterIds.Screening, builder.BaseUrlOf("Screening"), (http, _) => new SimulatorScreeningProvider(http));
+        // Worked sample (synthetic contract): TT screens against its own watchlist service (docs/development/country-adapter-sample.md).
+        var credentials = new TrinidadWatchlistCredentials(builder.Settings["Screening:ClientId"], builder.Settings["Screening:ClientSecret"]);
+        builder.AddHttpAdapter<IScreeningProvider>(AdapterIds.Screening, builder.BaseUrlOf("Screening"), (http, sp) =>
+            new TrinidadWatchlistProvider(http, credentials, sp.GetRequiredService<ILogger<TrinidadWatchlistProvider>>()));
         builder.AddHttpAdapter<ISltdProvider>(AdapterIds.Sltd, builder.BaseUrlOf("Sltd"), (http, _) => new SimulatorSltdProvider(http));
         builder.AddHttpAdapter<IFinancialEvidenceProvider>(AdapterIds.Financial, builder.BaseUrlOf("Financial"), (http, _) => new SimulatorFinancialEvidenceProvider(http));
     }

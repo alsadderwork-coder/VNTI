@@ -21,6 +21,10 @@ builder.Services.AddSingleton(register);
 builder.Services.AddSingleton<ICivilRegisterStore>(string.IsNullOrWhiteSpace(register.ConnectionString)
     ? new InMemoryCivilRegisterStore()
     : new PostgresCivilRegisterStore(register.ConnectionString));
+// The Checks page: watchlists and stolen documents (synthetic), in the simulators' database when one is configured.
+var checksConnection = builder.Configuration["Simulator:Checks:ConnectionString"] is { Length: > 0 } checksDb ? checksDb : register.ConnectionString;
+builder.Services.AddSingleton<IChecksStore>(string.IsNullOrWhiteSpace(checksConnection) ? new InMemoryChecksStore() : new PostgresChecksStore(checksConnection));
+builder.Services.AddSingleton<ChecksState>();
 builder.Services.AddHttpClient("webhooks", c => c.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddHttpClient("nodes", c => c.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.ConfigureHttpJsonOptions(json => json.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
@@ -31,14 +35,19 @@ builder.Services.AddSingleton<DemoSeeder>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<DemoSeeder>());
 
 var app = builder.Build();
-if (register.Enabled)
+if (register.Enabled || !string.IsNullOrWhiteSpace(checksConnection))
 {
     // Bounded retries: the database may still be starting with the stack.
     for (var attempt = 1; ; attempt++)
     {
         try
         {
-            await app.Services.GetRequiredService<ICivilRegisterStore>().InitialiseAsync(CancellationToken.None);
+            if (register.Enabled)
+            {
+                await app.Services.GetRequiredService<ICivilRegisterStore>().InitialiseAsync(CancellationToken.None);
+            }
+
+            await app.Services.GetRequiredService<IChecksStore>().InitialiseAsync(CancellationToken.None);
             break;
         }
         catch (Exception e) when (attempt < 30 && e is Npgsql.NpgsqlException or System.Net.Sockets.SocketException)
@@ -50,6 +59,8 @@ if (register.Enabled)
 
 app.MapCivilRegister();
 app.MapJordanWatchlist();
+app.MapNationalWatchlists();
+app.MapChecks();
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
 app.MapProviderConsoles(json);
@@ -70,6 +81,7 @@ app.MapGet("/", () => Results.Content(SimUi.Page("VNTI simulators", "VNTI simula
       <a class="card tile" href="/residence/jo"><div class="k">Immigration records</div><h3>Residence permits</h3><p>Synthetic permits per member country (change jo in the address), checked when a resident signs up.</p></a>
       <a class="card tile" href="/verifier"><div class="k">Verifier</div><h3>Carrier and border check</h3><p>Ask a node whether a passport holds a valid authorisation.</p></a>
       <a class="card tile" href="/mailbox"><div class="k">Notifications</div><h3>Mailbox</h3><p>Every email and SMS the platform sent.</p></a>
+      <a class="card tile" href="/checks"><div class="k">Government system</div><h3>Watchlists and stolen documents</h3><p>National watchlists per country, the shared UN list and SLTD, service switches and the queries each country made.</p></a>
       <a class="card tile" href="/outages"><div class="k">Resilience</div><h3>Provider outages</h3><p>Switch a provider off to show degraded operation.</p></a>
       <a class="card tile" href="/seed"><div class="k">Demo data</div><h3>Seed travellers</h3><p>Create the synthetic demo travellers and applications.</p></a>
       {{(register.Enabled ? $"<a class=\"card tile\" href=\"/registry/{register.Country.ToLowerInvariant()}\"><div class=\"k\">Civil register</div><h3>{register.Country} register and PKD</h3><p>Synthetic citizens and the CSCA material for chip checks.</p></a>" : string.Empty)}}
@@ -227,23 +239,31 @@ app.MapPost("/financial/v1/documents", (FinancialDocumentRequest request, Simula
 app.MapPost("/financial/v1/open-banking", (OpenBankingRequest request, SimulatorState state) =>
     state.IsDown("financial") ? Results.StatusCode(503) : Results.Ok(SyntheticFinancialProvider.OpenBanking(request)));
 
-app.MapPost("/screening/v1/checks", (ScreeningRequest request, SimulatorState state) =>
+app.MapPost("/screening/v1/checks", async (ScreeningRequest request, HttpRequest http, SimulatorState state, ChecksState checks, IChecksStore store, CancellationToken ct) =>
 {
-    // Three synthetic sources: an official sanctions list, a national watchlist and a commercial PEP
-    // feed. Each answers with its own list version; switching "screening" off takes the official ones down.
-    var officialDown = state.IsDown("screening");
+    // Three synthetic sources: the UN sanctions list (shared), the asking country's national watchlist and a commercial
+    // PEP feed. Entries come from the Checks page (/checks); the old surname shortcuts still work. Switching "screening"
+    // off, for every country or for the asking one, takes the official sources down.
+    var country = CheckLists.CountryOf(http);
+    var officialDown = state.IsDown("screening") || checks.IsDown(country, ChecksState.Screening);
     var surname = request.Surname.ToUpperInvariant();
     var attributes = $"name={request.GivenNames} {request.Surname}; dob={request.DateOfBirth:yyyy-MM-dd}; nationality={request.Nationality}";
+    var entries = await store.WatchAsync(ct);
+    var listed = CheckMatcher.Match(entries, country, request.GivenNames, request.Surname, request.DateOfBirth);
+    var sanctionsVersion = CheckMatcher.Edition(entries, null, "2026-12-01").Edition;
     var hits = new List<object>();
-    if (!officialDown && surname.Contains("SANCTION", StringComparison.Ordinal))
+    if (!officialDown && (surname.Contains("SANCTION", StringComparison.Ordinal) || listed.Any(e => e.Country is null)))
     {
-        hits.Add(new { source = "sim-sanctions", sourceKind = "Official", listVersion = "2026-12-01", matchType = "match", confidence = 0.97m, matchAttributes = attributes });
+        var entry = listed.FirstOrDefault(e => e.Country is null);
+        hits.Add(new { source = "sim-sanctions", sourceKind = "Official", listVersion = sanctionsVersion, matchType = entry?.Decision == CheckLists.Review ? "possibleMatch" : "match", confidence = 0.97m, matchAttributes = attributes });
     }
 
-    var watchlistVersion = state.WatchlistAdditions.IsEmpty ? "2026-12-10" : $"2026-12-10+{state.WatchlistAdditions.Count}";
-    if (!officialDown && (surname.Contains("WATCH", StringComparison.Ordinal) || state.WatchlistAdditions.ContainsKey(request.Surname)))
+    var watchlistBase = state.WatchlistAdditions.IsEmpty ? "2026-12-10" : $"2026-12-10+{state.WatchlistAdditions.Count}";
+    var watchlistVersion = country is null ? watchlistBase : CheckMatcher.Edition(entries, country, watchlistBase).Edition;
+    var national = listed.FirstOrDefault(e => e.Country is not null);
+    if (!officialDown && (surname.Contains("WATCH", StringComparison.Ordinal) || state.WatchlistAdditions.ContainsKey(request.Surname) || national is not null))
     {
-        hits.Add(new { source = "sim-national-watchlist", sourceKind = "Official", listVersion = watchlistVersion, matchType = "possibleMatch", confidence = 0.71m, matchAttributes = $"name={request.Surname}; dob={request.DateOfBirth:yyyy-MM-dd}" });
+        hits.Add(new { source = "sim-national-watchlist", sourceKind = "Official", listVersion = watchlistVersion, matchType = national?.Decision == CheckLists.Match ? "match" : "possibleMatch", confidence = national?.Decision == CheckLists.Match ? 0.95m : 0.71m, matchAttributes = $"name={request.Surname}; dob={request.DateOfBirth:yyyy-MM-dd}" });
     }
 
     if (surname.Contains("PEP", StringComparison.Ordinal))
@@ -251,12 +271,14 @@ app.MapPost("/screening/v1/checks", (ScreeningRequest request, SimulatorState st
         hits.Add(new { source = "sim-commercial-pep", sourceKind = "Commercial", listVersion = "2026-12-12", matchType = "match", confidence = 0.88m, matchAttributes = attributes });
     }
 
+    var reference = $"scr-{Guid.NewGuid():N}"[..20];
+    checks.Log(new CheckLogEntry(DateTimeOffset.UtcNow, country, ChecksState.Screening, request.Surname, officialDown ? "unavailable" : hits.Count == 0 ? "clear" : $"{hits.Count} hit(s)", reference));
     return Results.Ok(new
     {
-        reference = $"scr-{Guid.NewGuid():N}"[..20],
+        reference,
         sources = new object[]
         {
-            new { source = "sim-sanctions", kind = "Official", listVersion = officialDown ? null : "2026-12-01", available = !officialDown },
+            new { source = "sim-sanctions", kind = "Official", listVersion = officialDown ? null : sanctionsVersion, available = !officialDown },
             new { source = "sim-national-watchlist", kind = "Official", listVersion = officialDown ? null : watchlistVersion, available = !officialDown },
             new { source = "sim-commercial-pep", kind = "Commercial", listVersion = "2026-12-12", available = true },
         },
@@ -290,15 +312,22 @@ app.MapPut("/border/v1/authorisations/{number}", (string number, BorderRecord re
 app.MapGet("/border/v1/authorisations/{number}", (string number, SimulatorState state) =>
     state.BorderAuthorisations.TryGetValue(number, out var record) ? Results.Ok(record) : Results.NotFound());
 
-app.MapPost("/sltd/v1/checks", (SltdRequest request, SimulatorState state) =>
+app.MapPost("/sltd/v1/checks", async (SltdRequest request, HttpRequest http, SimulatorState state, ChecksState checks, IChecksStore store, CancellationToken ct) =>
 {
-    if (state.IsDown("sltd"))
+    // One shared SLTD (as INTERPOL's), queried by each country through its own NCB. Documents come from the Checks page;
+    // a number starting with LOST is still reported stolen.
+    var country = CheckLists.CountryOf(http);
+    if (state.IsDown("sltd") || checks.IsDown(country, ChecksState.Sltd))
     {
+        checks.Log(new CheckLogEntry(DateTimeOffset.UtcNow, country, ChecksState.Sltd, SimUi.Mask(request.DocumentNumber), "unavailable", null));
         return Results.StatusCode(503);
     }
 
-    var result = request.DocumentNumber.ToUpperInvariant().StartsWith("LOST", StringComparison.Ordinal) ? "match" : "clear";
-    return Results.Ok(new { reference = $"sltd-{Guid.NewGuid():N}"[..20], result });
+    var stolen = CheckMatcher.Stolen(await store.StolenAsync(ct), request.IssuingCountry, request.DocumentNumber);
+    var result = stolen is not null || request.DocumentNumber.ToUpperInvariant().StartsWith("LOST", StringComparison.Ordinal) ? "match" : "clear";
+    var reference = $"sltd-{Guid.NewGuid():N}"[..20];
+    checks.Log(new CheckLogEntry(DateTimeOffset.UtcNow, country, ChecksState.Sltd, $"{request.IssuingCountry} {SimUi.Mask(request.DocumentNumber)}", stolen is null ? result : $"{result} ({stolen.Status})", reference));
+    return Results.Ok(new { reference, result });
 });
 
 // Payments: hosted checkout page plus signed webhook to the merchant node.

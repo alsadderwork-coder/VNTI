@@ -6,9 +6,10 @@ namespace Vnti.Simulation.Api;
 /// <summary>
 /// SYNTHETIC Jordanian watchlist service, the counterpart of the worked adapter sample in Vnti.Business.Jordan
 /// (docs/development/country-adapter-sample.md). Its contract is made up and is not any real Jordanian system. It answers
-/// like the generic screening simulator so demo results stay the same: a surname containing SANCTION is a HIT on the UN
-/// list, WATCH (or a surname added through POST /screening/v1/watchlist) is a REVIEW on the national list, and switching
-/// "screening" off reports both lists DOWN. It only checks that an API key is sent, not its value.
+/// from the Checks page (/checks: the shared UN list and Jordan's national list), and like the generic screening simulator
+/// for the old shortcuts: a surname containing SANCTION is a HIT on the UN list, WATCH (or a surname added through
+/// POST /screening/v1/watchlist) is a REVIEW on the national list. Switching "screening" off, for every country or for
+/// Jordan, reports both lists DOWN. It only checks that an API key is sent, not its value.
 /// </summary>
 public static class JordanWatchlistEndpoints
 {
@@ -16,7 +17,7 @@ public static class JordanWatchlistEndpoints
 
     public static void MapJordanWatchlist(this WebApplication app)
     {
-        app.MapPost(Path, (HttpRequest http, JoInquiry? inquiry, SimulatorState state) =>
+        app.MapPost(Path, async (HttpRequest http, JoInquiry? inquiry, SimulatorState state, ChecksState checks, IChecksStore store, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(http.Headers["X-Api-Key"]))
             {
@@ -24,33 +25,26 @@ public static class JordanWatchlistEndpoints
             }
 
             if (inquiry?.Person is null || string.IsNullOrWhiteSpace(inquiry.InquiryRef) || inquiry.Lists is not { Count: > 0 }
-                || !DateOnly.TryParseExact(inquiry.Person.BirthDate, "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+                || !DateOnly.TryParseExact(inquiry.Person.BirthDate, "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var birthDate))
             {
                 return Results.BadRequest(new { error = "inquiry_ref, person with birth_date dd/MM/yyyy and lists are required" });
             }
 
-            var down = state.IsDown("screening");
-            var surname = inquiry.Person.FamilyNameLatin?.Trim() ?? string.Empty;
-            var nationalEdition = state.WatchlistAdditions.IsEmpty ? "JO-NAT-2026.50" : $"JO-NAT-2026.50+{state.WatchlistAdditions.Count}";
+            var search = await NationalWatchlistSearch.RunAsync("JO", inquiry.Person.FirstNameLatin, inquiry.Person.FamilyNameLatin, birthDate, state, checks, store, "UN-2026-12-01", "JO-NAT-2026.50", ct);
             var lists = inquiry.Lists.Select(code => code.ToUpperInvariant()).Distinct().Select(code => code switch
             {
-                "UN" => new JoList(code, down ? null : "UN-2026-12-01", down ? "DOWN" : "OK"),
-                "NATIONAL" => new JoList(code, down ? null : nationalEdition, down ? "DOWN" : "OK"),
+                CheckLists.Un => new JoList(code, search.Down ? null : search.UnEdition, search.Down ? "DOWN" : "OK"),
+                CheckLists.National => new JoList(code, search.Down ? null : search.NationalEdition, search.Down ? "DOWN" : "OK"),
                 _ => new JoList(code, null, "DOWN"),
             }).ToList();
 
-            var candidates = new List<JoCandidate>();
-            if (!down && lists.Any(l => l.Code == "UN") && surname.Contains("SANCTION", StringComparison.OrdinalIgnoreCase))
-            {
-                candidates.Add(new JoCandidate("UN", "HIT", 97, ["family_name", "first_name", "birth_date"]));
-            }
-
-            if (!down && lists.Any(l => l.Code == "NATIONAL") && (surname.Contains("WATCH", StringComparison.OrdinalIgnoreCase) || state.WatchlistAdditions.ContainsKey(surname)))
-            {
-                candidates.Add(new JoCandidate("NATIONAL", "REVIEW", 71, ["family_name", "birth_date"]));
-            }
-
-            return Results.Ok(new JoAnswer(inquiry.InquiryRef, $"JOWL-{Guid.NewGuid():N}"[..17], lists, candidates));
+            var candidates = search.Hits
+                .Where(h => lists.Any(l => l.Code == h.List))
+                .Select(h => new JoCandidate(h.List, h.Decision == CheckLists.Match ? "HIT" : "REVIEW", h.Decision == CheckLists.Match ? 97 : 71, h.MatchedOn))
+                .ToList();
+            var answer = new JoAnswer(inquiry.InquiryRef, $"JOWL-{Guid.NewGuid():N}"[..17], lists, candidates);
+            search.Log(checks, answer.ServiceRef);
+            return Results.Ok(answer);
         });
     }
 
