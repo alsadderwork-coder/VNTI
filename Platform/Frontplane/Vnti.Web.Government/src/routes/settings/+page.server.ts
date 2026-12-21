@@ -5,6 +5,7 @@ import { onSessionEnd } from '#lib/server/guard.js';
 import { requirePermission } from '#lib/server/supervisor.js';
 import { P, can } from '#lib/permissions.js';
 import { i18n } from '#lib/i18n.js';
+import type { LegalBasisView } from '#lib/types.js';
 import type { Catalogue } from '#lib/designer/types.js';
 import type { RiskMatrix } from '#lib/settings/RiskMatrixEditor.svelte';
 import type { Actions, PageServerLoad } from './$types';
@@ -45,17 +46,19 @@ export type SettingsVersion = {
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const account = requirePermission(locals, P.settingsManage);
-	const [versions, retention, catalogue, blocks] = await Promise.all([
+	const [versions, retention, catalogue, blocks, legalBasis] = await Promise.all([
 		api.call<SettingsVersion[]>(cookies, countryPath('/settings')).catch(onSessionEnd),
 		// Governance settings stay in deployment configuration (agreed between countries); shown, not edited.
 		can(account, P.reportsRead) ? api.call<Record<string, unknown>>(cookies, countryPath('/retention')).catch(() => null) : null,
 		// ADR-049: the facts risk criteria can read are the workflow's condition facts.
 		api.call<Catalogue>(cookies, countryPath('/workflow/catalogue')).catch(() => null),
 		// OP item 11: published blocks a country may choose as its screening workflow.
-		api.call<{ code: string; name: string; status: string; versionNumber: number }[]>(cookies, countryPath('/workflow/blocks')).catch(() => [])
+		api.call<{ code: string; name: string; status: string; versionNumber: number }[]>(cookies, countryPath('/workflow/blocks')).catch(() => []),
+		// ADR-033 R3: the legal-basis register (moved here from the Products page, 21 Dec 2026).
+		api.call<LegalBasisView>(cookies, countryPath('/legal-basis')).catch(() => null)
 	]);
 	const screeningChoices = [...new Map(blocks.filter((b) => b.status === 'Published').map((b) => [b.code, b.name])).entries()];
-	return { versions, retention, catalogue, screeningChoices, me: account.id };
+	return { versions, retention, catalogue, screeningChoices, legalBasis, me: account.id };
 };
 
 const num = (v: FormDataEntryValue | null) => (v === null || String(v).trim() === '' ? null : Number(v));

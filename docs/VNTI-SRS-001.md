@@ -45,7 +45,7 @@ security team, government stakeholders, and Claude Code\
 | 3.6 | 19 December 2026 | Ahmad (thread "Explain officer portal pages", 18 December 11:49 UTC to 19 December 09:11 UTC, items he asked to add to the plan; 09:11 UTC "start new thread to implement the changes") | ADR-064 to ADR-068: new section 6.19 (FR-OPS-001 to FR-OPS-018), acceptance tests AT-075 to AT-084. Withdrawn: movement compliance FR-MOV-008 to FR-MOV-015 (ADR-064) and the home-country attestation FR-PRG-001 to FR-PRG-003 (ADR-065). Section 7.3 requests go directly between nodes (ADR-066). The agreed behaviour for testers is docs/requirements/VNTI-BRD-002-government-portal.md. Assumptions A280 to A318, open items O37 to O40 |
 | 3.7 | 19 December 2026 | Ahmad (12:11 UTC "lets implement these: O37 ... O38 ... O39 ... O40 ... and add it to the SRS/BRD document") | New section 6.20 (FR-OPS-019 to FR-OPS-022), acceptance tests AT-085 to AT-088: the traveller's answer to an information request carries the requested documents and the named form (web and Android app); country requests get a clarification round trip and can be withdrawn before the answer; the unused home-attestation and stay-compliance tables are dropped with their rows (synthetic data only). Assumptions A319 to A328; open items O37 to O40 closed |
 | 3.8 | 19 December 2026 | Ahmad (18:48 UTC "should not i have multiple risk matrix and i can use it dynamically in the work flow"; 18:49 UTC "yes and add seed data for simulation risk matrix and reflect it to existing work flow") | ADR-069: new section 6.21 (FR-OPS-023 to FR-OPS-026), acceptance tests AT-089 to AT-091: a library of named, versioned risk matrices per country with dual control; the risk assessment step names one, pinned and copied in at submission; the country settings matrix stays the default; each case records the matrix that produced its level. Seed packs carry demo matrices and choose them by nationality. Assumptions A329 to A336, open item O41 |
-| 3.9 | 21 December 2026 | Ahmad (05:33 UTC "reusable blocks ... should be used instead of repeating activities ... remove the color and icon from the workflow activities ... i cannot delete draft workflow ... risk matrix ... not clickable") | ADR-070: new section 6.22 (FR-OPS-027 to FR-OPS-030), acceptance tests AT-092 to AT-094: seeded workflows place reusable blocks; country activities without icon or colour; draft versions of workflows, blocks, activities and risk matrices can be deleted. Assumptions A337 to A341 |
+| 3.9 | 21 December 2026 | Ahmad (05:33 UTC "reusable blocks ... should be used instead of repeating activities ... remove the color and icon from the workflow activities ... i cannot delete draft workflow ... risk matrix ... not clickable") | ADR-070: new section 6.22 (FR-OPS-027 to FR-OPS-031), acceptance tests AT-092 to AT-094: seeded workflows place reusable blocks; country activities without icon or colour; draft versions of workflows, blocks, activities and risk matrices can be deleted; the Products page is folded into Workflows and Country settings. Assumptions A337 to A342 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -2222,6 +2222,11 @@ be audited.
 
 **FR-OPS-030 (P2):** On the risk matrices page each matrix card MUST open
 the matrix.
+
+**FR-OPS-031 (P2):** The government portal MUST NOT keep a separate Products
+page: new services are created from Workflows, the policy simulation runs from
+the workflow editor, and the legal-basis register is shown on Country settings,
+with a banner on Workflows while it blocks publication.
 
 Acceptance tests:
 

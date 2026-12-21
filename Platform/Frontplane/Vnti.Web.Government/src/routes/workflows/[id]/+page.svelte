@@ -19,6 +19,7 @@
 	import FlowDesigner from '#lib/designer/FlowDesigner.svelte';
 	import DefaultFlowBar from '#lib/designer/DefaultFlowBar.svelte';
 	import type { DryRunResult, Validation } from '#lib/designer/types.js';
+	import SimulationCard from '#lib/products/SimulationCard.svelte';
 	import type { Step } from '#lib/workflow.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
@@ -255,6 +256,11 @@
 			</Alert>
 		{/if}
 	{:else if tab === 'test'}
+		<div class="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4">
+			<p class="min-w-0 flex-1 text-xs text-muted-foreground">{t('prod.sim.synthetic')}</p>
+			<form method="POST" action="?/simulate" use:enhance={() => async ({ update }) => update({ reset: false })}><Button size="sm" variant="outline" type="submit"><FlaskConical class="size-4" />{t('prod.simulate')}</Button></form>
+		</div>
+		<SimulationCard sim={form && 'simulation' in form ? form.simulation : null} {t} {status} />
 		<div class="grid gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]">
 			<div class="grid content-start gap-3 rounded-xl border bg-card p-4 animate-enter">
 				<p class="text-xs text-muted-foreground">{t('des.dryRunHelp')}</p>
