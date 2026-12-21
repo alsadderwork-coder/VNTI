@@ -165,6 +165,7 @@ main node GET /api/countries/{countryCode}/cross-border-requests/options cross-b
 main node GET /api/countries/{countryCode}/cross-border-requests/outgoing cross-border.request country
 main node GET /api/countries/{countryCode}/forms products.manage country
 main node GET /api/countries/{countryCode}/forms/{code} products.manage country
+main node GET /api/countries/{countryCode}/information-request-forms applications.decide country
 main node GET /api/countries/{countryCode}/integration-clients integration-clients.manage country
 main node GET /api/countries/{countryCode}/integration-clients/options integration-clients.manage country
 main node GET /api/countries/{countryCode}/integrations reports.read country
