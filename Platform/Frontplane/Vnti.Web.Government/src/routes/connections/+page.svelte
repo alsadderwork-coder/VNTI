@@ -29,6 +29,7 @@
 		<dt class="text-muted-foreground">{t('con.auth')}</dt>
 		<dd dir="ltr">{d.authHeader ? `${d.authHeader}: ${d.authScheme ? `${d.authScheme} ` : ''}••••` : t('con.noAuth')}</dd>
 		<dt class="text-muted-foreground">{t('con.timeout')}</dt><dd>{t('con.seconds', { n: d.timeoutSeconds })}</dd>
+		<dt class="text-muted-foreground">{t('con.personalData')}</dt><dd>{d.personalData ? t('con.personalData.yes') : t('con.personalData.no')}</dd>
 		{#if d.description}<dt class="text-muted-foreground">{t('con.description')}</dt><dd>{d.description}</dd>{/if}
 	</dl>
 {/snippet}
@@ -47,6 +48,7 @@
 		<Label>{t('con.authScheme')}<Input name="authScheme" dir="ltr" value={d?.authScheme ?? ''} placeholder="Bearer" class="font-mono" /></Label>
 		<Label class="sm:col-span-2">{t('con.secret')}<Input name="secret" type="password" autocomplete="new-password" maxlength={4096} /><span class="text-xs font-normal text-muted-foreground">{d?.secretConfigured ? t('con.secretKeep') : t('con.secretHelp')}</span></Label>
 		{#if d?.secretConfigured}<label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="clearSecret" />{t('con.clearSecret')}</label>{/if}
+		<label class="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="personalData" checked={d?.personalData ?? false} class="mt-1" /><span>{t('con.personalData.label')}<span class="block text-xs text-muted-foreground">{t('con.personalData.help')}</span></span></label>
 		<Label class="sm:col-span-2">{t('con.descriptionLabel')}<Input name="description" maxlength={500} value={d?.description ?? ''} /></Label>
 		<Label class="sm:col-span-2">{t('con.reason')}<span class="text-destructive">*</span><Input name="reason" required minlength={3} maxlength={1000} /></Label>
 		<div class="sm:col-span-2"><Button type="submit">{t('con.propose')}</Button></div>

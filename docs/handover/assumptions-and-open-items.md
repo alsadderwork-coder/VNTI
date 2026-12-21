@@ -350,6 +350,13 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A340 | Icon and colour dropped | Country activities no longer carry an icon or colour; stored values in older versions are ignored, not removed | Ahmad 21 Dec 05:33 UTC | Restore the fields |
 | A341 | What can be deleted | Only a draft version; the last version of a workflow or block code also removes its library row; deletion is audited, not soft-deleted | Drafts were never in use by a case | Soft delete |
 | A342 | Where the Products page parts went | New service on Workflows; Simulate in the workflow editor Test tab; legal basis on Country settings plus a banner on Workflows; /products redirects to /workflows | Ahmad chose "Fold in and remove Products" (card, 21 Dec 06:00 UTC); placement is my choice | Other placement |
+| A343 | Who decides that a system may receive personal data | Two administrators of the country, per connection ("may receive personal data"); VNTI does not judge whether calling a given system is lawful (ADR-071) | Ahmad 07:12 UTC: HTTP may send everything for internal systems; the per-connection switch is my safeguard | Ahmad, or each country's legal review |
+| A344 | Which personal fields an HTTP step can send | Given names, surname, date of birth, passport number, document type, issuing country, passport expiry and the traveller's answers; no photo or biometrics (not in the case package) and no contact details (not offered) | What the case package holds | More fields |
+| A345 | Personal data only in a body | A step sending personal data must use POST or PUT, so the data never sits in a URL or a server log line | My choice | Allow GET |
+| A346 | Which officers a notification reaches | The officer who claimed the case; otherwise every active officer account holding the step's role (main or extra role), at most 200; told in the government portal only, no e-mail yet | Ahmad 07:12 UTC: officer, submitter or both; recipient rule is my choice | E-mail, or other rule |
+| A347 | Older Document activities | Versions published before ADR-071 still run where a service uses them; no new Document activity or version can be saved | Ahmad 07:12 UTC: documents are an officer action | Migrate or block old versions |
+| A348 | Additional information question | Kept as the introduction shown above the form; the form is required and must exist when the activity is submitted | Ahmad 07:12 UTC: use the forms already built | Drop the question |
+| A349 | Auto process | Removed from the page; the stored value is ignored. It never changed how a step ran | O42 finding | Give it a meaning |
 
 ## Open items that need Ahmad or real environments
 
@@ -396,3 +403,4 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O39 | Closed 19 December 2026: tables dropped with their rows by Node 0052 and Vault 0034 (FR-OPS-022, A326) | Closed |
 | O40 | Closed 19 December 2026: app screen for information requests with documents and form; Suspended and Revoked described (A328) | Closed |
 | O41 | Workflow export (format 2) does not carry risk matrices: an imported workflow that names one fails submission until a matrix with that code is published on the importing node; the dry run does not evaluate risk | Next workflow round |
+| O42 | Closed 21 December 2026 (ADR-071): "Applies to" is enforced at submission, "Auto process" removed, each information step writes info.<stepId>.result | Closed |

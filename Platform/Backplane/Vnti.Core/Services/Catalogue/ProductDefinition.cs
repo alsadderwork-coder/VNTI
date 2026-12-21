@@ -704,13 +704,24 @@ public sealed record HttpStepConfig(
     public const int MaxOutputs = 10;
     public static readonly IReadOnlyList<string> Methods = ["GET", "POST", "PUT"];
 
-    /// <summary>Facts an HTTP step may send. Identity data (names, document number, date of birth) never leaves by this route.</summary>
-    public static bool MaySend(string fact) =>
+    /// <summary>
+    /// Facts an HTTP step may send. Personal data (names, date of birth, document, answers) may be sent too, but only
+    /// to a connection approved to receive it (Ahmad 21 Dec 2026: internal systems such as a national register or the
+    /// NCB); the runtime refuses the call otherwise.
+    /// </summary>
+    public static bool MaySend(string fact) => HttpFacts.IsPersonal(fact) || MaySendWithoutPersonalData(fact);
+
+    /// <summary>The body fields that carry personal data; non-empty means the connection must allow it.</summary>
+    public IReadOnlyList<HttpField> PersonalFields() => (Body ?? []).Where(f => HttpFacts.IsPersonal(f.Fact)).ToList();
+
+    /// <summary>Case facts any connection may receive.</summary>
+    public static bool MaySendWithoutPersonalData(string fact) =>
         fact is WorkflowFacts.Expedited or WorkflowFacts.Priority or WorkflowFacts.FirstVisit or WorkflowFacts.PartiallyVerified or WorkflowFacts.VettingBasis or WorkflowFacts.Nationality
             or WorkflowFacts.AllSatisfied or WorkflowFacts.FirstApproved or HttpFacts.ApplicationNumber or HttpFacts.ProductCode or HttpFacts.ProductVersion
         || fact.StartsWith(WorkflowFacts.ActivityPrefix, StringComparison.Ordinal)
         || fact.StartsWith(WorkflowFacts.FindingPrefix, StringComparison.Ordinal)
-        || fact.StartsWith(WorkflowFacts.HttpPrefix, StringComparison.Ordinal);
+        || fact.StartsWith(WorkflowFacts.HttpPrefix, StringComparison.Ordinal)
+        || fact.StartsWith(WorkflowFacts.InformationPrefix, StringComparison.Ordinal);
 }
 
 /// <summary>Facts that only HTTP steps send: references of the case, not of the person.</summary>
@@ -719,6 +730,23 @@ public static class HttpFacts
     public const string ApplicationNumber = "application.number";
     public const string ProductCode = "application.productCode";
     public const string ProductVersion = "application.productVersion";
+
+    // Personal data: only a connection approved for it receives these.
+    public const string GivenNames = "person.givenNames";
+    public const string Surname = "person.surname";
+    public const string DateOfBirth = "person.dateOfBirth";
+    public const string DocumentNumber = "document.number";
+    public const string DocumentType = "document.type";
+    public const string DocumentIssuingCountry = "document.issuingCountry";
+    public const string DocumentExpiresOn = "document.expiresOn";
+
+    public static readonly IReadOnlyList<string> Personal = [GivenNames, Surname, DateOfBirth, DocumentNumber, DocumentType, DocumentIssuingCountry, DocumentExpiresOn];
+
+    /// <summary>Personal fields and the traveller's answers.</summary>
+    public static bool IsPersonal(string fact) => Personal.Contains(fact) || fact.StartsWith(WorkflowFacts.AnswerPrefix, StringComparison.Ordinal);
+
+    /// <summary>Facts only HTTP steps read: case references and personal data, which conditions never see.</summary>
+    public static bool IsHttpOnly(string fact) => fact is ApplicationNumber or ProductCode or ProductVersion || Personal.Contains(fact);
 }
 
 public sealed record HttpField(string Name, string Fact);
@@ -727,9 +755,42 @@ public sealed record HttpField(string Name, string Fact);
 public sealed record HttpOutput(string Name, string Path);
 
 /// <summary>ADR-038: a message to the traveller; only the notification placeholders may appear in it (FR-NOT-003).</summary>
-public sealed record NotificationStepConfig(string Message)
+/// <summary>
+/// ADR-038, recipients by Ahmad 21 Dec 2026: the traveller (through their home service), this country's officers, or
+/// both. Officers are the one who has claimed the case, or else every active account holding <see cref="OfficerRole"/>.
+/// </summary>
+public sealed record NotificationStepConfig(string Message, string? Recipients = null, string? OfficerRole = null)
 {
     public const int MaxLength = 500;
+
+    public const string Traveller = "traveller";
+    public const string Officers = "officers";
+    public const string Both = "both";
+    public static readonly IReadOnlyList<string> RecipientValues = [Traveller, Officers, Both];
+
+    public string To => Recipients ?? Traveller;
+
+    public bool ToTraveller => To is Traveller or Both;
+
+    public bool ToOfficers => To is Officers or Both;
+
+    public IEnumerable<string> Problems()
+    {
+        if (string.IsNullOrWhiteSpace(Message) || Message.Length > MaxLength)
+        {
+            yield return $"a notification needs a message of at most {MaxLength} characters";
+        }
+
+        if (!RecipientValues.Contains(To))
+        {
+            yield return $"recipients must be one of {string.Join(", ", RecipientValues)}";
+        }
+
+        if (ToOfficers && (string.IsNullOrWhiteSpace(OfficerRole) || OfficerRole.Length > 64))
+        {
+            yield return "a notification to officers names the role told when nobody has claimed the case";
+        }
+    }
 }
 
 /// <summary>OP item 28: one document a Document activity asks for.</summary>
@@ -1014,8 +1075,15 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps, strin
                     }
 
                     break;
-                case StepTypes.Notification when step.Notification is null || string.IsNullOrWhiteSpace(step.Notification.Message) || step.Notification.Message.Length > NotificationStepConfig.MaxLength:
+                case StepTypes.Notification when step.Notification is null:
                     Add(WorkflowIssueCodes.Notification, step.Id, $"step '{step.Id}': a notification needs a message of at most {NotificationStepConfig.MaxLength} characters");
+                    break;
+                case StepTypes.Notification:
+                    foreach (var problem in step.Notification.Problems())
+                    {
+                        Add(WorkflowIssueCodes.Notification, step.Id, $"step '{step.Id}': {problem}");
+                    }
+
                     break;
                 // OP item 29: a one-off block holds its own steps inside the workflow instead of naming a published block.
                 case StepTypes.Block when step.Inline is { } inline:
@@ -1132,9 +1200,9 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps, strin
                 yield return $"body field name '{field.Name}' must be letters and digits";
             }
 
-            if (!HttpStepConfig.MaySend(field.Fact) || (field.Fact is not (HttpFacts.ApplicationNumber or HttpFacts.ProductCode or HttpFacts.ProductVersion) && factType(field.Fact) is null))
+            if (!HttpStepConfig.MaySend(field.Fact) || (!HttpFacts.IsHttpOnly(field.Fact) && factType(field.Fact) is null))
             {
-                yield return $"'{field.Fact}' may not be sent: only case facts, never identity data";
+                yield return $"'{field.Fact}' is not a fact this step can send";
             }
         }
 
@@ -1159,6 +1227,9 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps, strin
 
     /// <summary>ADR-041: every step reachable from <see cref="TripEntry"/>; empty without one.</summary>
     public IReadOnlySet<string> TripPath() => TripEntry is null ? new HashSet<string>() : Walk(TripEntry, join: string.Empty);
+
+    /// <summary>ADR-071: every step the application run reaches from the first step.</summary>
+    public IReadOnlySet<string> ApplicationPath() => Steps.Count == 0 ? new HashSet<string>() : Walk(First.Id, join: string.Empty);
 
     private IEnumerable<string> Unreachable()
     {

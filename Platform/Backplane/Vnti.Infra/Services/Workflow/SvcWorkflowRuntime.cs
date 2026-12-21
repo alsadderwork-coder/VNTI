@@ -53,6 +53,7 @@ public sealed partial class SvcWorkflowRuntime(
     SvcRiskMatrices riskMatrices,
     Settings.SvcCountrySettings settings,
     SvcCountryForms forms,
+    Notifications.SvcStaffNotifications staffNotifications,
     NodeSettings node,
     TimeProvider timeProvider)
 {
@@ -353,6 +354,8 @@ public sealed partial class SvcWorkflowRuntime(
             var answered = result != WorkflowWaitStatus.TimedOut;
             await RecordAsync(application, WorkflowActivities.RequestInformation, CheckStatus.Completed, answered ? ActivityResults.Passed : ActivityResults.Failed,
                 answered ? "the traveller answered" : "no answer within the reply period", cancellationToken);
+            // ADR-071: each information step keeps its own result, so a later condition can tell two of them apart.
+            SvcWorkflowFacts.Save(instance, new Dictionary<string, string>(StringComparer.Ordinal) { [$"{WorkflowFacts.InformationPrefix}{step.Id}.result"] = answered ? ActivityResults.Passed : ActivityResults.Failed });
             if (!answered)
             {
                 foreach (var open in await session.Query<InformationRequest>().Where(r => r.ApplicationId == application.Id && r.Status == InformationRequestStatus.Open).ToListAsync(cancellationToken))
@@ -472,7 +475,7 @@ public sealed partial class SvcWorkflowRuntime(
         if (step.Type == StepTypes.Http)
         {
             var current = await facts.ForAsync(run.Application, run.Package, run.Instance, cancellationToken);
-            var result = await http.CallAsync(step.Http!, current, cancellationToken);
+            var result = await http.CallAsync(step.Http!, WithPersonalData(current, run.Package, step.Http!), cancellationToken);
             var saved = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 [$"{WorkflowFacts.HttpPrefix}{step.Id}.result"] = result.Result,
@@ -492,15 +495,50 @@ public sealed partial class SvcWorkflowRuntime(
             return;
         }
 
-        var message = Core.Services.Notifications.NotificationTemplateRules.Render(step.Notification!.Message, new Dictionary<string, string?>
+        var notification = step.Notification!;
+        var message = Core.Services.Notifications.NotificationTemplateRules.Render(notification.Message, new Dictionary<string, string?>
         {
             ["applicationNumber"] = run.Application.ApplicationNumber,
             ["destination"] = node.CountryValue,
             ["status"] = ApplicationLifecycle.ToTravellerStatus(run.Application.Status).ToString(),
             ["nextAction"] = null,
         });
-        await caseStatus.NotifyHomeAsync(run.Application, new StatusExtras(NextAction: message), cancellationToken);
-        await LogAsync(run.Instance, step, "sent", null, cancellationToken);
+        var told = new List<string>();
+        if (notification.ToTraveller)
+        {
+            await caseStatus.NotifyHomeAsync(run.Application, new StatusExtras(NextAction: message), cancellationToken);
+            told.Add("traveller");
+        }
+
+        // ADR-071: officers are told in the government portal.
+        if (notification.ToOfficers)
+        {
+            var officers = await staffNotifications.NotifyAsync(run.Application, notification.OfficerRole!, message, cancellationToken);
+            told.Add($"{officers} officer(s)");
+        }
+
+        await LogAsync(run.Instance, step, "sent", string.Join(", ", told), cancellationToken);
+    }
+
+    /// <summary>Adds the personal fields the step sends; the facts conditions read never hold them.</summary>
+    private static IReadOnlyDictionary<string, string?> WithPersonalData(IReadOnlyDictionary<string, string?> current, SubmissionPackageV1 package, HttpStepConfig step)
+    {
+        if (step.PersonalFields().Count == 0)
+        {
+            return current;
+        }
+
+        var all = new Dictionary<string, string?>(current, StringComparer.Ordinal)
+        {
+            [HttpFacts.GivenNames] = package.Applicant.GivenNames,
+            [HttpFacts.Surname] = package.Applicant.Surname,
+            [HttpFacts.DateOfBirth] = package.Applicant.DateOfBirth.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            [HttpFacts.DocumentNumber] = package.Document.Number,
+            [HttpFacts.DocumentType] = package.Document.DocumentType,
+            [HttpFacts.DocumentIssuingCountry] = package.Document.IssuingCountry,
+            [HttpFacts.DocumentExpiresOn] = package.Document.ExpiresOn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+        };
+        return all;
     }
 
     private async Task<bool> RunActivityAsync(Run run, WorkflowStep step, WorkflowBranch? branch, CancellationToken cancellationToken)
@@ -638,7 +676,7 @@ public sealed partial class SvcWorkflowRuntime(
                     var now = timeProvider.GetUtcNow();
                     var asked = InformationRequest.Create(Guid.CreateVersion7(), application.Id, request.Text() is { Length: > 2000 } text ? text[..2000] : request.Text(), Actor, now, now.AddDays(request.RespondWithinDays));
                     // O37: the documents to upload and the form to fill in travel with the question; the form is copied as it is now.
-                    var form = await InformationFormAsync(request.FormCode, run.Definition, cancellationToken);
+                    var form = await forms.InformationFormAsync(request.FormCode, run.Definition, cancellationToken);
                     asked.DocumentsJson = request.Documents is { Count: > 0 } documents ? JsonSerializer.Serialize(documents, ProductDefinition.JsonOptions) : null;
                     asked.FormJson = form is null ? null : JsonSerializer.Serialize(form, ProductDefinition.JsonOptions);
                     await unitOfWork.Session.SaveAsync(asked, cancellationToken);
@@ -872,24 +910,4 @@ public sealed partial class SvcWorkflowRuntime(
         unitOfWork.Session.SaveAsync(WorkflowStepLog.Create(Guid.CreateVersion7(), instance.Id, step.Id, step.Type, outcome, detail, timeProvider.GetUtcNow()), cancellationToken);
 
     private const string OutboxMessageLocal = OutboxMessage.LocalRecipient;
-
-    /// <summary>O37: the form of this country's library an information request names, with the service's lists; null when there is none.</summary>
-    private async Task<InformationForm?> InformationFormAsync(string? code, ProductDefinition definition, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(code))
-        {
-            return null;
-        }
-
-        try
-        {
-            var form = await forms.GetAsync(code, cancellationToken);
-            return new InformationForm(form.Code, form.Name, form.Layout, definition.ContentLanguage, definition.Lookups);
-        }
-        catch (ServiceProblemException)
-        {
-            // The form was removed from the library after the service was published: the question is asked without it.
-            return null;
-        }
-    }
 }

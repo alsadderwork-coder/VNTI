@@ -69,8 +69,11 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         var ttCases = await PilotStack.WaitForAsync(() => ttOfficer.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications", ct), q => q.GetArrayLength() == 1, "TT case");
         var ttDetail = await PilotStack.WaitForAsync(
             () => ttOfficer.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{ttCases[0].GetProperty("id").GetGuid()}", ct),
-            d => d.GetProperty("workflowLog").EnumerateArray().Any(s => s.GetProperty("stepId").GetString() == "risk"),
-            "TT ran the Jamaican citizens workflow");
+            // The intake assessment (country default matrix) shows until the workflow's risk step is visible on the case.
+            d => d.GetProperty("workflowLog").EnumerateArray().Any(s => s.GetProperty("stepId").GetString() == "risk")
+                && d.GetProperty("risk").ValueKind == JsonValueKind.Object
+                && d.GetProperty("risk").GetProperty("matrix").GetString() != "DEFAULT",
+            "TT ran the Jamaican citizens workflow and its CARICOM risk step");
         Assert.Equal(JsonValueKind.Object, ttDetail.GetProperty("risk").ValueKind);
         // ADR-069: the Jamaican citizens workflow names TT's CARICOM matrix, pinned at version 1 when the seed published it.
         Assert.Equal("CARICOM v1", ttDetail.GetProperty("risk").GetProperty("matrix").GetString());

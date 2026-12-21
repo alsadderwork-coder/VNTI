@@ -34,8 +34,11 @@ public static partial class ActivityCatalogue
 
     public static readonly IReadOnlyList<string> Categories = [Operational, Http, Notification, Document, AdditionalInformation];
 
-    /// <summary>Categories a country may add; operational activities are built in.</summary>
-    public static readonly IReadOnlyList<string> CountryCategories = [Http, Notification, Document, AdditionalInformation];
+    /// <summary>
+    /// Categories a country may add; operational activities are built in. Document is no longer offered (Ahmad 21 Dec
+    /// 2026, ADR-071): the officer asks for documents from a claimed case; versions published before still run.
+    /// </summary>
+    public static readonly IReadOnlyList<string> CountryCategories = [Http, Notification, AdditionalInformation];
 
     public const string Application = "application";
     public const string Trip = "trip";
@@ -70,7 +73,9 @@ public static partial class ActivityCatalogue
 
         if (!CountryCategories.Contains(body.Category))
         {
-            problems.Add($"the category must be one of {string.Join(", ", CountryCategories)}; operational activities are built in");
+            problems.Add(body.Category == Document
+                ? "the category document is no longer offered: the officer asks for documents from the case (Request information)"
+                : $"the category must be one of {string.Join(", ", CountryCategories)}; operational activities are built in");
         }
 
         if (string.IsNullOrWhiteSpace(body.Name?.En) || string.IsNullOrWhiteSpace(body.Name?.Ar) || body.Name.En.Length > 100 || body.Name.Ar.Length > 100)
@@ -104,9 +109,13 @@ public static partial class ActivityCatalogue
 
                 break;
             case Notification:
-                if (body.Notification is null || string.IsNullOrWhiteSpace(body.Notification.Message) || body.Notification.Message.Length > NotificationStepConfig.MaxLength)
+                if (body.Notification is null)
                 {
                     problems.Add($"a notification has a message of 1 to {NotificationStepConfig.MaxLength} characters");
+                }
+                else
+                {
+                    problems.AddRange(body.Notification.Problems());
                 }
 
                 break;
@@ -122,16 +131,22 @@ public static partial class ActivityCatalogue
 
                 break;
             case AdditionalInformation:
-                if (body.Request is null)
+                // ADR-071: the questions are a form of the country's library (Workflow > Forms); the question is its introduction.
+                if (body.Request is null || string.IsNullOrWhiteSpace(body.Request.FormCode))
                 {
-                    problems.Add("an additional information activity has a question");
+                    problems.Add("an additional information activity names a form of Workflow > Forms");
                 }
                 else
                 {
                     problems.AddRange(body.Request.Problems());
-                    if (body.Request.FormCode is { } form && !IsCatalogueCode(form.ToUpperInvariant()))
+                    if (!IsCatalogueCode(body.Request.FormCode.ToUpperInvariant().Replace('-', '_')))
                     {
                         problems.Add("the form code is letters, digits, hyphens or underscores");
+                    }
+
+                    if (body.Request.Documents is { Count: > 0 })
+                    {
+                        problems.Add("an additional information activity asks a form, not documents");
                     }
                 }
 
@@ -170,6 +185,9 @@ public static partial class ActivityCatalogue
             return (workflow, problems);
         }
 
+        // ADR-071 (O42): "applies to" is enforced; an activity runs only on the path(s) it was published for.
+        var tripPath = workflow.TripPath();
+        var applicationPath = workflow.ApplicationPath();
         var steps = new List<WorkflowStep>();
         foreach (var step in workflow.Steps)
         {
@@ -184,6 +202,16 @@ public static partial class ActivityCatalogue
                 problems.Add($"step '{step.Id}': activity '{step.Activity}'{(step.ActivityVersion is { } v ? $" version {v}" : string.Empty)} is not published");
                 steps.Add(step);
                 continue;
+            }
+
+            if (tripPath.Contains(step.Id) && !body.AppliesTo.Contains(Trip))
+            {
+                problems.Add($"step '{step.Id}': activity '{step.Activity}' is not published for trips but is on the trip path");
+            }
+
+            if (applicationPath.Contains(step.Id) && !body.AppliesTo.Contains(Application))
+            {
+                problems.Add($"step '{step.Id}': activity '{step.Activity}' is published for trips only but is on the application path");
             }
 
             steps.Add(ToStep(step, body));

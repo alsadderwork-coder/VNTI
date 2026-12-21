@@ -20,6 +20,9 @@ public class WorkflowConnectionChange
     public virtual string? AuthScheme { get; protected set; }
     public virtual string? SecretProtected { get; protected set; }
     public virtual int TimeoutSeconds { get; protected set; }
+
+    /// <summary>Ahmad 21 Dec 2026: the connection may receive personal data (an internal system such as a national register or the NCB).</summary>
+    public virtual bool PersonalData { get; protected set; }
     public virtual string Reason { get; protected set; } = string.Empty;
     public virtual string ProposedBy { get; protected set; } = string.Empty;
     public virtual DateTimeOffset ProposedAt { get; protected set; }
@@ -32,7 +35,7 @@ public class WorkflowConnectionChange
     {
     }
 
-    public static WorkflowConnectionChange Propose(Guid id, string name, bool removal, string baseUrl, string allowedHost, string? description, string? authHeader, string? authScheme, string? secretProtected, int timeoutSeconds, string reason, string proposedBy, DateTimeOffset now) => new()
+    public static WorkflowConnectionChange Propose(Guid id, string name, bool removal, string baseUrl, string allowedHost, string? description, string? authHeader, string? authScheme, string? secretProtected, int timeoutSeconds, bool personalData, string reason, string proposedBy, DateTimeOffset now) => new()
     {
         Id = id,
         Name = name,
@@ -44,6 +47,7 @@ public class WorkflowConnectionChange
         AuthScheme = authScheme,
         SecretProtected = secretProtected,
         TimeoutSeconds = timeoutSeconds,
+        PersonalData = personalData,
         Reason = reason,
         ProposedBy = proposedBy,
         ProposedAt = now,

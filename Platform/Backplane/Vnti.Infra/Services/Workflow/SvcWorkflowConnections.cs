@@ -13,9 +13,9 @@ using Vnti.Infra.Services.Audit;
 namespace Vnti.Infra.Services.Workflow;
 
 /// <summary>What an administrator proposes for a connection. A null secret keeps the one in force unless <see cref="ClearSecret"/> is set.</summary>
-public sealed record WorkflowConnectionInput(string BaseUrl, string? AllowedHost, string? Description, string? AuthHeader, string? AuthScheme, string? Secret, bool ClearSecret, int TimeoutSeconds, string Reason);
+public sealed record WorkflowConnectionInput(string BaseUrl, string? AllowedHost, string? Description, string? AuthHeader, string? AuthScheme, string? Secret, bool ClearSecret, int TimeoutSeconds, string Reason, bool PersonalData = false);
 
-public sealed record WorkflowConnectionDetails(string BaseUrl, string AllowedHost, string? Description, string? AuthHeader, string? AuthScheme, bool SecretConfigured, int TimeoutSeconds);
+public sealed record WorkflowConnectionDetails(string BaseUrl, string AllowedHost, string? Description, string? AuthHeader, string? AuthScheme, bool SecretConfigured, int TimeoutSeconds, bool PersonalData = false);
 
 public sealed record WorkflowConnectionChangeView(Guid Id, string Name, bool Removal, WorkflowConnectionDetails Details, bool SecretChanged, string Reason, string ProposedBy, DateTimeOffset ProposedAt, AdapterSettingStatus Status, string? DecidedBy, DateTimeOffset? DecidedAt, string? DecisionNote);
 
@@ -51,7 +51,7 @@ public sealed partial class SvcWorkflowConnections(UnitOfWork unitOfWork, SvcAud
         {
             var host = Uri.TryCreate(connection.BaseUrl, UriKind.Absolute, out var uri) ? uri.Host : string.Empty;
             result.Add(new WorkflowConnectionAdminView(name, WorkflowConnectionSources.Deployment,
-                new WorkflowConnectionDetails(connection.BaseUrl, host, connection.Description, connection.AuthHeader, connection.AuthScheme, !string.IsNullOrEmpty(connection.Secret), connection.TimeoutSeconds),
+                new WorkflowConnectionDetails(connection.BaseUrl, host, connection.Description, connection.AuthHeader, connection.AuthScheme, !string.IsNullOrEmpty(connection.Secret), connection.TimeoutSeconds, connection.PersonalData),
                 views.GetValueOrDefault(name)?.Problem, null, []));
         }
 
@@ -139,9 +139,9 @@ public sealed partial class SvcWorkflowConnections(UnitOfWork unitOfWork, SvcAud
             secret = input.ClearSecret || header is null ? null : current is { Removal: false } ? current.SecretProtected : null;
         }
 
-        var change = WorkflowConnectionChange.Propose(Guid.CreateVersion7(), name, false, uri.ToString().TrimEnd('/'), allowedHost.ToLowerInvariant(), description, header, scheme, secret, input.TimeoutSeconds, reason, actor, timeProvider.GetUtcNow());
+        var change = WorkflowConnectionChange.Propose(Guid.CreateVersion7(), name, false, uri.ToString().TrimEnd('/'), allowedHost.ToLowerInvariant(), description, header, scheme, secret, input.TimeoutSeconds, input.PersonalData, reason, actor, timeProvider.GetUtcNow());
         await session.SaveAsync(change, cancellationToken);
-        await audit.AppendAsync(session, new AuditEntry(actor, "workflow-connection.proposed", AuditOutcomes.Succeeded, TargetType: nameof(WorkflowConnectionChange), TargetId: change.Id.ToString(), Reason: $"{name}: {uri.Host}{(input.Secret is { Length: > 0 } ? ", new secret" : string.Empty)}: {reason}"), cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry(actor, "workflow-connection.proposed", AuditOutcomes.Succeeded, TargetType: nameof(WorkflowConnectionChange), TargetId: change.Id.ToString(), Reason: $"{name}: {uri.Host}{(input.Secret is { Length: > 0 } ? ", new secret" : string.Empty)}{(input.PersonalData ? ", may receive personal data" : string.Empty)}: {reason}"), cancellationToken);
         return View(change, current);
     }
 
@@ -152,7 +152,7 @@ public sealed partial class SvcWorkflowConnections(UnitOfWork unitOfWork, SvcAud
         var current = await session.Query<WorkflowConnectionChange>().SingleOrDefaultAsync(c => c.Name == name && c.Status == AdapterSettingStatus.Applied && !c.Removal, cancellationToken)
             ?? throw ServiceProblemException.NotFound("workflow connection");
         await RequireNoPendingAsync(name, cancellationToken);
-        var change = WorkflowConnectionChange.Propose(Guid.CreateVersion7(), name, true, current.BaseUrl, current.AllowedHost, current.Description, null, null, null, current.TimeoutSeconds, reason, actor, timeProvider.GetUtcNow());
+        var change = WorkflowConnectionChange.Propose(Guid.CreateVersion7(), name, true, current.BaseUrl, current.AllowedHost, current.Description, null, null, null, current.TimeoutSeconds, false, reason, actor, timeProvider.GetUtcNow());
         await session.SaveAsync(change, cancellationToken);
         await audit.AppendAsync(session, new AuditEntry(actor, "workflow-connection.removal-proposed", AuditOutcomes.Succeeded, TargetType: nameof(WorkflowConnectionChange), TargetId: change.Id.ToString(), Reason: $"{name}: {reason}"), cancellationToken);
         return View(change, current);
@@ -212,7 +212,7 @@ public sealed partial class SvcWorkflowConnections(UnitOfWork unitOfWork, SvcAud
     private static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static WorkflowConnectionDetails Details(WorkflowConnectionChange c) =>
-        new(c.BaseUrl, c.AllowedHost, c.Description, c.AuthHeader, c.AuthScheme, !string.IsNullOrEmpty(c.SecretProtected), c.TimeoutSeconds);
+        new(c.BaseUrl, c.AllowedHost, c.Description, c.AuthHeader, c.AuthScheme, !string.IsNullOrEmpty(c.SecretProtected), c.TimeoutSeconds, c.PersonalData);
 
     private static WorkflowConnectionChangeView View(WorkflowConnectionChange c, WorkflowConnectionChange? current) =>
         new(c.Id, c.Name, c.Removal, Details(c), !string.Equals(c.SecretProtected, current?.SecretProtected, StringComparison.Ordinal), c.Reason, c.ProposedBy, c.ProposedAt, c.Status, c.DecidedBy, c.DecidedAt, c.DecisionNote);

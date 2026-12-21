@@ -36,9 +36,12 @@ function body(form: FormData): ActivityBody {
 		name: { en: text(form, 'nameEn'), ar: text(form, 'nameAr') },
 		description: text(form, 'descriptionEn') || text(form, 'descriptionAr') ? { en: text(form, 'descriptionEn'), ar: text(form, 'descriptionAr') } : null,
 		appliesTo: form.getAll('appliesTo').map(String),
-		autoProcess: form.get('autoProcess') === 'on',
+		autoProcess: false,
 		http: category === 'http' ? { connection: text(form, 'connection'), method: (text(form, 'method') || 'POST') as 'GET' | 'POST' | 'PUT', path: text(form, 'path') || '/', body: [], outputs: [] } : null,
-		notification: category === 'notification' ? { message: text(form, 'message') } : null,
+		notification:
+			category === 'notification'
+				? { message: text(form, 'message'), recipients: text(form, 'recipients') || 'traveller', officerRole: text(form, 'officerRole') || null }
+				: null,
 		request:
 			category === 'document' || category === 'additionalInformation'
 				? { question: text(form, 'question'), respondWithinDays: days, documents: category === 'document' ? documents : null, formCode: category === 'additionalInformation' ? text(form, 'formCode') || null : null }
