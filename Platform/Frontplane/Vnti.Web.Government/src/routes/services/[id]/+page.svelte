@@ -557,13 +557,18 @@
 							{#if l.taxRatePercent}· {t('svc.fees.taxIncluded', { rate: l.taxRatePercent, amount: f.money(l.taxIncluded, b.currency) })}{/if}
 							{#if l.exemptNationalities.length}· {t('svc.fees.exemptShort', { list: l.exemptNationalities.join(', ') })}{/if}
 						</div>
+						{#if pick(l.description, active, main)}<div class="text-xs text-muted-foreground">{pick(l.description, active, main)}</div>{/if}
+						{#if l.accountCode}<div class="font-mono text-[11px] text-muted-foreground">{l.accountCode}</div>{/if}
 					</td>
 					<td class="py-1.5 text-end font-mono">{f.money(l.amount, b.currency)}</td>
 				</tr>
 			{/each}
 			{#if b.platformLine}
 				<tr class="border-b text-muted-foreground">
-					<td class="py-1.5">{b.platformLine.label} <Badge variant="info">{t('svc.fees.platform')}</Badge></td>
+					<td class="py-1.5">
+						<div>{b.platformLine.label} <Badge variant="info">{t('svc.fees.platform')}</Badge></div>
+						{#if b.platformExpeditedAmount !== null}<div class="text-xs">{t('svc.fees.expedited')}: {f.money(b.platformExpeditedAmount, b.currency)}</div>{/if}
+					</td>
 					<td class="py-1.5 text-end font-mono">{f.money(b.platformLine.amount, b.currency)}</td>
 				</tr>
 			{:else if b.platformNotApplied}
@@ -572,9 +577,7 @@
 		</tbody>
 		<tfoot>
 			<tr><td class="pt-2 font-medium">{t('svc.fees.standardTotal')}</td><td class="pt-2 text-end font-mono font-semibold">{f.money(b.standard.total, b.currency)}</td></tr>
-			{#if b.expedited}
-				<tr><td class="font-medium">{t('svc.fees.expeditedTotal')}</td><td class="text-end font-mono font-semibold">{f.money(b.expedited.total, b.currency)}</td></tr>
-			{/if}
+			<tr><td class="font-medium">{t('svc.fees.expeditedTotal')}</td><td class="text-end font-mono font-semibold">{b.expedited ? f.money(b.expedited.total, b.currency) : t('svc.fees.noExpedite')}</td></tr>
 		</tfoot>
 	</table>
 {/snippet}

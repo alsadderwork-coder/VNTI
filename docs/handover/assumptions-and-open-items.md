@@ -372,6 +372,7 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A362 | Lookup changes need no second person | Saved at once and audited, as on the reference page | Nothing reaches travellers until a service version is submitted and published under dual control | Add dual control to lookups |
 | A363 | Active window on the page | Whole days in UTC; the end day still counts (stored as the next day's start, exclusive) | Simple and the same for every officer | Use the country's local day |
 | A364 | Lookup code format | VNTI's existing lower-case format, not upper case as on the reference page | Existing services, forms and seed files name lookups that way | Convert to upper case with a migration |
+| A365 | Fees after the Fees page is removed | The node keeps `GET /products/fees` and `GET /products/{id}/fees`; only the portal page goes | The Services list and the Fees tab still read them; removing an endpoint gains nothing | Remove the list endpoint and have the Services list compute its totals |
 
 ## Open items that need Ahmad or real environments
 
