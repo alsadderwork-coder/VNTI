@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.11, HTTP activity Send and Read back (supersedes 3.10; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.12, lookup library (supersedes 3.11; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 21 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -48,6 +48,7 @@ security team, government stakeholders, and Claude Code\
 | 3.9 | 21 December 2026 | Ahmad (05:33 UTC "reusable blocks ... should be used instead of repeating activities ... remove the color and icon from the workflow activities ... i cannot delete draft workflow ... risk matrix ... not clickable") | ADR-070: new section 6.22 (FR-OPS-027 to FR-OPS-031), acceptance tests AT-092 to AT-094: seeded workflows place reusable blocks; country activities without icon or colour; draft versions of workflows, blocks, activities and risk matrices can be deleted; the Products page is folded into Workflows and Country settings. Assumptions A337 to A342 |
 | 3.10 | 21 December 2026 | Ahmad (06:57 UTC "lets start with the activites , can you explain it for me and to add it to the srs document"; 07:12 UTC changes to HTTP, notification, document and additional information; 07:17 UTC card "Build now, one PR") | New section 6.23 explains built-in and country activities, life cycle, use in workflows and a seeded example. ADR-071: personal data only to approved connections, notifications to traveller/officers/both, documents asked by the officer, forms for additional information, "Applies to" enforced, "Auto process" removed, per-step information results (FR-OPS-032 to FR-OPS-039, AT-095 to AT-099); O42 closed; assumptions A343 to A349 |
 | 3.11 | 21 December 2026 | Ahmad (10:41 UTC "Should I add Send and Read back sections to the HTTP form? yes / ... another user cannot publish it ... it keeps as a draft") | FR-OPS-040 and FR-OPS-041, AT-100 and AT-101: the Activities page sets the fields an HTTP activity sends and the values it reads back; fields on a GET, duplicate names, and personal data to a connection not approved for it are refused at submission; the page labels Submit and Publish and says the next step on each version. Assumptions A358 to A360 |
+| 3.12 | 21 December 2026 | Ahmad (10:45 UTC "in the forms where can i see the Options from lookup values page"; 10:47 UTC "we should change it to match aman page and code base") | ADR-072: new section 6.24, FR-OPS-042 to FR-OPS-046, AT-102 and AT-103: Workflow > Lookups library (items retired not deleted, export and import); forms, choice questions and officer information forms take options from it; a service version copies the active items in when submitted. Assumptions A361 to A364 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -2465,6 +2466,47 @@ does not exist yet is checked again when the service version is submitted.
 `externalCheck` ("Check (legacy)") is an older form of `screening` and
 `sltd`, kept so that old versions still run. New workflows should not use
 it.
+
+## 6.24 Lookup library (v3.12)
+
+Ahmad, 21 December 2026: lookups work like the reference platform's System >
+Lookups page (ADR-072). Before this, a list field's options came from lookups
+defined inside each service version and no page showed them.
+
+**FR-OPS-042 (P1):** The government portal MUST have a Workflow > Lookups page
+for holders of `products.manage`: the country's lookups on the left (search,
+active and total item counts) and the chosen lookup's items on the right
+(order, code, labels, active from, active to, status), with "Used by" naming
+the forms and service versions that name it.
+
+**FR-OPS-043 (P1):** A lookup has a code (1 to 40 lower-case letters, digits or
+'-', starting with a letter) that never changes, and a name per language
+(English required). An item has a code (1 to 40 letters, digits, '-' or '_'),
+unique in its lookup and never changed, a label per language (English
+required), a sort order (lowest first, then code) and an active window. Items
+MUST NOT be deleted: "Retire now" ends the window now, and clearing the end
+date brings the item back. At most 200 lookups per country and 300 items per
+lookup. Every change is audited.
+
+**FR-OPS-044 (P1):** A form's list control and a service's choice question MUST
+name a lookup of the library (a lookup a service still defines on its own is
+also offered). When a service version is submitted, every lookup it names (its
+own, its choice questions, its forms' list controls and the trip `purpose`
+list) MUST be copied in from the library with its active items; a lookup the
+library lacks keeps the service's own copy. Changing the library never changes
+a submitted or published version.
+
+**FR-OPS-045 (P2):** An officer's information request that carries a form MUST
+offer the library's active items at the moment the request is sent.
+
+**FR-OPS-046 (P2):** The page MUST export one lookup or all of them as a JSON
+package (with retired items) and import such a package. Import checks the
+whole package before writing; an existing lookup is skipped unless the user
+ticks "Overwrite", which replaces its name and the items in the file and keeps
+items the file lacks.
+
+- **AT-102:** on a fresh TT stack the library holds `purpose` with 7 active items and names the seeded service; an item `sport` is added, a duplicate code is refused, `family` is retired and still listed as not active, changing its code is refused; export of `purpose` carries 8 items; an import without overwrite skips `purpose` and adds `region`; the next published service version offers `sport` and not `family` (FR-OPS-042 to FR-OPS-044, FR-OPS-046).
+- **AT-103:** the form builder's "Options from lookup" lists the library lookups with their active items in the preview, and links to Workflow > Lookups (FR-OPS-044).
 
 
 ------------------------------------------------------------------------

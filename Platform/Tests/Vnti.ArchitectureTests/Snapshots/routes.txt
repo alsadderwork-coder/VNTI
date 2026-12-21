@@ -172,6 +172,10 @@ main node GET /api/countries/{countryCode}/integrations reports.read country
 main node GET /api/countries/{countryCode}/integrations/health reports.read country
 main node GET /api/countries/{countryCode}/integrations/settings integrations.manage country
 main node GET /api/countries/{countryCode}/legal-basis products.manage country
+main node GET /api/countries/{countryCode}/lookups products.manage country
+main node GET /api/countries/{countryCode}/lookups/active products.manage country
+main node GET /api/countries/{countryCode}/lookups/export products.manage country
+main node GET /api/countries/{countryCode}/lookups/{code} products.manage country
 main node GET /api/countries/{countryCode}/me applications.read country
 main node GET /api/countries/{countryCode}/notification-templates notifications.manage country
 main node GET /api/countries/{countryCode}/notification-templates/history notifications.manage country
@@ -250,6 +254,10 @@ main node POST /api/countries/{countryCode}/integration-clients/{id:guid}/rotate
 main node POST /api/countries/{countryCode}/integration-clients/{id:guid}/suspend integration-clients.manage country
 main node POST /api/countries/{countryCode}/integrations/settings/{changeId:guid}/decide integrations.manage country
 main node POST /api/countries/{countryCode}/integrations/{adapterId}/settings integrations.manage country
+main node POST /api/countries/{countryCode}/lookups products.manage country
+main node POST /api/countries/{countryCode}/lookups/import products.manage country
+main node POST /api/countries/{countryCode}/lookups/{code}/items products.manage country
+main node POST /api/countries/{countryCode}/lookups/{code}/items/{id:guid}/retire products.manage country
 main node POST /api/countries/{countryCode}/notification-templates notifications.manage country
 main node POST /api/countries/{countryCode}/presentations authorisations.verify country
 main node POST /api/countries/{countryCode}/products products.manage country
@@ -315,6 +323,8 @@ main node POST /oid4vci/token anonymous limit:sign-in
 main node POST /oid4vp/response anonymous limit:sign-in
 main node PUT /api/countries/{countryCode}/forms/{code} products.manage country
 main node PUT /api/countries/{countryCode}/integration-clients/{id:guid} integration-clients.manage country
+main node PUT /api/countries/{countryCode}/lookups/{code} products.manage country
+main node PUT /api/countries/{countryCode}/lookups/{code}/items/{id:guid} products.manage country
 main node PUT /api/countries/{countryCode}/partner-credentials/{member} integration-clients.manage country
 main node PUT /api/countries/{countryCode}/products/{id:guid} products.manage country
 main node PUT /api/countries/{countryCode}/roles/{code} roles.manage country

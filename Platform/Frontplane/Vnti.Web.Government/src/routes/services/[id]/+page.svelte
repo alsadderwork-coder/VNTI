@@ -322,7 +322,16 @@
 							<Label>{t('svc.q.lookup')}
 								<select class={cn(input, 'sm:w-44')} bind:value={q.lookup} onchange={touch} disabled={!editable}>
 									<option value={null}>-</option>
-									{#each Object.keys(lookups) as k (k)}<option value={k}>{k}</option>{/each}
+									{#if data.library.length}
+										<optgroup label={t('svc.lk.library')}>
+											{#each data.library as l (l.code)}<option value={l.code}>{pick(l.name, uiLocale) || l.code} ({l.code})</option>{/each}
+										</optgroup>
+									{/if}
+									{#if Object.keys(lookups).some((k) => !data.library.some((l) => l.code === k))}
+										<optgroup label={t('svc.lk.own')}>
+											{#each Object.keys(lookups).filter((k) => !data.library.some((l) => l.code === k)) as k (k)}<option value={k}>{k}</option>{/each}
+										</optgroup>
+									{/if}
 								</select>
 							</Label>
 						{/if}
@@ -347,7 +356,7 @@
 		</Card>
 		<Card class="grid gap-4 p-4 sm:p-5">
 			<div class="flex flex-wrap items-center gap-2">
-				<div class="min-w-56 flex-1"><div class="font-medium">{t('svc.lk.title')}</div><p class="text-sm text-muted-foreground">{t('svc.lk.help')}</p></div>
+				<div class="min-w-56 flex-1"><div class="font-medium">{t('svc.lk.title')}</div><p class="text-sm text-muted-foreground">{t('svc.lk.help')}</p><p class="text-sm text-muted-foreground">{t('svc.lk.libraryHelp')} <a class="font-medium text-primary hover:underline" href="/lookups">{t('nav.lookups')}</a></p></div>
 				{#if editable}
 					<input class={cn(input, 'sm:w-44 font-mono')} placeholder="purpose" bind:value={newLookup} aria-label={t('svc.lk.name')} />
 					<Button size="sm" variant="outline" onclick={() => addLookup(newLookup)}><Plus class="size-4" />{t('svc.lk.add')}</Button>

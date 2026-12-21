@@ -44,6 +44,16 @@ public sealed record ProductDefinition(
 {
     public const int MaxNationalityWorkflows = 10;
 
+    /// <summary>
+    /// ADR-072: every lookup the definition names: its own lookups, its choice questions and the list controls of its
+    /// copied-in forms. Submission takes these from the country's lookup library.
+    /// </summary>
+    public IEnumerable<string> LookupNames() =>
+        (Lookups?.Keys ?? [])
+            .Concat(Questions.Where(q => q.Kind == QuestionDefinition.Choice && !string.IsNullOrWhiteSpace(q.Lookup)).Select(q => q.Lookup!))
+            .Concat((Forms ?? []).SelectMany(f => f.Layout?.Controls() ?? []).Where(c => c.Kind == FormControlKinds.ComboList && !string.IsNullOrWhiteSpace(c.Lookup)).Select(c => c.Lookup!))
+            .Distinct(StringComparer.Ordinal);
+
     /// <summary>ADR-059: false when adding this country to an application costs nothing; fees are then not charged.</summary>
     public bool TakesPayment => PaymentRequired != false;
 

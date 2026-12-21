@@ -368,6 +368,10 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A358 | Facts offered in the activity Send list | Case references, case facts any connection may receive (nationality, vetting basis, first visit, partially verified, expedited, priority, first approved, all satisfied, activity and finding results) and personal data; no step facts (`http.*`, `info.*`) | A catalogue activity is not inside a workflow, so another step's facts have no meaning there | Offer step facts and check them when the workflow is submitted |
 | A359 | Personal data check at activity submission | Refused only when the connection exists and is not approved; a missing or pending connection is not refused here | Lets the author prepare the activity while the connection waits for approval; the service submission still checks it | Require an approved connection before an activity can be submitted |
 | A360 | Fields on a GET | Refused for catalogue activities only; the workflow designer keeps its earlier rule (fields on a GET are ignored at run time) | Avoids changing validation of existing workflows | Refuse them in workflows too |
+| A361 | Who manages lookups | `products.manage`, the same as the forms library | The people who build forms and services keep their lists; the reference page's separate view, create and edit permissions are not needed for one page | Add `lookups.view` and `lookups.manage` |
+| A362 | Lookup changes need no second person | Saved at once and audited, as on the reference page | Nothing reaches travellers until a service version is submitted and published under dual control | Add dual control to lookups |
+| A363 | Active window on the page | Whole days in UTC; the end day still counts (stored as the next day's start, exclusive) | Simple and the same for every officer | Use the country's local day |
+| A364 | Lookup code format | VNTI's existing lower-case format, not upper case as on the reference page | Existing services, forms and seed files name lookups that way | Convert to upper case with a migration |
 
 ## Open items that need Ahmad or real environments
 

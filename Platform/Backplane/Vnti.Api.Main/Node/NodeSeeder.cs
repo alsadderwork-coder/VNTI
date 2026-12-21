@@ -2,6 +2,7 @@ using System.Text.Json;
 using NHibernate.Linq;
 using Vnti.Core.Domain.Entities;
 using Vnti.Core.Domain.Enums;
+using Vnti.Core.Services.Messaging;
 using Vnti.Core.Services.Notifications;
 using Vnti.Infra.NHibernate;
 using Vnti.Infra.NHibernate.Mapping;
@@ -100,6 +101,9 @@ public sealed class NodeSeeder(IServiceScopeFactory scopes, SeedOptions options,
             {
                 await ApplyOnceAsync(unitOfWork, file, "risk", () => SeedRiskMatricesAsync(services, unitOfWork, file.Path, cancellationToken), cancellationToken);
 
+                // ADR-072: the lookups next, so the products copy them in from the library when they are submitted.
+                await ApplyOnceAsync(unitOfWork, file, "lookups", () => SeedLookupsAsync(services, unitOfWork, file.Path, cancellationToken), cancellationToken);
+
                 // Ahmad 21 Dec 2026: the reusable blocks next, so the products place them instead of repeating their steps.
                 await ApplyOnceAsync(unitOfWork, file, "blocks", () => SeedBlocksAsync(services, unitOfWork, file.Path, cancellationToken), cancellationToken);
             }
@@ -175,6 +179,36 @@ public sealed class NodeSeeder(IServiceScopeFactory scopes, SeedOptions options,
             await unitOfWork.CommitAsync(cancellationToken);
         }
     }
+
+    /// <summary>
+    /// ADR-072: the lookups the file's service carries go into the library (the library has no lookup of that code yet),
+    /// so the Lookups page lists them and the service copies them back in when it is submitted.
+    /// </summary>
+    private static async Task SeedLookupsAsync(IServiceProvider services, UnitOfWork unitOfWork, string path, CancellationToken cancellationToken)
+    {
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path, cancellationToken));
+        if (!document.RootElement.TryGetProperty("definition", out var definition) || !definition.TryGetProperty("lookups", out var seeded) || seeded.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        var lookups = services.GetRequiredService<SvcCountryLookups>();
+        var existing = (await lookups.ListAsync(cancellationToken)).Select(l => l.Code).ToHashSet(StringComparer.Ordinal);
+        var options = seeded.Deserialize<Dictionary<string, List<LookupOption>>>(ProductDefinition.JsonOptions) ?? [];
+        var entries = options.Where(o => !existing.Contains(o.Key))
+            .Select(o => new LookupPackageEntry(o.Key, SeedLookupNames.GetValueOrDefault(o.Key) ?? new LocalText("en", o.Key), o.Value.Select((item, i) => new LookupPackageItem(item.Code, item.Label, i, DateTimeOffset.UnixEpoch, null)).ToList()))
+            .ToList();
+        if (entries.Count > 0)
+        {
+            await lookups.ImportAsync(new LookupImportInput(new LookupPackage(LookupPackage.CurrentFormat, string.Empty, DateTimeOffset.UtcNow, entries), Overwrite: false), "seed", cancellationToken);
+            await unitOfWork.CommitAsync(cancellationToken);
+        }
+    }
+
+    private static readonly Dictionary<string, LocalText> SeedLookupNames = new(StringComparer.Ordinal)
+    {
+        ["purpose"] = LocalText.Of(("en", "Purpose of travel"), ("ar", "غرض السفر")),
+    };
 
     /// <summary>Each reusable workflow block of the file that the country does not have yet: draft, submit, second-person publish.</summary>
     private static async Task SeedBlocksAsync(IServiceProvider services, UnitOfWork unitOfWork, string path, CancellationToken cancellationToken)

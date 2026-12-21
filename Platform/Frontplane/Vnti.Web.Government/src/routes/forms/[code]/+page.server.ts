@@ -15,18 +15,20 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals, cookies, params }) => {
 	requirePermission(locals, P.productsManage);
 	const isNew = params.code === 'new';
-	const [form, products] = await Promise.all([
+	const [form, products, library] = await Promise.all([
 		isNew
 			? Promise.resolve(null)
 			: api.call<CountryFormView>(cookies, countryPath(`/forms/${encodeURIComponent(params.code)}`)).catch((e) => {
 					if (e instanceof ApiError && e.status === 404) error(404, 'Form not found.');
 					return onSessionEnd(e);
 				}),
-		api.call<ProductVersionView[]>(cookies, countryPath('/products')).catch(() => [] as ProductVersionView[])
+		api.call<ProductVersionView[]>(cookies, countryPath('/products')).catch(() => [] as ProductVersionView[]),
+		// ADR-072: the lookup library (Workflow > Lookups) with its active items, as AMAN's form builder offers its lookups.
+		api.call<LookupOptions>(cookies, countryPath('/lookups/active')).catch(() => ({}) as LookupOptions)
 	]);
-	// A list control takes its options from a lookup of the service that uses the form; the builder offers every
-	// lookup the country's current services define (the newest version's options for the preview).
-	const lookups: LookupOptions = {};
+	// A list control takes its options from the lookup library. Lookups a service still defines on its own (before
+	// ADR-072) are offered too, after the library's, with the newest version's options for the preview.
+	const lookups: LookupOptions = { ...library };
 	for (const p of products.filter((p) => p.status !== 'Retired').sort((a, b) => b.versionNumber - a.versionNumber)) {
 		try {
 			const d = JSON.parse(p.designJson ?? p.definitionJson) as { lookups?: LookupOptions | null };

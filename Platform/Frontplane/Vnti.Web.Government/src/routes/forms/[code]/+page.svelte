@@ -364,7 +364,8 @@
 								{#each lookupNames as l (l)}<option value={l}>{l} ({data.lookups[l].length})</option>{/each}
 								{#if selected.lookup && !lookupNames.includes(selected.lookup)}<option value={selected.lookup}>{selected.lookup}</option>{/if}
 							</select>
-							<span class="text-xs font-normal text-muted-foreground">{t('frm.lookupHelp')}</span>
+							<span class="text-xs font-normal text-muted-foreground">{t('frm.lookupHelp')} <a class="font-medium text-primary hover:underline" href="/lookups">{t('nav.lookups')}</a></span>
+							{#if !lookupNames.length}<span class="text-xs font-normal text-destructive">{t('frm.noLookups')}</span>{/if}
 						</label>
 					{/if}
 					<Button variant="outline" size="sm" class="justify-self-start text-destructive" onclick={() => removeControl(selected.id)}><Trash2 class="size-4" />{t('frm.removeControl')}</Button>
