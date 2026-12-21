@@ -73,7 +73,7 @@ export const adminAr: Record<keyof typeof adminEn, string> = {
 	'des.method': 'الطريقة',
 	'des.path': 'المسار',
 	'des.body': 'الحقول المرسلة',
-	'des.bodyHelp': 'تُرسل حقائق الحالة فقط، ولا تُرسل البيانات الشخصية أو الإجابات أبداً.',
+	'des.bodyHelp': 'تُرسل حقائق الحالة إلى أي اتصال؛ ولا تُرسل البيانات الشخصية والإجابات إلا إلى اتصال معتمد للبيانات الشخصية بطريقة POST أو PUT.',
 	'des.fieldName': 'اسم الحقل',
 	'des.fact': 'الحقيقة',
 	'des.addField': 'إضافة حقل',

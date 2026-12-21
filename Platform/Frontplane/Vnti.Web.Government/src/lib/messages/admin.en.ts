@@ -71,7 +71,7 @@ export const adminEn = {
 	'des.method': 'Method',
 	'des.path': 'Path',
 	'des.body': 'Fields sent',
-	'des.bodyHelp': 'Only case facts are sent, never personal details or answers.',
+	'des.bodyHelp': 'Case facts go to any connection; personal details and answers only to a connection approved for personal data, with POST or PUT.',
 	'des.fieldName': 'Field name',
 	'des.fact': 'Fact',
 	'des.addField': 'Add a field',

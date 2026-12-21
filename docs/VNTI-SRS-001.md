@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.10, workflow activities explained and changed (ADR-071) (supersedes 3.9; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.11, HTTP activity Send and Read back (supersedes 3.10; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 21 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -47,6 +47,7 @@ security team, government stakeholders, and Claude Code\
 | 3.8 | 19 December 2026 | Ahmad (18:48 UTC "should not i have multiple risk matrix and i can use it dynamically in the work flow"; 18:49 UTC "yes and add seed data for simulation risk matrix and reflect it to existing work flow") | ADR-069: new section 6.21 (FR-OPS-023 to FR-OPS-026), acceptance tests AT-089 to AT-091: a library of named, versioned risk matrices per country with dual control; the risk assessment step names one, pinned and copied in at submission; the country settings matrix stays the default; each case records the matrix that produced its level. Seed packs carry demo matrices and choose them by nationality. Assumptions A329 to A336, open item O41 |
 | 3.9 | 21 December 2026 | Ahmad (05:33 UTC "reusable blocks ... should be used instead of repeating activities ... remove the color and icon from the workflow activities ... i cannot delete draft workflow ... risk matrix ... not clickable") | ADR-070: new section 6.22 (FR-OPS-027 to FR-OPS-031), acceptance tests AT-092 to AT-094: seeded workflows place reusable blocks; country activities without icon or colour; draft versions of workflows, blocks, activities and risk matrices can be deleted; the Products page is folded into Workflows and Country settings. Assumptions A337 to A342 |
 | 3.10 | 21 December 2026 | Ahmad (06:57 UTC "lets start with the activites , can you explain it for me and to add it to the srs document"; 07:12 UTC changes to HTTP, notification, document and additional information; 07:17 UTC card "Build now, one PR") | New section 6.23 explains built-in and country activities, life cycle, use in workflows and a seeded example. ADR-071: personal data only to approved connections, notifications to traveller/officers/both, documents asked by the officer, forms for additional information, "Applies to" enforced, "Auto process" removed, per-step information results (FR-OPS-032 to FR-OPS-039, AT-095 to AT-099); O42 closed; assumptions A343 to A349 |
+| 3.11 | 21 December 2026 | Ahmad (10:41 UTC "Should I add Send and Read back sections to the HTTP form? yes / ... another user cannot publish it ... it keeps as a draft") | FR-OPS-040 and FR-OPS-041, AT-100 and AT-101: the Activities page sets the fields an HTTP activity sends and the values it reads back; fields on a GET, duplicate names, and personal data to a connection not approved for it are refused at submission; the page labels Submit and Publish and says the next step on each version. Assumptions A358 to A360 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -2330,7 +2331,9 @@ holding the step's role is told.
    upper-case letters, digits or underscores, for example `POLICE_CERT`),
    a name in English and Arabic, an optional description, the category and
    the configuration. The category cannot change after the first version.
-2. They edit the draft, then submit it with a change note.
+2. They edit the draft, then press **Submit** on the draft row and give a
+   change note. Until then the version stays a draft and nobody can publish
+   it; each row says what happens next.
 3. A second person with `products.manage` publishes it. The submitter
    cannot publish their own version (dual control). A submitted version can
    instead be returned with a reason.
@@ -2439,6 +2442,25 @@ Acceptance tests (v3.10):
 - **AT-097:** creating a Document activity is refused; the officer asks for a bank letter on a claimed case; an answer without the file is refused and the file reaches the case labelled "Bank reference letter" (FR-OPS-036).
 - **AT-098:** an Additional information activity without a form fails validation; with the TRAVEL-HISTORY form, the traveller sees the form, the run continues after the answer and `info.<stepId>.result` is passed (FR-OPS-037, FR-OPS-039).
 - **AT-099:** an activity published for applications only, placed on the trip path, makes submission fail (FR-OPS-038).
+
+**FR-OPS-040 (P2) (Ahmad 21 Dec 2026):** The New activity form for an HTTP
+activity MUST offer a **Send** section (up to 20 rows: body field name and
+the fact it takes its value from; case references, case facts, and personal
+data in a separate group) and a **Read back** section (up to 10 rows: name
+and RFC 6901 JSON pointer; each becomes `http.<stepId>.<name>`), plus
+success codes. A GET sends no body, so the form hides Send for GET and
+submission refuses an activity with fields on a GET. Field names and output
+names are letters and digits, unique, and an output is never `status` or
+`result`. Facts that depend on another step (`http.*`, `info.*`) are set in
+the workflow designer, not in the catalogue.
+
+**FR-OPS-041 (P2):** Submitting an HTTP activity that sends personal data
+MUST fail when its connection exists and is not approved to receive personal
+data; the message names the connection and the fields. A connection that
+does not exist yet is checked again when the service version is submitted.
+
+- **AT-100:** an HTTP activity sending `person.surname` to the built-in `national-register` connection (not approved for personal data) is refused at submission; one with fields on a GET is refused; one sending `application.number` and `applicant.nationality` with an output `/result/decision` is submitted, refused for its submitter's own approval, published by a second supervisor and keeps both lists (FR-OPS-040, FR-OPS-041).
+- **AT-101:** on the Activities page a draft row shows a labelled Submit button and the next-step text; a submitted row shows Publish only to an account other than the submitter (FR-OPS-040).
 
 `externalCheck` ("Check (legacy)") is an older form of `screening` and
 `sltd`, kept so that old versions still run. New workflows should not use

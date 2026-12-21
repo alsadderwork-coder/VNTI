@@ -24,7 +24,7 @@ public sealed record ActivityCatalogueView(IReadOnlyList<ActivityCatalogueEntry>
 /// information activity, submits it with a change note, and a second supervisor publishes it (dual control). Product
 /// versions copy the published configuration in when submitted. HTTP activities name a connection, never a secret.
 /// </summary>
-public sealed class SvcActivityCatalogue(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, SvcCountryForms forms, TimeProvider timeProvider)
+public sealed class SvcActivityCatalogue(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, SvcCountryForms forms, SvcWorkflowHttp http, TimeProvider timeProvider)
 {
     public async Task<ActivityCatalogueView> ListAsync(CancellationToken cancellationToken)
     {
@@ -99,6 +99,14 @@ public sealed class SvcActivityCatalogue(UnitOfWork unitOfWork, SvcAudit audit, 
             {
                 throw ServiceProblemException.Invalid("form", $"form '{formCode}' is not in Workflow > Forms");
             }
+        }
+
+        // ADR-071: personal data goes only to a connection approved for it. Said at submission, not first at run time;
+        // a connection still awaiting approval is checked again when the product version that uses it is submitted.
+        if (body.Category == ActivityCatalogue.Http && body.Http is { } httpStep && httpStep.PersonalFields() is { Count: > 0 } personal
+            && (await http.AllAsync(cancellationToken)).TryGetValue(httpStep.Connection, out var connection) && !connection.PersonalData)
+        {
+            throw ServiceProblemException.Invalid("personal-data", $"connection '{httpStep.Connection}' is not approved to receive personal data ({string.Join(", ", personal.Select(f => f.Name))}); ask for it on Workflow > Connections or send other fields");
         }
 
         activity.Status = WorkflowBlockStatus.AwaitingApproval;

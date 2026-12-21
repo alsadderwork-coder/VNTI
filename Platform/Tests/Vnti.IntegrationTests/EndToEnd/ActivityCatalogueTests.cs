@@ -149,6 +149,65 @@ public sealed class ActivityCatalogueTests(PostgresFixture postgres)
         Assert.Contains(detail.GetProperty("attachments").EnumerateArray(), a => a.GetProperty("label").GetString() == "Bank reference letter" && a.GetProperty("fileName").GetString() == "letter.pdf");
     }
 
+    /// <summary>
+    /// Ahmad 21 Dec 2026: an HTTP activity says what it sends (field + fact) and what it reads back (name + JSON pointer).
+    /// Personal data to a connection not approved for it, or fields on a GET, are refused at submission; the author's
+    /// own account cannot publish, a second one can.
+    /// </summary>
+    [Fact]
+    public async Task An_http_activity_sends_fields_and_reads_values_back_and_personal_data_needs_an_approved_connection()
+    {
+        await using var stack = await PilotStack.StartAsync(postgres, configureNode: (_, builder) =>
+        {
+            builder.UseSetting("Workflow:AllowedHosts:0", "simulators");
+            builder.UseSetting("Workflow:Connections:national-register:BaseUrl", "http://simulators:8080/national/v1/TT/");
+        });
+        var ct = TestContext.Current.CancellationToken;
+        var supervisor = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");
+        var second = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor2@tt.vnti.test");
+
+        async Task<Guid> DraftAsync(string code, string method, object[] body)
+        {
+            var created = await supervisor.PostAsJsonAsync("/api/countries/TT/workflow/activities", Http(code, method, body), ct);
+            Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync(ct));
+            return (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+        }
+
+        // The built-in national-register connection is not approved for personal data.
+        var personal = await DraftAsync("REGISTER_LOOKUP", "POST", [new { name = "surname", fact = "person.surname" }]);
+        var refused = await supervisor.PostAsJsonAsync($"/api/countries/TT/workflow/activities/{personal}/submit", new { note = "First version" }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("personal data", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
+        var get = await DraftAsync("REGISTER_GET", "GET", [new { name = "number", fact = "application.number" }]);
+        var getRefused = await supervisor.PostAsJsonAsync($"/api/countries/TT/workflow/activities/{get}/submit", new { note = "First version" }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, getRefused.StatusCode);
+        Assert.Contains("GET sends no fields", await getRefused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
+        var caseFacts = await DraftAsync("REGISTER_CHECK", "POST", [new { name = "number", fact = "application.number" }, new { name = "nationality", fact = "applicant.nationality" }]);
+        (await supervisor.PostAsJsonAsync($"/api/countries/TT/workflow/activities/{caseFacts}/submit", new { note = "First version" }, ct)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await supervisor.PostAsync($"/api/countries/TT/workflow/activities/{caseFacts}/approve", null, ct)).StatusCode);
+        (await second.PostAsync($"/api/countries/TT/workflow/activities/{caseFacts}/approve", null, ct)).EnsureSuccessStatusCode();
+        var published = await supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/TT/workflow/activities/{caseFacts}", ct);
+        Assert.Equal("Published", published.GetProperty("status").GetString());
+        var http = published.GetProperty("body").GetProperty("http");
+        Assert.Equal(2, http.GetProperty("body").GetArrayLength());
+        Assert.Equal("/result/decision", Assert.Single(http.GetProperty("outputs").EnumerateArray()).GetProperty("path").GetString());
+    }
+
+    private static object Http(string code, string method, object[] body) => new
+    {
+        code,
+        body = new
+        {
+            category = "http",
+            name = new { en = "Register check", ar = "فحص السجل" },
+            appliesTo = new[] { "application" },
+            autoProcess = false,
+            http = new { connection = "national-register", method, path = "/history", body, outputs = new[] { new { name = "decision", path = "/result/decision" } } },
+        },
+    };
+
     private static object Activity(string code, string category, string? formCode) => new
     {
         code,
