@@ -42,7 +42,9 @@
 	const Icon = $derived(icons[type?.icon ?? 'activity'] ?? icons.activity);
 	const others = $derived(steps.filter((s) => s.id !== step.id));
 	const conditionFacts = $derived(catalogue.facts);
-	const sendable = $derived(catalogue.facts.filter((f) => catalogue.sendableFacts.includes(f.field) || f.field.startsWith('activity.') || f.field.startsWith('finding.') || f.field.startsWith('http.')));
+	const sendable = $derived(catalogue.facts.filter((f) => catalogue.sendableFacts.includes(f.field) || f.field.startsWith('activity.') || f.field.startsWith('finding.') || f.field.startsWith('http.') || f.field.startsWith('info.')));
+	// ADR-071: personal data and answers go only to a connection approved for personal data.
+	const personal = $derived([...(catalogue.personalFacts ?? []), ...catalogue.facts.filter((f) => f.field.startsWith('answer.'))]);
 	const blockCodes = $derived([...new Set(blocks.filter((b) => b.status === 'Published').map((b) => b.code))]);
 	const versionsOf = (code: string) => blocks.filter((b) => b.code === code && b.status === 'Published').map((b) => b.versionNumber);
 	const field = inputClass;
@@ -271,12 +273,18 @@
 			</div>
 			<div class="text-xs font-medium">{t('des.body')}</div>
 			<p class="text-xs text-muted-foreground">{t('des.bodyHelp')}</p>
+			{#if (http.body ?? []).some((b) => personal.some((p) => p.field === b.fact))}<p class="text-xs text-amber-700 dark:text-amber-400">{t('des.personalDataHelp')}</p>{/if}
 			{#each http.body ?? [] as b, i (i)}
 				<div class="grid grid-cols-[1fr_1.4fr_auto] gap-1.5">
 					<input class={cn(field, 'h-7 font-mono text-xs')} aria-label={t('des.fieldName')} disabled={readonly} value={b.name} onchange={(e) => set('http', { ...http, body: http.body!.map((x, j) => (j === i ? { ...x, name: e.currentTarget.value } : x)) })} />
 					<select class={cn(field, 'h-7 text-xs')} aria-label={t('des.fact')} disabled={readonly} value={b.fact} onchange={(e) => set('http', { ...http, body: http.body!.map((x, j) => (j === i ? { ...x, fact: e.currentTarget.value } : x)) })}>
 						{#each ['application.number', 'application.productCode', 'application.productVersion'] as f (f)}<option value={f}>{f}</option>{/each}
 						{#each sendable as f (f.field)}<option value={f.field}>{f.name[locale]}</option>{/each}
+						{#if personal.length}
+							<optgroup label={t('des.personalData')}>
+								{#each personal as f (f.field)}<option value={f.field}>{f.name[locale]}</option>{/each}
+							</optgroup>
+						{/if}
 					</select>
 					{#if !readonly}<button type="button" class="text-muted-foreground hover:text-destructive" aria-label={t('des.remove')} onclick={() => set('http', { ...http, body: http.body!.filter((_, j) => j !== i) })}><X class="size-3.5" /></button>{/if}
 				</div>
@@ -300,9 +308,22 @@
 	{:else if step.type === 'notification'}
 		<Label>
 			{t('des.message')}
-			<textarea class={cn(textareaClass, 'min-h-24')} maxlength="500" disabled={readonly} value={step.notification?.message ?? ''} onchange={(e) => set('notification', { message: e.currentTarget.value })}></textarea>
+			<textarea class={cn(textareaClass, 'min-h-24')} maxlength="500" disabled={readonly} value={step.notification?.message ?? ''} onchange={(e) => set('notification', { ...step.notification, message: e.currentTarget.value })}></textarea>
 			<span class="font-normal text-muted-foreground">{t('des.messageHelp')}</span>
 		</Label>
+		<Label>
+			{t('des.recipients')}
+			<select class={field} disabled={readonly} value={step.notification?.recipients ?? 'traveller'} onchange={(e) => set('notification', { message: step.notification?.message ?? '', ...step.notification, recipients: e.currentTarget.value })}>
+				{#each ['traveller', 'officers', 'both'] as r (r)}<option value={r}>{t(`des.recipients.${r}`)}</option>{/each}
+			</select>
+		</Label>
+		{#if (step.notification?.recipients ?? 'traveller') !== 'traveller'}
+			<Label>
+				{t('des.officerRole')}<span class="text-destructive">*</span>
+				<input class={cn(field, 'font-mono')} placeholder="supervisor" disabled={readonly} value={step.notification?.officerRole ?? ''} onchange={(e) => set('notification', { message: step.notification?.message ?? '', ...step.notification, officerRole: e.currentTarget.value.trim() })} />
+				<span class="font-normal text-muted-foreground">{t('des.officerRoleHelp')}</span>
+			</Label>
+		{/if}
 	{:else if step.type === 'block'}
 		<Label>
 			{t('des.block')}

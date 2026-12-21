@@ -26,7 +26,7 @@ export type Step = {
 	outcomes?: HumanOutcome[];
 	dueHours?: number;
 	http?: HttpStepConfig;
-	notification?: { message: string };
+	notification?: { message: string; recipients?: string; officerRole?: string };
 	block?: string;
 	blockVersion?: number;
 	/** OP item 29: a one-off copy of a block's steps, edited only in this workflow. */

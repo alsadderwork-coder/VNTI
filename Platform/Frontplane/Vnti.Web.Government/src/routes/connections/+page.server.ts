@@ -33,6 +33,7 @@ export const actions: Actions = {
 					secret: String(form.get('secret') ?? '') || null,
 					clearSecret: form.get('clearSecret') === 'on',
 					timeoutSeconds: Number(form.get('timeoutSeconds') ?? 10),
+					personalData: form.get('personalData') === 'on',
 					reason: text(form, 'reason')
 				})
 			});

@@ -19,12 +19,14 @@
 	let { data, form }: PageProps = $props();
 	const { t, f, status } = $derived(i18n(page.data.locale));
 	const locale = $derived(page.data.locale as 'en' | 'ar');
-	const CATEGORIES = ['http', 'notification', 'document', 'additionalInformation'] as const;
+	// ADR-071: documents are asked for by the officer from a claimed case, so a country no longer adds Document activities.
+	const CATEGORIES = ['http', 'notification', 'additionalInformation'] as const;
 
 	let open = $state(false);
 	let editing = $state<ActivityVersion | null>(null);
-	let category = $state<string>('document');
+	let category = $state<string>('additionalInformation');
 	let filter = $state<string>('all');
+	let recipients = $state<string>('traveller');
 	let noteFor = $state<{ id: string; action: 'submit' | 'return' } | null>(null);
 
 	const codes = $derived([...new Set(data.catalogue.country.map((a) => a.code))]);
@@ -33,12 +35,14 @@
 
 	function startNew() {
 		editing = null;
-		category = 'document';
+		category = 'additionalInformation';
+		recipients = 'traveller';
 		open = true;
 	}
 	function startEdit(v: ActivityVersion) {
 		editing = v;
 		category = v.category;
+		recipients = v.body.notification?.recipients ?? 'traveller';
 		open = true;
 	}
 	const b = $derived(editing?.body);
@@ -76,7 +80,6 @@
 						{#if latest.body.description?.[locale]}<p class="text-sm text-muted-foreground">{latest.body.description[locale]}</p>{/if}
 						<div class="flex flex-wrap gap-1.5 text-xs">
 							{#each latest.body.appliesTo as s (s)}<Badge variant="outline">{t(`act.scope.${s}`)}</Badge>{/each}
-							{#if latest.body.autoProcess}<Badge variant="outline">{t('act.autoProcess')}</Badge>{/if}
 						</div>
 						<div class="grid gap-1.5">
 							{#each versions.slice(0, 3) as v (v.id)}
@@ -150,7 +153,6 @@
 			<legend class="mb-1 font-medium">{t('act.appliesTo')}</legend>
 			<div class="flex flex-wrap gap-4">
 				{#each ['application', 'trip'] as s (s)}<label class="flex items-center gap-2"><input type="checkbox" name="appliesTo" value={s} checked={b ? b.appliesTo.includes(s) : s === 'application'} />{t(`act.scope.${s}`)}</label>{/each}
-				<label class="flex items-center gap-2"><input type="checkbox" name="autoProcess" checked={b?.autoProcess ?? false} />{t('act.autoProcess')}</label>
 			</div>
 		</fieldset>
 
@@ -168,8 +170,14 @@
 			<p class="text-xs text-muted-foreground sm:col-span-2">{t('act.httpHelp')}</p>
 		{:else if category === 'notification'}
 			<Label class="sm:col-span-2">{t('act.message')}<span class="text-destructive">*</span><textarea name="message" required maxlength={500} rows="3" class={textareaClass}>{b?.notification?.message ?? ''}</textarea></Label>
+			<Label>{t('des.recipients')}
+				<Select name="recipients" bind:value={recipients}>{#each ['traveller', 'officers', 'both'] as r (r)}<option value={r}>{t(`des.recipients.${r}`)}</option>{/each}</Select>
+			</Label>
+			{#if recipients !== 'traveller'}
+				<Label>{t('des.officerRole')}<span class="text-destructive">*</span><Input name="officerRole" required class="font-mono" placeholder="supervisor" value={b?.notification?.officerRole ?? ''} /><span class="text-xs font-normal text-muted-foreground">{t('des.officerRoleHelp')}</span></Label>
+			{/if}
 		{:else}
-			<Label class="sm:col-span-2">{t('act.question')}<span class="text-destructive">*</span><Input name="question" required maxlength={1000} value={b?.request?.question ?? ''} /></Label>
+			<Label class="sm:col-span-2">{category === 'additionalInformation' ? t('act.introduction') : t('act.question')}<span class="text-destructive">*</span><Input name="question" required maxlength={1000} value={b?.request?.question ?? ''} /></Label>
 			<Label>{t('act.respondWithin')}<Input name="respondWithinDays" type="number" min="1" max="30" value={String(b?.request?.respondWithinDays ?? 14)} /></Label>
 			{#if category === 'document'}
 				<Label class="sm:col-span-2">{t('act.documents')}<span class="text-destructive">*</span>
@@ -177,9 +185,9 @@
 					<span class="text-xs font-normal text-muted-foreground">{t('act.documentsHelp')}</span>
 				</Label>
 			{:else}
-				<Label>{t('act.form')}
-					<Select name="formCode" value={b?.request?.formCode ?? ''}>
-						<option value="">{t('des.none')}</option>
+				<Label>{t('act.form')}<span class="text-destructive">*</span>
+					<Select name="formCode" required value={b?.request?.formCode ?? ''}>
+						<option value=""></option>
 						{#each data.forms as fm (fm.code)}<option value={fm.code}>{fm.name[locale] ?? fm.code}</option>{/each}
 					</Select>
 				</Label>

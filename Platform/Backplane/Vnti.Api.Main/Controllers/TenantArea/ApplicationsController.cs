@@ -133,6 +133,12 @@ public sealed class ApplicationsController : ControllerBase
         return Results.NoContent();
     }
 
+    // ADR-071: the forms of Workflow > Forms an officer may attach to a request for information.
+    [HttpGet("information-request-forms")]
+    [RequiredPermission(Permissions.ApplicationsDecide)]
+    public async Task<IResult> InformationRequestForms([FromServices] Vnti.Infra.Services.Workflow.SvcCountryForms forms, CancellationToken ct) =>
+        Results.Ok(await forms.ListAsync(ct));
+
     [HttpPost("applications/{id:guid}/information-requests")]
     [RequiredPermission(Permissions.ApplicationsDecide)]
     public async Task<IResult> Active([FromRoute] Guid id, [FromBody] RfiRequest input, [FromServices] SvcCaseReview svc, [FromServices] Vnti.Infra.Services.Settings.SvcCountrySettings settings, CancellationToken ct)

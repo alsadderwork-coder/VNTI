@@ -48,6 +48,7 @@
 	const decidable = $derived((s.status === 'UnderReview' || reconsidering) && s.claimedBy === data.me);
 	// Actions on the case that ask for a reason, each in a dialog.
 	let holding = $state(false);
+	let rfiDocuments = $state<string[]>([]);
 	let refunding = $state(false);
 	let resolving = $state<(typeof d.screeningHits)[number] | null>(null);
 	// OP item 8: staff by display name; an actor that is not a staff account (a system job) is shown as it is.
@@ -463,6 +464,25 @@
 					<form method="POST" action="?/rfi" class="grid gap-3">
 						<Label>{t('case.rfi.question')}<Textarea name="question" required /></Label>
 						<Label>{t('case.rfi.days')}<Input name="days" type="number" min="1" max="30" placeholder={t('case.rfi.daysDefault')} /></Label>
+						<fieldset class="grid gap-2 text-sm">
+							<legend class="mb-1 font-medium">{t('case.rfi.documentsAsk')}</legend>
+							{#each rfiDocuments as _, i (i)}
+								<div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
+									<Input name="documentName" maxlength={100} bind:value={rfiDocuments[i]} placeholder={t('case.rfi.documentPlaceholder')} aria-label={t('case.rfi.documentName')} />
+									<label class="flex items-center gap-1 text-xs"><input type="checkbox" name="documentRequired" value={String(i)} checked />{t('case.rfi.required')}</label>
+									<Button type="button" variant="ghost" size="sm" aria-label={t('case.rfi.removeDocument')} onclick={() => (rfiDocuments = rfiDocuments.filter((_, j) => j !== i))}>×</Button>
+								</div>
+							{/each}
+							{#if rfiDocuments.length < 10}<div><Button type="button" variant="ghost" size="sm" onclick={() => (rfiDocuments = [...rfiDocuments, ''])}>{t('case.rfi.addDocument')}</Button></div>{/if}
+						</fieldset>
+						{#if data.rfiForms.length}
+							<Label>{t('case.rfi.formAsk')}
+								<Select name="formCode">
+									<option value="">{t('case.rfi.noForm')}</option>
+									{#each data.rfiForms as fm (fm.code)}<option value={fm.code}>{pick(fm.name, page.data.locale) || fm.code}</option>{/each}
+								</Select>
+							</Label>
+						{/if}
 						<div><Button type="submit" variant="outline">{t('case.rfi.send')}</Button></div>
 					</form>
 				</CardContent>

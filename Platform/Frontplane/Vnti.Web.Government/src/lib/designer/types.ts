@@ -30,6 +30,8 @@ export type Catalogue = {
 	outcomes: string[];
 	httpMethods: string[];
 	sendableFacts: string[];
+	/** ADR-071: personal data an HTTP step may send to a connection approved for it. */
+	personalFacts?: FactDescriptor[] | null;
 	/** OP item 28: the country's published catalogue activities (HTTP, Notification, Document, Additional information). */
 	countryActivities?: CatalogueEntry[] | null;
 	/** ADR-069: the country's published risk matrices a riskAssessment step may name. */
@@ -60,7 +62,7 @@ export type ActivityBody = {
 	appliesTo: string[];
 	autoProcess: boolean;
 	http?: HttpStepConfig | null;
-	notification?: { message: string } | null;
+	notification?: { message: string; recipients?: string | null; officerRole?: string | null } | null;
 	request?: { question: string; respondWithinDays: number; documents?: { name: string; required: boolean }[] | null; formCode?: string | null } | null;
 };
 

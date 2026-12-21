@@ -1,3 +1,4 @@
+import type { CountryFormSummary } from '#lib/forms/types.js';
 import { fail } from '@sveltejs/kit';
 import { message } from '@vnti/bff';
 import { api, countryPath } from '#lib/server/api.js';
@@ -27,7 +28,11 @@ export const load: PageServerLoad = async ({ locals, cookies, params }) => {
 		permissionsOf(account).has(P.applicationsSupervise) && detail.summary.openTaskId
 			? await api.call<StaffRef[]>(cookies, countryPath(`/applications/${params.id}/assignees`)).catch(() => [] as StaffRef[])
 			: [];
-	return { detail, crossBorder, trips, workflow, me: account.id, canDecideTrips, assignees };
+	// ADR-071: the forms an officer may attach to a request for information.
+	const rfiForms = canDecideTrips
+		? await api.call<CountryFormSummary[]>(cookies, countryPath('/information-request-forms')).catch(() => [] as CountryFormSummary[])
+		: [];
+	return { detail, crossBorder, trips, workflow, me: account.id, canDecideTrips, assignees, rfiForms };
 };
 
 async function post(cookies: Parameters<typeof api.call>[0], path: string, body: unknown, done: string) {
@@ -117,7 +122,16 @@ export const actions: Actions = {
 		return post(
 			cookies,
 			`/applications/${params.id}/information-requests`,
-			{ question: String(form.get('question') ?? '').trim(), respondWithinDays: Number(form.get('days')) || null },
+			{
+				question: String(form.get('question') ?? '').trim(),
+				respondWithinDays: Number(form.get('days')) || null,
+				// ADR-071: the documents to upload, each required or optional, and an optional form.
+				documents: form
+					.getAll('documentName')
+					.map((name, i) => ({ name: String(name).trim(), required: form.getAll('documentRequired').map(String).includes(String(i)) }))
+					.filter((d) => d.name),
+				formCode: String(form.get('formCode') ?? '') || null
+			},
 			i18n(locals.locale).t('case.done.rfi')
 		);
 	}

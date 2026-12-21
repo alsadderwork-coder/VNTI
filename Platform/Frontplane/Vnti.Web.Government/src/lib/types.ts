@@ -531,6 +531,7 @@ export interface WorkflowConnectionDetails {
 	authScheme: string | null;
 	secretConfigured: boolean;
 	timeoutSeconds: number;
+	personalData?: boolean;
 }
 
 export interface WorkflowConnectionChange {
@@ -555,4 +556,19 @@ export interface WorkflowConnectionAdmin {
 	problem: string | null;
 	pending: WorkflowConnectionChange | null;
 	history: WorkflowConnectionChange[];
+}
+
+/** ADR-071: a message a workflow Notification step left for the signed-in officer. */
+export interface StaffNotification {
+	id: string;
+	applicationId: string | null;
+	applicationNumber: string | null;
+	message: string;
+	createdAt: string;
+	readAt: string | null;
+}
+
+export interface StaffNotifications {
+	unread: number;
+	items: StaffNotification[];
 }
