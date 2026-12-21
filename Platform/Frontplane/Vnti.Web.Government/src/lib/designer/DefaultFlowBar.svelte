@@ -11,10 +11,10 @@
 		if (step.type === 'activity' && step.activity) {
 			const builtIn = catalogue.activities.find((a) => a.code === step.activity);
 			const own = catalogue.countryActivities?.find((a) => a.code === step.activity);
-			return { Icon: activityIcons[(own ?? builtIn)?.icon ?? 'activity'] ?? activityIcons.activity, label: step.name ?? (own ?? builtIn)?.name[locale] ?? step.id, colour: own?.colour };
+			return { Icon: activityIcons[builtIn?.icon ?? 'activity'] ?? activityIcons.activity, label: step.name ?? (own ?? builtIn)?.name[locale] ?? step.id };
 		}
 		const d = catalogue.stepTypes.find((x) => x.code === step.type);
-		return { Icon: icons[d?.icon ?? 'activity'] ?? icons.activity, label: step.name ?? d?.name[locale] ?? step.id, colour: undefined };
+		return { Icon: icons[d?.icon ?? 'activity'] ?? icons.activity, label: step.name ?? d?.name[locale] ?? step.id };
 	}
 </script>
 
@@ -25,7 +25,7 @@
 			{@const v = view(step)}
 			{#if i > 0}<ChevronRight class="size-3.5 shrink-0 text-muted-foreground rtl:rotate-180" />{/if}
 			<span class="flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-1 text-xs" title={step.id}>
-				<span class="grid size-5 place-items-center rounded-full {v.colour ? 'text-white' : 'bg-muted text-foreground'}" style={v.colour ? `background:${v.colour}` : undefined}><v.Icon class="size-3" /></span>
+				<span class="grid size-5 place-items-center rounded-full bg-muted text-foreground"><v.Icon class="size-3" /></span>
 				<span class="max-w-32 truncate">{v.label}</span>
 			</span>
 		{/each}

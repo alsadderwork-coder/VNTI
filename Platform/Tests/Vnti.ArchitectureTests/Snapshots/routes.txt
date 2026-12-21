@@ -136,6 +136,10 @@ main home PUT /api/traveller/profile/names profile.self
 main home PUT /api/traveller/profile/personal profile.self
 main node ANY /health/ready anonymous
 main node DELETE /api/countries/{countryCode}/partner-credentials/{member} integration-clients.manage country
+main node DELETE /api/countries/{countryCode}/products/{id:guid} products.manage country
+main node DELETE /api/countries/{countryCode}/workflow/activities/{id:guid} products.manage country
+main node DELETE /api/countries/{countryCode}/workflow/blocks/{id:guid} products.manage country
+main node DELETE /api/countries/{countryCode}/workflow/risk-matrices/{id:guid} products.manage country
 main node GET /.well-known/credential-jwks.json anonymous
 main node GET /.well-known/jwks.json anonymous
 main node GET /.well-known/jwt-vc-issuer anonymous

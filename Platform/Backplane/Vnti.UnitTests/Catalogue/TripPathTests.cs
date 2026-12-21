@@ -10,8 +10,13 @@ public sealed class TripPathTests
     private static ProductDefinition Seed(string country = "JM")
     {
         using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack(country)));
-        return ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
+        return TestSeeds.Expanded(ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText()), country);
     }
+
+    // The trip steps come from the seeded "trip-recheck" block placed as step "trip".
+    private const string Issuer = "trip:issuer";
+    private const string Screen = "trip:screen";
+    private const string Assess = "trip:assess";
 
     [Theory]
     [InlineData("JM")]
@@ -27,10 +32,10 @@ public sealed class TripPathTests
     {
         var definition = Seed(country);
         Assert.Empty(definition.Validate());
-        Assert.Equal("trip-issuer", definition.Workflow.TripEntry);
+        Assert.Equal(Issuer, definition.Workflow.TripEntry);
         var path = definition.Workflow.TripPath();
-        Assert.Contains("trip-issuer", path);
-        Assert.Equal(WorkflowActivities.ConsultIssuer, definition.Workflow.Get("trip-issuer").Activity);
+        Assert.Contains(Issuer, path);
+        Assert.Equal(WorkflowActivities.ConsultIssuer, definition.Workflow.Get(Issuer).Activity);
         Assert.DoesNotContain(path, id => definition.Workflow.Get(id).Type is StepTypes.HumanTask or StepTypes.AutoGrant);
     }
 
@@ -48,7 +53,7 @@ public sealed class TripPathTests
     {
         var jm = Seed();
         var issues = (jm.Workflow with { TripEntry = null }).Issues();
-        Assert.Contains(issues, i => i.Code == WorkflowIssueCodes.Unreachable && i.StepId == "trip-issuer");
+        Assert.Contains(issues, i => i.Code == WorkflowIssueCodes.Unreachable && i.StepId == Issuer);
     }
 
     [Fact]
@@ -68,9 +73,9 @@ public sealed class TripPathTests
     {
         var jm = Seed();
         var steps = jm.Workflow.Steps.ToList();
-        var assess = steps.FindIndex(s => s.Id == "trip-assess");
-        steps.Insert(assess, new WorkflowStep("trip-bad", type, "trip-assess", Activity: activity));
-        steps[steps.FindIndex(s => s.Id == "trip-screen")] = steps.First(s => s.Id == "trip-screen") with { Next = "trip-bad" };
+        var assess = steps.FindIndex(s => s.Id == Assess);
+        steps.Insert(assess, new WorkflowStep("trip-bad", type, Assess, Activity: activity));
+        steps[steps.FindIndex(s => s.Id == Screen)] = steps.First(s => s.Id == Screen) with { Next = "trip-bad" };
         var issues = (jm.Workflow with { Steps = steps }).Issues();
         Assert.Contains(issues, i => i.Code == WorkflowIssueCodes.TripPath && i.StepId == "trip-bad");
     }
@@ -79,7 +84,7 @@ public sealed class TripPathTests
     public void Trip_path_may_not_lead_into_the_officer_task()
     {
         var jm = Seed();
-        var steps = jm.Workflow.Steps.Select(s => s.Id == "trip-assess" ? s with { Next = "review" } : s).ToList();
+        var steps = jm.Workflow.Steps.Select(s => s.Id == Assess ? s with { Next = "review" } : s).ToList();
         Assert.Contains((jm.Workflow with { Steps = steps }).Issues(), i => i.Code == WorkflowIssueCodes.TripPath && i.StepId == "review");
     }
 
@@ -98,10 +103,12 @@ public sealed class TripPathTests
     [Fact]
     public void A_block_keeps_the_trip_entry_when_expanded()
     {
-        var jm = Seed();
-        var (expanded, problems) = WorkflowBlocks.Expand(jm.Workflow, (_, _) => null);
+        using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack("JM")));
+        var design = ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
+        Assert.Equal("trip", design.Workflow.TripEntry);
+        var (expanded, problems) = WorkflowBlocks.Expand(design.Workflow, TestSeeds.Blocks("JM"));
         Assert.Empty(problems);
-        Assert.Equal("trip-issuer", expanded.TripEntry);
+        Assert.Equal(Issuer, expanded.TripEntry);
     }
 
     [Fact]

@@ -8,7 +8,7 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { Save, Send, CheckCheck, Undo2, Boxes } from '@lucide/svelte';
+	import { Save, Send, CheckCheck, Undo2, Boxes, Trash2 } from '@lucide/svelte';
 	import Button from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
@@ -53,6 +53,7 @@
 			{#if editable}
 				<Button size="sm" variant="outline" onclick={save}><Save class="size-4" />{t('prod.save')}</Button>
 				<Button size="sm" onclick={() => (submitOpen = true)}><Send class="size-4" />{t('prod.submit')}</Button>
+				<form method="POST" action="?/remove" onsubmit={(e) => { if (!confirm(t('common.deleteDraftConfirm'))) e.preventDefault(); }}><Button size="sm" variant="ghost" type="submit" class="text-destructive"><Trash2 class="size-4" />{t('common.deleteDraft')}</Button></form>
 			{:else if block.status === 'AwaitingApproval' && block.submittedBy !== data.me}
 				<form method="POST" action="?/approve" use:enhance><Button size="sm" type="submit"><CheckCheck class="size-4" />{t('prod.approve')}</Button></form>
 				<Button size="sm" variant="outline" onclick={() => (returnOpen = true)}><Undo2 class="size-4" />{t('prod.return')}</Button>

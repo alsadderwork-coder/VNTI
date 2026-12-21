@@ -203,18 +203,6 @@ export const opEn = {
 	"act.nameAr": "Name (Arabic)",
 	"act.descriptionEn": "Description (English)",
 	"act.descriptionAr": "Description (Arabic)",
-	"act.icon": "Icon",
-	"act.icon.activity": "Activity",
-	"act.icon.globe": "Globe",
-	"act.icon.bell": "Bell",
-	"act.icon.file": "Document",
-	"act.icon.form": "Form",
-	"act.icon.shield": "Shield",
-	"act.icon.search": "Search",
-	"act.icon.mail": "Mail",
-	"act.icon.database": "Database",
-	"act.icon.check": "Check",
-	"act.colour": "Colour",
 	"act.appliesTo": "Applies to",
 	"act.httpHelp": "The connection holds the address and the secret; the activity never does.",
 	"act.message": "Message to the traveller",
@@ -326,5 +314,8 @@ export const opEn = {
 	"des.riskMatrixMissing": "not published",
 	"des.riskMatrixHelp": "The latest published version is pinned when the service is submitted. Put a branch before this step to choose a matrix by nationality.",
 	"des.riskMatrixPinned": "Pinned to version {version}.",
-	"case.riskMatrix": "Matrix:"
+	"case.riskMatrix": "Matrix:",
+	"common.deleteDraft": "Delete draft",
+	"common.deleteDraftConfirm": "Delete this draft? Submitted and published versions are kept.",
+	"wfl.done.deleted": "Draft deleted."
 };

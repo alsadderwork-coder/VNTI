@@ -104,13 +104,13 @@ public sealed class AttributeAccessTests(PostgresFixture postgres)
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() >= 1, "catalogue mirror");
 
-        // ADR-069: the seeded service names library matrices; a risk step that names none runs the country default.
+        // ADR-069/070: the seeded service places the risk-by-nationality block, whose steps name library matrices; a
+        // risk step that names none runs the country default, so this version puts one in place of the block.
         await TravellerFlow.PublishVersionAsync(stack, "JM", d =>
         {
-            foreach (var step in d["workflow"]!["steps"]!.AsArray())
-            {
-                step!.AsObject().Remove("riskMatrix");
-            }
+            var steps = d["workflow"]!["steps"]!.AsArray();
+            var block = steps.Single(s => s!["id"]!.GetValue<string>() == "risk")!;
+            block.ReplaceWith(new System.Text.Json.Nodes.JsonObject { ["id"] = "risk", ["type"] = "activity", ["activity"] = "riskAssessment", ["next"] = block["next"]!.GetValue<string>() });
         }, ct, home);
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"abac-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(home, "Rana", $"Abac{Guid.NewGuid():N}"[..12], $"AB{Random.Shared.Next(1000000, 9999999)}", ct);

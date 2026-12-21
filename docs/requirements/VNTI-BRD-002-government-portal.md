@@ -159,6 +159,10 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | BR-WF-12 | A risk assessment step has a "Risk matrix" drop-down (country default or a published matrix); the version is pinned when the service is submitted; a branch before the step chooses the matrix by nationality or any fact | BUILT in PR 44 | FR-OPS-024, FR-OPS-025 |
 | BR-WF-13 | The case page shows which matrix produced the risk level ("CARICOM v1", or DEFAULT); the country default (Country settings) still runs at intake | BUILT in PR 44 | FR-OPS-026 |
 | BR-WF-14 | Demo seed: every country has STANDARD (member nationals) and NON-MEMBER (visited, first visit, resident) matrices, and the regional one of its real community (CARICOM, EAC, ECOWAS or SADC; none for Jordan); the destination service branches to them after the policy check (non-member nationals first, then the regional community, else STANDARD), and the home approval uses NON-MEMBER for non-member nationals; scores are synthetic | BUILT in PR 44 | |
+| BR-WF-15 | Seeded workflows place reusable blocks (Workflow > Blocks: passport-checks, risk-by-nationality, trip-recheck) instead of repeating the same steps; officer review, auto-grant and the decision branch stay in the workflow | BUILT in PR 45 | ADR-070, FR-OPS-027 |
+| BR-WF-16 | Country activities have no icon or colour | BUILT in PR 45 | FR-OPS-028 |
+| BR-WF-17 | A draft version of a workflow, block, activity or risk matrix has "Delete draft" (with a confirmation); submitted and published versions cannot be deleted | BUILT in PR 45 | FR-OPS-029 |
+| BR-WF-18 | On Workflow > Risk matrices the whole card opens the matrix | BUILT in PR 45 | FR-OPS-030 |
 
 ### 7.1 Test scenarios (risk matrices)
 
@@ -167,6 +171,9 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | TS-RM-01 | INT | supervisor@tt creates STUDENTS, submits; publishing as the same user gives 403; supervisor2@tt publishes it | READY TO TEST (PR 44) |
 | TS-RM-02 | INT | A service whose risk step names MISSING fails validation with "risk matrix 'MISSING' ... is not published" | READY TO TEST (PR 44) |
 | TS-RM-03 | E2E | Jamaican traveller applies to TT: TT's case shows risk matrix CARICOM v1; a Syrian (non-member) traveller's case shows NON-MEMBER v1; a Barbadian traveller to Jordan shows STANDARD v1 | READY TO TEST (PR 44) |
+| TS-WF-01 | E2E | Workflow > Blocks lists passport-checks, risk-by-nationality and trip-recheck (v1 published); opening the TT pre-clearance shows block steps "Passport and watchlist checks", "Risk by nationality" and "Re-check before a trip" | READY TO TEST (PR 45) |
+| TS-WF-02 | INT | Create a new version of a workflow, delete the draft: it disappears; deleting a published version is refused | READY TO TEST (PR 45) |
+| TS-WF-03 | E2E | Workflow > Activities: the add form has no icon or colour field | READY TO TEST (PR 45) |
 
 ## Change log
 
@@ -188,3 +195,4 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | 0.14 | 19 Dec 2026 | OP items 1-32 built in PR 42 (ADR-064 to ADR-068); statuses updated; test scenarios ready to test |
 | 0.15 | 19 Dec 2026 | O37-O39 built in PR 43: BR-CASE-10 information request documents and form, BR-XB-06/07 clarification and withdrawal with TS-XB-01/02, BR-HA-02 old tables dropped |
 | 0.16 | 19 Dec 2026 | BR-WF-11 to 14 several risk matrices per country, chosen in the workflow (ADR-069), TS-RM-01 to 03 |
+| 0.17 | 21 Dec 2026 | BR-WF-15 to 18 seeded blocks, activities without icon or colour, draft deletion, clickable risk matrix cards (ADR-070), TS-WF-01 to 03 |

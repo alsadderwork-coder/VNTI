@@ -416,6 +416,22 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
             : throw ServiceProblemException.Conflict("not-submitted", "the version is not awaiting approval");
     }
 
+    /// <summary>Deletes a draft version (Ahmad 21 Dec 2026); a submitted or published version is kept. A code with no version left loses its library row.</summary>
+    public async Task DeleteDraftAsync(Guid id, string actor, CancellationToken cancellationToken)
+    {
+        var version = await GetDraftAsync(id, cancellationToken);
+        var session = unitOfWork.Session;
+        await session.DeleteAsync(version, cancellationToken);
+        await session.FlushAsync(cancellationToken);
+        if (!await session.Query<ProductVersion>().AnyAsync(p => p.ProductCode == version.ProductCode, cancellationToken)
+            && await Workflow.SvcWorkflowLibrary.FindAsync(session, WorkflowLibraryKinds.Product, version.ProductCode, cancellationToken) is { } item)
+        {
+            await session.DeleteAsync(item, cancellationToken);
+        }
+
+        await audit.AppendAsync(session, new AuditEntry(actor, "product.draft-deleted", AuditOutcomes.Succeeded, TargetType: nameof(ProductVersion), TargetId: id.ToString(), Reason: $"{version.ProductCode} v{version.VersionNumber}"), cancellationToken);
+    }
+
     private async Task<ProductVersion> GetDraftAsync(Guid id, CancellationToken cancellationToken)
     {
         var version = await unitOfWork.Session.GetAsync<ProductVersion>(id, cancellationToken) ?? throw ServiceProblemException.NotFound("product version");

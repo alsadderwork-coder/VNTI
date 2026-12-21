@@ -13,8 +13,8 @@ public sealed record ActivityDefinitionBody(
     string Category,
     LocalisedText Name,
     LocalisedText? Description,
-    string Icon,
-    string Colour,
+    string? Icon,
+    string? Colour,
     IReadOnlyList<string> AppliesTo,
     bool AutoProcess,
     HttpStepConfig? Http = null,
@@ -22,7 +22,7 @@ public sealed record ActivityDefinitionBody(
     InformationStepConfig? Request = null);
 
 /// <summary>An entry as the Activities page and the designer palette show it.</summary>
-public sealed record ActivityCatalogueEntry(string Code, int Version, string Category, LocalisedText Name, LocalisedText? Description, string Icon, string Colour, IReadOnlyList<string> AppliesTo, bool AutoProcess, bool BuiltIn, bool Waits);
+public sealed record ActivityCatalogueEntry(string Code, int Version, string Category, LocalisedText Name, LocalisedText? Description, string? Icon, string? Colour, IReadOnlyList<string> AppliesTo, bool AutoProcess, bool BuiltIn, bool Waits);
 
 public static partial class ActivityCatalogue
 {
@@ -41,22 +41,17 @@ public static partial class ActivityCatalogue
     public const string Trip = "trip";
     public static readonly IReadOnlyList<string> Scopes = [Application, Trip];
 
-    public static readonly IReadOnlyList<string> Icons = ["activity", "globe", "bell", "file", "form", "shield", "search", "mail", "database", "check"];
-
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     [GeneratedRegex("^[A-Z][A-Z0-9_]{1,39}$")]
     private static partial Regex CodePattern();
-
-    [GeneratedRegex("^#[0-9a-fA-F]{6}$")]
-    private static partial Regex ColourPattern();
 
     /// <summary>Catalogue codes are upper case (SCREAMING_SNAKE, as in AMAN); built-in activity codes are camelCase.</summary>
     public static bool IsCatalogueCode(string? code) => code is not null && CodePattern().IsMatch(code);
 
     /// <summary>The built-in activities, registered as Operational entries of every country's catalogue.</summary>
     public static IReadOnlyList<ActivityCatalogueEntry> BuiltIns() => WorkflowCatalogue.Activities
-        .Select(a => new ActivityCatalogueEntry(a.Code, 1, Operational, a.Name, a.Description, a.Icon, "#0ea5e9",
+        .Select(a => new ActivityCatalogueEntry(a.Code, 1, Operational, a.Name, a.Description, null, null,
             WorkflowActivities.ForbiddenOnTrip(a.Code) ? [Application] : a.Code == WorkflowActivities.ConsultIssuer ? [Trip] : [Application, Trip],
             !a.Waits, BuiltIn: true, a.Waits))
         .ToList();
@@ -88,16 +83,7 @@ public static partial class ActivityCatalogue
             problems.Add("the description is at most 500 characters per language");
         }
 
-        if (!Icons.Contains(body.Icon))
-        {
-            problems.Add($"the icon must be one of {string.Join(", ", Icons)}");
-        }
-
-        if (body.Colour is null || !ColourPattern().IsMatch(body.Colour))
-        {
-            problems.Add("the colour is a hex colour such as #0ea5e9");
-        }
-
+        // Ahmad 21 Dec 2026: activities carry no icon or colour; values in versions stored before are ignored.
         if (body.AppliesTo is not { Count: > 0 } || body.AppliesTo.Any(s => !Scopes.Contains(s)) || body.AppliesTo.Distinct().Count() != body.AppliesTo.Count)
         {
             problems.Add("applies to the application, a trip or both");
@@ -158,7 +144,7 @@ public static partial class ActivityCatalogue
     public static bool Waits(ActivityDefinitionBody body) => body.Category is Document or AdditionalInformation;
 
     public static ActivityCatalogueEntry Entry(string code, int version, ActivityDefinitionBody body) =>
-        new(code, version, body.Category, body.Name, body.Description, body.Icon, body.Colour, body.AppliesTo, body.AutoProcess, BuiltIn: false, Waits(body));
+        new(code, version, body.Category, body.Name, body.Description, null, null, body.AppliesTo, body.AutoProcess, BuiltIn: false, Waits(body));
 
     /// <summary>The concrete step a catalogue activity becomes, keeping the referring step's id, name and link.</summary>
     public static WorkflowStep ToStep(WorkflowStep reference, ActivityDefinitionBody body)

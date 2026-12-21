@@ -29,6 +29,14 @@ async function post(cookies: Parameters<typeof api.call>[0], path: string, body?
 
 export const actions: Actions = {
 	submit: async ({ request, cookies, params }) => post(cookies, `/workflow/blocks/${params.id}/submit`, { changeNote: String((await request.formData()).get('changeNote') ?? '').trim() }),
+	remove: async ({ cookies, params }) => {
+		try {
+			await api.call(cookies, countryPath(`/workflow/blocks/${params.id}`), { method: 'DELETE' });
+		} catch (e) {
+			return fail(400, { error: message(e) });
+		}
+		redirect(303, '/workflows/blocks?done=wfl.done.deleted');
+	},
 	approve: async ({ cookies, params }) => post(cookies, `/workflow/blocks/${params.id}/approve`),
 	return: async ({ request, cookies, params }) => post(cookies, `/workflow/blocks/${params.id}/return`, { reason: String((await request.formData()).get('reason') ?? '').trim() })
 };

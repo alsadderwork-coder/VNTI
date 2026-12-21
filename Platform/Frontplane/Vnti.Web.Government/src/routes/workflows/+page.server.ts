@@ -84,6 +84,15 @@ export const actions: Actions = {
 		}
 		return { done: 'deactivated' };
 	},
+	remove: async ({ request, cookies }) => {
+		const form = await request.formData();
+		try {
+			await api.call(cookies, countryPath(`/products/${encodeURIComponent(text(form, 'id'))}`), { method: 'DELETE' });
+		} catch (error) {
+			return fail(400, { error: message(error) });
+		}
+		return { done: 'deleted' };
+	},
 	activate: async ({ request, cookies }) => {
 		const form = await request.formData();
 		try {

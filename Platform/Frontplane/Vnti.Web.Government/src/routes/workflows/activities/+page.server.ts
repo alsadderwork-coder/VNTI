@@ -35,8 +35,6 @@ function body(form: FormData): ActivityBody {
 		category,
 		name: { en: text(form, 'nameEn'), ar: text(form, 'nameAr') },
 		description: text(form, 'descriptionEn') || text(form, 'descriptionAr') ? { en: text(form, 'descriptionEn'), ar: text(form, 'descriptionAr') } : null,
-		icon: text(form, 'icon') || 'activity',
-		colour: text(form, 'colour') || '#0ea5e9',
 		appliesTo: form.getAll('appliesTo').map(String),
 		autoProcess: form.get('autoProcess') === 'on',
 		http: category === 'http' ? { connection: text(form, 'connection'), method: (text(form, 'method') || 'POST') as 'GET' | 'POST' | 'PUT', path: text(form, 'path') || '/', body: [], outputs: [] } : null,
@@ -84,6 +82,15 @@ export const actions: Actions = {
 		try {
 			await api.call(cookies, countryPath(`/workflow/activities/${encodeURIComponent(text(form, 'id'))}/approve`), { method: 'POST' });
 			return { done: i18n(locals.locale).t('act.done.published') };
+		} catch (error) {
+			return fail(400, { error: message(error) });
+		}
+	},
+	remove: async ({ request, cookies, locals }) => {
+		const form = await request.formData();
+		try {
+			await api.call(cookies, countryPath(`/workflow/activities/${encodeURIComponent(text(form, 'id'))}`), { method: 'DELETE' });
+			return { done: i18n(locals.locale).t('wfl.done.deleted') };
 		} catch (error) {
 			return fail(400, { error: message(error) });
 		}
