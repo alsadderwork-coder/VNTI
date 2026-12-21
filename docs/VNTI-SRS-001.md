@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.9, seeded reusable blocks and draft deletion (supersedes 3.8; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.10, workflow activities explained (supersedes 3.9; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 21 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -46,6 +46,7 @@ security team, government stakeholders, and Claude Code\
 | 3.7 | 19 December 2026 | Ahmad (12:11 UTC "lets implement these: O37 ... O38 ... O39 ... O40 ... and add it to the SRS/BRD document") | New section 6.20 (FR-OPS-019 to FR-OPS-022), acceptance tests AT-085 to AT-088: the traveller's answer to an information request carries the requested documents and the named form (web and Android app); country requests get a clarification round trip and can be withdrawn before the answer; the unused home-attestation and stay-compliance tables are dropped with their rows (synthetic data only). Assumptions A319 to A328; open items O37 to O40 closed |
 | 3.8 | 19 December 2026 | Ahmad (18:48 UTC "should not i have multiple risk matrix and i can use it dynamically in the work flow"; 18:49 UTC "yes and add seed data for simulation risk matrix and reflect it to existing work flow") | ADR-069: new section 6.21 (FR-OPS-023 to FR-OPS-026), acceptance tests AT-089 to AT-091: a library of named, versioned risk matrices per country with dual control; the risk assessment step names one, pinned and copied in at submission; the country settings matrix stays the default; each case records the matrix that produced its level. Seed packs carry demo matrices and choose them by nationality. Assumptions A329 to A336, open item O41 |
 | 3.9 | 21 December 2026 | Ahmad (05:33 UTC "reusable blocks ... should be used instead of repeating activities ... remove the color and icon from the workflow activities ... i cannot delete draft workflow ... risk matrix ... not clickable") | ADR-070: new section 6.22 (FR-OPS-027 to FR-OPS-031), acceptance tests AT-092 to AT-094: seeded workflows place reusable blocks; country activities without icon or colour; draft versions of workflows, blocks, activities and risk matrices can be deleted; the Products page is folded into Workflows and Country settings. Assumptions A337 to A342 |
+| 3.10 | 21 December 2026 | Ahmad (06:57 UTC "lets start with the activites , can you explain it for me and to add it to the srs document") | New section 6.23: built-in and country activities, life cycle, use in workflows, seeded example; FR-OPS-032 and FR-OPS-033 record existing rules; known limits recorded as open item O42. No behaviour change |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -2233,6 +2234,145 @@ Acceptance tests:
 - **AT-092:** a seeded node lists the published blocks passport-checks, risk-by-nationality and trip-recheck, and its seeded destination service places them (FR-OPS-027).
 - **AT-093:** a draft workflow version is deleted (204) and disappears; deleting a published version is refused (409) (FR-OPS-029).
 - **AT-094:** a catalogue activity is created without icon or colour and validates (FR-OPS-028).
+
+## 6.23 Workflow activities (v3.10)
+
+This section explains the workflow activities as built (trunk, PR 1 to 46),
+so that product owners, testers and country administrators read one
+description. It adds no new behaviour. Its only new clauses are FR-OPS-032
+and FR-OPS-033, which record rules the code already follows.
+
+### 6.23.1 What an activity is
+
+A workflow is a list of steps. A step of type **Activity** does one piece
+of business work for the case (screen the person, check the passport, take
+payment) and records its result. The result becomes the fact
+`activity.<code>`. A later **Condition** step can branch on that fact, for
+example "if `activity.screening` is `possibleMatch` or `match`, go to
+officer review".
+
+An activity never decides the case. The decision steps do that: Policy
+evaluation, Officer review and Automatic grant, which never refuses. The
+other step types are not activities:
+
+- Timer and Wait for event: wait steps.
+- Parallel, Block and End: flow steps.
+- HTTP request and Notify traveller: integration steps.
+
+### 6.23.2 Two kinds of activity
+
+**Built-in (operational) activities.** Their behaviour is code. Every
+country has the same set. A country places them in its workflows and
+cannot edit them. They appear on the Activities page marked "built in".
+
+| Code | What it does | Results | Waits | Trip path |
+|---|---|---|---|---|
+| `screening` | Screens the applicant against this country's watchlists | clear, possibleMatch, match, unavailable | no | allowed |
+| `sltd` | Checks the passport against lost and stolen documents through the national bureau | clear, possibleMatch, match, unavailable | no | allowed |
+| `chipVerification` | Re-runs Passive Authentication on the disclosed chip data | passed, review, failed | no | allowed |
+| `identityEvidence` | Passes when every reported identity and biometric check passed | passed, review | no | allowed |
+| `financialEvidence` | Passes when the financial assertions are present and carry no validation issue | passed, review | no | allowed |
+| `payment` | Makes the fee due; the run waits for the provider's confirmation | passed | yes | not allowed |
+| `destinationIdentity` | The traveller completes this country's identity session (chip, selfie, liveness) | passed, review, failed, unavailable | yes | not allowed |
+| `riskAssessment` | Runs the risk matrix the step names (or the country default) with what the run knows now; sets risk level, likelihood, severity and matrix | passed | no | allowed |
+| `requestInformation` | Asks the traveller for documents or information and waits for the answer or the reply period | passed (answered), failed (no answer in time) | yes | allowed |
+| `consultIssuer` | Before a trip, asks the traveller's home country whether profile, passport, identity evidence and card still stand | passed, review, failed, unavailable | yes | trip only |
+| `cardIssuance` | After a grant, the home service puts the authorisation on the traveller's card | requested, skipped, unavailable | no | not allowed |
+
+"Trip path" is the part of the workflow that runs when the traveller asks
+for clearance before a trip (section 6.18). A pre-travel check may not
+grant, refuse, open an officer task, take payment, issue a card or start an
+identity session. Validation rejects those steps there.
+
+**Country (catalogue) activities.** A country adds its own activities on
+Workflow > Activities. There are four categories:
+
+| Category | Configuration | Becomes at run time | Result fact |
+|---|---|---|---|
+| HTTP | A named connection (FR-OPS-015), method GET/POST/PUT, path, up to 20 body fields taken from facts, up to 10 outputs (JSON pointers), success codes | An HTTP request step | `http.<stepId>.result` (passed, failed, unavailable), `http.<stepId>.status` and one fact per output |
+| Notification | A message of up to 500 characters using only the notification placeholders | A Notify traveller step | none |
+| Document | A question, up to 10 named documents (each required or optional), a reply period of 1 to 30 days | A `requestInformation` step | `activity.requestInformation` |
+| Additional information | A question, an optional country form, a reply period of 1 to 30 days | A `requestInformation` step | `activity.requestInformation` |
+
+An HTTP activity never holds an address or a secret; it names a connection.
+It may send only case references and workflow facts (activity and finding
+results, nationality, vetting basis and similar). It never sends the
+traveller's name, document number or date of birth.
+
+### 6.23.3 Life cycle of a country activity
+
+1. A person with `products.manage` creates a draft with a code (2 to 40
+   upper-case letters, digits or underscores, for example `POLICE_CERT`),
+   a name in English and Arabic, an optional description, the category and
+   the configuration. The category cannot change after the first version.
+2. They edit the draft, then submit it with a change note.
+3. A second person with `products.manage` publishes it. The submitter
+   cannot publish their own version (dual control). A submitted version can
+   instead be returned with a reason.
+4. A changed activity is a new draft version. Only one version can be
+   unpublished at a time. A draft can be deleted; submitted and published
+   versions cannot.
+5. Every change is audited.
+
+### 6.23.4 How a workflow uses an activity
+
+- The designer palette lists the built-in activities and the latest
+  published version of each country activity. The designer does not offer
+  a fixed older version. The definition format can hold one
+  (`activityVersion`), for example in an imported workflow.
+- Activities may also be placed inside a reusable block. A block may not
+  hold Officer review or Automatic grant.
+- When a workflow version is submitted, blocks are expanded first, then
+  every country activity is replaced by a copy of its published
+  configuration, then risk matrices are pinned. A later activity version
+  therefore never changes an approved service; the country publishes a new
+  workflow version to adopt it.
+- If a step names an activity that has no published version, submission
+  reports it and stops.
+
+### 6.23.5 Example (seeded Jamaica service)
+
+The seeded Jamaica service runs, in order:
+
+1. A Condition on `firstVisit`: a first-time visitor first does
+   `destinationIdentity`.
+2. The block `passport-checks`: `screening`, then `sltd`, then Policy
+   evaluation.
+3. The block `risk-by-nationality`: a Condition picks the matrix for
+   `riskAssessment`. Non-member nationals (vetting basis visited, first
+   visit or resident) get NON-MEMBER, CARICOM nationals get CARICOM, and
+   everyone else gets STANDARD.
+4. Officer review: the officer sees each activity result and the risk
+   level, then decides.
+5. `cardIssuance` runs after the decision.
+6. On the trip path, the block `trip-recheck` runs: `consultIssuer`, then
+   `screening`, then Policy evaluation.
+
+No seed file holds a country catalogue activity; a country adds its own.
+
+### 6.23.6 Rules and known limits
+
+**FR-OPS-032 (P1):** A Document or Additional information activity with no
+answer within its reply period MUST record `failed` and continue the
+workflow; it MUST NOT refuse the case by itself (as built since v3.6).
+
+**FR-OPS-033 (P1):** The activity steps that pay, start an identity
+session, issue a card, open an officer task or grant MUST NOT be placed on
+the trip path; validation MUST reject them (as built since v3.5).
+
+Known limits (open item O42):
+
+- "Applies to" (application, trip or both) and "Auto process" are stored
+  and shown on the Activities page, but nothing enforces them. A country
+  activity marked "application only" can still be placed on the trip path,
+  and "Auto process" does not change how the step runs.
+- Document and Additional information activities all write the same fact,
+  `activity.requestInformation`. With two such steps in one workflow, a
+  later Condition sees only the latest answer.
+- `externalCheck` ("Check (legacy)") is an older form of `screening` and
+  `sltd`, kept so that old versions still run. New workflows should not
+  use it.
+
 
 ------------------------------------------------------------------------
 
