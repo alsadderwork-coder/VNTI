@@ -54,3 +54,11 @@ Ahmad (16:52 UTC): "For the content we could use an html editor, and make sure t
 - **Rendering.** Both portals render the document with their own component (`@vnti/ui/rich-text.svelte`), element by element; links open with `rel="noopener noreferrer"`.
 - **Languages.** Plain fields are `LocalText` and formatted fields `RichText`: dictionaries keyed by language tag (`en`, `fr`, `pt-BR`), at most 12. A product has a default language (English unless set) that is required; any other language falls back to it field by field. Fee labels (`labels`, replacing `labelAr`) and descriptions and document labels and hints use the same dictionaries. The traveller picks the content language on the service page. The portals' own interface stays English and Arabic.
 - Details are assumptions A129 and A130; A123 is amended. SRS 2.3 amends FR-DST-007 and adds AT-050.
+
+## Amendment, 21 December 2026: no separate fees page
+
+Requested by Ahmad (12:30 UTC "since we have removed the visa(services) concept do we still need this ?"), decided on the card at 12:31 UTC ("Remove page, keep Fees tab").
+
+- Since ADR-053 each country offers one service, so a page listing the breakdown of every service repeated the service's own Fees tab. The `/fees` page and its menu entry are removed.
+- The Fees tab of a service version shows the whole breakdown the page showed: each line with its condition, tax included, exempt nationalities, description and account code; the platform line, with its expedited amount, or the reason it does not apply; the standard total and the expedited total ("Not offered" when the version has no expedite line).
+- Fee lines, the calculator and the node endpoints are unchanged. `GET /products/fees` stays because the Services list shows each version's standard total from it (A365). SRS 3.13 amends FR-DST-008 and adds AT-104.

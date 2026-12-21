@@ -171,6 +171,7 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | BR-WF-24 | "Applies to" is enforced when a service is submitted; "Auto process" is gone; each information step has its own result for conditions | BUILT in PR 47 | FR-OPS-038, FR-OPS-039 |
 | BR-WF-25 | An HTTP activity sets what it sends (Send: field name + fact, up to 20) and what it reads back (Read back: name + JSON pointer, up to 10); GET sends nothing; personal data to a connection not approved for it is refused at submission; Submit and Publish are labelled buttons and each version says the next step | BUILT in PR 50 | FR-OPS-040, FR-OPS-041 |
 | BR-WF-26 | Workflow > Lookups (as the reference platform's System > Lookups): lookups and their items, retire instead of delete, export and import; forms, choice questions and officer information forms take their options from it; a service version copies the active items in when submitted | BUILT in PR 51 | FR-OPS-042 to FR-OPS-046 |
+| BR-WF-27 | No Service fees page: each country has one service, so the fee breakdown (lines, tax, exemptions, account codes, platform line, standard and expedited totals) is on the service version's Fees tab | BUILT in PR 52 | FR-DST-008 |
 
 ### 7.1 Test scenarios (risk matrices)
 
@@ -188,6 +189,7 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | TS-WF-07 | E2E | Workflow > Activities: the category list has HTTP, Notification and Additional information; Additional information needs a form; there is no Auto process | READY TO TEST (PR 47) |
 | TS-WF-08 | E2E | Workflow > Activities: New activity, HTTP, add Send rows and a Read back row, save; Submit as supervisor@ with a note; the row says another account publishes; sign in as supervisor2@ and Publish; sending Surname to a connection not approved for personal data is refused at Submit | READY TO TEST (PR 50) |
 | TS-WF-09 | E2E | Workflow > Lookups: purpose is listed with its items; add an item, retire another (still listed as Retired), export it, import a file with a new lookup; in Forms, a list field offers the library lookups; submit and publish a new service version and see the new item offered in the trip purpose list | READY TO TEST (PR 51) |
+| TS-WF-10 | E2E | The Workflow menu has no Service fees; Workflow > Services > open the pre-clearance version > Fees: the right-hand breakdown shows each line with tax and account code, the platform line, the standard total and the expedited total (Not offered when there is no expedite line) | READY TO TEST (PR 52) |
 
 ## Change log
 
@@ -213,3 +215,4 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | 0.18 | 21 Dec 2026 | BR-WF-20 to 24 activity changes (ADR-071): personal data to approved connections, officer notifications, officer document requests, forms for additional information, Applies to enforced; TS-WF-04 to 07 |
 | 0.19 | 21 Dec 2026 | BR-WF-25 HTTP activity Send and Read back, labelled Submit/Publish; TS-WF-08 |
 | 0.20 | 21 Dec 2026 | BR-WF-26 lookup library; TS-WF-09 |
+| 0.21 | 21 Dec 2026 | BR-WF-27 Service fees page removed, breakdown on the Fees tab; TS-WF-10 |

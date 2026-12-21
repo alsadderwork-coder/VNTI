@@ -32,11 +32,7 @@
 </script>
 
 <div class="grid gap-6">
-	<PageHeader title={t('nav.services')} subtitle={t('svc.description')} icon={LayoutList}>
-		{#snippet actions()}
-			<a class={buttonClass('outline', 'sm')} href="/fees"><Receipt class="size-4" />{t('nav.fees')}</a>
-		{/snippet}
-	</PageHeader>
+	<PageHeader title={t('nav.services')} subtitle={t('svc.description')} icon={LayoutList} />
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if !services.length}<EmptyState icon={LayoutList} title={t('svc.empty')} />{/if}
 
