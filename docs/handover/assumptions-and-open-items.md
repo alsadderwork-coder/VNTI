@@ -349,6 +349,7 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A339 | Screening as an activity step | The seeded destination service runs screening and the document check as activity steps (results passed, review, failed) instead of the older externalCheck steps (clear, match) | Same step type as the home approval, so one block serves both | Keep externalCheck |
 | A340 | Icon and colour dropped | Country activities no longer carry an icon or colour; stored values in older versions are ignored, not removed | Ahmad 21 Dec 05:33 UTC | Restore the fields |
 | A341 | What can be deleted | Only a draft version; the last version of a workflow or block code also removes its library row; deletion is audited, not soft-deleted | Drafts were never in use by a case | Soft delete |
+| A342 | Where the Products page parts went | New service on Workflows; Simulate in the workflow editor Test tab; legal basis on Country settings plus a banner on Workflows; /products redirects to /workflows | Ahmad chose "Fold in and remove Products" (card, 21 Dec 06:00 UTC); placement is my choice | Other placement |
 
 ## Open items that need Ahmad or real environments
 

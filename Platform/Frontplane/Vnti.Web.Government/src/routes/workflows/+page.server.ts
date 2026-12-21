@@ -4,7 +4,8 @@ import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
 import { requirePermission } from '#lib/server/supervisor.js';
 import { P } from '#lib/permissions.js';
-import type { PackageImportedItem, PackagePreview, ProductVersionView, WorkflowLibraryEntry } from '#lib/types.js';
+import type { LegalBasisView, PackageImportedItem, PackagePreview, ProductVersionView, WorkflowLibraryEntry } from '#lib/types.js';
+import { createService } from '#lib/server/new-service.js';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Largest package file the import accepts (the node checks its own limits too). */
@@ -16,12 +17,13 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	const classification = url.searchParams.get('class') ?? '';
 	const query = new URLSearchParams({ includeArchived: String(archived) });
 	if (classification) query.set('classification', classification);
-	const [products, library, classifications] = await Promise.all([
+	const [products, library, classifications, legalBasis] = await Promise.all([
 		api.call<ProductVersionView[]>(cookies, countryPath('/products')),
 		api.call<WorkflowLibraryEntry[]>(cookies, countryPath(`/workflow/library/product?${query}`)),
-		api.call<string[]>(cookies, countryPath('/workflow/classifications'))
+		api.call<string[]>(cookies, countryPath('/workflow/classifications')),
+		api.call<LegalBasisView>(cookies, countryPath('/legal-basis')).catch(() => null)
 	]).catch(onSessionEnd);
-	return { products, library, classifications, archived, classification, me: account.id };
+	return { products, library, classifications, archived, classification, legalBlocks: legalBasis?.goLiveProblems ?? [], me: account.id };
 };
 
 const post = (cookies: Parameters<typeof api.call>[0], path: string, body?: unknown) =>
@@ -30,6 +32,8 @@ const post = (cookies: Parameters<typeof api.call>[0], path: string, body?: unkn
 const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
 
 export const actions: Actions = {
+	/** OP item 31: the guided New service form (moved here from the Products page, 21 Dec 2026). */
+	create: async ({ request, cookies }) => createService(request, cookies),
 	/** A new draft from any version: the designer opens on it. */
 	newVersion: async ({ request, cookies }) => {
 		const form = await request.formData();

@@ -163,6 +163,7 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | BR-WF-16 | Country activities have no icon or colour | BUILT in PR 45 | FR-OPS-028 |
 | BR-WF-17 | A draft version of a workflow, block, activity or risk matrix has "Delete draft" (with a confirmation); submitted and published versions cannot be deleted | BUILT in PR 45 | FR-OPS-029 |
 | BR-WF-18 | On Workflow > Risk matrices the whole card opens the matrix | BUILT in PR 45 | FR-OPS-030 |
+| BR-WF-19 | No Products page: "New service" is on Workflows, Simulate is in the workflow editor's Test tab, the legal-basis register is on Country settings (red banner on Workflows while it blocks publication); /products opens Workflows | BUILT in PR 46 | FR-OPS-031 |
 
 ### 7.1 Test scenarios (risk matrices)
 
@@ -195,4 +196,4 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | 0.14 | 19 Dec 2026 | OP items 1-32 built in PR 42 (ADR-064 to ADR-068); statuses updated; test scenarios ready to test |
 | 0.15 | 19 Dec 2026 | O37-O39 built in PR 43: BR-CASE-10 information request documents and form, BR-XB-06/07 clarification and withdrawal with TS-XB-01/02, BR-HA-02 old tables dropped |
 | 0.16 | 19 Dec 2026 | BR-WF-11 to 14 several risk matrices per country, chosen in the workflow (ADR-069), TS-RM-01 to 03 |
-| 0.17 | 21 Dec 2026 | BR-WF-15 to 18 seeded blocks, activities without icon or colour, draft deletion, clickable risk matrix cards (ADR-070), TS-WF-01 to 03 |
+| 0.17 | 21 Dec 2026 | BR-WF-15 to 19 seeded blocks, activities without icon or colour, draft deletion, clickable risk matrix cards, Products page folded in (ADR-070), TS-WF-01 to 03 |

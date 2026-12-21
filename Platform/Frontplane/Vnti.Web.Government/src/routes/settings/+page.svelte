@@ -14,6 +14,7 @@
 	import Button from '@vnti/ui/button.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
+	import LegalBasisPanel from '#lib/products/LegalBasisPanel.svelte';
 	import { cn } from '@vnti/ui/utils';
 	import { i18n } from '#lib/i18n.js';
 	import type { SettingsVersion } from './+page.server.js';
@@ -83,6 +84,7 @@
 	<PageHeader title={t('nav.settings')} subtitle={t('set.description')} icon={Settings2}>
 		{#snippet actions()}<Button size="sm" onclick={() => ((fresh = true), (selectedId = null))}><Plus class="size-4" />{t('set.new')}</Button>{/snippet}
 	</PageHeader>
+	<LegalBasisPanel legalBasis={data.legalBasis} {t} />
 
 	<div class="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
 		<div class="grid content-start gap-2 stagger">

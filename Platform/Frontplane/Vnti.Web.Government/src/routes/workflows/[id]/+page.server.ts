@@ -4,7 +4,7 @@ import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
 import { requirePermission } from '#lib/server/supervisor.js';
 import { P } from '#lib/permissions.js';
-import type { ProductVersionView } from '#lib/types.js';
+import type { ProductVersionView, PolicySimulation } from '#lib/types.js';
 import type { BlockView, Catalogue, Connection } from '#lib/designer/types.js';
 import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -42,6 +42,14 @@ export const actions: Actions = {
 			return fail(400, { error: message(e) });
 		}
 		redirect(303, '/workflows?done=wfl.done.deleted');
+	},
+	/** FR-POL-010: synthetic cases against this version and the published one (moved from the Products page, 21 Dec 2026). */
+	simulate: async ({ cookies, params }) => {
+		try {
+			return { simulation: await api.call<PolicySimulation>(cookies, countryPath(`/products/${params.id}/simulate`), { method: 'POST' }) };
+		} catch (e) {
+			return fail(400, { error: message(e) });
+		}
 	},
 	approve: async ({ cookies, params, locals }) => {
 		try {

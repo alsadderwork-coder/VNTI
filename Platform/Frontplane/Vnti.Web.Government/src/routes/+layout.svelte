@@ -26,7 +26,6 @@
 		LayoutDashboard,
 		Landmark,
 		Plug,
-		Package,
 		ScanLine,
 		Bell,
 		ScrollText,
@@ -64,7 +63,6 @@
 		add(P.productsManage, { href: '/workflows/activities', label: t('nav.activities'), icon: Blocks, group: workflow });
 		add(P.productsManage, { href: '/workflows/blocks', label: t('nav.blocks'), icon: Boxes, group: workflow });
 		add(P.applicationsRead, { href: '/workflows/runs', label: t('nav.runs'), icon: History, group: workflow });
-		add(P.productsManage, { href: '/products', label: t('nav.products'), icon: Package, group: workflow });
 		add(P.productsManage, { href: '/services', label: t('nav.services'), icon: LayoutList, group: workflow });
 		add(P.productsManage, { href: '/fees', label: t('nav.fees'), icon: Receipt, group: workflow });
 		add(P.productsManage, { href: '/forms', label: t('nav.forms'), icon: FormInput, group: workflow });
