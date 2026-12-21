@@ -10,7 +10,7 @@ public sealed class WorkflowAuthoringTests
     private static ProductDefinition Seed()
     {
         using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack("JM")));
-        return ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
+        return TestSeeds.Expanded(ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText()), "JM");
     }
 
     private static readonly WorkflowStep End = new("end", StepTypes.End);

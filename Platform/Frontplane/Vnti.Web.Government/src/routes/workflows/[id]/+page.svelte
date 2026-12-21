@@ -190,6 +190,7 @@
 			{#if editable}
 				<Button size="sm" variant="outline" onclick={save} disabled={saving || !dirty}><Save class="size-4" />{t('prod.save')}</Button>
 				<Button size="sm" onclick={() => (submitOpen = true)} disabled={dirty || issueCount > 0}><Send class="size-4" />{t('prod.submit')}</Button>
+				<form method="POST" action="?/remove" onsubmit={(e) => { if (!confirm(t('common.deleteDraftConfirm'))) e.preventDefault(); }}><Button size="sm" variant="ghost" type="submit" class="text-destructive"><Trash2 class="size-4" />{t('common.deleteDraft')}</Button></form>
 			{:else if version.status === 'AwaitingApproval'}
 				{#if version.submittedBy === data.me}
 					<span class="self-center text-xs text-muted-foreground">{t('prod.waiting')}</span>

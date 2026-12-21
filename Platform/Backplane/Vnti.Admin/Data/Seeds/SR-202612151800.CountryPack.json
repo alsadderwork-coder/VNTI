@@ -334,6 +334,161 @@
       }
     }
   ],
+  "blocks": [
+    {
+      "code": "passport-checks",
+      "name": "Passport and watchlist checks",
+      "description": "Watchlist screening, the lost or stolen document check and the service rules. Synthetic demo block.",
+      "steps": [
+        {
+          "id": "screen",
+          "type": "activity",
+          "activity": "screening",
+          "next": "sltd",
+          "name": "Watchlist screening"
+        },
+        {
+          "id": "sltd",
+          "type": "activity",
+          "activity": "sltd",
+          "next": "assess",
+          "name": "Lost or stolen document check"
+        },
+        {
+          "id": "assess",
+          "type": "policy",
+          "next": "end",
+          "name": "Assess the rules"
+        },
+        {
+          "id": "end",
+          "type": "end"
+        }
+      ]
+    },
+    {
+      "code": "risk-by-nationality",
+      "name": "Risk by nationality",
+      "description": "Chooses the risk matrix by nationality: non-member nationals, the regional community, then everyone else.",
+      "steps": [
+        {
+          "id": "pick-matrix",
+          "type": "branch",
+          "name": "Choose risk matrix by nationality",
+          "cases": [
+            {
+              "label": "Non-member nationals",
+              "condition": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "applicant.vettingBasis",
+                    "operator": "in",
+                    "values": [
+                      "visited",
+                      "firstVisit",
+                      "resident"
+                    ]
+                  }
+                ]
+              },
+              "next": "risk-non-member"
+            },
+            {
+              "label": "CARICOM nationals",
+              "condition": {
+                "combine": "and",
+                "rules": [
+                  {
+                    "field": "applicant.nationality",
+                    "operator": "in",
+                    "values": [
+                      "ATG",
+                      "BHS",
+                      "BRB",
+                      "BLZ",
+                      "DMA",
+                      "GRD",
+                      "GUY",
+                      "HTI",
+                      "JAM",
+                      "KNA",
+                      "LCA",
+                      "VCT",
+                      "SUR",
+                      "TTO"
+                    ]
+                  }
+                ]
+              },
+              "next": "risk-regional"
+            }
+          ],
+          "else": "risk-standard"
+        },
+        {
+          "id": "risk-regional",
+          "type": "activity",
+          "activity": "riskAssessment",
+          "riskMatrix": "CARICOM",
+          "next": "end",
+          "name": "Risk: CARICOM matrix"
+        },
+        {
+          "id": "risk-non-member",
+          "type": "activity",
+          "activity": "riskAssessment",
+          "riskMatrix": "NON-MEMBER",
+          "next": "end",
+          "name": "Risk: non-member matrix"
+        },
+        {
+          "id": "risk-standard",
+          "type": "activity",
+          "activity": "riskAssessment",
+          "riskMatrix": "STANDARD",
+          "next": "end",
+          "name": "Risk: member-country matrix"
+        },
+        {
+          "id": "end",
+          "type": "end"
+        }
+      ]
+    },
+    {
+      "code": "trip-recheck",
+      "name": "Re-check before a trip",
+      "description": "Consults the issuing country, screens again and re-assesses before a declared trip (ADR-041).",
+      "steps": [
+        {
+          "id": "issuer",
+          "type": "activity",
+          "activity": "consultIssuer",
+          "next": "screen",
+          "name": "Consult issuer",
+          "description": "Before a declared trip, the traveller's home country re-confirms profile, passport, identity evidence and card (ADR-041)."
+        },
+        {
+          "id": "screen",
+          "type": "activity",
+          "activity": "screening",
+          "next": "assess",
+          "name": "Re-screen before travel"
+        },
+        {
+          "id": "assess",
+          "type": "policy",
+          "next": "end",
+          "name": "Re-assess risk"
+        },
+        {
+          "id": "end",
+          "type": "end"
+        }
+      ]
+    }
+  ],
   "productCode": "SR-PRECLEARANCE",
   "name": "VNTI pre-clearance, multiple entry (synthetic demo)",
   "carrierPolicy": {
@@ -429,100 +584,20 @@
     "workflow": {
       "steps": [
         {
-          "id": "screen",
-          "type": "externalCheck",
-          "check": "screening",
-          "next": "sltd"
+          "id": "checks",
+          "type": "block",
+          "block": "passport-checks",
+          "blockVersion": 1,
+          "name": "Passport and watchlist checks",
+          "next": "risk"
         },
         {
-          "id": "sltd",
-          "type": "externalCheck",
-          "check": "sltd",
-          "next": "assess"
-        },
-        {
-          "id": "assess",
-          "type": "policy",
-          "next": "pick-matrix"
-        },
-        {
-          "id": "pick-matrix",
-          "type": "branch",
-          "name": "Choose risk matrix by nationality",
-          "cases": [
-            {
-              "label": "Non-member nationals",
-              "condition": {
-                "combine": "and",
-                "rules": [
-                  {
-                    "field": "applicant.vettingBasis",
-                    "operator": "in",
-                    "values": [
-                      "visited",
-                      "firstVisit",
-                      "resident"
-                    ]
-                  }
-                ]
-              },
-              "next": "risk-non-member"
-            },
-            {
-              "label": "CARICOM nationals",
-              "condition": {
-                "combine": "and",
-                "rules": [
-                  {
-                    "field": "applicant.nationality",
-                    "operator": "in",
-                    "values": [
-                      "ATG",
-                      "BHS",
-                      "BRB",
-                      "BLZ",
-                      "DMA",
-                      "GRD",
-                      "GUY",
-                      "HTI",
-                      "JAM",
-                      "KNA",
-                      "LCA",
-                      "VCT",
-                      "SUR",
-                      "TTO"
-                    ]
-                  }
-                ]
-              },
-              "next": "risk-regional"
-            }
-          ],
-          "else": "risk-standard"
-        },
-        {
-          "id": "risk-regional",
-          "type": "activity",
-          "activity": "riskAssessment",
-          "riskMatrix": "CARICOM",
-          "next": "route",
-          "name": "Risk: CARICOM matrix"
-        },
-        {
-          "id": "risk-non-member",
-          "type": "activity",
-          "activity": "riskAssessment",
-          "riskMatrix": "NON-MEMBER",
-          "next": "route",
-          "name": "Risk: non-member matrix"
-        },
-        {
-          "id": "risk-standard",
-          "type": "activity",
-          "activity": "riskAssessment",
-          "riskMatrix": "STANDARD",
-          "next": "route",
-          "name": "Risk: member-country matrix"
+          "id": "risk",
+          "type": "block",
+          "block": "risk-by-nationality",
+          "blockVersion": 1,
+          "name": "Risk by nationality",
+          "next": "route"
         },
         {
           "id": "route",
@@ -582,32 +657,19 @@
           "next": "end"
         },
         {
-          "id": "trip-issuer",
-          "type": "activity",
-          "activity": "consultIssuer",
-          "next": "trip-screen",
-          "name": "Consult issuer",
-          "description": "Before a declared trip, the traveller's home country re-confirms profile, passport, identity evidence and card (ADR-041)."
-        },
-        {
-          "id": "trip-screen",
-          "type": "activity",
-          "activity": "screening",
-          "next": "trip-assess",
-          "name": "Re-screen before travel"
-        },
-        {
-          "id": "trip-assess",
-          "type": "policy",
-          "next": "end",
-          "name": "Re-assess risk"
+          "id": "trip",
+          "type": "block",
+          "block": "trip-recheck",
+          "blockVersion": 1,
+          "name": "Re-check before a trip",
+          "next": "end"
         },
         {
           "id": "end",
           "type": "end"
         }
       ],
-      "tripEntry": "trip-issuer"
+      "tripEntry": "trip"
     },
     "travelDocuments": [
       "P",
@@ -899,57 +961,19 @@
           "workflow": {
             "steps": [
               {
-                "id": "screen",
-                "type": "activity",
-                "activity": "screening",
-                "next": "pick-matrix",
-                "name": "National screening"
-              },
-              {
-                "id": "pick-matrix",
-                "type": "branch",
-                "name": "Citizen or non-member national",
-                "cases": [
-                  {
-                    "label": "Non-member nationals",
-                    "condition": {
-                      "combine": "and",
-                      "rules": [
-                        {
-                          "field": "applicant.vettingBasis",
-                          "operator": "in",
-                          "values": [
-                            "visited",
-                            "firstVisit",
-                            "resident"
-                          ]
-                        }
-                      ]
-                    },
-                    "next": "risk-non-member"
-                  }
-                ],
-                "else": "risk"
-              },
-              {
-                "id": "risk-non-member",
-                "type": "activity",
-                "activity": "riskAssessment",
-                "riskMatrix": "NON-MEMBER",
-                "next": "assess",
-                "name": "Risk: non-member matrix"
+                "id": "checks",
+                "type": "block",
+                "block": "passport-checks",
+                "blockVersion": 1,
+                "name": "Passport and watchlist checks",
+                "next": "risk"
               },
               {
                 "id": "risk",
-                "type": "activity",
-                "activity": "riskAssessment",
-                "next": "assess",
-                "name": "Risk: citizens (member-country matrix)",
-                "riskMatrix": "STANDARD"
-              },
-              {
-                "id": "assess",
-                "type": "policy",
+                "type": "block",
+                "block": "risk-by-nationality",
+                "blockVersion": 1,
+                "name": "Risk by nationality",
                 "next": "route"
               },
               {

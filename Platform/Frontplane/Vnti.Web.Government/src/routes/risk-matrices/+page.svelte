@@ -36,11 +36,11 @@
 				{@const versions = data.library.versions.filter((v) => v.code === code).sort((x, y) => y.versionNumber - x.versionNumber)}
 				{@const latest = versions[0]}
 				{@const live = versions.find((v) => v.status === 'Published')}
-				<Card class="grid gap-3 p-4 sm:p-5">
+				<Card class="relative grid gap-3 p-4 transition-colors hover:border-primary/50 sm:p-5">
 					<div class="flex items-start gap-3">
 						<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><Gauge class="size-4.5" /></span>
 						<div class="min-w-0">
-							<div class="font-semibold">{nameOf(latest.body.name)}</div>
+							<a href={`/risk-matrices/${latest.id}`} class="font-semibold after:absolute after:inset-0 after:rounded-[inherit] hover:underline">{nameOf(latest.body.name)}</a>
 							<code class="text-xs text-muted-foreground" dir="ltr">{code}</code>
 						</div>
 						<Badge variant={tone(latest.status)} class="ms-auto">{t(`status.${latest.status}`)}</Badge>
@@ -52,7 +52,7 @@
 						<span>{latest.body.matrix.size ?? 5} × {latest.body.matrix.size ?? 5}</span>
 						{#if live}<span>·</span><span>{t('rml.live', { version: live.versionNumber })}</span>{/if}
 					</div>
-					<div class="flex flex-wrap gap-1.5">
+					<div class="relative z-10 flex flex-wrap gap-1.5">
 						{#each versions as v (v.id)}
 							<a href={`/risk-matrices/${v.id}`} class="rounded-md border px-2 py-0.5 text-xs hover:bg-muted">v{v.versionNumber} · {t(`status.${v.status}`)}{v.publishedAt ? ` · ${f.date(v.publishedAt)}` : ''}</a>
 						{/each}

@@ -205,7 +205,7 @@ public sealed class SvcWorkflowLibrary(UnitOfWork unitOfWork, SvcAudit audit, No
         return JsonSerializer.Deserialize<List<string>>(item.ClassificationsJson) ?? [];
     }
 
-    private static Task<WorkflowLibraryItem?> FindAsync(ISession session, string kind, string code, CancellationToken cancellationToken) =>
+    internal static Task<WorkflowLibraryItem?> FindAsync(ISession session, string kind, string code, CancellationToken cancellationToken) =>
         session.Query<WorkflowLibraryItem>().SingleOrDefaultAsync(i => i.Kind == kind && i.Code == code, cancellationToken)!;
 
     private async Task<WorkflowLibraryItem> RequireItemAsync(string kind, string code, CancellationToken cancellationToken)

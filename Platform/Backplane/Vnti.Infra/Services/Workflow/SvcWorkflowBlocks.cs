@@ -142,6 +142,27 @@ public sealed class SvcWorkflowBlocks(UnitOfWork unitOfWork, SvcAudit audit, Nod
         return ToView(block);
     }
 
+    /// <summary>Deletes a draft version (Ahmad 21 Dec 2026); a submitted or published version is kept.</summary>
+    public async Task DeleteDraftAsync(Guid id, string actor, CancellationToken cancellationToken)
+    {
+        var block = await FindAsync(id, cancellationToken);
+        if (block.Status != WorkflowBlockStatus.Draft)
+        {
+            throw ServiceProblemException.Conflict("not-draft", "only a draft is deleted");
+        }
+
+        var session = unitOfWork.Session;
+        await session.DeleteAsync(block, cancellationToken);
+        await session.FlushAsync(cancellationToken);
+        if (!await session.Query<WorkflowBlock>().AnyAsync(b => b.Code == block.Code, cancellationToken)
+            && await SvcWorkflowLibrary.FindAsync(session, WorkflowLibraryKinds.Block, block.Code, cancellationToken) is { } item)
+        {
+            await session.DeleteAsync(item, cancellationToken);
+        }
+
+        await AuditAsync(actor, "workflow-block.draft-deleted", block, null, cancellationToken);
+    }
+
     /// <summary>The published steps of a block version of this country, or null.</summary>
     public async Task<Func<string, int, IReadOnlyList<WorkflowStep>?>> ResolverAsync(WorkflowDefinition workflow, CancellationToken cancellationToken)
     {

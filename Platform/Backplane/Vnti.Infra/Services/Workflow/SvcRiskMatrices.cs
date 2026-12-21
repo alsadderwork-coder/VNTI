@@ -178,6 +178,19 @@ public sealed class SvcRiskMatrices(UnitOfWork unitOfWork, SvcAudit audit, NodeS
         }
     }
 
+    /// <summary>Deletes a draft version (Ahmad 21 Dec 2026); a submitted or published version is kept.</summary>
+    public async Task DeleteDraftAsync(Guid id, string actor, CancellationToken cancellationToken)
+    {
+        var item = await FindAsync(id, cancellationToken);
+        if (item.Status != WorkflowBlockStatus.Draft)
+        {
+            throw ServiceProblemException.Conflict("not-draft", "only a draft is deleted");
+        }
+
+        await unitOfWork.Session.DeleteAsync(item, cancellationToken);
+        await AuditAsync(actor, "risk-matrix.draft-deleted", item, null, cancellationToken);
+    }
+
     private async Task<RiskMatrixDefinition> FindAsync(Guid id, CancellationToken cancellationToken) =>
         await unitOfWork.Session.GetAsync<RiskMatrixDefinition>(id, cancellationToken) ?? throw ServiceProblemException.NotFound("risk matrix");
 

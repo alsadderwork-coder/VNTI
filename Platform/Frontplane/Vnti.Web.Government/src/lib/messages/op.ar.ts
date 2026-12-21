@@ -204,18 +204,6 @@ export const opAr = {
 	"act.nameAr": "الاسم (بالعربية)",
 	"act.descriptionEn": "الوصف (بالإنجليزية)",
 	"act.descriptionAr": "الوصف (بالعربية)",
-	"act.icon": "الأيقونة",
-	"act.icon.activity": "نشاط",
-	"act.icon.globe": "كرة أرضية",
-	"act.icon.bell": "جرس",
-	"act.icon.file": "وثيقة",
-	"act.icon.form": "نموذج",
-	"act.icon.shield": "درع",
-	"act.icon.search": "بحث",
-	"act.icon.mail": "بريد",
-	"act.icon.database": "قاعدة بيانات",
-	"act.icon.check": "علامة صح",
-	"act.colour": "اللون",
 	"act.appliesTo": "ينطبق على",
 	"act.httpHelp": "يحمل الاتصال العنوان والسر؛ ولا يحملهما النشاط أبدًا.",
 	"act.message": "الرسالة إلى المسافر",
@@ -327,5 +315,8 @@ export const opAr = {
 	"des.riskMatrixMissing": "غير منشورة",
 	"des.riskMatrixHelp": "يُثبَّت أحدث إصدار منشور عند إرسال الخدمة. ضع تفرعاً قبل هذه الخطوة لاختيار مصفوفة حسب الجنسية.",
 	"des.riskMatrixPinned": "مثبّت على الإصدار {version}.",
-	"case.riskMatrix": "المصفوفة:"
+	"case.riskMatrix": "المصفوفة:",
+	"common.deleteDraft": "حذف المسودة",
+	"common.deleteDraftConfirm": "هل تريد حذف هذه المسودة؟ تبقى النسخ المقدّمة والمنشورة كما هي.",
+	"wfl.done.deleted": "تم حذف المسودة."
 } satisfies Record<keyof typeof opEn, string>;

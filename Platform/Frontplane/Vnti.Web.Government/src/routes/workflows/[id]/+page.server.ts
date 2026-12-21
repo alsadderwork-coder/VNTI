@@ -35,6 +35,14 @@ export const actions: Actions = {
 		// ADR-059: back to the table page once the change is saved.
 		redirect(303, '/workflows?done=prod.done.submitted');
 	},
+	remove: async ({ cookies, params }) => {
+		try {
+			await api.call(cookies, countryPath(`/products/${params.id}`), { method: 'DELETE' });
+		} catch (e) {
+			return fail(400, { error: message(e) });
+		}
+		redirect(303, '/workflows?done=wfl.done.deleted');
+	},
 	approve: async ({ cookies, params, locals }) => {
 		try {
 			await api.call(cookies, countryPath(`/products/${params.id}/approve`), { method: 'POST' });

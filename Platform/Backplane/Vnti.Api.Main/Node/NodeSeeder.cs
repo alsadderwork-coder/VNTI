@@ -99,6 +99,9 @@ public sealed class NodeSeeder(IServiceScopeFactory scopes, SeedOptions options,
             if (options.SampleProducts || options.CountryPack)
             {
                 await ApplyOnceAsync(unitOfWork, file, "risk", () => SeedRiskMatricesAsync(services, unitOfWork, file.Path, cancellationToken), cancellationToken);
+
+                // Ahmad 21 Dec 2026: the reusable blocks next, so the products place them instead of repeating their steps.
+                await ApplyOnceAsync(unitOfWork, file, "blocks", () => SeedBlocksAsync(services, unitOfWork, file.Path, cancellationToken), cancellationToken);
             }
 
             if (options.SampleProducts)
@@ -169,6 +172,32 @@ public sealed class NodeSeeder(IServiceScopeFactory scopes, SeedOptions options,
             var draft = await matrices.CreateDraftAsync(input, "seed", cancellationToken);
             await matrices.SubmitAsync(draft.Id, "Seeded by the demo setup (synthetic scores)", "seed:submitter", cancellationToken);
             await matrices.ApproveAsync(draft.Id, "seed:approver", cancellationToken);
+            await unitOfWork.CommitAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>Each reusable workflow block of the file that the country does not have yet: draft, submit, second-person publish.</summary>
+    private static async Task SeedBlocksAsync(IServiceProvider services, UnitOfWork unitOfWork, string path, CancellationToken cancellationToken)
+    {
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path, cancellationToken));
+        if (!document.RootElement.TryGetProperty("blocks", out var seeded))
+        {
+            return;
+        }
+
+        var blocks = services.GetRequiredService<SvcWorkflowBlocks>();
+        var existing = (await blocks.ListAsync(cancellationToken)).Select(b => b.Code).ToHashSet(StringComparer.Ordinal);
+        foreach (var item in seeded.EnumerateArray())
+        {
+            var input = item.Deserialize<WorkflowBlockInput>(ProductDefinition.JsonOptions)!;
+            if (existing.Contains(input.Code))
+            {
+                continue;
+            }
+
+            var draft = await blocks.CreateDraftAsync(input, "seed", cancellationToken);
+            await blocks.SubmitAsync(draft.Id, "Seeded by the demo setup", "seed:submitter", cancellationToken);
+            await blocks.ApproveAsync(draft.Id, "seed:approver", cancellationToken);
             await unitOfWork.CommitAsync(cancellationToken);
         }
     }

@@ -96,6 +96,14 @@ export const actions: Actions = {
 			return fail(400, { error: message(e) });
 		}
 	},
+	remove: async ({ cookies, params }) => {
+		try {
+			await api.call(cookies, path(params.id), { method: 'DELETE' });
+		} catch (e) {
+			return fail(400, { error: message(e) });
+		}
+		redirect(303, '/risk-matrices');
+	},
 	test: async ({ request, cookies }) => {
 		const form = await request.formData();
 		let facts: Record<string, string> = {};

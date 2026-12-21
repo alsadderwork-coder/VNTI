@@ -11,7 +11,7 @@
 	import Dialog from '@vnti/ui/dialog.svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import EmptyState from '@vnti/ui/empty-state.svelte';
-	import { Workflow, Boxes, History, ArrowRight, GitBranch, Copy, Download, Upload, Archive, ArchiveRestore, Tags, Power, PowerOff, FilePlus2 } from '@lucide/svelte';
+	import { Workflow, Boxes, History, ArrowRight, GitBranch, Copy, Download, Upload, Archive, ArchiveRestore, Tags, Power, PowerOff, FilePlus2, Trash2 } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
 	import type { WorkflowLibraryEntry } from '#lib/types.js';
@@ -165,6 +165,9 @@
 							<Badge variant={variant(v.status)}>{status(v.status)}</Badge>
 							<span class="order-last w-full text-xs break-words text-muted-foreground sm:order-none sm:w-auto sm:min-w-0 sm:flex-1 sm:truncate">{v.changeNote ?? f.dateTime(v.publishedAt ?? v.createdAt)}</span>
 							<span class="ms-auto text-xs text-muted-foreground">{t('wfl.steps', { count: steps(v.designJson ?? v.definitionJson) })}</span>
+							{#if v.status === 'Draft'}
+								<form method="POST" action="?/remove" onsubmit={(e) => { if (!confirm(t('common.deleteDraftConfirm'))) e.preventDefault(); }}><input type="hidden" name="id" value={v.id} /><Button size="sm" variant="ghost" type="submit" class="text-destructive" aria-label={t('common.deleteDraft')} title={t('common.deleteDraft')}><Trash2 class="size-4" /></Button></form>
+							{/if}
 							<a class={buttonClass('ghost', 'sm')} href={`/workflows/${v.id}`} aria-label={t('wfl.open')}><ArrowRight class="size-4 rtl:rotate-180" /></a>
 						</li>
 					{/each}

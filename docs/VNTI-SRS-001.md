@@ -1,8 +1,8 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.8, several risk matrices per country chosen in the workflow (supersedes 3.7; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
-**Date:** 19 December 2026\
+**Version:** 3.9, seeded reusable blocks and draft deletion (supersedes 3.8; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Date:** 21 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
 security team, government stakeholders, and Claude Code\
@@ -45,6 +45,7 @@ security team, government stakeholders, and Claude Code\
 | 3.6 | 19 December 2026 | Ahmad (thread "Explain officer portal pages", 18 December 11:49 UTC to 19 December 09:11 UTC, items he asked to add to the plan; 09:11 UTC "start new thread to implement the changes") | ADR-064 to ADR-068: new section 6.19 (FR-OPS-001 to FR-OPS-018), acceptance tests AT-075 to AT-084. Withdrawn: movement compliance FR-MOV-008 to FR-MOV-015 (ADR-064) and the home-country attestation FR-PRG-001 to FR-PRG-003 (ADR-065). Section 7.3 requests go directly between nodes (ADR-066). The agreed behaviour for testers is docs/requirements/VNTI-BRD-002-government-portal.md. Assumptions A280 to A318, open items O37 to O40 |
 | 3.7 | 19 December 2026 | Ahmad (12:11 UTC "lets implement these: O37 ... O38 ... O39 ... O40 ... and add it to the SRS/BRD document") | New section 6.20 (FR-OPS-019 to FR-OPS-022), acceptance tests AT-085 to AT-088: the traveller's answer to an information request carries the requested documents and the named form (web and Android app); country requests get a clarification round trip and can be withdrawn before the answer; the unused home-attestation and stay-compliance tables are dropped with their rows (synthetic data only). Assumptions A319 to A328; open items O37 to O40 closed |
 | 3.8 | 19 December 2026 | Ahmad (18:48 UTC "should not i have multiple risk matrix and i can use it dynamically in the work flow"; 18:49 UTC "yes and add seed data for simulation risk matrix and reflect it to existing work flow") | ADR-069: new section 6.21 (FR-OPS-023 to FR-OPS-026), acceptance tests AT-089 to AT-091: a library of named, versioned risk matrices per country with dual control; the risk assessment step names one, pinned and copied in at submission; the country settings matrix stays the default; each case records the matrix that produced its level. Seed packs carry demo matrices and choose them by nationality. Assumptions A329 to A336, open item O41 |
+| 3.9 | 21 December 2026 | Ahmad (05:33 UTC "reusable blocks ... should be used instead of repeating activities ... remove the color and icon from the workflow activities ... i cannot delete draft workflow ... risk matrix ... not clickable") | ADR-070: new section 6.22 (FR-OPS-027 to FR-OPS-030), acceptance tests AT-092 to AT-094: seeded workflows place reusable blocks; country activities without icon or colour; draft versions of workflows, blocks, activities and risk matrices can be deleted. Assumptions A337 to A341 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -2202,6 +2203,31 @@ Acceptance tests (v3.8):
 - **AT-089:** the submitter of a matrix version cannot publish it (403); a second supervisor can (FR-OPS-023).
 - **AT-090:** validating a service whose risk step names an unpublished matrix reports it (FR-OPS-024).
 - **AT-091:** a Jamaican citizen's application to Trinidad and Tobago runs the Jamaican citizens workflow, whose risk step names the CARICOM matrix; the case shows "CARICOM v1" (FR-OPS-025, FR-OPS-026).
+
+## 6.22 Reusable blocks in the seeded workflows, draft deletion (v3.9)
+
+**FR-OPS-027 (P1):** Seed files MUST carry the steps that several seeded
+workflows share as reusable blocks (passport and watchlist checks, risk by
+nationality, re-check before a trip), seeded and published before the
+products, and the seeded workflows MUST place those blocks instead of
+repeating the steps.
+
+**FR-OPS-028 (P2):** A country activity MUST NOT require an icon or a
+colour; neither is shown.
+
+**FR-OPS-029 (P1):** A person with `products.manage` MUST be able to delete
+a draft version of a workflow, block, catalogue activity or risk matrix.
+Submitted and published versions MUST NOT be deletable. Each deletion MUST
+be audited.
+
+**FR-OPS-030 (P2):** On the risk matrices page each matrix card MUST open
+the matrix.
+
+Acceptance tests:
+
+- **AT-092:** a seeded node lists the published blocks passport-checks, risk-by-nationality and trip-recheck, and its seeded destination service places them (FR-OPS-027).
+- **AT-093:** a draft workflow version is deleted (204) and disappears; deleting a published version is refused (409) (FR-OPS-029).
+- **AT-094:** a catalogue activity is created without icon or colour and validates (FR-OPS-028).
 
 ------------------------------------------------------------------------
 

@@ -43,8 +43,8 @@ export type CatalogueEntry = {
 	category: 'operational' | 'http' | 'notification' | 'document' | 'additionalInformation';
 	name: Localised;
 	description?: Localised | null;
-	icon: string;
-	colour: string;
+	icon?: string | null;
+	colour?: string | null;
 	appliesTo: string[];
 	autoProcess: boolean;
 	builtIn: boolean;
@@ -55,8 +55,8 @@ export type ActivityBody = {
 	category: CatalogueEntry['category'];
 	name: Localised;
 	description?: Localised | null;
-	icon: string;
-	colour: string;
+	icon?: string | null;
+	colour?: string | null;
 	appliesTo: string[];
 	autoProcess: boolean;
 	http?: HttpStepConfig | null;
@@ -146,7 +146,6 @@ export const activityIcons: Record<string, Component<{ class?: string }>> = {
 	issuer: Landmark
 };
 
-export const COUNTRY_ACTIVITY_ICONS = ['activity', 'globe', 'bell', 'file', 'form', 'shield', 'search', 'mail', 'database', 'check'] as const;
 
 /** Accent of a step card by the catalogue's tone: the icon bubble and the selection ring. */
 export const tones: Record<string, { bubble: string; ring: string }> = {

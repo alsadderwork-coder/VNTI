@@ -131,6 +131,15 @@ public sealed class WorkflowController : ControllerBase
         return Results.Ok(await svc.ReturnAsync(id, input.Note, user.Subject(), ct));
     }
 
+    [HttpDelete("workflow/activities/{id:guid}")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> DeleteActivityDraft([FromRoute] Guid id, [FromServices] SvcActivityCatalogue svc, CancellationToken ct)
+    {
+        var user = User;
+        await svc.DeleteDraftAsync(id, user.Subject(), ct);
+        return Results.NoContent();
+    }
+
     // ADR-069: the library of named risk matrices, versioned with dual control.
     [HttpGet("workflow/risk-matrices")]
     [RequiredPermission(Permissions.ProductsManage)]
@@ -194,6 +203,15 @@ public sealed class WorkflowController : ControllerBase
         return Results.Ok(await svc.ReturnAsync(id, input.Note, user.Subject(), ct));
     }
 
+    [HttpDelete("workflow/risk-matrices/{id:guid}")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> DeleteRiskMatrixDraft([FromRoute] Guid id, [FromServices] SvcRiskMatrices svc, CancellationToken ct)
+    {
+        var user = User;
+        await svc.DeleteDraftAsync(id, user.Subject(), ct);
+        return Results.NoContent();
+    }
+
     // Reusable blocks (ADR-038 D2): versioned, dual control, snapshotted into a product version on submission.
     [HttpGet("workflow/blocks")]
     [RequiredPermission(Permissions.ProductsManage)]
@@ -243,6 +261,15 @@ public sealed class WorkflowController : ControllerBase
     {
         var user = User;
         return Results.Ok(await svc.ReturnAsync(id, input.Reason, user.Subject(), ct));
+    }
+
+    [HttpDelete("workflow/blocks/{id:guid}")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> DeleteBlockDraft([FromRoute] Guid id, [FromServices] SvcWorkflowBlocks svc, CancellationToken ct)
+    {
+        var user = User;
+        await svc.DeleteDraftAsync(id, user.Subject(), ct);
+        return Results.NoContent();
     }
 
     // ADR-059: the forms library (as AMAN's Forms). A service names forms per nationality; submission copies them in.

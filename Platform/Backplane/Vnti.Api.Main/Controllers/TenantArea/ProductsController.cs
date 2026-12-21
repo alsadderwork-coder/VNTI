@@ -83,6 +83,16 @@ public sealed class ProductsController : ControllerBase
         return Results.Ok(await svc.ReturnToDraftAsync(id, user.Subject(), input.Reason, ct));
     }
 
+    // Ahmad 21 Dec 2026: a draft version can be deleted; submitted and published versions stay.
+    [HttpDelete("products/{id:guid}")]
+    [RequiredPermission(Permissions.ProductsManage)]
+    public async Task<IResult> DeleteDraft([FromRoute] Guid id, [FromServices] SvcProducts svc, CancellationToken ct)
+    {
+        var user = User;
+        await svc.DeleteDraftAsync(id, user.Subject(), ct);
+        return Results.NoContent();
+    }
+
     [HttpPost("products/republish")]
     [RequiredPermission(Permissions.ProductsManage)]
     public async Task<IResult> RepublishAll([FromServices] SvcProducts svc, CancellationToken ct) =>

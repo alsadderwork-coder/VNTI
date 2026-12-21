@@ -2,7 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { Gauge, FlaskConical, Save, Send, CheckCheck, Undo2, Copy, ArrowLeft } from '@lucide/svelte';
+	import { Gauge, FlaskConical, Save, Send, CheckCheck, Undo2, Copy, ArrowLeft, Trash2 } from '@lucide/svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Button from '@vnti/ui/button.svelte';
@@ -110,6 +110,9 @@
 					<form method="POST" action="?/submit" class="grid gap-2" use:enhance={keep}>
 						<textarea name="note" class={textareaClass} required minlength="3" maxlength="1000" placeholder={t('rml.notePlaceholder')} bind:value={note}></textarea>
 						<Button type="submit" variant="outline"><Send class="size-4" />{t('rml.submit')}</Button>
+					</form>
+					<form method="POST" action="?/remove" onsubmit={(e) => { if (!confirm(t('common.deleteDraftConfirm'))) e.preventDefault(); }}>
+						<Button type="submit" variant="ghost" class="w-full text-destructive"><Trash2 class="size-4" />{t('common.deleteDraft')}</Button>
 					</form>
 				{:else if v?.status === 'AwaitingApproval'}
 					<p class="text-sm text-muted-foreground">{t('rml.awaiting', { by: v.submittedBy ?? '' })}</p>

@@ -107,8 +107,6 @@ public sealed class ActivityCatalogueTests(PostgresFixture postgres)
             category,
             name = new { en = "Extra documents", ar = "وثائق إضافية" },
             description = new { en = "Asks for a bank reference letter.", ar = "يطلب خطاب مرجعي من البنك." },
-            icon = "file",
-            colour = "#84cc16",
             appliesTo = new[] { "application" },
             autoProcess = false,
             request = new { question = "Please add these documents to your profile:", respondWithinDays = 7, documents = new[] { new { name = "Bank reference letter", required = true } } },

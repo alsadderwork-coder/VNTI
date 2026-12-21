@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Blocks, Plus, Pencil, Send, CheckCheck, Undo2, Copy } from '@lucide/svelte';
+	import { Blocks, Plus, Pencil, Send, CheckCheck, Undo2, Copy, Trash2 } from '@lucide/svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
@@ -13,7 +13,7 @@
 	import { textareaClass } from '@vnti/ui/textarea.svelte';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
-	import { activityIcons, COUNTRY_ACTIVITY_ICONS, type ActivityVersion, type CatalogueEntry } from '#lib/designer/types.js';
+	import { type ActivityVersion, type CatalogueEntry } from '#lib/designer/types.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -44,10 +44,6 @@
 	const b = $derived(editing?.body);
 </script>
 
-{#snippet chip(entry: Pick<CatalogueEntry, 'icon' | 'colour'>)}
-	{@const Icon = activityIcons[entry.icon] ?? activityIcons.activity}
-	<span class="grid size-9 shrink-0 place-items-center rounded-lg text-white shadow-sm" style={`background:${entry.colour}`}><Icon class="size-4.5" /></span>
-{/snippet}
 
 <div class="grid gap-6">
 	<PageHeader title={t('nav.activities')} subtitle={t('act.description')} icon={Blocks}>
@@ -71,7 +67,6 @@
 					{@const latest = versions[0]}
 					<Card class="grid gap-3 p-4 sm:p-5">
 						<div class="flex items-start gap-3">
-							{@render chip(latest.body)}
 							<div class="min-w-0">
 								<div class="font-semibold">{latest.body.name[locale]}</div>
 								<code class="text-xs text-muted-foreground" dir="ltr">{code}</code>
@@ -93,6 +88,7 @@
 										{#if v.status === 'Draft'}
 											<Button size="sm" variant="ghost" onclick={() => startEdit(v)} aria-label={t('act.edit')}><Pencil class="size-3.5" /></Button>
 											<Button size="sm" variant="ghost" onclick={() => (noteFor = { id: v.id, action: 'submit' })} aria-label={t('act.submit')}><Send class="size-3.5" /></Button>
+											<form method="POST" action="?/remove" onsubmit={(e) => { if (!confirm(t('common.deleteDraftConfirm'))) e.preventDefault(); }}><input type="hidden" name="id" value={v.id} /><Button size="sm" variant="ghost" type="submit" class="text-destructive" aria-label={t('common.deleteDraft')} title={t('common.deleteDraft')}><Trash2 class="size-3.5" /></Button></form>
 										{:else if v.status === 'AwaitingApproval'}
 											{#if v.submittedBy !== data.me}
 												<form method="POST" action="?/approve"><input type="hidden" name="id" value={v.id} /><Button size="sm" variant="ghost" type="submit" aria-label={t('act.publish')}><CheckCheck class="size-3.5" /></Button></form>
@@ -119,7 +115,6 @@
 			<div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
 				{#each builtIn as a (a.code)}
 					<Card class="flex items-start gap-3 p-4">
-						{@render chip(a)}
 						<div class="grid min-w-0 gap-1">
 							<div class="font-medium">{a.name[locale]}</div>
 							<p class="text-xs text-muted-foreground">{a.description?.[locale]}</p>
@@ -151,8 +146,6 @@
 		<Label>{t('act.nameAr')}<span class="text-destructive">*</span><Input name="nameAr" required maxlength={100} dir="rtl" value={b?.name.ar ?? ''} /></Label>
 		<Label>{t('act.descriptionEn')}<Input name="descriptionEn" maxlength={500} value={b?.description?.en ?? ''} /></Label>
 		<Label>{t('act.descriptionAr')}<Input name="descriptionAr" maxlength={500} dir="rtl" value={b?.description?.ar ?? ''} /></Label>
-		<Label>{t('act.icon')}<Select name="icon" value={b?.icon ?? 'file'}>{#each COUNTRY_ACTIVITY_ICONS as i (i)}<option value={i}>{t(`act.icon.${i}`)}</option>{/each}</Select></Label>
-		<Label>{t('act.colour')}<input type="color" name="colour" value={b?.colour ?? '#0ea5e9'} class="h-9 w-full rounded-md border bg-background p-1" /></Label>
 		<fieldset class="grid gap-1 text-sm sm:col-span-2">
 			<legend class="mb-1 font-medium">{t('act.appliesTo')}</legend>
 			<div class="flex flex-wrap gap-4">

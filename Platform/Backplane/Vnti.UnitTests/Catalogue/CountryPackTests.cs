@@ -43,6 +43,10 @@ public sealed class CountryPackTests
             definitions.AddRange(products.EnumerateArray().Select(p => ProductDefinition.Parse(p.GetProperty("definition").GetRawText())));
         }
 
+        // The blocks are seeded before the products too; a risk step inside a block counts as the product's.
+        var blocks = file.RootElement.GetProperty("blocks").Deserialize<List<Vnti.Infra.Services.Workflow.WorkflowBlockInput>>(ProductDefinition.JsonOptions)!;
+        Assert.All(blocks, b => Assert.Empty(WorkflowBlocks.Validate(b.Steps)));
+        definitions = definitions.Select(d => TestSeeds.Expanded(d, country)).ToList();
         var named = definitions.SelectMany(d => new[] { d.Workflow }.Concat(d.NationalityWorkflows?.Select(n => n.Workflow) ?? [])).SelectMany(w => w.Steps).Where(s => s.RiskMatrix is not null).Select(s => s.RiskMatrix!).ToList();
         Assert.NotEmpty(named);
         Assert.All(named, code => Assert.Contains(code, codes));
@@ -97,7 +101,7 @@ public sealed class CountryPackTests
     {
         var pack = Pack(country);
         var home = pack.GetProperty("products").EnumerateArray().Single(p => p.GetProperty("productCode").GetString() == $"{country}-HOME-APPROVAL");
-        var definition = ProductDefinition.Parse(home.GetProperty("definition").GetRawText());
+        var definition = TestSeeds.Expanded(ProductDefinition.Parse(home.GetProperty("definition").GetRawText()), country);
         Assert.Equal(ProductKinds.HomeApproval, definition.Kind);
         Assert.Contains(definition.Workflow.Steps, s => s is { Type: StepTypes.Activity, Activity: WorkflowActivities.RiskAssessment });
 
@@ -111,7 +115,9 @@ public sealed class CountryPackTests
     public void Trinidad_runs_its_own_workflow_for_Jamaican_citizens()
     {
         using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack("TT")));
-        var definition = ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
+        var design = ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
+        Assert.Empty(design.Validate());
+        var definition = TestSeeds.Expanded(design, "TT");
         Assert.Empty(definition.Validate());
         Assert.Equal("Jamaican citizens", definition.VariantFor("JAM"));
         Assert.Null(definition.VariantFor("HTI"));
