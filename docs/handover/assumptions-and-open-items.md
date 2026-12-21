@@ -357,6 +357,9 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A347 | Older Document activities | Versions published before ADR-071 still run where a service uses them; no new Document activity or version can be saved | Ahmad 07:12 UTC: documents are an officer action | Migrate or block old versions |
 | A348 | Additional information question | Kept as the introduction shown above the form; the form is required and must exist when the activity is submitted | Ahmad 07:12 UTC: use the forms already built | Drop the question |
 | A349 | Auto process | Removed from the page; the stored value is ignored. It never changed how a step ran | O42 finding | Give it a meaning |
+| A350 | Jordan watchlist contract | The worked adapter sample uses a made-up contract (POST jor/watchlist/v2/inquiries, X-Api-Key, HIT/REVIEW, lists UN and NATIONAL); it is not any real Jordanian system | Ahmad 21 Dec 08:33 UTC: add a worked adapter sample for Jordan | Replace with Jordan's real specification |
+| A351 | Unknown watchlist decision | A decision other than HIT or REVIEW becomes a possible match for an officer, never dropped and never a match | Fail safe (FR-SEC-008) | Map further decisions |
+| A352 | Watchlist list not reported | A list asked for but missing or DOWN in the answer makes screening Unavailable | FR-SEC-008: an official source not consulted is never clear | Accept partial results |
 
 ## Open items that need Ahmad or real environments
 

@@ -346,6 +346,12 @@ public static class EnvFiles
                 .AppendLine($"ASPNETCORE_ENVIRONMENT={urls.EnvironmentName}")
                 .AppendLine($"Business__ApiKey={node.BusinessApiKey}")
                 .AppendLine("Providers__SimulatorBaseUrl=http://simulators:8080/");
+            if (node.Country == "JO")
+            {
+                // The worked adapter sample (Vnti.Business.Jordan, synthetic watchlist): its credential, as a real one would come from the Business Secret.
+                business.AppendLine($"Business__Screening__ApiKey=dev-{Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16))}");
+            }
+
             File.WriteAllText(Path.Combine(set.Directory, $"business-{node.Country.ToLowerInvariant()}.env"), business.ToString());
         }
         File.WriteAllText(Path.Combine(set.Directory, "postgres-password"), postgresPassword);

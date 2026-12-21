@@ -16,6 +16,7 @@
     <ProjectReference Include="..\..\Backplane\Vnti.Api.Integration\Vnti.Api.Integration.csproj" />
     <ProjectReference Include="..\..\Business\Vnti.Business.Jamaica\Vnti.Business.Jamaica.csproj" />
     <ProjectReference Include="..\..\Business\Vnti.Business.TrinidadAndTobago\Vnti.Business.TrinidadAndTobago.csproj" />
+    <ProjectReference Include="..\..\Business\Vnti.Business.Jordan\Vnti.Business.Jordan.csproj" />
     <ProjectReference Include="..\..\Simulation\Vnti.Simulation.Api\Vnti.Simulation.Api.csproj" />
     <ProjectReference Include="..\..\Backplane\Vnti.Admin\Vnti.Admin.csproj" />
     <ProjectReference Include="..\..\Mobile\Vnti.Wallet.Core\Vnti.Wallet.Core.csproj" />
