@@ -140,7 +140,7 @@ public sealed class ApplicationsController : ControllerBase
         var user = User;
         var days = input.RespondWithinDays is > 0 ? input.RespondWithinDays.Value
             : (await settings.ActiveAsync(ct)).Body.CaseHandling?.RfiDefaultDays ?? new Vnti.Infra.Services.Settings.CaseHandlingSettings().RfiDefaultDays;
-        await svc.RequestInformationAsync(id, input.Question, days, user.Subject(), ct);
+        await svc.RequestInformationAsync(id, input.Question, days, input.Documents, input.FormCode, user.Subject(), ct);
         return Results.NoContent();
     }
 

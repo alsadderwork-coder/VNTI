@@ -42,6 +42,28 @@ public sealed class SvcCountryForms(UnitOfWork unitOfWork, SvcAudit audit, NodeS
     }
 
     /// <summary>Creates the form, or saves it when it exists (with the version the editor loaded, when given).</summary>
+    /// <summary>
+    /// The form an information request carries, copied as it is now with the service's language and lookups; null
+    /// when no code is given or the form was removed from the library (the question is then asked without it).
+    /// </summary>
+    public async Task<InformationForm?> InformationFormAsync(string? code, ProductDefinition definition, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return null;
+        }
+
+        try
+        {
+            var form = await GetAsync(code, cancellationToken);
+            return new InformationForm(form.Code, form.Name, form.Layout, definition.ContentLanguage, definition.Lookups);
+        }
+        catch (ServiceProblemException)
+        {
+            return null;
+        }
+    }
+
     public async Task<CountryFormView> SaveAsync(string code, CountryFormInput input, string actor, CancellationToken cancellationToken)
     {
         code = (code ?? string.Empty).Trim().ToUpperInvariant();

@@ -1073,6 +1073,7 @@
       <column name="secret_protected" unique="false" sql-type="text" />
     </property>
     <property name="TimeoutSeconds" column="timeout_seconds" not-null="true" />
+    <property name="PersonalData" column="personal_data" not-null="true" />
     <property name="Reason">
       <column name="reason" not-null="true" unique="false" sql-type="text" />
     </property>
@@ -1639,5 +1640,23 @@
       <column name="updated_by" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
+  </class>
+  <class name="StaffNotification" table="staff_notification">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="Recipient">
+      <column name="recipient" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ApplicationId" column="application_id" />
+    <property name="ApplicationNumber">
+      <column name="application_number" unique="false" sql-type="text" />
+    </property>
+    <property name="Message">
+      <column name="message" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="ReadAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="read_at" />
   </class>
 </hibernate-mapping>

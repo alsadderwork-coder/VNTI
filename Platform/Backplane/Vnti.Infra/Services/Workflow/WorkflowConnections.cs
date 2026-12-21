@@ -33,6 +33,9 @@ public sealed class WorkflowConnection
 
     public int TimeoutSeconds { get; set; } = 10;
 
+    /// <summary>Ahmad 21 Dec 2026: an HTTP step may send personal data (names, date of birth, passport, answers) only to a connection with this set.</summary>
+    public bool PersonalData { get; set; }
+
     /// <summary>OP item 26: a portal connection names the one host it may call; empty for deployment connections.</summary>
     public string? AllowedHost { get; set; }
 
@@ -76,6 +79,7 @@ public sealed class WorkflowConnectionsCache(ISessionFactory store, IFusionCache
             AuthScheme = c.AuthScheme,
             SecretProtected = c.SecretProtected,
             TimeoutSeconds = c.TimeoutSeconds,
+            PersonalData = c.PersonalData,
             Source = WorkflowConnectionSources.Portal,
         }, StringComparer.Ordinal);
     }
@@ -94,7 +98,7 @@ public sealed class WorkflowConnectionOptions
 }
 
 /// <summary>What the designer may know about a connection: never the secret, only whether one is configured.</summary>
-public sealed record WorkflowConnectionView(string Name, string Host, string? Description, bool SecretConfigured, bool Allowed, string? Problem, string Source = WorkflowConnectionSources.Deployment);
+public sealed record WorkflowConnectionView(string Name, string Host, string? Description, bool SecretConfigured, bool Allowed, string? Problem, string Source = WorkflowConnectionSources.Deployment, bool PersonalData = false);
 
 public sealed record HttpStepResult(string Result, int? Status, IReadOnlyDictionary<string, string> Outputs, string Detail);
 
@@ -139,6 +143,16 @@ public sealed class SvcWorkflowHttp(HttpClient client, WorkflowConnectionOptions
             return new HttpStepResult("unavailable", null, new Dictionary<string, string>(), "the path left the connection's host");
         }
 
+        // Ahmad 21 Dec 2026: personal data goes only to a connection approved for it; the call is not made otherwise.
+        var personal = step.PersonalFields().Select(f => f.Name).ToList();
+        if (personal.Count > 0 && (!connection.PersonalData || step.Method == "GET"))
+        {
+            return new HttpStepResult("unavailable", null, new Dictionary<string, string>(), connection.PersonalData
+                ? "personal data is sent only in a POST or PUT body"
+                : $"connection '{step.Connection}' is not approved to receive personal data");
+        }
+
+        var sent = personal.Count == 0 ? string.Empty : $"; personal data sent: {string.Join(", ", personal)}";
         using var request = new HttpRequestMessage(new HttpMethod(step.Method), uri);
         var secret = connection.SecretProtected is { Length: > 0 } stored ? protector.Unprotect(stored) : connection.Secret;
         if (!string.IsNullOrEmpty(connection.AuthHeader) && !string.IsNullOrEmpty(secret))
@@ -178,16 +192,16 @@ public sealed class SvcWorkflowHttp(HttpClient client, WorkflowConnectionOptions
                     }
                     catch (JsonException)
                     {
-                        return new HttpStepResult(ActivityResults.Failed, status, outputs, $"{step.Method} {step.Connection}{step.Path}: {status}, response is not JSON");
+                        return new HttpStepResult(ActivityResults.Failed, status, outputs, $"{step.Method} {step.Connection}{step.Path}: {status}, response is not JSON{sent}");
                     }
                 }
             }
 
-            return new HttpStepResult(success ? ActivityResults.Passed : ActivityResults.Failed, status, outputs, $"{step.Method} {step.Connection}{step.Path}: {status}");
+            return new HttpStepResult(success ? ActivityResults.Passed : ActivityResults.Failed, status, outputs, $"{step.Method} {step.Connection}{step.Path}: {status}{sent}");
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            return new HttpStepResult("unavailable", null, new Dictionary<string, string>(), $"{step.Method} {step.Connection}{step.Path}: no response ({e.GetType().Name})");
+            return new HttpStepResult("unavailable", null, new Dictionary<string, string>(), $"{step.Method} {step.Connection}{step.Path}: no response ({e.GetType().Name}){sent}");
         }
     }
 
@@ -227,11 +241,11 @@ public sealed class SvcWorkflowHttp(HttpClient client, WorkflowConnectionOptions
         var hasSecret = !string.IsNullOrEmpty(connection.Secret) || !string.IsNullOrEmpty(connection.SecretProtected);
         if (!Uri.TryCreate(connection.BaseUrl, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http") || !string.IsNullOrEmpty(uri.UserInfo))
         {
-            return new WorkflowConnectionView(name, string.Empty, connection.Description, hasSecret, false, "base address is not an absolute http(s) address", connection.Source);
+            return new WorkflowConnectionView(name, string.Empty, connection.Description, hasSecret, false, "base address is not an absolute http(s) address", connection.Source, connection.PersonalData);
         }
 
         var problem = HostProblem(uri, connection.AllowedHost, connection.Source == WorkflowConnectionSources.Portal);
-        return new WorkflowConnectionView(name, uri.Host, connection.Description, hasSecret, problem is null || !problem.StartsWith("host", StringComparison.Ordinal), problem, connection.Source);
+        return new WorkflowConnectionView(name, uri.Host, connection.Description, hasSecret, problem is null || !problem.StartsWith("host", StringComparison.Ordinal), problem, connection.Source, connection.PersonalData);
     }
 
     /// <summary>

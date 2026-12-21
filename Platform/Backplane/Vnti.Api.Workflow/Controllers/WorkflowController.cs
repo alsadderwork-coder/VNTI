@@ -36,7 +36,8 @@ public sealed class WorkflowController : ControllerBase
 
         var version = (await products.ListAsync(ct)).FirstOrDefault(v => v.Id == id) ?? throw ServiceProblemException.NotFound("product version");
         var definition = ProductDefinition.Parse(version.DesignJson ?? version.DefinitionJson);
-        return Results.Ok(WorkflowCatalogue.View(definition.Workflow, definition.Questions) with { CountryActivities = country, RiskMatrices = matrices });
+        var categories = country.ToDictionary(a => a.Code, a => a.Category, StringComparer.Ordinal);
+        return Results.Ok(WorkflowCatalogue.View(definition.Workflow, definition.Questions, code => categories.GetValueOrDefault(code)) with { CountryActivities = country, RiskMatrices = matrices });
     }
 
     [HttpPost("workflow/validate")]

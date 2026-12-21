@@ -83,9 +83,15 @@ public sealed class WorkflowAuthoringTests
         };
         Assert.Contains(new WorkflowDefinition(http).Issues(), i => i.Code == WorkflowIssueCodes.Http && i.StepId == "lookup");
 
-        // Answers to the destination's questions never leave the node through an HTTP step.
-        Assert.False(HttpStepConfig.MaySend(WorkflowFacts.AnswerPrefix + "purpose"));
-        Assert.True(HttpStepConfig.MaySend(WorkflowFacts.Nationality));
+        // ADR-071: answers and personal data go only to a connection approved for personal data.
+        Assert.True(HttpStepConfig.MaySend(WorkflowFacts.AnswerPrefix + "purpose"));
+        Assert.False(HttpStepConfig.MaySendWithoutPersonalData(WorkflowFacts.AnswerPrefix + "purpose"));
+        Assert.False(HttpStepConfig.MaySendWithoutPersonalData(HttpFacts.DocumentNumber));
+        Assert.True(HttpStepConfig.MaySendWithoutPersonalData(WorkflowFacts.Nationality));
+        var cir = new HttpStepConfig("cir", "POST", "/v1/person", [new HttpField("surname", HttpFacts.Surname), new HttpField("nat", WorkflowFacts.Nationality)]);
+        Assert.Equal(["surname"], cir.PersonalFields().Select(f => f.Name));
+        var withPersonal = new List<WorkflowStep> { new("cir", StepTypes.Http, "review", Http: cir), Review(), End };
+        Assert.DoesNotContain(new WorkflowDefinition(withPersonal).Issues(), i => i.Code == WorkflowIssueCodes.Http);
     }
 
     [Fact]

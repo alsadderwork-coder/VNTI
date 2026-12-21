@@ -296,8 +296,11 @@ public sealed class SvcProducts(UnitOfWork unitOfWork, SvcAudit audit, NodeSetti
 
     private IEnumerable<string> ConnectionProblems(WorkflowDefinition workflow, IReadOnlyDictionary<string, Workflow.WorkflowConnection> connections) =>
         workflow.Steps.Where(s => s.Type == StepTypes.Http && s.Http is not null).Select(s => (Step: s, Connection: http.Find(s.Http!.Connection, connections)))
-            .Where(x => x.Connection is not { Problem: null })
-            .Select(x => x.Connection is null ? $"step '{x.Step.Id}': connection '{x.Step.Http!.Connection}' is not configured on this node" : $"step '{x.Step.Id}': connection '{x.Connection.Name}' cannot be used: {x.Connection.Problem}");
+            .Where(x => x.Connection is not { Problem: null } || (x.Step.Http!.PersonalFields().Count > 0 && (!x.Connection.PersonalData || x.Step.Http.Method == "GET")))
+            .Select(x => x.Connection is null ? $"step '{x.Step.Id}': connection '{x.Step.Http!.Connection}' is not configured on this node"
+                : x.Connection.Problem is { } problem ? $"step '{x.Step.Id}': connection '{x.Connection.Name}' cannot be used: {problem}"
+                : x.Step.Http!.Method == "GET" ? $"step '{x.Step.Id}': personal data is sent only in a POST or PUT body"
+                : $"step '{x.Step.Id}': connection '{x.Connection.Name}' is not approved to receive personal data");
 
     /// <summary>Second half of dual control: a different supervisor publishes the submitted version.</summary>
     public async Task<ProductVersionView> ApprovePublicationAsync(Guid id, string approver, CancellationToken cancellationToken)

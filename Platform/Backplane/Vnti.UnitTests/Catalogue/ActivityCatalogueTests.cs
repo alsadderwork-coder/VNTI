@@ -20,14 +20,68 @@ public sealed class ActivityCatalogueTests
         Assert.DoesNotContain(builtIns, b => ActivityCatalogue.IsCatalogueCode(b.Code));
     }
 
+    private static ActivityDefinitionBody Information(string? form = "TRAVEL-HISTORY") => new(
+        ActivityCatalogue.AdditionalInformation, new("Travel history", "سجل السفر"), null, null, null, [ActivityCatalogue.Application], false,
+        Request: new InformationStepConfig("Tell us about your recent travel.", 7, FormCode: form));
+
     [Fact]
-    public void A_country_cannot_add_an_operational_activity_and_a_document_activity_names_documents()
+    public void A_country_cannot_add_an_operational_or_a_document_activity()
     {
-        Assert.Empty(ActivityCatalogue.Validate("EXTRA_DOCS", Document()));
+        // ADR-071: documents are asked for by the officer from a claimed case.
+        Assert.Contains(ActivityCatalogue.Validate("EXTRA_DOCS", Document()), p => p.Contains("officer", StringComparison.Ordinal));
         Assert.Contains(ActivityCatalogue.Validate("EXTRA_DOCS", Document() with { Category = ActivityCatalogue.Operational }), p => p.Contains("built in", StringComparison.Ordinal));
-        Assert.NotEmpty(ActivityCatalogue.Validate("EXTRA_DOCS", Document() with { Request = new InformationStepConfig("Please add:", 7) }));
-        Assert.NotEmpty(ActivityCatalogue.Validate("extra", Document()));
+        Assert.NotEmpty(ActivityCatalogue.Validate("extra", Information()));
         Assert.NotEmpty(ActivityCatalogue.Validate("EXTRA_DOCS", Document() with { Http = null, Category = ActivityCatalogue.Http }));
+    }
+
+    [Fact]
+    public void Additional_information_asks_a_form_of_the_library()
+    {
+        Assert.Empty(ActivityCatalogue.Validate("TRAVEL_HISTORY", Information()));
+        Assert.Contains(ActivityCatalogue.Validate("TRAVEL_HISTORY", Information(form: null)), p => p.Contains("Workflow > Forms", StringComparison.Ordinal));
+        Assert.NotEmpty(ActivityCatalogue.Validate("TRAVEL_HISTORY", Information() with { Request = new InformationStepConfig("q", 7, [new RequestedDocument("Bank letter")], "TRAVEL-HISTORY") }));
+    }
+
+    [Fact]
+    public void Applies_to_is_enforced_on_the_application_and_trip_paths()
+    {
+        var design = new WorkflowDefinition(
+        [
+            new("ask", StepTypes.Activity, "review", Activity: "TRAVEL_HISTORY"),
+            new("review", StepTypes.HumanTask, "end", Role: "officer"),
+            new("trip-ask", StepTypes.Activity, "end", Activity: "TRAVEL_HISTORY"),
+            new("end", StepTypes.End),
+        ], TripEntry: "trip-ask");
+        var applicationOnly = Information();
+        var (_, problems) = ActivityCatalogue.Expand(design, (_, _) => applicationOnly);
+        Assert.Contains(problems, p => p.Contains("'trip-ask'", StringComparison.Ordinal) && p.Contains("trip path", StringComparison.Ordinal));
+        Assert.DoesNotContain(problems, p => p.Contains("'ask'", StringComparison.Ordinal));
+
+        var tripOnly = Information() with { AppliesTo = [ActivityCatalogue.Trip] };
+        var (_, tripProblems) = ActivityCatalogue.Expand(design, (_, _) => tripOnly);
+        Assert.Contains(tripProblems, p => p.Contains("'ask'", StringComparison.Ordinal) && p.Contains("application path", StringComparison.Ordinal));
+
+        var both = Information() with { AppliesTo = [ActivityCatalogue.Application, ActivityCatalogue.Trip] };
+        Assert.Empty(ActivityCatalogue.Expand(design, (_, _) => both).Problems);
+    }
+
+    [Fact]
+    public void Each_information_step_has_its_own_result_fact()
+    {
+        var design = new WorkflowDefinition(
+        [
+            new("first", StepTypes.Activity, "second", Activity: "TRAVEL_HISTORY"),
+            new("second", StepTypes.Activity, "route", Activity: WorkflowActivities.RequestInformation, Request: new InformationStepConfig("More?", 7)),
+            new("route", StepTypes.Branch, Cases: [new BranchCase("Answered first", ConditionGroup.Of(new ConditionRule("info.first.result", ConditionOperators.EqualTo, ActivityResults.Passed)), "review")], Else: "review"),
+            new("review", StepTypes.HumanTask, "end", Role: "officer"),
+            new("end", StepTypes.End),
+        ]);
+        Assert.Equal(FactTypes.Choice, WorkflowFacts.TypeOf("info.first.result", design, null));
+        Assert.Equal(FactTypes.Choice, WorkflowFacts.TypeOf("info.second.result", design, null));
+        Assert.Null(WorkflowFacts.TypeOf("info.review.result", design, null));
+        var facts = WorkflowCatalogue.FactsFor(design, null, code => code == "TRAVEL_HISTORY" ? ActivityCatalogue.AdditionalInformation : null).Select(f => f.Field).ToList();
+        Assert.Contains("info.first.result", facts);
+        Assert.Contains("info.second.result", facts);
     }
 
     [Fact]
@@ -52,5 +106,17 @@ public sealed class ActivityCatalogueTests
 
         var (_, missing) = ActivityCatalogue.Expand(design, (_, _) => null);
         Assert.Single(missing);
+    }
+
+    [Fact]
+    public void A_notification_names_its_recipients_and_the_officer_role()
+    {
+        Assert.Empty(new NotificationStepConfig("Your case moved.").Problems());
+        Assert.True(new NotificationStepConfig("x").ToTraveller);
+        Assert.NotEmpty(new NotificationStepConfig("Case {applicationNumber} needs you.", NotificationStepConfig.Officers).Problems());
+        var both = new NotificationStepConfig("Case {applicationNumber} needs you.", NotificationStepConfig.Both, "supervisor");
+        Assert.Empty(both.Problems());
+        Assert.True(both.ToTraveller && both.ToOfficers);
+        Assert.NotEmpty(new NotificationStepConfig("x", "everyone", "officer").Problems());
     }
 }

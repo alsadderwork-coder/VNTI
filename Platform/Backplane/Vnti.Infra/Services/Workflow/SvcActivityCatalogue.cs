@@ -24,7 +24,7 @@ public sealed record ActivityCatalogueView(IReadOnlyList<ActivityCatalogueEntry>
 /// information activity, submits it with a change note, and a second supervisor publishes it (dual control). Product
 /// versions copy the published configuration in when submitted. HTTP activities name a connection, never a secret.
 /// </summary>
-public sealed class SvcActivityCatalogue(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, TimeProvider timeProvider)
+public sealed class SvcActivityCatalogue(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, SvcCountryForms forms, TimeProvider timeProvider)
 {
     public async Task<ActivityCatalogueView> ListAsync(CancellationToken cancellationToken)
     {
@@ -86,7 +86,21 @@ public sealed class SvcActivityCatalogue(UnitOfWork unitOfWork, SvcAudit audit, 
             throw ServiceProblemException.Conflict("not-draft", "only a draft is submitted");
         }
 
-        Check(activity.Code, Body(activity), submitting: true);
+        var body = Body(activity);
+        Check(activity.Code, body, submitting: true);
+        if (body.Category == ActivityCatalogue.AdditionalInformation && body.Request?.FormCode is { } formCode)
+        {
+            // ADR-071: the form must exist in this country's library when the activity is submitted.
+            try
+            {
+                await forms.GetAsync(formCode, cancellationToken);
+            }
+            catch (ServiceProblemException)
+            {
+                throw ServiceProblemException.Invalid("form", $"form '{formCode}' is not in Workflow > Forms");
+            }
+        }
+
         activity.Status = WorkflowBlockStatus.AwaitingApproval;
         activity.ChangeNote = changeNote.Trim();
         activity.SubmittedBy = actor;

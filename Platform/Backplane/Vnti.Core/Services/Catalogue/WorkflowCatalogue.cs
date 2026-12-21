@@ -21,7 +21,8 @@ public sealed record WorkflowCatalogueView(
     IReadOnlyList<string> HttpMethods,
     IReadOnlyList<string> SendableFacts,
     IReadOnlyList<ActivityCatalogueEntry>? CountryActivities = null,
-    IReadOnlyList<Assessments.RiskMatrixEntry>? RiskMatrices = null);
+    IReadOnlyList<Assessments.RiskMatrixEntry>? RiskMatrices = null,
+    IReadOnlyList<FactDescriptor>? PersonalFacts = null);
 
 /// <summary>
 /// The step and activity catalogue (ADR-038 C0, after AMAN's component catalogue). The source of truth for what
@@ -69,7 +70,7 @@ public static class WorkflowCatalogue
     ];
 
     /// <summary>The facts a condition can use in this definition: static ones, one per activity and dimension, the product's questions and HTTP outputs.</summary>
-    public static IReadOnlyList<FactDescriptor> FactsFor(WorkflowDefinition? workflow, IReadOnlyList<Messaging.QuestionDefinition>? questions)
+    public static IReadOnlyList<FactDescriptor> FactsFor(WorkflowDefinition? workflow, IReadOnlyList<Messaging.QuestionDefinition>? questions, Func<string, string?>? categoryOf = null)
     {
         var facts = new List<FactDescriptor>
         {
@@ -107,6 +108,23 @@ public static class WorkflowCatalogue
             facts.Add(new FactDescriptor(field, WorkflowFacts.TypeOf(field, workflow ?? new WorkflowDefinition([]), questions) ?? FactTypes.Text, "answer", new(q.Label, q.Label)));
         }
 
+        // ADR-071: country activities are known by code in a design; their category says which facts they will set.
+        foreach (var step in workflow?.Steps.Where(s => s.Type == StepTypes.Activity) ?? [])
+        {
+            var category = step.Activity == WorkflowActivities.RequestInformation ? ActivityCatalogue.AdditionalInformation
+                : ActivityCatalogue.IsCatalogueCode(step.Activity) ? categoryOf?.Invoke(step.Activity!) : null;
+            var label = step.Name ?? step.Id;
+            if (category is ActivityCatalogue.AdditionalInformation or ActivityCatalogue.Document)
+            {
+                facts.Add(new FactDescriptor($"{WorkflowFacts.InformationPrefix}{step.Id}.result", FactTypes.Choice, "activity", new($"{label}: answered", $"{label}: تمت الإجابة"), [ActivityResults.Passed, ActivityResults.Failed]));
+            }
+            else if (category is ActivityCatalogue.Http)
+            {
+                facts.Add(new FactDescriptor($"{WorkflowFacts.HttpPrefix}{step.Id}.status", FactTypes.Number, "http", new($"{label}: HTTP status", $"{label}: حالة HTTP")));
+                facts.Add(new FactDescriptor($"{WorkflowFacts.HttpPrefix}{step.Id}.result", FactTypes.Choice, "http", new($"{label}: result", $"{label}: النتيجة"), [ActivityResults.Passed, ActivityResults.Failed, "unavailable"]));
+            }
+        }
+
         foreach (var step in workflow?.Steps.Where(s => s.Type == StepTypes.Http) ?? [])
         {
             var label = step.Name ?? step.Id;
@@ -121,10 +139,10 @@ public static class WorkflowCatalogue
         return facts;
     }
 
-    public static WorkflowCatalogueView View(WorkflowDefinition? workflow = null, IReadOnlyList<Messaging.QuestionDefinition>? questions = null) => new(
+    public static WorkflowCatalogueView View(WorkflowDefinition? workflow = null, IReadOnlyList<Messaging.QuestionDefinition>? questions = null, Func<string, string?>? categoryOf = null) => new(
         Steps,
         Activities,
-        FactsFor(workflow, questions),
+        FactsFor(workflow, questions, categoryOf),
         new Dictionary<string, IReadOnlyList<string>>
         {
             [FactTypes.Boolean] = ConditionOperators.For(FactTypes.Boolean),
@@ -134,7 +152,20 @@ public static class WorkflowCatalogue
         },
         HumanOutcomes.All,
         HttpStepConfig.Methods,
-        [HttpFacts.ApplicationNumber, HttpFacts.ProductCode, HttpFacts.ProductVersion]);
+        [HttpFacts.ApplicationNumber, HttpFacts.ProductCode, HttpFacts.ProductVersion],
+        PersonalFacts: PersonalFacts);
+
+    /// <summary>Personal data an HTTP step may send to a connection approved for it (Ahmad 21 Dec 2026).</summary>
+    public static readonly IReadOnlyList<FactDescriptor> PersonalFacts =
+    [
+        new(HttpFacts.GivenNames, FactTypes.Text, "person", new("Given names", "الأسماء الأولى")),
+        new(HttpFacts.Surname, FactTypes.Text, "person", new("Surname", "اسم العائلة")),
+        new(HttpFacts.DateOfBirth, FactTypes.Text, "person", new("Date of birth (YYYY-MM-DD)", "تاريخ الميلاد (YYYY-MM-DD)")),
+        new(HttpFacts.DocumentNumber, FactTypes.Text, "person", new("Passport number", "رقم الجواز")),
+        new(HttpFacts.DocumentType, FactTypes.Text, "person", new("Document type", "نوع الوثيقة")),
+        new(HttpFacts.DocumentIssuingCountry, FactTypes.Text, "person", new("Issuing country (ICAO code)", "دولة الإصدار (رمز إيكاو)")),
+        new(HttpFacts.DocumentExpiresOn, FactTypes.Text, "person", new("Passport expiry date (YYYY-MM-DD)", "تاريخ انتهاء الجواز (YYYY-MM-DD)")),
+    ];
 
     private static LocalisedText DimensionName(string dimension) => dimension switch
     {

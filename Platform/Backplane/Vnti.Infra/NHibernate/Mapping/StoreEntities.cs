@@ -40,7 +40,7 @@ public static class StoreEntities
         typeof(PassengerBooking), typeof(AirlineEvent), typeof(MovementEvent),
         typeof(RetiredStatusIndex), typeof(CaseAttachment),
         typeof(WorkflowBlock), typeof(WorkflowLibraryItem), typeof(StaffRole), typeof(PermissionOverride), typeof(AccountAccess), typeof(IntegrationClient), typeof(PartnerCredential), typeof(CountrySettingsVersion),
-        typeof(TripCheck), typeof(SeedHistory), typeof(CountryForm),
+        typeof(TripCheck), typeof(SeedHistory), typeof(CountryForm), typeof(StaffNotification),
     ];
 
     public static IReadOnlyList<Type> For(StoreKind store) => store switch

@@ -71,10 +71,18 @@ public static class WorkflowBlocks
             var ends = inner.Where(s => s.Type == StepTypes.End).Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
             var innerIds = inner.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
             string? Map(string? target) => target is null ? null : ends.Contains(target) ? block.Next : innerIds.Contains(target) ? $"{block.Id}:{target}" : target;
-            string MapFact(string field) =>
-                field.StartsWith(WorkflowFacts.HttpPrefix, StringComparison.Ordinal) && field.LastIndexOf('.') is var dot and > 5 && innerIds.Contains(field[WorkflowFacts.HttpPrefix.Length..dot])
-                    ? $"{WorkflowFacts.HttpPrefix}{block.Id}:{field[WorkflowFacts.HttpPrefix.Length..]}"
-                    : field;
+            string MapFact(string field)
+            {
+                foreach (var prefix in (string[])[WorkflowFacts.HttpPrefix, WorkflowFacts.InformationPrefix])
+                {
+                    if (field.StartsWith(prefix, StringComparison.Ordinal) && field.LastIndexOf('.') is var dot && dot > prefix.Length && innerIds.Contains(field[prefix.Length..dot]))
+                    {
+                        return $"{prefix}{block.Id}:{field[prefix.Length..]}";
+                    }
+                }
+
+                return field;
+            }
 
             entry[block.Id] = Map(inner[0].Id);
             copies[block.Id] = inner.Where(s => s.Type != StepTypes.End).Select(s => Retarget(s, Map, MapFact) with { Id = $"{block.Id}:{s.Id}", Name = s.Name ?? s.Id }).ToList();

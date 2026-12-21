@@ -64,6 +64,11 @@ public static class WorkflowDryRun
                     checks.RemoveAll(c => c.CheckKind == activity);
                     checks.Add(new CheckResult(activity, result == "unavailable" ? CheckStatus.Unavailable : CheckStatus.Completed, result, "dry-run"));
                     facts[WorkflowFacts.ActivityPrefix + activity] = result;
+                    if (activity == WorkflowActivities.RequestInformation)
+                    {
+                        facts[$"{WorkflowFacts.InformationPrefix}{step.Id}.result"] = result;
+                    }
+
                     Log(step, result, "scripted result");
                     return step.Next;
                 case StepTypes.Http:

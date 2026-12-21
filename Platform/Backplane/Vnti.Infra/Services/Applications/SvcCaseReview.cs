@@ -120,7 +120,8 @@ public sealed partial class SvcCaseReview(
     DocumentContent documents,
     Settings.CountrySettingsCache settings,
     SvcOwnHistory history,
-    Identity.SvcStaffDirectory staff)
+    Identity.SvcStaffDirectory staff,
+    Workflow.SvcCountryForms forms)
 {
     public const int MaxRfiDays = 30;
     public const int MaxTravellerNote = 1000;
@@ -432,8 +433,15 @@ public sealed partial class SvcCaseReview(
 
     private static string Truncate(string text, int max) => text.Length <= max ? text : text[..max];
 
-    public async Task RequestInformationAsync(Guid applicationId, string question, int respondWithinDays, string actor, CancellationToken cancellationToken)
+    public async Task RequestInformationAsync(Guid applicationId, string question, int respondWithinDays, IReadOnlyList<RequestedDocument>? documentsAsked, string? formCode, string actor, CancellationToken cancellationToken)
     {
+        // ADR-071: the officer names the documents to upload (each required or optional) and may add a form.
+        var asked = documentsAsked is { Count: > 0 } ? documentsAsked.Select(d => d with { Name = d.Name?.Trim() ?? string.Empty }).ToList() : null;
+        if (new InformationStepConfig("documents", Documents: asked).Problems().FirstOrDefault() is { } documentProblem)
+        {
+            throw ServiceProblemException.Invalid("documents", documentProblem);
+        }
+
         if (string.IsNullOrWhiteSpace(question) || question.Length > 2000)
         {
             throw ServiceProblemException.Invalid("question", "a question of up to 2000 characters is required");
@@ -453,6 +461,15 @@ public sealed partial class SvcCaseReview(
         task.Status = ReviewTaskStatus.Completed;
         task.CompletedAt = now;
         var request = InformationRequest.Create(Guid.CreateVersion7(), applicationId, question, actor, now, now.AddDays(respondWithinDays));
+        request.DocumentsJson = asked is null ? null : JsonSerializer.Serialize(asked, ProductDefinition.JsonOptions);
+        if (!string.IsNullOrWhiteSpace(formCode))
+        {
+            var version = await session.GetAsync<ProductVersion>(application.ProductVersionId, cancellationToken) ?? throw ServiceProblemException.NotFound("service version");
+            var form = await forms.InformationFormAsync(formCode, ProductDefinition.Parse(version.DefinitionJson), cancellationToken)
+                ?? throw ServiceProblemException.Invalid("form", $"form '{formCode}' is not in Workflow > Forms");
+            request.FormJson = JsonSerializer.Serialize(form, ProductDefinition.JsonOptions);
+        }
+
         await session.SaveAsync(request, cancellationToken);
         await caseStatus.MoveAsync(application, ApplicationStatus.InformationRequested, actor, "information requested", cancellationToken, new StatusExtras(
             NextAction: "Answer the destination's question",

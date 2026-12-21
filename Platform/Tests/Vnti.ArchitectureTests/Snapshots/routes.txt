@@ -191,6 +191,7 @@ main node GET /api/countries/{countryCode}/search/authorisations applications.re
 main node GET /api/countries/{countryCode}/search/cases applications.read country
 main node GET /api/countries/{countryCode}/settings settings.manage country
 main node GET /api/countries/{countryCode}/settings/{id:guid} settings.manage country
+main node GET /api/countries/{countryCode}/staff-notifications applications.read country
 main node GET /api/countries/{countryCode}/trip-clearances applications.read country
 main node GET /api/countries/{countryCode}/users users.manage country
 main node GET /api/countries/{countryCode}/users/{id:guid}/access roles.manage country
@@ -268,6 +269,8 @@ main node POST /api/countries/{countryCode}/settings/{id:guid}/activate settings
 main node POST /api/countries/{countryCode}/settings/{id:guid}/duplicate settings.manage country
 main node POST /api/countries/{countryCode}/settings/{id:guid}/return settings.manage country
 main node POST /api/countries/{countryCode}/settings/{id:guid}/submit settings.manage country
+main node POST /api/countries/{countryCode}/staff-notifications/read applications.read country
+main node POST /api/countries/{countryCode}/staff-notifications/{id:guid}/read applications.read country
 main node POST /api/countries/{countryCode}/users users.manage country
 main node POST /api/countries/{countryCode}/users/{id:guid}/active users.manage country
 main node POST /api/countries/{countryCode}/users/{id:guid}/exceptions roles.manage country

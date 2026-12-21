@@ -249,6 +249,9 @@ public static class WorkflowFacts
     public const string AnswerPrefix = "answer.";
     public const string HttpPrefix = "http.";
 
+    /// <summary>ADR-071: the result of one information-request step, info.&lt;stepId&gt;.result (passed or failed), so two such steps do not overwrite each other.</summary>
+    public const string InformationPrefix = "info.";
+
     /// <summary>ADR-049 decision 5: this country's risk level of the case and its two axes.</summary>
     public const string RiskPrefix = "risk.";
     public const string RiskLevel = "risk.level";
@@ -394,7 +397,7 @@ public static class WorkflowFacts
                 return null;
             }
 
-            var step = workflow.Steps.FirstOrDefault(s => s.Id == rest[..dot] && s.Type == StepTypes.Http);
+            var step = workflow.Steps.FirstOrDefault(s => s.Id == rest[..dot] && (s.Type == StepTypes.Http || (s.Type == StepTypes.Activity && ActivityCatalogue.IsCatalogueCode(s.Activity))));
             var name = rest[(dot + 1)..];
             return step is null ? null : name switch
             {
@@ -402,6 +405,12 @@ public static class WorkflowFacts
                 "result" => FactTypes.Choice,
                 _ => step.Http?.Outputs?.Any(o => o.Name == name) == true ? FactTypes.Text : null,
             };
+        }
+
+        if (field.StartsWith(InformationPrefix, StringComparison.Ordinal) && field.EndsWith(".result", StringComparison.Ordinal))
+        {
+            var id = field[InformationPrefix.Length..^".result".Length];
+            return workflow.Steps.Any(s => s.Id == id && s.Type == StepTypes.Activity && (s.Activity == WorkflowActivities.RequestInformation || ActivityCatalogue.IsCatalogueCode(s.Activity))) ? FactTypes.Choice : null;
         }
 
         return null;

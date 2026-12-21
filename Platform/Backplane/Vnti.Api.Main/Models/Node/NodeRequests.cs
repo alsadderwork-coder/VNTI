@@ -32,7 +32,8 @@ public sealed record ReleaseRequest(string? Reason);
 public sealed record TripDecisionRequest(bool Clear);
 
 /// <summary>An information request; without a reply time the country settings' default applies (ADR-039).</summary>
-public sealed record RfiRequest(string Question, int? RespondWithinDays);
+/// <summary>ADR-071: the officer may name documents to upload and a form of Workflow > Forms to fill in.</summary>
+public sealed record RfiRequest(string Question, int? RespondWithinDays, IReadOnlyList<Vnti.Core.Services.Catalogue.RequestedDocument>? Documents = null, string? FormCode = null);
 
 public sealed record AdapterDecisionInput(bool Approve, string? Note);
 
