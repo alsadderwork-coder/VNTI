@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import Card from '@vnti/ui/card.svelte';
@@ -24,7 +24,7 @@
 	const { t, country, f } = $derived(i18n(data.locale));
 	const today = new Date().toISOString().slice(0, 10);
 	// ADR-063: the form follows the chosen authorisation: its destination's purposes, window and longest stay.
-	let draftId = $state(untrack(() => data.options[0]?.draftId ?? ''));
+	let draftId = $state(untrack(() => data.options.find((o) => o.draftId === data.chosenDraft)?.draftId ?? data.options[0]?.draftId ?? ''));
 	const option = $derived(data.options.find((o) => o.draftId === draftId) ?? data.options[0]);
 	let tzOffset = $state('0');
 	const icons = { air: Plane, sea: Ship, land: Car } as const;
@@ -44,7 +44,11 @@
 	});
 
 	$effect(() => {
-		if (form?.added) toast.success(t('trips.added'));
+		if (form?.added) {
+			toast.success(t('trips.added'));
+			// The capture reference was used by this trip; the next trip needs its own check.
+			if (data.capture) goto('/trips', { replaceState: true, invalidateAll: true });
+		}
 		if (form?.removed) toast.success(t('trips.removed'));
 	});
 </script>
@@ -126,7 +130,8 @@
 							{/each}
 							{#if !option.entryRightReady}
 								<p class="text-muted-foreground">{t('trips.entry.needed')}</p>
-								<form method="POST" action="?/entryRight" use:enhance class="grid gap-2">
+								<!-- A full post: the server sends the traveller to the payment page and the payment page back here. -->
+								<form method="POST" action="?/entryRight" class="grid gap-2">
 									<input type="hidden" name="draftId" value={option.draftId} />
 									{#each option.entryTypes as e (e.code)}
 										<label class="flex items-start gap-2 rounded-lg border p-2">
@@ -143,6 +148,14 @@
 							{/if}
 						</div>
 					{/if}
+					{#if data.captureEnabled && !data.capture}
+						<!-- Ahmad 22 December 2026: identity first, on the provider's hosted page, so the trip form is not lost on the way. -->
+						<form method="POST" action="?/identity" class="grid gap-2">
+							<input type="hidden" name="draftId" value={draftId} />
+							<p class="text-sm text-muted-foreground">{t('trips.identityHosted')}</p>
+							<Button type="submit" disabled={option?.entryRightReady === false}>{t('trips.identityStart')}</Button>
+						</form>
+					{:else}
 					<form method="POST" action="?/add" use:enhance class="grid gap-4">
 						<input type="hidden" name="tzOffset" value={tzOffset} />
 						<input type="hidden" name="draftId" value={draftId} />
@@ -165,11 +178,17 @@
 						<Label>{t('trips.carrier')}<Input name="carrier" maxlength={40} autocomplete="off" /></Label>
 						<Label>{t('trips.service')}<Input name="serviceNumber" maxlength={12} autocomplete="off" dir="ltr" /></Label>
 						<Label>{t('trips.booking')}<Input name="bookingReference" maxlength={12} autocomplete="off" dir="ltr" /></Label>
-						<Label>{t('trips.faceToken')}<Input name="faceToken" required placeholder={t('profile.identity.faceTokenPlaceholder')} /></Label>
-						<p class="text-xs text-muted-foreground">{t('trips.identityNote')}</p>
+						{#if data.capture}
+							<input type="hidden" name="faceToken" value={data.capture} />
+							<Alert>{t('trips.identityCaptured')}</Alert>
+						{:else}
+							<Label>{t('trips.faceToken')}<Input name="faceToken" required placeholder={t('profile.identity.faceTokenPlaceholder')} /></Label>
+							<p class="text-xs text-muted-foreground">{t('trips.identityNote')}</p>
+						{/if}
 						<Button type="submit" disabled={option?.entryRightReady === false}>{t('trips.submit')}</Button>
 						<p class="text-xs text-muted-foreground">{t('trips.noAnswerNote')}</p>
 					</form>
+					{/if}
 				{/if}
 			</CardContent>
 		</Card>

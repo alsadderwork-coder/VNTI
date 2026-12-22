@@ -15,26 +15,19 @@ public sealed class SettlementTests(PostgresFixture postgres)
     [Fact]
     public async Task Settlement_separates_platform_and_government_and_reconciles_with_the_provider()
     {
-        await using var stack = await PilotStack.StartAsync(postgres);
+        await using var stack = await PilotStack.StartAsync(postgres, TravellerFlow.CountryPacks);
         var ct = TestContext.Current.CancellationToken;
         var home = stack.Client("home");
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
 
-        // A version with a levy Jordanians are exempt from. The platform fee (20 JMD, 15% tax included) is the operator's
-        // signed schedule, not the product's (ADR-032 A4).
+        // ADR-074 as amended (22 December 2026): the one fee a traveller pays at application is the home approval fee of
+        // the country that hosts the profile, here JM as this visitor's primary country. A version of JM's home approval
+        // adds a levy Jordanians are exempt from. The platform fee (20 JMD, 15% tax included) is the operator's signed
+        // schedule, not the product's (ADR-032 A4).
         var supervisor = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor@jm.vnti.test");
-        var current = (await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/products", ct)).EnumerateArray().First(p => p.GetProperty("status").GetString() == "Published");
-        var definition = JsonNode.Parse(current.GetProperty("definitionJson").GetString()!)!.AsObject();
-        TravellerFlow.PayingJm(definition);
-        var fees = definition["fees"]!.AsArray();
-        fees.Add(JsonNode.Parse("""{ "code": "levy", "label": "Tourism levy", "amount": 50, "appliesWhen": "always", "accountCode": "JM-GOV-LEVY-01", "exemptNationalities": ["JOR"] }"""));
-        var created = await supervisor.PostAsJsonAsync("/api/countries/JM/products", new { productCode = current.GetProperty("productCode").GetString(), name = "JM visit (settlement)", definition }, ct);
-        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync(ct));
-        var draftId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
-        (await supervisor.PostAsJsonAsync($"/api/countries/JM/products/{draftId}/publish", new { changeNote = "Integration test change" }, ct)).EnsureSuccessStatusCode();
-        (await (await TravellerFlow.SignedInAsync(stack, "JM", "supervisor2@jm.vnti.test")).PostAsync($"/api/countries/JM/products/{draftId}/approve", null, ct)).EnsureSuccessStatusCode();
-        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.EnumerateArray().Any(p => p.GetProperty("name").GetString() == "JM visit (settlement)"), "new version in catalogue");
+        await TravellerFlow.PublishHomeApprovalVersionAsync(stack, "JM", definition => definition["fees"]!.AsArray().Add(JsonNode.Parse(
+            """{ "code": "levy", "label": "Tourism levy", "amount": 50, "appliesWhen": "always", "accountCode": "JM-GOV-LEVY-01", "exemptNationalities": ["JOR"] }""")), ct);
 
         // A Jordanian traveller pays 320 (levy exempted); part of it is refunded.
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"settle-a-{Guid.NewGuid():N}@example.test", ct));
@@ -56,11 +49,11 @@ public sealed class SettlementTests(PostgresFixture postgres)
 
         var report = await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/reports/settlement", ct);
         var lines = report.GetProperty("lines").EnumerateArray().ToDictionary(l => l.GetProperty("lineCode").GetString()!);
-        Assert.Equal("government", lines["base"].GetProperty("recipient").GetString());
-        Assert.Equal("JM-GOV-VISA-01", lines["base"].GetProperty("accountCode").GetString());
-        Assert.Equal(300m, lines["base"].GetProperty("collected").GetDecimal());
-        Assert.Equal(-30m, lines["base"].GetProperty("refunded").GetDecimal());
-        Assert.Equal(270m, lines["base"].GetProperty("net").GetDecimal());
+        Assert.Equal("government", lines["application"].GetProperty("recipient").GetString());
+        Assert.Equal("JM-GOV-APP-01", lines["application"].GetProperty("accountCode").GetString());
+        Assert.Equal(300m, lines["application"].GetProperty("collected").GetDecimal());
+        Assert.Equal(-30m, lines["application"].GetProperty("refunded").GetDecimal());
+        Assert.Equal(270m, lines["application"].GetProperty("net").GetDecimal());
         var platform = lines["vnti-service-fee"];
         Assert.Equal("platform", platform.GetProperty("recipient").GetString());
         Assert.Equal("VNTI-PLT-JM", platform.GetProperty("accountCode").GetString());

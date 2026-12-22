@@ -5,7 +5,6 @@ import { onSessionEnd } from '#lib/server/guard.js';
 import { requirePermission } from '#lib/server/supervisor.js';
 import { P } from '#lib/permissions.js';
 import type { ProductVersionView } from '#lib/types.js';
-import type { FeeBreakdown } from '#lib/services.js';
 import type { LookupSummary } from '#lib/lookups.js';
 import type { CountryFormSummary } from '#lib/forms/types.js';
 import { i18n } from '#lib/i18n.js';
@@ -17,14 +16,13 @@ export const load: PageServerLoad = async ({ locals, cookies, params }) => {
 	const products = await api.call<ProductVersionView[]>(cookies, countryPath('/products')).catch(onSessionEnd);
 	const version = products.find((p) => p.id === params.id);
 	if (!version) error(404, 'Version not found.');
-	const [fees, forms, library] = await Promise.all([
-		api.call<FeeBreakdown>(cookies, countryPath(`/products/${version.id}/fees`)).catch(() => null),
+	const [forms, library] = await Promise.all([
 		// ADR-059: the forms library, to choose the form each nationality fills in.
 		api.call<CountryFormSummary[]>(cookies, countryPath('/forms')).catch(() => [] as CountryFormSummary[]),
 		// ADR-072: the lookup library a choice question names; submission copies its active items in.
 		api.call<LookupSummary[]>(cookies, countryPath('/lookups')).catch(() => [] as LookupSummary[])
 	]);
-	return { version, fees, forms, library, me: account.id };
+	return { version, forms, library, me: account.id };
 };
 
 const act = async (key: string, call: () => Promise<unknown>) => {

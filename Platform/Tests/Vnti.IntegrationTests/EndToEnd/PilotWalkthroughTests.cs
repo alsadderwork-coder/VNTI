@@ -19,7 +19,7 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
     [Fact]
     public async Task Traveller_applies_to_two_destinations_and_both_decide_independently()
     {
-        await using var stack = await PilotStack.StartAsync(postgres);
+        await using var stack = await PilotStack.StartAsync(postgres, TravellerFlow.CountryPacks);
         var ct = TestContext.Current.CancellationToken;
         var home = stack.Client("home-tt");
         var sim = stack.Client("simulators");
@@ -27,8 +27,6 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         // Catalogue: both nodes published their sample product to the home.
         var catalogue = await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
         Assert.Contains(catalogue.EnumerateArray(), p => p.GetProperty("destination").GetString() == "JM");
-        // ADR-074: JM's seeded pre-clearance is free; this walkthrough exercises a paid, expedited destination.
-        await TravellerFlow.PublishVersionAsync(stack, "JM", TravellerFlow.PayingJm, ct, home);
 
         // Register, verify e-mail from the simulator mailbox, sign in.
         var email = $"traveller-{Guid.NewGuid():N}@example.test";
@@ -45,14 +43,14 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         var bank = await (await home.PostAsJsonAsync("/api/traveller/financial/open-banking", new { bankId = "synthetic-bank-a" }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Empty(bank.GetProperty("issues").EnumerateArray());
 
-        // One submission, two destinations; JM expedited.
+        // One submission, two destinations.
         var answers = new Dictionary<string, string>();
         var submit = await home.PostAsJsonAsync("/api/traveller/submissions", new
         {
             consentGiven = true,
             items = new[]
             {
-                new { destination = "JM", productCode = "JM-PRECLEARANCE", expedited = true, answers, primary = false }, // ADR-051: hosted by TT, which decides first
+                new { destination = "JM", productCode = "JM-PRECLEARANCE", expedited = false, answers, primary = false }, // ADR-051: hosted by TT, which decides first
                 new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers, primary = true },
             },
         }, ct);
@@ -63,19 +61,15 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         var drafts = await WaitForDraftsAsync(home, d => Status(d, "TT") == "PaymentRequired", "TT payment required", ct);
         Assert.Equal("WaitingForApproval", Status(drafts, "JM"));
         var tt = drafts.Single(d => d.GetProperty("destination").GetString() == "TT");
-        // Destination lines plus the operator's platform fee (ADR-032 A4): TT 200 + 15.
+        // ADR-074 as amended (22 December 2026): the one fee at application is the home approval fee of the country
+        // that hosts the profile, here TT as primary country, plus the operator's platform fee (ADR-032 A4): 200 + 15.
         Assert.Equal(215m, tt.GetProperty("quote").GetProperty("total").GetDecimal());
         var submissions = await home.GetFromJsonAsync<JsonElement>("/api/traveller/submissions", ct);
         Assert.Equal("PaymentRequired", submissions[0].GetProperty("status").GetString());
         Assert.Equal("TT", submissions[0].GetProperty("firstApprover").GetString());
         (await sim.PostAsync($"/payments/v1/checkouts/{tt.GetProperty("checkoutUrl").GetString()!.Split('/').Last()}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
 
-        // JM prices independently once it receives the application, with the expedite line: 300 + 150 + 30 (expedited).
-        drafts = await WaitForDraftsAsync(home, d => Status(d, "JM") == "PaymentRequired", "JM payment required", ct);
-        var jm = drafts.Single(d => d.GetProperty("destination").GetString() == "JM");
-        Assert.Equal(480m, jm.GetProperty("quote").GetProperty("total").GetDecimal());
-        (await sim.PostAsync($"/payments/v1/checkouts/{jm.GetProperty("checkoutUrl").GetString()!.Split('/').Last()}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
-
+        // JM charges nothing at application (ADR-074 as amended): it starts its own assessment once TT approves.
         // TT grants automatically (every finding Satisfied); JM waits for an officer.
         drafts = await WaitForDraftsAsync(home, d => Status(d, "TT") == "Granted" && Status(d, "JM") == "InAssessment", "TT granted, JM in assessment", ct);
         var ttCredential = drafts.Single(d => d.GetProperty("destination").GetString() == "TT").GetProperty("credentialJws").GetString()!;
@@ -101,7 +95,7 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
 
         // Traveller answers through the home.
         drafts = await WaitForDraftsAsync(home, d => Status(d, "JM") == "InformationRequested", "JM information request", ct);
-        jm = drafts.Single(d => d.GetProperty("destination").GetString() == "JM");
+        var jm = drafts.Single(d => d.GetProperty("destination").GetString() == "JM");
         var requestId = jm.GetProperty("informationRequest").GetProperty("id").GetGuid();
         (await home.PostAsJsonAsync($"/api/traveller/applications/{jm.GetProperty("id").GetGuid()}/response", new { informationRequestId = requestId, response = "Hotel booked for the whole stay." }, ct)).EnsureSuccessStatusCode();
 
@@ -165,9 +159,7 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         (await home.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = face }, ct)).EnsureSuccessStatusCode();
         var answers = new Dictionary<string, string>();
         (await home.PostAsJsonAsync("/api/traveller/submissions", new { consentGiven = true, items = new[] { new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers } } }, ct)).EnsureSuccessStatusCode();
-        var drafts = await WaitForDraftsAsync(home, d => Status(d, "TT") == "PaymentRequired", "payment", ct);
-        var checkoutId = drafts[0].GetProperty("checkoutUrl").GetString()!.Split('/').Last();
-        (await sim.PostAsync($"/payments/v1/checkouts/{checkoutId}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
+        // ADR-074 as amended 22 December 2026: TT charges nothing at application.
 
         var ttNode = stack.Client("TT");
         PilotStack.UseToken(ttNode, await PilotStack.SignInAsync(ttNode, "/auth/v1/login", "officer@tt.vnti.test", PilotStack.Password));

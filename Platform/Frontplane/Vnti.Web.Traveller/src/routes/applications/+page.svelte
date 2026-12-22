@@ -147,7 +147,8 @@
 				{#if d.identityCheckUrl}
 					<div class="grid gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">
 						<span>{t('applications.identityCheck', { destination: d.destination })}</span>
-						<div><Button href={d.identityCheckUrl} target="_blank">{t('applications.identityCheck.open')}</Button></div>
+						<!-- Ahmad 22 December 2026: the provider's page sends the traveller back here when the check is done. -->
+						<div><Button href={`${d.identityCheckUrl}${d.identityCheckUrl.includes('?') ? '&' : '?'}return=${encodeURIComponent(`${page.url.origin}/applications`)}`}>{t('applications.identityCheck.open')}</Button></div>
 					</div>
 				{/if}
 

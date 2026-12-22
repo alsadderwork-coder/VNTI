@@ -4,8 +4,6 @@
 export type NewServiceInput = {
 	description: string;
 	currency: string;
-	feeAmount: number;
-	paymentRequired: boolean;
 	validityDays: number;
 	maxStayDays: number;
 	/** 0 = multiple entries without a limit. */
@@ -13,15 +11,15 @@ export type NewServiceInput = {
 	firstApproval: 'none' | 'accepted' | 'required';
 };
 
-/** A service with one government fee line, no questions or rules, and a workflow of one officer review. */
+/**
+ * A service with no questions or rules and a workflow of one officer review. It charges nothing at application
+ * (ADR-074 as amended, 22 December 2026): the currency is that of the entry types the country may sell at trip time.
+ */
 export function newServiceDefinition(input: NewServiceInput): Record<string, unknown> {
-	const fees = input.paymentRequired && input.feeAmount > 0
-		? [{ code: 'service-fee', label: 'Service fee', amount: input.feeAmount, appliesWhen: 'always', recipient: 'government' }]
-		: [];
 	return {
 		description: input.description,
 		currency: input.currency.toUpperCase(),
-		fees,
+		fees: [],
 		questions: [],
 		validityDays: input.validityDays,
 		maxStayDays: input.maxStayDays,
@@ -35,7 +33,7 @@ export function newServiceDefinition(input: NewServiceInput): Record<string, unk
 		},
 		firstApproval: input.firstApproval,
 		maxEntries: input.maxEntries > 0 ? input.maxEntries : null,
-		paymentRequired: input.paymentRequired
+		paymentRequired: false
 	};
 }
 
@@ -49,6 +47,10 @@ export function copyServiceDefinition(source: Record<string, unknown>, input: Ne
 		maxStayDays: input.maxStayDays,
 		firstApproval: input.firstApproval,
 		maxEntries: input.maxEntries > 0 ? input.maxEntries : null,
-		paymentRequired: input.paymentRequired
+		// A copy of an older service drops any application fee it had.
+		fees: [],
+		paymentRequired: false,
+		feeDue: source.feeDue === 'workflow' ? undefined : source.feeDue,
+		expediteAvailable: false
 	};
 }

@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.17, Traveller profile and application fixes from testing (supersedes 3.16; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.19, No destination fee at application (supersedes 3.18; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 22 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -54,6 +54,8 @@ security team, government stakeholders, and Claude Code\
 | 3.15 | 22 December 2026 | Ahmad (05:15 to 05:23 UTC: each destination collects its own fee before its review; central collection by the operator behind a settings key; operator portal with content management of the shared traveller home page; "ADR first, then build one PR") | Section 6.25, FR-PAY-015 to FR-PAY-019, FR-OPS-048 to FR-OPS-050, AT-106 to AT-109: single payment withdrawn; Payments:Collection country or operator per node; operator payment service, ledger and settlement statements; operator portal; signed shared content pulled by every home service. ADR-073 (amends ADR-032 A.2 and ADR-049 decision 4). Assumptions A368 to A376, open items O43 to O45 |
 | 3.16 | 22 December 2026 | Ahmad (08:14 to 08:31 UTC: one fee at home, all members pre-clear by default with untick, entry rights bought at trip time through the destination's own eVisa system, "agreed , you can go ahead"; 08:36 UTC main and sub status, 08:37 UTC "yes") | Section 6.26, FR-PAY-020 to FR-PAY-024, FR-APP-030 to FR-APP-031, AT-110 to AT-114. ADR-074 (amends ADR-073 decision 1 and FR-PAY-015: only a test destination charges before review). FR-OPS-048 amended: operator Overview, Payments and Settlement hidden unless the operator collects (Ahmad 09:29 and 09:49 UTC); FR-APP-024 withdrawn (payment mode and exchange rates removed). Assumptions A377 to A387, open items O46 to O48 |
 | 3.17 | 22 December 2026 | Ahmad (11:42 UTC, findings from testing PR 57) | Section 6.27, FR-APP-032 to FR-APP-036: no fee shown while choosing countries, every country ticked by default in the guided flow, employment status in the employer section, one Save for the profile and for the details step, a failed identity verification says which check failed. Assumptions A388 to A392 |
+| 3.18 | 22 December 2026 | Ahmad (13:33 UTC: "the country fees will be applied when i add a trip"; 13:36 and 13:37 UTC: redirect to the simulated payment page "to look like real application", "for any thing like this"; 13:37 UTC: one action row for the whole page) | Section 6.28, FR-APP-037 to FR-APP-041, AT-117 to AT-119: no destination charges at application in the demo (TT's test fee becomes a trip-time entry right); payments and identity checks run on the provider's hosted page and return; entry-right payments return to Trips; the profile page has one action row. FR-APP-034 amended. ADR-074 amendment. Assumptions A393 to A399, open item O49 |
+| 3.19 | 22 December 2026 | Ahmad (decision card 14:43 UTC: "Remove it", the option for a country to charge a fee at application) | FR-APP-042, AT-120 added; FR-PAY-015 withdrawn; FR-APP-037 and FR-PAY-020 amended. ADR-074 amendment. Assumptions A400 to A402; open item O49 closed |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -1192,6 +1194,8 @@ expedited totals. Travellers MUST see the same lines, in their language
 where a translation exists, marked as indicative.
 (v3.13) The breakdown is shown on the Fees tab of the service version
 (Workflow > Services > version); there is no separate fees page.
+*(v3.19) Superseded for pre-clearance services by FR-APP-042: they carry no
+application fee lines, and the tab is Entry fees (entry types only).*
 
 - **AT-104 (v3.13):** Workflow has no Service fees entry and `/fees` is not found; the Fees tab of the TT pre-clearance version shows each line with its tax, exemptions and account code, the platform line (or why it does not apply), and the standard and expedited totals ("Not offered" when no expedite line exists) (FR-DST-008).
 
@@ -2541,7 +2545,8 @@ shared traveller home page.
 **FR-PAY-015 (P1):** A destination's case MUST wait in AwaitingPayment, with its
 workflow not started, until the traveller has paid that destination's fee
 (FeeDue `submission`). The home country's approval of its citizen's application
-is the profile approval and charges only the home country's own fee.
+is the profile approval and charges only the home country's own fee. *Withdrawn in v3.19 by FR-APP-042: a destination charges nothing at
+application; only the home approval waits for payment before its review.*
 
 **FR-PAY-016 (P1):** "Single payment" (one payment for every chosen country,
 ADR-049 decision 4) MUST NOT be offered: Country settings show per-country
@@ -2608,6 +2613,7 @@ service that still carries fee lines (one demo destination, TT, for testing).
 paid once before the home review with the home country's collection mode.
 Destination pre-clearance services MUST be able to take no payment
 (paymentRequired false); the seeded ones do, except TT (test fee TTD 200).
+*Amended in v3.19 by FR-APP-042: destination services MUST take no payment.*
 Adding a country later by amendment MUST NOT charge a new home fee. For a
 citizen of a non-member country, the primary country that hosts the profile
 charges its home approval fee on the visitor's free pre-clearance.
@@ -2632,7 +2638,8 @@ code, name in every content language, nationalities (alpha-3) that need it,
 fee in the service currency owed to the government, entries (1 to 99 or
 unlimited), stay days per entry (1 to 365) and valid days (1 to 3650, or until
 the pre-clearance ends). A home approval service MUST NOT have entry types.
-The government portal MUST edit them on the service version's Fees tab.
+The government portal MUST edit them on the service version's Fees tab
+(named Entry fees from v3.19).
 
 **FR-PAY-022 (P1):** Get clearance MUST show, per granted destination, the
 entry types offered to the traveller's nationality and the entry rights
@@ -2686,7 +2693,8 @@ has no status and is read as employed.
 details, a new passport, address and phone, and employment. Names in other
 scripts, files and identity verification keep their own buttons, because
 each adds, removes or runs one thing. A saved passport stays when the
-passport fields are left empty.
+passport fields are left empty. *Amended in v3.18 by FR-APP-041: names and
+financial documents are saved with the same Save.*
 
 **FR-APP-035 (P1):** The first step of the guided application MUST save
 personal details and passport with one button and move on.
@@ -2703,6 +2711,78 @@ with the issuing country's records.
 - **AT-116 (v3.17):** a Jordanian passport that is not on Jordan's
   simulated civil register fails identity verification with the document
   message; added to the register, it passes (FR-APP-036).
+
+## 6.28 Destinations charge at trip time; provider steps on the provider's page (v3.18)
+
+Ahmad tested trunk after PR 58 on 22 December 2026 (13:33 to 13:37 UTC).
+
+**FR-APP-037 (P0):** At application the traveller MUST pay only the home
+country's application fee. A destination's fee, when it has one, MUST be
+charged at trip time as an entry right (FR-PAY-020 to FR-PAY-024). The
+demo destination that charged before its review (TT) now sells a
+synthetic trip-time entry right instead (visitor-90, TTD 200, one entry
+within 90 days, JOR and SYR nationals). This amends ADR-074's test
+destination; FR-PAY-015's waiting state stays in the code for a country
+that still configures an application fee (O49). *Amended in v3.19 by
+FR-APP-042: no destination can configure one.*
+
+**FR-APP-038 (P0):** Every payment MUST go through the payment provider's
+checkout page and return to the portal: after the application is
+submitted, after countries are added, and after an entry right is
+requested, the portal MUST send the browser straight to the checkout page
+when a payment is due (SimPay on the simulator). A checkout that is not
+open within 8 seconds leaves the traveller on the application or trips
+page with its Pay button. An entry-right checkout MUST return to the
+trips page; an application checkout returns to the applications page.
+
+**FR-APP-039 (P1):** The traveller's identity check MUST run on the
+identity provider's hosted page and return to the portal: the profile,
+the guided application's identity step and the trip's identity re-check
+send the traveller to the provider's capture page (SimID Verify on the
+simulator) and receive a capture reference on return, which the home
+service checks as before. A trip's capture is taken before the trip form
+is filled, so nothing typed is lost. Without a configured provider page
+(no `SIMULATOR_PUBLIC_URL`), the portal keeps the typed reference.
+
+**FR-APP-040 (P1):** A destination's identity session (ADR-034) MUST open
+in the same window and its result page MUST bring the traveller back to
+the applications page.
+
+**FR-APP-041 (P1):** Each page of the traveller's profile and application
+flow MUST have one action row, at the bottom: on the profile, names in
+other scripts and financial documents are edited in place and saved with
+the one Save. Document uploads (sent as files when chosen) and the
+identity check (the provider's page) are not saves and keep their own
+controls.
+
+**FR-APP-042 (P0, v3.19):** A destination service MUST NOT charge at
+application. Publication MUST refuse a version of any service other than the
+home approval that has fee lines, `paymentRequired` true or `feeDue`
+`workflow`, with the reason "a destination service charges nothing at
+application: remove its fees and sell entry types at trip time". The
+government portal MUST NOT offer fee lines, a payment switch or an expedited
+tier on a pre-clearance service; its Entry fees tab shows the currency and
+the entry types sold at trip time. The traveller's review step MUST NOT show
+a destination fee. The home approval keeps its application fee, exemptions
+and the operator's platform fee.
+
+- **AT-120 (v3.19):** a supervisor who adds a fee line, or switches payment
+  on, in a pre-clearance service version is refused at publication with the
+  reason above; a visitor whose primary country is JM pays JM's home
+  approval fee only, and the settlement report shows that fee on JM's
+  application account code (FR-APP-042).
+- **AT-117 (v3.18):** a JOR traveller who submits an application to JO,
+  TT and JM pays only the home fee; TT's case starts its review without a
+  payment; on a trip to TT the traveller buys visitor-90 for TTD 200
+  (FR-APP-037).
+- **AT-118 (v3.18):** submitting the application sends the browser to the
+  SimPay page; paying returns to the applications page; requesting an
+  entry right sends it to SimPay and paying returns to the trips page
+  (FR-APP-038).
+- **AT-119 (v3.18):** Verify identity on the profile opens SimID Verify;
+  choosing "Liveness fails (spoof)" returns to the profile with the
+  failed checks; choosing "All checks pass" returns with the profile
+  active (FR-APP-039).
 
 # 7. Business workflows
 

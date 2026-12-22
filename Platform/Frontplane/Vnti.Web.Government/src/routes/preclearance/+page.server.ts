@@ -6,7 +6,6 @@ import { requirePermission } from '#lib/server/supervisor.js';
 import { P } from '#lib/permissions.js';
 import { createService } from '#lib/server/new-service.js';
 import type { ProductVersionView } from '#lib/types.js';
-import type { FeeBreakdown } from '#lib/services.js';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -15,11 +14,8 @@ import type { Actions, PageServerLoad } from './$types';
  */
 export const load: PageServerLoad = async ({ locals, cookies }) => {
 	requirePermission(locals, P.productsManage);
-	const [products, fees] = await Promise.all([
-		api.call<ProductVersionView[]>(cookies, countryPath('/products')).catch(onSessionEnd),
-		api.call<FeeBreakdown[]>(cookies, countryPath('/products/fees')).catch(() => [] as FeeBreakdown[])
-	]);
-	return { products, fees };
+	const products = await api.call<ProductVersionView[]>(cookies, countryPath('/products')).catch(onSessionEnd);
+	return { products };
 };
 
 export const actions: Actions = {

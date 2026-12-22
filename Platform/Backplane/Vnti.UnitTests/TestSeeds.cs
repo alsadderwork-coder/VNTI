@@ -61,4 +61,23 @@ internal static class TestSeeds
             ]
             """, ProductDefinition.JsonOptions)!,
     };
+
+    /// <summary>
+    /// ADR-074 as amended (22 December 2026): a destination service with application fees, a payment switch or a payment
+    /// step is refused at publication. The fee rules are still those of the home approval, so tests of them keep the
+    /// destination shape of <see cref="Paid"/>; this asserts that the only problem is that refusal.
+    /// </summary>
+    public static void AssertValidButForApplicationFees(ProductDefinition definition)
+    {
+        var problems = definition.Validate();
+        var charges = definition.Kind != ProductKinds.HomeApproval && (definition.Fees.Count > 0 || definition.PaymentRequired == true || definition.FeeDue == FeeDueStages.Workflow);
+        if (charges)
+        {
+            Assert.Equal(["a destination service charges nothing at application: remove its fees and sell entry types at trip time"], problems);
+        }
+        else
+        {
+            Assert.Empty(problems);
+        }
+    }
 }

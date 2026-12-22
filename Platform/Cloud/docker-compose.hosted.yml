@@ -148,6 +148,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-jm.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-jm.json
@@ -175,6 +176,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-tt.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-tt.json
@@ -202,6 +204,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-bb.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-bb.json
@@ -229,6 +232,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-gy.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-gy.json
@@ -256,6 +260,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-bs.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-bs.json
@@ -283,6 +288,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-ht.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-ht.json
@@ -310,6 +316,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-sr.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-sr.json
@@ -337,6 +344,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-bz.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-bz.json
@@ -364,6 +372,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-jo.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-jo.json
@@ -391,6 +400,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-ke.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-ke.json
@@ -418,6 +428,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-rw.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-rw.json
@@ -445,6 +456,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-ug.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-ug.json
@@ -472,6 +484,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-gh.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-gh.json
@@ -499,6 +512,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-ng.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-ng.json
@@ -526,6 +540,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-sn.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-sn.json
@@ -553,6 +568,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-ci.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-ci.json
@@ -580,6 +596,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-ao.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-ao.json
@@ -607,6 +624,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-zm.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-zm.json
@@ -634,6 +652,7 @@ services:
     ports: !reset []
     environment:
       ORIGIN: https://travel-za.${VNTI_DOMAIN}
+      SIMULATOR_PUBLIC_URL: https://sim.${VNTI_DOMAIN}
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-za.json

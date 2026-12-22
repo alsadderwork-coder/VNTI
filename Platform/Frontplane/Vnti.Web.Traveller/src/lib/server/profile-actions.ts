@@ -154,6 +154,11 @@ export async function saveProfile({ request, cookies, locals }: Event) {
 		(text(form, 'number') ? await step('document', () => api.call(cookies, '/api/traveller/profile/documents', { method: 'POST', body: JSON.stringify(documentFrom(form)) })) : null) ??
 		(contact.contact !== undefined ? await step('contact', () => api.call(cookies, '/api/traveller/profile/contact', { method: 'PUT', body: JSON.stringify({ contact: contact.contact }) })) : null);
 	if (failed) return failed;
+	// Ahmad 22 December 2026: names and financial files are saved with the rest of the profile.
+	const namesFailed = await saveNamesFrom(form, cookies);
+	if (namesFailed) return namesFailed;
+	const financialFailed = await saveFinancialFrom(form, cookies, locals.locale);
+	if (financialFailed) return financialFailed;
 	let informed: string[] = [];
 	if (employer.employer !== undefined) {
 		try {
@@ -163,6 +168,48 @@ export async function saveProfile({ request, cookies, locals }: Event) {
 		}
 	}
 	return { section: 'profile', saved: true, informed };
+}
+
+async function saveNamesFrom(form: FormData, cookies: Cookies) {
+	const raw = form.get('names');
+	if (typeof raw !== 'string') return null;
+	let rows: Pick<NameView, 'script' | 'purpose' | 'givenNames' | 'surname'>[];
+	try {
+		rows = JSON.parse(raw);
+	} catch {
+		return fail(400, { section: 'names', error: 'The names could not be read.' });
+	}
+	const names = (Array.isArray(rows) ? rows : []).map((n) => ({
+		script: String(n.script ?? ''),
+		purpose: String(n.purpose ?? 'native'),
+		givenNames: String(n.givenNames ?? '').trim(),
+		surname: String(n.surname ?? '').trim(),
+		transliterationScheme: null
+	}));
+	try {
+		await api.call(cookies, '/api/traveller/profile/names', { method: 'PUT', body: JSON.stringify(names) });
+		return null;
+	} catch (error) {
+		return fail(400, { section: 'names', error: message(error) });
+	}
+}
+
+async function saveFinancialFrom(form: FormData, cookies: Cookies, locale: Locale) {
+	const { t } = i18n(locale);
+	try {
+		for (const id of form.getAll('financialRemove').map(String).filter(Boolean)) {
+			await api.call(cookies, `/api/traveller/financial/${encodeURIComponent(id)}`, { method: 'DELETE' });
+		}
+		const file = form.get('financialFile');
+		if (file instanceof File && file.size > 0) {
+			if (file.size > 5 * 1024 * 1024) return fail(400, { section: 'financial', error: t('profile.financial.fileSize') });
+			const contentBase64 = Buffer.from(await file.arrayBuffer()).toString('base64');
+			await api.call(cookies, '/api/traveller/financial/documents', { method: 'POST', body: JSON.stringify({ fileName: file.name, mediaType: file.type, contentBase64 }) });
+		}
+		return null;
+	} catch (error) {
+		return fail(400, { section: 'financial', error: message(error) });
+	}
 }
 
 /** The guided application's first step (ADR-063 item 18): personal details and passport, saved together. */
@@ -225,14 +272,23 @@ export async function deleteFile({ request, cookies }: Event) {
  */
 export async function verifyIdentity({ request, cookies, locals }: Event) {
 	const form = await request.formData();
+	const error = await checkIdentity(cookies, locals.locale, text(form, 'faceToken'));
+	return error ? fail(400, { section: 'identity', error }) : { section: 'identity', saved: true };
+}
+
+/**
+ * Asks the home service to verify the passport holder with a capture reference (typed, or brought back by the
+ * provider's hosted capture page). Returns null when the profile is active or under review, else what failed.
+ */
+export async function checkIdentity(cookies: Cookies, locale: Locale, faceToken: string): Promise<string | null> {
 	let profile: ProfileView;
 	try {
-		profile = await api.call<ProfileView>(cookies, '/api/traveller/profile/verify-identity', { method: 'POST', body: JSON.stringify({ faceToken: text(form, 'faceToken') }) });
+		profile = await api.call<ProfileView>(cookies, '/api/traveller/profile/verify-identity', { method: 'POST', body: JSON.stringify({ faceToken }) });
 	} catch (error) {
-		return fail(400, { section: 'identity', error: message(error) });
+		return message(error);
 	}
-	if (profile.status === 'Active' || profile.status === 'DuplicateReview' || profile.status === 'ContinuityReview') return { section: 'identity', saved: true };
-	const { t, status } = i18n(locals.locale);
+	if (profile.status === 'Active' || profile.status === 'DuplicateReview' || profile.status === 'ContinuityReview') return null;
+	const { t, status } = i18n(locale);
 	const latest = new Map<string, ProfileView['evidence'][number]>();
 	for (const e of profile.evidence) {
 		const seen = latest.get(e.kind);
@@ -241,7 +297,7 @@ export async function verifyIdentity({ request, cookies, locals }: Event) {
 	const failed = [...latest.values()].filter((e) => e.outcome !== 'Passed' && e.outcome !== 'NotChecked').map((e) => e.kind);
 	const parts = [t('profile.identity.failed', { checks: failed.map((k) => status(k)).join(', ') || status(profile.status) })];
 	if (failed.includes('DocumentAuthenticity')) parts.push(t('profile.identity.failedDocument'));
-	return fail(400, { section: 'identity', error: parts.join(' ') });
+	return parts.join(' ');
 }
 
 type NameInput = Pick<NameView, 'script' | 'purpose' | 'givenNames' | 'surname'> & { id?: string };

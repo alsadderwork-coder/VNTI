@@ -57,7 +57,7 @@ Access between countries: government portal, *Integration clients*, signed in as
 | http://localhost:3002 | Government portal of TT (auto-grant when every finding is satisfied), with the TT Citizen profiles section |
 | http://localhost:5300 | Simulators: mailbox, payment pages, outage switches, verifier |
 | http://localhost:3020 | ADR-073: operator portal (the platform operator's own site): Countries and Content (the shared traveller home page); Overview, Payments and Settlement only when the stack runs with `VNTI_PAYMENT_COLLECTION=operator`. Accounts `admin@operator.vnti.test`, `finance@operator.vnti.test`, `content@operator.vnti.test`, listed on the sign-in page. API on http://localhost:5600 |
-| http://localhost:5300/payments, /identity | ADR-056: the SimPay checkouts (test cards 9000 0000 0000 0001 approved, ...0002 declined, ...0003 asks for 3-D Secure code 123456) and the SimID Verify identity sessions |
+| http://localhost:5300/payments, /identity, /capture | ADR-056: the SimPay checkouts (test cards 9000 0000 0000 0001 approved, ...0002 declined, ...0003 asks for 3-D Secure code 123456), the SimID Verify identity sessions and, SRS 6.28, its hosted capture page for the home identity check (opened by the traveller portal, not directly) |
 | http://localhost:5300/national-console, /border-console | ADR-056: the simulated national ETA register (revoke or suspend) and the border and airline feeds (crossing, airline event, booking), each showing the node's answer |
 | http://localhost:3010, 3017 | Jordan (ADR-050): traveller portal (JOR nationals, and visitors), government portal. Home API 5109, node 5209, integration hosts 5119 and 5219 |
 | http://localhost:5300/checks | Watchlists and stolen documents (synthetic): each country's national watchlist, the shared UN list and SLTD, per-country service switches and the queries each country made. Kept in `vnti_simulation`. See docs/development/country-adapter-sample.md |
@@ -119,7 +119,7 @@ real deployment.
 ## Walkthrough
 
 1. Traveller portal: create an account. The 6-digit code arrives in the simulator mailbox (http://localhost:5300/mailbox).
-2. Profile: enter personal details (3-letter nationality code, for example JOR), add a passport (3-letter issuing state, any number), then verify identity with any face token. The profile becomes Active.
+2. Profile: enter personal details (3-letter nationality code, for example JOR), add a passport (3-letter issuing state, any number), Save, then Verify identity: the portal opens SimID Verify's hosted capture page (http://localhost:5300/capture), where you read the chip, take the simulated selfie and choose the outcome; it brings you back to the profile, which becomes Active (a JOR passport passes only when the person is on http://localhost:5300/registry/jor). Payments work the same way: after submitting, the portal goes straight to the SimPay page and paying returns to the portal (SRS 6.28).
 3. Apply: choose both destinations, answer the questions, give consent and submit. Each destination creates its own application and sends a quote.
 4. Applications: pay each one on the simulated checkout page. TT grants automatically when every rule is satisfied; JM goes to an officer.
 5. Government portal JM: sign in as the JM officer, open the case under Under Review, claim it, then grant, refuse or request information. The traveller sees the result and the signed credential.

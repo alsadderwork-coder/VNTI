@@ -26,7 +26,7 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
         // ADR-063: the seeded pre-clearances ask nothing; both destinations ask a question here.
-        await TravellerFlow.PublishVersionAsync(stack, "JM", d => { TravellerFlow.AddPurpose(d); TravellerFlow.PayingJm(d); }, ct, home);
+        await TravellerFlow.PublishVersionAsync(stack, "JM", TravellerFlow.AddPurpose, ct, home);
         await TravellerFlow.PublishVersionAsync(stack, "TT", TravellerFlow.AddPurpose, ct, home);
 
         var keys = await home.GetFromJsonAsync<JsonElement>("/answer-keys", ct);
@@ -37,7 +37,7 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
         await TravellerFlow.ActivateProfileAsync(home, "Rosa", $"Sealed{Guid.NewGuid():N}"[..12], $"SEA{Random.Shared.Next(1000000, 9999999)}", ct);
         var purpose = $"Conference {Guid.NewGuid():N}";
         var answers = new Dictionary<string, string>(TravellerFlow.Answers) { ["purpose"] = purpose };
-        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM", "TT"], ct, answers, payments: 2);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM", "TT"], ct, answers);
 
         // The home service holds only the sealed form: no table or queued message carries the answer.
         await using (var vault = new NpgsqlConnection(stack.VaultDatabases["TT"]))
@@ -52,7 +52,8 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
         foreach (var country in new[] { "JM", "TT" })
         {
             var officer = await TravellerFlow.SignedInAsync(stack, country, $"officer@{country.ToLowerInvariant()}.vnti.test");
-            var queue = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/{country}/applications", ct);
+            // JM receives the application only after TT, the primary country, approves it (ADR-049).
+            var queue = await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>($"/api/countries/{country}/applications", ct), q => q.GetArrayLength() >= 1, $"{country} case");
             var detail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/{country}/applications/{queue[0].GetProperty("id").GetGuid()}", ct);
             Assert.Equal(purpose, detail.GetProperty("package").GetProperty("answers").GetProperty("purpose").GetString());
         }
@@ -66,7 +67,7 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
         var home = stack.Client("home-tt"); // ADR-051: hosted by TT, which decides first
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
-        await TravellerFlow.PublishVersionAsync(stack, "JM", d => { TravellerFlow.AddPurpose(d); TravellerFlow.PayingJm(d); }, ct, home);
+        await TravellerFlow.PublishVersionAsync(stack, "JM", TravellerFlow.AddPurpose, ct, home);
         await TravellerFlow.PublishVersionAsync(stack, "TT", TravellerFlow.AddPurpose, ct, home);
         var keys = await home.GetFromJsonAsync<JsonElement>("/answer-keys", ct);
         Assert.False(keys.GetProperty("sealedAnswers").GetBoolean());
@@ -95,7 +96,7 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
         }, ct);
         Assert.True(submitted.IsSuccessStatusCode, await submitted.Content.ReadAsStringAsync(ct));
         // ADR-049: TT (the first item, so the primary country) decides first; JM receives its application after TT approves.
-        await TravellerFlow.PayInOrderAsync(home, sim, 1, ct);
+        // ADR-074 as amended: TT charges nothing at application.
         await TravellerFlow.WaitForStatusAsync(home, "JM", "NotAccepted", ct);
 
         // A key the destination does not publish is refused at home before anything is sent (ADR-051: JM is asked
