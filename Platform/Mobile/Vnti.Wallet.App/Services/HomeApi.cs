@@ -76,9 +76,12 @@ public sealed class HomeApi(HttpClient http)
     public Task<ChipChallengeView> ChipChallengeAsync(byte[]? dg14, byte[]? dg15, CancellationToken ct) =>
         SendAsync<ChipChallengeView>(HttpMethod.Post, "/api/traveller/profile/chip/challenge", new { dg14 = dg14 is null ? null : Convert.ToBase64String(dg14), dg15 = dg15 is null ? null : Convert.ToBase64String(dg15) }, ct);
 
-    /// <param name="mrz">ADR-063: the printed MRZ read on the phone, sent only when the chip was not read.</param>
-    public Task<ProfileView> VerifyIdentityAsync(string faceToken, ChipDataInput? chip, CancellationToken ct, string? mrz = null) =>
-        SendAsync<ProfileView>(HttpMethod.Post, "/api/traveller/profile/verify-identity", new { faceToken, chip, mrz = chip is null ? mrz : null }, ct);
+    /// <summary>ADR-075: opens one live face capture with the home country's identity provider.</summary>
+    public Task<IdentityCaptureView> StartIdentityCaptureAsync(CancellationToken ct) =>
+        SendAsync<IdentityCaptureView>(HttpMethod.Post, "/api/traveller/profile/identity-capture", null, ct);
+
+    public Task<ProfileView> VerifyIdentityAsync(string faceToken, ChipDataInput chip, CancellationToken ct) =>
+        SendAsync<ProfileView>(HttpMethod.Post, "/api/traveller/profile/verify-identity", new { faceToken, chip }, ct);
 
     public async Task<IReadOnlyList<CatalogueItem>> CatalogueAsync(CancellationToken ct)
     {
@@ -148,11 +151,11 @@ public sealed class HomeApi(HttpClient http)
 
     /// <summary>ADR-063: "Get clearance" for a trip, with a new selfie for the identity re-check.</summary>
     public Task<TripView> AddTripAsync(Guid draftId, string mode, string? carrier, string? serviceNumber, DateOnly arrivalDate, string? bookingReference,
-        DateTimeOffset departureAt, string purpose, int stayDays, string faceToken, CancellationToken ct) =>
+        DateTimeOffset departureAt, string purpose, int stayDays, string faceToken, string portraitDg2, CancellationToken ct) =>
         SendAsync<TripView>(HttpMethod.Post, "/api/traveller/trips", new
         {
             draftId, mode, carrier, serviceNumber, arrivalDate = arrivalDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), bookingReference,
-            departureAt, purpose, stayDays, faceToken,
+            departureAt, purpose, stayDays, faceToken, portraitDg2,
         }, ct);
 
     public Task RemoveTripAsync(Guid id, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Delete, $"/api/traveller/trips/{id}", null, ct);
@@ -250,6 +253,7 @@ public sealed class HomeApi(HttpClient http)
     {
         _accessToken = null;
         SecureStorage.Default.Remove(RefreshKey);
+        ChipPortrait.Forget();
         SessionEnded?.Invoke(this, EventArgs.Empty);
     }
 

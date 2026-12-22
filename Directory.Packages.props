@@ -25,6 +25,11 @@
     <PackageVersion Include="Xamarin.Google.MLKit.TextRecognition" Version="116.0.1.9" />
     <PackageVersion Include="Xamarin.AndroidX.Fragment.Ktx" Version="1.9.0" />
     <PackageVersion Include="Xamarin.AndroidX.Tracing.Tracing.Ktx" Version="2.0.0" />
+    <!-- Regula Face SDK for Android (ADR-075): the app's live face check. The two versions are released together;
+         ViewBinding is what the SDK's screens use at run time and its package does not declare it. -->
+    <PackageVersion Include="Xamarin.Regula.FaceApi.Android" Version="8.5.1387" />
+    <PackageVersion Include="Xamarin.FaceCore.Basic.Droid" Version="8.5.887" />
+    <PackageVersion Include="Xamarin.AndroidX.DataBinding.ViewBinding" Version="8.13.2.1" />
     <!-- ADR-043: optional cache (FusionCache L1 memory, Redis L2 + backplane when Redis:IsEnabled), as in AMAN -->
     <PackageVersion Include="ZiggyCreatures.FusionCache" Version="2.10.0" />
     <PackageVersion Include="ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis" Version="2.10.0" />

@@ -5,16 +5,16 @@ namespace Vnti.Wallet.App.Pages;
 
 /// <summary>
 /// Identity verification from the phone (ADR-027): 1. read the passport chip over NFC with the MRZ key;
-/// 2. take a selfie with the KYC provider's capture (the simulator in the pilot); 3. send EF.SOD and DG1 with
-/// the capture reference. The Home runs Passive Authentication; the chip photo (DG2) is only shown here.
+/// 2. pass the live face check of the home country's identity provider (ADR-075, a real provider SDK, no simulation);
+/// 3. send EF.SOD, DG1 and DG2 with the capture reference. The home service runs Passive Authentication, then has the
+/// provider compare the live face with the chip photo. The home service does not keep the photo; this phone does.
 /// </summary>
 public sealed class VerifyIdentityPage : ContentPage
 {
     private ChipReadOutcome? _chip;
-    private ScannedMrz? _printed;
     private string? _face;
 
-    public VerifyIdentityPage(HomeApi home, IPassportChipReader reader, IMrzScanner scanner, PersonalDetails personal)
+    public VerifyIdentityPage(HomeApi home, IPassportChipReader reader, IIdentityCapture capture, PersonalDetails personal)
     {
         Title = "Verify identity";
         var number = Ui.Field("Passport number");
@@ -23,27 +23,9 @@ public sealed class VerifyIdentityPage : ContentPage
         var chipStatus = Ui.Note(reader.Unavailable ?? "Hold the passport closed, flat against the back of the phone, after you tap Read chip.");
         var photo = new Image { HeightRequest = 160, IsVisible = false, Aspect = Aspect.AspectFit };
         var read = new Button { Text = "Read chip", IsEnabled = reader.Unavailable is null };
-        var scenario = new Picker { Title = "Simulator scenario", ItemsSource = SimulatedKycCapture.Scenarios, SelectedIndex = 0 };
-#if !DEBUG
-        scenario.IsVisible = false;
-#endif
-        // ADR-063 (walkthrough item 9): no chip, or no NFC: the printed MRZ, read on this phone. Lower assurance than the chip.
-        var noChip = Ui.Note("Passport without a chip, or the chip cannot be read? Scan the data page instead.");
-        var scanPage = new Button { Text = "Scan the data page", IsVisible = scanner.IsAvailable };
-        var pickPage = new Button { Text = "Use a picture of the data page", IsVisible = scanner.IsAvailable };
-        async Task ScanAsync(bool fromGallery)
-        {
-            _printed = await scanner.ScanAsync(fromGallery, CancellationToken.None);
-            noChip.Text = _printed is null
-                ? "The machine readable zone was not found. Take the photo flat, in good light, with both lines at the bottom of the page visible."
-                : $"Data page read: {_printed.Data.GivenNames} {_printed.Data.Surname}, passport {_printed.Data.DocumentNumber}. VNTI checks it again; a chip read counts for more.";
-        }
-
-        scanPage.Clicked += async (_, _) => await Ui.RunAsync(this, scanPage, () => ScanAsync(fromGallery: false));
-        pickPage.Clicked += async (_, _) => await Ui.RunAsync(this, pickPage, () => ScanAsync(fromGallery: true));
-        var selfie = new Button { Text = "Take selfie" };
-        var faceStatus = Ui.Note("The selfie is compared with your passport by the identity provider.");
-        var submit = new Button { Text = "Submit for verification" };
+        var selfie = new Button { Text = "Start the face check", IsEnabled = false };
+        var faceStatus = Ui.Note(capture.Unavailable ?? "Read the chip first. Your face is then checked live and compared with the photo in the chip.");
+        var submit = new Button { Text = "Submit for verification", IsEnabled = false };
 
         Loaded += async (_, _) =>
         {
@@ -77,50 +59,49 @@ public sealed class VerifyIdentityPage : ContentPage
                 photo.Source = ImageSource.FromStream(() => new MemoryStream(face.Image));
                 photo.IsVisible = true;
             }
+
+            selfie.IsEnabled = capture.Unavailable is null;
         });
 
         selfie.Clicked += async (_, _) => await Ui.RunAsync(this, selfie, async () =>
         {
-            _face = await SimulatedKycCapture.CaptureFaceAsync(scenario.SelectedItem as string ?? "genuine");
-            faceStatus.Text = _face is null ? "No selfie taken." : "Selfie captured.";
+            _face = await capture.CaptureAsync(await home.StartIdentityCaptureAsync(CancellationToken.None), CancellationToken.None);
+            faceStatus.Text = _face is null ? "The face check was cancelled." : "Face check done. Submit now.";
+            submit.IsEnabled = _face is not null;
         });
 
         submit.Clicked += async (_, _) => await Ui.RunAsync(this, submit, async () =>
         {
-            if (_face is null)
+            if (_face is null || _chip is not { Read: { Dg2: { } portrait } read })
             {
-                await DisplayAlertAsync("Selfie needed", "Take a selfie first.", "OK");
+                await DisplayAlertAsync("Not ready", "Read the passport chip and pass the face check first.", "OK");
                 return;
             }
 
-            if (_chip is null && _printed is null && reader.Unavailable is null
-                && !await DisplayAlertAsync("Chip not read", "Without the chip, the passport is checked by the identity provider only. Continue?", "Continue", "Read chip"))
+            var groups = new Dictionary<int, string> { [1] = Convert.ToBase64String(read.Dg1), [2] = Convert.ToBase64String(portrait) };
+            if (read.Dg14 is { } dg14)
             {
-                return;
+                groups[14] = Convert.ToBase64String(dg14);
             }
 
-            ChipDataInput? chip = null;
-            if (_chip is { Read: var read })
+            if (read.Dg15 is { } dg15)
             {
-                var groups = new Dictionary<int, string> { [1] = Convert.ToBase64String(read.Dg1) };
-                if (read.Dg14 is { } dg14)
-                {
-                    groups[14] = Convert.ToBase64String(dg14);
-                }
-
-                if (read.Dg15 is { } dg15)
-                {
-                    groups[15] = Convert.ToBase64String(dg15);
-                }
-
-                chip = new ChipDataInput(Convert.ToBase64String(read.Sod), groups, _chip.Token,
-                    _chip.Answer?.ActiveAuthenticationSignature is { } signature ? Convert.ToBase64String(signature) : null,
-                    _chip.Answer?.ChipAuthenticationResponse is { } response ? Convert.ToBase64String(response) : null);
+                groups[15] = Convert.ToBase64String(dg15);
             }
 
-            var profile = await home.VerifyIdentityAsync(_face, chip, CancellationToken.None, _printed?.Text);
+            var chip = new ChipDataInput(Convert.ToBase64String(read.Sod), groups, _chip.Token,
+                _chip.Answer?.ActiveAuthenticationSignature is { } signature ? Convert.ToBase64String(signature) : null,
+                _chip.Answer?.ChipAuthenticationResponse is { } response ? Convert.ToBase64String(response) : null);
+            var face = _face;
+            _face = null; // One capture, one use: a retry takes a new one.
+            var profile = await home.VerifyIdentityAsync(face, chip, CancellationToken.None);
             var document = profile.Documents is { Count: > 0 } documents ? documents[^1] : null;
-            await DisplayAlertAsync("Verification finished", $"Profile: {profile.Status}. Chip: {document?.ChipStatus ?? "none"}.", "OK");
+            if (document?.ChipStatus == "Verified" && Outcome(profile, "FaceMatch") == "Passed")
+            {
+                await ChipPortrait.KeepAsync(portrait);
+            }
+
+            await DisplayAlertAsync("Verification finished", Explain(profile, document?.ChipStatus), "OK");
             await Navigation.PopAsync();
         });
 
@@ -134,15 +115,24 @@ public sealed class VerifyIdentityPage : ContentPage
             read,
             chipStatus,
             photo,
-            noChip,
-            scanPage,
-            pickPage,
-            Ui.Heading("2. Selfie"),
-            scenario,
+            Ui.Note("The chip is required: the live face check compares you with the photo your country signed into it. A passport without a chip cannot be verified in the app."),
+            Ui.Heading("2. Face check"),
             selfie,
             faceStatus,
             Ui.Heading("3. Submit"),
-            Ui.Note("Sent to VNTI: the chip's security object, data group 1 (the printed data), the chip's public keys and its answers to VNTI's copy check, and the provider's capture reference. The chip photo stays on this phone."),
+            Ui.Note("Sent to VNTI: the chip's security object, data group 1 (the printed data), the photo in the chip, the chip's public keys and its answers to VNTI's copy check, and the reference of the face check. Your country's identity provider compares the photo with your live face and then deletes the session. VNTI does not keep the photo; this phone keeps it encrypted for your trip clearances."),
             submit);
     }
+
+    private static string? Outcome(ProfileView profile, string kind) =>
+        profile.Evidence.Where(e => e.Kind == kind).OrderByDescending(e => e.ObservedAt).FirstOrDefault()?.Outcome;
+
+    private static string Explain(ProfileView profile, string? chip) => chip switch
+    {
+        "Verified" when Outcome(profile, "Liveness") != "Passed" => "The identity provider did not confirm a live person. Do the face check again.",
+        "Verified" when Outcome(profile, "FaceMatch") != "Passed" => "Your face could not be matched with the photo in the passport chip. Do the face check again in good light.",
+        "Verified" => $"Your passport chip and your face were verified. Profile: {profile.Status}.",
+        "Unverifiable" => "The chip was read, but your country does not hold the issuing country's certificate yet, so your face was not compared. Try again after it is added.",
+        _ => $"The passport chip was not accepted ({chip ?? "none"}), so your face was not compared.",
+    };
 }

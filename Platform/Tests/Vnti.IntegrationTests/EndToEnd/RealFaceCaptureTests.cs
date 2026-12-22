@@ -1,0 +1,275 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Vnti.Simulation.Api;
+
+namespace Vnti.IntegrationTests.EndToEnd;
+
+/// <summary>
+/// ADR-075: the traveller app's real identity check, end to end through the home service and the country's Business host,
+/// against a stand-in for the Regula Face API (its documented requests and answers, synthetic faces). It shows what VNTI
+/// decides around the provider: one capture per traveller and per use, a portrait only from a chip the issuing country
+/// signed, no simulated capture, and nothing granted when the provider is away. It says nothing about face accuracy.
+/// </summary>
+public sealed class RealFaceCaptureTests(PostgresFixture postgres)
+{
+    private static readonly DateOnly Birth = new(1991, 3, 3);
+
+    private static Task<PilotStack> StartAsync(PostgresFixture postgres, FaceApi api, bool acceptSimulated = false) => PilotStack.StartAsync(postgres, faceApi: () => api.Handler(), configureHome: (_, builder) =>
+    {
+        builder.UseSetting("Home:IdentityCapture:ServiceUrl", "https://face.example.test/");
+        builder.UseSetting("Home:IdentityCapture:AcceptSimulatedCaptures", acceptSimulated ? "true" : "");
+        builder.UseSetting("Home:IdentityCapture:Assurance:0:Check", "Liveness");
+        builder.UseSetting("Home:IdentityCapture:Assurance:0:Level", "1");
+        builder.UseSetting("Home:IdentityCapture:Assurance:0:Report", "test");
+        builder.UseSetting("Home:IdentityCapture:Assurance:1:Check", "FaceMatch");
+        builder.UseSetting("Home:IdentityCapture:Assurance:1:Level", "1");
+        builder.UseSetting("Home:IdentityCapture:Assurance:1:Report", "test");
+    });
+
+    [Fact]
+    public async Task A_live_face_that_matches_the_chip_photo_activates_the_profile_and_clears_a_trip()
+    {
+        var api = new FaceApi();
+        await using var stack = await StartAsync(postgres, api);
+        var ct = TestContext.Current.CancellationToken;
+        var issuer = new SyntheticChipIssuer();
+        await AppChipReadTests.ApproveIssuerAsync(stack, issuer, ct);
+        var (home, number) = await TravellerAsync(stack, "NOCHIPRF1", ct);
+        var chip = await ChipAsync(home, issuer, number, "alice", ct);
+
+        var opened = await OpenAsync(home, ct);
+        Assert.Equal("regula-face", opened.GetProperty("provider").GetString());
+        Assert.Equal("https://face.example.test", opened.GetProperty("serviceUrl").GetString());
+        var tag = opened.GetProperty("tag").GetString()!;
+        Assert.Matches("^[A-Za-z0-9_-]{1,127}$", tag);
+
+        var profile = await ReadAsync(await VerifyAsync(home, api.Capture(tag, "alice"), chip, ct), ct);
+        Assert.True(profile.GetProperty("status").GetString() == "Active", profile.ToString());
+        Assert.Equal(("Passed", "regula-face"), Evidence(profile, "Liveness"));
+        Assert.Equal(("Passed", "regula-face"), Evidence(profile, "FaceMatch"));
+        Assert.Equal(("Passed", "vnti-home"), Evidence(profile, "DocumentAuthenticity"));
+        Assert.Equal(("Passed", "vnti-home"), Evidence(profile, "ChipPassiveAuthentication"));
+        Assert.Equal(("NotChecked", "vnti-home"), Evidence(profile, "InjectionDetection"));
+        Assert.Empty(api.Sessions); // the selfie is deleted at the provider once judged
+
+        // The pre-clearance and a trip under it, with a new live face and the photo the phone kept.
+        var sim = stack.Client("simulators");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM"], ct);
+        await TripTests.GrantAsync(stack, home, ct);
+        var draftId = (await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().Single(a => a.GetProperty("destination").GetString() == "JM").GetProperty("id").GetGuid();
+        var departure = DateTimeOffset.UtcNow.AddHours(3);
+        async Task<HttpResponseMessage> TripAsync(string who, string? portrait) => await home.PostAsJsonAsync("/api/traveller/trips", new
+        {
+            draftId, mode = "air", arrivalDate = DateOnly.FromDateTime(departure.UtcDateTime), departureAt = departure, purpose = "business", stayDays = 5,
+            faceToken = api.Capture((await OpenAsync(home, ct)).GetProperty("tag").GetString()!, who), portraitDg2 = portrait,
+        }, ct);
+
+        await RefusedAsync(await TripAsync("alice", null), "chip", ct);
+        await RefusedAsync(await TripAsync("mallory", Convert.ToBase64String(Dg2("mallory"))), "chip", ct); // a photo the passport does not hold
+        await RefusedAsync(await TripAsync("mallory", chip.DataGroups[2]), "faceToken", ct);
+        var trip = await TripAsync("alice", chip.DataGroups[2]);
+
+        // The seeded service sells entry rights to some nationalities first (ADR-074); the identity re-check comes before that.
+        var text = await trip.Content.ReadAsStringAsync(ct);
+        Assert.True(trip.IsSuccessStatusCode, text);
+        Assert.True(JsonDocument.Parse(text).RootElement.GetProperty("identityRechecked").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Every_other_capture_is_refused_or_leaves_the_profile_unverified()
+    {
+        var api = new FaceApi();
+        await using var stack = await StartAsync(postgres, api);
+        var ct = TestContext.Current.CancellationToken;
+        var issuer = new SyntheticChipIssuer();
+        await AppChipReadTests.ApproveIssuerAsync(stack, issuer, ct);
+        var (home, number) = await TravellerAsync(stack, "NOCHIPRF2", ct);
+        var chip = await ChipAsync(home, issuer, number, "bob", ct);
+        async Task<string> TagAsync(HttpClient who) => (await OpenAsync(who, ct)).GetProperty("tag").GetString()!;
+
+        // A simulated capture, a tag of our own making and another traveller's tag.
+        await RefusedAsync(await VerifyAsync(home, $"face-{Guid.NewGuid():N}", chip, ct), "face", ct);
+        await RefusedAsync(await VerifyAsync(home, api.Capture("vnti1-made-up", "bob"), chip, ct), "face", ct);
+        var (other, _) = await TravellerAsync(stack, "NOCHIPRF3", ct);
+        await RefusedAsync(await VerifyAsync(home, api.Capture(await TagAsync(other), "bob"), chip, ct), "face", ct);
+
+        // No chip, or a chip without its photo.
+        await RefusedAsync(await home.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = api.Capture(await TagAsync(home), "bob") }, ct), "chip", ct);
+        var noPhoto = new SyntheticChip(chip.Sod, new Dictionary<int, string> { [1] = chip.DataGroups[1] });
+        await RefusedAsync(await VerifyAsync(home, api.Capture(await TagAsync(home), "bob"), noPhoto, ct), "chip", ct);
+
+        // The provider's session belongs to another tag than the one sent: the server's record decides.
+        var borrowed = api.Capture(await TagAsync(other), "bob").Split('.')[1];
+        var swapped = await ReadAsync(await VerifyAsync(home, $"rgl1.{borrowed}.{await TagAsync(home)}", chip, ct), ct);
+        Assert.Equal("Failed", Evidence(swapped, "Liveness").Outcome);
+        Assert.Equal("NotChecked", Evidence(swapped, "FaceMatch").Outcome);
+        Assert.NotEqual("Active", swapped.GetProperty("status").GetString());
+
+        // A photo of a person, another person, and a photo swapped in the chip data: never verified, never compared with it.
+        var spoof = await ReadAsync(await VerifyAsync(home, api.Capture(await TagAsync(home), "bob", live: false), chip, ct), ct);
+        Assert.Equal("Failed", Evidence(spoof, "Liveness").Outcome);
+        var stranger = await ReadAsync(await VerifyAsync(home, api.Capture(await TagAsync(home), "mallory"), chip, ct), ct);
+        Assert.Equal("Failed", Evidence(stranger, "FaceMatch").Outcome);
+        Assert.NotEqual("Active", stranger.GetProperty("status").GetString());
+        var before = api.Matches;
+        var forged = new SyntheticChip(chip.Sod, new Dictionary<int, string> { [1] = chip.DataGroups[1], [2] = Convert.ToBase64String(Dg2("mallory")) });
+        var forgery = await ReadAsync(await VerifyAsync(home, api.Capture(await TagAsync(home), "mallory"), forged, ct), ct);
+        Assert.Equal("Failed", forgery.GetProperty("documents")[0].GetProperty("chipStatus").GetString());
+        Assert.Equal("Failed", Evidence(forgery, "DocumentAuthenticity").Outcome);
+        Assert.Equal("NotChecked", Evidence(forgery, "FaceMatch").Outcome);
+        Assert.Equal(before, api.Matches);
+
+        // The provider is away: nothing is recorded, and the same capture still works afterwards. Then it is used up.
+        var token = api.Capture(await TagAsync(home), "bob");
+        api.Down = true;
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await VerifyAsync(home, token, chip, ct)).StatusCode);
+        api.Down = false;
+        Assert.Equal("Active", (await ReadAsync(await VerifyAsync(home, token, chip, ct), ct)).GetProperty("status").GetString());
+        api.Restore(token, "bob");
+        Assert.Equal(HttpStatusCode.Conflict, (await VerifyAsync(home, token, chip, ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_chip_whose_country_certificate_is_missing_is_not_compared()
+    {
+        var api = new FaceApi();
+        await using var stack = await StartAsync(postgres, api);
+        var ct = TestContext.Current.CancellationToken;
+        var issuer = new SyntheticChipIssuer(); // its CSCA is not approved here
+        var (home, number) = await TravellerAsync(stack, "NOCHIPRF4", ct);
+        var chip = await ChipAsync(home, issuer, number, "carol", ct);
+        var token = api.Capture((await OpenAsync(home, ct)).GetProperty("tag").GetString()!, "carol");
+        var profile = await ReadAsync(await VerifyAsync(home, token, chip, ct), ct);
+        Assert.Equal("Unverifiable", profile.GetProperty("documents")[0].GetProperty("chipStatus").GetString());
+        Assert.Equal("NotChecked", Evidence(profile, "FaceMatch").Outcome);
+        Assert.NotEqual("Active", profile.GetProperty("status").GetString());
+        Assert.Equal(0, api.Matches);
+    }
+
+    [Fact]
+    public async Task Without_a_configured_provider_the_app_is_told_so_and_a_demo_can_accept_both()
+    {
+        await using var plain = await PilotStack.StartAsync(postgres);
+        var ct = TestContext.Current.CancellationToken;
+        var (home, _) = await TravellerAsync(plain, "NOCHIPRF5", ct);
+        var refused = await home.PostAsync("/api/traveller/profile/identity-capture", null, ct);
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Contains("kyc-not-configured", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
+        await using var demo = await StartAsync(postgres, new FaceApi(), acceptSimulated: true);
+        var (web, _) = await TravellerAsync(demo, "NOCHIPRF6", ct);
+        (await web.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).EnsureSuccessStatusCode();
+        await OpenAsync(web, ct);
+    }
+
+    private static byte[] Dg2(string person) => [0x75, 0x20, 0xFF, 0xD8, 0xFF, 0xE0, .. Encoding.ASCII.GetBytes($"synthetic face of {person}")];
+
+    private static async Task<(HttpClient Home, string Number)> TravellerAsync(PilotStack stack, string number, CancellationToken ct)
+    {
+        var home = stack.Client("home");
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, stack.Client("simulators"), $"face-{Guid.NewGuid():N}@example.test", ct));
+        (await home.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames = "App", surname = $"Holder{Guid.NewGuid():N}"[..12], dateOfBirth = "1991-03-03", nationality = "KEN" }, ct)).EnsureSuccessStatusCode();
+        (await home.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "KEN", number, expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
+        return (home, number);
+    }
+
+    private static async Task<SyntheticChip> ChipAsync(HttpClient home, SyntheticChipIssuer issuer, string number, string person, CancellationToken ct)
+    {
+        var surname = (await home.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct)).GetProperty("personal").GetProperty("surname").GetString()!;
+        return issuer.Issue("KEN", number, surname.ToUpperInvariant(), "APP", Birth, person, new Dictionary<int, byte[]> { [2] = Dg2(person) });
+    }
+
+    private static async Task<JsonElement> OpenAsync(HttpClient home, CancellationToken ct)
+    {
+        var response = await home.PostAsync("/api/traveller/profile/identity-capture", null, ct);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(ct));
+        return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+    }
+
+    private static Task<HttpResponseMessage> VerifyAsync(HttpClient home, string faceToken, SyntheticChip chip, CancellationToken ct) =>
+        home.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken, chip = new { sod = chip.Sod, dataGroups = chip.DataGroups } }, ct);
+
+    private static async Task<JsonElement> ReadAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(ct));
+        return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+    }
+
+    private static async Task RefusedAsync(HttpResponseMessage response, string code, CancellationToken ct)
+    {
+        var text = await response.Content.ReadAsStringAsync(ct);
+        Assert.True(response.StatusCode == HttpStatusCode.BadRequest && text.Contains($"\"{code}\"", StringComparison.Ordinal), text);
+    }
+
+    private static (string? Outcome, string? Provider) Evidence(JsonElement profile, string kind)
+    {
+        var latest = profile.GetProperty("evidence").EnumerateArray().Where(e => e.GetProperty("kind").GetString() == kind).MaxBy(e => e.GetProperty("observedAt").GetDateTimeOffset());
+        return (latest.GetProperty("outcome").GetString(), latest.GetProperty("provider").GetString());
+    }
+
+    /// <summary>The documented server side of Regula Face SDK web service 8 that VNTI uses, with synthetic faces.</summary>
+    private sealed class FaceApi
+    {
+        private int _matches;
+
+        public ConcurrentDictionary<string, (string Tag, string Person, bool Live)> Sessions { get; } = new();
+
+        public bool Down { get; set; }
+
+        public int Matches => _matches;
+
+        /// <summary>What the SDK does on the phone: a finished liveness session under the tag. Returns the app's face token.</summary>
+        public string Capture(string tag, string person, bool live = true)
+        {
+            var transaction = Guid.NewGuid().ToString();
+            Sessions[transaction] = (tag, person, live);
+            return $"rgl1.{transaction}.{tag}";
+        }
+
+        public void Restore(string token, string person) => Sessions[token.Split('.')[1]] = (token.Split('.')[2], person, true);
+
+        public HttpMessageHandler Handler() => new Server(this);
+
+        private sealed class Server(FaceApi api) : HttpMessageHandler
+        {
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                if (api.Down)
+                {
+                    return new(HttpStatusCode.ServiceUnavailable);
+                }
+
+                var path = request.RequestUri!.AbsolutePath;
+                if (path == "/api/v2/liveness")
+                {
+                    var id = Uri.UnescapeDataString(request.RequestUri.Query["?transactionId=".Length..]);
+                    if (request.Method == HttpMethod.Delete)
+                    {
+                        api.Sessions.TryRemove(id, out _);
+                        return new(HttpStatusCode.NoContent);
+                    }
+
+                    return api.Sessions.TryGetValue(id, out var session)
+                        ? new(HttpStatusCode.OK) { Content = JsonContent.Create(new { code = 0, status = session.Live ? 0 : 1, tag = session.Tag, transactionId = id, type = 0 }) }
+                        : new(HttpStatusCode.NotFound);
+                }
+
+                Assert.Equal("/api/match", path);
+                Interlocked.Increment(ref api._matches);
+                var images = (await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("images");
+                Assert.Equal((2, 3), (images[0].GetProperty("type").GetInt32(), images[1].GetProperty("type").GetInt32()));
+                var portrait = Encoding.ASCII.GetString(Convert.FromBase64String(images[0].GetProperty("data").GetString()!));
+                var live = api.Sessions[images[1].GetProperty("livenessTransactionId").GetString()!].Person;
+                return new(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new { code = 0, results = new[] { new { firstIndex = 0, first = 2, secondIndex = 1, second = 3, similarity = portrait.EndsWith($" {live}", StringComparison.Ordinal) ? 0.99958 : 0.0085 } } }),
+                };
+            }
+        }
+    }
+}

@@ -10,7 +10,7 @@ namespace Vnti.IntegrationTests.EndToEnd;
 /// <summary>
 /// ADR-027: the traveller app reads the passport chip itself and sends EF.SOD and DG1 with the identity
 /// verification. The Home runs the same Passive Authentication as for provider-relayed chips, against a CSCA
-/// approved under dual control, and refuses any other data group (the face image stays on the phone).
+/// approved under dual control, and refuses any other data group (the face image is accepted only with a real capture, ADR-075).
 /// </summary>
 public sealed class AppChipReadTests(PostgresFixture postgres)
 {
@@ -158,7 +158,7 @@ public sealed class AppChipReadTests(PostgresFixture postgres)
         return await verified.Content.ReadFromJsonAsync<JsonElement>(ct);
     }
 
-    private static async Task ApproveIssuerAsync(PilotStack stack, SyntheticChipIssuer issuer, CancellationToken ct)
+    internal static async Task ApproveIssuerAsync(PilotStack stack, SyntheticChipIssuer issuer, CancellationToken ct)
     {
         var material = issuer.TrustMaterialFor("KEN");
         var admin = stack.Client("home");

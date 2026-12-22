@@ -20,6 +20,9 @@
 # The operator portal is at http://localhost:3020 either way (shared home page content, payments, settlement).
 # OpenSearch sync (ADR-045): off by default. To search cases and authorisations from OpenSearch:
 #   VNTI_OPENSEARCH=true docker compose -f Platform/Cloud/docker-compose.yml --profile opensearch up --build
+# Real identity check for the Android app (ADR-075): Regula Face API next to the stack, with your own licence file at
+# Platform/Cloud/secrets/regula.license (docs/development/local-stack.md, "Real identity check on the phone"):
+#   VNTI_KYC_URL=http://face-api:41101 VNTI_KYC_PUBLIC_URL=http://<this computer>:41101 docker compose -f Platform/Cloud/docker-compose.yml --profile kyc up --build
 name: vnti
 
 x-backplane: &backplane
@@ -39,6 +42,19 @@ x-backplane: &backplane
     # (operator). One country can differ with a Payments__Collection line in its node env file.
     Payments__Collection: ${VNTI_PAYMENT_COLLECTION:-country}
     Payments__OperatorBaseUrl: http://operator-api:8080
+    # ADR-075: the real identity check of the Android app. Empty (the default) = this stack has no real provider and the
+    # app says so; there is no simulated selfie in the app. The first address is for the containers, the second for the phone.
+    Business__RegulaFace__BaseUrl: ${VNTI_KYC_URL:-}
+    Home__IdentityCapture__ServiceUrl: ${VNTI_KYC_PUBLIC_URL:-}
+    # Local and demo stacks only: the web portal and the seeded travellers still use the simulator. Never on a real deployment.
+    Home__IdentityCapture__AcceptSimulatedCaptures: "true"
+    # Local only: the vendor states these levels; no test report has been read (hand-over A403). A country enters its own.
+    Home__IdentityCapture__Assurance__0__Check: Liveness
+    Home__IdentityCapture__Assurance__0__Level: "1"
+    Home__IdentityCapture__Assurance__0__Report: "Vendor statement only, report not supplied (local stack)"
+    Home__IdentityCapture__Assurance__1__Check: FaceMatch
+    Home__IdentityCapture__Assurance__1__Level: "1"
+    Home__IdentityCapture__Assurance__1__Report: "Vendor statement only, report not supplied (local stack)"
   restart: unless-stopped
 
 services:
@@ -154,6 +170,36 @@ services:
       retries: 40
     depends_on:
       devsetup:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # ADR-075, profile kyc: Regula Face API, one shared by the local countries (production runs one inside each country).
+  # kyc-setup creates its database and writes its config file with this stack's own generated keys. Selfies stay in this
+  # stack's RustFS (bucket faceapi-sessions) and are deleted by the adapter as soon as the check is judged.
+  kyc-setup:
+    image: postgres:17-alpine
+    profiles: ["kyc"]
+    entrypoint: ["/bin/sh", "/kyc/setup.sh"]
+    volumes:
+      - ./secrets:/secrets
+      - ./kyc:/kyc:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+
+  face-api:
+    # Version 8.5.866 (22 December 2026), by digest: the vendor only keeps a "latest" tag current.
+    image: ${VNTI_KYC_IMAGE:-regulaforensics/face-api@sha256:fcaa528878402ba96774b664246cd102d7ae2f2d327a8840c978168fcfc9aa2b}
+    profiles: ["kyc"]
+    volumes:
+      - ./secrets/regula.license:/app/extBin/unix/regula.license:ro
+      - ./secrets/regula-face-api.yaml:/app/config.yaml:ro
+    ports:
+      - "41101:41101"
+    depends_on:
+      kyc-setup:
         condition: service_completed_successfully
     restart: unless-stopped
 

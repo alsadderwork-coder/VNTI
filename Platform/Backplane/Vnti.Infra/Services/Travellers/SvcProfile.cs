@@ -73,6 +73,8 @@ public sealed class SvcProfile(
     SvcAudit vaultAudit,
     FieldProtector protector,
     ChipAuthenticityTerminal chipAuthenticity,
+    IdentityCaptureTerminal captures,
+    IdentityCaptureOptions captureOptions,
     IIdentityVerificationProvider kyc,
     KycProviderRegistry kycProviders,
     HomeSettings home,
@@ -548,6 +550,16 @@ public sealed class SvcProfile(
     private const int MaxSodBase64 = 64 * 1024;
     private const int MaxDg1Base64 = 1024;
 
+    /// <summary>ADR-075: DG2 with one portrait. Doc 9303 photos are usually 15 to 60 KB; this leaves room for larger ones.</summary>
+    private const int MaxDg2Base64 = 1024 * 1024;
+
+    private static bool AllowedGroup(int number, string? value, bool realCapture) => number switch
+    {
+        1 or 14 or 15 => value is { Length: > 0 and <= ChipAuthenticityTerminal.MaxDataGroupBase64 },
+        2 => realCapture && value is { Length: > 0 and <= MaxDg2Base64 },
+        _ => false,
+    };
+
     public async Task<ProfileView> VerifyIdentityAsync(Guid accountId, string faceToken, CancellationToken cancellationToken, IReadOnlyList<BiometricCapture>? additionalCaptures = null, ChipReadData? appChip = null, string? printedMrz = null)
     {
         // ADR-063 (walkthrough item 9): a passport without a chip (or a phone without NFC) can send the printed MRZ the
@@ -558,16 +570,25 @@ public sealed class SvcProfile(
             throw ServiceProblemException.Invalid("face", "a face capture reference is required");
         }
 
-        // ADR-027: the traveller app reads the chip itself and sends EF.SOD and DG1 only. DG2 (the face image)
-        // stays on the phone; the KYC provider takes its own capture.
+        // ADR-075: a real capture is compared with the portrait in the chip, so it needs the chip and its DG2.
+        var capture = captures.Check(accountId, faceToken);
+        if (capture is not null && appChip?.DataGroups.ContainsKey(2) != true)
+        {
+            throw ServiceProblemException.Invalid("chip", "read your passport chip first: the selfie is compared with the photo in the chip");
+        }
+
+        // ADR-027: the traveller app reads the chip itself and sends EF.SOD and DG1. DG2 (the face image) stays on the
+        // phone with a simulated capture; ADR-075 takes it with a real one, for the comparison only.
         if (appChip is not null
             && (appChip.Sod is not { Length: > 0 and <= MaxSodBase64 }
                 || !appChip.DataGroups.TryGetValue(1, out var appDg1)
                 || appDg1 is not { Length: > 0 and <= MaxDg1Base64 }
-                || appChip.DataGroups.Any(g => g.Key is not (1 or 14 or 15) || g.Value is not { Length: > 0 and <= ChipAuthenticityTerminal.MaxDataGroupBase64 })))
+                || appChip.DataGroups.Any(g => !AllowedGroup(g.Key, g.Value, capture is not null))))
         {
             // ADR-063: DG14 and DG15 hold the chip's public keys for the authenticity check; no other group leaves the phone.
-            throw ServiceProblemException.Invalid("chip", "chip data is EF.SOD, DG1 and optionally DG14 and DG15");
+            throw ServiceProblemException.Invalid("chip", capture is null
+                ? "chip data is EF.SOD, DG1 and optionally DG14 and DG15"
+                : "chip data is EF.SOD, DG1, DG2 and optionally DG14 and DG15");
         }
 
         additionalCaptures ??= [];
@@ -592,18 +613,27 @@ public sealed class SvcProfile(
         // requested change of name or nationality is what the new passport must show.
         var continuityCheck = traveller.Status == ProfileStatus.Active && !await DocumentVerifiedAsync(document.Id, cancellationToken);
         var expected = (continuityCheck ? await continuity.ProposedForAsync(traveller.Id, document.Id, cancellationToken) : null) ?? personal;
-        var provider = kycProviders.For(expected.Nationality);
+        var provider = capture is null ? kycProviders.For(expected.Nationality) : captureOptions.Registration(home.Country);
         var previous = continuityCheck ? await PreviousVerifiedDocumentAsync(traveller.Id, document.Id, cancellationToken) : null;
 
         // FR-BIO-002: only modalities the routed provider declares are sent; the others are recorded as not checked.
         var supported = additionalCaptures.Where(c => provider.Modalities.Contains(c.Modality)).ToList();
         IdentityVerificationResult result;
+        var checkedChip = capture is null ? null : await CheckChipAsync(accountId, document, appChip, traveller.Id, timeProvider.GetUtcNow(), cancellationToken);
         try
         {
-            result = await kyc.VerifyAsync(
+            if (capture is not null)
+            {
+                await RefuseUsedCaptureAsync(capture, traveller.Id, cancellationToken);
+            }
+
+            var portrait = capture is null ? null : TrustedPortrait(document, appChip!);
+            result = capture is not null && portrait is null
+                ? NotCompared(provider.Id, document)
+                : await kyc.VerifyAsync(
                 provider.Id,
                 new IdentityVerificationRequest(traveller.Id.ToString("N"), document.DocumentType, document.IssuingCountry, DecryptNumber(document), expected.GivenNames, expected.Surname, expected.DateOfBirth, faceToken, supported,
-                    previous is null ? null : new PreviousDocument(previous.DocumentType, previous.IssuingCountry, DecryptNumber(previous))),
+                    previous is null ? null : new PreviousDocument(previous.DocumentType, previous.IssuingCountry, DecryptNumber(previous)), portrait),
                 cancellationToken);
         }
         catch (ProviderUnavailableException)
@@ -614,7 +644,12 @@ public sealed class SvcProfile(
         }
 
         var now = timeProvider.GetUtcNow();
-        document.ChipStatus = Enum.TryParse<ChipStatus>(result.ChipStatus, out var chip) ? chip : ChipStatus.NotReadable;
+        if (capture is null)
+        {
+            // With a real capture the home service has already checked the chip itself.
+            document.ChipStatus = Enum.TryParse<ChipStatus>(result.ChipStatus, out var chip) ? chip : ChipStatus.NotReadable;
+        }
+
         var allPassed = true;
         foreach (var item in result.Evidence)
         {
@@ -634,16 +669,19 @@ public sealed class SvcProfile(
             await session.SaveAsync(Evidence(kind, outcome, item.Confidence, item.Reference, item.Modality, item.Method, item.Quality), cancellationToken);
         }
 
-        foreach (var capture in additionalCaptures.Where(c => !supported.Contains(c) || !result.Evidence.Any(e => e.Modality == c.Modality)))
+        foreach (var extra in additionalCaptures.Where(c => !supported.Contains(c) || !result.Evidence.Any(e => e.Modality == c.Modality)))
         {
-            var kind = capture.Modality == BiometricModalities.Fingerprint ? EvidenceKind.FingerprintMatch : EvidenceKind.IrisMatch;
-            await session.SaveAsync(Evidence(kind, EvidenceOutcome.NotChecked, null, supported.Contains(capture) ? "none" : "modality-not-offered", capture.Modality, null, null), cancellationToken);
+            var kind = extra.Modality == BiometricModalities.Fingerprint ? EvidenceKind.FingerprintMatch : EvidenceKind.IrisMatch;
+            await session.SaveAsync(Evidence(kind, EvidenceOutcome.NotChecked, null, supported.Contains(extra) ? "none" : "modality-not-offered", extra.Modality, null, null), cancellationToken);
         }
 
         // FR-BIO-008: a missing injection detection outcome is recorded as not checked, never as clear.
         if (!result.Evidence.Any(e => e.Kind == nameof(EvidenceKind.InjectionDetection)))
         {
-            await session.SaveAsync(Evidence(EvidenceKind.InjectionDetection, EvidenceOutcome.NotChecked, null, "none", null, null, null), cancellationToken);
+            // ADR-075: a real provider that reports no injection outcome makes no claim, so the record is VNTI's own.
+            await session.SaveAsync(capture is null
+                ? Evidence(EvidenceKind.InjectionDetection, EvidenceOutcome.NotChecked, null, "none", null, null, null)
+                : EvidenceRecord.Create(Guid.CreateVersion7(), traveller.Id, document.Id, EvidenceKind.InjectionDetection, EvidenceOutcome.NotChecked, null, VntiEvidence.HomeProvider, "not-reported-by-provider", now, now.AddDays(365)), cancellationToken);
         }
 
         EvidenceRecord Evidence(EvidenceKind kind, EvidenceOutcome outcome, decimal? confidence, string reference, string? modality, string? method, decimal? quality)
@@ -661,17 +699,16 @@ public sealed class SvcProfile(
 
         // A chip read by the traveller's own app is preferred to one relayed by the KYC provider; both go through
         // the same Passive Authentication, so neither is trusted for its source.
-        await session.SaveAsync(await PassiveAuthenticationAsync(document, appChip ?? result.Chip, traveller.Id, now, cancellationToken), cancellationToken);
-        // ADR-063 (walkthrough item 7): with DG14/DG15 covered by Passive Authentication, the home service's own Active and
-        // Chip Authentication show the chip is not a copy. A failure fails the chip.
-        if (appChip is not null && document.ChipStatus == ChipStatus.Verified && Authenticity(accountId, appChip, traveller.Id, document.Id, now) is { } authenticity)
+        foreach (var record in checkedChip ?? await CheckChipAsync(accountId, document, appChip, traveller.Id, now, cancellationToken, result.Chip))
         {
-            await session.SaveAsync(authenticity, cancellationToken);
-            if (authenticity.Outcome == EvidenceOutcome.Failed)
-            {
-                document.ChipStatus = ChipStatus.Failed;
-                document.ChipDetail = "chip authenticity check failed: possible copy";
-            }
+            await session.SaveAsync(record, cancellationToken);
+        }
+
+        if (capture is not null)
+        {
+            var genuine = ChipDocumentAuthenticity(document, traveller.Id, now);
+            await session.SaveAsync(genuine, cancellationToken);
+            allPassed &= genuine.Outcome == EvidenceOutcome.Passed;
         }
 
         allPassed &= document.ChipStatus != ChipStatus.Failed;
@@ -714,20 +751,102 @@ public sealed class SvcProfile(
         return await GetAsync(accountId, cancellationToken);
     }
 
+    /// <summary>Passive Authentication, then the copy check on a chip the app read. Sets the document's chip state.</summary>
+    private async Task<List<EvidenceRecord>> CheckChipAsync(Guid accountId, TravelDocument document, ChipReadData? appChip, Guid travellerId, DateTimeOffset now, CancellationToken cancellationToken, ChipReadData? providerChip = null)
+    {
+        List<EvidenceRecord> records = [await PassiveAuthenticationAsync(document, appChip ?? providerChip, travellerId, now, cancellationToken)];
+
+        // ADR-063 (walkthrough item 7): with DG14/DG15 covered by Passive Authentication, the home service's own Active and
+        // Chip Authentication show the chip is not a copy. A failure fails the chip.
+        if (appChip is not null && document.ChipStatus == ChipStatus.Verified && Authenticity(accountId, appChip, travellerId, document.Id, now) is { } authenticity)
+        {
+            records.Add(authenticity);
+            if (authenticity.Outcome == EvidenceOutcome.Failed)
+            {
+                document.ChipStatus = ChipStatus.Failed;
+                document.ChipDetail = "chip authenticity check failed: possible copy";
+            }
+        }
+
+        return records;
+    }
+
+    /// <summary>
+    /// ADR-075: the portrait the issuing country signed, for the comparison with the live face. Null unless Passive
+    /// Authentication covered this DG2 and the chip is not a copy: an unproven photo proves nothing. It is never stored.
+    /// </summary>
+    private static byte[]? TrustedPortrait(TravelDocument document, ChipReadData chip)
+    {
+        if (document.ChipStatus != ChipStatus.Verified)
+        {
+            return null;
+        }
+
+        return Vnti.Mrtd.Lds.Dg2Face(Convert.FromBase64String(chip.DataGroups[2]))?.Image
+            ?? throw ServiceProblemException.Invalid("chip", "the photo in the passport chip has a format that cannot be read");
+    }
+
+    private static IdentityVerificationResult NotCompared(string provider, TravelDocument document)
+    {
+        var reason = $"not compared: the passport chip is {document.ChipStatus}";
+        return new(provider, document.ChipStatus.ToString(),
+        [
+            new(nameof(EvidenceKind.Liveness), nameof(EvidenceOutcome.NotChecked), null, "none", BiometricModalities.Face, reason),
+            new(nameof(EvidenceKind.FaceMatch), nameof(EvidenceOutcome.NotChecked), null, "none", BiometricModalities.Face, reason),
+        ]);
+    }
+
+    /// <summary>
+    /// ADR-075: with a real capture there is no provider that inspects the passport, so the authenticity of the document
+    /// is what the home service proved itself from the chip: the issuing country's signature and, where the chip offers
+    /// it, that the chip is not a copy (its own ChipAuthenticity evidence says whether that ran).
+    /// </summary>
+    private static EvidenceRecord ChipDocumentAuthenticity(TravelDocument document, Guid travellerId, DateTimeOffset now)
+    {
+        var outcome = document.ChipStatus switch
+        {
+            ChipStatus.Verified => EvidenceOutcome.Passed,
+            ChipStatus.Failed => EvidenceOutcome.Failed,
+            _ => EvidenceOutcome.NotChecked,
+        };
+        var record = EvidenceRecord.Create(Guid.CreateVersion7(), travellerId, document.Id, EvidenceKind.DocumentAuthenticity, outcome, null, VntiEvidence.HomeProvider, $"chip:{document.ChipStatus}", now, now.AddDays(365));
+        record.Method = "from the passport chip: Passive Authentication and the chip copy check (ICAO Doc 9303 Part 11); the printed page was not inspected";
+        record.ProcessingLocation = VntiEvidence.HomeProvider;
+        return record;
+    }
+
+    /// <summary>One capture proves presence once. The provider deletes a judged session too; this holds when that failed.</summary>
+    private async Task RefuseUsedCaptureAsync(FaceCaptureToken capture, Guid travellerId, CancellationToken cancellationToken)
+    {
+        if (await vault.Session.Query<EvidenceRecord>().AnyAsync(e => e.TravellerId == travellerId && e.ProviderReference == capture.TransactionId, cancellationToken))
+        {
+            throw ServiceProblemException.Conflict("face-used", "this selfie was already used: take a new one");
+        }
+    }
+
     /// <summary>
     /// ADR-063 (walkthrough item 14): before a trip clearance the traveller proves again, with a new capture, that they
     /// hold the verified passport. Only the provider's liveness and face match count; chip, continuity and the duplicate
     /// check are not repeated. The new evidence keeps the validity of the profile's current face match, so a re-check never
     /// extends the profile's verification. Returns false when either check did not pass.
     /// </summary>
-    public async Task<bool> RecheckIdentityAsync(Traveller traveller, string faceToken, CancellationToken cancellationToken)
+    /// <param name="portraitDg2">ADR-075: DG2 (base64) of the verified passport, with a real capture. It must be the one the issuing country signed.</param>
+    public async Task<bool> RecheckIdentityAsync(Traveller traveller, string faceToken, CancellationToken cancellationToken, string? portraitDg2 = null)
     {
         if (string.IsNullOrWhiteSpace(faceToken) || faceToken.Length > 200)
         {
             throw ServiceProblemException.Invalid("faceToken", "a new face capture is required to get clearance");
         }
 
+        var capture = captures.Check(traveller.AccountId, faceToken);
         var session = vault.Session;
+        if (capture is not null)
+        {
+            // One request at a time per traveller, so a capture cannot be used by two at once.
+            await session.LockAsync(traveller, LockMode.Upgrade, cancellationToken);
+            await RefuseUsedCaptureAsync(capture, traveller.Id, cancellationToken);
+        }
+
         var personal = ReadPersonal(traveller) ?? throw ServiceProblemException.Invalid("details", "add your personal details first");
         var document = await ActiveTravelDocumentAsync(traveller.Id, cancellationToken) ?? throw ServiceProblemException.Invalid("document", "add your passport first");
         var current = await session.Query<EvidenceRecord>()
@@ -735,12 +854,13 @@ public sealed class SvcProfile(
             .OrderByDescending(e => e.ObservedAt).FirstOrDefaultAsync(cancellationToken)
             ?? throw ServiceProblemException.Conflict("identity-not-verified", "verify your identity in your profile first");
 
-        var provider = kycProviders.For(personal.Nationality);
+        var provider = capture is null ? kycProviders.For(personal.Nationality) : captureOptions.Registration(home.Country);
+        var portrait = capture is null ? null : await SignedPortraitAsync(document, portraitDg2, cancellationToken);
         IdentityVerificationResult result;
         try
         {
             result = await kyc.VerifyAsync(provider.Id,
-                new IdentityVerificationRequest(traveller.Id.ToString("N"), document.DocumentType, document.IssuingCountry, DecryptNumber(document), personal.GivenNames, personal.Surname, personal.DateOfBirth, faceToken, [], null),
+                new IdentityVerificationRequest(traveller.Id.ToString("N"), document.DocumentType, document.IssuingCountry, DecryptNumber(document), personal.GivenNames, personal.Surname, personal.DateOfBirth, faceToken, [], null, portrait),
                 cancellationToken);
         }
         catch (ProviderUnavailableException)
@@ -777,6 +897,47 @@ public sealed class SvcProfile(
         }
 
         return passed;
+    }
+
+    /// <summary>
+    /// The portrait for a trip re-check: the DG2 the app kept from the chip, accepted only when it carries the hash in the
+    /// security object stored at verification and that object still verifies (a revoked signer or CSCA stops it).
+    /// </summary>
+    private async Task<byte[]> SignedPortraitAsync(TravelDocument document, string? portraitDg2, CancellationToken cancellationToken)
+    {
+        if (document.ChipStatus != ChipStatus.Verified || document.ChipSod is not { } sod || DecryptChipDg1(document) is not { } dg1)
+        {
+            throw ServiceProblemException.Conflict("identity-not-verified", "read your passport chip and verify your identity in your profile first");
+        }
+
+        if (!AllowedGroup(2, portraitDg2, realCapture: true))
+        {
+            throw ServiceProblemException.Invalid("chip", "the photo from your passport chip is needed: read the chip again in your profile");
+        }
+
+        byte[] dg2;
+        try
+        {
+            dg2 = Convert.FromBase64String(portraitDg2!);
+        }
+        catch (FormatException)
+        {
+            throw ServiceProblemException.Invalid("chip", "the photo from the passport chip is not base64");
+        }
+
+        var anchors = ChipTrustMaterial.From(await trustStore.ActiveForAsync(document.IssuingCountry, cancellationToken));
+        var pa = PassiveAuthenticator.Verify(Convert.FromBase64String(sod), new Dictionary<int, byte[]> { [1] = Convert.FromBase64String(dg1), [2] = dg2 }, anchors, timeProvider.GetUtcNow(), DecryptNumber(document));
+        foreach (var anchor in anchors)
+        {
+            anchor.Certificate.Dispose();
+        }
+
+        if (pa.Outcome != PassiveAuthenticationOutcome.Passed)
+        {
+            throw ServiceProblemException.Invalid("chip", "the photo does not verify against your passport: read the chip again in your profile");
+        }
+
+        return Vnti.Mrtd.Lds.Dg2Face(dg2)?.Image ?? throw ServiceProblemException.Invalid("chip", "the photo in the passport chip has a format that cannot be read");
     }
 
     /// <summary>Keyed HMAC of the normalised identity (FR-ID-012): the same person registering twice here matches exactly.</summary>

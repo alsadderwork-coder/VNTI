@@ -96,6 +96,12 @@ public sealed class TravellerProfileController : ControllerBase
     public IResult ChipChallenge([FromBody] ChipChallengeRequest input, [FromServices] Vnti.Infra.Security.Chip.ChipAuthenticityTerminal terminal) =>
         Results.Ok(terminal.Challenge(User.AccountId(), input.Dg14, input.Dg15));
 
+    // ADR-075: opens one live face capture with the country's real provider for the traveller app.
+    [HttpPost("profile/identity-capture")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public IResult StartIdentityCapture([FromServices] Vnti.Infra.Security.IdentityCaptureTerminal terminal) =>
+        Results.Ok(terminal.Start(User.AccountId()));
+
     [HttpPost("profile/verify-identity")]
     [RequiredPermission(Permissions.ProfileSelf)]
     public async Task<IResult> VerifyIdentity([FromBody] VerifyIdentityRequest input, [FromServices] SvcProfile svc, CancellationToken ct)

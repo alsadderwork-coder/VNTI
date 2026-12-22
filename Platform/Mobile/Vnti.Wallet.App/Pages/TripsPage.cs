@@ -35,6 +35,7 @@ public sealed class TripsPage : ContentPage
     };
 
     private readonly HomeApi _home;
+    private readonly IIdentityCapture _capture;
     private readonly VerticalStackLayout _list = new() { Spacing = 12 };
     private readonly Picker _application = new() { Title = "Authorisation" };
     private readonly Picker _purpose = new() { Title = "Purpose of travel" };
@@ -42,7 +43,6 @@ public sealed class TripsPage : ContentPage
     private readonly TimePicker _departureTime = new() { Time = new TimeSpan(Math.Min(DateTime.Now.Hour + 1, 23), 0, 0) };
     private readonly Entry _stay = Ui.Field("Length of stay (days)");
     private readonly Label _window = Ui.Note(string.Empty);
-    private readonly Picker _scenario = new() { Title = "Simulator scenario", ItemsSource = SimulatedKycCapture.Scenarios, SelectedIndex = 0 };
     private readonly Picker _mode = new() { Title = "Travelling by", ItemsSource = new List<string> { "Air", "Sea", "Land" }, SelectedIndex = 0 };
     private readonly DatePicker _arrival = new() { MinimumDate = DateTime.Today, MaximumDate = DateTime.Today.AddDays(365), Date = DateTime.Today.AddDays(7) };
     private readonly Entry _carrier = Ui.Field("Airline or operator (optional)");
@@ -50,9 +50,10 @@ public sealed class TripsPage : ContentPage
     private readonly Entry _booking = Ui.Field("Booking reference (optional, stays with your home service)");
     private List<TripClearanceOption> _granted = [];
 
-    public TripsPage(HomeApi home)
+    public TripsPage(HomeApi home, IIdentityCapture capture)
     {
         _home = home;
+        _capture = capture;
         Title = "My trips";
         _stay.Keyboard = Keyboard.Numeric;
         _application.SelectedIndexChanged += (_, _) => ShowOption();
@@ -73,9 +74,8 @@ public sealed class TripsPage : ContentPage
             _carrier,
             _service,
             _booking,
-            _scenario,
             add,
-            Ui.Note("Your home country compares the new selfie with your verified passport; nothing is sent if it does not match. If the destination does not answer before you travel, you are processed at the border as usual. The answer is not a guarantee of entry."));
+            Ui.Note("Your home country's identity provider checks the new selfie and compares it with the photo from your passport chip; nothing goes to the destination if it does not match. If the destination does not answer before you travel, you are processed at the border as usual. The answer is not a guarantee of entry."));
         var refresh = new RefreshView
         {
             Content = new ScrollView
@@ -157,7 +157,19 @@ public sealed class TripsPage : ContentPage
             return;
         }
 
-        var face = await SimulatedKycCapture.CaptureFaceAsync(_scenario.SelectedItem as string ?? "genuine");
+        if (_capture.Unavailable is { } reason)
+        {
+            await DisplayAlertAsync("My trips", reason, "OK");
+            return;
+        }
+
+        if (await ChipPortrait.RecallAsync() is not { } portrait)
+        {
+            await DisplayAlertAsync("My trips", "This phone does not hold the photo from your passport chip. Verify your identity once in your profile, then ask for clearance.", "OK");
+            return;
+        }
+
+        var face = await _capture.CaptureAsync(await _home.StartIdentityCaptureAsync(CancellationToken.None), CancellationToken.None);
         if (face is null)
         {
             await DisplayAlertAsync("My trips", "A new selfie is needed to get clearance.", "OK");
@@ -176,6 +188,7 @@ public sealed class TripsPage : ContentPage
             option.Purposes[_purpose.SelectedIndex].Code,
             stay,
             face,
+            portrait,
             CancellationToken.None);
         _carrier.Text = _service.Text = _booking.Text = _stay.Text = string.Empty;
         await RefreshAsync();

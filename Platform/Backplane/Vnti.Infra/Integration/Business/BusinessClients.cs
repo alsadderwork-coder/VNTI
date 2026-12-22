@@ -145,6 +145,11 @@ public sealed class BusinessIdentityVerificationClient(V1.IdentityVerification.I
             message.PreviousDocument = new V1.PreviousDocument { DocumentType = previous.DocumentType, IssuingCountry = previous.IssuingCountry, DocumentNumber = previous.DocumentNumber };
         }
 
+        if (request.ReferencePortrait is { } portrait)
+        {
+            message.ReferencePortrait = ByteString.CopyFrom(portrait);
+        }
+
         var result = await calls.CallAsync(AdapterIds.Kyc, options => client.VerifyAsync(message, options), cancellationToken);
         return new IdentityVerificationResult(
             result.Provider,

@@ -27,10 +27,11 @@ namespace Vnti.Infra.Services.Trips;
 
 /// <summary>
 /// What the traveller declares when they ask for trip clearance (ADR-041 decision 1, ADR-063 walkthrough item 14). The
-/// booking reference stays in this service. <paramref name="FaceToken"/> is a new capture for the identity re-check.
+/// booking reference stays in this service. <paramref name="FaceToken"/> is a new capture for the identity re-check;
+/// ADR-075: with a real capture, <paramref name="PortraitDg2"/> is the passport chip's DG2 (base64), compared and not stored.
 /// </summary>
 public sealed record TripInput(Guid DraftId, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate, string? BookingReference,
-    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, string? FaceToken = null);
+    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, string? FaceToken = null, string? PortraitDg2 = null);
 
 public sealed record TripView(Guid Id, Guid DraftId, string Destination, string? ApplicationNumber, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate, string? BookingReference, string Status, IReadOnlyList<string> Reasons, DateTimeOffset? CheckedAt, DateTimeOffset CreatedAt,
     DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false);
@@ -173,7 +174,7 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
         }
 
         // ADR-063: a new capture proves the traveller still holds the verified passport. A failed re-check sends nothing.
-        if (!await profiles.RecheckIdentityAsync(traveller, input.FaceToken ?? string.Empty, cancellationToken))
+        if (!await profiles.RecheckIdentityAsync(traveller, input.FaceToken ?? string.Empty, cancellationToken, input.PortraitDg2))
         {
             throw ServiceProblemException.Invalid("faceToken", "the identity check did not pass; take a new selfie and try again");
         }

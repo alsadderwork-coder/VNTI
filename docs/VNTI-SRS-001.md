@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.18, Destinations charge at trip time; provider steps on the provider's page (supersedes 3.17; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.19, Real identity check in the Android app (supersedes 3.18; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 22 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -55,6 +55,7 @@ security team, government stakeholders, and Claude Code\
 | 3.16 | 22 December 2026 | Ahmad (08:14 to 08:31 UTC: one fee at home, all members pre-clear by default with untick, entry rights bought at trip time through the destination's own eVisa system, "agreed , you can go ahead"; 08:36 UTC main and sub status, 08:37 UTC "yes") | Section 6.26, FR-PAY-020 to FR-PAY-024, FR-APP-030 to FR-APP-031, AT-110 to AT-114. ADR-074 (amends ADR-073 decision 1 and FR-PAY-015: only a test destination charges before review). FR-OPS-048 amended: operator Overview, Payments and Settlement hidden unless the operator collects (Ahmad 09:29 and 09:49 UTC); FR-APP-024 withdrawn (payment mode and exchange rates removed). Assumptions A377 to A387, open items O46 to O48 |
 | 3.17 | 22 December 2026 | Ahmad (11:42 UTC, findings from testing PR 57) | Section 6.27, FR-APP-032 to FR-APP-036: no fee shown while choosing countries, every country ticked by default in the guided flow, employment status in the employer section, one Save for the profile and for the details step, a failed identity verification says which check failed. Assumptions A388 to A392 |
 | 3.18 | 22 December 2026 | Ahmad (13:33 UTC: "the country fees will be applied when i add a trip"; 13:36 and 13:37 UTC: redirect to the simulated payment page "to look like real application", "for any thing like this"; 13:37 UTC: one action row for the whole page) | Section 6.28, FR-APP-037 to FR-APP-041, AT-117 to AT-119: no destination charges at application in the demo (TT's test fee becomes a trip-time entry right); payments and identity checks run on the provider's hosted page and return; entry-right payments return to Trips; the profile page has one action row. FR-APP-034 amended. ADR-074 amendment. Assumptions A393 to A399, open item O49 |
+| 3.19 | 22 December 2026 | Ahmad (14:44 UTC: "prepare the android to use real kyc so if it need sdk put it no simulation for this one on android") | Section 6.29, FR-APP-042 to FR-APP-048, AT-120 to AT-123: the Android app checks identity with a real provider SDK; the live face is compared with the passport chip portrait by the home country; no simulated selfie in the app. FR-APP-039 stays for the web portal. ADR-075. Assumptions A400 to A407, open items O50 to O52 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -2760,6 +2761,53 @@ controls.
   choosing "Liveness fails (spoof)" returns to the profile with the
   failed checks; choosing "All checks pass" returns with the profile
   active (FR-APP-039).
+
+## 6.29 Real identity check in the Android app (v3.19)
+
+**FR-APP-042 (P0):** The Android app MUST check the traveller's identity
+with a real provider's SDK. The app MUST NOT contain a simulated selfie
+or a way to choose an outcome. When the home country has no provider
+configured, the app MUST say so and record nothing.
+
+**FR-APP-043 (P0):** The outcome MUST be read by the home country's
+server from the provider, never taken from the phone. A capture MUST be
+bound to the account that opened it, expire after 15 minutes and be used
+once.
+
+**FR-APP-044 (P0):** The live face MUST be compared with the portrait in
+the passport chip (DG2), and only after the home service has verified the
+chip. When the chip is not verified, liveness and face match are recorded
+as not checked and the profile does not become active.
+
+**FR-APP-045 (P0):** DG2 MUST go only to the traveller's own home country,
+MUST NOT be stored or logged there, and MUST NOT be sent to a
+destination. The provider's session (selfie) MUST be deleted once it is
+judged.
+
+**FR-APP-046 (P0):** Where a real provider is configured, a simulated
+capture MUST be refused, except on local and demo stacks that switch it
+on explicitly. A real capture MUST never be answered by a simulator.
+
+**FR-APP-047 (P1):** A trip's identity re-check in the app MUST use a new
+live capture and the chip portrait of the verified passport, accepted only
+when the issuing country's signature covers it.
+
+**FR-APP-048 (P1):** A provider fault (no licence, unreachable) MUST make
+the check unavailable and an unfinished check inconclusive; neither MUST
+be recorded as a failed identity. What was not tested (injection
+detection) MUST be recorded as not checked.
+
+- **AT-120 (v3.19):** with a verified chip and a live capture of the same
+  person the profile becomes active; no DG2 is in the database
+  (FR-APP-042 to FR-APP-045).
+- **AT-121 (v3.19):** another person's face, a failed liveness, a capture
+  opened by another account and a capture used twice do not activate the
+  profile (FR-APP-043, FR-APP-044).
+- **AT-122 (v3.19):** a changed chip portrait fails the chip check and the
+  face is not compared (FR-APP-044).
+- **AT-123 (v3.19):** a home country without a provider answers
+  "not connected" to the app, and a provider without a licence is
+  unavailable (FR-APP-042, FR-APP-048).
 
 # 7. Business workflows
 

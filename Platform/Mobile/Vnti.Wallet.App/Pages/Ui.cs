@@ -186,6 +186,10 @@ internal static class Ui
         {
             await page.DisplayAlertAsync("Passport chip", e.Message, "OK");
         }
+        catch (IdentityCaptureException e)
+        {
+            await page.DisplayAlertAsync("Face check", e.Message, "OK");
+        }
         catch (HttpRequestException)
         {
             await page.DisplayAlertAsync("No connection", "VNTI could not be reached. Check the connection and try again.", "OK");
