@@ -29,7 +29,7 @@
 		if (can(data.account, P.paymentsRead)) {
 			list.push({ href: '/overview', label: t('nav.overview'), icon: LayoutDashboard, group: money });
 			list.push({ href: '/payments', label: t('nav.payments'), icon: Receipt, group: money });
-			list.push({ href: '/settlement', label: t('nav.settlement'), icon: Landmark, group: money });
+			if (data.operatorCollects) list.push({ href: '/settlement', label: t('nav.settlement'), icon: Landmark, group: money });
 			list.push({ href: '/countries', label: t('nav.countries'), icon: Globe2, group: money });
 		}
 		if (can(data.account, P.contentManage)) list.push({ href: '/content', label: t('nav.content'), icon: Newspaper, group: site });

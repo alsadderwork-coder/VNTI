@@ -89,7 +89,7 @@ public sealed class AbtcAlignmentTests(PostgresFixture postgres)
 
         var submitted = await SubmitAsync(home, "JM", "JM-PRECLEARANCE", priority: false, ct);
         Assert.True(submitted.IsSuccessStatusCode, await submitted.Content.ReadAsStringAsync(ct));
-        await PayAsync(home, sim, "JM", ct);
+        // ADR-074: JM's pre-clearance is free (no country pack, so no home approval fee to charge the visitor).
         var officer = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
         var cases = await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM case under review");
         var caseId = cases[0].GetProperty("id").GetGuid();
@@ -151,8 +151,10 @@ public sealed class AbtcAlignmentTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Conflict, (await home.PostAsJsonAsync($"/api/traveller/applications/{draftId}/renew", new { consentGiven = true }, ct)).StatusCode);
         var renewal = await PilotStack.WaitForAsync(
             async () => (await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().Where(x => x.GetProperty("renewsDraftId").ValueKind == JsonValueKind.String).ToList(),
-            d => d.Count == 1 && d[0].GetProperty("status").GetString() == "PaymentRequired",
-            "renewal awaiting payment");
+            // ADR-074: JM charges no destination fee, so the renewal goes straight to its assessment (the home fee is paid
+            // to the home approval, which this stack does not seed).
+            d => d.Count == 1 && d[0].GetProperty("status").GetString() is "InAssessment" or "UnderReview" or "Granted",
+            "renewal in assessment");
         Assert.Equal(draftId, renewal[0].GetProperty("renewsDraftId").GetGuid());
     }
 
@@ -179,13 +181,6 @@ public sealed class AbtcAlignmentTests(PostgresFixture postgres)
             consentGiven = true,
             items = new[] { new { destination, productCode = product, expedited = false, priority, answers = TravellerFlow.Answers } },
         }, ct);
-
-    private static async Task PayAsync(HttpClient home, HttpClient sim, string destination, CancellationToken ct)
-    {
-        var drafts = await TravellerFlow.WaitForStatusAsync(home, destination, "PaymentRequired", ct);
-        var checkoutId = drafts.Single(d => d.GetProperty("destination").GetString() == destination && d.GetProperty("status").GetString() == "PaymentRequired").GetProperty("checkoutUrl").GetString()!.Split('/').Last();
-        (await sim.PostAsync($"/payments/v1/checkouts/{checkoutId}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
-    }
 
     private static async Task<object?> ScalarAsync(string connectionString, string sql, CancellationToken ct)
     {

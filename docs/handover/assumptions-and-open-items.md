@@ -393,6 +393,7 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A383 | Platform fee on entry rights | None: the entry right checkout carries only the government line | ADR-073 platform fee applies to pre-clearance quotes only |
 | A384 | Entry counting | Every border entry linked to the pre-clearance uses one entry of the oldest issued, valid right; a right with unlimited entries is never used up | Border feeds already link entries to the authorisation (ADR-040) |
 | A385 | Visitor (non-member national) application fee | The primary country that hosts the profile charges its own home approval fee lines on the visitor's pre-clearance when that service is free; the traveller portal shows 0 until the node quotes it | Ahmad: the fee goes to the country that hosts the profile (home or residence); a visitor's profile is hosted by the primary country (ADR-051) |
+| A386 | Operator Settlement page | Hidden from the menu and answers "not found" unless the operator portal runs with VNTI_PAYMENT_COLLECTION=operator (compose passes it through, default country); Payments and Overview stay until Ahmad decides | Ahmad 22 December 2026 09:29 UTC: "so hide it if the key disabled" |
 
 ## Open items that need Ahmad or real environments
 

@@ -52,7 +52,7 @@ security team, government stakeholders, and Claude Code\
 | 3.13 | 21 December 2026 | Ahmad (12:30 UTC "since we have removed the visa(services) concept do we still need this ?"; 12:31 UTC decision card "Remove page, keep Fees tab") | FR-DST-008 amended and AT-104 added: no separate Service fees page now that each country has one service; the breakdown (lines, tax, exemptions, account codes, platform line, standard and expedited totals) is on the service version's Fees tab. ADR-040 amendment. Assumption A365 |
 | 3.14 | 22 December 2026 | Ahmad (05:00 UTC "why do we need the fees and service ?"; 05:03 UTC "yes" to one Pre-clearance page) | FR-OPS-047 and AT-105: Workflow > Pre-clearance replaces the Services list; it opens the country's single service and its versions; the guided set-up form appears only while the country has none (no New service button on Workflows). ADR-053 amendment. Assumptions A366, A367 |
 | 3.15 | 22 December 2026 | Ahmad (05:15 to 05:23 UTC: each destination collects its own fee before its review; central collection by the operator behind a settings key; operator portal with content management of the shared traveller home page; "ADR first, then build one PR") | Section 6.25, FR-PAY-015 to FR-PAY-019, FR-OPS-048 to FR-OPS-050, AT-106 to AT-109: single payment withdrawn; Payments:Collection country or operator per node; operator payment service, ledger and settlement statements; operator portal; signed shared content pulled by every home service. ADR-073 (amends ADR-032 A.2 and ADR-049 decision 4). Assumptions A368 to A376, open items O43 to O45 |
-| 3.16 | 22 December 2026 | Ahmad (08:14 to 08:31 UTC: one fee at home, all members pre-clear by default with untick, entry rights bought at trip time through the destination's own eVisa system, "agreed , you can go ahead"; 08:36 UTC main and sub status, 08:37 UTC "yes") | Section 6.26, FR-PAY-020 to FR-PAY-024, FR-APP-030 to FR-APP-031, AT-110 to AT-114. ADR-074 (amends ADR-073 decision 1 and FR-PAY-015: only a test destination charges before review). Assumptions A377 to A385, open items O46 to O48 |
+| 3.16 | 22 December 2026 | Ahmad (08:14 to 08:31 UTC: one fee at home, all members pre-clear by default with untick, entry rights bought at trip time through the destination's own eVisa system, "agreed , you can go ahead"; 08:36 UTC main and sub status, 08:37 UTC "yes") | Section 6.26, FR-PAY-020 to FR-PAY-024, FR-APP-030 to FR-APP-031, AT-110 to AT-114. ADR-074 (amends ADR-073 decision 1 and FR-PAY-015: only a test destination charges before review). FR-OPS-048 amended: operator Settlement hidden unless the operator collects (Ahmad 09:29 UTC). Assumptions A377 to A386, open items O46 to O48 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -2567,6 +2567,11 @@ status and period), Settlement (prepare, view, record a transfer), Countries
 and Content. Roles: `operator-admin` (all), `operator-finance` (payments and
 settlement), `operator-content` (content). Operator permissions MUST NOT be
 assignable to any country's staff.
+
+Settlement MUST be hidden from the menu, and its pages MUST answer "not
+found", when the deployment's payment collection is not `operator`
+(`VNTI_PAYMENT_COLLECTION`); amended in v3.16 at Ahmad's request, 22 December
+2026.
 
 **FR-OPS-049 (P1):** Content MUST edit the shared traveller home page: hero,
 steps, questions and answers, notices (information or warning) and the

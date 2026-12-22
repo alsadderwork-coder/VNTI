@@ -108,6 +108,22 @@ internal static class TravellerFlow
         }
     }
 
+    /// <summary>
+    /// ADR-074 made JM's seeded pre-clearance free. Tests of destination fee mechanics (refunds, settlement, expedite,
+    /// fee in the workflow) give JM back the paid lines it had before: JMD 300, plus 150 expedited.
+    /// </summary>
+    public static void PayingJm(JsonNode definition)
+    {
+        definition.AsObject().Remove("paymentRequired");
+        definition["expediteAvailable"] = true;
+        definition["fees"] = JsonNode.Parse("""
+            [
+              { "code": "base", "label": "Authorisation fee", "amount": 300, "appliesWhen": "always", "recipient": "government", "accountCode": "JM-GOV-VISA-01" },
+              { "code": "expedite", "label": "Expedited processing", "amount": 150, "appliesWhen": "expedited", "recipient": "government", "accountCode": "JM-GOV-EXP-01" }
+            ]
+            """);
+    }
+
     /// <summary>Adds the purpose question to the definition.</summary>
     public static void AddPurpose(JsonNode definition) => definition["questions"]!.AsArray().Add(PurposeQuestion.DeepClone());
 

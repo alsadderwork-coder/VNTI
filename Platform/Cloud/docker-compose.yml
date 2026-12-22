@@ -204,6 +204,8 @@ services:
     environment:
       OPERATOR_API_URL: http://operator-api:8080
       ORIGIN: http://localhost:3020
+      # Ahmad 22 Dec 2026: Settlement is shown only when the operator collects (the same demo key as the nodes).
+      VNTI_PAYMENT_COLLECTION: ${VNTI_PAYMENT_COLLECTION:-country}
       # Development only: the sign-in page lists the demo operator staff. Never set in Helm.
       VNTI_TEST_USERS_FILE: /secrets/test-users-operator.json
       VNTI_ALLOW_TEST_USERS: "true"

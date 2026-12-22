@@ -44,6 +44,7 @@ public sealed class WorkflowActivityTests(PostgresFixture postgres)
         var supervisor = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor@jm.vnti.test");
         var current = (await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/products", ct)).EnumerateArray().First(p => p.GetProperty("status").GetString() == "Published");
         var definition = JsonNode.Parse(current.GetProperty("definitionJson").GetString()!)!.AsObject();
+        TravellerFlow.PayingJm(definition);
         definition["feeDue"] = "workflow";
         definition["workflow"] = new JsonObject { ["steps"] = Steps.DeepClone() };
         definition["rules"]!.AsArray().Add(JsonNode.Parse("""{ "id": "chip-activity", "dimension": "Identity", "kind": "activityPassed", "check": "chipVerification" }"""));

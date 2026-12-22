@@ -27,6 +27,8 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         // Catalogue: both nodes published their sample product to the home.
         var catalogue = await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
         Assert.Contains(catalogue.EnumerateArray(), p => p.GetProperty("destination").GetString() == "JM");
+        // ADR-074: JM's seeded pre-clearance is free; this walkthrough exercises a paid, expedited destination.
+        await TravellerFlow.PublishVersionAsync(stack, "JM", TravellerFlow.PayingJm, ct, home);
 
         // Register, verify e-mail from the simulator mailbox, sign in.
         var email = $"traveller-{Guid.NewGuid():N}@example.test";
