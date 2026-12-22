@@ -37,7 +37,7 @@ public sealed record PaymentWebhook(string EventId, string Type, string Checkout
 /// webhook secret, checked in constant time with a five minute tolerance. Each provider event is
 /// applied once (its id is the primary key); amount and currency must match the order.
 /// </summary>
-public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, SvcWorkflowRuntime workflow, SvcFeeLedger ledger, IPaymentProvider payments, NodeSettings node, TimeProvider timeProvider)
+public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, SvcWorkflowRuntime workflow, SvcFeeLedger ledger, IPaymentProvider payments, NodeSettings node, TimeProvider timeProvider, Trips.SvcEntryRights entryRights)
 {
     public const string SignatureHeader = "X-Vnti-Signature";
     public static readonly TimeSpan Tolerance = TimeSpan.FromMinutes(5);
@@ -86,6 +86,11 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
         }
 
         await session.SaveAsync(PaymentEvent.Create(webhook.EventId, order.Id, webhook.Type, rawBody, timeProvider.GetUtcNow()), cancellationToken);
+        if (order.EntryRightId is not null && await ApplyEntryRightAsync(order, webhook, cancellationToken))
+        {
+            return;
+        }
+
         var application = await session.GetAsync<DestinationApplication>(order.ApplicationId, global::NHibernate.LockMode.Upgrade, cancellationToken)
             ?? throw ServiceProblemException.NotFound("application");
         var correlation = application.HomeDraftId.ToString();
@@ -167,6 +172,33 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
     }
 
     /// <summary>
+    /// ADR-074: an order that buys an entry right. Paid moves the right to its eVisa application; failed or cancelled
+    /// asks the traveller to pay again. Refunds and disputes fall through to the common handling (returns false).
+    /// </summary>
+    private async Task<bool> ApplyEntryRightAsync(PaymentOrder order, PaymentWebhook webhook, CancellationToken cancellationToken)
+    {
+        var rights = entryRights;
+        switch (webhook.Type)
+        {
+            case PaymentEvents.CheckoutCompleted when PaymentLifecycle.AfterCheckout(order.Status, webhook.Type) is null:
+                return true;
+            case PaymentEvents.CheckoutCompleted when webhook.Amount == order.Amount && string.Equals(webhook.Currency, order.Currency, StringComparison.OrdinalIgnoreCase):
+                order.Status = PaymentStatus.Paid;
+                order.CompletedAt = timeProvider.GetUtcNow();
+                await AuditAsync(unitOfWork.Session, "payment.completed", AuditOutcomes.Succeeded, order, order.EntryRightId!.Value.ToString(), "entry right", cancellationToken);
+                await rights.PaidAsync(order, cancellationToken);
+                return true;
+            case PaymentEvents.CheckoutFailed or PaymentEvents.CheckoutCancelled when PaymentLifecycle.AfterCheckout(order.Status, webhook.Type) is { } next:
+                order.Status = next;
+                await AuditAsync(unitOfWork.Session, webhook.Type == PaymentEvents.CheckoutFailed ? "payment.failed" : "payment.cancelled", AuditOutcomes.Failed, order, order.EntryRightId!.Value.ToString(), "entry right", cancellationToken);
+                await rights.PaymentFailedAsync(order, cancellationToken);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
     /// A supervisor asks the provider to refund part or all of a settled payment (FR-PAY-006). The refund
     /// counts as requested at once, so two requests cannot together exceed the amount paid; the provider's
     /// webhook then confirms or fails it.
@@ -183,7 +215,7 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
         // The provider's webhook may be changing this order right now. The first read of the order takes the lock, so the
         // request waits for the webhook and then sees what it wrote; locking an order already read checks the version that
         // was read, and a webhook in between would fail a correct request as a concurrent change.
-        var orderId = await session.Query<PaymentOrder>().Where(o => o.ApplicationId == applicationId).Select(o => (Guid?)o.Id).SingleOrDefaultAsync(cancellationToken)
+        var orderId = await session.Query<PaymentOrder>().Where(o => o.ApplicationId == applicationId && o.EntryRightId == null).Select(o => (Guid?)o.Id).SingleOrDefaultAsync(cancellationToken)
             ?? throw ServiceProblemException.NotFound("payment order");
         var order = await session.GetAsync<PaymentOrder>(orderId, global::NHibernate.LockMode.Upgrade, cancellationToken);
         if (!PaymentLifecycle.CanRefund(order.Status) || order.ProviderCheckoutId is null)
@@ -246,5 +278,5 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
         audit.AppendAsync(session, new AuditEntry(Actor, action, outcome, TargetType: nameof(PaymentOrder), TargetId: order.Id.ToString(), Reason: reason, CorrelationId: correlation), cancellationToken);
 
     public async Task<PaymentOrder?> ForApplicationAsync(Guid applicationId, CancellationToken cancellationToken) =>
-        await unitOfWork.Session.Query<PaymentOrder>().SingleOrDefaultAsync(o => o.ApplicationId == applicationId, cancellationToken);
+        await unitOfWork.Session.Query<PaymentOrder>().SingleOrDefaultAsync(o => o.ApplicationId == applicationId && o.EntryRightId == null, cancellationToken);
 }

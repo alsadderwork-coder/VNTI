@@ -138,7 +138,7 @@ public sealed partial class SvcCaseReview(
         var log = instance is null ? [] : await session.Query<WorkflowStepLog>().Where(l => l.InstanceId == instance.Id).OrderBy(l => l.OccurredAt).ToListAsync(cancellationToken);
         var requests = await session.Query<InformationRequest>().Where(r => r.ApplicationId == id).OrderBy(r => r.RequestedAt).ToListAsync(cancellationToken);
         var decision = await session.Query<Decision>().Where(d => d.ApplicationId == id).OrderByDescending(d => d.DecidedAt).FirstOrDefaultAsync(cancellationToken);
-        var payment = await session.Query<PaymentOrder>().SingleOrDefaultAsync(p => p.ApplicationId == id, cancellationToken);
+        var payment = await session.Query<PaymentOrder>().SingleOrDefaultAsync(p => p.ApplicationId == id && p.EntryRightId == null, cancellationToken);
         var authorisation = await session.Query<Authorisation>().SingleOrDefaultAsync(a => a.ApplicationId == id, cancellationToken);
 
         var hits = await session.Query<ScreeningHit>().Where(h => h.ApplicationId == id).OrderBy(h => h.ObservedAt).ToListAsync(cancellationToken);

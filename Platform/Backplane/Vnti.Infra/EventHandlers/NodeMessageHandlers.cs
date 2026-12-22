@@ -266,6 +266,36 @@ public sealed class TripDeclaredHandler(SvcTripChecks trips) : IMessageHandler
         trips.ReceiveAsync(message.Sender, message.Read<TripDeclaredV1>(), cancellationToken);
 }
 
+/// <summary>ADR-074: a traveller asks for an entry right under an application of this destination.</summary>
+public sealed class EntryRightRequestedHandler(Services.Trips.SvcEntryRights rights) : IMessageHandler
+{
+    public string MessageType => MessageTypes.EntryRightRequested;
+
+    public string Purpose => MessagePurposes.PreTravelCheck;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        rights.RequestAsync(message.Sender, message.Read<EntryRightRequestedV1>(), cancellationToken);
+}
+
+/// <summary>ADR-074: a paid entry right goes to the country's eVisa system at once; failures are retried by the jobs pass.</summary>
+public sealed class EntryRightApplyHandler(Services.Trips.SvcEntryRights rights) : IMessageHandler
+{
+    public string MessageType => MessageTypes.EntryRightApply;
+
+    public string Purpose => MessagePurposes.PreTravelCheck;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => sender == OutboxMessage.LocalRecipient;
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        rights.ProcessAsync(message.Read<EntryRightApplyV1>().EntryRightId, cancellationToken);
+}
+
 /// <summary>ADR-041: the traveller's home service answered consultIssuer; the waiting run continues.</summary>
 public sealed class IssuerConsultationResultHandler(SvcTripChecks trips, SvcWorkflowRuntime runtime) : IMessageHandler
 {

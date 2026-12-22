@@ -39,6 +39,7 @@ public sealed class SvcScheduledJobs(
     SvcCaseRetention retention,
     SvcBorderWriteBack border,
     SvcNationalAuthorisation national,
+    Trips.SvcEntryRights entryRights,
     SvcPayments payments,
     TimeProvider timeProvider)
 {
@@ -47,6 +48,8 @@ public sealed class SvcScheduledJobs(
 
     /// <summary>National ETA or eVisa registration retries (ADR-033 R2) run in the same scheduled pass.</summary>
     public SvcNationalAuthorisation National => national;
+
+    public Trips.SvcEntryRights EntryRights => entryRights;
 
     /// <summary>Retention (FR-AUD-004) runs in the same scheduled pass.</summary>
     public SvcCaseRetention Retention => retention;

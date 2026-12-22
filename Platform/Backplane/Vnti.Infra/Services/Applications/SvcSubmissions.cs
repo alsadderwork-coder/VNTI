@@ -66,13 +66,14 @@ public sealed record DraftView(
 /// ADR-061 decision 7: member countries that do not take this traveller's application until a member's border has
 /// confirmed them in person (the traveller sees the reason, never the internal label).
 /// </param>
-public sealed record FirstApprovalPreview(string Kind, string? Country, string? ProductCode, string? ProductName, ProductPublication? Publication, string? PaymentMode, IReadOnlyDictionary<string, decimal>? ExchangeRates,
+public sealed record FirstApprovalPreview(string Kind, string? Country, string? ProductCode, string? ProductName, ProductPublication? Publication,
     IReadOnlyList<string>? NeedsInPersonCheck = null);
 
 /// <summary>ADR-049: one submission as the traveller sees it, with its external status only.</summary>
 /// <param name="Open">ADR-051 decision 2: the traveller's one open application, to which countries can be added.</param>
 /// <param name="ApprovedUntil">ADR-051 decision 5: the first approval's validity, never past the expiry of the document it was given for.</param>
-public sealed record SubmissionView(Guid Id, FirstApprovalKind FirstApproval, string FirstApprover, string PaymentMode, SubmissionExternalStatus Status, DateTimeOffset? CompletedAt, DateTimeOffset? CardReleasedAt, DateTimeOffset CreatedAt, IReadOnlyList<DraftView> Applications, bool Open = false, DateTimeOffset? ApprovedUntil = null);
+public sealed record SubmissionView(Guid Id, FirstApprovalKind FirstApproval, string FirstApprover, string PaymentMode, SubmissionExternalStatus Status, DateTimeOffset? CompletedAt, DateTimeOffset? CardReleasedAt, DateTimeOffset CreatedAt, IReadOnlyList<DraftView> Applications, bool Open = false, DateTimeOffset? ApprovedUntil = null,
+    SubmissionMainStatus Main = SubmissionMainStatus.InProgress, SubmissionSubStatus SubStatus = SubmissionSubStatus.UnderReview);
 
 /// <summary>One valid destination on the combined card (ADR-028): each signed by its own destination.</summary>
 public sealed record CardDestination(string Destination, string ProductCode, string? AuthorisationReference, DateTimeOffset? ValidUntil, bool FastTrack, string? FastTrackLanes, string? CredentialJws);
@@ -204,10 +205,9 @@ public sealed class SvcSubmissions(
                 throw ServiceProblemException.Invalid("first-approval-required", $"{item.Destination.ToUpperInvariant()} takes only applications that your home country or another chosen country approved first: choose another country to approve first");
             }
         }
-        var approverProfile = await catalogue.ProfileAsync(approver, cancellationToken);
-        // ADR-073: one payment for every country is withdrawn; a profile still publishing it is read as per country.
-        var paymentMode = approverProfile?.PaymentMode is { } mode && PaymentModes.IsOffered(mode) ? mode : PaymentModes.PerCountry;
-        var submission = Submission.Create(Guid.CreateVersion7(), traveller.Id, firstApproval, approver, paymentMode, context.Now);
+        // ADR-073: one payment for every country is withdrawn; each country collects its own fee (the mode stays on the
+        // submission for applications made before).
+        var submission = Submission.Create(Guid.CreateVersion7(), traveller.Id, firstApproval, approver, PaymentModes.PerCountry, context.Now);
         await session.SaveAsync(submission, cancellationToken);
 
         var gated = homeProduct is not null || primary is not null;
@@ -248,32 +248,7 @@ public sealed class SvcSubmissions(
         submission.FirstApprovalDraftId = gate.Id;
         var waiting = drafts.Where(d => d.Id != gate.Id).ToList();
 
-        // ADR-049 decision 4: with one payment, the first approver collects each waiting destination's fee, converted at its own rates.
-        var collect = new List<CollectV1>();
-        if (paymentMode == PaymentModes.OnePayment && waiting.Count > 0)
-        {
-            var gateCurrency = (await catalogue.PublicationAsync(gate.Destination, gate.ProductCode, gate.ProductVersion, cancellationToken))?.Currency;
-            foreach (var draft in waiting)
-            {
-                var publication = await catalogue.PublicationAsync(draft.Destination, draft.ProductCode, draft.ProductVersion, cancellationToken);
-                var quote = publication is null ? null : FeeCalculator.Quote(publication, draft.Expedited, context.Personal.Nationality);
-                if (quote is null || quote.Total <= 0)
-                {
-                    continue;
-                }
-
-                if (gateCurrency is null || FeeCalculator.Convert(quote, gateCurrency, approverProfile?.ExchangeRates) is not { } charged)
-                {
-                    draft.NextAction = $"{draft.NextAction}. {draft.Destination}'s fee is paid separately: {approver} has no exchange rate for {quote.Currency}";
-                    continue;
-                }
-
-                collect.Add(new CollectV1(draft.Id, draft.Destination, draft.ProductCode, quote, charged.Total, charged.Currency));
-                draft.PrepaidJson = JsonSerializer.Serialize(new PrepaidV1(approver, string.Empty, quote.Total, quote.Currency), Outbox.JsonOptions);
-            }
-        }
-
-        var first = new FirstApprovalV1(firstApproval == FirstApprovalKind.Home ? "home" : "primary", waiting.Select(d => new WaitingDestinationV1(d.Destination, d.ProductCode)).ToList(), collect.Count == 0 ? null : collect);
+        var first = new FirstApprovalV1(firstApproval == FirstApprovalKind.Home ? "home" : "primary", waiting.Select(d => new WaitingDestinationV1(d.Destination, d.ProductCode)).ToList(), null);
         await SendAsync(traveller, gate, first, null, cancellationToken);
         var all = homeProduct is null ? drafts : [gate, .. drafts];
         Refresh(submission, all);
@@ -600,20 +575,17 @@ public sealed class SvcSubmissions(
         if (!national)
         {
             // ADR-051 decision 1: this country holds the profile, is part of the application and decides first.
-            var host = await catalogue.ProfileAsync(settings.Country, cancellationToken);
             var members = (await catalogue.CountryProfilesAsync(cancellationToken)).Where(p => p.Participation == ParticipationTiers.Full).Select(p => p.Country).ToList();
-            return new FirstApprovalPreview("primary", settings.Country, null, null, null, host?.PaymentMode ?? PaymentModes.PerCountry, host?.ExchangeRates,
-                await NeedsInPersonCheckAsync(traveller, members, cancellationToken));
+            return new FirstApprovalPreview("primary", settings.Country, null, null, null, await NeedsInPersonCheckAsync(traveller, members, cancellationToken));
         }
 
         var product = await catalogue.HomeApprovalProductAsync(settings.Country, cancellationToken);
         if (product is null)
         {
-            return new FirstApprovalPreview("none", settings.Country, null, null, null, null, null);
+            return new FirstApprovalPreview("none", settings.Country, null, null, null);
         }
 
-        var profile = await catalogue.ProfileAsync(settings.Country, cancellationToken);
-        return new FirstApprovalPreview("home", settings.Country, product.ProductCode, product.Name, product.Publication, profile?.PaymentMode ?? PaymentModes.PerCountry, profile?.ExchangeRates);
+        return new FirstApprovalPreview("home", settings.Country, product.ProductCode, product.Name, product.Publication);
     }
 
     /// <summary>
@@ -951,9 +923,10 @@ public sealed class SvcSubmissions(
                 approvedUntil = expiries.TryGetValue(gate.DocumentId, out var expires) && new DateTimeOffset(expires.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) is var end && end < until ? end : until;
             }
 
+            var (main, sub) = SubmissionStatusRules.Progress(Parts(s, [.. drafts[s.Id]]));
             return new SubmissionView(s.Id, s.FirstApproval, s.FirstApprover, s.PaymentMode, s.ExternalStatus, s.CompletedAt, s.CardReleasedAt, s.CreatedAt,
                 drafts[s.Id].OrderBy(d => d.Role == DraftRole.Destination ? 1 : 0).ThenBy(d => d.Destination, StringComparer.Ordinal).ThenBy(d => d.CreatedAt).Select(d => ToView(d, s)).ToList(),
-                ReferenceEquals(s, open), approvedUntil);
+                ReferenceEquals(s, open), approvedUntil, main, sub);
         }).ToList();
     }
 

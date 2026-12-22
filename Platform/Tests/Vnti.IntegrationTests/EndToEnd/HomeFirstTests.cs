@@ -36,7 +36,6 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
 
         var preview = await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/api/traveller/submissions/first-approval", ct), p => p.GetProperty("kind").GetString() == "home", "home approval preview");
         Assert.Equal("JM-HOME-APPROVAL", preview.GetProperty("productCode").GetString());
-        Assert.Equal("perCountry", preview.GetProperty("paymentMode").GetString());
 
         (await home.PostAsJsonAsync("/api/traveller/submissions", new
         {
@@ -44,13 +43,13 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
             items = new[] { new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers = Answers } },
         }, ct)).EnsureSuccessStatusCode();
 
-        // JM's own fee only, which is zero for the seeded home approval, so JM starts at once; TT waits for it.
-        var drafts = await DraftsAsync(home, d => StatusOf(d, "HomeApproval") is "InAssessment" or "UnderReview" or "Granted"
-            && d.Single(x => x.GetProperty("role").GetString() == "HomeApproval").GetProperty("quote").ValueKind == JsonValueKind.Object, "home approval starts without payment", ct);
+        // ADR-074: the one application fee goes to JM, the home country; TT waits for JM's approval.
+        var drafts = await DraftsAsync(home, d => StatusOf(d, "HomeApproval") == "PaymentRequired", "home approval asks for the application fee", ct);
         Assert.Equal("WaitingForApproval", StatusOf(drafts, "Destination"));
         var gate = drafts.Single(d => d.GetProperty("role").GetString() == "HomeApproval");
         Assert.DoesNotContain(gate.GetProperty("quote").GetProperty("lines").EnumerateArray(), l => l.GetProperty("code").GetString()!.StartsWith("member-", StringComparison.Ordinal));
-        Assert.Equal(0m, gate.GetProperty("quote").GetProperty("total").GetDecimal());
+        Assert.Contains(gate.GetProperty("quote").GetProperty("lines").EnumerateArray(), l => l.GetProperty("code").GetString() == "application");
+        (await sim.PostAsync($"/payments/v1/checkouts/{gate.GetProperty("checkoutUrl").GetString()!.Split('/').Last()}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
 
         // JM decides (an officer if its rules send the case to review); TT then asks for its own fee before it reviews.
         await DecideAsync(stack, home, "JM", "HomeApproval", grant: true, ct);
@@ -110,6 +109,8 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
             consentGiven = true,
             items = new[] { new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers = Answers } },
         }, ct)).EnsureSuccessStatusCode();
+        var held = await DraftsAsync(home, d => StatusOf(d, "HomeApproval") == "PaymentRequired", "home application fee", ct);
+        (await sim.PostAsync($"/payments/v1/checkouts/{held.Single(d => d.GetProperty("role").GetString() == "HomeApproval").GetProperty("checkoutUrl").GetString()!.Split('/').Last()}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
 
         await DecideAsync(stack, home, "JM", "HomeApproval", grant: false, ct);
         var drafts = await DraftsAsync(home, d => StatusOf(d, "Destination") == "NotForwarded", "TT not sent", ct);

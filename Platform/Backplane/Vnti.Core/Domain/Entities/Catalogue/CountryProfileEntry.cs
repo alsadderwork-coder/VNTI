@@ -18,14 +18,8 @@ public class CountryProfileEntry
     /// <summary>ADR-049: may be the primary (first approving) country for citizens of non-members.</summary>
     public virtual bool AcceptsNonMemberNationals { get; set; }
 
-    /// <summary>ADR-049: perCountry or single, when this country approves first.</summary>
-    public virtual string? PaymentMode { get; set; }
-
     /// <summary>ADR-049: automatic or onRequest.</summary>
     public virtual string? CardIssue { get; set; }
-
-    /// <summary>ADR-049: units of this country's currency for one unit of each other currency, as a JSON object.</summary>
-    public virtual string? ExchangeRatesJson { get; set; }
 
     /// <summary>ADR-051 decision 3: days after a refusal before the country can be asked again.</summary>
     public virtual int ReapplyAfterDays { get; set; }

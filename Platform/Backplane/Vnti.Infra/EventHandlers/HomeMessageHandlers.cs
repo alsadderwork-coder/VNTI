@@ -113,6 +113,21 @@ public sealed class TripCheckResultHandler(SvcTrips trips) : IMessageHandler
         trips.ApplyResultAsync(message.Sender, message.Read<TripCheckResultV1>(), cancellationToken);
 }
 
+/// <summary>ADR-074: a destination reports an entry right it was asked for (payment due, issued, refused, used up).</summary>
+public sealed class EntryRightStatusHandler(SvcTravellerEntryRights rights) : IMessageHandler
+{
+    public string MessageType => MessageTypes.EntryRightStatus;
+
+    public string Purpose => MessagePurposes.PreTravelCheck;
+
+    public StoreKind Store => StoreKind.Vault;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        rights.ApplyStatusAsync(message.Sender, message.Read<EntryRightStatusV1>(), cancellationToken);
+}
+
 /// <summary>ADR-041: a destination asks this service, as issuer of the record, whether it still stands before a trip.</summary>
 public sealed class IssuerConsultationRequestHandler(SvcTrips trips) : IMessageHandler
 {

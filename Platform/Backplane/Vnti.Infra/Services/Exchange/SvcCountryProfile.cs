@@ -14,7 +14,7 @@ public sealed class SvcCountryProfile(UnitOfWork unitOfWork, NodeSettings node, 
         var programme = node.Programme;
         var applications = (body ?? (await settings.GetAsync(cancellationToken)).Body).Applications ?? new Settings.ApplicationPreferences();
         return new CountryProfileV1(node.CountryValue, programme.Participation, programme.NationalityCode, programme.FastTrackLanes, timeProvider.GetUtcNow(), [.. programme.LaneRecognition.Select(c => c.ToUpperInvariant()).Order(StringComparer.Ordinal)],
-            applications.AcceptNonMemberNationals, applications.PaymentMode, null, applications.ExchangeRates, applications.CardIssue, applications.ReapplyAfterDays, programme.TravellerPortalUrl,
+            applications.AcceptNonMemberNationals, null, applications.CardIssue, applications.ReapplyAfterDays, programme.TravellerPortalUrl,
             applications.AcceptPartiallyVerified, applications.TrustOtherConfirmations,
             applications.MinimumAge, applications.MinimumPassportValidityMonths, applications.ChipPassportRequired, applications.ClearanceWindowHours,
             applications.WithheldDocuments?.Select(b => b.Encoded).Distinct(StringComparer.Ordinal).ToList());

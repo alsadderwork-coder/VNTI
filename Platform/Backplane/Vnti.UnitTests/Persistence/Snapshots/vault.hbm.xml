@@ -730,6 +730,44 @@
     <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
   </class>
+  <class name="TravellerEntryRight" table="traveller_entry_right">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="TravellerId" column="traveller_id" not-null="true" />
+    <property name="DraftId" column="draft_id" not-null="true" />
+    <property name="Destination">
+      <column name="destination" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="TypeCode">
+      <column name="type_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Status">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Number">
+      <column name="number" unique="false" sql-type="text" />
+    </property>
+    <property name="QuoteJson">
+      <column name="quote_json" unique="false" sql-type="text" />
+    </property>
+    <property name="CheckoutUrl">
+      <column name="checkout_url" unique="false" sql-type="text" />
+    </property>
+    <property name="EvisaReference">
+      <column name="evisa_reference" unique="false" sql-type="text" />
+    </property>
+    <property name="EntriesAllowed" column="entries_allowed" />
+    <property name="EntriesUsed" column="entries_used" not-null="true" />
+    <property name="StayDays" column="stay_days" not-null="true" />
+    <property name="ValidUntil" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="valid_until" />
+    <property name="Reason">
+      <column name="reason" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
+  </class>
   <class name="Submission" table="submission">
     <id name="Id" column="id" type="Guid">
       <generator class="assigned" />

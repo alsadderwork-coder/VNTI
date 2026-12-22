@@ -324,6 +324,7 @@ public static class DependencyRegister
         services.AddScoped<SvcAuthorisations>();
         services.AddScoped<SvcBorderWriteBack>();
         services.AddScoped<SvcNationalAuthorisation>();
+        services.AddScoped<Vnti.Infra.Services.Trips.SvcEntryRights>();
         services.AddScoped<SvcDestinationIdentity>();
         services.AddSingleton(configuration.GetSection(WalletIssuanceOptions.Section).Get<WalletIssuanceOptions>() ?? new WalletIssuanceOptions());
         services.AddScoped<SvcWalletIssuance>();
@@ -362,6 +363,8 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, WorkflowAdvanceHandler>();
         services.AddScoped<IMessageHandler, BorderWriteBackHandler>();
         services.AddScoped<IMessageHandler, NationalAuthorisationSyncHandler>();
+        services.AddScoped<IMessageHandler, EntryRightRequestedHandler>();
+        services.AddScoped<IMessageHandler, EntryRightApplyHandler>();
         services.AddScoped<IMessageHandler, CountryRequestHandler>();
         services.AddScoped<IMessageHandler, CountryRequestAcknowledgedHandler>();
         services.AddScoped<IMessageHandler, CountryRequestClarificationHandler>();
@@ -459,6 +462,7 @@ public static class DependencyRegister
         services.AddScoped(sp => Vault<SvcAttachments>(sp));
         services.AddSingleton(configuration.GetSection(CardOptions.Section).Get<CardOptions>() ?? new CardOptions());
         services.AddScoped(sp => Vault<SvcCards>(sp));
+        services.AddScoped(sp => Vault<SvcTravellerEntryRights>(sp));
         services.AddScoped(sp => Vault<SvcTrips>(sp));
         services.AddScoped(sp => Vault<SvcOurTravellersTrips>(sp));
 
@@ -478,6 +482,7 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, FirstEntryRecordedHandler>();
         services.AddScoped<IMessageHandler, CardIssuanceRequestedHandler>();
         services.AddScoped<IMessageHandler, TripCheckResultHandler>();
+        services.AddScoped<IMessageHandler, EntryRightStatusHandler>();
         services.AddScoped<IMessageHandler, IssuerConsultationRequestHandler>();
         services.AddScoped<IMessageHandler, ProductPublishedHandler>();
         services.AddScoped<IMessageHandler, CarrierPolicyPublishedHandler>();

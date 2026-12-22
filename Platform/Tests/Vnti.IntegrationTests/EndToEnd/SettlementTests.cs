@@ -26,6 +26,7 @@ public sealed class SettlementTests(PostgresFixture postgres)
         var supervisor = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor@jm.vnti.test");
         var current = (await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/products", ct)).EnumerateArray().First(p => p.GetProperty("status").GetString() == "Published");
         var definition = JsonNode.Parse(current.GetProperty("definitionJson").GetString()!)!.AsObject();
+        TravellerFlow.PayingJm(definition);
         var fees = definition["fees"]!.AsArray();
         fees.Add(JsonNode.Parse("""{ "code": "levy", "label": "Tourism levy", "amount": 50, "appliesWhen": "always", "accountCode": "JM-GOV-LEVY-01", "exemptNationalities": ["JOR"] }"""));
         var created = await supervisor.PostAsJsonAsync("/api/countries/JM/products", new { productCode = current.GetProperty("productCode").GetString(), name = "JM visit (settlement)", definition }, ct);
@@ -38,7 +39,7 @@ public sealed class SettlementTests(PostgresFixture postgres)
         // A Jordanian traveller pays 320 (levy exempted); part of it is refunded.
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"settle-a-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(home, "Omar", $"Settle{Guid.NewGuid():N}"[..14], "SETTLE0001", ct);
-        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM"], ct);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM"], ct, payments: 1);
         var queue = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM queue");
         var caseId = queue[0].GetProperty("id").GetGuid();
         (await supervisor.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/payment/refund", new { amount = 32m, reason = "Part refund (synthetic)" }, ct)).EnsureSuccessStatusCode();

@@ -10,7 +10,8 @@ public sealed class ApplicantFormTests
     private static ProductDefinition Seed(string country = "JM")
     {
         using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack(country)));
-        return ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
+        var seed = ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
+        return country == "JM" ? TestSeeds.Paid(seed) : seed;
     }
 
     private static LocalText En(string text) => LocalText.Of(("en", text), ("ar", text));

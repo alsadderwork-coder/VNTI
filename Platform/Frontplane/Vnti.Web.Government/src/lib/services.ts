@@ -73,7 +73,21 @@ export interface ServiceDefinition {
 	forms?: { code: string; nationalities?: string[] | null }[] | null;
 	/** ADR-059: false when adding this country to an application costs nothing. */
 	paymentRequired?: boolean | null;
+	/** ADR-074: entry rights (this country's own visa, issued by its eVisa system) sold at trip time to the listed nationalities. */
+	entryTypes?: EntryType[] | null;
 	[key: string]: unknown;
+}
+
+/** ADR-074: one entry type. Entries empty = unlimited; valid days empty = until the pre-clearance expires. */
+export interface EntryType {
+	code: string;
+	label: LocalText;
+	nationalities: string[];
+	fee: number;
+	entries?: number | null;
+	stayDays: number;
+	validDays?: number | null;
+	description?: LocalText | null;
 }
 
 export interface FeeLineQuote {
@@ -173,6 +187,18 @@ export function tidy(definition: ServiceDefinition): ServiceDefinition {
 				})
 			: null,
 		paymentRequired: definition.paymentRequired === false ? false : null,
+		entryTypes: definition.entryTypes?.length
+			? definition.entryTypes.map((e) => ({
+					code: e.code.trim(),
+					label: plain(e.label) ?? { [definition.defaultLanguage || 'en']: e.code },
+					nationalities: [...new Set((e.nationalities ?? []).map((n) => n.trim().toUpperCase()).filter(Boolean))],
+					fee: Number(e.fee) || 0,
+					entries: e.entries === null || e.entries === undefined || (e.entries as unknown) === '' ? null : Number(e.entries),
+					stayDays: Number(e.stayDays) || 30,
+					validDays: e.validDays === null || e.validDays === undefined || (e.validDays as unknown) === '' ? null : Number(e.validDays),
+					description: plain(e.description)
+				}))
+			: null,
 		questions: (definition.questions ?? []).map((q) => ({ ...q, id: q.id.trim(), labels: plain(q.labels), hint: plain(q.hint), lookup: q.kind === 'choice' ? q.lookup || null : null })),
 		lookups: Object.keys(definition.lookups ?? {}).length
 			? Object.fromEntries(Object.entries(definition.lookups ?? {}).map(([k, options]) => [k.trim(), options.map((o) => ({ code: o.code.trim(), label: plain(o.label) ?? { [definition.defaultLanguage || 'en']: o.code } }))]))

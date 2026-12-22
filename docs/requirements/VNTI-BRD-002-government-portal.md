@@ -214,6 +214,19 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | TS-PAY-03 | E2E | In the operator portal, finance prepares a TT statement, a wrong transfer amount is refused, the right amount settles it | READY TO TEST (PR 54) |
 | TS-PAY-04 | E2E | In the operator portal, content publishes a new hero title and a warning notice; within 5 minutes the traveller home page shows them; a content user cannot open Payments | READY TO TEST (PR 54) |
 
+### 8.1 One fee at home and entry rights (ADR-074)
+
+| ID | Rule | Status | Source |
+|---|---|---|---|
+| BR-PAY-06 | The home approval service carries the one application fee; destination pre-clearance services take no payment, except TT which keeps a test fee | BUILT | FR-PAY-020 |
+| BR-PAY-07 | The pre-clearance service version's Fees tab has "Entry rights at trip time": entry types with code, name in every content language, nationalities, fee, entries (empty = unlimited), stay days and valid days (empty = until the pre-clearance ends) | BUILT | FR-PAY-021 |
+| BR-PAY-08 | A paid entry right is issued through the country's eVisa system (simulated); each border entry uses one entry; the trip path can read trip.entryRight.type, trip.entryRight.entriesLeft and trip.entryRight.evisaReference | BUILT | FR-PAY-023, FR-PAY-024 |
+
+| ID | Type | Test | Status |
+|---|---|---|---|
+| TS-PAY-05 | E2E | On the JM pre-clearance draft, Fees tab: add an entry type for JOR, submit and publish with a second account; a JOR traveller granted by JM sees it on Get clearance | READY TO TEST |
+| TS-PAY-06 | E2E | A JOR traveller pays tourist-30 at the simulator; the right shows Issued with a JM-EV number; after one border entry from the simulator console it shows Used up | READY TO TEST |
+
 ## Change log
 
 | Version | Date | Change |
@@ -241,3 +254,4 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | 0.21 | 21 Dec 2026 | BR-WF-27 Service fees page removed, breakdown on the Fees tab; TS-WF-10 |
 | 0.22 | 22 Dec 2026 | BR-WF-28 Pre-clearance page replaces Services; TS-WF-11 |
 | 0.23 | 22 Dec 2026 | Section 8 payments and the operator: BR-PAY-01 to BR-PAY-05, TS-PAY-01 to TS-PAY-04 (ADR-073) |
+| 0.24 | 22 Dec 2026 | Section 8.1 one fee at home and entry rights: BR-PAY-06 to BR-PAY-08, TS-PAY-05, TS-PAY-06 (ADR-074) |

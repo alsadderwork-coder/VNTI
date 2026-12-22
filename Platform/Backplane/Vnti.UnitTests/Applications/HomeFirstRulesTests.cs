@@ -70,19 +70,6 @@ public sealed class HomeFirstRulesTests
     }
 
     [Fact]
-    public void One_payment_converts_at_the_collector_rate_or_not_at_all()
-    {
-        var tt = new FeeQuote("TTD", [new FeeLineQuote("base", "Fee", 200m), new FeeLineQuote("vnti-service-fee", "Service", 15m, "platform")], 215m);
-        var converted = FeeCalculator.Convert(tt, "JMD", new Dictionary<string, decimal> { ["TTD"] = 23m })!;
-        Assert.Equal("JMD", converted.Currency);
-        Assert.Equal(4945m, converted.Total);
-        Assert.Equal(345m, converted.Lines[1].Amount);
-        Assert.Same(tt, FeeCalculator.Convert(tt, "TTD", null));
-        Assert.Null(FeeCalculator.Convert(tt, "JMD", new Dictionary<string, decimal> { ["BBD"] = 78m }));
-        Assert.Null(FeeCalculator.Convert(tt, "JMD", null));
-    }
-
-    [Fact]
     public void Documents_merge_by_code_strictest_wins()
     {
         AttachmentRequirement Requirement(string code, bool required, int size, params string[] types) => new(code, LocalText.Of(("en", code)), Required: required, MediaTypes: types, MaxSizeKb: size);

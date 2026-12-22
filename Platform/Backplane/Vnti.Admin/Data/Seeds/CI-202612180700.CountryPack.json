@@ -499,23 +499,7 @@
     "firstApproval": "accepted",
     "description": "Synthetic demo: the VNTI pre-clearance for Côte d'Ivoire, multiple entries while valid. Granted automatically when every finding is Satisfied; anything else goes to an officer.",
     "currency": "XOF",
-    "fees": [
-      {
-        "code": "base",
-        "label": "Authorisation fee",
-        "amount": 18000,
-        "appliesWhen": "always",
-        "recipient": "government",
-        "accountCode": "CI-GOV-VISA-01",
-        "description": {
-          "en": "Covers assessment of one application by the destination.",
-          "ar": "تغطي دراسة طلب واحد من قبل دولة الوجهة."
-        },
-        "labels": {
-          "ar": "رسوم التصريح"
-        }
-      }
-    ],
+    "fees": [],
     "questions": [],
     "validityDays": 365,
     "identity": {
@@ -892,7 +876,8 @@
           }
         }
       ]
-    }
+    },
+    "paymentRequired": false
   },
   "pack": {
     "about": "Country seed pack (ADR-050 format, African initial markets 18 Dec 2026) for Côte d'Ivoire, a simulated member country of the demo. Products, fees, documents, processing times, ports list completeness and all translations are synthetic demo data and need review; nothing here is an official statement of Côte d'Ivoire's rules.",
@@ -905,7 +890,22 @@
           "kind": "homeApproval",
           "description": "Approval by Côte d'Ivoire of its own citizens' multi-country submissions before they go to the chosen countries (ADR-049; demo seed, synthetic).",
           "currency": "XOF",
-          "fees": [],
+          "fees": [
+            {
+              "code": "application",
+              "label": "Application fee",
+              "amount": 18000,
+              "appliesWhen": "always",
+              "recipient": "government",
+              "accountCode": "CI-GOV-APP-01",
+              "description": {
+                "en": "ADR-074: the one fee the traveller pays, to their home (or residence) country, for the application to every member country. Synthetic demo amount."
+              },
+              "labels": {
+                "ar": "رسوم الطلب"
+              }
+            }
+          ],
           "questions": [],
           "validityDays": 365,
           "maxStayDays": 1,
@@ -1101,14 +1101,13 @@
     ],
     "settings": {
       "name": "Demo preferences (synthetic)",
-      "description": "ADR-049 demo seed: payment, card and non-member preferences and example risk rules. All values synthetic.",
+      "description": "ADR-049 demo seed: card and non-member preferences and example risk rules. All values synthetic.",
       "body": {
         "caseHandling": {
           "timeZone": "Africa/Abidjan"
         },
         "applications": {
           "acceptNonMemberNationals": true,
-          "paymentMode": "perCountry",
           "cardIssue": "automatic"
         },
         "risk": {

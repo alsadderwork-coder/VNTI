@@ -1,8 +1,9 @@
 # ADR-074: Pay once at home, all members pre-clear, entry rights bought at trip time
 
-- Status: Proposed (Ahmad, 22 December 2026: 08:14 UTC described the model and asked "is it better or not ?";
+- Status: Accepted and built (Ahmad, 22 December 2026: 08:14 UTC described the model and asked "is it better or not ?";
   08:19 UTC "VNTI call to the country's own eVisa system, and for the application after all the card printed available
-  countries will be only the countries who approve the application"). Awaiting his review before any code.
+  countries will be only the countries who approve the application"; 08:31 UTC "agreed , you can go ahead based on
+  that"; 08:36 UTC main and sub status, confirmed 08:37 UTC "yes"). Built in the PR after PR 56.
 - Date: 22 December 2026
 - Amends: ADR-073 decision 1 (each destination charges before its review), ADR-063 item 14 (Get clearance per trip)
 - Keeps: ADR-073 decisions 2 to 7 (collection mode per country, operator service and portal, shared content),
@@ -36,10 +37,10 @@ law says so, while here a visa-required nationality still gets a visa from the d
    is paid by its own citizens and residents through its home fee (Ahmad, 22 December 2026 08:20 UTC: "after all the
    country will also take fees for the application form it own citizen/ resident"). There is no destination vetting
    fee in the base model.
-3. For testing only, the software keeps a destination pre-clearance fee: a service may still carry fee lines owed to the
-   destination, charged on the home checkout and settled by statement or by the operator. One demo destination keeps
-   such a fee (TT); every other seeded destination charges nothing (Ahmad, 08:22 UTC: "keep 1 destenation with fee only
-   for testing").
+3. For testing only, the software keeps a destination pre-clearance fee: a destination service may still carry fee
+   lines, charged by that destination before its review exactly as ADR-073 built it (its own checkout, its own
+   collection mode). One demo destination keeps such a fee (TT, TTD 200); every other seeded destination service has
+   paymentRequired false and no fee lines (Ahmad, 08:22 UTC: "keep 1 destenation with fee only for testing").
 4. The fee is not refunded when the home country or any destination refuses (shown before payment).
 
 ### 2. All members by default, the traveller may untick
@@ -51,9 +52,28 @@ law says so, while here a visa-required nationality still gets a visa from the d
 2. Each destination receives only the fields its service asks for (unchanged). The consent lists the ticked countries.
    An unticked country can be added later as an amendment (ADR-051), with no new home fee (Ahmad, 08:24 UTC).
 3. Each destination decides independently, with its own workflow and risk matrix (unchanged).
-4. While some destinations have not decided, the card's status is "partially approved" and the virtual card shows the
-   countries approved so far. When every destination has decided, the traveller can print the card, which lists only
-   the countries that approved (Ahmad, 08:22 UTC).
+4. While some destinations have not decided, the application's sub status is "partially approved". When every
+   destination has decided, the card is released and the traveller can print it; it lists only the countries that
+   approved (Ahmad, 08:22 UTC). The card was already released only when the application completes (ADR-049).
+5. Main status and sub status (Ahmad, 08:36 UTC, confirmed 08:37 UTC "yes"):
+
+   | Situation | Main status | Sub status |
+   |---|---|---|
+   | Home fee not paid yet | In progress | Awaiting payment |
+   | Home (or primary) country reviewing | In progress | Home review |
+   | Destinations reviewing, none approved yet | In progress | Under review |
+   | A country asked the traveller for something | In progress | Action needed (comes first) |
+   | A destination's own fee is due (test fee) | In progress | Awaiting payment |
+   | Some approved, others still deciding | In progress | Partially approved |
+   | Every destination approved | Completed | Approved |
+   | Some approved, some refused | Completed | Partially approved |
+   | Home refused, or every destination refused | Completed | Refused |
+   | Every approval expired | Completed | Expired |
+   | Withdrawn | Completed | Withdrawn |
+
+   A country added by amendment reopens the application (In progress until it decides). A suspended or revoked
+   country no longer counts as approved, so Approved can become Partially approved. The sub status is computed from
+   the decision lines whenever it is read (SubmissionStatusRules.Progress); nothing new is stored.
 
 ### 3. Entry rights at trip time
 
@@ -83,6 +103,40 @@ law says so, while here a visa-required nationality still gets a visa from the d
 4. App and traveller portal: card shows approved countries; Get clearance shows entry-right offers and pays.
 5. Operator collection (ADR-073) applies to the home fee and to entry-right fees unchanged.
 
+### 5. As built
+
+What is fixed in code, what each country configures, and what the dynamic workflow sees (told to Ahmad 08:31 UTC):
+
+- Code: the sequence (one home fee, all members by default, entry right before trip clearance), the card rule, the
+  status table above and the entry right lifecycle: payment-required, applying, issued, used-up or expired, refused.
+- Each country, on its pre-clearance service version (Fees tab, "Entry rights at trip time"): entry types with code,
+  name in every content language, nationalities that need it, fee (service currency, owed to the government), entries
+  (empty = unlimited), stay days per entry and valid days (empty = until the pre-clearance ends). Home fee lines sit on
+  the home approval service. Collection mode stays per country (ADR-073).
+- Workflow facts at trip time: trip.entryRight.type, trip.entryRight.entriesLeft (999 = unlimited, 0 = none) and
+  trip.entryRight.evisaReference, so a country can branch on them in its trip path.
+
+Flow: the home service offers the destination's entry types for the traveller's nationality on Get clearance; the
+traveller picks one; the home service sends EntryRight.Requested.v1 to the destination node (grant permission
+ExchangeTrips); the node checks the active pre-clearance and the published types, opens a payment order with the
+destination's provider and reports EntryRight.Status.v1 (payment-required with the checkout link). The payment webhook
+marks the order paid; a node job calls the national authorisation port (the country's eVisa system, simulated) with
+backoff, and reports issued with the eVisa reference. Every border entry linked to the pre-clearance uses one entry;
+at the limit the right is used up. Get clearance is refused with entry-right-required while the nationality needs a
+right and none is usable. A free entry type (fee 0) goes straight to the eVisa call.
+
+Diagram: /mnt/project-files/VNTI/diagrams/adr-074-jordan-tt-jm-flow.png (home Jordan, TT with no visa fee, JM with a
+visa fee), shown to Ahmad 08:2x UTC.
+
+Demo data (synthetic, not Jamaica's real visa policy): JM sells tourist-30 (one entry, 30 days, JMD 15,500) and
+business-multi (unlimited entries until the pre-clearance ends, JMD 39,000) to JOR and SYR nationals; member nationals
+need none. Each country's home approval carries the application fee it used to charge as a destination (JM JMD 300,
+TT TTD 200, JO JOD 20 and so on).
+
+Not built here (recorded in the hand-over list): the mobile app screens for entry rights, a refusal path in the eVisa
+simulator (it always issues), a virtual card listing countries approved so far while the application is still in
+progress, and a platform fee line on entry rights.
+
 ## Open questions for Ahmad
 
 - Q1: Answered 08:20 UTC: no destination vetting fee; reciprocity, each country is paid by its own applicants.
@@ -91,6 +145,10 @@ law says so, while here a visa-required nationality still gets a visa from the d
 - Q3: Answered 08:22 UTC: no refund.
 - Q4: Answered 08:24 UTC: all accepting members ticked by default, the traveller may untick countries before paying;
   an unticked country can be added later as an amendment with no new home fee.
+- Q5 to Q10, my defaults agreed 08:31 UTC: TT keeps the test pre-clearance fee and JM gets the trip-time visa fee;
+  synthetic visa list (JM needs an entry right for JOR and SYR); JM entry types as in section 5; at card expiry the
+  traveller pays home again and destinations vet again (renewal); a refused entry right means no entry right through
+  VNTI (the normal visa route outside VNTI remains); the physical card print is part of the home fee (assumption).
 
 ## Consequences
 

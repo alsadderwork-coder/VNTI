@@ -22,6 +22,9 @@ public class PaymentOrder
     /// <summary>Refunds asked of the provider and not yet failed; never more than the amount paid.</summary>
     public virtual decimal RefundRequestedAmount { get; set; }
 
+    /// <summary>ADR-074: set when the order buys an entry right at trip time rather than the application's fee.</summary>
+    public virtual Guid? EntryRightId { get; set; }
+
     protected PaymentOrder()
     {
     }

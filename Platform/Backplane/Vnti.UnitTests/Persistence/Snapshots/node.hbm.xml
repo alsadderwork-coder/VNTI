@@ -375,6 +375,7 @@
     <property name="RefundRequestedAmount">
       <column name="refund_requested_amount" not-null="true" unique="false" sql-type="numeric(18,4)" />
     </property>
+    <property name="EntryRightId" column="entry_right_id" />
   </class>
   <class name="PaymentEvent" table="payment_event">
     <id name="Id" type="String">
@@ -1593,6 +1594,54 @@
     <property name="DecidedBy">
       <column name="decided_by" unique="false" sql-type="text" />
     </property>
+  </class>
+  <class name="EntryRight" table="entry_right">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="ApplicationId" column="application_id" not-null="true" />
+    <property name="HomeDraftId" column="home_draft_id" not-null="true" />
+    <property name="HomeDeployment">
+      <column name="home_deployment" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Number">
+      <column name="number" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="TypeCode">
+      <column name="type_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Nationality">
+      <column name="nationality" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Amount">
+      <column name="amount" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="Currency">
+      <column name="currency" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Status">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="OrderId" column="order_id" />
+    <property name="CheckoutUrl">
+      <column name="checkout_url" unique="false" sql-type="text" />
+    </property>
+    <property name="EvisaReference">
+      <column name="evisa_reference" unique="false" sql-type="text" />
+    </property>
+    <property name="EntriesAllowed" column="entries_allowed" />
+    <property name="EntriesUsed" column="entries_used" not-null="true" />
+    <property name="StayDays" column="stay_days" not-null="true" />
+    <property name="IssuedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="issued_at" />
+    <property name="ValidUntil" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="valid_until" />
+    <property name="Attempts" column="attempts" not-null="true" />
+    <property name="NextAttemptAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="next_attempt_at" />
+    <property name="LastError">
+      <column name="last_error" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
   </class>
   <class name="SeedHistory" table="seed_history">
     <id name="Id" column="id" type="Guid">

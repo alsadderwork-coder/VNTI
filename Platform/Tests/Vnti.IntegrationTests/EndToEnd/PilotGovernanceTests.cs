@@ -42,8 +42,7 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
                 new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers, primary = false },
             },
         }, ct)).EnsureSuccessStatusCode();
-        // ADR-049: JM, the primary country, decides first; TT waits for JM's approval.
-        await TravellerFlow.PayInOrderAsync(home, sim, 1, ct);
+        // ADR-049: JM, the primary country, decides first; TT waits for JM's approval. ADR-074: JM's pre-clearance is free.
         List<JsonElement> drafts;
 
         // JM officer refuses.

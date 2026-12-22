@@ -27,7 +27,7 @@ public static class StoreEntities
     [
         .. Common, typeof(Traveller), typeof(TravelDocument), typeof(TravellerName), typeof(EvidenceRecord), typeof(DuplicateReview),
         typeof(SubjectMapping), typeof(ConsentRecord), typeof(DestinationDraft), typeof(DataSubjectRequest), typeof(IdentityContinuityCase), typeof(DataAccessRoute), typeof(FinancialDocument), typeof(DisclosureRecord), typeof(TravellerCard), typeof(CardPrintOrder),
-        typeof(TravellerAttachment), typeof(TravellerTrip), typeof(Submission), typeof(InPersonConfirmation),
+        typeof(TravellerAttachment), typeof(TravellerTrip), typeof(TravellerEntryRight), typeof(Submission), typeof(InPersonConfirmation),
     ];
 
     /// <summary>Node store: one country's products, cases, payments, workflow, findings and authorisations.</summary>
@@ -40,7 +40,7 @@ public static class StoreEntities
         typeof(PassengerBooking), typeof(AirlineEvent), typeof(MovementEvent),
         typeof(RetiredStatusIndex), typeof(CaseAttachment),
         typeof(WorkflowBlock), typeof(WorkflowLibraryItem), typeof(StaffRole), typeof(PermissionOverride), typeof(AccountAccess), typeof(IntegrationClient), typeof(PartnerCredential), typeof(CountrySettingsVersion),
-        typeof(TripCheck), typeof(SeedHistory), typeof(CountryForm), typeof(StaffNotification), typeof(CountryLookup), typeof(CountryLookupItem),
+        typeof(TripCheck), typeof(EntryRight), typeof(SeedHistory), typeof(CountryForm), typeof(StaffNotification), typeof(CountryLookup), typeof(CountryLookupItem),
     ];
 
     /// <summary>ADR-073: operator store: operator staff, payment ledger, settlement statements, shared content. No traveller data.</summary>

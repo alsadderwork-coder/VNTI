@@ -22,6 +22,30 @@ public enum SubmissionExternalStatus
     Withdrawn,
 }
 
+/// <summary>ADR-074 (Ahmad 22 Dec 08:36Z): the application's main status, shown with its sub status.</summary>
+public enum SubmissionMainStatus
+{
+    InProgress,
+    Completed,
+}
+
+/// <summary>
+/// ADR-074 (Ahmad 22 Dec 08:36Z): what the application is waiting on, or how it ended. Partially approved means at least
+/// one country approved and at least one did not (or has not yet).
+/// </summary>
+public enum SubmissionSubStatus
+{
+    AwaitingPayment,
+    FirstApprovalReview,
+    UnderReview,
+    ActionNeeded,
+    PartiallyApproved,
+    Approved,
+    Refused,
+    Withdrawn,
+    Expired,
+}
+
 /// <summary>ADR-049: who approves first.</summary>
 public enum FirstApprovalKind
 {

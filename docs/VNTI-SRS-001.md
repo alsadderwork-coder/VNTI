@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.15, Pay before review, operator collection and shared content (supersedes 3.14; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.16, Pay once at home and entry rights at trip time (supersedes 3.15; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 22 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -52,6 +52,7 @@ security team, government stakeholders, and Claude Code\
 | 3.13 | 21 December 2026 | Ahmad (12:30 UTC "since we have removed the visa(services) concept do we still need this ?"; 12:31 UTC decision card "Remove page, keep Fees tab") | FR-DST-008 amended and AT-104 added: no separate Service fees page now that each country has one service; the breakdown (lines, tax, exemptions, account codes, platform line, standard and expedited totals) is on the service version's Fees tab. ADR-040 amendment. Assumption A365 |
 | 3.14 | 22 December 2026 | Ahmad (05:00 UTC "why do we need the fees and service ?"; 05:03 UTC "yes" to one Pre-clearance page) | FR-OPS-047 and AT-105: Workflow > Pre-clearance replaces the Services list; it opens the country's single service and its versions; the guided set-up form appears only while the country has none (no New service button on Workflows). ADR-053 amendment. Assumptions A366, A367 |
 | 3.15 | 22 December 2026 | Ahmad (05:15 to 05:23 UTC: each destination collects its own fee before its review; central collection by the operator behind a settings key; operator portal with content management of the shared traveller home page; "ADR first, then build one PR") | Section 6.25, FR-PAY-015 to FR-PAY-019, FR-OPS-048 to FR-OPS-050, AT-106 to AT-109: single payment withdrawn; Payments:Collection country or operator per node; operator payment service, ledger and settlement statements; operator portal; signed shared content pulled by every home service. ADR-073 (amends ADR-032 A.2 and ADR-049 decision 4). Assumptions A368 to A376, open items O43 to O45 |
+| 3.16 | 22 December 2026 | Ahmad (08:14 to 08:31 UTC: one fee at home, all members pre-clear by default with untick, entry rights bought at trip time through the destination's own eVisa system, "agreed , you can go ahead"; 08:36 UTC main and sub status, 08:37 UTC "yes") | Section 6.26, FR-PAY-020 to FR-PAY-024, FR-APP-030 to FR-APP-031, AT-110 to AT-114. ADR-074 (amends ADR-073 decision 1 and FR-PAY-015: only a test destination charges before review). FR-OPS-048 amended: operator Overview, Payments and Settlement hidden unless the operator collects (Ahmad 09:29 and 09:49 UTC); FR-APP-024 withdrawn (payment mode and exchange rates removed). Assumptions A377 to A387, open items O46 to O48 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -1360,6 +1361,10 @@ its exchange rates. With a single payment, a destination MUST receive the
 application marked as prepaid and MUST NOT charge again; the share
 collected for countries that never receive the application MUST be
 refunded (ADR-049 decision 4).
+*Withdrawn in v3.16 (Ahmad, 22 December 2026 09:49 UTC): the payment mode
+setting and the exchange rates are removed from Country settings, the
+country profile and the home service; one payment was already withdrawn by
+ADR-073. Submissions made in single mode before keep their stored mode.*
 
 **FR-APP-025 (P0) (v2.6):** Each country MUST be able to keep a risk
 matrix (criteria on likelihood or severity, each with a condition and a
@@ -2567,6 +2572,11 @@ and Content. Roles: `operator-admin` (all), `operator-finance` (payments and
 settlement), `operator-content` (content). Operator permissions MUST NOT be
 assignable to any country's staff.
 
+Overview, Payments and Settlement MUST be hidden from the menu, and their
+pages MUST answer "not found", when the deployment's payment collection is not `operator`
+(`VNTI_PAYMENT_COLLECTION`); amended in v3.16 at Ahmad's request, 22 December
+2026.
+
 **FR-OPS-049 (P1):** Content MUST edit the shared traveller home page: hero,
 steps, questions and answers, notices (information or warning) and the
 potential-countries data, text keyed by language with English required.
@@ -2584,6 +2594,71 @@ text when there is none.
 - **AT-107 (v3.15):** the operator prepares a TT statement with a 64-character digest; recording a transfer with the wrong amount is refused; the right amount settles it and TT no longer has an open balance; a node call without the country's signature is refused (FR-PAY-019).
 - **AT-108 (v3.15):** a content editor cannot read payments; a published version reaches the JM home service on its next sync and `GET /shared-content` returns it; before that it answers 204 and the traveller home page shows the built-in text (FR-OPS-048 to FR-OPS-050).
 - **AT-109 (v3.15):** in country mode a JM citizen is approved at home first; TT then asks for its own payment before its review; a home refusal stops TT before it charges (FR-PAY-015, FR-PAY-016).
+
+## 6.26 Pay once at home and entry rights at trip time (v3.16)
+
+Source: ADR-074. The traveller pays one application fee to the home (or
+residence) country; every member pre-clears by default; a nationality that
+needs a visa for a destination buys an entry right at trip time, issued by that
+destination's own eVisa system. FR-PAY-015 now applies only to a destination
+service that still carries fee lines (one demo destination, TT, for testing).
+
+**FR-PAY-020 (P1):** The home approval service MUST carry the application fee,
+paid once before the home review with the home country's collection mode.
+Destination pre-clearance services MUST be able to take no payment
+(paymentRequired false); the seeded ones do, except TT (test fee TTD 200).
+Adding a country later by amendment MUST NOT charge a new home fee. For a
+citizen of a non-member country, the primary country that hosts the profile
+charges its home approval fee on the visitor's free pre-clearance.
+
+**FR-APP-030 (P1):** The consent screen MUST tick every member country that
+accepts the traveller by default; the traveller MAY untick countries before
+paying.
+
+**FR-APP-031 (P1):** An application MUST show a main status (In progress,
+Completed) and a sub status: Awaiting payment, Home review, Under review,
+Action needed, Partially approved, Approved, Refused, Expired, Withdrawn. It is
+In progress until every chosen country has decided. Completed with every
+destination approved is Approved, with some approved Partially approved, with
+none Refused (or Expired when every approval expired). While in progress,
+Action needed comes first, then Awaiting payment, then Partially approved once
+any country approved. A country added by amendment reopens it; a suspended or
+revoked country no longer counts as approved. The card is released only when
+the application completes and lists only approving countries.
+
+**FR-PAY-021 (P1):** A destination service MAY define entry types (at most 10):
+code, name in every content language, nationalities (alpha-3) that need it,
+fee in the service currency owed to the government, entries (1 to 99 or
+unlimited), stay days per entry (1 to 365) and valid days (1 to 3650, or until
+the pre-clearance ends). A home approval service MUST NOT have entry types.
+The government portal MUST edit them on the service version's Fees tab.
+
+**FR-PAY-022 (P1):** Get clearance MUST show, per granted destination, the
+entry types offered to the traveller's nationality and the entry rights
+already asked for. The traveller picks a type; the home service asks the
+destination node; the node checks the active pre-clearance and the published
+types, refuses a second open right of the same type, and answers with a
+checkout of its own payment provider (or, for a fee of 0, goes straight to
+issue). The fee is not refunded if the right is not issued.
+
+**FR-PAY-023 (P1):** After payment the node MUST ask the country's eVisa system
+(national authorisation port) to issue the right, retrying with backoff while
+the system is unavailable, and keep the eVisa reference. The right's validity
+MUST NOT go past the pre-clearance. Every border entry linked to the
+pre-clearance uses one entry; at the limit the right is used up; past its
+validity it expires. The node reports each state change to the home service.
+
+**FR-PAY-024 (P1):** Trip clearance MUST be refused (entry-right-required)
+while the nationality needs an entry right and holds no issued one that is
+valid with entries left. The trip path MUST see the facts
+trip.entryRight.type, trip.entryRight.entriesLeft (999 unlimited) and
+trip.entryRight.evisaReference.
+
+- **AT-110 (v3.16):** the seeded JM service takes no payment and offers tourist-30 and business-multi to JOR and SYR only; TT keeps TTD 200; the JO home approval charges JOD 20; an entry type on a home approval is refused (FR-PAY-020, FR-PAY-021).
+- **AT-111 (v3.16):** the status table of FR-APP-031 holds for every row, and an amendment reopens a completed application (FR-APP-031).
+- **AT-112 (v3.16):** a JOR national granted by JM sees JM's entry types on Get clearance; Get clearance is refused with entry-right-required; after choosing tourist-30 and paying at the simulator, the right is issued with an eVisa reference and trip clearance is accepted (FR-PAY-022 to FR-PAY-024).
+- **AT-113 (v3.16):** one border entry uses the single entry of tourist-30 and the right is used up; a second request for an open type is refused (FR-PAY-023).
+- **AT-114 (v3.16):** on the consent screen every accepting member is ticked; unticking one leaves it out of the submission (FR-APP-030).
 
 
 ------------------------------------------------------------------------

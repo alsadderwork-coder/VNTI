@@ -40,7 +40,8 @@ public sealed record ProductDefinition(
     IReadOnlyDictionary<string, IReadOnlyList<LookupOption>>? Lookups = null,
     IReadOnlyList<NationalityWorkflow>? NationalityWorkflows = null,
     IReadOnlyList<ApplicantForm>? Forms = null,
-    bool? PaymentRequired = null)
+    bool? PaymentRequired = null,
+    IReadOnlyList<EntryTypeDefinition>? EntryTypes = null)
 {
     public const int MaxNationalityWorkflows = 10;
 
@@ -93,7 +94,7 @@ public sealed record ProductDefinition(
 
     public ProductPublication ToPublication(PlatformFeeSnapshot? platformFee = null) =>
         new(Description, Currency, Fees, Questions, ValidityDays, MaxStayDays, ExpediteAvailable, ReconsiderationDays, FinancialEvidence, FinancialAssertions, Identity, Targets, FirstApproval, Benefits, TravelDocuments, NationalAuthorisation, Kind,
-            Content, Attachments, MaxEntries, platformFee, DefaultLanguage, Lookups, Forms, PaymentRequired);
+            Content, Attachments, MaxEntries, platformFee, DefaultLanguage, Lookups, Forms, PaymentRequired, EntryTypes);
 
     public static ProductDefinition Parse(string json) =>
         JsonSerializer.Deserialize<ProductDefinition>(json, JsonOptions) ?? throw new JsonException("Empty product definition.");
@@ -386,6 +387,13 @@ public sealed record ProductDefinition(
         if (!TakesPayment && Kind == ProductKinds.HomeApproval)
         {
             problems.Add("paymentRequired applies to destination services only");
+        }
+
+        // ADR-074: entry rights sold at trip time to the nationalities that need a visa.
+        problems.AddRange(EntryTypeDefinition.Validate(EntryTypes, ContentLanguage));
+        if (EntryTypes is { Count: > 0 } && Kind == ProductKinds.HomeApproval)
+        {
+            problems.Add("entry types belong to destination services, not to the home approval");
         }
 
         if (Kind == ProductKinds.LaneEnrolment)

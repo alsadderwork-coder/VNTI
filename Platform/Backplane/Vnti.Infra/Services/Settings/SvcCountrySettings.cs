@@ -202,8 +202,8 @@ public sealed record EvidenceSettings(decimal? MinFaceMatchConfidence = null);
 
 /// <summary>
 /// ADR-049: how this country takes submissions. Whether it may be the primary (first approving) country for citizens
-/// of countries that are not members; how it is paid when it approves first; when the home service issues the card;
-/// and the exchange rates it uses to collect other countries' fees (units of its currency for one unit of each other).
+/// of countries that are not members, and when the home service issues the card. The payment mode and the exchange
+/// rates for collecting other countries' fees were removed (Ahmad, 22 December 2026): each country collects its own fee.
 /// ADR-051 decision 3: how many days after a refusal the country may be asked again in an amendment.
 /// </summary>
 /// <param name="AcceptPartiallyVerified">ADR-061 decision 6: take applications from travellers not yet confirmed in person by a member.</param>
@@ -215,9 +215,7 @@ public sealed record EvidenceSettings(decimal? MinFaceMatchConfidence = null);
 /// <param name="TravellerNoteFreeText">ADR-063 (walkthrough item 13): an officer may add free text to the note the traveller sees.</param>
 public sealed record ApplicationPreferences(
     bool AcceptNonMemberNationals = true,
-    string PaymentMode = PaymentModes.PerCountry,
     string CardIssue = CardIssueModes.Automatic,
-    IReadOnlyDictionary<string, decimal>? ExchangeRates = null,
     int ReapplyAfterDays = 0,
     bool AcceptPartiallyVerified = true,
     bool TrustOtherConfirmations = true,
@@ -512,11 +510,6 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
         }
 
         var a = body.Applications ?? new ApplicationPreferences();
-        if (!PaymentModes.IsOffered(a.PaymentMode))
-        {
-            problems.Add("payment mode is perCountry: each destination collects its own fee before its review (one payment for every country was withdrawn, ADR-073)");
-        }
-
         if (!CardIssueModes.IsKnown(a.CardIssue))
         {
             problems.Add("card issue is automatic or onRequest");
@@ -540,19 +533,6 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
         if (a.ClearanceWindowHours is < 1 or > 168)
         {
             problems.Add("trip clearance window is 1 to 168 hours");
-        }
-
-        foreach (var (currency, rate) in a.ExchangeRates ?? new Dictionary<string, decimal>())
-        {
-            if (currency.Length != 3 || !currency.All(char.IsAsciiLetterUpper) || rate <= 0 || rate > 1_000_000)
-            {
-                problems.Add($"exchange rate '{currency}': an ISO 4217 code and a rate above 0");
-            }
-        }
-
-        if ((a.ExchangeRates?.Count ?? 0) > 50)
-        {
-            problems.Add("at most 50 exchange rates");
         }
 
         problems.AddRange(Vnti.Core.Services.Assessments.RiskEvaluator.Validate(body.Risk));

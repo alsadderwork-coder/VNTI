@@ -26,7 +26,7 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
         // ADR-063: the seeded pre-clearances ask nothing; both destinations ask a question here.
-        await TravellerFlow.PublishVersionAsync(stack, "JM", TravellerFlow.AddPurpose, ct, home);
+        await TravellerFlow.PublishVersionAsync(stack, "JM", d => { TravellerFlow.AddPurpose(d); TravellerFlow.PayingJm(d); }, ct, home);
         await TravellerFlow.PublishVersionAsync(stack, "TT", TravellerFlow.AddPurpose, ct, home);
 
         var keys = await home.GetFromJsonAsync<JsonElement>("/answer-keys", ct);
@@ -37,7 +37,7 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
         await TravellerFlow.ActivateProfileAsync(home, "Rosa", $"Sealed{Guid.NewGuid():N}"[..12], $"SEA{Random.Shared.Next(1000000, 9999999)}", ct);
         var purpose = $"Conference {Guid.NewGuid():N}";
         var answers = new Dictionary<string, string>(TravellerFlow.Answers) { ["purpose"] = purpose };
-        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM", "TT"], ct, answers);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM", "TT"], ct, answers, payments: 2);
 
         // The home service holds only the sealed form: no table or queued message carries the answer.
         await using (var vault = new NpgsqlConnection(stack.VaultDatabases["TT"]))
@@ -66,7 +66,7 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
         var home = stack.Client("home-tt"); // ADR-051: hosted by TT, which decides first
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
-        await TravellerFlow.PublishVersionAsync(stack, "JM", TravellerFlow.AddPurpose, ct, home);
+        await TravellerFlow.PublishVersionAsync(stack, "JM", d => { TravellerFlow.AddPurpose(d); TravellerFlow.PayingJm(d); }, ct, home);
         await TravellerFlow.PublishVersionAsync(stack, "TT", TravellerFlow.AddPurpose, ct, home);
         var keys = await home.GetFromJsonAsync<JsonElement>("/answer-keys", ct);
         Assert.False(keys.GetProperty("sealedAnswers").GetBoolean());

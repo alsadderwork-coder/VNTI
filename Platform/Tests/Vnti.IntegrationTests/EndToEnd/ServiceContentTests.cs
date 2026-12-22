@@ -34,6 +34,7 @@ public sealed class ServiceContentTests(PostgresFixture postgres)
         // A new version: Arabic content, a required PDF of at most 100 KB, one entry.
         var current = (await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/products", ct)).EnumerateArray().First(p => p.GetProperty("status").GetString() == "Published");
         var definition = JsonNode.Parse(current.GetProperty("definitionJson").GetString()!)!.AsObject();
+        TravellerFlow.PayingJm(definition);
         definition["maxEntries"] = 1;
         definition["attachments"] = JsonNode.Parse("""[{ "code": "return-ticket", "label": { "en": "Return ticket", "ar": "تذكرة العودة" }, "required": true, "mediaTypes": ["application/pdf"], "maxSizeKb": 100 }]""");
         definition["content"]!["summary"] = JsonNode.Parse("""{ "en": "Single-entry visit (test).", "ar": "زيارة لمرة واحدة (اختبار)." }""");

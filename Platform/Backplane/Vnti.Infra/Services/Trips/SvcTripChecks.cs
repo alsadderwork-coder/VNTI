@@ -169,8 +169,15 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
         instance.Status = WorkflowStatus.Running;
         instance.UpdatedAt = now;
         var days = check.ArrivalDate.DayNumber - DateOnly.FromDateTime(now.UtcDateTime).DayNumber;
+        var right = await session.Query<EntryRight>()
+            .Where(r => r.ApplicationId == application.Id && r.Status == EntryRightStatuses.Issued)
+            .OrderByDescending(r => r.IssuedAt).FirstOrDefaultAsync(cancellationToken);
+        var entriesLeft = right is null ? 0 : right.EntriesAllowed is { } allowed ? Math.Max(0, allowed - right.EntriesUsed) : WorkflowFacts.UnlimitedEntries;
         Workflow.SvcWorkflowFacts.Save(instance, new Dictionary<string, string>
         {
+            [WorkflowFacts.TripEntryRightType] = right?.TypeCode ?? string.Empty,
+            [WorkflowFacts.TripEntriesLeft] = entriesLeft.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            [WorkflowFacts.TripEvisaReference] = right?.EvisaReference ?? string.Empty,
             [WorkflowFacts.TripMode] = check.Mode,
             [WorkflowFacts.TripDaysToArrival] = days.ToString(System.Globalization.CultureInfo.InvariantCulture),
             [WorkflowFacts.TripPurpose] = check.Purpose ?? string.Empty,

@@ -11,7 +11,7 @@ public sealed class WorkflowDefinitionTests
     private static ProductDefinition Seed()
     {
         using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack("JM")));
-        return ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
+        return TestSeeds.Paid(ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText()));
     }
 
     private static WorkflowStep Step(string id, string type, string? next = null) => new(id, type, next);
