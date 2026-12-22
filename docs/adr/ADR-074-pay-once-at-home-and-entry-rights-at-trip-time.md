@@ -33,9 +33,10 @@ law says so, while here a visa-required nationality still gets a visa from the d
 
 1. The home (or residence) country's service carries the application fee. It is paid once, before the home review,
    with the collection mode of that country (ADR-073 decision 2: its own merchant or the operator).
-2. Destinations charge nothing at pre-clearance by default. A country may set a pre-clearance (vetting) fee in its
-   settings, default zero; when set it is a line on the same home checkout, owed to that country, and settled by the
-   operator or by statement (open question Q1).
+2. Destinations charge nothing for pre-clearance. Vetting is reciprocal: each country vets the others' applicants and
+   is paid by its own citizens and residents through its home fee (Ahmad, 22 December 2026 08:20 UTC: "after all the
+   country will also take fees for the application form it own citizen/ resident"). There is no destination vetting
+   fee setting.
 3. The fee is not refunded when the home country or any destination refuses (shown before payment).
 
 ### 2. Every member pre-clears
@@ -79,7 +80,7 @@ law says so, while here a visa-required nationality still gets a visa from the d
 
 ## Open questions for Ahmad
 
-- Q1: Destination vetting fee: keep the setting (default zero) or drop it entirely?
+- Q1: Answered 08:20 UTC: no destination vetting fee; reciprocity, each country is paid by its own applicants.
 - Q2: Printed card after a later approval: reprint automatically, or only on request?
 - Q3: eVisa refused after payment: full refund, or keep a processing part?
 - Q4: Countries the traveller should not be sent to (for example a country they never intend to visit): allow opting
@@ -87,8 +88,9 @@ law says so, while here a visa-required nationality still gets a visa from the d
 
 ## Consequences
 
-- Lower first payment and money tied to real travel; destinations with mostly visa-free visitors earn little unless
-  they set a vetting fee.
+- Lower first payment and money tied to real travel. Vetting is paid by reciprocity: a country with few outbound
+  applicants and many inbound ones (a small member next to a large one) does more work than its home fee pays for.
+  That is a matter for the members' agreement, not for the software.
 - Every member receives every applicant: more officer workload per country and a wider data-sharing consent. This
   reverses the "traveller picks countries" rule of ADR-051.
 - The visa remains a sovereign act of the destination's own system; each country must confirm that a visa applied for
