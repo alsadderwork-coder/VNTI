@@ -23,7 +23,8 @@
 
 	/** ADR-063: shared by the profile page and the guided application (walkthrough items 15 and 18). */
 	type Data = { profile: ProfileView; locale: Locale; homeCountry: string; homeNationality: string; otherMemberNationalities: string[]; documentTypes: DocumentTypeView[] };
-	let { data, form, action = '' }: { data: Data; form?: { section?: string; error?: string; saved?: boolean } | null; action?: string } = $props();
+	// Ahmad 22 December 2026: embedded, the fields belong to the caller's form and its one Save button.
+	let { data, form, action = '', embedded = false }: { data: Data; form?: { section?: string; error?: string; saved?: boolean } | null; action?: string; embedded?: boolean } = $props();
 	const profile = $derived(data.profile);
 	const { t, f } = $derived(i18n(data.locale));
 	const scopeWorld = $derived(t('country.scope.world'));
@@ -44,7 +45,7 @@
 		<CardDescription>{t('profile.personal.lead')}</CardDescription>
 	</CardHeader>
 	<CardContent>
-		<form method="POST" action="{action}?/personal" class="grid gap-4 sm:grid-cols-2">
+		<svelte:element this={embedded ? 'div' : 'form'} method={embedded ? undefined : 'POST'} action={embedded ? undefined : `${action}?/personal`} class="grid gap-4 sm:grid-cols-2">
 			{#if form?.section === 'personal' && form.error}<Alert variant="destructive" class="sm:col-span-2">{form.error}</Alert>{/if}
 			{#if form?.section === 'personal' && form.saved}<Alert class="sm:col-span-2">{t('profile.saved')}</Alert>{/if}
 			<Label>{t('field.givenNames')}<Input name="givenNames" required value={profile.personal?.givenNames ?? ''} /></Label>
@@ -68,7 +69,7 @@
 			{#if profile.residence}
 				<Alert class="sm:col-span-2" title={t('profile.personal.residenceTitle')}>{t('profile.personal.residenceBody', { number: profile.residence.permitNumberMasked, date: f.date(profile.residence.validUntil) })}</Alert>
 			{/if}
-			<div class="sm:col-span-2"><Button type="submit">{t('profile.personal.save')}</Button></div>
-		</form>
+			{#if !embedded}<div class="sm:col-span-2"><Button type="submit">{t('profile.personal.save')}</Button></div>{/if}
+		</svelte:element>
 	</CardContent>
 </Card>

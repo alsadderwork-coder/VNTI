@@ -42,6 +42,7 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 };
 
 export const actions: Actions = {
+	save: profileActions.saveProfile,
 	personal: profileActions.savePersonal,
 	document: profileActions.saveDocument,
 	nameAdd: profileActions.addName,

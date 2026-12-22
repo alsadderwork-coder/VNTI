@@ -205,7 +205,12 @@ public sealed record CollectV1(Guid DraftId, string Destination, string ProductC
 public sealed record PrepaidV1(string Collector, string Reference, decimal Amount, string Currency);
 
 /// <summary>The traveller's employer or sponsoring organisation (ADR-028), sent only where the product asks for it.</summary>
-public sealed record EmployerV1(string Organisation, string Role, string Country, string? RegistrationNumber);
+/// <param name="Status">
+/// Ahmad 22 December 2026: the employment status (<see cref="Vnti.Core.Domain.Constants.EmploymentStatuses"/>). Someone
+/// employed, self-employed, or a business owner or investor names the company; someone not employed, retired or a student
+/// names none (organisation, role and country are empty). Null on records saved before: read as employed.
+/// </param>
+public sealed record EmployerV1(string Organisation, string Role, string Country, string? RegistrationNumber, string? Status = null);
 
 /// <summary>ADR-051 decision 6: the traveller's postal address and phone, sent only where a service asks for them.</summary>
 public sealed record ContactDetailsV1(string AddressLine1, string? AddressLine2, string City, string? Region, string? PostalCode, string Country, string Phone);

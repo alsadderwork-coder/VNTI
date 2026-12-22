@@ -1339,21 +1339,7 @@ public sealed class SvcSubmissions(
     {
         if (employer is not null)
         {
-            employer = new EmployerV1(employer.Organisation?.Trim() ?? string.Empty, employer.Role?.Trim() ?? string.Empty, (employer.Country ?? string.Empty).Trim().ToUpperInvariant(), string.IsNullOrWhiteSpace(employer.RegistrationNumber) ? null : employer.RegistrationNumber.Trim());
-            if (employer.Organisation.Length is < 1 or > 200 || employer.Role.Length is < 1 or > 100)
-            {
-                throw ServiceProblemException.Invalid("employer", "organisation (up to 200 characters) and role (up to 100) are required");
-            }
-
-            if (employer.Country.Length != 3 || !employer.Country.All(char.IsAsciiLetterUpper))
-            {
-                throw ServiceProblemException.Invalid("employer.country", "the organisation's country is an ICAO alpha-3 code, for example JAM");
-            }
-
-            if (employer.RegistrationNumber is { Length: > 64 })
-            {
-                throw ServiceProblemException.Invalid("employer.registrationNumber", "the registration number has up to 64 characters");
-            }
+            employer = NormaliseEmployer(employer);
         }
 
         var session = vault.Session;
@@ -1448,6 +1434,47 @@ public sealed class SvcSubmissions(
         var key = directory.AnswerKeyFor(destination)
             ?? throw ServiceProblemException.Conflict("sealed-answers-unavailable", $"{destination} has not published a key for sealed answers yet, and this service sends answers sealed only");
         return ([], Vnti.Contracts.Credentials.SealedAnswers.Seal(productCode, answers, System.Text.Json.Nodes.JsonNode.Parse(key.Jwk)!.AsObject()));
+    }
+
+    /// <summary>
+    /// Ahmad 22 December 2026: an employee names the employer and role; the self-employed and a business owner or
+    /// investor name the company; someone not employed, retired or a student names no company.
+    /// </summary>
+    public static EmployerV1 NormaliseEmployer(EmployerV1 employer)
+    {
+        var status = string.IsNullOrWhiteSpace(employer.Status) ? EmploymentStatuses.Employed : employer.Status.Trim();
+        if (!EmploymentStatuses.IsKnown(status))
+        {
+            throw ServiceProblemException.Invalid("employer.status", $"the employment status is one of {string.Join(", ", EmploymentStatuses.All)}");
+        }
+
+        if (!EmploymentStatuses.NamesCompany(status))
+        {
+            return new EmployerV1(string.Empty, string.Empty, string.Empty, null, status);
+        }
+
+        var normalised = new EmployerV1(employer.Organisation?.Trim() ?? string.Empty, employer.Role?.Trim() ?? string.Empty, (employer.Country ?? string.Empty).Trim().ToUpperInvariant(), string.IsNullOrWhiteSpace(employer.RegistrationNumber) ? null : employer.RegistrationNumber.Trim(), status);
+        if (normalised.Organisation.Length is < 1 or > 200)
+        {
+            throw ServiceProblemException.Invalid("employer", "the company name is required (up to 200 characters)");
+        }
+
+        if ((EmploymentStatuses.NeedsRole(status) && normalised.Role.Length < 1) || normalised.Role.Length > 100)
+        {
+            throw ServiceProblemException.Invalid("employer.role", "the role is required for an employee (up to 100 characters)");
+        }
+
+        if (normalised.Country.Length != 3 || !normalised.Country.All(char.IsAsciiLetterUpper))
+        {
+            throw ServiceProblemException.Invalid("employer.country", "the company's country is an ICAO alpha-3 code, for example JAM");
+        }
+
+        if (normalised.RegistrationNumber is { Length: > 64 })
+        {
+            throw ServiceProblemException.Invalid("employer.registrationNumber", "the registration number has up to 64 characters");
+        }
+
+        return normalised;
     }
 
     private EmployerV1? ReadEmployer(Traveller traveller) =>

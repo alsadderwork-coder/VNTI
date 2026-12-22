@@ -74,6 +74,9 @@
 		localStorage.setItem('vnti-case-layout', current);
 	});
 	const show = (section: (typeof views)[number]) => layout === 'single' || tab === section;
+	// Ahmad 22 December 2026: the employment status first; the company only where the traveller names one.
+	const employerLine = (e: { organisation: string; role: string; country: string; registrationNumber: string | null; status?: string | null }) =>
+		[t(`employment.${e.status ?? 'employed'}` as never), e.organisation, e.role, e.country, e.registrationNumber].filter(Boolean).join(' · ');
 </script>
 
 <div class="grid gap-6">
@@ -170,7 +173,7 @@
 	{#if s.openTaskStep === 'employer-change'}
 		<Alert title={t('case.employer.changed')}>
 			<p class="text-sm">{t('case.employer.changedText')}</p>
-			{#if d.package?.employer}<p class="mt-1 text-sm font-medium">{d.package.employer.organisation} · {d.package.employer.role} · {d.package.employer.country}</p>{:else}<p class="mt-1 text-sm">{t('case.employer.removed')}</p>{/if}
+			{#if d.package?.employer}<p class="mt-1 text-sm font-medium">{employerLine(d.package.employer)}</p>{:else}<p class="mt-1 text-sm">{t('case.employer.removed')}</p>{/if}
 			<form method="POST" action="?/employerReview" class="mt-3 grid items-end gap-3 sm:grid-cols-[minmax(0,28rem)_auto] sm:justify-start">
 				<Label>{t('case.employer.note')}<Input name="reason" required maxlength={1000} /></Label>
 				<Button type="submit">{t('case.employer.complete')}</Button>
@@ -225,7 +228,7 @@
 				</div>
 				{#if d.package?.employer}
 					<div class="text-muted-foreground">{t('case.employer')}</div>
-					<div>{d.package.employer.organisation} · {d.package.employer.role} · {d.package.employer.country}{d.package.employer.registrationNumber ? ` · ${d.package.employer.registrationNumber}` : ''} <span class="text-xs text-muted-foreground">{t('case.selfDeclared')}</span></div>
+					<div>{employerLine(d.package.employer)} <span class="text-xs text-muted-foreground">{t('case.selfDeclared')}</span></div>
 				{/if}
 				{#if d.package?.contact}
 					<div class="text-muted-foreground">{t('case.contact')}</div>

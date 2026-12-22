@@ -295,6 +295,8 @@ export interface Employer {
 	role: string;
 	country: string;
 	registrationNumber: string | null;
+	/** Ahmad 22 December 2026: employed, selfEmployed, investor, unemployed, retired or student; absent on older records (employed). */
+	status?: string | null;
 }
 
 export interface CardDestination {

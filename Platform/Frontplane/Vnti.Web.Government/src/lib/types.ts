@@ -57,7 +57,7 @@ export interface CaseDetail {
 		disclosedFields: string[];
 		financial?: FinancialAssertions | null;
 		priority?: boolean;
-		employer?: { organisation: string; role: string; country: string; registrationNumber: string | null } | null;
+		employer?: { organisation: string; role: string; country: string; registrationNumber: string | null; status?: string | null } | null;
 		/** ADR-051: address and phone, when the service asks for them. */
 		contact?: { addressLine1: string; addressLine2: string | null; city: string; region: string | null; postalCode: string | null; country: string; phone: string } | null;
 		/** OP item 25: the country that approved the application first, where the service uses it. */

@@ -17,7 +17,7 @@
 	import CountrySelect from '@vnti/ui/country-select.svelte';
 	import { alpha2Of, worldCountryOptions } from '@vnti/ui/countries';
 	import PhoneField from '#lib/profile/PhoneField.svelte';
-	import { occupationGroups } from '#lib/profile/occupations.js';
+	import EmployerFields from '#lib/profile/EmployerFields.svelte';
 	import ProfileDocuments from '#lib/profile/ProfileDocuments.svelte';
 	import PersonalCard from '#lib/profile/PersonalCard.svelte';
 	import PassportCard from '#lib/profile/PassportCard.svelte';
@@ -48,9 +48,50 @@
 		<Alert title={t('profile.underReview.title')}>{t('profile.underReview.body')}</Alert>
 	{/if}
 
-	<PersonalCard {data} {form} />
+	<!-- Ahmad 22 December 2026: one Save for the whole profile; lists (names, files) and identity verification act on their own. -->
+	<form method="POST" action="?/save" class="grid gap-6">
+		<PersonalCard {data} {form} embedded />
 
-	<PassportCard {data} {form} />
+		<PassportCard {data} {form} embedded />
+
+		<!-- ADR-051 decision 6: address and phone, sent only to a country whose service asks for them. -->
+		<Card>
+			<CardHeader icon={MapPin}>
+				<CardTitle>{t('profile.contact.title')}</CardTitle>
+				<CardDescription>{t('profile.contact.lead')}</CardDescription>
+			</CardHeader>
+			<CardContent class="grid gap-4 sm:grid-cols-2">
+				{#if form?.section === 'contact' && form?.error}<Alert variant="destructive" class="sm:col-span-2">{form.error}</Alert>{/if}
+				<input type="hidden" name="contactHad" value={profile.contact ? '1' : ''} />
+				<Label class="sm:col-span-2">{t('profile.contact.line1')}<Input name="addressLine1" maxlength={120} autocomplete="address-line1" value={profile.contact?.addressLine1 ?? ''} /></Label>
+				<Label class="sm:col-span-2">{t('profile.contact.line2')}<Input name="addressLine2" maxlength={120} autocomplete="address-line2" value={profile.contact?.addressLine2 ?? ''} /></Label>
+				<Label>{t('profile.contact.city')}<Input name="city" maxlength={80} autocomplete="address-level2" value={profile.contact?.city ?? ''} /></Label>
+				<Label>{t('profile.contact.region')}<Input name="region" maxlength={80} autocomplete="address-level1" value={profile.contact?.region ?? ''} /></Label>
+				<Label>{t('profile.contact.postalCode')}<Input name="postalCode" maxlength={20} dir="ltr" autocomplete="postal-code" value={profile.contact?.postalCode ?? ''} /></Label>
+				<Label>{t('profile.contact.country')}<CountrySelect name="country" value={profile.contact?.country ?? ''} options={world} scopeLabel={scopeWorld} placeholder={t('country.search')} noResults={t('country.none')} /></Label>
+				<div class="sm:col-span-2">
+					<PhoneField name="phone" value={profile.contact?.phone ?? ''} defaultCountry={alpha2Of(profile.contact?.country ?? nationality) ?? alpha2Of(data.homeNationality)} locale={data.locale} codeLabel={t('phone.code')} numberLabel={t('phone.number')} invalidText={(country) => t('phone.invalid', { country })} />
+				</div>
+			</CardContent>
+		</Card>
+
+		<Card>
+			<CardHeader icon={Briefcase}>
+				<CardTitle>{t('profile.employer.title')}</CardTitle>
+				<CardDescription>{t('profile.employer.lead')}</CardDescription>
+			</CardHeader>
+			<CardContent class="grid gap-4">
+				{#if form?.section === 'employer' && form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+				<EmployerFields employer={data.employer} locale={data.locale} />
+			</CardContent>
+		</Card>
+
+		<div class="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border bg-background/90 p-3 backdrop-blur">
+			<Button type="submit" size="lg">{t('profile.save')}</Button>
+			{#if form?.section === 'profile' && form.saved}<span class="text-sm text-success">{t('profile.saved')}</span>{/if}
+			{#if form?.section === 'profile' && 'informed' in form && form.informed?.length}<span class="text-sm text-muted-foreground">{t('profile.employer.informed', { destinations: form.informed.join(', ') })}</span>{/if}
+		</div>
+	</form>
 
 	<Card>
 		<CardHeader icon={Languages}>
@@ -146,60 +187,6 @@
 			{/if}
 		</CardContent>
 	</Card>
-	<Card>
-		<CardHeader icon={Briefcase}>
-			<CardTitle>{t('profile.employer.title')}</CardTitle>
-			<CardDescription>{t('profile.employer.lead')}</CardDescription>
-		</CardHeader>
-		<CardContent class="grid gap-4">
-			{#if form?.section === 'employer' && form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
-			{#if form?.section === 'employer' && 'informed' in form && form.informed?.length}<Alert>{t('profile.employer.informed', { destinations: form.informed.join(', ') })}</Alert>{/if}
-			<form method="POST" action="?/employer" class="grid gap-4 sm:grid-cols-2">
-				<Label>{t('profile.employer.organisation')}<Input name="organisation" required maxlength={200} value={data.employer?.organisation ?? ''} /></Label>
-				<Label>{t('profile.employer.role')}
-					<Select name="role" required value={data.employer?.role ?? ''}>
-						<option value="" disabled>{t('profile.employer.rolePlaceholder')}</option>
-						{#each occupationGroups as g (g)}<option value={g}>{t(`occupation.${g}`)}</option>{/each}
-					</Select>
-				</Label>
-				<Label class="sm:col-span-2">{t('profile.employer.country')}<CountrySelect name="country" required value={data.employer?.country ?? ''} options={world} scopeLabel={scopeWorld} placeholder={t('country.search')} noResults={t('country.none')} /></Label>
-				<div class="flex gap-2 sm:col-span-2">
-					<Button type="submit">{t('profile.employer.save')}</Button>
-				</div>
-			</form>
-			{#if data.employer}
-				<form method="POST" action="?/employer"><input type="hidden" name="remove" value="1" /><Button type="submit" variant="outline" size="sm">{t('profile.employer.remove')}</Button></form>
-			{/if}
-		</CardContent>
-	</Card>
-
-	<!-- ADR-051 decision 6: address and phone, sent only to a country whose service asks for them. -->
-	<Card>
-		<CardHeader icon={MapPin}>
-			<CardTitle>{t('profile.contact.title')}</CardTitle>
-			<CardDescription>{t('profile.contact.lead')}</CardDescription>
-		</CardHeader>
-		<CardContent class="grid gap-4">
-			{#if form?.section === 'contact' && form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
-			{#if form?.section === 'contact' && form?.saved}<Alert>{t('profile.saved')}</Alert>{/if}
-			<form method="POST" action="?/contact" class="grid gap-4 sm:grid-cols-2">
-				<Label class="sm:col-span-2">{t('profile.contact.line1')}<Input name="addressLine1" required maxlength={120} autocomplete="address-line1" value={profile.contact?.addressLine1 ?? ''} /></Label>
-				<Label class="sm:col-span-2">{t('profile.contact.line2')}<Input name="addressLine2" maxlength={120} autocomplete="address-line2" value={profile.contact?.addressLine2 ?? ''} /></Label>
-				<Label>{t('profile.contact.city')}<Input name="city" required maxlength={80} autocomplete="address-level2" value={profile.contact?.city ?? ''} /></Label>
-				<Label>{t('profile.contact.region')}<Input name="region" maxlength={80} autocomplete="address-level1" value={profile.contact?.region ?? ''} /></Label>
-				<Label>{t('profile.contact.postalCode')}<Input name="postalCode" maxlength={20} dir="ltr" autocomplete="postal-code" value={profile.contact?.postalCode ?? ''} /></Label>
-				<Label>{t('profile.contact.country')}<CountrySelect name="country" required value={profile.contact?.country ?? ''} options={world} scopeLabel={scopeWorld} placeholder={t('country.search')} noResults={t('country.none')} /></Label>
-				<div class="sm:col-span-2">
-					<PhoneField name="phone" required value={profile.contact?.phone ?? ''} defaultCountry={alpha2Of(profile.contact?.country ?? nationality) ?? alpha2Of(data.homeNationality)} locale={data.locale} codeLabel={t('phone.code')} numberLabel={t('phone.number')} invalidText={(country) => t('phone.invalid', { country })} />
-				</div>
-				<div class="sm:col-span-2"><Button type="submit">{t('profile.contact.save')}</Button></div>
-			</form>
-			{#if profile.contact}
-				<form method="POST" action="?/contact"><input type="hidden" name="remove" value="1" /><Button type="submit" variant="outline" size="sm">{t('profile.contact.remove')}</Button></form>
-			{/if}
-		</CardContent>
-	</Card>
-
 	<!-- ADR-051 decision 6: documents kept in the profile by type and reused by later applications; each country gets its own copy. -->
 	<Card>
 		<CardHeader icon={FolderOpen} id="documents">
