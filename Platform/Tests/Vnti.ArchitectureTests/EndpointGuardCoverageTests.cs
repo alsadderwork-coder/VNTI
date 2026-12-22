@@ -31,6 +31,17 @@ public sealed class EndpointGuardCoverageTests
         }
     }
 
+    /// <summary>ADR-073: the operator service, outside every country deployment.</summary>
+    private sealed class OperatorHost : WebApplicationFactory<Vnti.Api.Operator.OperatorApiEntryPoint>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment("Testing");
+            builder.UseSetting("ConnectionStrings:Operator", "Host=unused");
+            builder.UseSetting("Operator:ForwardEvents", "false");
+        }
+    }
+
     private static List<RouteEndpoint> Endpoints<T>(WebApplicationFactory<T> host)
         where T : class =>
         host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().ToList();
@@ -69,6 +80,16 @@ public sealed class EndpointGuardCoverageTests
         var endpoints = Endpoints(host);
         Assert.NotEmpty(endpoints);
         AssertGuarded(endpoints);
+    }
+
+    [Fact]
+    public void Operator_endpoints_are_guarded_and_serve_no_country_routes()
+    {
+        using var host = new OperatorHost();
+        var endpoints = Endpoints(host);
+        Assert.NotEmpty(endpoints);
+        AssertGuarded(endpoints);
+        Assert.DoesNotContain(endpoints.Select(Route), r => r.StartsWith("/api/", StringComparison.Ordinal) || r.StartsWith("/federation/", StringComparison.Ordinal));
     }
 
     // Routes only Integration may serve (ADR-044): peers and outside systems call these and nothing else.
@@ -110,6 +131,11 @@ public sealed class EndpointGuardCoverageTests
 
             using var integration = new Host<Vnti.Api.Integration.IntegrationApiEntryPoint>(node);
             lines.AddRange(Endpoints(integration).Select(e => Describe("integration", kind, e)));
+        }
+
+        using (var operatorHost = new OperatorHost())
+        {
+            lines.AddRange(Endpoints(operatorHost).Select(e => Describe("operator", "operator", e)));
         }
 
         lines.Sort(StringComparer.Ordinal);

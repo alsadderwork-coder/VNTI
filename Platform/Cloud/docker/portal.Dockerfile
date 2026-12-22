@@ -1,4 +1,4 @@
-# SvelteKit portal (adapter-node). Build context: Platform/Frontplane. APP selects the app folder (Vnti.Web.Traveller or Vnti.Web.Government).
+# SvelteKit portal (adapter-node). Build context: Platform/Frontplane. APP selects the app folder (Vnti.Web.Traveller, Vnti.Web.Government or Vnti.Web.Operator).
 FROM node:22-alpine
 ARG APP
 WORKDIR /src

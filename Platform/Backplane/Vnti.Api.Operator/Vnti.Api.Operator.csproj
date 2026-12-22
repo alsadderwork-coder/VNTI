@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- ADR-073: the operator service. Collects fees for countries in operator collection mode, prepares settlement
+       statements, and publishes the signed shared traveller home page content. Holds no traveller profile data. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Vnti.Di\Vnti.Di.csproj" />
+  </ItemGroup>
+</Project>

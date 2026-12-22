@@ -205,12 +205,12 @@
 						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="acceptPartiallyVerified" class="mt-1" checked={appPrefs?.acceptPartiallyVerified ?? true} disabled={!editable} /><span>{t('set.acceptPartiallyVerified')}<span class="block text-muted-foreground">{t('set.acceptPartiallyVerifiedHelp')}</span></span></label>
 						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="trustOtherConfirmations" class="mt-1" checked={appPrefs?.trustOtherConfirmations ?? true} disabled={!editable} /><span>{t('set.trustOtherConfirmations')}<span class="block text-muted-foreground">{t('set.trustOtherConfirmationsHelp')}</span></span></label>
 						<div class="grid gap-4 sm:grid-cols-2">
-							<Label>{t('set.paymentMode')}
-								<select name="paymentMode" class={field} value={appPrefs?.paymentMode ?? 'perCountry'} disabled={!editable}>
-									<option value="perCountry">{t('set.paymentMode.perCountry')}</option>
-									<option value="single">{t('set.paymentMode.single')}</option>
-								</select>
-							</Label>
+							<!-- ADR-073: one payment for every country is withdrawn; each destination collects its own fee before its review. -->
+							<div class="grid gap-1 text-sm">
+								<span class="font-medium">{t('set.paymentMode')}</span>
+								<input type="hidden" name="paymentMode" value="perCountry" />
+								<span class="text-muted-foreground">{t('set.paymentMode.perCountryOnly')}</span>
+							</div>
 							<Label>{t('set.cardIssue')}
 								<select name="cardIssue" class={field} value={appPrefs?.cardIssue ?? 'automatic'} disabled={!editable}>
 									<option value="automatic">{t('set.cardIssue.automatic')}</option>

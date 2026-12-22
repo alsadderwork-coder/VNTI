@@ -63,6 +63,7 @@ main home GET /catalogue anonymous
 main home GET /country-profiles anonymous
 main home GET /health anonymous
 main home GET /settings/v1/branding anonymous
+main home GET /shared-content anonymous
 main home GET /wallet/trust-anchors anonymous
 main home POST /api/platform/continuity/{id:guid}/decide dedup.review
 main home POST /api/platform/data-requests/{id:guid}/decide data-requests.decide
@@ -335,3 +336,27 @@ main node PUT /api/countries/{countryCode}/workflow/blocks/{id:guid} products.ma
 main node PUT /api/countries/{countryCode}/workflow/connections/{name} connections.manage country
 main node PUT /api/countries/{countryCode}/workflow/library/{kind}/{code}/classifications products.manage country
 main node PUT /api/countries/{countryCode}/workflow/risk-matrices/{id:guid} products.manage country
+operator operator ANY /health/ready anonymous
+operator operator DELETE /operator/v1/staff/content/draft operator.content.manage
+operator operator GET /.well-known/jwks.json anonymous
+operator operator GET /health anonymous
+operator operator GET /operator/v1/content anonymous
+operator operator GET /operator/v1/content/key anonymous
+operator operator GET /operator/v1/payments/records anonymous
+operator operator GET /operator/v1/staff/content operator.content.manage
+operator operator GET /operator/v1/staff/countries operator.payments.read
+operator operator GET /operator/v1/staff/overview operator.payments.read
+operator operator GET /operator/v1/staff/payments operator.payments.read
+operator operator GET /operator/v1/staff/settlement/open operator.payments.read
+operator operator GET /operator/v1/staff/settlement/statements operator.payments.read
+operator operator GET /operator/v1/staff/settlement/statements/{id:guid} operator.payments.read
+operator operator POST /auth/v1/login anonymous limit:sign-in
+operator operator POST /auth/v1/logout anonymous limit:sign-in
+operator operator POST /auth/v1/refresh anonymous limit:sign-in
+operator operator POST /operator/v1/checkouts anonymous
+operator operator POST /operator/v1/provider/webhook anonymous
+operator operator POST /operator/v1/refunds anonymous
+operator operator POST /operator/v1/staff/content/publish operator.content.manage
+operator operator POST /operator/v1/staff/settlement/statements operator.settlement.manage
+operator operator POST /operator/v1/staff/settlement/statements/{id:guid}/transfer operator.settlement.manage
+operator operator PUT /operator/v1/staff/content/draft operator.content.manage

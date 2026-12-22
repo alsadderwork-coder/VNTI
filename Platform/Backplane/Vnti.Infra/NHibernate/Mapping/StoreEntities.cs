@@ -20,7 +20,7 @@ public static class StoreEntities
     ];
 
     /// <summary>Home store: platform staff accounts and the catalogue mirror. No traveller data.</summary>
-    private static readonly Type[] Home = [.. Common, typeof(CatalogueEntry), typeof(CarrierPolicyEntry), typeof(TrustAnchor), typeof(PkdSource), typeof(PkdImportRun), typeof(CountryProfileEntry), typeof(StaffRole), typeof(PermissionOverride), typeof(CountrySettingsVersion), typeof(CountryGrant)];
+    private static readonly Type[] Home = [.. Common, typeof(CatalogueEntry), typeof(CarrierPolicyEntry), typeof(TrustAnchor), typeof(PkdSource), typeof(PkdImportRun), typeof(CountryProfileEntry), typeof(StaffRole), typeof(PermissionOverride), typeof(CountrySettingsVersion), typeof(CountryGrant), typeof(SharedContentCopy)];
 
     /// <summary>Vault store: traveller accounts, profiles, documents, evidence, consent and drafts.</summary>
     private static readonly Type[] Vault =
@@ -43,8 +43,16 @@ public static class StoreEntities
         typeof(TripCheck), typeof(SeedHistory), typeof(CountryForm), typeof(StaffNotification), typeof(CountryLookup), typeof(CountryLookupItem),
     ];
 
+    /// <summary>ADR-073: operator store: operator staff, payment ledger, settlement statements, shared content. No traveller data.</summary>
+    private static readonly Type[] Operator =
+    [
+        typeof(AuditEvent), typeof(AuditChainHead), typeof(UserAccount), typeof(RefreshToken),
+        typeof(OperatorPayment), typeof(OperatorPaymentEvent), typeof(OperatorLedgerEntry), typeof(OperatorStatement), typeof(SharedContentVersion),
+    ];
+
     public static IReadOnlyList<Type> For(StoreKind store) => store switch
     {
+        StoreKind.Operator => Operator,
         StoreKind.Home => Home,
         StoreKind.Vault => Vault,
         StoreKind.Node => Node,

@@ -425,4 +425,18 @@
     <property name="Revision" column="revision" not-null="true" />
     <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
   </class>
+  <class name="SharedContentCopy" table="shared_content_copy">
+    <id name="Id" column="id" type="Int32">
+      <generator class="assigned" />
+    </id>
+    <property name="VersionNumber" column="version_number" not-null="true" />
+    <property name="BodyJson">
+      <column name="body_json" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="SignedBundle">
+      <column name="signed_bundle" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="PublishedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="published_at" not-null="true" />
+    <property name="FetchedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="fetched_at" not-null="true" />
+  </class>
 </hibernate-mapping>

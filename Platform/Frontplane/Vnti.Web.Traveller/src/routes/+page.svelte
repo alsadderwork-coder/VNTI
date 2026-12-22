@@ -1,10 +1,11 @@
 <script lang="ts">
 	import Button from '@vnti/ui/button.svelte';
 	import { countryName } from '@vnti/ui/i18n';
-	import { ArrowRight, ArrowUpRight, BadgeCheck, Globe2, Eye, FileDown, Scale, ShieldCheck, Sparkles, UserPen } from '@lucide/svelte';
+	import { ArrowRight, ArrowUpRight, BadgeCheck, ChevronDown, Globe2, Eye, FileDown, Info, Scale, ShieldCheck, Sparkles, UserPen } from '@lucide/svelte';
 	import PassCard from '#lib/ui/PassCard.svelte';
 	import { byDestination } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
+	import { local } from '#lib/shared-content.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -20,14 +21,32 @@
 	] as const;
 	// ADR-053: one service per member country; its validity is shown on the country's card.
 	const validity = (d: (typeof destinations)[number]) => d.services[0]?.publication.validityDays ?? null;
+	// ADR-073: the operator's shared content replaces the built-in hero and steps and adds notices and questions; without it the built-in text stays.
+	const shared = $derived(data.shared);
+	const heroTitle = $derived(local(shared?.hero?.title, data.locale) || t('home.title'));
+	const heroLead = $derived(local(shared?.hero?.subtitle, data.locale) || t('home.lead'));
+	const sharedSteps = $derived((shared?.steps ?? []).map((s) => ({ title: local(s.title, data.locale), text: local(s.text, data.locale) })).filter((s) => s.title));
+	const notices = $derived((shared?.notices ?? []).map((n) => ({ title: local(n.title, data.locale), text: local(n.text, data.locale), level: n.level })).filter((n) => n.title));
+	const questions = $derived((shared?.questions ?? []).map((q) => ({ q: local(q.question, data.locale), a: local(q.answer, data.locale) })).filter((q) => q.q && q.a));
 </script>
+
+{#if notices.length}
+	<div class="mt-3 grid gap-2" role="region" aria-label={t('home.notices')}>
+		{#each notices as notice, i (i)}
+			<div class={['flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm', notice.level === 'warning' ? 'border-amber-400/50 bg-amber-400/10' : 'bg-card']}>
+				<Info class={['mt-0.5 size-4 shrink-0', notice.level === 'warning' ? 'text-amber-500' : 'text-primary']} />
+				<p><span class="font-semibold">{notice.title}</span>{#if notice.text}<span class="text-muted-foreground"> · {notice.text}</span>{/if}</p>
+			</div>
+		{/each}
+	</div>
+{/if}
 
 <!-- Hero: the aurora panel, the promise and the first step, with the pass as the picture. -->
 <section class="brand-panel aurora mt-3 grid items-center gap-10 rounded-[2rem] px-5 pt-10 pb-12 sm:px-10 sm:pt-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-6 lg:px-14 lg:pt-20 lg:pb-20">
 	<div class="stagger">
 		<p class="inline-flex items-center gap-2 rounded-full border bg-white/8 px-3 py-1 text-xs font-medium text-muted-foreground backdrop-blur"><Sparkles class="size-3.5 text-amber-300" />{t('home.eyebrow')}</p>
-		<h1 class="display mt-5 whitespace-pre-line"><span class="text-glow">{t('home.title')}</span></h1>
-		<p class="mt-6 max-w-[34em] text-pretty text-muted-foreground sm:text-lg">{t('home.lead')}</p>
+		<h1 class="display mt-5 whitespace-pre-line"><span class="text-glow">{heroTitle}</span></h1>
+		<p class="mt-6 max-w-[34em] text-pretty text-muted-foreground sm:text-lg">{heroLead}</p>
 		<form method="GET" action="/start" class="mt-8 max-w-lg rounded-[1.5rem] border bg-white/8 p-2 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.6)] backdrop-blur-md">
 			<label for="citizen" class="block px-3 pt-2 text-sm font-semibold">{t('start.title')}</label>
 			<p class="px-3 pb-2 text-xs text-pretty text-muted-foreground">{t('home.start.lead')}</p>
@@ -95,15 +114,31 @@
 	<p class="eyebrow">{t('home.how.eyebrow')}</p>
 	<h2 id="how" class="headline mt-3">{t('home.how')}</h2>
 	<ol class="relative mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-		{#each steps as step, i (step)}
+		{#each sharedSteps.length ? sharedSteps : steps.map((step) => ({ title: t(`home.how.${step}`), text: t(`home.how.${step}.text`) })) as step, i (i)}
 			<li class="relative rounded-[1.5rem] border bg-card p-6 shadow-soft">
 				<span class="flex size-10 items-center justify-center rounded-full bg-gradient-to-br from-primary to-cyan-500 text-sm font-semibold text-white shadow-[0_8px_20px_-6px] shadow-primary/60">{i + 1}</span>
-				<h3 class="mt-5 text-lg leading-snug font-semibold">{t(`home.how.${step}`)}</h3>
-				<p class="mt-2 text-sm text-pretty text-muted-foreground">{t(`home.how.${step}.text`)}</p>
+				<h3 class="mt-5 text-lg leading-snug font-semibold">{step.title}</h3>
+				{#if step.text}<p class="mt-2 text-sm text-pretty text-muted-foreground">{step.text}</p>{/if}
 			</li>
 		{/each}
 	</ol>
 </section>
+
+<!-- ADR-073: questions and answers from the operator's shared content, when it has any. -->
+{#if questions.length}
+	<section class="reveal px-1 pt-20 sm:px-4 sm:pt-28" aria-labelledby="faq">
+		<p class="eyebrow">{t('home.faq.eyebrow')}</p>
+		<h2 id="faq" class="headline mt-3">{t('home.faq')}</h2>
+		<div class="mt-8 grid gap-2">
+			{#each questions as item, i (i)}
+				<details class="group rounded-2xl border bg-card px-5 py-4 shadow-soft">
+					<summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-medium">{item.q}<ChevronDown class="size-4 shrink-0 transition-transform group-open:rotate-180" /></summary>
+					<p class="mt-3 text-sm whitespace-pre-line text-pretty text-muted-foreground">{item.a}</p>
+				</details>
+			{/each}
+		</div>
+	</section>
+{/if}
 
 <!-- Data control: the traveller's rights, on a calm panel. -->
 <section class="reveal mt-20 px-1 sm:mt-28 sm:px-4" aria-labelledby="control">

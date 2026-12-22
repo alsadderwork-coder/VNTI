@@ -1210,7 +1210,7 @@
         },
         "applications": {
           "acceptNonMemberNationals": true,
-          "paymentMode": "single",
+          "paymentMode": "perCountry",
           "cardIssue": "automatic",
           "exchangeRates": {
             "TTD": 23.0,

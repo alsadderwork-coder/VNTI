@@ -375,6 +375,15 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A365 | Fees after the Fees page is removed | The node keeps `GET /products/fees` and `GET /products/{id}/fees`; only the portal page goes | The Services list and the Fees tab still read them; removing an endpoint gains nothing | Remove the list endpoint and have the Services list compute its totals |
 | A366 | Several services per country after the Pre-clearance page | Data model, node API, clone and package import unchanged; extra products are listed on the page under "Other services in this country" | Keeps a future second programme (lanes-only, crew, paid express) a screen change, not a rebuild | Block clone and import of new product codes |
 | A367 | Which service the Pre-clearance page shows | One with a published version first, then a code ending in -PRECLEARANCE, then the most recent | Every seeded country has exactly one such service; the apply page's own pick (ADR-053, first authorisation service) agrees for seeded data | Add a "main service" flag in Country settings |
+| A368 | Applications already submitted with single payment | The engine code that reads them stays until the next data reset; nothing new can choose it (ADR-073) | Removing the code now would strand demo data that is already in a stack | Remove the code and migrate old applications |
+| A369 | Demo default collection mode | `VNTI_PAYMENT_COLLECTION` defaults to `country`; one node can differ with `Payments__Collection` | Keeps ADR-032 behaviour unless the key is set | Default to `operator` |
+| A370 | Settlement period | A statement takes every paid payment of the country and currency not yet in a statement, up to the moment it is prepared; there is no date range | Simple and no payment can be missed or counted twice | Statements per calendar month |
+| A371 | Transfer amount | Must equal the government net of the statement exactly; part payments are not recorded | One transfer per statement keeps reconciliation simple | Allow part payments with a balance |
+| A372 | Operator merchant | One simulator merchant `operator` for every country; the checkout keeps the country's currency | Demo only; production needs a licensed provider with split payouts (ADR-073 4.4) | One merchant per currency |
+| A373 | Forwarding the provider's events to nodes | Every 15 seconds, events not yet accepted by the node, for 2 days; after that the node's own reconciliation call still finds the payment | The node already reconciles open orders | Park and replay from the operator portal |
+| A374 | Refund split | A refund is spread over the payment's lines in proportion to their amounts (two decimals, the remainder on the last line) | The node refunds a total, not per line | Refund per line |
+| A375 | Shared content sync and country choices | Each home service pulls every 5 minutes; hidden sections and the country notice are configuration (`Home:SharedContent`), not a government portal page | Small change, the content is the operator's | A government portal page for them |
+| A376 | Operator Countries page | Shows the countries configured on the operator and whether each has a secret; it cannot read a node's collection mode | The operator has no channel to read node settings | Nodes report their mode to the operator |
 
 ## Open items that need Ahmad or real environments
 
@@ -422,3 +431,6 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O40 | Closed 19 December 2026: app screen for information requests with documents and form; Suspended and Revoked described (A328) | Closed |
 | O41 | Workflow export (format 2) does not carry risk matrices: an imported workflow that names one fails submission until a matrix with that code is published on the importing node; the dry run does not evaluate risk | Next workflow round |
 | O42 | Closed 21 December 2026 (ADR-071): "Applies to" is enforced at submission, "Auto process" removed, each information step writes info.<stepId>.result | Closed |
+| O43 | Operator portal: accounts are seeded from configuration; no account management, MFA, password reset or dual control for content publishing and transfers | Before any real operator use |
+| O44 | The mobile app does not show the shared home page content | Mobile round |
+| O45 | The operator API and portal are in Docker Compose only: the Helm charts and the hosted (Caddy) overlay do not include them yet | Next deployment round |

@@ -56,3 +56,10 @@ Ahmad, 13:36 UTC, answering the re-run investment review: "its Revenue base case
 - **VNTI is a standalone business**, not an AMAN product line. The products stay technically independent of AMAN (CLAUDE.md section 2); this records the commercial decision.
 - No code change follows from either decision. A66 is amended; the fee schedule and statement keep working as before.
 
+
+## Amendment (22 December 2026): operator collection per country (ADR-073)
+
+Each country's own merchant (A.2) is now the default collection mode, `country`, not the only one. A node in
+`operator` mode opens its checkouts through the operator payment service, which collects, keeps the platform lines
+and settles the government lines with the country by statement. The signed platform statement above stays for
+countries in `country` mode.

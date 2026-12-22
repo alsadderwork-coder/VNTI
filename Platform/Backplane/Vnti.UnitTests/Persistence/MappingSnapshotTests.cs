@@ -15,6 +15,7 @@ public sealed class MappingSnapshotTests
     [InlineData(StoreKind.Home)]
     [InlineData(StoreKind.Vault)]
     [InlineData(StoreKind.Node)]
+    [InlineData(StoreKind.Operator)]
     public void Generated_mapping_matches_committed_snapshot(StoreKind store)
     {
         var actual = Normalise(SessionFactoryBuilder.ExportMappingXml(store));

@@ -12,7 +12,7 @@ COPY Platform/Simulation Platform/Simulation
 COPY Platform/Mobile/Vnti.Mrtd Platform/Mobile/Vnti.Mrtd
 COPY Platform/Cloud/trust Platform/Cloud/trust
 RUN set -e; \
-    for p in Vnti.Api.Main Vnti.Api.Integration Vnti.Admin; do \
+    for p in Vnti.Api.Main Vnti.Api.Integration Vnti.Api.Operator Vnti.Admin; do \
       dotnet publish "Platform/Backplane/$p/$p.csproj" -c Release -o "/out/$p"; \
     done; \
     for c in Jamaica TrinidadAndTobago Barbados Guyana Bahamas Haiti Suriname Belize Jordan Kenya Rwanda Uganda Ghana Nigeria Senegal CoteDIvoire Angola Zambia SouthAfrica; do \

@@ -1,0 +1,279 @@
+<?xml version="1.0" encoding="utf-8"?>
+<hibernate-mapping xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" namespace="Vnti.Core.Domain.Entities" assembly="Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" xmlns="urn:nhibernate-mapping-2.2">
+  <class name="AuditEvent" table="audit_event" mutable="false">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="Sequence" column="sequence" not-null="true" />
+    <property name="OccurredAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
+    <property name="CountryCode">
+      <column name="country_code" unique="false" sql-type="text" />
+    </property>
+    <property name="ActorId">
+      <column name="actor_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ActorRole">
+      <column name="actor_role" unique="false" sql-type="text" />
+    </property>
+    <property name="Action">
+      <column name="action" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="TargetType">
+      <column name="target_type" unique="false" sql-type="text" />
+    </property>
+    <property name="TargetId">
+      <column name="target_id" unique="false" sql-type="text" />
+    </property>
+    <property name="Outcome">
+      <column name="outcome" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Reason">
+      <column name="reason" unique="false" sql-type="text" />
+    </property>
+    <property name="Purpose">
+      <column name="purpose" unique="false" sql-type="text" />
+    </property>
+    <property name="CorrelationId">
+      <column name="correlation_id" unique="false" sql-type="text" />
+    </property>
+    <property name="PreviousHash">
+      <column name="previous_hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Hash">
+      <column name="hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+  </class>
+  <class name="AuditChainHead" table="audit_chain_head">
+    <id name="Id" column="id" type="Int32">
+      <generator class="assigned" />
+    </id>
+    <property name="LastSequence" column="last_sequence" not-null="true" />
+    <property name="LastHash">
+      <column name="last_hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+  </class>
+  <class name="UserAccount" table="user_account">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="Kind" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.AccountKind, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="kind" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Email">
+      <column name="email" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="PasswordHash">
+      <column name="password_hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CountryCode">
+      <column name="country_code" unique="false" sql-type="text" />
+    </property>
+    <property name="Role">
+      <column name="role" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="DisplayName">
+      <column name="display_name" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="EmailVerifiedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="email_verified_at" />
+    <property name="EmailVerificationCodeHash">
+      <column name="email_verification_code_hash" unique="false" sql-type="text" />
+    </property>
+    <property name="PasswordResetHash">
+      <column name="password_reset_hash" unique="false" sql-type="text" />
+    </property>
+    <property name="FailedSignIns" column="failed_sign_ins" not-null="true" />
+    <property name="LockedUntil" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="locked_until" />
+    <property name="SecondFactor">
+      <column name="second_factor" unique="false" sql-type="text" />
+    </property>
+    <property name="Active" column="active" not-null="true" />
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+  </class>
+  <class name="RefreshToken" table="refresh_token">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="AccountId" column="account_id" not-null="true" />
+    <property name="FamilyId" column="family_id" not-null="true" />
+    <property name="TokenHash">
+      <column name="token_hash" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="IssuedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="issued_at" not-null="true" />
+    <property name="ExpiresAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expires_at" not-null="true" />
+    <property name="UsedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="used_at" />
+    <property name="RevokedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="revoked_at" />
+  </class>
+  <class name="OperatorPayment" table="operator_payment">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="CountryCode">
+      <column name="country_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ApplicationNumber">
+      <column name="application_number" unique="false" sql-type="text" />
+    </property>
+    <property name="Description">
+      <column name="description" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Amount">
+      <column name="amount" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="Currency">
+      <column name="currency" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="LinesJson">
+      <column name="lines_json" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Status">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Refunded">
+      <column name="refunded" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="CheckoutId">
+      <column name="checkout_id" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CheckoutUrl">
+      <column name="checkout_url" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="NodeWebhookUrl">
+      <column name="node_webhook_url" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="PaidAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="paid_at" />
+    <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
+  </class>
+  <class name="OperatorPaymentEvent" table="operator_payment_event">
+    <id name="Id" type="String">
+      <column name="id" sql-type="text" />
+      <generator class="assigned" />
+    </id>
+    <property name="PaymentId" column="payment_id" not-null="true" />
+    <property name="Type">
+      <column name="type" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Body">
+      <column name="body" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ReceivedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="received_at" not-null="true" />
+    <property name="ForwardStatus" column="forward_status" not-null="true" />
+    <property name="ForwardedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="forwarded_at" />
+  </class>
+  <class name="OperatorLedgerEntry" table="operator_ledger_entry">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="PaymentId" column="payment_id" not-null="true" />
+    <property name="CountryCode">
+      <column name="country_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Kind">
+      <column name="kind" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="LineCode">
+      <column name="line_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Recipient">
+      <column name="recipient" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="AccountCode">
+      <column name="account_code" unique="false" sql-type="text" />
+    </property>
+    <property name="Amount">
+      <column name="amount" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="TaxAmount">
+      <column name="tax_amount" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="Currency">
+      <column name="currency" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Reference">
+      <column name="reference" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="OccurredAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="occurred_at" not-null="true" />
+    <property name="StatementId" column="statement_id" />
+  </class>
+  <class name="OperatorStatement" table="operator_statement">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="CountryCode">
+      <column name="country_code" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Currency">
+      <column name="currency" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="PeriodFrom" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="period_from" not-null="true" />
+    <property name="PeriodTo" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="period_to" not-null="true" />
+    <property name="GovernmentNet">
+      <column name="government_net" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="PlatformNet">
+      <column name="platform_net" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="TaxIncluded">
+      <column name="tax_included" not-null="true" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="Entries" column="entries" not-null="true" />
+    <property name="BodyJson">
+      <column name="body_json" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Digest">
+      <column name="digest" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="Status">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="PreparedBy">
+      <column name="prepared_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="PreparedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="prepared_at" not-null="true" />
+    <property name="TransferReference">
+      <column name="transfer_reference" unique="false" sql-type="text" />
+    </property>
+    <property name="TransferredOn" type="NHibernate.Type.DateOnlyAsDateType, NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4" column="transferred_on" />
+    <property name="TransferAmount">
+      <column name="transfer_amount" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="RecordedBy">
+      <column name="recorded_by" unique="false" sql-type="text" />
+    </property>
+    <property name="RecordedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="recorded_at" />
+  </class>
+  <class name="SharedContentVersion" table="shared_content_version">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="VersionNumber" column="version_number" not-null="true" />
+    <property name="Status">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="BodyJson">
+      <column name="body_json" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ChangeNote">
+      <column name="change_note" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedBy">
+      <column name="created_by" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="UpdatedBy">
+      <column name="updated_by" unique="false" sql-type="text" />
+    </property>
+    <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" />
+    <property name="PublishedBy">
+      <column name="published_by" unique="false" sql-type="text" />
+    </property>
+    <property name="PublishedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="published_at" />
+    <property name="SignedBundle">
+      <column name="signed_bundle" unique="false" sql-type="text" />
+    </property>
+  </class>
+</hibernate-mapping>

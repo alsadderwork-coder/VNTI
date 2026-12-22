@@ -1,16 +1,14 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.DependencyInjection;
-using Vnti.Api.Common;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
-/// ADR-049 with the country packs: JM publishes a home approval and takes one payment for every country (single
-/// payment); TT runs its own workflow for Jamaican citizens. A Jamaican citizen is approved at home first, pays once,
-/// TT receives the application already paid, and the card is released only when every country has decided. When
-/// the home country refuses, TT never receives the application and the share collected for TT is refunded.
+/// ADR-049 with the country packs, as ADR-073 changed it: JM publishes a home approval; TT runs its own workflow for
+/// Jamaican citizens. A Jamaican citizen pays JM's fee and is approved at home first; TT then asks for its own fee
+/// before its review, and the card is released only when every country has decided. When the home country refuses,
+/// TT never receives the application and never charges.
 /// </summary>
 public sealed class HomeFirstTests(PostgresFixture postgres)
 {
@@ -25,7 +23,7 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         });
 
     [Fact]
-    public async Task A_citizen_is_approved_at_home_first_pays_once_and_the_card_waits_for_every_country()
+    public async Task A_citizen_is_approved_at_home_first_each_country_charges_before_its_review_and_the_card_waits_for_every_country()
     {
         await using var stack = await StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
@@ -36,9 +34,9 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"home-first-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(home, "Keisha", $"Home{Guid.NewGuid():N}"[..12], $"HF{Random.Shared.Next(1000000, 9999999)}", ct, nationality: "JAM");
 
-        var preview = await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/api/traveller/submissions/first-approval", ct), p => p.GetProperty("kind").GetString() == "home" && p.GetProperty("paymentMode").GetString() == "single", "home approval preview");
+        var preview = await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/api/traveller/submissions/first-approval", ct), p => p.GetProperty("kind").GetString() == "home", "home approval preview");
         Assert.Equal("JM-HOME-APPROVAL", preview.GetProperty("productCode").GetString());
-        Assert.Equal("single", preview.GetProperty("paymentMode").GetString());
+        Assert.Equal("perCountry", preview.GetProperty("paymentMode").GetString());
 
         (await home.PostAsJsonAsync("/api/traveller/submissions", new
         {
@@ -46,19 +44,20 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
             items = new[] { new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers = Answers } },
         }, ct)).EnsureSuccessStatusCode();
 
-        // One payment, to JM, that includes TT's fee converted at JM's published rate; TT waits.
+        // JM's own fee only; TT waits for the home approval.
         var drafts = await DraftsAsync(home, d => StatusOf(d, "HomeApproval") == "PaymentRequired", "home approval asks for payment", ct);
         Assert.Equal("WaitingForApproval", StatusOf(drafts, "Destination"));
         var gate = drafts.Single(d => d.GetProperty("role").GetString() == "HomeApproval");
-        Assert.Contains(gate.GetProperty("quote").GetProperty("lines").EnumerateArray(), l => l.GetProperty("code").GetString() == "member-TT");
-        Assert.Equal("JMD", gate.GetProperty("quote").GetProperty("currency").GetString());
+        Assert.DoesNotContain(gate.GetProperty("quote").GetProperty("lines").EnumerateArray(), l => l.GetProperty("code").GetString()!.StartsWith("member-", StringComparison.Ordinal));
         (await sim.PostAsync($"/payments/v1/checkouts/{gate.GetProperty("checkoutUrl").GetString()!.Split('/').Last()}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
 
-        // JM decides (an officer if its rules send the case to review), then TT receives the application already paid.
+        // JM decides (an officer if its rules send the case to review); TT then asks for its own fee before it reviews.
         await DecideAsync(stack, home, "JM", "HomeApproval", grant: true, ct);
-        drafts = await DraftsAsync(home, d => StatusOf(d, "Destination") is "InAssessment" or "UnderReview" or "Granted", "TT received, already paid", ct);
+        drafts = await DraftsAsync(home, d => StatusOf(d, "Destination") == "PaymentRequired", "TT asks for its fee", ct);
         var tt = drafts.Single(d => d.GetProperty("role").GetString() == "Destination");
-        Assert.True(tt.GetProperty("prepaid").GetBoolean());
+        Assert.False(tt.GetProperty("prepaid").GetBoolean());
+        (await sim.PostAsync($"/payments/v1/checkouts/{tt.GetProperty("checkoutUrl").GetString()!.Split('/').Last()}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
+        await DraftsAsync(home, d => StatusOf(d, "Destination") is "InAssessment" or "UnderReview" or "Granted", "TT reviews once paid", ct);
 
         // The card is held while TT has not decided.
         var submission = await SubmissionAsync(home, ct);
@@ -78,7 +77,6 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         // ADR-069: the Jamaican citizens workflow names TT's CARICOM matrix, pinned at version 1 when the seed published it.
         Assert.Equal("CARICOM v1", ttDetail.GetProperty("risk").GetProperty("matrix").GetString());
         Assert.Equal("destination", ttDetail.GetProperty("submission").GetProperty("stage").GetString());
-        Assert.Equal("JM", ttDetail.GetProperty("submission").GetProperty("paidTo").GetString());
 
         // OP item 25: TT's service uses the first approval, so the package says JM, the home country, approved it first.
         var firstApproved = ttDetail.GetProperty("package").GetProperty("firstApprovedBy");
@@ -91,7 +89,7 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_home_refusal_stops_the_others_and_refunds_their_share()
+    public async Task A_home_refusal_stops_the_others_before_they_charge()
     {
         await using var stack = await StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
@@ -116,12 +114,9 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         var drafts = await DraftsAsync(home, d => StatusOf(d, "Destination") == "NotForwarded", "TT not sent", ct);
         Assert.False(drafts.Single(d => d.GetProperty("role").GetString() == "Destination").GetProperty("prepaid").GetBoolean());
 
-        // The node's job refunds the share it collected for TT; the JM fee itself is kept.
-        await stack.Nodes["JM"].Services.GetRequiredService<NodeJobsWorker>().RunOnceAsync(ct);
-        var jmOfficer = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
-        var jmCase = (await jmOfficer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications", ct))[0].GetProperty("id").GetGuid();
-        var detail = await jmOfficer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{jmCase}", ct);
-        Assert.True(detail.GetProperty("submission").GetProperty("collectedShareRefunded").GetBoolean());
+        // TT never asked for a fee: no order on its node, nothing to refund.
+        var ttOfficer = await TravellerFlow.SignedInAsync(stack, "TT", "officer@tt.vnti.test");
+        Assert.Equal(0, (await ttOfficer.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications", ct)).GetArrayLength());
         var submission = await SubmissionAsync(home, ct);
         Assert.Equal(JsonValueKind.Null, submission.GetProperty("cardReleasedAt").ValueKind);
     }

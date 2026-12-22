@@ -5,6 +5,7 @@
     <Project Path="Platform/Backplane/Vnti.Api.Common/Vnti.Api.Common.csproj" />
     <Project Path="Platform/Backplane/Vnti.Api.Integration/Vnti.Api.Integration.csproj" />
     <Project Path="Platform/Backplane/Vnti.Api.Main/Vnti.Api.Main.csproj" />
+    <Project Path="Platform/Backplane/Vnti.Api.Operator/Vnti.Api.Operator.csproj" />
     <Project Path="Platform/Backplane/Vnti.Api.Workflow/Vnti.Api.Workflow.csproj" />
     <Project Path="Platform/Backplane/Vnti.Contracts/Vnti.Contracts.csproj" />
     <Project Path="Platform/Backplane/Vnti.Core/Vnti.Core.csproj" />

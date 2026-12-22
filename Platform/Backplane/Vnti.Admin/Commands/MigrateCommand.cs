@@ -19,13 +19,13 @@ public static partial class MigrateCommand
     public static async Task<int> RunAsync(string[] args)
     {
         // Runs the migrations of one store per invocation (ADR-010), in a pipeline step or Kubernetes Job.
-        // Usage: Vnti.Admin migrate <home|vault|node> [country-code] [--create-database]
+        // Usage: Vnti.Admin migrate <home|vault|node|operator> [country-code] [--create-database]
         // The connection string comes from the VNTI_MIGRATOR_CONNECTION environment variable, never from arguments.
         var createDatabase = args.Contains(CreateDatabaseFlag, StringComparer.Ordinal);
         args = [.. args.Where(a => a != CreateDatabaseFlag)];
         if (args.Length is < 1 or > 2 || !Enum.TryParse<StoreKind>(args[0], ignoreCase: true, out var store))
         {
-            await Console.Error.WriteLineAsync("Usage: Vnti.Admin migrate <home|vault|node> [country-code]");
+            await Console.Error.WriteLineAsync("Usage: Vnti.Admin migrate <home|vault|node|operator> [country-code]");
             return 2;
         }
 

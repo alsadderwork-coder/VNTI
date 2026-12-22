@@ -15,6 +15,9 @@
 # Redis cache and Kafka transport (ADR-043): off by default (the demo). To run as production does, switch both on
 # and start their containers:
 #   VNTI_REDIS=true VNTI_KAFKA=true docker compose -f Platform/Cloud/docker-compose.yml --profile redis-kafka up --build
+# Operator collection (ADR-073): every node collects through the operator payment service instead of its own merchant:
+#   VNTI_PAYMENT_COLLECTION=operator docker compose -f Platform/Cloud/docker-compose.yml up --build
+# The operator portal is at http://localhost:3020 either way (shared home page content, payments, settlement).
 # OpenSearch sync (ADR-045): off by default. To search cases and authorisations from OpenSearch:
 #   VNTI_OPENSEARCH=true docker compose -f Platform/Cloud/docker-compose.yml --profile opensearch up --build
 name: vnti
@@ -32,6 +35,10 @@ x-backplane: &backplane
     Kafka__Partitions: "3"
     OpenSearch__IsEnabled: ${VNTI_OPENSEARCH:-false}
     OpenSearch__Url: http://opensearch:9200
+    # ADR-073: who collects the fees of every node: its own merchant (country, the default) or the operator
+    # (operator). One country can differ with a Payments__Collection line in its node env file.
+    Payments__Collection: ${VNTI_PAYMENT_COLLECTION:-country}
+    Payments__OperatorBaseUrl: http://operator-api:8080
   restart: unless-stopped
 
 services:
@@ -173,6 +180,43 @@ services:
       # ADR-050: the simulated civil register keeps its records in its own database (vnti_simulation).
       postgres:
         condition: service_healthy
+
+  # ADR-073: the operator service (outside every country deployment) and its portal: fees collected for countries in
+  # operator mode, settlement statements, and the signed shared traveller home page content.
+  operator-api:
+    <<: *backplane
+    command: ["operator.env", "Vnti.Api.Operator"]
+    ports:
+      - "5600:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+      simulators:
+        condition: service_started
+
+  operator-portal:
+    build:
+      context: ../Frontplane
+      dockerfile: ../Cloud/docker/portal.Dockerfile
+      args:
+        APP: Vnti.Web.Operator
+    image: vnti-operator-portal:local
+    environment:
+      OPERATOR_API_URL: http://operator-api:8080
+      ORIGIN: http://localhost:3020
+      # Development only: the sign-in page lists the demo operator staff. Never set in Helm.
+      VNTI_TEST_USERS_FILE: /secrets/test-users-operator.json
+      VNTI_ALLOW_TEST_USERS: "true"
+    volumes:
+      - ./secrets:/secrets:ro
+    ports:
+      - "3020:3000"
+    depends_on:
+      devsetup:
+        condition: service_completed_successfully
+      operator-api:
+        condition: service_started
+    restart: unless-stopped
 
   # ADR-044: per country one Business host (gRPC adapters to outside systems, internal only) and, per deployment, a main
   # host (people: traveller, officer, workflow, payments; published port) and an integration host (the only way in from

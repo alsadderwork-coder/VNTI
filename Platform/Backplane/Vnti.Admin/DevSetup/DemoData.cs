@@ -51,6 +51,13 @@ public static class DemoData
             WriteUsers(Path.Combine(directory, $"test-users-home-{country}.json"), StaffAccounts(ReadEnv(homeEnv)));
         }
 
+        // ADR-073: the operator portal's demo staff.
+        var operatorEnv = Path.Combine(directory, OperatorFiles.EnvFile);
+        if (File.Exists(operatorEnv))
+        {
+            WriteUsers(Path.Combine(directory, "test-users-operator.json"), StaffAccounts(ReadEnv(operatorEnv), "Operator__Accounts"));
+        }
+
         var simulators = ReadEnv(simulatorsEnv);
         if (!simulators.TryGetValue("Simulator__Seed__TravellerPassword", out var travellerPassword))
         {
@@ -90,22 +97,22 @@ public static class DemoData
         }
     }
 
-    private static List<TestUser> StaffAccounts(Dictionary<string, string> env)
+    private static List<TestUser> StaffAccounts(Dictionary<string, string> env, string prefix = "Seed__Accounts")
     {
         var accounts = new List<TestUser>();
-        for (var i = 0; env.TryGetValue($"Seed__Accounts__{i}__Email", out var email); i++)
+        for (var i = 0; env.TryGetValue($"{prefix}__{i}__Email", out var email); i++)
         {
             accounts.Add(new TestUser(
-                env.GetValueOrDefault($"Seed__Accounts__{i}__DisplayName") ?? email,
+                env.GetValueOrDefault($"{prefix}__{i}__DisplayName") ?? email,
                 email,
-                env.GetValueOrDefault($"Seed__Accounts__{i}__Password") ?? string.Empty,
-                env.GetValueOrDefault($"Seed__Accounts__{i}__Role") ?? string.Empty));
+                env.GetValueOrDefault($"{prefix}__{i}__Password") ?? string.Empty,
+                env.GetValueOrDefault($"{prefix}__{i}__Role") ?? string.Empty));
         }
 
         return accounts;
     }
 
-    private static Dictionary<string, string> ReadEnv(string path) =>
+    internal static Dictionary<string, string> ReadEnv(string path) =>
         File.ReadAllLines(path)
             .Where(l => l.Length > 0 && !l.StartsWith('#') && l.Contains('='))
             .Select(l => (Key: l[..l.IndexOf('=')], Value: l[(l.IndexOf('=') + 1)..]))
