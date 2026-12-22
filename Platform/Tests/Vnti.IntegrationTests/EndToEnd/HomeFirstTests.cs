@@ -44,12 +44,13 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
             items = new[] { new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers = Answers } },
         }, ct)).EnsureSuccessStatusCode();
 
-        // JM's own fee only; TT waits for the home approval.
-        var drafts = await DraftsAsync(home, d => StatusOf(d, "HomeApproval") == "PaymentRequired", "home approval asks for payment", ct);
+        // JM's own fee only, which is zero for the seeded home approval, so JM starts at once; TT waits for it.
+        var drafts = await DraftsAsync(home, d => StatusOf(d, "HomeApproval") is "InAssessment" or "UnderReview" or "Granted"
+            && d.Single(x => x.GetProperty("role").GetString() == "HomeApproval").GetProperty("quote").ValueKind == JsonValueKind.Object, "home approval starts without payment", ct);
         Assert.Equal("WaitingForApproval", StatusOf(drafts, "Destination"));
         var gate = drafts.Single(d => d.GetProperty("role").GetString() == "HomeApproval");
         Assert.DoesNotContain(gate.GetProperty("quote").GetProperty("lines").EnumerateArray(), l => l.GetProperty("code").GetString()!.StartsWith("member-", StringComparison.Ordinal));
-        (await sim.PostAsync($"/payments/v1/checkouts/{gate.GetProperty("checkoutUrl").GetString()!.Split('/').Last()}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
+        Assert.Equal(0m, gate.GetProperty("quote").GetProperty("total").GetDecimal());
 
         // JM decides (an officer if its rules send the case to review); TT then asks for its own fee before it reviews.
         await DecideAsync(stack, home, "JM", "HomeApproval", grant: true, ct);
@@ -76,7 +77,8 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         Assert.Equal(JsonValueKind.Object, ttDetail.GetProperty("risk").ValueKind);
         // ADR-069: the Jamaican citizens workflow names TT's CARICOM matrix, pinned at version 1 when the seed published it.
         Assert.Equal("CARICOM v1", ttDetail.GetProperty("risk").GetProperty("matrix").GetString());
-        Assert.Equal("destination", ttDetail.GetProperty("submission").GetProperty("stage").GetString());
+        // Paid to TT itself (ADR-073): no share collected by another country, so the case shows no submission part.
+        Assert.Equal(JsonValueKind.Null, ttDetail.GetProperty("submission").ValueKind);
 
         // OP item 25: TT's service uses the first approval, so the package says JM, the home country, approved it first.
         var firstApproved = ttDetail.GetProperty("package").GetProperty("firstApprovedBy");
@@ -108,7 +110,6 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
             consentGiven = true,
             items = new[] { new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers = Answers } },
         }, ct)).EnsureSuccessStatusCode();
-        await TravellerFlow.PayInOrderAsync(home, sim, 1, ct);
 
         await DecideAsync(stack, home, "JM", "HomeApproval", grant: false, ct);
         var drafts = await DraftsAsync(home, d => StatusOf(d, "Destination") == "NotForwarded", "TT not sent", ct);
