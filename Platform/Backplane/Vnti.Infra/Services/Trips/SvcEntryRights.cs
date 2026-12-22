@@ -92,7 +92,7 @@ public sealed class SvcEntryRights(
         var order = PaymentOrder.Create(Guid.CreateVersion7(), application.Id, quote.Total, quote.Currency, JsonSerializer.Serialize(quote, Outbox.JsonOptions), now);
         order.EntryRightId = right.Id;
         var checkout = await payments.CreateCheckoutAsync(
-            new CheckoutRequest(order.Id, quote.Total, quote.Currency, $"{label} ({right.Number})", node.PaymentReturnUrlFor(application.HomeDeployment), new Uri(node.IntegrationBaseUrl, "/payments/v1/webhook"))
+            new CheckoutRequest(order.Id, quote.Total, quote.Currency, $"{label} ({right.Number})", node.TripsReturnUrlFor(application.HomeDeployment), new Uri(node.IntegrationBaseUrl, "/payments/v1/webhook"))
             {
                 Lines = [new CheckoutLine(quote.Lines[0].Code, label, FeeRecipients.Government, null, type.Fee, null)],
                 Reference = right.Number,

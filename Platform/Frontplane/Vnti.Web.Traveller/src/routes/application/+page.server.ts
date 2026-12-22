@@ -3,9 +3,11 @@ import { message } from '@vnti/bff';
 import { api } from '#lib/server/api.js';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import { members as loadMembers } from '#lib/server/members.js';
+import { captureUrl, takeIdentityResult } from '#lib/server/capture.js';
 import { offeredServices } from '#lib/server/offer.js';
 import { clearFlow, readFlow, steps, writeFlow, type Step } from '#lib/server/flow.js';
 import * as profileActions from '#lib/server/profile-actions.js';
+import { applicationCheckout } from '#lib/server/checkout.js';
 import { controlsOf, formFor } from '@vnti/ui/applicant-form.svelte';
 import { i18n } from '#lib/i18n.js';
 import type { CatalogueItem, CountryProfile, DocumentTypeView, Employer, FirstApprovalPreview, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
@@ -84,7 +86,10 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		withheld,
 		employer: c.employer,
 		firstApproval: c.firstApproval,
-		nationality
+		nationality,
+		// Ahmad 22 December 2026: the identity check runs on the provider's hosted page and comes back here.
+		identityCapture: captureUrl(url.origin, '/application'),
+		identityError: takeIdentityResult(cookies) ?? null
 	};
 };
 
@@ -150,6 +155,8 @@ export const actions: Actions = {
 			return fail(400, { section: 'review', error: message(error) });
 		}
 		clearFlow(cookies);
-		redirect(303, '/applications?submitted=1');
+		// Straight to the payment page when a fee is due (the home application fee), as with a real provider.
+		const checkout = await applicationCheckout(cookies);
+		redirect(303, checkout ?? '/applications?submitted=1');
 	}
 };

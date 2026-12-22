@@ -218,7 +218,7 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 
 | ID | Rule | Status | Source |
 |---|---|---|---|
-| BR-PAY-06 | The home approval service carries the one application fee; destination pre-clearance services take no payment, except TT which keeps a test fee | BUILT | FR-PAY-020 |
+| BR-PAY-06 | The home approval service carries the one application fee; destination pre-clearance services take no payment (TT's former test fee is a trip-time entry right since SRS v3.18) | BUILT | FR-PAY-020, FR-APP-037 |
 | BR-PAY-07 | The pre-clearance service version's Fees tab has "Entry rights at trip time": entry types with code, name in every content language, nationalities, fee, entries (empty = unlimited), stay days and valid days (empty = until the pre-clearance ends) | BUILT | FR-PAY-021 |
 | BR-PAY-08 | A paid entry right is issued through the country's eVisa system (simulated); each border entry uses one entry; the trip path can read trip.entryRight.type, trip.entryRight.entriesLeft and trip.entryRight.evisaReference | BUILT | FR-PAY-023, FR-PAY-024 |
 

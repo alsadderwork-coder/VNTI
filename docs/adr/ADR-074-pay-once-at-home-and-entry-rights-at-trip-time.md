@@ -158,3 +158,21 @@ progress, and a platform fee line on entry rights.
 - By default every member receives every applicant: more officer workload per country, paid by reciprocity (1.2).
 - The visa remains a sovereign act of the destination's own system; each country must confirm that a visa applied for
   through VNTI is lawful under its law, and provide an eVisa interface (simulated in the demo).
+
+## Amendment, 22 December 2026: no destination charges at application
+
+Ahmad, 13:33 UTC, after testing PR 58: "we agreed that in the application submit it will not take any fees except the
+home profile fees, the country fees will be applied when i add a trip and i want to get pre-clearance, then if the
+destination country want to charge me i will pay it there". So:
+
+- TT no longer charges its test fee before its review. Its seed has no application fee and sells a synthetic trip-time
+  entry right instead: visitor-90, one entry within 90 days of issue, TTD 200, to JOR and SYR nationals. The demo then
+  has two destinations selling entry rights (JM and TT) and none charging at application.
+- The model still allows a country to set an application fee on its pre-clearance service (government portal,
+  Pre-clearance, Fees tab), which puts its case in AwaitingPayment before review (FR-PAY-015). Whether that option is
+  removed is Ahmad's decision (open item O49).
+- 13:36 and 13:37 UTC: every payment, and every other step a real provider hosts, runs on the provider's page and comes
+  back: the SimPay checkout after submitting, adding countries or requesting an entry right (entry rights return to the
+  trips page), and the SimID Verify hosted capture for the profile's, the guided application's and the trip's identity
+  check (SRS 6.28).
+

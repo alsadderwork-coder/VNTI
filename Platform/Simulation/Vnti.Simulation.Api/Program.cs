@@ -411,26 +411,37 @@ app.MapPost("/national/v1/{country}/arrival-card", (string country, NationalCase
 app.MapPost("/identity/v1/{country}/sessions", (string country, IdentitySessionStart request, SimulatorState state, SimulatorOptions settings) =>
     IdentitySessions.Start(country, request, state, settings));
 app.MapGet("/identity", () => Results.Content(IdentitySessions.List(), "text/html"));
-app.MapGet("/identity/{id}", (string id) => IdentitySessions.Page(id));
+app.MapGet("/identity/{id}", (string id, [Microsoft.AspNetCore.Mvc.FromQuery(Name = "return")] string? returnTo) => IdentitySessions.Page(id, returnTo));
 app.MapPost("/identity/{id}", async (string id, HttpRequest http, SimulatorOptions settings, IHttpClientFactory clients) =>
 {
     var form = await http.ReadFormAsync();
+    var returnTo = IdentitySessions.SafeReturn(form["return"].ToString());
     var (session, status) = await IdentitySessions.CompleteAsync(id, form["outcome"].ToString(), settings, clients, json);
     if (session is null && IdentitySessions.Sessions.TryGetValue(id, out var done))
     {
         // Already completed (second click, back button): show the result again, send nothing.
-        return Results.Content(IdentitySessions.ResultPage(done, null), "text/html");
+        return Results.Content(IdentitySessions.ResultPage(done, null, returnTo), "text/html");
     }
 
     return session is null
         ? Results.NotFound()
-        : Results.Content(IdentitySessions.ResultPage(session, status), "text/html");
+        : Results.Content(IdentitySessions.ResultPage(session, status, returnTo), "text/html");
 }).DisableAntiforgery();
 app.MapPost("/identity/v1/sessions/{id}/complete", async (string id, string outcome, SimulatorOptions settings, IHttpClientFactory clients) =>
 {
     var (session, status) = await IdentitySessions.CompleteAsync(id, outcome, settings, clients, json);
     return session is null ? Results.NotFound() : Results.Ok(new { status = session.Status, callbackStatus = status });
 });
+
+// Home identity check as a hosted capture (Ahmad 22 December 2026): the traveller portal sends the traveller here and gets
+// back a capture reference, which the home service then checks with /kyc/v1/verifications.
+app.MapGet("/capture", (string? country, [Microsoft.AspNetCore.Mvc.FromQuery(Name = "return")] string? returnTo) =>
+    Results.Content(HostedCapture.Page(country, IdentitySessions.SafeReturn(returnTo)), "text/html"));
+app.MapPost("/capture", async (HttpRequest http) =>
+{
+    var form = await http.ReadFormAsync();
+    return HostedCapture.Complete(form["outcome"].ToString(), IdentitySessions.SafeReturn(form["return"].ToString()));
+}).DisableAntiforgery();
 
 // National border system and carrier feeds (FR-MOV), signed to the node.
 app.MapPost("/print/v1/{country}/orders", (string country, PrintOrderRequest request, SimulatorState state) => CardPrint.Submit(country, request, state));

@@ -6,8 +6,8 @@ namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
 /// ADR-049 with the country packs, as ADR-073 changed it: JM publishes a home approval; TT runs its own workflow for
-/// Jamaican citizens. A Jamaican citizen pays JM's fee and is approved at home first; TT then asks for its own fee
-/// before its review, and the card is released only when every country has decided. When the home country refuses,
+/// Jamaican citizens. A Jamaican citizen pays JM's fee and is approved at home first; TT then reviews without a fee
+/// (ADR-074 as amended: destinations charge at trip time), and the card is released only when every country has decided. When the home country refuses,
 /// TT never receives the application and never charges.
 /// </summary>
 public sealed class HomeFirstTests(PostgresFixture postgres)
@@ -23,7 +23,7 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         });
 
     [Fact]
-    public async Task A_citizen_is_approved_at_home_first_each_country_charges_before_its_review_and_the_card_waits_for_every_country()
+    public async Task A_citizen_is_approved_at_home_first_destinations_charge_nothing_and_the_card_waits_for_every_country()
     {
         await using var stack = await StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
@@ -51,17 +51,20 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         Assert.Contains(gate.GetProperty("quote").GetProperty("lines").EnumerateArray(), l => l.GetProperty("code").GetString() == "application");
         (await sim.PostAsync($"/payments/v1/checkouts/{gate.GetProperty("checkoutUrl").GetString()!.Split('/').Last()}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
 
-        // JM decides (an officer if its rules send the case to review); TT then asks for its own fee before it reviews.
+        // JM decides (an officer if its rules send the case to review); TT then reviews without asking for a fee
+        // (ADR-074 as amended 22 December 2026: destinations charge only at trip time).
         await DecideAsync(stack, home, "JM", "HomeApproval", grant: true, ct);
-        drafts = await DraftsAsync(home, d => StatusOf(d, "Destination") == "PaymentRequired", "TT asks for its fee", ct);
+        drafts = await DraftsAsync(home, d => StatusOf(d, "Destination") is "InAssessment" or "UnderReview" or "Granted", "TT reviews without a fee", ct);
         var tt = drafts.Single(d => d.GetProperty("role").GetString() == "Destination");
-        Assert.False(tt.GetProperty("prepaid").GetBoolean());
-        (await sim.PostAsync($"/payments/v1/checkouts/{tt.GetProperty("checkoutUrl").GetString()!.Split('/').Last()}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
-        await DraftsAsync(home, d => StatusOf(d, "Destination") is "InAssessment" or "UnderReview" or "Granted", "TT reviews once paid", ct);
+        Assert.Equal(JsonValueKind.Null, tt.GetProperty("checkoutUrl").ValueKind);
+        Assert.Equal(0m, tt.GetProperty("quote").GetProperty("total").GetDecimal());
 
         // The card is held while TT has not decided.
         var submission = await SubmissionAsync(home, ct);
-        Assert.Equal(JsonValueKind.Null, submission.GetProperty("cardReleasedAt").ValueKind);
+        if (StatusOf(drafts, "Destination") != "Granted")
+        {
+            Assert.Equal(JsonValueKind.Null, submission.GetProperty("cardReleasedAt").ValueKind);
+        }
 
         // TT ran its workflow for Jamaican citizens, with its own risk level on the case.
         var ttOfficer = await TravellerFlow.SignedInAsync(stack, "TT", "officer@tt.vnti.test");
@@ -76,7 +79,7 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         Assert.Equal(JsonValueKind.Object, ttDetail.GetProperty("risk").ValueKind);
         // ADR-069: the Jamaican citizens workflow names TT's CARICOM matrix, pinned at version 1 when the seed published it.
         Assert.Equal("CARICOM v1", ttDetail.GetProperty("risk").GetProperty("matrix").GetString());
-        // Paid to TT itself (ADR-073): no share collected by another country, so the case shows no submission part.
+        // No share collected by another country, so the case shows no submission part.
         Assert.Equal(JsonValueKind.Null, ttDetail.GetProperty("submission").ValueKind);
 
         // OP item 25: TT's service uses the first approval, so the package says JM, the home country, approved it first.

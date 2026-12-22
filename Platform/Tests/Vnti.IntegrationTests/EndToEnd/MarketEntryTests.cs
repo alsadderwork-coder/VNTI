@@ -65,7 +65,7 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
         (await sim.PostAsync("/outages/national", null, ct)).EnsureSuccessStatusCode();
         var submitted = await SubmitAsync(home, "TT", "TT-PRECLEARANCE", "ID", ct);
         Assert.True(submitted.IsSuccessStatusCode, await submitted.Content.ReadAsStringAsync(ct));
-        await PayAsync(home, sim, "TT", ct);
+        // ADR-074, amended 22 December 2026: TT charges nothing at application.
 
         // The identity card has no verified chip here, so the case goes to an officer, who grants it.
         var officer = await TravellerFlow.SignedInAsync(stack, "TT", "officer@tt.vnti.test");
@@ -162,7 +162,7 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
             },
         }, ct);
         Assert.True(both.IsSuccessStatusCode, await both.Content.ReadAsStringAsync(ct));
-        await PayAsync(ttHome, sim, "TT", ct);
+        // ADR-074, amended 22 December 2026: TT charges nothing at application.
         var notAccepted = await TravellerFlow.WaitForStatusAsync(ttHome, "JM", "NotAccepted", ct);
         Assert.Contains("no data exchange agreement", notAccepted.Single(d => d.GetProperty("destination").GetString() == "JM").GetRawText());
     }
@@ -203,7 +203,7 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
         await TravellerFlow.ActivateProfileAsync(home, "Karim", $"Lane{Guid.NewGuid():N}"[..12], passport, ct);
         var submitted = await SubmitAsync(home, "TT", "TT-PRECLEARANCE", null, ct);
         Assert.True(submitted.IsSuccessStatusCode, await submitted.Content.ReadAsStringAsync(ct));
-        await PayAsync(home, sim, "TT", ct);
+        // ADR-074, amended 22 December 2026: TT charges nothing at application.
         var draft = (await PilotStack.WaitForAsync(() => TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct), d => d.Single().TryGetProperty("walletOffer", out var o) && o.ValueKind == JsonValueKind.String, "wallet offer")).Single();
 
         var check = await CheckAsync(sim, "border-tt", passport, ct);
@@ -311,13 +311,6 @@ public sealed class MarketEntryTests(PostgresFixture postgres)
             consentGiven = true,
             items = new[] { new { destination, productCode = product, expedited = false, priority = false, answers = TravellerFlow.Answers, travelDocument } },
         }, ct);
-
-    private static async Task PayAsync(HttpClient home, HttpClient sim, string destination, CancellationToken ct)
-    {
-        var drafts = await TravellerFlow.WaitForStatusAsync(home, destination, "PaymentRequired", ct);
-        var checkoutId = drafts.Single(d => d.GetProperty("destination").GetString() == destination && d.GetProperty("status").GetString() == "PaymentRequired").GetProperty("checkoutUrl").GetString()!.Split('/').Last();
-        (await sim.PostAsync($"/payments/v1/checkouts/{checkoutId}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
-    }
 
     private static async Task<JsonElement> CheckAsync(HttpClient sim, string clientId, string number, CancellationToken ct)
     {

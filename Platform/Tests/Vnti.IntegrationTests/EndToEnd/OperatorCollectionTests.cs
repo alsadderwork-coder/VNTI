@@ -26,6 +26,8 @@ public sealed class OperatorCollectionTests(PostgresFixture postgres)
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"operator-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(home, "Hala", $"Oper{Guid.NewGuid():N}"[..12], $"OP{Random.Shared.Next(1000000, 9999999)}", ct);
+        // ADR-074 as amended: TT charges nothing at application; this test gives it back the fee it had.
+        await TravellerFlow.PublishVersionAsync(stack, "TT", TravellerFlow.PayingTt, ct, home);
         (await home.PostAsJsonAsync("/api/traveller/submissions", new
         {
             consentGiven = true,

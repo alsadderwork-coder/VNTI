@@ -187,18 +187,23 @@
 					<Alert title={t('flow.identity.done')}>{t('flow.identity.doneBody')}</Alert>
 				{:else}
 					{#if form?.section === 'identity' && 'error' in form && form.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+					{#if data.identityError}<Alert variant="destructive">{data.identityError}</Alert>{/if}
 					{#if data.profile.status === 'DuplicateReview' || data.profile.status === 'ContinuityReview'}<Alert title={t('profile.underReview.title')}>{t('profile.underReview.body')}</Alert>{/if}
-					<form method="POST" action="?/identity" class="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-						<Label>{t('profile.identity.faceToken')}<Input name="faceToken" required placeholder={t('profile.identity.faceTokenPlaceholder')} /></Label>
-						<Button type="submit">{t('profile.identity.verify')}</Button>
-					</form>
-					<p class="text-xs text-muted-foreground">{t('profile.identity.testTokens')}</p>
+					{#if data.identityCapture}
+						<p class="text-sm text-muted-foreground">{t('profile.identity.hosted')}</p>
+					{:else}
+						<form method="POST" action="?/identity" class="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+							<Label>{t('profile.identity.faceToken')}<Input name="faceToken" required placeholder={t('profile.identity.faceTokenPlaceholder')} /></Label>
+							<Button type="submit">{t('profile.identity.verify')}</Button>
+						</form>
+						<p class="text-xs text-muted-foreground">{t('profile.identity.testTokens')}</p>
+					{/if}
 				{/if}
 			</CardContent>
 		</Card>
 		<div class="flex flex-wrap justify-between gap-2">
 			<Button href="/application?step=requirements" variant="outline"><ChevronLeft class="size-4 rtl:rotate-180" />{t('flow.back')}</Button>
-			{#if data.done.identity}<Button href="/application?step=review">{t('flow.continue')}<ChevronRight class="size-4 rtl:rotate-180" /></Button>{/if}
+			{#if data.done.identity}<Button href="/application?step=review">{t('flow.continue')}<ChevronRight class="size-4 rtl:rotate-180" /></Button>{:else if data.identityCapture}<Button href={data.identityCapture}>{t('profile.identity.verify')}<ChevronRight class="size-4 rtl:rotate-180" /></Button>{/if}
 		</div>
 	{:else}
 		<form method="POST" action="?/submit" class="grid gap-4">

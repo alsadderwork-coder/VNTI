@@ -501,22 +501,7 @@
     "firstApproval": "accepted",
     "description": "Synthetic demo: the VNTI pre-clearance for Trinidad and Tobago, multiple entries while valid. Granted automatically when every finding is Satisfied; anything else goes to an officer.",
     "currency": "TTD",
-    "fees": [
-      {
-        "code": "base",
-        "label": "Authorisation fee",
-        "amount": 200,
-        "appliesWhen": "always",
-        "recipient": "government",
-        "accountCode": "TT-GOV-VISA-01",
-        "description": {
-          "en": "Covers assessment of one application by the destination."
-        },
-        "labels": {
-          "ar": "رسوم التصريح"
-        }
-      }
-    ],
+    "fees": [],
     "questions": [],
     "validityDays": 365,
     "identity": {
@@ -1009,7 +994,28 @@
           }
         }
       ]
-    }
+    },
+    "paymentRequired": false,
+    "entryTypes": [
+      {
+        "code": "visitor-90",
+        "label": {
+          "en": "Visitor, single entry, 90 days",
+          "ar": "زائر، دخول واحد، 90 يوماً"
+        },
+        "nationalities": [
+          "JOR",
+          "SYR"
+        ],
+        "fee": 200,
+        "entries": 1,
+        "stayDays": 90,
+        "validDays": 90,
+        "description": {
+          "en": "Synthetic demo: Trinidad and Tobago's entry fee, paid at trip time for one entry within 90 days of issue (moved from the application, Ahmad 22 December 2026)."
+        }
+      }
+    ]
   },
   "pack": {
     "about": "ADR-042 country seed pack for Trinidad and Tobago: products modelled on the public entry rules named in each product's content (official sources first). Fees, documents, processing times, ports list completeness and all translations are synthetic demo data and need review; nothing here is an official statement of Trinidad and Tobago's rules.",
