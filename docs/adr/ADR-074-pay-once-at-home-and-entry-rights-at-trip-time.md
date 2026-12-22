@@ -42,14 +42,14 @@ law says so, while here a visa-required nationality still gets a visa from the d
    for testing").
 4. The fee is not refunded when the home country or any destination refuses (shown before payment).
 
-### 2. The chosen members pre-clear
+### 2. All members by default, the traveller may untick
 
-1. The traveller selects the member countries to apply for, as today (ADR-051), with a "select all" choice; only
-   countries that accept the traveller's nationality are offered (ADR-061 rules unchanged). After the home approval
-   the application goes to each selected country (Ahmad, 08:24 UTC: "user can select what countries he would like to
-   apply for").
-2. Each destination receives only the fields its service asks for (unchanged). The consent before payment lists the
-   selected countries. A country added later is an amendment (ADR-051); it charges no new home fee (assumption).
+1. Every member country that accepts the traveller's nationality (ADR-061 rules unchanged) is ticked by default on
+   the consent screen before payment; the traveller may untick individual countries. After the home approval the
+   application goes to each ticked country (Ahmad, 08:24 UTC: "send to all members by default, but let the traveller
+   untick individual countries on the consent screen before paying").
+2. Each destination receives only the fields its service asks for (unchanged). The consent lists the ticked countries.
+   An unticked country can be added later as an amendment (ADR-051), with no new home fee (Ahmad, 08:24 UTC).
 3. Each destination decides independently, with its own workflow and risk matrix (unchanged).
 4. While some destinations have not decided, the card's status is "partially approved" and the virtual card shows the
    countries approved so far. When every destination has decided, the traveller can print the card, which lists only
@@ -89,14 +89,14 @@ law says so, while here a visa-required nationality still gets a visa from the d
 - Q2: Answered 08:22 UTC: "partially approved" until every country decides, then the traveller prints the card with the
   approving countries.
 - Q3: Answered 08:22 UTC: no refund.
-- Q4: Answered 08:24 UTC: the traveller selects the countries to apply for.
+- Q4: Answered 08:24 UTC: all accepting members ticked by default, the traveller may untick countries before paying;
+  an unticked country can be added later as an amendment with no new home fee.
 
 ## Consequences
 
 - Lower first payment and money tied to real travel. Vetting is paid by reciprocity: a country with few outbound
   applicants and many inbound ones (a small member next to a large one) does more work than its home fee pays for.
   That is a matter for the members' agreement, not for the software.
-- Only the selected countries receive the application; with "select all" each member may vet many applicants it is not
-  paid for, which reciprocity covers (1.2).
+- By default every member receives every applicant: more officer workload per country, paid by reciprocity (1.2).
 - The visa remains a sovereign act of the destination's own system; each country must confirm that a visa applied for
   through VNTI is lawful under its law, and provide an eVisa interface (simulated in the demo).
