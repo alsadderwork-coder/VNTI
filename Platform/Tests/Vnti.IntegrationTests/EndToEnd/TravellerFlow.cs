@@ -34,7 +34,7 @@ internal static class TravellerFlow
     /// primary country, which decides first; the others receive their application (and ask for payment) after it
     /// approves. The sample TT product grants automatically, so TT is the default primary.
     /// </summary>
-    public static async Task<Dictionary<string, string>> ApplyAndPayAsync(HttpClient home, HttpClient sim, string[] destinations, CancellationToken ct, IReadOnlyDictionary<string, string>? answers = null, string? primary = null)
+    public static async Task<Dictionary<string, string>> ApplyAndPayAsync(HttpClient home, HttpClient sim, string[] destinations, CancellationToken ct, IReadOnlyDictionary<string, string>? answers = null, string? primary = null, int? payments = null)
     {
         primary ??= destinations.Length > 1 && destinations.Contains("TT") ? "TT" : null;
         (await home.PostAsJsonAsync("/api/traveller/submissions", new
@@ -42,7 +42,10 @@ internal static class TravellerFlow
             consentGiven = true,
             items = destinations.Select(d => new { destination = d, productCode = Products[d], expedited = false, answers = answers ?? Answers, primary = d == primary }).ToArray(),
         }, ct)).EnsureSuccessStatusCode();
-        return await PayInOrderAsync(home, sim, destinations.Length, ct);
+        // ADR-074: only TT keeps a destination fee (for testing). A primary country also charges its home approval fee to
+        // the visitor whose profile it hosts, but the pilot stack seeds no home approval unless a test seeds the country pack
+        // (then it passes the number of payments).
+        return await PayInOrderAsync(home, sim, payments ?? destinations.Count(d => d == "TT"), ct);
     }
 
     /// <summary>Pays each application as it asks for payment (ADR-049: the first approver first, then the others), until <paramref name="count"/> are paid.</summary>

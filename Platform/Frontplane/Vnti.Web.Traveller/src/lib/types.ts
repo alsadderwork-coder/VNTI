@@ -258,6 +258,9 @@ export interface SubmissionView {
 	open?: boolean;
 	/** ADR-051: the first approval's validity, never past the expiry of its travel document. */
 	approvedUntil?: string | null;
+	/** ADR-074: main status (in progress until every country decides) and sub status. */
+	main?: 'InProgress' | 'Completed';
+	subStatus?: 'AwaitingPayment' | 'FirstApprovalReview' | 'UnderReview' | 'ActionNeeded' | 'PartiallyApproved' | 'Approved' | 'Refused' | 'Withdrawn' | 'Expired';
 }
 
 /** ADR-049: who approves first, before submitting. */
@@ -375,4 +378,37 @@ export interface TripClearanceOption {
 	windowHours: number;
 	maxStayDays: number;
 	purposes: { code: string; label: LocalText }[];
+	/** ADR-074: entry types the destination sells this nationality at trip time (none when it needs none). */
+	entryTypes?: EntryTypeOffer[] | null;
+	entryRights?: TravellerEntryRight[] | null;
+	/** False while the nationality needs an entry right and holds no usable one. */
+	entryRightReady?: boolean;
+}
+
+export interface EntryTypeOffer {
+	code: string;
+	label: LocalText;
+	description?: LocalText | null;
+	fee: number;
+	currency: string;
+	entries: number | null;
+	stayDays: number;
+	validDays: number | null;
+}
+
+export interface TravellerEntryRight {
+	id: string;
+	draftId: string;
+	destination: string;
+	typeCode: string;
+	status: 'requested' | 'payment-required' | 'applying' | 'issued' | 'refused' | 'used-up' | 'expired';
+	number: string | null;
+	checkoutUrl: string | null;
+	evisaReference: string | null;
+	entriesAllowed: number | null;
+	entriesUsed: number;
+	stayDays: number;
+	validUntil: string | null;
+	reason: string | null;
+	createdAt: string;
 }

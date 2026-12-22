@@ -61,6 +61,17 @@ export const actions: Actions = {
 			return fail(400, { error: message(error) });
 		}
 	},
+	// ADR-074: ask the destination for an entry right of one type; it answers with a payment link (or issues a free one).
+	entryRight: async ({ locals, cookies, request }) => {
+		requireAccount(locals);
+		const data = await request.formData();
+		try {
+			await api.call(cookies, '/api/traveller/entry-rights', { method: 'POST', body: JSON.stringify({ draftId: text(data, 'draftId'), typeCode: text(data, 'typeCode') }) });
+			return { entryRequested: true };
+		} catch (error) {
+			return fail(400, { error: message(error) });
+		}
+	},
 	remove: async ({ locals, cookies, request }) => {
 		requireAccount(locals);
 		const id = String((await request.formData()).get('id') ?? '');

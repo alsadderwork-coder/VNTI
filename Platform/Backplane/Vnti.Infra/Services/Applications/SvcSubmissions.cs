@@ -72,7 +72,8 @@ public sealed record FirstApprovalPreview(string Kind, string? Country, string? 
 /// <summary>ADR-049: one submission as the traveller sees it, with its external status only.</summary>
 /// <param name="Open">ADR-051 decision 2: the traveller's one open application, to which countries can be added.</param>
 /// <param name="ApprovedUntil">ADR-051 decision 5: the first approval's validity, never past the expiry of the document it was given for.</param>
-public sealed record SubmissionView(Guid Id, FirstApprovalKind FirstApproval, string FirstApprover, string PaymentMode, SubmissionExternalStatus Status, DateTimeOffset? CompletedAt, DateTimeOffset? CardReleasedAt, DateTimeOffset CreatedAt, IReadOnlyList<DraftView> Applications, bool Open = false, DateTimeOffset? ApprovedUntil = null);
+public sealed record SubmissionView(Guid Id, FirstApprovalKind FirstApproval, string FirstApprover, string PaymentMode, SubmissionExternalStatus Status, DateTimeOffset? CompletedAt, DateTimeOffset? CardReleasedAt, DateTimeOffset CreatedAt, IReadOnlyList<DraftView> Applications, bool Open = false, DateTimeOffset? ApprovedUntil = null,
+    SubmissionMainStatus Main = SubmissionMainStatus.InProgress, SubmissionSubStatus SubStatus = SubmissionSubStatus.UnderReview);
 
 /// <summary>One valid destination on the combined card (ADR-028): each signed by its own destination.</summary>
 public sealed record CardDestination(string Destination, string ProductCode, string? AuthorisationReference, DateTimeOffset? ValidUntil, bool FastTrack, string? FastTrackLanes, string? CredentialJws);
@@ -951,9 +952,10 @@ public sealed class SvcSubmissions(
                 approvedUntil = expiries.TryGetValue(gate.DocumentId, out var expires) && new DateTimeOffset(expires.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) is var end && end < until ? end : until;
             }
 
+            var (main, sub) = SubmissionStatusRules.Progress(Parts(s, [.. drafts[s.Id]]));
             return new SubmissionView(s.Id, s.FirstApproval, s.FirstApprover, s.PaymentMode, s.ExternalStatus, s.CompletedAt, s.CardReleasedAt, s.CreatedAt,
                 drafts[s.Id].OrderBy(d => d.Role == DraftRole.Destination ? 1 : 0).ThenBy(d => d.Destination, StringComparer.Ordinal).ThenBy(d => d.CreatedAt).Select(d => ToView(d, s)).ToList(),
-                ReferenceEquals(s, open), approvedUntil);
+                ReferenceEquals(s, open), approvedUntil, main, sub);
         }).ToList();
     }
 

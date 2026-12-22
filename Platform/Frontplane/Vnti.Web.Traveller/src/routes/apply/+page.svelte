@@ -44,6 +44,15 @@
 	// ADR-061 decision 7: countries that need an in-person check at a member border first cannot be chosen yet.
 	const needsCheck = $derived(new Set(fa?.needsInPersonCheck ?? []));
 	const allKeys = $derived(data.catalogue.filter((i) => !needsCheck.has(i.destination)).map(key));
+	// ADR-074 (Ahmad 22 Dec 08:24Z): every member that accepts the traveller is ticked by default; the traveller may
+	// untick countries before paying. An unticked country can be added later as an amendment, with no new home fee.
+	let defaulted = false;
+	$effect(() => {
+		if (!defaulted && !data.amend && allKeys.length) {
+			defaulted = true;
+			chosen = [...allKeys];
+		}
+	});
 	const deadlock = $derived(!data.amend && data.catalogue.length > 0 && data.catalogue.every((i) => needsCheck.has(i.destination)));
 	const firstApprovalLabel = (mode: string | null | undefined) => (mode === 'required' ? t('apply.firstApprovalRequired') : null);
 	const accepted = (item: CatalogueItem) => (item.publication.travelDocuments?.length ? item.publication.travelDocuments : ['P']);

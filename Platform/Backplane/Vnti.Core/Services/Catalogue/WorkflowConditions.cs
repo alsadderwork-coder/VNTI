@@ -270,6 +270,15 @@ public static class WorkflowFacts
     public const string TripStayDays = "trip.stayDays";
     public const string TripIdentityRechecked = "trip.identityRechecked";
 
+    /// <summary>
+    /// ADR-074: the entry right the traveller holds for this country at trip time (none when the country asks for none):
+    /// its type code, entries left (999 when unlimited, 0 when none) and the country's eVisa reference.
+    /// </summary>
+    public const string TripEntryRightType = "trip.entryRight.type";
+    public const string TripEntriesLeft = "trip.entryRight.entriesLeft";
+    public const string TripEvisaReference = "trip.entryRight.evisaReference";
+    public const int UnlimitedEntries = 999;
+
     /// <summary>ADR-063 (walkthrough item 5): this country's own earlier decisions on the person (by document or identity lookup).</summary>
     public const string PreviouslyRefused = "history.previouslyRefused";
     public const string PreviouslyGranted = "history.previouslyGranted";
@@ -361,11 +370,11 @@ public static class WorkflowFacts
                 return FactTypes.Text;
             case TripMode:
                 return FactTypes.Choice;
-            case TripPurpose:
+            case TripPurpose or TripEntryRightType or TripEvisaReference:
                 return FactTypes.Text;
             case PassportExpiresOn:
                 return FactTypes.Text;
-            case TripDaysToArrival or TripStayDays or ApplicantAge or PassportMonthsValidLeft or RiskLikelihood or RiskSeverity or PreviousRefusals:
+            case TripDaysToArrival or TripStayDays or TripEntriesLeft or ApplicantAge or PassportMonthsValidLeft or RiskLikelihood or RiskSeverity or PreviousRefusals:
                 return FactTypes.Number;
             case RiskLevel:
                 return FactTypes.Choice;

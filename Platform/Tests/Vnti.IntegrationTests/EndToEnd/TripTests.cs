@@ -38,7 +38,7 @@ public sealed class TripTests(PostgresFixture postgres)
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
 
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"trip-{Guid.NewGuid():N}@example.test", ct));
-        await TravellerFlow.ActivateProfileAsync(home, "Leah", $"Trip{Guid.NewGuid():N}"[..12], $"TR{Random.Shared.Next(1000000, 9999999)}", ct);
+        await TravellerFlow.ActivateProfileAsync(home, "Leah", $"Trip{Guid.NewGuid():N}"[..12], $"TR{Random.Shared.Next(1000000, 9999999)}", ct, nationality: "GBR"); // ADR-074: JM sells entry rights to JOR, not GBR
         await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM"], ct);
         var draftId = (await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().Single(a => a.GetProperty("destination").GetString() == "JM").GetProperty("id").GetGuid();
         var soon = DateTimeOffset.UtcNow.AddHours(3);
@@ -158,7 +158,7 @@ public sealed class TripTests(PostgresFixture postgres)
             c => c.EnumerateArray().Any(p => p.GetProperty("productCode").GetString() == "JM-PRECLEARANCE" && p.GetProperty("version").GetInt32() == 2), "JM version 2 at the home");
 
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"hold-{Guid.NewGuid():N}@example.test", ct));
-        await TravellerFlow.ActivateProfileAsync(home, "Noor", $"Hold{Guid.NewGuid():N}"[..12], $"HD{Random.Shared.Next(1000000, 9999999)}", ct);
+        await TravellerFlow.ActivateProfileAsync(home, "Noor", $"Hold{Guid.NewGuid():N}"[..12], $"HD{Random.Shared.Next(1000000, 9999999)}", ct, nationality: "GBR");
         await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM"], ct);
         var draftId = (await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().Single(a => a.GetProperty("destination").GetString() == "JM").GetProperty("id").GetGuid();
         var (officer, caseId) = await GrantAsync(stack, home, ct);

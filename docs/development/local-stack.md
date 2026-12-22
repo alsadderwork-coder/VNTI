@@ -7,7 +7,7 @@ To host the same stack as an internet-facing demo on one Hostinger VPS, see [dep
 ## Requirements
 
 - Docker Desktop (or Docker Engine) with Compose v2.
-- About 4 GB of memory for Docker for the default four countries, 10 GB for all nine (on Windows, Docker gets half of the PC's memory unless `%UserProfile%\.wslconfig` sets `[wsl2]` `memory=`). First build downloads the .NET 10 SDK, Node 22 and PostgreSQL 17 images.
+- About 4 GB of memory for Docker for the default three countries, 10 GB for all nine (on Windows, Docker gets half of the PC's memory unless `%UserProfile%\.wslconfig` sets `[wsl2]` `memory=`). First build downloads the .NET 10 SDK, Node 22 and PostgreSQL 17 images.
 
 ## Start
 
@@ -17,7 +17,7 @@ From the repository root:
 docker compose -f Platform/Cloud/docker-compose.yml up --build -d
 ```
 
-The default set (ADR-062) is Jamaica, Trinidad and Tobago, Barbados and Jordan: 4 countries, 33 containers (31 running after setup), about 2.7 GB once started. Guyana, the Bahamas, Haiti, Suriname and Belize run with the `caribbean-all` profile; the nine countries are 68 containers and used about 6 GB (measured 18 December 2026). When Docker runs short of memory, services of some countries do not start and those countries are missing from the traveller's "Choose your nationality" list; on Windows the Docker engine itself may stop ("timed out dialing Hyper-V socket"). With a 16 GB Windows PC, set `memory=10GB` in `%UserProfile%\.wslconfig` under `[wsl2]` and run `wsl --shutdown` before starting all nine.
+The default set (ADR-062, amended 22 December 2026 at Ahmad's request) is Jamaica, Trinidad and Tobago and Jordan: 3 countries, 26 containers by count (not measured since the change; the four-country set used about 2.7 GB). They cover every ADR-074 case: Jordan as home, TT with a destination fee, JM free with entry rights for Jordanians. Barbados, Guyana, the Bahamas, Haiti, Suriname and Belize run with the `caribbean-all` profile; the nine countries are 68 containers and used about 6 GB (measured 18 December 2026). When Docker runs short of memory, services of some countries do not start and those countries are missing from the traveller's "Choose your nationality" list; on Windows the Docker engine itself may stop ("timed out dialing Hyper-V socket"). With a 16 GB Windows PC, set `memory=10GB` in `%UserProfile%\.wslconfig` under `[wsl2]` and run `wsl --shutdown` before starting all nine.
 
 ```bash
 VNTI_COUNTRIES=JM,TT,BB,GY,BS,HT,SR,BZ,JO docker compose -f Platform/Cloud/docker-compose.yml --profile caribbean-all up --build -d

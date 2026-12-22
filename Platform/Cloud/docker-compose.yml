@@ -3,7 +3,7 @@
 # profiles screens that used to be the operations console); plus
 # the provider simulators. ADR-044: each deployment runs a main host and an integration host, and each country one
 # Business host, so a country is five .NET processes plus its two portals. Only country names, codes and currencies are real; everything else is synthetic.
-# Default (ADR-062, laptop-sized, about 2.7 GB): Jamaica, Trinidad and Tobago, Barbados and Jordan (JO, ADR-050: the
+# Default (ADR-062, amended 22 Dec 2026 by Ahmad: three countries): Jamaica, Trinidad and Tobago and Jordan (JO, ADR-050: the
 # simulated member with the civil register and PKD page at http://localhost:5300/registry/jor).
 #   docker compose -f Platform/Cloud/docker-compose.yml up --build
 # All eight Caribbean countries and Jordan (ADR-060; about 6 GB, give Docker at least 10 GB):
@@ -51,8 +51,8 @@ services:
     environment:
       # Optional: the LAN address of this machine, so a phone on the same network can use the stack (development/local-stack.md).
       VNTI_PUBLIC_HOST: ${VNTI_PUBLIC_HOST:-}
-      VNTI_COUNTRIES: ${VNTI_COUNTRIES:-JM,TT,BB,JO}
-    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.Admin && dotnet Vnti.Admin.dll dev-setup /secrets $${VNTI_COUNTRIES:-JM,TT,BB,JO} $${VNTI_PUBLIC_HOST:+--public-host=$$VNTI_PUBLIC_HOST} && chmod -R a+rX /secrets"]
+      VNTI_COUNTRIES: ${VNTI_COUNTRIES:-JM,TT,JO}
+    entrypoint: ["/bin/sh", "-c", "cd /app/Vnti.Admin && dotnet Vnti.Admin.dll dev-setup /secrets $${VNTI_COUNTRIES:-JM,TT,JO} $${VNTI_PUBLIC_HOST:+--public-host=$$VNTI_PUBLIC_HOST} && chmod -R a+rX /secrets"]
     volumes:
       - ./secrets:/secrets
 
@@ -238,6 +238,7 @@ services:
         condition: service_completed_successfully
 
   business-bb:
+    profiles: ["caribbean-all"] # ADR-062 amendment (Ahmad 22 Dec 2026): default stack JM, TT, JO
     <<: *backplane
     command: ["business-bb.env", "Vnti.Business.Barbados"]
     depends_on:
@@ -425,6 +426,7 @@ services:
         condition: service_started
 
   home-bb:
+    profiles: ["caribbean-all"] # ADR-062 amendment (Ahmad 22 Dec 2026): default stack JM, TT, JO
     <<: *backplane
     command: ["home-bb.env", "Vnti.Api.Main"]
     ports:
@@ -438,6 +440,7 @@ services:
         condition: service_started
 
   home-bb-integration:
+    profiles: ["caribbean-all"] # ADR-062 amendment (Ahmad 22 Dec 2026): default stack JM, TT, JO
     <<: *backplane
     command: ["home-bb.env", "Vnti.Api.Integration"]
     ports:
@@ -950,6 +953,7 @@ services:
         condition: service_started
 
   node-bb:
+    profiles: ["caribbean-all"] # ADR-062 amendment (Ahmad 22 Dec 2026): default stack JM, TT, JO
     <<: *backplane
     command: ["node-bb.env", "Vnti.Api.Main"]
     ports:
@@ -963,6 +967,7 @@ services:
         condition: service_started
 
   node-bb-integration:
+    profiles: ["caribbean-all"] # ADR-062 amendment (Ahmad 22 Dec 2026): default stack JM, TT, JO
     <<: *backplane
     command: ["node-bb.env", "Vnti.Api.Integration"]
     ports:
@@ -1475,6 +1480,7 @@ services:
 
 
   traveller-portal-bb:
+    profiles: ["caribbean-all"] # ADR-062 amendment (Ahmad 22 Dec 2026): default stack JM, TT, JO
     image: vnti-traveller-portal:local
     pull_policy: never
     environment:
@@ -1933,6 +1939,7 @@ services:
 
 
   government-portal-bb:
+    profiles: ["caribbean-all"] # ADR-062 amendment (Ahmad 22 Dec 2026): default stack JM, TT, JO
     image: vnti-government-portal:local
     pull_policy: never
     environment:

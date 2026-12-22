@@ -19,7 +19,7 @@
 	import RichTextView from '@vnti/ui/rich-text.svelte';
 	import { COMMON_LANGUAGES, dirOf, isLanguageTag, languageName } from '@vnti/ui/content-languages';
 	import RichEditor from '#lib/content/RichEditor.svelte';
-	import { MEDIA_TYPES, contentLanguages, pick, tidy, type AttachmentRequirement, type FaqItem, type FeeLine, type LocalText, type Question, type RichText, type ServiceDefinition } from '#lib/services.js';
+	import { MEDIA_TYPES, contentLanguages, pick, tidy, type AttachmentRequirement, type FaqItem, type EntryType, type FeeLine, type LocalText, type Question, type RichText, type ServiceDefinition } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
@@ -34,6 +34,7 @@
 		...parsed,
 		defaultLanguage: parsed.defaultLanguage || 'en',
 		fees: (parsed.fees ?? []).map((f) => ({ ...f, labels: { ...(f.labels ?? {}) }, description: { ...(f.description ?? {}) } })),
+		entryTypes: (parsed.entryTypes ?? []).map((e) => ({ ...e, label: { ...e.label }, description: { ...(e.description ?? {}) }, nationalities: [...(e.nationalities ?? [])] })),
 		attachments: (parsed.attachments ?? []).map((a) => ({ ...a, label: { ...a.label }, hint: { ...(a.hint ?? {}) }, mediaTypes: a.mediaTypes ?? [] })),
 		questions: (parsed.questions ?? []).map((q) => ({ ...q, labels: { ...(q.labels ?? {}) }, hint: { ...(q.hint ?? {}) } })),
 		lookups: Object.fromEntries(Object.entries(parsed.lookups ?? {}).map(([k, options]) => [k, options.map((o) => ({ ...o, label: { ...o.label } }))])),
@@ -122,6 +123,7 @@
 		content.faq.forEach((q) => (drop(q.question), drop(q.answer)));
 		attachments.forEach((a) => (drop(a.label), drop(a.hint)));
 		definition.fees.forEach((f) => (drop(f.labels), drop(f.description)));
+		(definition.entryTypes ?? []).forEach((e) => (drop(e.label), drop(e.description)));
 		questions.forEach((q) => (drop(q.labels), drop(q.hint)));
 		Object.values(lookups).forEach((options) => options.forEach((o) => drop(o.label)));
 		languages = languages.filter((l) => l !== code);
@@ -154,6 +156,10 @@
 	}
 	function addFee() {
 		definition.fees.push({ code: `fee-${definition.fees.length + 1}`, label: '', labels: {}, description: {}, amount: 0, appliesWhen: 'always', taxRatePercent: null, exemptNationalities: [] });
+		touch();
+	}
+	function addEntryType() {
+		definition.entryTypes = [...(definition.entryTypes ?? []), { code: `entry-${(definition.entryTypes?.length ?? 0) + 1}`, label: {}, description: {}, nationalities: [], fee: 0, entries: 1, stayDays: 30, validDays: 30 }];
 		touch();
 	}
 	const feeLabel = (f: FeeLine, l: string) => (l === main ? f.label : (f.labels?.[l] ?? ''));
@@ -497,6 +503,41 @@
 						</div>
 					</div>
 				{/each}
+				<!-- ADR-074: entry rights sold at trip time, only to the nationalities listed. The fee is this country's, paid when the traveller asks. -->
+				<div class="grid gap-3 border-t pt-4">
+					<div class="flex flex-wrap items-center gap-2">
+						<div class="min-w-56 flex-1">
+							<div class="font-medium">{t('svc.entry.title')}</div>
+							<p class="text-sm text-muted-foreground">{t('svc.entry.help')}</p>
+						</div>
+						{#if editable}<Button size="sm" variant="outline" onclick={addEntryType}><Plus class="size-4" />{t('svc.entry.add')}</Button>{/if}
+					</div>
+					{#each definition.entryTypes ?? [] as entry, i (i)}
+						{@const e = entry as EntryType}
+						<div class="grid gap-3 rounded-xl border p-4">
+							<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+								<Label>{t('svc.docs.code')}<input class={cn(input, 'font-mono')} bind:value={e.code} oninput={touch} disabled={!editable} /></Label>
+								<Label>{t('svc.entry.fee')}<input class={input} type="number" min="0" step="0.01" bind:value={e.fee} oninput={touch} disabled={!editable} /></Label>
+								<Label>{t('svc.entry.entries')}<input class={input} type="number" min="1" max="99" bind:value={e.entries} oninput={touch} disabled={!editable} placeholder={t('svc.entry.unlimited')} /></Label>
+								<Label>{t('svc.entry.stay')}<input class={input} type="number" min="1" max="365" bind:value={e.stayDays} oninput={touch} disabled={!editable} /></Label>
+								<Label>{t('svc.entry.valid')}<input class={input} type="number" min="1" max="3650" bind:value={e.validDays} oninput={touch} disabled={!editable} placeholder={t('svc.entry.untilCard')} /></Label>
+							</div>
+							{@render field(t('svc.entry.label'), e.label, false, 120)}
+							{@render field(t('svc.fees.description'), (e.description ?? {}) as LocalText, true, 500)}
+							<div class="flex flex-wrap items-end gap-3">
+								<Label class="flex-1">{t('svc.entry.nationalities')}
+									<input class={cn(input, 'font-mono uppercase')} value={(e.nationalities ?? []).join(', ')} disabled={!editable} placeholder="JOR, SYR"
+										onchange={(ev) => { e.nationalities = ev.currentTarget.value.split(/[\s,]+/).map((x) => x.trim().toUpperCase()).filter(Boolean); touch(); }} />
+								</Label>
+								{#if editable}
+									<Button size="sm" variant="ghost" onclick={() => { definition.entryTypes?.splice(i, 1); touch(); }} aria-label={t('svc.remove')}><Trash2 class="size-4" /></Button>
+								{/if}
+							</div>
+						</div>
+					{:else}
+						<p class="text-sm text-muted-foreground">{t('svc.entry.none')}</p>
+					{/each}
+				</div>
 				<div class="flex flex-wrap gap-4 rounded-xl bg-muted/50 p-3 text-sm">
 					<span>{t('svc.fees.draftStandard')}: <strong>{f.money(draftTotal('always'), definition.currency || 'USD')}</strong></span>
 					<span>{t('svc.fees.draftExpedited')}: <strong>{f.money(draftTotal('expedited'), definition.currency || 'USD')}</strong></span>

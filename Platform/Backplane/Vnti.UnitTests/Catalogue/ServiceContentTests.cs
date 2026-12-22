@@ -31,7 +31,8 @@ public sealed class ServiceContentTests
     private static ProductDefinition Seed(string country = "JM")
     {
         using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack(country)));
-        return ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
+        var seed = ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
+        return country == "JM" ? TestSeeds.Paid(seed) : seed;
     }
 
     private static AttachmentRequirement Ticket(bool required = true) =>
@@ -60,7 +61,7 @@ public sealed class ServiceContentTests
         Assert.Contains((seed with { Content = new ServiceContent(Summary: new LocalText("en", " ")) }).Validate(), p => p.Contains("content.summary", StringComparison.Ordinal));
         Assert.Contains((seed with { Content = new ServiceContent(Summary: new LocalText("en", new string('x', 601))) }).Validate(), p => p.Contains("at most 600", StringComparison.Ordinal));
         Assert.Contains((seed with { Content = new ServiceContent(Summary: new LocalText("fr", "Bonjour")) }).Validate(), p => p.Contains("default language 'en'", StringComparison.Ordinal));
-        Assert.Empty((seed with { DefaultLanguage = "fr", Content = new ServiceContent(Summary: LocalText.Of(("fr", "Bonjour"), ("pt-BR", "Olá"))), Attachments = null, Lookups = null, Fees = [.. seed.Fees.Select(f => f with { Description = null })] }).Validate());
+        Assert.Empty((seed with { DefaultLanguage = "fr", Content = new ServiceContent(Summary: LocalText.Of(("fr", "Bonjour"), ("pt-BR", "Olá"))), Attachments = null, Lookups = null, EntryTypes = null, Fees = [.. seed.Fees.Select(f => f with { Description = null })] }).Validate());
         Assert.Contains((seed with { Content = new ServiceContent(Summary: LocalText.Of(("en", "x"), ("EN_us", "y"))) }).Validate(), p => p.Contains("not a language code", StringComparison.Ordinal));
         Assert.Contains((seed with { Attachments = [Ticket() with { Code = "Bad Code" }] }).Validate(), p => p.Contains("lowercase", StringComparison.Ordinal));
         Assert.Contains((seed with { Attachments = [Ticket() with { MediaTypes = ["text/html"] }] }).Validate(), p => p.Contains("not supported", StringComparison.Ordinal));

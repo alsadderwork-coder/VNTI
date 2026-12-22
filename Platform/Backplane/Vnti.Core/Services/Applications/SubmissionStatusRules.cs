@@ -82,4 +82,41 @@ public static class SubmissionStatusRules
 
         return (internalStatus, externalStatus);
     }
+
+    /// <summary>
+    /// ADR-074 (Ahmad 22 Dec 08:36Z): main status and sub status. In progress until every country has decided; then
+    /// Completed with Approved (all approved), Partially approved (some approved), Refused (none approved) or Expired
+    /// (approvals ran out). While in progress, an action asked of the traveller comes first, then a payment, then
+    /// Partially approved once any country approved. A country added by amendment reopens it; a suspended or revoked
+    /// country no longer counts as approved.
+    /// </summary>
+    public static (SubmissionMainStatus Main, SubmissionSubStatus Sub) Progress(IReadOnlyList<SubmissionPart> parts)
+    {
+        ArgumentNullException.ThrowIfNull(parts);
+        var (internalStatus, _) = Compute(parts);
+        var destinations = parts.Where(p => p.Role != DraftRole.HomeApproval).ToList();
+        var actionDue = parts.Any(p => p.WaitsOnTraveller || p.Status is DraftStatus.InformationRequested or DraftStatus.RequiresRelink);
+        var paymentDue = parts.Any(p => p.Status == DraftStatus.PaymentRequired);
+        var approved = destinations.Count(p => p.Status == DraftStatus.Granted);
+        switch (internalStatus)
+        {
+            case SubmissionInternalStatus.Withdrawn:
+                return (SubmissionMainStatus.Completed, SubmissionSubStatus.Withdrawn);
+            case SubmissionInternalStatus.FirstApprovalRefused:
+                return (SubmissionMainStatus.Completed, SubmissionSubStatus.Refused);
+            case SubmissionInternalStatus.Completed:
+                return (SubmissionMainStatus.Completed,
+                    approved > 0 && approved == destinations.Count ? SubmissionSubStatus.Approved
+                    : approved > 0 ? SubmissionSubStatus.PartiallyApproved
+                    : destinations.Any(p => p.Status == DraftStatus.Expired) ? SubmissionSubStatus.Expired
+                    : SubmissionSubStatus.Refused);
+        }
+
+        var sub = actionDue ? SubmissionSubStatus.ActionNeeded
+            : paymentDue ? SubmissionSubStatus.AwaitingPayment
+            : internalStatus is SubmissionInternalStatus.AwaitingFirstApproval or SubmissionInternalStatus.AwaitingPayment ? SubmissionSubStatus.FirstApprovalReview
+            : approved > 0 ? SubmissionSubStatus.PartiallyApproved
+            : SubmissionSubStatus.UnderReview;
+        return (SubmissionMainStatus.InProgress, sub);
+    }
 }

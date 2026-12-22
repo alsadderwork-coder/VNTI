@@ -103,13 +103,49 @@
 					<p class="text-sm text-muted-foreground">{t('trips.noGranted')}</p>
 				{:else}
 					<p class="text-sm text-muted-foreground">{t('trips.window', { hours: option?.windowHours ?? 24 })}</p>
+					<Label>{t('trips.application')}
+						<Select required bind:value={draftId}>
+							{#each data.options as o (o.draftId)}<option value={o.draftId}>{country(o.destination)} · {o.applicationNumber ?? ''}</option>{/each}
+						</Select>
+					</Label>
+					<!-- ADR-074: the destination's entry right (its own visa, through its eVisa system) when the traveller's nationality needs one. -->
+					{#if option?.entryTypes?.length}
+						<div class="grid gap-3 rounded-xl border p-3 text-sm">
+							<div class="font-medium">{t('trips.entry.title', { country: country(option.destination) })}</div>
+							{#each option.entryRights ?? [] as r (r.id)}
+								<div class="flex flex-wrap items-center gap-2">
+									<Badge variant={r.status === 'issued' ? 'success' : r.status === 'refused' ? 'destructive' : 'secondary'}>{t(`trips.entry.status.${r.status}` as Parameters<typeof t>[0])}</Badge>
+									<span>{pick(option.entryTypes.find((e) => e.code === r.typeCode)?.label ?? {}, data.locale) ?? r.typeCode}</span>
+									{#if r.number}<span class="font-mono text-xs" dir="ltr">{r.number}</span>{/if}
+									{#if r.status === 'issued'}
+										<span class="text-xs text-muted-foreground">{r.entriesAllowed ? t('trips.entry.left', { left: r.entriesAllowed - r.entriesUsed, of: r.entriesAllowed }) : t('trips.entry.unlimited')}{#if r.validUntil} · {t('trips.entry.until', { when: f.date(r.validUntil) })}{/if}</span>
+									{/if}
+									{#if r.status === 'payment-required' && r.checkoutUrl}<Button size="sm" href={r.checkoutUrl}>{t('trips.entry.pay')}</Button>{/if}
+									{#if r.reason && r.status === 'refused'}<span class="text-xs text-muted-foreground">{r.reason}</span>{/if}
+								</div>
+							{/each}
+							{#if !option.entryRightReady}
+								<p class="text-muted-foreground">{t('trips.entry.needed')}</p>
+								<form method="POST" action="?/entryRight" use:enhance class="grid gap-2">
+									<input type="hidden" name="draftId" value={option.draftId} />
+									{#each option.entryTypes as e (e.code)}
+										<label class="flex items-start gap-2 rounded-lg border p-2">
+											<input type="radio" name="typeCode" value={e.code} required class="mt-1" />
+											<span class="grid gap-0.5">
+												<span class="font-medium">{pick(e.label, data.locale) ?? e.code} · {f.money(e.fee, e.currency)}</span>
+												<span class="text-xs text-muted-foreground">{e.entries ? t('trips.entry.entries', { count: e.entries }) : t('trips.entry.unlimited')} · {t('trips.entry.stay', { days: e.stayDays })} · {e.validDays ? t('trips.entry.validDays', { days: e.validDays }) : t('trips.entry.untilCard')}</span>
+											</span>
+										</label>
+									{/each}
+									<Button type="submit" variant="outline">{t('trips.entry.request')}</Button>
+									<p class="text-xs text-muted-foreground">{t('trips.entry.noRefund')}</p>
+								</form>
+							{/if}
+						</div>
+					{/if}
 					<form method="POST" action="?/add" use:enhance class="grid gap-4">
 						<input type="hidden" name="tzOffset" value={tzOffset} />
-						<Label>{t('trips.application')}
-							<Select name="draftId" required bind:value={draftId}>
-								{#each data.options as o (o.draftId)}<option value={o.draftId}>{country(o.destination)} · {o.applicationNumber ?? ''}</option>{/each}
-							</Select>
-						</Label>
+						<input type="hidden" name="draftId" value={draftId} />
 						<Label>{t('trips.purpose')}
 							<Select name="purpose" required>
 								<option value="" disabled selected>{t('trips.purposeChoose')}</option>
@@ -131,7 +167,7 @@
 						<Label>{t('trips.booking')}<Input name="bookingReference" maxlength={12} autocomplete="off" dir="ltr" /></Label>
 						<Label>{t('trips.faceToken')}<Input name="faceToken" required placeholder={t('profile.identity.faceTokenPlaceholder')} /></Label>
 						<p class="text-xs text-muted-foreground">{t('trips.identityNote')}</p>
-						<Button type="submit">{t('trips.submit')}</Button>
+						<Button type="submit" disabled={option?.entryRightReady === false}>{t('trips.submit')}</Button>
 						<p class="text-xs text-muted-foreground">{t('trips.noAnswerNote')}</p>
 					</form>
 				{/if}

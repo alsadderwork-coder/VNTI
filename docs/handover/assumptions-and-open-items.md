@@ -384,6 +384,15 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A374 | Refund split | A refund is spread over the payment's lines in proportion to their amounts (two decimals, the remainder on the last line) | The node refunds a total, not per line | Refund per line |
 | A375 | Shared content sync and country choices | Each home service pulls every 5 minutes; hidden sections and the country notice are configuration (`Home:SharedContent`), not a government portal page | Small change, the content is the operator's | A government portal page for them |
 | A376 | Operator Countries page | Shows the countries configured on the operator and whether each has a secret; it cannot read a node's collection mode | The operator has no channel to read node settings | Nodes report their mode to the operator |
+| A377 | Application fee amount at home | Each home approval carries the amount that country used to charge as a destination (JM JMD 300, TT TTD 200, JO JOD 20 and so on), line `application` | Synthetic demo amounts (ADR-074); each country sets its own |
+| A378 | Physical card print | Included in the home application fee; no separate print fee | Ahmad agreed my defaults 08:31 UTC without a separate answer on this point |
+| A379 | Renewal | At pre-clearance expiry the traveller pays the home fee again and destinations vet again (ADR-051 renewal unchanged) | Agreed default 08:31 UTC |
+| A380 | Entry right refused or not issued | No entry right through VNTI; the traveller uses the destination's normal visa route outside VNTI; no refund | Agreed default 08:31 UTC; Ahmad 08:22 UTC "no refund now" |
+| A381 | Entry types demo data | JM sells tourist-30 (1 entry, 30 days, JMD 15,500) and business-multi (unlimited until the pre-clearance ends, JMD 39,000) to JOR and SYR; every other country sells none | Synthetic, not Jamaica's real visa policy |
+| A382 | eVisa simulator | Uses the national authorisation port (PUT national/v1/{country}/authorisations/{number}); the simulator always issues; the eVisa reference is the right's number | No refusal path in the simulator yet (O47) |
+| A383 | Platform fee on entry rights | None: the entry right checkout carries only the government line | ADR-073 platform fee applies to pre-clearance quotes only |
+| A384 | Entry counting | Every border entry linked to the pre-clearance uses one entry of the oldest issued, valid right; a right with unlimited entries is never used up | Border feeds already link entries to the authorisation (ADR-040) |
+| A385 | Visitor (non-member national) application fee | The primary country that hosts the profile charges its own home approval fee lines on the visitor's pre-clearance when that service is free; the traveller portal shows 0 until the node quotes it | Ahmad: the fee goes to the country that hosts the profile (home or residence); a visitor's profile is hosted by the primary country (ADR-051) |
 
 ## Open items that need Ahmad or real environments
 
@@ -434,3 +443,6 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O43 | Operator portal: accounts are seeded from configuration; no account management, MFA, password reset or dual control for content publishing and transfers | Before any real operator use |
 | O44 | The mobile app does not show the shared home page content | Mobile round |
 | O45 | The operator API and portal are in Docker Compose only: the Helm charts and the hosted (Caddy) overlay do not include them yet | Next deployment round |
+| O46 | The mobile app has no entry right screens (offers, pay, status) and does not show main and sub status; the traveller portal has them | Mobile round |
+| O47 | eVisa refusal: the simulator always issues; a refusal from a real eVisa system is handled (status refused, reported home) but untested end to end | Country integration |
+| O48 | While an application is in progress the virtual card does not yet list the countries approved so far; the card appears when every country has decided | Card round, if wanted |

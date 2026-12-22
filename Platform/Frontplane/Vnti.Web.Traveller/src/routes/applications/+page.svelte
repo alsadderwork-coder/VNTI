@@ -27,6 +27,9 @@
 	const terminal = new Set(['Granted', 'Suspended', 'Refused', 'Withdrawn', 'Revoked', 'NotAccepted']);
 	const closedRenewal = new Set(['NotAccepted', 'Withdrawn', 'Refused']);
 	const renewing = $derived(new Set(data.drafts.filter((d) => d.renewsDraftId && !closedRenewal.has(d.status)).map((d) => d.renewsDraftId)));
+	/** ADR-074: colour of the application's sub status. */
+	const subVariant = (sub: string) =>
+		({ Approved: 'success', PartiallyApproved: 'warning', Refused: 'destructive', Expired: 'secondary', Withdrawn: 'secondary', ActionNeeded: 'warning', AwaitingPayment: 'warning' })[sub] ?? 'secondary';
 	const anyGranted = $derived(data.drafts.some((d) => d.status === 'Granted'));
 	const pending = $derived(data.drafts.some((d) => ['Submitting', 'Submitted', 'InAssessment', 'UnderReconsideration', 'WaitingForApproval'].includes(d.status)));
 
@@ -68,7 +71,12 @@
 			{#each data.submissions as sub (sub.id)}
 				<div class="grid gap-5 rounded-[1.5rem] border bg-card p-5 text-sm shadow-soft sm:p-6">
 					<div class="flex flex-wrap items-center gap-2">
-						<Badge variant={statusVariant(sub.status) as never}>{status(sub.status)}</Badge>
+						{#if sub.main && sub.subStatus}
+							<Badge variant={sub.main === 'Completed' ? 'outline' : 'secondary'}>{t(`status.main.${sub.main}`)}</Badge>
+							<Badge variant={subVariant(sub.subStatus) as never}>{t(`status.sub.${sub.subStatus}`)}</Badge>
+						{:else}
+							<Badge variant={statusVariant(sub.status) as never}>{status(sub.status)}</Badge>
+						{/if}
 						<span class="font-medium">{t(sub.firstApproval === 'Home' ? 'applications.sub.home' : 'applications.sub.primary', { country: country(sub.firstApprover) })}</span>
 						{#if sub.paymentMode === 'single'}<span class="text-muted-foreground">· {t('applications.sub.single', { country: country(sub.firstApprover) })}</span>{/if}
 						<span class="ms-auto text-xs text-muted-foreground">{f.dateTime(sub.createdAt)}</span>

@@ -69,7 +69,7 @@ public sealed record MovementComplianceSummary(
 /// review and extensions were withdrawn; the entry events still count entries used and confirm a partially verified
 /// traveller on first entry (ADR-061).
 /// </summary>
-public sealed class SvcMovement(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, NodeSettings node, TimeProvider timeProvider)
+public sealed class SvcMovement(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, NodeSettings node, TimeProvider timeProvider, Trips.SvcEntryRights entryRights)
 {
     public const string SignatureHeader = "X-Vnti-Signature";
 
@@ -180,6 +180,12 @@ public sealed class SvcMovement(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
                 if (authorisation.PartiallyVerified && direction == MovementDirection.Entry && !input.Reversal && input.CorrectsSourceEventId is null)
                 {
                     await FirstEntryAsync(authorisation, row.EventTime, cancellationToken);
+                }
+
+                // ADR-074: an entry uses one entry of the traveller's issued entry right, if the country asked for one.
+                if (direction == MovementDirection.Entry && !input.Reversal && input.CorrectsSourceEventId is null)
+                {
+                    await entryRights.CountEntryAsync(authorisation.ApplicationId, row.EventTime, cancellationToken);
                 }
             }
         }

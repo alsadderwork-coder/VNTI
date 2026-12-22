@@ -36,7 +36,10 @@ public sealed record TripView(Guid Id, Guid DraftId, string Destination, string?
     DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false);
 
 /// <summary>What the trip clearance form offers for one granted authorisation: the destination's window, purposes and longest stay.</summary>
-public sealed record TripClearanceOption(Guid DraftId, string Destination, string? ApplicationNumber, int WindowHours, int MaxStayDays, IReadOnlyList<LookupOption> Purposes);
+/// ADR-074: with the entry types the destination offers the traveller's nationality (none when it needs none), the entry
+/// rights already asked for, and whether a usable one is held.
+public sealed record TripClearanceOption(Guid DraftId, string Destination, string? ApplicationNumber, int WindowHours, int MaxStayDays, IReadOnlyList<LookupOption> Purposes,
+    IReadOnlyList<EntryTypeOffer>? EntryTypes = null, IReadOnlyList<TravellerEntryRightView>? EntryRights = null, bool EntryRightReady = true);
 
 /// <summary>
 /// Trips the traveller declares in the app or portal, and the home service's side of the pre-travel check (ADR-041):
@@ -47,7 +50,7 @@ public sealed record TripClearanceOption(Guid DraftId, string Destination, strin
 /// traveller's identity with a new capture, and asks the trip details the pre-clearance no longer asks: dates, flight,
 /// purpose (the destination's list) and length of stay.
 /// </summary>
-public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, SvcCatalogue catalogue, TimeProvider timeProvider, HomeProgrammeOptions programme)
+public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, SvcCatalogue catalogue, TimeProvider timeProvider, HomeProgrammeOptions programme, SvcTravellerEntryRights entryRights)
 {
     public const int MaxUpcoming = 20;
     public const int MaxDaysAhead = 365;
@@ -75,7 +78,9 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
         foreach (var draft in drafts)
         {
             var (window, maxStay, purposes) = await FormChoicesAsync(draft, cancellationToken);
-            options.Add(new TripClearanceOption(draft.Id, draft.Destination, draft.ApplicationNumber, window, maxStay, purposes));
+            var offers = await entryRights.OffersAsync(draft, traveller.Nationality, cancellationToken);
+            var ready = offers.Count == 0 || await entryRights.SatisfiedAsync(draft, traveller.Nationality, cancellationToken);
+            options.Add(new TripClearanceOption(draft.Id, draft.Destination, draft.ApplicationNumber, window, maxStay, purposes, offers, await entryRights.ForDraftAsync(draft.Id, cancellationToken), ready));
         }
 
         return options;
@@ -103,6 +108,12 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
         if (draft.Status != DraftStatus.Granted)
         {
             throw ServiceProblemException.Conflict("not-granted", "a trip can be added only under a granted authorisation");
+        }
+
+        // ADR-074: a nationality the destination asks an entry right of needs an issued one, valid, with entries left.
+        if (!await entryRights.SatisfiedAsync(draft, traveller.Nationality, cancellationToken))
+        {
+            throw ServiceProblemException.Conflict("entry-right-required", $"{draft.Destination} needs an entry right for your nationality; choose an entry type and pay first");
         }
 
         var mode = (input.Mode ?? string.Empty).Trim().ToLowerInvariant();

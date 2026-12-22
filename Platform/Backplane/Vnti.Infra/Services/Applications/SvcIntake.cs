@@ -240,7 +240,19 @@ public sealed class SvcIntake(
         // FR-PAY-012: a product may place the fee in its workflow; the payment activity then opens the checkout.
         if (definition.FeeDue != FeeDueStages.Workflow)
         {
-            var (quote, due) = await fees.OpenAsync(application, product, definition, Actor, cancellationToken);
+            // ADR-074: the profile host charges the one application fee. For a citizen of a country that is not a member,
+            // the primary country hosts the profile, so a free pre-clearance takes the fee of this country's home approval.
+            var feeDefinition = definition;
+            if (package.FirstApproval?.Kind == "primary" && !definition.TakesPayment
+                && await session.Query<ProductVersion>()
+                    .Where(v => v.ProductCode == $"{node.CountryValue}-HOME-APPROVAL" && v.Status == ProductVersionStatus.Published)
+                    .OrderByDescending(v => v.VersionNumber).FirstOrDefaultAsync(cancellationToken) is { } homeApproval)
+            {
+                var hostFee = ProductDefinition.Parse(homeApproval.DefinitionJson);
+                feeDefinition = definition with { Fees = hostFee.Fees, Currency = hostFee.Currency, PaymentRequired = null, ExpediteAvailable = hostFee.ExpediteAvailable };
+            }
+
+            var (quote, due) = await fees.OpenAsync(application, product, feeDefinition, Actor, cancellationToken);
             if (due)
             {
                 return;

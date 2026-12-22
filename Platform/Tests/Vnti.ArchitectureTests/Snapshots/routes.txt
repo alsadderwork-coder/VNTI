@@ -50,6 +50,7 @@ main home GET /api/traveller/data-export profile.self
 main home GET /api/traveller/data-requests profile.self
 main home GET /api/traveller/disclosures profile.self
 main home GET /api/traveller/document-types profile.self
+main home GET /api/traveller/entry-rights profile.self
 main home GET /api/traveller/financial profile.self
 main home GET /api/traveller/profile profile.self
 main home GET /api/traveller/profile/continuity profile.self
@@ -100,6 +101,7 @@ main home POST /api/traveller/attachments profile.self
 main home POST /api/traveller/attachments/requirements profile.self
 main home POST /api/traveller/card/reprint profile.self
 main home POST /api/traveller/data-requests profile.self
+main home POST /api/traveller/entry-rights profile.self
 main home POST /api/traveller/financial/documents profile.self
 main home POST /api/traveller/financial/open-banking profile.self
 main home POST /api/traveller/profile/chip/challenge profile.self

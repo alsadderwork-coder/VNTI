@@ -30,3 +30,9 @@ Not confirmed: which services failed on Ahmad's laptop. Docker was not running w
 - Five demo countries need one extra switch; the seed packs, Business hosts and Helm values are unchanged.
 - The smoke test's default list follows the stack (JM, TT, BB, JO).
 - The retry closes one way a country can silently miss the list; it does not help when the node's container itself cannot start.
+
+## Amendment, 22 December 2026
+
+Ahmad (09:09 UTC): run only Jordan, TT and JM, "not even in docker". The default `VNTI_COUNTRIES` is now `JM,TT,JO`;
+Barbados's services moved to the `caribbean-all` profile with the other Caribbean countries. The hosted overlay keeps
+its own list.

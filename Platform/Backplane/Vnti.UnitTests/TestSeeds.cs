@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Vnti.Core.Services.Catalogue;
+using Vnti.Core.Services.Messaging;
 using Vnti.Infra.Services.Seeding;
 
 namespace Vnti.UnitTests;
@@ -42,4 +43,22 @@ internal static class TestSeeds
         var path = Path.Combine(AppContext.BaseDirectory, "Data", "Examples", $"{country}.ExtraProducts.json");
         return File.Exists(path) ? path : null;
     }
+
+    /// <summary>
+    /// ADR-074 made the seeded destination services free (the one fee is paid at home). Tests of fee, expedite and
+    /// payment rules use this: the seed with the paid lines it had before (JM: JMD 300 + 150 expedited).
+    /// </summary>
+    public static ProductDefinition Paid(ProductDefinition seed) => seed with
+    {
+        PaymentRequired = null,
+        ExpediteAvailable = true,
+        Fees = JsonSerializer.Deserialize<List<FeeLineDefinition>>("""
+            [
+              { "code": "base", "label": "Authorisation fee", "amount": 300, "appliesWhen": "always", "recipient": "government", "accountCode": "JM-GOV-VISA-01",
+                "description": { "en": "Covers assessment of one application by the destination." }, "labels": { "ar": "رسوم التصريح" } },
+              { "code": "expedite", "label": "Expedited processing", "amount": 150, "appliesWhen": "expedited", "recipient": "government", "accountCode": "JM-GOV-EXP-01",
+                "description": { "en": "Decision within the expedited target instead of the standard one." }, "labels": { "ar": "المعالجة المستعجلة" } }
+            ]
+            """, ProductDefinition.JsonOptions)!,
+    };
 }

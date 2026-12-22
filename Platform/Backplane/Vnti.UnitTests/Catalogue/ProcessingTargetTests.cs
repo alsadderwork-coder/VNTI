@@ -10,7 +10,8 @@ public sealed class ProcessingTargetTests
     private static ProductDefinition Seed(string country)
     {
         using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack(country)));
-        return ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
+        var seed = ProductDefinition.Parse(file.RootElement.GetProperty("definition").GetRawText());
+        return country == "JM" ? TestSeeds.Paid(seed) : seed;
     }
 
     [Theory]

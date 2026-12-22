@@ -46,6 +46,9 @@ public static class MessageTypes
     public const string BorderWriteBack = "Border.WriteBack.v1";
     public const string NationalAuthorisationSync = "National.AuthorisationSync.v1";
 
+    /// <summary>Inside a node: ask the country's eVisa system to issue a paid entry right (ADR-074).</summary>
+    public const string EntryRightApply = "EntryRight.Apply.v1";
+
     /// <summary>Local only: send a traveller notification after the triggering transaction commits.</summary>
     public const string NotifyTraveller = "Notification.Traveller.v1";
 
@@ -63,6 +66,12 @@ public static class MessageTypes
 
     /// <summary>Destination node to home: the pre-travel check's answer.</summary>
     public const string TripCheckResult = "Trip.CheckResult.v1";
+
+    /// <summary>Home to destination node: the traveller asks for an entry right of one type under this application (ADR-074).</summary>
+    public const string EntryRightRequested = "EntryRight.Requested.v1";
+
+    /// <summary>Destination node to home: the state of an entry right (payment due, applying, issued, used up, expired).</summary>
+    public const string EntryRightStatus = "EntryRight.Status.v1";
 
     /// <summary>Destination node to the traveller's home: does the record behind this application still stand (consultIssuer)?</summary>
     public const string IssuerConsultationRequest = "Trip.IssuerConsultationRequest.v1";
@@ -407,6 +416,133 @@ public static class FeeRecipients
     public static string Of(string? recipient) => recipient ?? Government;
 }
 
+/// <summary>
+/// ADR-074: an entry right a destination sells at trip time to the nationalities that need one (a visa issued by the
+/// destination's own eVisa system). The fee is in the service's currency and goes to the government. Entries null means
+/// unlimited; ValidDays null means until the pre-clearance (card) expires.
+/// </summary>
+public sealed record EntryTypeDefinition(
+    string Code,
+    LocalText Label,
+    IReadOnlyList<string> Nationalities,
+    decimal Fee,
+    int? Entries = null,
+    int StayDays = 30,
+    int? ValidDays = null,
+    LocalText? Description = null)
+{
+    public const int MaxTypes = 10;
+
+    public bool AppliesTo(string? nationality) => nationality is not null && Nationalities.Contains(nationality, StringComparer.Ordinal);
+
+    /// <summary>The entry types offered to a nationality; empty when it needs none.</summary>
+    public static IReadOnlyList<EntryTypeDefinition> For(IReadOnlyList<EntryTypeDefinition>? types, string? nationality) =>
+        (types ?? []).Where(t => t.AppliesTo(nationality)).ToList();
+
+    /// <summary>The last moment the right can be used: the type's own days from issue, never past the pre-clearance.</summary>
+    public DateTimeOffset ValidUntil(DateTimeOffset issuedAt, DateTimeOffset? preclearanceUntil)
+    {
+        var own = ValidDays is { } days ? issuedAt.AddDays(days) : preclearanceUntil ?? issuedAt.AddDays(365);
+        return preclearanceUntil is { } until && until < own ? until : own;
+    }
+
+    public static IReadOnlyList<string> Validate(IReadOnlyList<EntryTypeDefinition>? types, string defaultLanguage)
+    {
+        var problems = new List<string>();
+        if (types is null)
+        {
+            return problems;
+        }
+
+        if (types.Count > MaxTypes)
+        {
+            problems.Add($"at most {MaxTypes} entry types");
+        }
+
+        foreach (var type in types)
+        {
+            var code = type.Code ?? string.Empty;
+            if (!System.Text.RegularExpressions.Regex.IsMatch(code, "^[a-z][a-z0-9-]{0,39}$"))
+            {
+                problems.Add($"entry type code '{code}' must be lower-case letters, digits or '-' (up to 40)");
+            }
+
+            if (type.Label is null || !type.Label.TryGetValue(defaultLanguage, out var label) || string.IsNullOrWhiteSpace(label))
+            {
+                problems.Add($"entry type '{code}' needs a label in {defaultLanguage}");
+            }
+
+            if (type.Nationalities is null || type.Nationalities.Count == 0 || type.Nationalities.Any(n => n is null || !System.Text.RegularExpressions.Regex.IsMatch(n, "^[A-Z]{3}$")))
+            {
+                problems.Add($"entry type '{code}' needs one or more nationalities as ICAO three-letter codes");
+            }
+
+            if (type.Fee < 0)
+            {
+                problems.Add($"entry type '{code}' has a negative fee");
+            }
+
+            if (type.Entries is { } entries && entries is < 1 or > 99)
+            {
+                problems.Add($"entry type '{code}' allows 1 to 99 entries, or leave it empty for unlimited");
+            }
+
+            if (type.StayDays is < 1 or > 365)
+            {
+                problems.Add($"entry type '{code}' stay is 1 to 365 days");
+            }
+
+            if (type.ValidDays is { } valid && valid is < 1 or > 3650)
+            {
+                problems.Add($"entry type '{code}' is valid 1 to 3650 days, or leave it empty for the pre-clearance's validity");
+            }
+        }
+
+        foreach (var duplicate in types.GroupBy(t => t.Code).Where(g => g.Count() > 1))
+        {
+            problems.Add($"entry type code '{duplicate.Key}' is used twice");
+        }
+
+        return problems;
+    }
+}
+
+/// <summary>Entry right states (ADR-074), the same on the node and in the home service's copy.</summary>
+public static class EntryRightStatuses
+{
+    /// <summary>Home side only: asked, the destination has not answered yet.</summary>
+    public const string Requested = "requested";
+    public const string PaymentRequired = "payment-required";
+    public const string Applying = "applying";
+    public const string Issued = "issued";
+    public const string Refused = "refused";
+    public const string UsedUp = "used-up";
+    public const string Expired = "expired";
+
+    /// <summary>States that still hold or will hold a right; a second request for the same type is refused while one is in them.</summary>
+    public static readonly string[] Open = [Requested, PaymentRequired, Applying, Issued];
+}
+
+/// <summary>Home to destination node (ADR-074).</summary>
+public sealed record EntryRightRequestedV1(Guid DraftId, Guid EntryRightId, string TypeCode);
+
+/// <summary>Destination node to home (ADR-074): the whole state, so the latest message wins.</summary>
+public sealed record EntryRightStatusV1(
+    Guid DraftId,
+    Guid EntryRightId,
+    string TypeCode,
+    string Status,
+    string? Number,
+    FeeQuote? Quote,
+    string? CheckoutUrl,
+    string? EvisaReference,
+    int? EntriesAllowed,
+    int EntriesUsed,
+    int StayDays,
+    DateTimeOffset? ValidUntil,
+    string? Reason,
+    DateTimeOffset At);
+
 /// <summary>The public part of a product version, mirrored in the home catalogue.</summary>
 public sealed record ProductPublication(
     string Description,
@@ -433,7 +569,8 @@ public sealed record ProductPublication(
     string? DefaultLanguage = null,
     IReadOnlyDictionary<string, IReadOnlyList<LookupOption>>? Lookups = null,
     IReadOnlyList<Catalogue.ApplicantForm>? Forms = null,
-    bool? PaymentRequired = null)
+    bool? PaymentRequired = null,
+    IReadOnlyList<EntryTypeDefinition>? EntryTypes = null)
 {
     private string Language => string.IsNullOrWhiteSpace(DefaultLanguage) ? ContentLanguages.Default : DefaultLanguage;
 
@@ -550,6 +687,8 @@ public sealed record BorderWriteBackV1(Guid AuthorisationId);
 
 /// <summary>Local message: register a linked authorisation in the national ETA or eVisa system (ADR-033 R2).</summary>
 public sealed record NationalAuthorisationSyncV1(Guid AuthorisationId);
+
+public sealed record EntryRightApplyV1(Guid EntryRightId);
 
 /// <summary>
 /// Data a country may ask another country for (FR-FED-003). Only case-level history held by the source

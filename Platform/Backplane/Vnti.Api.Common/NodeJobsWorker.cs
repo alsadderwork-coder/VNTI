@@ -68,6 +68,7 @@ public sealed partial class NodeJobsWorker(NHibernate.ISessionFactory store, ISe
         await RunAsync("workflow waits", (jobs, ct) => jobs.Workflow.DueWaitsAsync(ct), (jobs, id, ct) => jobs.Workflow.FireDueWaitAsync(id, ct), cancellationToken);
         await RunAsync("border write-back", (jobs, ct) => jobs.Border.DueAsync(ct), (jobs, id, ct) => jobs.Border.SyncAsync(id, ct), cancellationToken);
         await RunAsync("national registration", (jobs, ct) => jobs.National.DueAsync(ct), (jobs, id, ct) => jobs.National.SyncAsync(id, ct), cancellationToken);
+        await RunAsync("entry rights", (jobs, ct) => jobs.EntryRights.DueAsync(ct), (jobs, id, ct) => jobs.EntryRights.ProcessAsync(id, ct), cancellationToken);
         await RunAsync("member share refunds", (jobs, ct) => jobs.Payments.DueMemberShareRefundsAsync(ct), (jobs, id, ct) => jobs.Payments.RefundMemberShareAsync(id, ct), cancellationToken);
         await RunAsync("re-screening", (jobs, ct) => jobs.DueRescreeningsAsync(ct), (jobs, id, ct) => jobs.RescreenAsync(id, ct), cancellationToken);
         await RunAsync("case retention", (jobs, ct) => jobs.Retention.DueRedactionsAsync(ct), (jobs, id, ct) => jobs.Retention.RedactAsync(id, ct), cancellationToken);
