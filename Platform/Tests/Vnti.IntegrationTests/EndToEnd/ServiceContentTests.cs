@@ -34,7 +34,6 @@ public sealed class ServiceContentTests(PostgresFixture postgres)
         // A new version: Arabic content, a required PDF of at most 100 KB, one entry.
         var current = (await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/products", ct)).EnumerateArray().First(p => p.GetProperty("status").GetString() == "Published");
         var definition = JsonNode.Parse(current.GetProperty("definitionJson").GetString()!)!.AsObject();
-        TravellerFlow.PayingJm(definition);
         definition["maxEntries"] = 1;
         definition["attachments"] = JsonNode.Parse("""[{ "code": "return-ticket", "label": { "en": "Return ticket", "ar": "تذكرة العودة" }, "required": true, "mediaTypes": ["application/pdf"], "maxSizeKb": 100 }]""");
         definition["content"]!["summary"] = JsonNode.Parse("""{ "en": "Single-entry visit (test).", "ar": "زيارة لمرة واحدة (اختبار)." }""");
@@ -80,8 +79,7 @@ public sealed class ServiceContentTests(PostgresFixture postgres)
         Assert.Single((await home.GetFromJsonAsync<JsonElement>("/api/traveller/attachments?sent=true", ct)).EnumerateArray());
 
         // The JM officer lists and opens the same file; the stored package keeps no file content.
-        var drafts = await TravellerFlow.WaitForStatusAsync(home, "JM", "PaymentRequired", ct);
-        (await sim.PostAsync($"/payments/v1/checkouts/{drafts.First(d => d.GetProperty("destination").GetString() == "JM").GetProperty("checkoutUrl").GetString()!.Split('/').Last()}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
+        // ADR-074 as amended (22 December 2026): JM charges nothing at application.
         var officer = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
         var queue = await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM case under review");
         var caseId = queue[0].GetProperty("id").GetGuid();

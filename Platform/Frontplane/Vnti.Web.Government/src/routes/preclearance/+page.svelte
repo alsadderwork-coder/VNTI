@@ -30,7 +30,6 @@
 		}
 	};
 	const def = $derived(shown ? parse(shown.designJson ?? shown.definitionJson) : {});
-	const quote = $derived(shown ? data.fees.find((x) => x.versionId === shown.id) : undefined);
 	const variant = (s: string) => (s === 'Published' ? 'success' : s === 'Draft' || s === 'AwaitingApproval' ? 'warning' : 'secondary');
 </script>
 
@@ -66,7 +65,7 @@
 				</div>
 			</div>
 			<dl class="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-				<div class="rounded-lg border p-2"><dt class="flex items-center gap-1 text-xs text-muted-foreground"><Receipt class="size-3.5" />{t('svc.fee')}</dt><dd class="font-medium">{quote ? f.money(quote.standard.total, quote.currency) : '-'}</dd></div>
+				<div class="rounded-lg border p-2"><dt class="flex items-center gap-1 text-xs text-muted-foreground"><Receipt class="size-3.5" />{t('svc.tab.entryFees')}</dt><dd class="font-medium">{def.entryTypes?.length ?? 0}</dd></div>
 				<div class="rounded-lg border p-2"><dt class="flex items-center gap-1 text-xs text-muted-foreground"><Paperclip class="size-3.5" />{t('svc.tab.documents')}</dt><dd class="font-medium">{def.attachments?.length ?? 0}</dd></div>
 				<div class="rounded-lg border p-2"><dt class="flex items-center gap-1 text-xs text-muted-foreground"><Repeat class="size-3.5" />{t('svc.entries')}</dt><dd class="font-medium">{def.maxEntries ? def.maxEntries : t('svc.entries.multiple')}</dd></div>
 				<div class="rounded-lg border p-2"><dt class="flex items-center gap-1 text-xs text-muted-foreground"><CalendarClock class="size-3.5" />{t('svc.validity')}</dt><dd class="font-medium">{t('svc.days', { count: def.validityDays ?? 0 })}</dd></div>

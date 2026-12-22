@@ -496,6 +496,8 @@ export const adminAr: Record<keyof typeof adminEn, string> = {
 	'svc.lk.code': 'الرمز',
 	'svc.lk.none': 'لا توجد قوائم بعد.',
 	'svc.tab.documents': 'المستندات',
+	'svc.tab.entryFees': 'رسوم الدخول',
+	'svc.fees.tripOnly': 'لا تتقاضى هذه الدولة أي رسوم عند تقديم الطلب؛ تتقاضى دولة المسافر وحدها رسم الطلب. إذا احتاجت جنسية ما إلى تأشيرة هذه الدولة، فاعرضها هنا كنوع دخول يُدفع وقت الرحلة.',
 	'svc.tab.fees': 'الرسوم',
 	'svc.tab.entries': 'مرات الدخول والصلاحية',
 	'svc.tab.preview': 'معاينة المسافر',

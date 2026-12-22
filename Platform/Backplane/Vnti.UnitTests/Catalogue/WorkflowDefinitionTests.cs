@@ -114,7 +114,7 @@ public sealed class WorkflowDefinitionTests
         withPayment.Insert(0, new("pay", StepTypes.Activity, withPayment[0].Id, Activity: WorkflowActivities.Payment));
         var paid = jm with { Workflow = jm.Workflow with { Steps = withPayment } };
         Assert.Contains(paid.Validate(), p => p.Contains("needs feeDue workflow", StringComparison.Ordinal));
-        Assert.Empty((paid with { FeeDue = FeeDueStages.Workflow }).Validate());
+        TestSeeds.AssertValidButForApplicationFees(paid with { FeeDue = FeeDueStages.Workflow });
         Assert.Contains((jm with { FeeDue = "later" }).Validate(), p => p.Contains("feeDue must be", StringComparison.Ordinal));
     }
 

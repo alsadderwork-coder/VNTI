@@ -46,7 +46,7 @@ public sealed class ServiceContentTests
     public void Seed_content_attachments_and_entries_are_valid_and_published(string country)
     {
         var seed = Seed(country);
-        Assert.Empty(seed.Validate());
+        TestSeeds.AssertValidButForApplicationFees(seed);
         Assert.True(seed.Content?.Summary?.ContainsKey("ar"));
         var publication = seed.ToPublication(new PlatformFeeSnapshot("VNTI service fee", 20, 30, "pilot-1"));
         Assert.Equal(seed.Content, publication.Content);
@@ -61,14 +61,14 @@ public sealed class ServiceContentTests
         Assert.Contains((seed with { Content = new ServiceContent(Summary: new LocalText("en", " ")) }).Validate(), p => p.Contains("content.summary", StringComparison.Ordinal));
         Assert.Contains((seed with { Content = new ServiceContent(Summary: new LocalText("en", new string('x', 601))) }).Validate(), p => p.Contains("at most 600", StringComparison.Ordinal));
         Assert.Contains((seed with { Content = new ServiceContent(Summary: new LocalText("fr", "Bonjour")) }).Validate(), p => p.Contains("default language 'en'", StringComparison.Ordinal));
-        Assert.Empty((seed with { DefaultLanguage = "fr", Content = new ServiceContent(Summary: LocalText.Of(("fr", "Bonjour"), ("pt-BR", "Olá"))), Attachments = null, Lookups = null, EntryTypes = null, Fees = [.. seed.Fees.Select(f => f with { Description = null })] }).Validate());
+        TestSeeds.AssertValidButForApplicationFees(seed with { DefaultLanguage = "fr", Content = new ServiceContent(Summary: LocalText.Of(("fr", "Bonjour"), ("pt-BR", "Olá"))), Attachments = null, Lookups = null, EntryTypes = null, Fees = [.. seed.Fees.Select(f => f with { Description = null })] });
         Assert.Contains((seed with { Content = new ServiceContent(Summary: LocalText.Of(("en", "x"), ("EN_us", "y"))) }).Validate(), p => p.Contains("not a language code", StringComparison.Ordinal));
         Assert.Contains((seed with { Attachments = [Ticket() with { Code = "Bad Code" }] }).Validate(), p => p.Contains("lowercase", StringComparison.Ordinal));
         Assert.Contains((seed with { Attachments = [Ticket() with { MediaTypes = ["text/html"] }] }).Validate(), p => p.Contains("not supported", StringComparison.Ordinal));
         Assert.Contains((seed with { Attachments = [Ticket() with { MaxSizeKb = 6000 }] }).Validate(), p => p.Contains("maxSizeKb", StringComparison.Ordinal));
         Assert.Contains((seed with { Attachments = [Ticket(), Ticket()] }).Validate(), p => p.Contains("unique", StringComparison.Ordinal));
         Assert.Contains((seed with { MaxEntries = 0 }).Validate(), p => p.Contains("maxEntries", StringComparison.Ordinal));
-        Assert.Empty((seed with { MaxEntries = 1, Attachments = [Ticket()] }).Validate());
+        TestSeeds.AssertValidButForApplicationFees(seed with { MaxEntries = 1, Attachments = [Ticket()] });
     }
 
     [Fact]

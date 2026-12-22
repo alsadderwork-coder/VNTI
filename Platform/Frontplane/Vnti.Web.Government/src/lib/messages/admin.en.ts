@@ -494,6 +494,8 @@ export const adminEn = {
 	'svc.lk.code': 'Code',
 	'svc.lk.none': 'No lookups yet.',
 	'svc.tab.documents': 'Documents',
+	'svc.tab.entryFees': 'Entry fees',
+	'svc.fees.tripOnly': 'This country charges nothing when a traveller applies; only the home country takes the application fee. If a nationality needs this country\'s visa, sell it here as an entry type, paid at trip time.',
 	'svc.tab.fees': 'Fees',
 	'svc.tab.entries': 'Entries and validity',
 	'svc.tab.preview': 'Traveller preview',

@@ -389,6 +389,13 @@ public sealed record ProductDefinition(
             problems.Add("paymentRequired applies to destination services only");
         }
 
+        // ADR-074 as amended (Ahmad, 22 December 2026): only the home country charges at application. A destination
+        // charges at trip time, through its entry types, and never holds a case for payment before its review.
+        if (Kind != ProductKinds.HomeApproval && (Fees.Count > 0 || PaymentRequired == true || FeeDue == FeeDueStages.Workflow))
+        {
+            problems.Add("a destination service charges nothing at application: remove its fees and sell entry types at trip time");
+        }
+
         // ADR-074: entry rights sold at trip time to the nationalities that need a visa.
         problems.AddRange(EntryTypeDefinition.Validate(EntryTypes, ContentLanguage));
         if (EntryTypes is { Count: > 0 } && Kind == ProductKinds.HomeApproval)

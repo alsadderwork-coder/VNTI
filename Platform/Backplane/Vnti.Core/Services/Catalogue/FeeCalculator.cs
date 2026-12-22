@@ -44,8 +44,8 @@ public static class FeeCalculator
         var lines = fees
             .Where(f => f.AppliesWhen == FeeConditions.Always || (expedited && f.AppliesWhen == FeeConditions.Expedited))
             .Select(f => f.ExemptNationalities?.Contains(nationality ?? string.Empty, StringComparer.Ordinal) == true
-                ? new FeeLineQuote(f.Code, f.Label, 0, FeeRecipients.Of(f.Recipient), Exempted: true)
-                : new FeeLineQuote(f.Code, f.Label, decimal.Round(f.Amount, 2, MidpointRounding.ToEven), FeeRecipients.Of(f.Recipient)))
+                ? new FeeLineQuote(f.Code, f.Label, 0, FeeRecipients.Of(f.Recipient), Exempted: true, f.AccountCode, f.TaxRatePercent)
+                : new FeeLineQuote(f.Code, f.Label, decimal.Round(f.Amount, 2, MidpointRounding.ToEven), FeeRecipients.Of(f.Recipient), false, f.AccountCode, f.TaxRatePercent))
             .ToList();
         return new FeeQuote(currency, lines, lines.Sum(l => l.Amount));
     }
