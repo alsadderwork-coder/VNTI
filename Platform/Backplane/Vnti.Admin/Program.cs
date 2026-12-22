@@ -7,7 +7,7 @@ if (Vnti.Admin.Commands.AdminCommands.IsCommand(args))
 
 Console.Error.WriteLine("""
     Usage: vnti-admin <command> ...
-      migrate <home|vault|node> [country]    SQL migrations of one store (ADR-010)
+      migrate <home|vault|node|operator> [country]    SQL migrations of one store (ADR-010)
       dev-setup [folder] [countries] ...      development-only secrets for the local stack
       seed status [country]                   demo seed files and what each node applied (ADR-050)
       trust <command> ...                     offline trust ceremony (ADR-002)

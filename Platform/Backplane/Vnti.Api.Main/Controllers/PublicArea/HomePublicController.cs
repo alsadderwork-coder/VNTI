@@ -70,6 +70,13 @@ public sealed class HomePublicController : ControllerBase
         return Results.Ok(await svc.AttestAsync(request, ct));
     }
 
+    // ADR-073: the shared traveller home page content from the operator, as this country shows it; 204 before any.
+    [HttpGet("/shared-content")]
+    [AllowAnonymous]
+    [UnitOfWork]
+    public async Task<IResult> SharedContent([FromServices] SvcSharedContentCopy svc, CancellationToken ct) =>
+        await svc.ForPortalAsync(ct) is { } content ? Results.Ok(content) : Results.NoContent();
+
     // Public catalogue mirror.
     [HttpGet("/catalogue")]
     [AllowAnonymous]

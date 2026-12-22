@@ -193,6 +193,27 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | TS-WF-10 | E2E | The Workflow menu has no Service fees; Workflow > Services > open the pre-clearance version > Fees: the right-hand breakdown shows each line with tax and account code, the platform line, the standard total and the expedited total (Not offered when there is no expedite line) | READY TO TEST (PR 52) |
 | TS-WF-11 | E2E | Workflow menu shows Pre-clearance, not Services; the page shows the pre-clearance service, its fee, documents, entries, validity and versions; Change (new version) opens a draft and the page then offers Open draft; an old /services link lands on Pre-clearance; Workflows has no New service button | READY TO TEST (PR 53) |
 
+## 8. Payments and the operator (ADR-073)
+
+### 8.1 Business rules
+
+| ID | Rule | Status | Source |
+|---|---|---|---|
+| BR-PAY-01 | Each destination charges its own fee before it reviews: the case waits in Awaiting payment and the workflow starts only after that country is paid. A country that refuses after review keeps its fee | BUILT in PR 54 | FR-PAY-015 |
+| BR-PAY-02 | Country settings offer per-country payment only; "one payment for every country" is withdrawn | BUILT in PR 54 | FR-PAY-016 |
+| BR-PAY-03 | A country's fees are collected either by its own merchant (default) or by the operator, chosen per country by a setting (demo key `VNTI_PAYMENT_COLLECTION`) | BUILT in PR 54 | FR-PAY-017 |
+| BR-PAY-04 | In operator mode the country's Settlement page still lists its orders as collected; the operator's statement for the country lists the same orders with the amount owed and a digest both sides can quote | BUILT in PR 54 | FR-PAY-019 |
+| BR-PAY-05 | The shared traveller home page (hero, steps, questions, notices, potential countries) is edited in the operator portal, not here; each country's own pre-clearance content stays in this portal | BUILT in PR 54 | FR-OPS-049 |
+
+### 8.2 Test scenarios
+
+| ID | Type | Scenario | Status |
+|---|---|---|---|
+| TS-PAY-01 | E2E | Country settings show "per-country payment" as the only mode; a JM citizen applying to JM and TT is approved by JM first, then TT shows Awaiting payment until paid, then starts its review | READY TO TEST (PR 54) |
+| TS-PAY-02 | E2E | With `VNTI_PAYMENT_COLLECTION=operator`, the TT checkout shows merchant "VNTI operator"; after paying, the operator portal (http://localhost:3020) lists the payment as paid with TT's fee lines, and the TT case moves to review | READY TO TEST (PR 54) |
+| TS-PAY-03 | E2E | In the operator portal, finance prepares a TT statement, a wrong transfer amount is refused, the right amount settles it | READY TO TEST (PR 54) |
+| TS-PAY-04 | E2E | In the operator portal, content publishes a new hero title and a warning notice; within 5 minutes the traveller home page shows them; a content user cannot open Payments | READY TO TEST (PR 54) |
+
 ## Change log
 
 | Version | Date | Change |
@@ -219,3 +240,4 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | 0.20 | 21 Dec 2026 | BR-WF-26 lookup library; TS-WF-09 |
 | 0.21 | 21 Dec 2026 | BR-WF-27 Service fees page removed, breakdown on the Fees tab; TS-WF-10 |
 | 0.22 | 22 Dec 2026 | BR-WF-28 Pre-clearance page replaces Services; TS-WF-11 |
+| 0.23 | 22 Dec 2026 | Section 8 payments and the operator: BR-PAY-01 to BR-PAY-05, TS-PAY-01 to TS-PAY-04 (ADR-073) |

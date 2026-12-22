@@ -100,6 +100,12 @@ public static class DevSetupCommand
                 Console.WriteLine("Added RustFS object storage (ADR-058) to the home and node settings. Run docker compose up -d so rustfs starts and the services read them.");
             }
 
+            // ADR-073 came after this layout: the operator service, its portal and the shared content key.
+            if (OperatorFiles.AddMissing(output))
+            {
+                Console.WriteLine("Added the operator service (ADR-073). Run docker compose up -d so the migrator creates its database and the home services read the content key.");
+            }
+
             Console.WriteLine($"Secrets already exist in {output}. Use --force to regenerate (then reset the local databases).");
             DemoData.Write(output);
             return 0;
@@ -107,6 +113,7 @@ public static class DevSetupCommand
 
         var set = DevSecrets.Generate(output, countries, nodeBaseUrl: urls.Node, homeBaseUrl: urls.Home);
         EnvFiles.Write(set, DevSecrets.Password(), urls);
+        OperatorFiles.AddMissing(output);
         File.WriteAllText(versionFile, StackVersion);
         DemoData.Write(output);
         Console.WriteLine($"Development secrets written to {output}");

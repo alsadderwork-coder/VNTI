@@ -113,7 +113,12 @@ public interface IIdentitySessionProvider
     Task<IdentitySession> StartAsync(IdentitySessionRequest request, CancellationToken cancellationToken);
 }
 
-public sealed record CheckoutRequest(Guid OrderId, decimal Amount, string Currency, string Description, Uri ReturnUrl, Uri WebhookUrl);
+/// <param name="Lines">ADR-073: the priced fee lines, sent only to the operator payment service (it settles per line and recipient).</param>
+/// <param name="Reference">ADR-073: the application number, for the operator's records.</param>
+public sealed record CheckoutRequest(Guid OrderId, decimal Amount, string Currency, string Description, Uri ReturnUrl, Uri WebhookUrl, IReadOnlyList<CheckoutLine>? Lines = null, string? Reference = null);
+
+/// <summary>ADR-073: one priced fee line of a checkout; recipient is government or platform.</summary>
+public sealed record CheckoutLine(string Code, string Label, string Recipient, string? AccountCode, decimal Amount, decimal? TaxRatePercent);
 
 public sealed record Checkout(string CheckoutId, Uri CheckoutUrl);
 

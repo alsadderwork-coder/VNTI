@@ -26,7 +26,8 @@ internal static class SimUi
         ["KE"] = "Africa/Nairobi", ["RW"] = "Africa/Kigali", ["UG"] = "Africa/Kampala", ["GH"] = "Africa/Accra", ["NG"] = "Africa/Lagos", ["SN"] = "Africa/Dakar", ["CI"] = "Africa/Abidjan", ["AO"] = "Africa/Luanda", ["ZM"] = "Africa/Lusaka", ["ZA"] = "Africa/Johannesburg",
     };
 
-    public static string CountryName(string code) => CountryNames.TryGetValue(code, out var name) ? name : code.ToUpperInvariant();
+    // ADR-073: the operator merchant collects for countries in operator mode.
+    public static string CountryName(string code) => code == "operator" ? "VNTI operator (collects for member countries)" : CountryNames.TryGetValue(code, out var name) ? name : code.ToUpperInvariant();
 
     public static string E(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
 

@@ -153,7 +153,7 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
     private static void ApplyPreferences(CountryProfileEntry entry, CountryProfileV1 profile)
     {
         entry.AcceptsNonMemberNationals = profile.AcceptsNonMemberNationals;
-        entry.PaymentMode = Vnti.Core.Domain.Constants.PaymentModes.IsKnown(profile.PaymentMode) ? profile.PaymentMode : null;
+        entry.PaymentMode = Vnti.Core.Domain.Constants.PaymentModes.IsOffered(profile.PaymentMode) ? profile.PaymentMode : null;
         entry.CardIssue = Vnti.Core.Domain.Constants.CardIssueModes.IsKnown(profile.CardIssue) ? profile.CardIssue : null;
         var rates = profile.ExchangeRates?.Where(r => r.Key.Length == 3 && r.Value > 0).ToDictionary(r => r.Key, r => r.Value);
         entry.ExchangeRatesJson = rates is { Count: > 0 } ? JsonSerializer.Serialize(rates, Outbox.JsonOptions) : null;

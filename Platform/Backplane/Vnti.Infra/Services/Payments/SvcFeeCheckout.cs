@@ -88,7 +88,12 @@ public sealed class SvcFeeCheckout(
 
         var order = PaymentOrder.Create(Guid.CreateVersion7(), application.Id, quote.Total, quote.Currency, System.Text.Json.JsonSerializer.Serialize(quote, Messaging.Outbox.JsonOptions), timeProvider.GetUtcNow());
         var checkout = await payments.CreateCheckoutAsync(
-            new CheckoutRequest(order.Id, quote.Total, quote.Currency, $"{product.Name} ({application.ApplicationNumber})", node.PaymentReturnUrlFor(application.HomeDeployment), new Uri(node.IntegrationBaseUrl, "/payments/v1/webhook")),
+            new CheckoutRequest(order.Id, quote.Total, quote.Currency, $"{product.Name} ({application.ApplicationNumber})", node.PaymentReturnUrlFor(application.HomeDeployment), new Uri(node.IntegrationBaseUrl, "/payments/v1/webhook"))
+            {
+                // ADR-073: the lines travel with the checkout so an operator collecting for this country can settle by recipient.
+                Lines = quote.Lines.Select(l => new CheckoutLine(l.Code, l.Label, l.Recipient ?? FeeRecipients.Government, l.AccountCode, l.Exempted ? 0 : l.Amount, l.TaxRatePercent)).ToList(),
+                Reference = application.ApplicationNumber,
+            },
             cancellationToken);
         order.ProviderCheckoutId = checkout.CheckoutId;
         order.CheckoutUrl = checkout.CheckoutUrl.ToString();

@@ -1,8 +1,8 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.14, Pre-clearance page (supersedes 3.13; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
-**Date:** 21 December 2026\
+**Version:** 3.15, Pay before review, operator collection and shared content (supersedes 3.14; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Date:** 22 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
 security team, government stakeholders, and Claude Code\
@@ -51,6 +51,7 @@ security team, government stakeholders, and Claude Code\
 | 3.12 | 21 December 2026 | Ahmad (10:45 UTC "in the forms where can i see the Options from lookup values page"; 10:47 UTC "we should change it to match aman page and code base") | ADR-072: new section 6.24, FR-OPS-042 to FR-OPS-046, AT-102 and AT-103: Workflow > Lookups library (items retired not deleted, export and import); forms, choice questions and officer information forms take options from it; a service version copies the active items in when submitted. Assumptions A361 to A364 |
 | 3.13 | 21 December 2026 | Ahmad (12:30 UTC "since we have removed the visa(services) concept do we still need this ?"; 12:31 UTC decision card "Remove page, keep Fees tab") | FR-DST-008 amended and AT-104 added: no separate Service fees page now that each country has one service; the breakdown (lines, tax, exemptions, account codes, platform line, standard and expedited totals) is on the service version's Fees tab. ADR-040 amendment. Assumption A365 |
 | 3.14 | 22 December 2026 | Ahmad (05:00 UTC "why do we need the fees and service ?"; 05:03 UTC "yes" to one Pre-clearance page) | FR-OPS-047 and AT-105: Workflow > Pre-clearance replaces the Services list; it opens the country's single service and its versions; the guided set-up form appears only while the country has none (no New service button on Workflows). ADR-053 amendment. Assumptions A366, A367 |
+| 3.15 | 22 December 2026 | Ahmad (05:15 to 05:23 UTC: each destination collects its own fee before its review; central collection by the operator behind a settings key; operator portal with content management of the shared traveller home page; "ADR first, then build one PR") | Section 6.25, FR-PAY-015 to FR-PAY-019, FR-OPS-048 to FR-OPS-050, AT-106 to AT-109: single payment withdrawn; Payments:Collection country or operator per node; operator payment service, ledger and settlement statements; operator portal; signed shared content pulled by every home service. ADR-073 (amends ADR-032 A.2 and ADR-049 decision 4). Assumptions A368 to A376, open items O43 to O45 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -2524,6 +2525,65 @@ links MUST lead to the new page. Further services created by clone or import
 are listed under "Other services in this country" so none is hidden.
 
 - **AT-105 (v3.14):** on a fresh TT stack Workflow shows Pre-clearance and no Services entry; the page shows TT-PRECLEARANCE with its published version and fee; "Change (new version)" opens a draft in the editor, after which the page offers "Open draft"; `/services` redirects to `/preclearance`; Workflows has no New service button (FR-OPS-047).
+
+## 6.25 Pay before review, operator collection and shared content (v3.15)
+
+Source: ADR-073. Each destination charges its own fee before it reviews; a
+country can let the platform operator collect for it; the operator edits the
+shared traveller home page.
+
+**FR-PAY-015 (P1):** A destination's case MUST wait in AwaitingPayment, with its
+workflow not started, until the traveller has paid that destination's fee
+(FeeDue `submission`). The home country's approval of its citizen's application
+is the profile approval and charges only the home country's own fee.
+
+**FR-PAY-016 (P1):** "Single payment" (one payment for every chosen country,
+ADR-049 decision 4) MUST NOT be offered: Country settings show per-country
+payment only and saving another mode is refused; a submission always uses
+per-country payment.
+
+**FR-PAY-017 (P1):** Each node MUST have a collection mode, `country` (default:
+its own merchant, ADR-032) or `operator`. In `operator` mode the node opens,
+refunds and reconciles its checkouts through the operator payment service,
+signing each call with its shared secret, and receives the provider's events
+forwarded and signed by the operator; nothing else in the node changes.
+
+**FR-PAY-018 (P1):** The operator payment service MUST keep, per payment, the
+country, node order, application number, amounts, status and the node's fee
+lines (recipient government or platform, account code, amount, tax), and no
+traveller profile data. Refunds spread over the lines in proportion.
+
+**FR-PAY-019 (P1):** For a country and currency the operator MUST prepare a
+settlement statement of every paid payment not yet in a statement: government
+lines net of refunds (owed to the country), platform lines (kept), tax
+included, and a SHA-256 digest of the statement body. A payment counts in one
+statement only. Recording the transfer needs the exact amount owed, a
+reference and a date not in the future, and settles the statement once.
+
+**FR-OPS-048 (P1):** The operator portal MUST offer sign-in and, by
+permission, Overview (totals per country), Payments (filter by country,
+status and period), Settlement (prepare, view, record a transfer), Countries
+and Content. Roles: `operator-admin` (all), `operator-finance` (payments and
+settlement), `operator-content` (content). Operator permissions MUST NOT be
+assignable to any country's staff.
+
+**FR-OPS-049 (P1):** Content MUST edit the shared traveller home page: hero,
+steps, questions and answers, notices (information or warning) and the
+potential-countries data, text keyed by language with English required.
+Publishing creates a new version and keeps the history; a draft can be
+discarded.
+
+**FR-OPS-050 (P1):** The published content MUST be served signed (JWS, ES256).
+Each home service MUST verify it with the pinned public key before keeping it,
+keep only a newer version, and serve its copy at `GET /shared-content` with the
+sections its country hides removed and its own notice first. The traveller
+portal's home page and potential-countries page MUST fall back to the built-in
+text when there is none.
+
+- **AT-106 (v3.15):** with `VNTI_PAYMENT_COLLECTION=operator`, a traveller applying to TT is sent to a checkout of merchant `operator`; the operator lists the payment as open with TT's fee lines; once paid at the simulator the operator records it as paid, forwards the event, and the TT case starts its review and is granted (FR-PAY-015, FR-PAY-017, FR-PAY-018).
+- **AT-107 (v3.15):** the operator prepares a TT statement with a 64-character digest; recording a transfer with the wrong amount is refused; the right amount settles it and TT no longer has an open balance; a node call without the country's signature is refused (FR-PAY-019).
+- **AT-108 (v3.15):** a content editor cannot read payments; a published version reaches the JM home service on its next sync and `GET /shared-content` returns it; before that it answers 204 and the traveller home page shows the built-in text (FR-OPS-048 to FR-OPS-050).
+- **AT-109 (v3.15):** in country mode a JM citizen is approved at home first; TT then asks for its own payment before its review; a home refusal stops TT before it charges (FR-PAY-015, FR-PAY-016).
 
 
 ------------------------------------------------------------------------

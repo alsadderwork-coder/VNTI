@@ -205,7 +205,8 @@ public sealed class SvcSubmissions(
             }
         }
         var approverProfile = await catalogue.ProfileAsync(approver, cancellationToken);
-        var paymentMode = approverProfile?.PaymentMode is { } mode && PaymentModes.IsKnown(mode) ? mode : PaymentModes.PerCountry;
+        // ADR-073: one payment for every country is withdrawn; a profile still publishing it is read as per country.
+        var paymentMode = approverProfile?.PaymentMode is { } mode && PaymentModes.IsOffered(mode) ? mode : PaymentModes.PerCountry;
         var submission = Submission.Create(Guid.CreateVersion7(), traveller.Id, firstApproval, approver, paymentMode, context.Now);
         await session.SaveAsync(submission, cancellationToken);
 

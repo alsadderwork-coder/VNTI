@@ -69,3 +69,9 @@ Trunk sent every application straight to each destination (ADR-028 D2). Each des
 - The single payment makes one country a collector for others. Settlement uses the ledger lines and statements, not a payment network between governments, and the exchange rates are the collector's own. The demo rates are synthetic.
 - The traveller's app and the portals show the new statuses. An older app treats unknown statuses as in progress.
 - Assumptions A181 to A190 and open items O24 and O25 record the details.
+
+## Amendment (22 December 2026): single payment withdrawn (ADR-073)
+
+Decision 4 (single payment, first approving country collects for all) is withdrawn: each destination charges its own
+fee before its review, either itself or through the operator (ADR-073). Home-first approval and the card after all
+decisions are unchanged.

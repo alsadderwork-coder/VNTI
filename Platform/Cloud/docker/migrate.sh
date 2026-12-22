@@ -18,3 +18,6 @@ for country in $(echo "$VNTI_COUNTRIES" | tr ',' ' '); do
   migrate "vnti_vault_$lower" vault
   migrate "vnti_node_$lower" node "$country"
 done
+
+# ADR-073: the operator service's own database (payments it collects, settlement statements, shared content).
+migrate vnti_operator operator

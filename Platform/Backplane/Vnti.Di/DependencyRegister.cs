@@ -18,6 +18,7 @@ using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Audit;
 using Vnti.Core.Services.Identity;
 using Vnti.Core.Services.Messaging;
+using Vnti.Core.Services.Operator;
 using Vnti.Core.Services.Payments;
 using Vnti.Core.Services.Providers;
 using Vnti.Core.Services.Security;
@@ -247,6 +248,29 @@ public static class DependencyRegister
         services.AddSingleton(new NodeSettings(country, publicBaseUrl, returnUrl, webhookSecret) { IntegrationBaseUrl = configuration["Node:IntegrationBaseUrl"] is { Length: > 0 } integrationUrl ? new Uri(integrationUrl) : null!, Programme = programme, PaymentReturnUrls = returnUrls, LegalBasis = configuration.GetSection(LegalBasisRegister.Section).Get<LegalBasisRegister>() ?? new LegalBasisRegister() });
         services.AddScoped(sp => StaffAccounts(sp, sp.GetRequiredService<NodeSettings>().CountryValue));
 
+        // ADR-073: Payments:Collection = operator sends this country's checkouts, refunds and reconciliation to the operator
+        // payment service (Payments:OperatorBaseUrl), signed with the country's webhook secret; country (default) keeps its own merchant.
+        var collection = configuration["Payments:Collection"] ?? FeeCollectionMode.Country;
+        if (!FeeCollectionMode.IsKnown(collection))
+        {
+            throw new InvalidOperationException($"Payments:Collection must be '{FeeCollectionMode.Country}' or '{FeeCollectionMode.Operator}'.");
+        }
+
+        services.AddSingleton(new FeeCollectionMode(collection));
+        if (collection == FeeCollectionMode.Operator)
+        {
+            var operatorUrl = configuration["Payments:OperatorBaseUrl"] is { Length: > 0 } configuredOperator
+                ? new Uri(configuredOperator)
+                : throw new InvalidOperationException("Payments:OperatorBaseUrl is required with Payments:Collection = operator.");
+            services.AddHttpClient("operator-payments", http =>
+            {
+                http.BaseAddress = operatorUrl;
+                http.Timeout = TimeSpan.FromSeconds(15);
+            });
+            services.AddTransient<IPaymentProvider>(sp => new Vnti.Infra.Integration.Operator.OperatorPaymentClient(
+                sp.GetRequiredService<IHttpClientFactory>().CreateClient("operator-payments"), country.Value, webhookSecret, sp.GetRequiredService<TimeProvider>()));
+        }
+
         // ADR-039: roles, exceptions, integration clients and settings of this node.
         services.AddScoped(sp => new SvcRoles(sp.GetRequiredService<UnitOfWork>(), sp.GetRequiredService<SvcAudit>(), sp.GetRequiredService<TimeProvider>(), country.Value));
         services.AddScoped(sp => new SvcIntegrationClients(sp.GetRequiredService<UnitOfWork>(), sp.GetRequiredService<SvcAudit>(), sp.GetRequiredService<SvcAccessToken>(), sp.GetRequiredService<GrantTokenService>(), sp.GetRequiredService<FieldProtector>(), sp.GetRequiredService<IMemberDirectory>(), sp.GetRequiredService<TimeProvider>(), country.Value));
@@ -379,6 +403,19 @@ public static class DependencyRegister
         services.AddScoped(sp => Vault<SvcDuplicateReview>(sp));
         services.AddSingleton<CatalogueCache>();
         services.AddScoped<SvcCatalogue>();
+        // ADR-073: the operator's shared traveller home page content, pulled and checked against the pinned key.
+        services.AddSingleton(configuration.GetSection(HomeSharedContentOptions.Section).Get<HomeSharedContentOptions>() ?? new HomeSharedContentOptions());
+        services.AddSingleton(_ => new OperatorContentSource(
+            configuration["Operator:BaseUrl"] is { Length: > 0 } operatorUrl ? new Uri(operatorUrl.TrimEnd('/') + "/") : null,
+            configuration["Operator:ContentKeyPath"] is { Length: > 0 } contentKeyPath ? LoadPublicKey(contentKeyPath) : null));
+        services.AddScoped<SvcSharedContentCopy>();
+        services.AddHttpClient(Vnti.Api.Common.Operator.SharedContentSync.Client, http => http.Timeout = TimeSpan.FromSeconds(15));
+        services.AddSingleton<Vnti.Api.Common.Operator.SharedContentSync>();
+        if (RunsScheduledWork(builder))
+        {
+            services.AddHostedService(sp => sp.GetRequiredService<Vnti.Api.Common.Operator.SharedContentSync>());
+        }
+
         services.AddScoped<SvcTrustStore>();
         // ADR-057: PKD pulls go only to configured hosts, never follow redirects and carry no cookies.
         services.AddSingleton(configuration.GetSection(PkdOptions.Section).Get<PkdOptions>() ?? new PkdOptions());
@@ -644,6 +681,13 @@ public static class DependencyRegister
         return new Vnti.Infra.Services.Applications.NodeAnswerKey(key, Base64UrlEncoder.Encode(jwk.ComputeJwkThumbprint()));
     }
 
+    private static ECDsa LoadPublicKey(string pemPath)
+    {
+        var key = ECDsa.Create();
+        key.ImportFromPem(File.ReadAllText(pemPath));
+        return key;
+    }
+
     private static string RequireEphemeral(IWebHostEnvironment environment, string setting) =>
         environment.IsEnvironment("Testing")
             ? Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
@@ -664,7 +708,7 @@ public static class DependencyRegister
             : throw new InvalidOperationException("Credentials:EcSigningKeyPemPath and Credentials:CertificateChainPemPath are required; run the dev secrets tool or issue the node certificate from the country credential CA (Vnti.Admin trust issue-cert).");
     }
 
-    private static SigningKeyRing CreateKeyRing(string? pemPath, IWebHostEnvironment environment, TimeSpan retention, TimeProvider timeProvider, bool allowEphemeralInDevelopment)
+    internal static SigningKeyRing CreateKeyRing(string? pemPath, IWebHostEnvironment environment, TimeSpan retention, TimeProvider timeProvider, bool allowEphemeralInDevelopment)
     {
         if (!string.IsNullOrWhiteSpace(pemPath))
         {

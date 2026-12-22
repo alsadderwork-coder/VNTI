@@ -312,7 +312,7 @@ export const adminEn = {
 	'set.acceptNonMember': 'Decide first for citizens of countries that are not members (they may choose this country as their primary country)',
 	'set.paymentMode': 'Payment when this country approves first',
 	'set.paymentMode.perCountry': 'Each country takes its own payment',
-	'set.paymentMode.single': 'One payment, collected here for every chosen country',
+	'set.paymentMode.perCountryOnly': 'Each chosen country takes its own fee before it reviews the application. One payment for every country is no longer offered.',
 	'set.reapplyAfterDays': 'Waiting period after a refusal (days)',
 	'set.reapplyAfterDaysHelp': 'A traveller whose application this country refused can add it to their application again only after this many days. 0 means at once.',
 	'set.cardIssue': 'Pre-clearance card (as home country)',

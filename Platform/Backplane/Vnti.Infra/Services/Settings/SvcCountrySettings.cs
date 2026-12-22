@@ -512,9 +512,9 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
         }
 
         var a = body.Applications ?? new ApplicationPreferences();
-        if (!PaymentModes.IsKnown(a.PaymentMode))
+        if (!PaymentModes.IsOffered(a.PaymentMode))
         {
-            problems.Add("payment mode is perCountry or single");
+            problems.Add("payment mode is perCountry: each destination collects its own fee before its review (one payment for every country was withdrawn, ADR-073)");
         }
 
         if (!CardIssueModes.IsKnown(a.CardIssue))

@@ -11,6 +11,11 @@ public static class Permissions
     // Traveller (home)
     public const string ProfileSelf = "profile.self";
 
+    // ADR-073: the operator's own staff (operator deployment only).
+    public const string OperatorPaymentsRead = "operator.payments.read";
+    public const string OperatorSettlementManage = "operator.settlement.manage";
+    public const string OperatorContentManage = "operator.content.manage";
+
     // Platform staff (home)
     public const string PlatformStaff = "platform.staff";
     public const string DuplicateReview = "dedup.review";
@@ -108,6 +113,14 @@ public static class Roles
     public const string TechnicalAdmin = "technical-admin";
     public const string Verifier = "verifier";
 
+    /// <summary>ADR-073: the operator's staff roles.</summary>
+    public const string OperatorAdmin = "operator-admin";
+    public const string OperatorFinance = "operator-finance";
+    public const string OperatorContent = "operator-content";
+
+    /// <summary>ADR-073: the roles an operator staff account may hold.</summary>
+    public static readonly IReadOnlyList<string> Operator = [OperatorAdmin, OperatorFinance, OperatorContent];
+
     private static readonly Dictionary<string, string[]> Grants = new(StringComparer.Ordinal)
     {
         [Traveller] = [Permissions.ProfileSelf],
@@ -125,6 +138,9 @@ public static class Roles
         [CountryAdmin] = [Permissions.UsersManage, Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead, Permissions.IntegrationsManage, Permissions.ConnectionsManage, Permissions.RolesManage, Permissions.SettingsManage, Permissions.IntegrationClientsManage],
         [Verifier] = [Permissions.VerifyAuthorisation],
         [ProfileReviewer] = [Permissions.ProfilesDuplicates, Permissions.ProfilesDataRequests, Permissions.ProfilesAudit, Permissions.ProfilesTrips],
+        [OperatorAdmin] = [Permissions.OperatorPaymentsRead, Permissions.OperatorSettlementManage, Permissions.OperatorContentManage, Permissions.AuditRead],
+        [OperatorFinance] = [Permissions.OperatorPaymentsRead, Permissions.OperatorSettlementManage],
+        [OperatorContent] = [Permissions.OperatorContentManage],
         [ProfileAdmin] = [Permissions.ProfilesTrustStore, Permissions.ProfilesPkdSync, Permissions.ProfilesIntegrations, Permissions.ProfilesAudit],
     };
 
@@ -238,7 +254,11 @@ public static class PermissionCatalogue
     ];
 
     /// <summary>Not editable through roles: traveller self-service.</summary>
-    public static readonly IReadOnlySet<string> NotAssignable = new HashSet<string>(StringComparer.Ordinal) { Permissions.ProfileSelf };
+    // ADR-073: the operator's permissions belong to the operator service's own roles, never to a country's role editor.
+    public static readonly IReadOnlySet<string> NotAssignable = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Permissions.ProfileSelf, Permissions.OperatorPaymentsRead, Permissions.OperatorSettlementManage, Permissions.OperatorContentManage,
+    };
 
     public static IReadOnlyList<PermissionModuleDescriptor> Modules(bool platform) => Grouped(p => platform ? p.Home : p.Node);
 

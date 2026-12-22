@@ -54,6 +54,13 @@ public sealed class PilotStack : IAsyncDisposable
 
     private Dictionary<string, Func<HttpMessageHandler>> Router { get; init; } = [];
 
+    /// <summary>ADR-073: the operator merchant at the simulated provider, and the secret its events are signed with.</summary>
+    public const string OperatorMerchant = "operator";
+    public const string OperatorProviderSecret = "synthetic-operator-provider-secret";
+
+    /// <summary>ADR-073: the operator service, when the stack runs with operator collection.</summary>
+    public WebApplicationFactory<Vnti.Api.Operator.OperatorApiEntryPoint>? Operator { get; init; }
+
     /// <summary>The Business hosts of JM and TT (ADR-044).</summary>
     private IReadOnlyList<IAsyncDisposable> BusinessHosts { get; init; } = [];
 
@@ -75,7 +82,8 @@ public sealed class PilotStack : IAsyncDisposable
     /// <param name="configureNode">Extra settings per node, for example its programme (ADR-028).</param>
     /// <param name="configureHome">Extra settings per home service, for example sealed answers (ADR-037).</param>
     /// <param name="configureSimulators">Extra simulator settings, for example the civil register (ADR-050).</param>
-    public static async Task<PilotStack> StartAsync(PostgresFixture postgres, Action<string, IWebHostBuilder>? configureNode = null, Action<string, IWebHostBuilder>? configureHome = null, Action<IWebHostBuilder>? configureSimulators = null)
+    /// <param name="operatorCollection">ADR-073: runs the operator service, and every node collects through it.</param>
+    public static async Task<PilotStack> StartAsync(PostgresFixture postgres, Action<string, IWebHostBuilder>? configureNode = null, Action<string, IWebHostBuilder>? configureHome = null, Action<IWebHostBuilder>? configureSimulators = null, bool operatorCollection = false)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var homeDbs = new Dictionary<string, string>();
@@ -92,6 +100,17 @@ public sealed class PilotStack : IAsyncDisposable
         var directory = Path.Combine(Path.GetTempPath(), $"vnti-e2e-{suffix}");
         var secrets = DevSecrets.Generate(directory, ["JM", "TT"], nodeBaseUrl: c => $"http://node-{c.ToLowerInvariant()}", homeBaseUrl: c => $"http://home-{c.ToLowerInvariant()}");
         var router = new Dictionary<string, Func<HttpMessageHandler>>(StringComparer.OrdinalIgnoreCase);
+
+        // ADR-073: the operator service's database and the key that signs the shared content (home services pin its public half).
+        var operatorDb = operatorCollection ? await postgres.CreateAndMigrateAsync($"e2e_operator_{suffix}", StoreKind.Operator, null) : null;
+        var contentKeyPath = Path.Combine(directory, "operator-content.pem");
+        var contentPublicPath = Path.Combine(directory, "operator-content-public.pem");
+        if (operatorCollection)
+        {
+            using var contentKey = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+            await File.WriteAllTextAsync(contentKeyPath, contentKey.ExportPkcs8PrivateKeyPem());
+            await File.WriteAllTextAsync(contentPublicPath, contentKey.ExportSubjectPublicKeyInfoPem());
+        }
 
         void Common(IWebHostBuilder builder)
         {
@@ -168,6 +187,12 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting("WalletProvider:CertificateChainPemPath", home.WalletProviderChainPath);
                 builder.UseSetting("WalletProvider:AndroidRootsPemPath", secrets.Android.RootsPath);
                 builder.UseSetting("WalletProvider:AllowSoftwareKeys", "true");
+                if (operatorCollection)
+                {
+                    builder.UseSetting("Operator:BaseUrl", "http://operator-api");
+                    builder.UseSetting("Operator:ContentKeyPath", contentPublicPath);
+                }
+
                 configureHome?.Invoke(home.Country, builder);
             }
 
@@ -250,6 +275,12 @@ public sealed class PilotStack : IAsyncDisposable
                     index++;
                 }
 
+                if (operatorCollection)
+                {
+                    builder.UseSetting("Payments:Collection", "operator");
+                    builder.UseSetting("Payments:OperatorBaseUrl", "http://operator-api");
+                }
+
                 configureNode?.Invoke(node.Country, builder);
             }
 
@@ -284,9 +315,45 @@ public sealed class PilotStack : IAsyncDisposable
                 index++;
             }
 
+            builder.UseSetting($"Simulator:WebhookSecrets:{OperatorMerchant}", OperatorProviderSecret);
             configureSimulators?.Invoke(builder);
             builder.ConfigureTestServices(services => services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router))));
         });
+
+        Configured<Vnti.Api.Operator.OperatorApiEntryPoint>? operatorHost = null;
+        if (operatorDb is not null)
+        {
+            operatorHost = new Configured<Vnti.Api.Operator.OperatorApiEntryPoint>(builder =>
+            {
+                builder.UseEnvironment("Testing");
+                builder.UseSetting("ConnectionStrings:Operator", operatorDb);
+                builder.UseSetting("Security:PasswordIterations", "1000");
+                builder.UseSetting("Security:SignInPerMinute", "1000");
+                builder.UseSetting("Operator:PublicBaseUrl", "http://operator-api");
+                builder.UseSetting("Operator:ProviderBaseUrl", "http://simulators");
+                builder.UseSetting("Operator:Merchant", OperatorMerchant);
+                builder.UseSetting("Operator:ProviderWebhookSecret", OperatorProviderSecret);
+                builder.UseSetting("Operator:ContentKeyPath", contentKeyPath);
+                // Tests forward the provider's events themselves (OperatorEventForwarder.ForwardPendingAsync).
+                builder.UseSetting("Operator:ForwardEvents", "false");
+                foreach (var node in secrets.Nodes)
+                {
+                    builder.UseSetting($"Operator:Countries:{node.Country}:Secret", node.WebhookSecret);
+                    builder.UseSetting($"Operator:Countries:{node.Country}:Name", node.Country);
+                }
+
+                string[][] staff = [["admin@operator.vnti.test", "operator-admin"], ["content@operator.vnti.test", "operator-content"]];
+                for (var i = 0; i < staff.Length; i++)
+                {
+                    builder.UseSetting($"Operator:Accounts:{i}:Email", staff[i][0]);
+                    builder.UseSetting($"Operator:Accounts:{i}:Password", Password);
+                    builder.UseSetting($"Operator:Accounts:{i}:Role", staff[i][1]);
+                }
+
+                builder.ConfigureTestServices(services => services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router))));
+            });
+            router["operator-api"] = () => operatorHost.Server.CreateHandler();
+        }
 
         router["simulators"] = () => simulators.Server.CreateHandler();
         router["business-jm"] = () => jamaica.Server.CreateHandler();
@@ -314,6 +381,7 @@ public sealed class PilotStack : IAsyncDisposable
 
         // Start in dependency order: simulators, home services (nodes publish to them), nodes; Integration before Main.
         _ = simulators.Server;
+        _ = operatorHost?.Server;
         foreach (var country in homes.Keys)
         {
             _ = homeIntegrations[country].Server;
@@ -326,7 +394,7 @@ public sealed class PilotStack : IAsyncDisposable
             _ = nodes[country].Server;
         }
 
-        return new PilotStack { BusinessHosts = [jamaica, trinidad], Router = router, Homes = homes, Nodes = nodes, HomeIntegrations = homeIntegrations, NodeIntegrations = nodeIntegrations, Simulators = simulators, Secrets = secrets, NodeDatabases = nodeDbs, VaultDatabases = vaultDbs };
+        return new PilotStack { Operator = operatorHost, BusinessHosts = [jamaica, trinidad], Router = router, Homes = homes, Nodes = nodes, HomeIntegrations = homeIntegrations, NodeIntegrations = nodeIntegrations, Simulators = simulators, Secrets = secrets, NodeDatabases = nodeDbs, VaultDatabases = vaultDbs };
     }
 
     /// <summary>"home-jm" / "home-tt" for a home service ("home" is the JM one), "simulators", or a node by country code.</summary>
@@ -335,6 +403,7 @@ public sealed class PilotStack : IAsyncDisposable
         "home" or "home-jm" => Homes["JM"].CreateClient(),
         "home-tt" => Homes["TT"].CreateClient(),
         "simulators" => Simulators.CreateClient(),
+        "operator" => Operator!.CreateClient(),
         _ => Nodes[host].CreateClient(),
     };
 
@@ -402,6 +471,11 @@ public sealed class PilotStack : IAsyncDisposable
         }
 
         await Simulators.DisposeAsync();
+        if (Operator is not null)
+        {
+            await Operator.DisposeAsync();
+        }
+
         try
         {
             Directory.Delete(Secrets.Directory, recursive: true);
