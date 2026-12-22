@@ -4,8 +4,7 @@
   08:19 UTC "VNTI call to the country's own eVisa system, and for the application after all the card printed available
   countries will be only the countries who approve the application"). Awaiting his review before any code.
 - Date: 22 December 2026
-- Amends: ADR-073 decision 1 (each destination charges before its review), ADR-051 (traveller picks destinations),
-  ADR-063 item 14 (Get clearance per trip)
+- Amends: ADR-073 decision 1 (each destination charges before its review), ADR-063 item 14 (Get clearance per trip)
 - Keeps: ADR-073 decisions 2 to 7 (collection mode per country, operator service and portal, shared content),
   ADR-033 R2 (link to the national ETA or eVisa system), ADR-049 home-first approval, ADR-061 residency
 
@@ -43,12 +42,14 @@ law says so, while here a visa-required nationality still gets a visa from the d
    for testing").
 4. The fee is not refunded when the home country or any destination refuses (shown before payment).
 
-### 2. Every member pre-clears
+### 2. The chosen members pre-clear
 
-1. After the home approval the application goes to every member country that accepts the traveller's nationality
-   (country settings, ADR-061 rules unchanged). The traveller no longer picks destinations.
-2. Each destination receives only the fields its service asks for (unchanged). The traveller consents once, before
-   payment, to sharing with all members; the consent lists them.
+1. The traveller selects the member countries to apply for, as today (ADR-051), with a "select all" choice; only
+   countries that accept the traveller's nationality are offered (ADR-061 rules unchanged). After the home approval
+   the application goes to each selected country (Ahmad, 08:24 UTC: "user can select what countries he would like to
+   apply for").
+2. Each destination receives only the fields its service asks for (unchanged). The consent before payment lists the
+   selected countries. A country added later is an amendment (ADR-051); it charges no new home fee (assumption).
 3. Each destination decides independently, with its own workflow and risk matrix (unchanged).
 4. While some destinations have not decided, the card's status is "partially approved" and the virtual card shows the
    countries approved so far. When every destination has decided, the traveller can print the card, which lists only
@@ -88,15 +89,14 @@ law says so, while here a visa-required nationality still gets a visa from the d
 - Q2: Answered 08:22 UTC: "partially approved" until every country decides, then the traveller prints the card with the
   approving countries.
 - Q3: Answered 08:22 UTC: no refund.
-- Q4: Countries the traveller should not be sent to (for example a country they never intend to visit): allow opting
-  out of single countries, or always all members?
+- Q4: Answered 08:24 UTC: the traveller selects the countries to apply for.
 
 ## Consequences
 
 - Lower first payment and money tied to real travel. Vetting is paid by reciprocity: a country with few outbound
   applicants and many inbound ones (a small member next to a large one) does more work than its home fee pays for.
   That is a matter for the members' agreement, not for the software.
-- Every member receives every applicant: more officer workload per country and a wider data-sharing consent. This
-  reverses the "traveller picks countries" rule of ADR-051.
+- Only the selected countries receive the application; with "select all" each member may vet many applicants it is not
+  paid for, which reciprocity covers (1.2).
 - The visa remains a sovereign act of the destination's own system; each country must confirm that a visa applied for
   through VNTI is lawful under its law, and provide an eVisa interface (simulated in the demo).
