@@ -7,22 +7,7 @@
       "definition": {
         "description": "Synthetic demo product for Destination BB: lane enrolment only, no visa effect (ADR-033 R4). Barbados takes part as a lanes-only country in the demo.",
         "currency": "BBD",
-        "fees": [
-          {
-            "code": "base",
-            "label": "Lane enrolment fee",
-            "amount": 50,
-            "appliesWhen": "always",
-            "recipient": "government",
-            "accountCode": "BB-GOV-LANES-01",
-            "description": {
-              "en": "Enrolment in the fast-track lanes; no visa effect."
-            },
-            "labels": {
-              "ar": "رسوم التسجيل"
-            }
-          }
-        ],
+        "fees": [],
         "questions": [
           {
             "id": "purpose",
@@ -259,25 +244,7 @@
       "definition": {
         "description": "Full free movement record (indefinite stay) for Barbados (demo seed pack modelled on public sources; amounts and documents synthetic).",
         "currency": "BBD",
-        "fees": [
-          {
-            "code": "registration",
-            "label": "Registration",
-            "amount": 0,
-            "appliesWhen": "always",
-            "recipient": "government",
-            "accountCode": "BB-GOV-FFM-00",
-            "labels": {
-              "es": "Registro",
-              "ar": "التسجيل"
-            },
-            "description": {
-              "en": "No fee is modelled for free movement in this demo.",
-              "es": "En esta demostración no se modela ninguna tasa para la libre circulación.",
-              "ar": "لا توجد رسوم لحرية التنقل في هذا العرض التجريبي."
-            }
-          }
-        ],
+        "fees": [],
         "questions": [
           {
             "id": "purpose",
@@ -1173,50 +1140,7 @@
       "definition": {
         "description": "Visitor visa for Barbados (demo seed pack modelled on public sources; amounts and documents synthetic).",
         "currency": "BBD",
-        "fees": [
-          {
-            "code": "base",
-            "label": "Visa fee",
-            "amount": 200,
-            "appliesWhen": "always",
-            "recipient": "government",
-            "accountCode": "BB-GOV-SEED-01",
-            "labels": {
-              "fr": "Frais de visa",
-              "ht": "Frè viza",
-              "es": "Tasa de visa",
-              "ar": "رسوم التأشيرة"
-            },
-            "description": {
-              "en": "Synthetic demo amount, not the official fee.",
-              "fr": "Montant fictif de démonstration, pas le tarif officiel.",
-              "ht": "Montan envante pou demonstrasyon, se pa frè ofisyèl la.",
-              "es": "Importe ficticio de demostración, no es la tasa oficial.",
-              "ar": "مبلغ تجريبي افتراضي وليس الرسوم الرسمية."
-            }
-          },
-          {
-            "code": "expedite",
-            "label": "Expedited processing",
-            "amount": 100,
-            "appliesWhen": "expedited",
-            "recipient": "government",
-            "accountCode": "BB-GOV-SEED-EXP",
-            "labels": {
-              "fr": "Traitement accéléré",
-              "ht": "Tretman rapid",
-              "es": "Tramitación urgente",
-              "ar": "المعالجة المستعجلة"
-            },
-            "description": {
-              "en": "Decision within the expedited target instead of the standard one (synthetic).",
-              "fr": "Décision dans le délai accéléré au lieu du délai standard (fictif).",
-              "ht": "Desizyon nan delè rapid la olye delè nòmal la (envante).",
-              "es": "Decisión dentro del plazo urgente en lugar del estándar (ficticio).",
-              "ar": "قرار ضمن المدة المستعجلة بدلاً من المدة العادية (افتراضي)."
-            }
-          }
-        ],
+        "fees": [],
         "questions": [
           {
             "id": "purpose",
@@ -1330,7 +1254,7 @@
         },
         "maxStayDays": 90,
         "reconsiderationDays": 14,
-        "expediteAvailable": true,
+        "expediteAvailable": false,
         "targets": {
           "standardHours": 240,
           "expeditedHours": 80

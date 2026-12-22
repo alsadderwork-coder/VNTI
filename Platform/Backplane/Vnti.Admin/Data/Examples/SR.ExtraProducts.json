@@ -7,41 +7,7 @@
       "definition": {
         "description": "Entry fee (e-tourist card) for Suriname (demo seed pack modelled on public sources; amounts and documents synthetic).",
         "currency": "SRD",
-        "fees": [
-          {
-            "code": "entry-fee",
-            "label": "Entry fee",
-            "amount": 50,
-            "appliesWhen": "always",
-            "recipient": "government",
-            "accountCode": "SR-GOV-ENTRY-01",
-            "labels": {
-              "nl": "Toeristenkaart (entry fee)",
-              "es": "Tasa de entrada",
-              "ar": "رسوم الدخول"
-            },
-            "description": {
-              "nl": "USD 50 sinds 15 mei 2024 (officieel). CARICOM-onderdanen zijn volgens berichten vrijgesteld (niet geverifieerd).",
-              "en": "USD 50 since 15 May 2024 (official). CARICOM nationals are reported exempt (unverified).",
-              "es": "USD 50 desde el 15 de mayo de 2024 (oficial). Se informa que los nacionales de CARICOM están exentos (sin verificar).",
-              "ar": "50 دولاراً أمريكياً منذ 15 مايو 2024 (رسمي). يُذكر أن مواطني الجماعة الكاريبية معفون (غير موثّق)."
-            },
-            "exemptNationalities": [
-              "ATG",
-              "BHS",
-              "BRB",
-              "BLZ",
-              "DMA",
-              "GRD",
-              "GUY",
-              "JAM",
-              "KNA",
-              "LCA",
-              "VCT",
-              "TTO"
-            ]
-          }
-        ],
+        "fees": [],
         "questions": [
           {
             "id": "purpose",
@@ -1184,46 +1150,7 @@
       "definition": {
         "description": "eVisa for Suriname (demo seed pack modelled on public sources; amounts and documents synthetic).",
         "currency": "SRD",
-        "fees": [
-          {
-            "code": "base",
-            "label": "Visa fee",
-            "amount": 100,
-            "appliesWhen": "always",
-            "recipient": "government",
-            "accountCode": "SR-GOV-SEED-01",
-            "labels": {
-              "nl": "Visumkosten",
-              "es": "Tasa de visa",
-              "ar": "رسوم التأشيرة"
-            },
-            "description": {
-              "nl": "Fictief demonstratiebedrag, niet het officiële tarief.",
-              "en": "Synthetic demo amount, not the official fee.",
-              "es": "Importe ficticio de demostración, no es la tasa oficial.",
-              "ar": "مبلغ تجريبي افتراضي وليس الرسوم الرسمية."
-            }
-          },
-          {
-            "code": "expedite",
-            "label": "Expedited processing",
-            "amount": 50,
-            "appliesWhen": "expedited",
-            "recipient": "government",
-            "accountCode": "SR-GOV-SEED-EXP",
-            "labels": {
-              "nl": "Spoedbehandeling",
-              "es": "Tramitación urgente",
-              "ar": "المعالجة المستعجلة"
-            },
-            "description": {
-              "nl": "Besluit binnen de spoedtermijn in plaats van de standaardtermijn (fictief).",
-              "en": "Decision within the expedited target instead of the standard one (synthetic).",
-              "es": "Decisión dentro del plazo urgente en lugar del estándar (ficticio).",
-              "ar": "قرار ضمن المدة المستعجلة بدلاً من المدة العادية (افتراضي)."
-            }
-          }
-        ],
+        "fees": [],
         "questions": [
           {
             "id": "purpose",
@@ -1329,7 +1256,7 @@
         },
         "maxStayDays": 90,
         "reconsiderationDays": 14,
-        "expediteAvailable": true,
+        "expediteAvailable": false,
         "targets": {
           "standardHours": 168,
           "expeditedHours": 56

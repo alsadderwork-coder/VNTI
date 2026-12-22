@@ -24,7 +24,7 @@
 	import ProfileDocuments from '#lib/profile/ProfileDocuments.svelte';
 	import { documentTypes } from '#lib/profile/documents.js';
 	import EmployerFields from '#lib/profile/EmployerFields.svelte';
-	import { feeLabel, indicativeTotal, text } from '#lib/services.js';
+	import { text } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { CatalogueItem } from '#lib/types.js';
 	import type { PageProps } from './$types';
@@ -45,7 +45,6 @@
 		)
 	);
 	let uploads = $state(untrack(() => data.uploads));
-	let expedite = $state<Record<string, boolean>>({});
 	const docTypes = $derived(documentTypes(data.offered, data.chosen));
 	const employerNeeded = $derived(chosenItems.some((i) => i.publication.identity?.employer));
 	const inputType = (kind: string) => (kind === 'number' ? 'number' : kind === 'date' ? 'date' : 'text');
@@ -217,15 +216,6 @@
 					{#each chosenItems as item (key(item))}
 						<div class="grid gap-2 rounded-lg border p-3">
 							<div class="flex flex-wrap items-center justify-between gap-2"><span class="font-medium">{country(item.destination)}</span><span class="text-muted-foreground">{item.name}</span></div>
-							{#if item.publication.paymentRequired === false}
-								<p class="text-muted-foreground">{t('apply.noPayment', { country: item.destination })}</p>
-							{:else}
-								{#each item.publication.fees as fee (fee.code)}
-									<div class="flex justify-between gap-3" class:text-muted-foreground={fee.appliesWhen === 'expedited' && !expedite[key(item)]}><span>{feeLabel(fee, locale)}{fee.appliesWhen === 'expedited' ? ` ${t('apply.ifExpedited')}` : ''}</span><span>{f.number(fee.amount)}</span></div>
-								{/each}
-								<div class="flex justify-between border-t pt-2 font-medium"><span>{t('apply.total')}</span><span>{f.money(indicativeTotal(item, !!expedite[key(item)], data.nationality), item.publication.currency)}</span></div>
-								{#if item.publication.expediteAvailable}<label class="flex items-center gap-2"><input type="checkbox" name={`${key(item)}:expedite`} bind:checked={expedite[key(item)]} />{t('apply.expedite')}</label>{/if}
-							{/if}
 						</div>
 					{/each}
 					{#if fa && fa.kind === 'home' && fa.publication?.questions.length}

@@ -7,48 +7,7 @@
       "definition": {
         "description": "Enregistrement de visiteur (démo) for Haiti (demo seed pack modelled on public sources; amounts and documents synthetic).",
         "currency": "HTG",
-        "fees": [
-          {
-            "code": "base",
-            "label": "Registration fee",
-            "amount": 1000,
-            "appliesWhen": "always",
-            "recipient": "government",
-            "accountCode": "HT-GOV-SEED-01",
-            "labels": {
-              "fr": "Frais d'enregistrement",
-              "ht": "Frè enskripsyon",
-              "es": "Tasa de registro",
-              "en": "Registration fee"
-            },
-            "description": {
-              "fr": "Montant fictif de démonstration, pas le tarif officiel.",
-              "ht": "Montan envante pou demonstrasyon, se pa frè ofisyèl la.",
-              "en": "Synthetic demo amount, not the official fee.",
-              "es": "Importe ficticio de demostración, no es la tasa oficial."
-            }
-          },
-          {
-            "code": "expedite",
-            "label": "Expedited processing",
-            "amount": 500,
-            "appliesWhen": "expedited",
-            "recipient": "government",
-            "accountCode": "HT-GOV-SEED-EXP",
-            "labels": {
-              "fr": "Traitement accéléré",
-              "ht": "Tretman rapid",
-              "es": "Tramitación urgente",
-              "en": "Expedited processing"
-            },
-            "description": {
-              "fr": "Décision dans le délai accéléré au lieu du délai standard (fictif).",
-              "ht": "Desizyon nan delè rapid la olye delè nòmal la (envante).",
-              "en": "Decision within the expedited target instead of the standard one (synthetic).",
-              "es": "Decisión dentro del plazo urgente en lugar del estándar (ficticio)."
-            }
-          }
-        ],
+        "fees": [],
         "questions": [
           {
             "id": "purpose",
@@ -154,7 +113,7 @@
         },
         "maxStayDays": 90,
         "reconsiderationDays": 14,
-        "expediteAvailable": true,
+        "expediteAvailable": false,
         "targets": {
           "standardHours": 72,
           "expeditedHours": 24

@@ -7,40 +7,7 @@
       "definition": {
         "description": "Visit visa for Jordan, a simulated member country (ADR-050; demo seed, amounts, documents and rules synthetic).",
         "currency": "JOD",
-        "fees": [
-          {
-            "code": "base",
-            "label": "Registration fee",
-            "amount": 25,
-            "appliesWhen": "always",
-            "recipient": "government",
-            "accountCode": "JO-GOV-SEED-01",
-            "labels": {
-              "en": "Registration fee",
-              "ar": "رسوم التسجيل"
-            },
-            "description": {
-              "en": "Synthetic demo amount, not the official fee.",
-              "ar": "مبلغ تجريبي افتراضي، وليس الرسم الرسمي."
-            }
-          },
-          {
-            "code": "expedite",
-            "label": "Expedited processing",
-            "amount": 15,
-            "appliesWhen": "expedited",
-            "recipient": "government",
-            "accountCode": "JO-GOV-SEED-EXP",
-            "labels": {
-              "en": "Expedited processing",
-              "ar": "المعالجة المستعجلة"
-            },
-            "description": {
-              "en": "Decision within the expedited target instead of the standard one (synthetic).",
-              "ar": "يصدر القرار خلال المدة المستعجلة بدلاً من المدة العادية (افتراضي)."
-            }
-          }
-        ],
+        "fees": [],
         "questions": [
           {
             "id": "purpose",
@@ -130,7 +97,7 @@
         },
         "maxStayDays": 30,
         "reconsiderationDays": 14,
-        "expediteAvailable": true,
+        "expediteAvailable": false,
         "targets": {
           "standardHours": 72,
           "expeditedHours": 24

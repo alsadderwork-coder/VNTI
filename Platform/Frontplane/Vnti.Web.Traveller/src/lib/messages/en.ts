@@ -180,7 +180,7 @@ export const en = {
 	'apply.first.primary': 'Your country of citizenship is not a member, so one of the countries you chose decides first. Choose it here; the others receive your application only after it approves.',
 	'apply.first.noneAccept': 'None of the chosen countries decides first for citizens of your country. Add a country that does.',
 	'apply.first.waiting': 'Until then, the other applications show as waiting for approval.',
-	'apply.first.payEach': 'You pay one application fee, to {country}. The other countries review your application without a further fee (a test country may still charge one); a country that needs a visa for your nationality charges for it only when you ask for trip clearance.',
+	'apply.first.payEach': 'You pay one application fee, to {country}. The other countries review your application without a further fee; a country that needs a visa for your nationality charges for it only when you ask for trip clearance.',
 	'apply.first.card': 'Your pre-clearance card is issued once every country has decided, and shows only the countries that approved.',
 	'apply.submitOne': 'Submit 1 application',
 	'apply.submitMany': 'Submit {count} applications',

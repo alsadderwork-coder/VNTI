@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Hosting;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 
@@ -44,8 +45,7 @@ internal static class TravellerFlow
         }, ct)).EnsureSuccessStatusCode();
         // ADR-074, amended 22 December 2026: no destination charges at application (fees are paid at trip time as entry
         // rights). A primary country charges its home approval fee to the visitor whose profile it hosts, but the pilot
-        // stack seeds no home approval unless a test seeds the country pack; a test that republishes a paid service
-        // (PayingJm, PayingTt) passes the number of payments.
+        // stack seeds no home approval unless the test starts it with CountryPacks; such a test passes the number of payments.
         return await PayInOrderAsync(home, sim, payments ?? 0, ct);
     }
 
@@ -110,33 +110,40 @@ internal static class TravellerFlow
     }
 
     /// <summary>
-    /// ADR-074 made JM's seeded pre-clearance free. Tests of destination fee mechanics (refunds, settlement, expedite,
-    /// fee in the workflow) give JM back the paid lines it had before: JMD 300, plus 150 expedited.
+    /// ADR-074 as amended (Ahmad, 22 December 2026): only the home country charges at application, and a destination
+    /// service with a fee is refused at publication. Payment tests therefore run with the country packs seeded: the
+    /// primary country of a visitor (the traveller of these tests) then charges its home approval fee on its case.
     /// </summary>
-    public static void PayingJm(JsonNode definition)
+    public static void CountryPacks(string country, IWebHostBuilder builder)
     {
-        definition.AsObject().Remove("paymentRequired");
-        definition["expediteAvailable"] = true;
-        definition["fees"] = JsonNode.Parse("""
-            [
-              { "code": "base", "label": "Authorisation fee", "amount": 300, "appliesWhen": "always", "recipient": "government", "accountCode": "JM-GOV-VISA-01" },
-              { "code": "expedite", "label": "Expedited processing", "amount": 150, "appliesWhen": "expedited", "recipient": "government", "accountCode": "JM-GOV-EXP-01" }
-            ]
-            """);
+        builder.UseSetting("Seed:CountryPack", "true");
+        builder.UseSetting("Workflow:Connections:national-register:BaseUrl", $"http://simulators/national/v1/{country}/");
+        builder.UseSetting("Workflow:AllowedHosts:0", "simulators");
     }
 
     /// <summary>
-    /// Ahmad 22 December 2026: TT's seeded pre-clearance charges nothing at application. Tests of destination fee
-    /// mechanics give TT back the TTD 200 fee it had before.
+    /// Publishes version 2 of a country's seeded home approval (the product that carries the one application fee) with
+    /// <paramref name="change"/> applied, approved by a second supervisor.
     /// </summary>
-    public static void PayingTt(JsonNode definition)
+    public static async Task PublishHomeApprovalVersionAsync(PilotStack stack, string country, Action<JsonNode> change, CancellationToken ct)
     {
-        definition.AsObject().Remove("paymentRequired");
-        definition["fees"] = JsonNode.Parse("""
-            [
-              { "code": "base", "label": "Authorisation fee", "amount": 200, "appliesWhen": "always", "recipient": "government", "accountCode": "TT-GOV-VISA-01" }
-            ]
-            """);
+        var seed = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Data", "Seeds"), $"{country}-*.CountryPack.json").Single();
+        var product = JsonNode.Parse(await File.ReadAllTextAsync(seed, ct))!["pack"]!["products"]!.AsArray()
+            .Single(p => p!["definition"]!["kind"]?.GetValue<string>() == "homeApproval")!;
+        var definition = product["definition"]!;
+        change(definition);
+        var lower = country.ToLowerInvariant();
+        var first = await SignedInAsync(stack, country, $"supervisor@{lower}.vnti.test");
+        var created = await first.PostAsJsonAsync($"/api/countries/{country}/products", new { productCode = product["productCode"]!.GetValue<string>(), name = product["name"]!.GetValue<string>(), definition }, ct);
+        if (!created.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(await created.Content.ReadAsStringAsync(ct));
+        }
+
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+        (await first.PostAsJsonAsync($"/api/countries/{country}/products/{id}/publish", new { changeNote = "Integration test version" }, ct)).EnsureSuccessStatusCode();
+        var second = await SignedInAsync(stack, country, $"supervisor2@{lower}.vnti.test");
+        (await second.PostAsync($"/api/countries/{country}/products/{id}/approve", null, ct)).EnsureSuccessStatusCode();
     }
 
     /// <summary>Adds the purpose question to the definition.</summary>

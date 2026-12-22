@@ -42,7 +42,7 @@ public sealed class ApplicantFormTests
     public void A_form_is_picked_by_nationality_and_the_default_form_covers_the_rest()
     {
         var definition = WithForms(new ApplicantForm("SYR-FORM", ["SYR"], En("Syrian applicants"), Layout()), new ApplicantForm("GENERAL", null, En("Everyone else"), Layout()));
-        Assert.Empty(definition.Validate());
+        TestSeeds.AssertValidButForApplicationFees(definition);
         Assert.Equal("SYR-FORM", definition.FormFor("SYR")!.Code);
         Assert.Equal("GENERAL", definition.FormFor("JOR")!.Code);
 
@@ -119,7 +119,7 @@ public sealed class ApplicantFormTests
         Assert.True(FeeCalculator.Quote(seed, false).Total > 0);
 
         var free = seed with { PaymentRequired = false };
-        Assert.Empty(free.Validate());
+        TestSeeds.AssertValidButForApplicationFees(free);
         var quote = FeeCalculator.Quote(free, false);
         Assert.Equal(0, quote.Total);
         Assert.Empty(quote.Lines);

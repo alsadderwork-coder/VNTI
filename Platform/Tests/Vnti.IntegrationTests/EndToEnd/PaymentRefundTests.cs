@@ -14,15 +14,14 @@ public sealed class PaymentRefundTests(PostgresFixture postgres)
     [Fact]
     public async Task Partial_refund_then_chargeback_is_recorded_on_the_payment()
     {
-        await using var stack = await PilotStack.StartAsync(postgres);
+        await using var stack = await PilotStack.StartAsync(postgres, TravellerFlow.CountryPacks);
         var ct = TestContext.Current.CancellationToken;
         var home = stack.Client("home-tt"); // ADR-051: a visitor applying to TT is hosted by TT
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"refund-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(home, "Hala", $"Refund{Guid.NewGuid():N}"[..12], $"RF{Random.Shared.Next(1000000, 9999999)}", ct);
-        // ADR-074 as amended: TT charges nothing at application; this test gives it back the fee it had.
-        await TravellerFlow.PublishVersionAsync(stack, "TT", TravellerFlow.PayingTt, ct, home);
+        // ADR-074 as amended: the payment is TT's home approval fee, charged by TT as this visitor's primary country.
         var checkouts = await TravellerFlow.ApplyAndPayAsync(home, sim, ["TT"], ct, payments: 1);
         await TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct);
 
@@ -67,14 +66,14 @@ public sealed class PaymentRefundTests(PostgresFixture postgres)
     [Fact]
     public async Task Refund_request_waits_for_a_webhook_that_is_changing_the_payment()
     {
-        await using var stack = await PilotStack.StartAsync(postgres);
+        await using var stack = await PilotStack.StartAsync(postgres, TravellerFlow.CountryPacks);
         var ct = TestContext.Current.CancellationToken;
         var home = stack.Client("home-tt"); // ADR-051: a visitor applying to TT is hosted by TT
         var sim = stack.Client("simulators");
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"refund-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(home, "Hala", $"Refund{Guid.NewGuid():N}"[..12], $"RF{Random.Shared.Next(1000000, 9999999)}", ct);
-        await TravellerFlow.PublishVersionAsync(stack, "TT", TravellerFlow.PayingTt, ct, home);
+        // ADR-074 as amended: the payment is TT's home approval fee, charged by TT as this visitor's primary country.
         await TravellerFlow.ApplyAndPayAsync(home, sim, ["TT"], ct, payments: 1);
         await TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct);
         var tt = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");

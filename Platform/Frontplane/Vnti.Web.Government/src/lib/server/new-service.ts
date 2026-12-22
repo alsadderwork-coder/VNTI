@@ -19,8 +19,6 @@ export async function createService(request: Request, cookies: Cookies) {
 	const input: NewServiceInput = {
 		description: String(form.get('description') ?? '').trim() || name,
 		currency: String(form.get('currency') ?? '').trim(),
-		feeAmount: Number(form.get('feeAmount') ?? 0) || 0,
-		paymentRequired: form.get('paymentRequired') === 'on',
 		validityDays: int(form, 'validityDays', 365),
 		maxStayDays: int(form, 'maxStayDays', 90),
 		maxEntries: entries === 'single' ? 1 : entries === 'limited' ? int(form, 'maxEntries', 2) : 0,

@@ -17,7 +17,7 @@ public sealed class ProcessingTargetTests
     [Theory]
     [InlineData("TT")]
     [InlineData("JM")]
-    public void Seed_products_are_valid(string country) => Assert.Empty(Seed(country).Validate());
+    public void Seed_products_are_valid(string country) => TestSeeds.AssertValidButForApplicationFees(Seed(country));
 
     [Fact]
     public void Expedite_needs_a_target_that_is_shorter_than_standard()

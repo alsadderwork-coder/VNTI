@@ -18,7 +18,7 @@ public sealed class OperatorCollectionTests(PostgresFixture postgres)
     [Fact]
     public async Task The_operator_collects_forwards_the_payment_to_the_node_and_settles_with_the_country()
     {
-        await using var stack = await PilotStack.StartAsync(postgres, operatorCollection: true);
+        await using var stack = await PilotStack.StartAsync(postgres, TravellerFlow.CountryPacks, operatorCollection: true);
         var ct = TestContext.Current.CancellationToken;
         var home = stack.Client("home-tt"); // ADR-051: a visitor applying to TT is hosted by TT
         var sim = stack.Client("simulators");
@@ -26,8 +26,7 @@ public sealed class OperatorCollectionTests(PostgresFixture postgres)
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"operator-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(home, "Hala", $"Oper{Guid.NewGuid():N}"[..12], $"OP{Random.Shared.Next(1000000, 9999999)}", ct);
-        // ADR-074 as amended: TT charges nothing at application; this test gives it back the fee it had.
-        await TravellerFlow.PublishVersionAsync(stack, "TT", TravellerFlow.PayingTt, ct, home);
+        // ADR-074 as amended: the payment is TT's home approval fee, charged by TT as this visitor's primary country.
         (await home.PostAsJsonAsync("/api/traveller/submissions", new
         {
             consentGiven = true,
@@ -78,7 +77,7 @@ public sealed class OperatorCollectionTests(PostgresFixture postgres)
     [Fact]
     public async Task Published_shared_content_reaches_the_home_services_and_the_content_editor_cannot_see_payments()
     {
-        await using var stack = await PilotStack.StartAsync(postgres, operatorCollection: true);
+        await using var stack = await PilotStack.StartAsync(postgres, TravellerFlow.CountryPacks, operatorCollection: true);
         var ct = TestContext.Current.CancellationToken;
         var operatorApi = stack.Client("operator");
         var editor = await SignInAsync(operatorApi, "content@operator.vnti.test", ct);

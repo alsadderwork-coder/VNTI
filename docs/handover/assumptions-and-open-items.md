@@ -407,6 +407,9 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A397 | What stays inline | Email verification codes (the simulated mailbox stands in for the traveller's email), document and financial uploads, and server-to-server checks (watchlists, residence permits, eVisa issuance, card printing) have no traveller-facing provider page and are not redirected | Same |
 | A398 | Return addresses | The simulator follows only absolute http(s) return addresses and the portal's return route only follows a path of its own; the simulator is development and demo only, so it does not check the return host against a list | Same |
 | A399 | One action row on the profile | Names in other scripts and financial documents are edited in place and saved with the one Save at the bottom; removing a financial document is marked and done on Save. Profile documents still upload when chosen (each is encrypted and stored at once) and the identity check is a link to the provider | Ahmad 13:37 UTC: "only one action button should be in the page" |
+| A400 | What counts as charging at application | Fee lines, `paymentRequired` true or `feeDue` `workflow` on any product that is not the home approval. Entry types (trip time) are not affected | Ahmad's card 14:43 UTC "Remove it" | `ProductDefinition.Validate` |
+| A401 | Expedited processing | The paid expedited tier was a destination fee line, so it is gone with the fees: destinations no longer offer expediting. The home approval can still carry an `expedited` fee line in its seed | Follows from A400 | `FeeCalculator` |
+| A402 | Home fee lines carry their account code and tax rate in the quote | The settlement ledger now books a visitor's home approval fee (charged on the primary country's destination case) to the home fee line's account code; before, the code was lost because the ledger looked it up on the destination service | Found while moving the settlement test to the home fee | `FeeCalculator.Quote`, `SvcFeeLedger` |
 
 ## Open items that need Ahmad or real environments
 
@@ -460,4 +463,4 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O46 | The mobile app has no entry right screens (offers, pay, status) and does not show main and sub status; the traveller portal has them | Mobile round |
 | O47 | eVisa refusal: the simulator always issues; a refusal from a real eVisa system is handled (status refused, reported home) but untested end to end | Country integration |
 | O48 | While an application is in progress the virtual card does not yet list the countries approved so far; the card appears when every country has decided | Card round, if wanted |
-| O49 | A country can still set an application fee on its pre-clearance service (government portal, Pre-clearance, Fees tab), which holds its case in AwaitingPayment before review. ADR-074 as amended charges destinations only at trip time; removing that option (and FR-PAY-015) is Ahmad's call | Ahmad |
+| O49 | Closed 22 December 2026: Ahmad chose "Remove it" (14:43 UTC); a destination can no longer charge at application (FR-APP-042, A400 to A402) | Closed |

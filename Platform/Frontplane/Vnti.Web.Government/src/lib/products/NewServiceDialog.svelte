@@ -9,7 +9,6 @@
 
 	let { open = $bindable(false), products, t }: { open?: boolean; products: ProductVersionView[]; t: (key: string, params?: Record<string, string | number>) => string } = $props();
 	let entries = $state<'multiple' | 'single' | 'limited'>('multiple');
-	let paid = $state(true);
 	const published = $derived(products.filter((p) => p.status === 'Published'));
 	const currency = $derived.by(() => {
 		try {
@@ -48,16 +47,8 @@
 			</Label>
 		</div>
 		{#if entries === 'limited'}<Label>{t('svcNew.maxEntries')}<Input name="maxEntries" type="number" min={2} max={999} required value="2" /></Label>{/if}
-		<label class="flex items-center gap-2 text-sm"><input type="checkbox" name="paymentRequired" bind:checked={paid} class="size-4" />{t('svcNew.paid')}</label>
-		{#if paid}
-			<div class="grid gap-4 sm:grid-cols-2">
-				<Label>{t('svcNew.fee')}<Input name="feeAmount" type="number" min={0} step="0.01" value="0" /></Label>
-				<Label>{t('svcNew.currency')} <span class="text-destructive">*</span><Input name="currency" required pattern="[A-Za-z]{'{'}3{'}'}" value={currency} /></Label>
-			</div>
-			<span class="text-xs text-muted-foreground">{t('svcNew.feeHelp')}</span>
-		{:else}
-			<input type="hidden" name="currency" value={currency || 'USD'} />
-		{/if}
+		<!-- ADR-074 as amended: no fee at application; the currency is for entry types sold at trip time. -->
+		<Label>{t('svcNew.currency')} <span class="text-destructive">*</span><Input name="currency" required pattern="[A-Za-z]{'{'}3{'}'}" value={currency} /></Label>
 		<Label>
 			{t('svcNew.firstApproval')}
 			<select name="firstApproval" class={inputClass}>

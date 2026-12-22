@@ -9,7 +9,7 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { LayoutList, Save, Send, CheckCheck, Undo2, BookOpenText, Paperclip, Receipt, Repeat, Eye, Plus, Trash2, ChevronUp, ChevronDown, Workflow, Languages, Star, X, ListChecks, FormInput, CreditCard, ExternalLink } from '@lucide/svelte';
+	import { LayoutList, Save, Send, CheckCheck, Undo2, BookOpenText, Paperclip, Receipt, Repeat, Eye, Plus, Trash2, ChevronUp, ChevronDown, Workflow, Languages, Star, X, ListChecks, FormInput, ExternalLink } from '@lucide/svelte';
 	import Button, { buttonClass } from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
@@ -19,7 +19,7 @@
 	import RichTextView from '@vnti/ui/rich-text.svelte';
 	import { COMMON_LANGUAGES, dirOf, isLanguageTag, languageName } from '@vnti/ui/content-languages';
 	import RichEditor from '#lib/content/RichEditor.svelte';
-	import { MEDIA_TYPES, contentLanguages, pick, tidy, type AttachmentRequirement, type FaqItem, type EntryType, type FeeLine, type LocalText, type Question, type RichText, type ServiceDefinition } from '#lib/services.js';
+	import { MEDIA_TYPES, contentLanguages, pick, tidy, type AttachmentRequirement, type FaqItem, type EntryType, type LocalText, type Question, type RichText, type ServiceDefinition } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
@@ -33,7 +33,12 @@
 	let definition = $state<ServiceDefinition>({
 		...parsed,
 		defaultLanguage: parsed.defaultLanguage || 'en',
-		fees: (parsed.fees ?? []).map((f) => ({ ...f, labels: { ...(f.labels ?? {}) }, description: { ...(f.description ?? {}) } })),
+		// ADR-074 as amended (Ahmad, 22 December 2026): a destination charges nothing at application; its fees are entry
+		// types sold at trip time. A version made before keeps no application fee lines and no payment switch.
+		fees: [],
+		paymentRequired: false,
+		feeDue: parsed.feeDue === 'workflow' ? undefined : parsed.feeDue,
+		expediteAvailable: false,
 		entryTypes: (parsed.entryTypes ?? []).map((e) => ({ ...e, label: { ...e.label }, description: { ...(e.description ?? {}) }, nationalities: [...(e.nationalities ?? [])] })),
 		attachments: (parsed.attachments ?? []).map((a) => ({ ...a, label: { ...a.label }, hint: { ...(a.hint ?? {}) }, mediaTypes: a.mediaTypes ?? [] })),
 		questions: (parsed.questions ?? []).map((q) => ({ ...q, labels: { ...(q.labels ?? {}) }, hint: { ...(q.hint ?? {}) } })),
@@ -122,7 +127,6 @@
 		[content.summary, content.eligibility, content.howToApply, content.processing].forEach(drop);
 		content.faq.forEach((q) => (drop(q.question), drop(q.answer)));
 		attachments.forEach((a) => (drop(a.label), drop(a.hint)));
-		definition.fees.forEach((f) => (drop(f.labels), drop(f.description)));
 		(definition.entryTypes ?? []).forEach((e) => (drop(e.label), drop(e.description)));
 		questions.forEach((q) => (drop(q.labels), drop(q.hint)));
 		Object.values(lookups).forEach((options) => options.forEach((o) => drop(o.label)));
@@ -131,12 +135,6 @@
 		touch();
 	}
 	function makeDefault(code: string) {
-		// The fee label field holds the default language's text; keep the old one as a translation.
-		for (const f of definition.fees) {
-			f.labels = { ...(f.labels ?? {}), [main]: f.label };
-			f.label = f.labels[code] || f.label;
-			delete f.labels[code];
-		}
 		for (const q of questions) {
 			q.labels = { ...(q.labels ?? {}), [main]: q.label };
 			q.label = q.labels[code] || q.label;
@@ -154,18 +152,8 @@
 		attachments.push({ code: `document-${attachments.length + 1}`, label: {}, hint: {}, required: true, mediaTypes: [], maxSizeKb: 2048 });
 		touch();
 	}
-	function addFee() {
-		definition.fees.push({ code: `fee-${definition.fees.length + 1}`, label: '', labels: {}, description: {}, amount: 0, appliesWhen: 'always', taxRatePercent: null, exemptNationalities: [] });
-		touch();
-	}
 	function addEntryType() {
 		definition.entryTypes = [...(definition.entryTypes ?? []), { code: `entry-${(definition.entryTypes?.length ?? 0) + 1}`, label: {}, description: {}, nationalities: [], fee: 0, entries: 1, stayDays: 30, validDays: 30 }];
-		touch();
-	}
-	const feeLabel = (f: FeeLine, l: string) => (l === main ? f.label : (f.labels?.[l] ?? ''));
-	function setFeeLabel(f: FeeLine, l: string, v: string) {
-		if (l === main) f.label = v;
-		else f.labels = { ...(f.labels ?? {}), [l]: v };
 		touch();
 	}
 	function move<T>(list: T[], i: number, by: number) {
@@ -179,9 +167,6 @@
 		a.mediaTypes = types.includes(type) ? types.filter((x) => x !== type) : [...types, type];
 		touch();
 	}
-	const draftTotal = (when: 'always' | 'expedited') =>
-		definition.fees.filter((x) => x.appliesWhen === 'always' || when === 'expedited').reduce((sum, x) => sum + (Number(x.amount) || 0), 0);
-	const breakdown = $derived(data.fees);
 	const input = inputClass;
 	const area = textareaClass;
 </script>
@@ -271,7 +256,7 @@
 			{ value: 'questions', label: t('svc.tab.questions'), icon: ListChecks },
 			{ value: 'forms', label: t('svc.tab.forms'), icon: FormInput },
 			{ value: 'documents', label: t('svc.tab.documents'), icon: Paperclip },
-			{ value: 'fees', label: t('svc.tab.fees'), icon: Receipt },
+			{ value: 'fees', label: t('svc.tab.entryFees'), icon: Receipt },
 			{ value: 'entries', label: t('svc.tab.entries'), icon: Repeat },
 			{ value: 'preview', label: t('svc.tab.preview'), icon: Eye }
 		]} />
@@ -391,16 +376,7 @@
 			{/each}
 		</Card>
 	{:else if tab === 'forms'}
-		<!-- ADR-059: the form a nationality fills in when it adds this country, and whether a payment is taken. -->
-		<Card class="grid gap-3 p-4 sm:p-5">
-			<label class="flex items-start gap-3">
-				<input type="checkbox" class="mt-1" checked={definition.paymentRequired !== false} onchange={(e) => ((definition.paymentRequired = e.currentTarget.checked ? null : false), touch())} disabled={!editable} />
-				<span class="grid gap-0.5">
-					<span class="flex items-center gap-2 font-medium"><CreditCard class="size-4 text-primary" />{t('svc.pay.required')}</span>
-					<span class="text-sm text-muted-foreground">{definition.paymentRequired === false ? t('svc.pay.offHelp') : t('svc.pay.onHelp')}</span>
-				</span>
-			</label>
-		</Card>
+		<!-- ADR-059: the form a nationality fills in when it adds this country. No payment is taken at application (ADR-074 as amended). -->
 		<Card class="grid gap-4 p-4 sm:p-5">
 			<div class="flex flex-wrap items-center gap-3">
 				<p class="min-w-56 flex-1 text-sm text-muted-foreground">{t('svc.forms.help')}</p>
@@ -464,47 +440,14 @@
 			<Alert>{t('svc.docs.privacy')}</Alert>
 		</Card>
 	{:else if tab === 'fees'}
-		<div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
+		<div class="grid gap-4">
 			<Card class="grid content-start gap-4 p-4 sm:p-5">
 				<div class="flex flex-wrap items-center gap-2">
 					<Label>{t('svc.currency')}<input class={cn(input, 'sm:w-24 font-mono uppercase')} bind:value={definition.currency} oninput={touch} disabled={!editable} maxlength="3" /></Label>
-					<p class="min-w-56 flex-1 text-sm text-muted-foreground">{t('svc.fees.help')}</p>
-					{#if editable}<Button size="sm" variant="outline" onclick={addFee}><Plus class="size-4" />{t('svc.fees.add')}</Button>{/if}
+					<p class="min-w-56 flex-1 text-sm text-muted-foreground">{t('svc.fees.tripOnly')}</p>
 				</div>
-				{#each definition.fees as fee, i (i)}
-					{@const line = fee as FeeLine}
-					<div class="grid gap-3 rounded-xl border p-4">
-						<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-							<Label>{t('svc.docs.code')}<input class={cn(input, 'font-mono')} bind:value={line.code} oninput={touch} disabled={!editable} /></Label>
-							<Label>{t('svc.fees.amount')}<input class={input} type="number" min="0" step="0.01" bind:value={line.amount} oninput={touch} disabled={!editable} /></Label>
-							<Label>{t('svc.fees.when')}
-								<select class={input} bind:value={line.appliesWhen} onchange={touch} disabled={!editable}>
-									<option value="always">{t('svc.fees.always')}</option>
-									<option value="expedited">{t('svc.fees.expedited')}</option>
-								</select>
-							</Label>
-							<Label>{t('svc.fees.tax')}<input class={input} type="number" min="0" max="100" step="0.01" bind:value={line.taxRatePercent} oninput={touch} disabled={!editable} /></Label>
-						</div>
-						<Label>
-							<span>{t('svc.fees.label')} <span class="font-normal text-muted-foreground">{lname(active)}</span></span>
-							<input class={input} dir={dirOf(active)} lang={active} maxlength="120" value={feeLabel(line, active)} placeholder={active !== main ? line.label : ''} oninput={(e) => setFeeLabel(line, active, e.currentTarget.value)} disabled={!editable} />
-						</Label>
-						{@render field(t('svc.fees.description'), line.description as LocalText, true, 500)}
-						<div class="flex flex-wrap items-end gap-3">
-							<Label class="flex-1">{t('svc.fees.exempt')}
-								<input class={cn(input, 'font-mono uppercase')} value={(line.exemptNationalities ?? []).join(', ')} disabled={!editable} placeholder="JAM, TTO"
-									onchange={(e) => { line.exemptNationalities = e.currentTarget.value.split(/[\s,]+/).map((x) => x.trim().toUpperCase()).filter(Boolean); touch(); }} />
-							</Label>
-							{#if editable}
-								<Button size="sm" variant="ghost" onclick={() => move(definition.fees, i, -1)} aria-label={t('svc.up')}><ChevronUp class="size-4" /></Button>
-								<Button size="sm" variant="ghost" onclick={() => move(definition.fees, i, 1)} aria-label={t('svc.down')}><ChevronDown class="size-4" /></Button>
-								<Button size="sm" variant="ghost" onclick={() => { definition.fees.splice(i, 1); touch(); }} aria-label={t('svc.remove')}><Trash2 class="size-4" /></Button>
-							{/if}
-						</div>
-					</div>
-				{/each}
 				<!-- ADR-074: entry rights sold at trip time, only to the nationalities listed. The fee is this country's, paid when the traveller asks. -->
-				<div class="grid gap-3 border-t pt-4">
+				<div class="grid gap-3">
 					<div class="flex flex-wrap items-center gap-2">
 						<div class="min-w-56 flex-1">
 							<div class="font-medium">{t('svc.entry.title')}</div>
@@ -538,19 +481,6 @@
 						<p class="text-sm text-muted-foreground">{t('svc.entry.none')}</p>
 					{/each}
 				</div>
-				<div class="flex flex-wrap gap-4 rounded-xl bg-muted/50 p-3 text-sm">
-					<span>{t('svc.fees.draftStandard')}: <strong>{f.money(draftTotal('always'), definition.currency || 'USD')}</strong></span>
-					<span>{t('svc.fees.draftExpedited')}: <strong>{f.money(draftTotal('expedited'), definition.currency || 'USD')}</strong></span>
-				</div>
-			</Card>
-			<Card class="grid content-start gap-3 self-start p-4 sm:p-5 xl:sticky xl:top-20">
-				<div class="font-semibold">{t('svc.breakdown')}</div>
-				<p class="text-xs text-muted-foreground">{t('svc.breakdown.help')}</p>
-				{#if breakdown}
-					{@render feeTable(breakdown)}
-				{:else}
-					<p class="text-sm text-muted-foreground">{t('svc.breakdown.none')}</p>
-				{/if}
 			</Card>
 		</div>
 	{:else if tab === 'entries'}
@@ -570,7 +500,6 @@
 				<Label>{t('svc.validity')}<input class={input} type="number" min="1" bind:value={definition.validityDays} oninput={touch} disabled={!editable} /></Label>
 				<Label>{t('svc.maxStay')}<input class={input} type="number" min="1" bind:value={definition.maxStayDays} oninput={touch} disabled={!editable} /></Label>
 			</div>
-			<label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={definition.expediteAvailable} onchange={touch} disabled={!editable} />{t('svc.expedite')}</label>
 			<Alert>{t('svc.entries.border')}</Alert>
 		</Card>
 	{:else}
@@ -585,43 +514,6 @@
 		</div>
 	{/if}
 </div>
-
-{#snippet feeTable(b: NonNullable<typeof data.fees>)}
-	<table class="w-full text-sm">
-		<tbody>
-			{#each b.lines as l (l.code)}
-				<tr class="border-b">
-					<td class="py-1.5">
-						<div>{active === main ? l.label : (l.labels?.[active] ?? l.label)}</div>
-						<div class="text-xs text-muted-foreground">
-							{l.appliesWhen === 'expedited' ? t('svc.fees.expedited') : t('svc.fees.always')}
-							{#if l.taxRatePercent}· {t('svc.fees.taxIncluded', { rate: l.taxRatePercent, amount: f.money(l.taxIncluded, b.currency) })}{/if}
-							{#if l.exemptNationalities.length}· {t('svc.fees.exemptShort', { list: l.exemptNationalities.join(', ') })}{/if}
-						</div>
-						{#if pick(l.description, active, main)}<div class="text-xs text-muted-foreground">{pick(l.description, active, main)}</div>{/if}
-						{#if l.accountCode}<div class="font-mono text-[11px] text-muted-foreground">{l.accountCode}</div>{/if}
-					</td>
-					<td class="py-1.5 text-end font-mono">{f.money(l.amount, b.currency)}</td>
-				</tr>
-			{/each}
-			{#if b.platformLine}
-				<tr class="border-b text-muted-foreground">
-					<td class="py-1.5">
-						<div>{b.platformLine.label} <Badge variant="info">{t('svc.fees.platform')}</Badge></div>
-						{#if b.platformExpeditedAmount !== null}<div class="text-xs">{t('svc.fees.expedited')}: {f.money(b.platformExpeditedAmount, b.currency)}</div>{/if}
-					</td>
-					<td class="py-1.5 text-end font-mono">{f.money(b.platformLine.amount, b.currency)}</td>
-				</tr>
-			{:else if b.platformNotApplied}
-				<tr><td colspan="2" class="py-1.5 text-xs text-muted-foreground">{t('svc.fees.platformNot', { reason: b.platformNotApplied })}</td></tr>
-			{/if}
-		</tbody>
-		<tfoot>
-			<tr><td class="pt-2 font-medium">{t('svc.fees.standardTotal')}</td><td class="pt-2 text-end font-mono font-semibold">{f.money(b.standard.total, b.currency)}</td></tr>
-			<tr><td class="font-medium">{t('svc.fees.expeditedTotal')}</td><td class="text-end font-mono font-semibold">{b.expedited ? f.money(b.expedited.total, b.currency) : t('svc.fees.noExpedite')}</td></tr>
-		</tfoot>
-	</table>
-{/snippet}
 
 {#snippet preview(lang: string)}
 	<!-- The traveller portal's labels stay in its own languages; the content is shown in the language chosen. -->
