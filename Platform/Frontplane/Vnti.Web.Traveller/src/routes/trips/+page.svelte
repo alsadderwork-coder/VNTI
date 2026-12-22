@@ -29,6 +29,8 @@
 	let tzOffset = $state('0');
 	const icons = { air: Plane, sea: Ship, land: Car } as const;
 	const checking = $derived(data.trips.some((trip) => trip.status === 'checking'));
+	// The payment result and the entry right arrive a moment after the traveller returns from the payment page.
+	const entryPending = $derived(data.options.some((o) => o.entryRights?.some((r) => ['requested', 'payment-required', 'applying'].includes(r.status))));
 	const known = new Set([
 		'not-authorised', 'requires-relink', 'not-yet-valid', 'expires-before-arrival', 'entries-used', 'profile-not-active', 'document-replaced',
 		'document-expired', 'identity-evidence-expired', 'card-cancelled', 'issuer-unavailable', 'issuer-failed', 'issuer-review',
@@ -36,10 +38,10 @@
 	]);
 	const reason = (code: string) => t((known.has(code) ? `trips.reason.${code}` : 'trips.reason.other') as Parameters<typeof t>[0]);
 
-	// While a destination is still checking, look again every few seconds.
+	// While a destination is still checking, or an entry right waits for payment or issue, look again every few seconds.
 	onMount(() => {
 		tzOffset = String(new Date().getTimezoneOffset());
-		const timer = setInterval(() => checking && invalidateAll(), 5000);
+		const timer = setInterval(() => (checking || entryPending) && invalidateAll(), 5000);
 		return () => clearInterval(timer);
 	});
 

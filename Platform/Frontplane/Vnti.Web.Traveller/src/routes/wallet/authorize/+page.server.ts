@@ -42,7 +42,8 @@ export const actions: Actions = {
 		} catch (error) {
 			return fail(400, { error: message(error) });
 		}
-		redirect(303, target);
+		// Back to the wallet app, at the address the destination's service checked; it may be an app link, not a web page.
+		redirect(303, target, { external: true });
 	},
 	cancel: async () => ({ cancelled: true })
 };

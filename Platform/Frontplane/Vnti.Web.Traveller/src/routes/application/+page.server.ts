@@ -8,6 +8,7 @@ import { offeredServices } from '#lib/server/offer.js';
 import { clearFlow, readFlow, steps, writeFlow, type Step } from '#lib/server/flow.js';
 import * as profileActions from '#lib/server/profile-actions.js';
 import { applicationCheckout } from '#lib/server/checkout.js';
+import { leaveTo } from '#lib/server/leave.js';
 import { controlsOf, formFor } from '@vnti/ui/applicant-form.svelte';
 import { i18n } from '#lib/i18n.js';
 import type { CatalogueItem, CountryProfile, DocumentTypeView, Employer, FirstApprovalPreview, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
@@ -157,6 +158,7 @@ export const actions: Actions = {
 		clearFlow(cookies);
 		// Straight to the payment page when a fee is due (the home application fee), as with a real provider.
 		const checkout = await applicationCheckout(cookies);
-		redirect(303, checkout ?? '/applications?submitted=1');
+		if (checkout) leaveTo(checkout);
+		redirect(303, '/applications?submitted=1');
 	}
 };

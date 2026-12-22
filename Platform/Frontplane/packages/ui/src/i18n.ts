@@ -64,7 +64,8 @@ export function formatters(locale: Locale, timeZone?: string) {
 	// they would put the year next to the day, so the date is isolated as right-to-left wherever it stands.
 	const own = (date: string) => (locale === 'ar' ? `\u2067${date}\u2069` : date);
 	return {
-		date: (value: string | Date | null | undefined) => (value ? own(new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeZone }).format(new Date(value)).replaceAll(' ', '\u00a0')) : ''),
+		// A calendar date without a time (a passport's expiry, a birth date) is the same day in every time zone.
+		date: (value: string | Date | null | undefined) => (value ? own(new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeZone: typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'UTC' : timeZone }).format(new Date(value)).replaceAll(' ', '\u00a0')) : ''),
 		dateTime: (value: string | Date | null | undefined) =>
 			value ? own(together(new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value)))) : '',
 		number: (value: number | null | undefined) => (value === null || value === undefined ? '' : new Intl.NumberFormat(tag).format(value)),

@@ -36,10 +36,28 @@ const documentFrom = (form: FormData) => ({
 	expiresOn: text(form, 'expiresOn')
 });
 
+/** The statuses in which the home service accepts new personal details (SvcProfile.UpdatePersonalAsync). */
+const editable = new Set(['Incomplete', 'CorrectionRequired', 'IdentityPending']);
+
+/**
+ * Saves the personal details. Once identity is verified the home service refuses them, so they are sent only when the
+ * traveller changed one; the rest of the page can then still be saved.
+ */
+async function putPersonal(cookies: Cookies, form: FormData) {
+	const details = personalFrom(form);
+	const profile = await api.call<ProfileView>(cookies, '/api/traveller/profile');
+	const now = profile.personal;
+	const same = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
+	const unchanged =
+		!!now && !details.residencePermitNumber && same(details.givenNames, now.givenNames) && same(details.surname, now.surname) && details.dateOfBirth === now.dateOfBirth && same(details.nationality, now.nationality);
+	if (unchanged && !editable.has(profile.status)) return;
+	await api.call(cookies, '/api/traveller/profile/personal', { method: 'PUT', body: JSON.stringify(details) });
+}
+
 export async function savePersonal({ request, cookies }: Event) {
 	const form = await request.formData();
 	try {
-		await api.call(cookies, '/api/traveller/profile/personal', { method: 'PUT', body: JSON.stringify(personalFrom(form)) });
+		await putPersonal(cookies, form);
 		return { section: 'personal', saved: true };
 	} catch (error) {
 		return fail(400, { section: 'personal', error: message(error) });
@@ -150,7 +168,7 @@ export async function saveProfile({ request, cookies, locals }: Event) {
 		}
 	};
 	const failed =
-		(await step('personal', () => api.call(cookies, '/api/traveller/profile/personal', { method: 'PUT', body: JSON.stringify(personalFrom(form)) }))) ??
+		(await step('personal', () => putPersonal(cookies, form))) ??
 		(text(form, 'number') ? await step('document', () => api.call(cookies, '/api/traveller/profile/documents', { method: 'POST', body: JSON.stringify(documentFrom(form)) })) : null) ??
 		(contact.contact !== undefined ? await step('contact', () => api.call(cookies, '/api/traveller/profile/contact', { method: 'PUT', body: JSON.stringify({ contact: contact.contact }) })) : null);
 	if (failed) return failed;
@@ -216,7 +234,7 @@ async function saveFinancialFrom(form: FormData, cookies: Cookies, locale: Local
 export async function saveDetails({ request, cookies }: Event) {
 	const form = await request.formData();
 	try {
-		await api.call(cookies, '/api/traveller/profile/personal', { method: 'PUT', body: JSON.stringify(personalFrom(form)) });
+		await putPersonal(cookies, form);
 	} catch (error) {
 		return fail(400, { section: 'personal', error: message(error) });
 	}

@@ -34,6 +34,8 @@
 	const nationalityOptions = $derived(world.filter((c) => !data.otherMemberNationalities.includes(c.code)));
 	const lockedNationality = $derived(profile.registeredNationality ?? null);
 	let nationality = $state(untrack(() => data.profile.registeredNationality ?? data.profile.personal?.nationality ?? ''));
+	// Verified details change only through a new verification, so the permit is not asked again.
+	const verified = $derived(!['Incomplete', 'CorrectionRequired', 'IdentityPending'].includes(profile.status));
 	const nonMember = $derived(!!nationality && nationality !== data.homeNationality);
 	// ADR-061: a resident of this country declares the permit; the register is checked when the details are saved.
 	let resident = $state(untrack(() => data.profile.vettingBasis === 'resident'));
@@ -54,7 +56,7 @@
 			<Label>{t('field.nationality')}
 				<CountrySelect name="nationality" required bind:value={nationality} options={nationalityOptions} locked={!!lockedNationality} scopeLabel={lockedNationality ? t('profile.personal.nationalityLocked') : scopeWorld} placeholder={t('country.search')} noResults={t('country.none')} />
 			</Label>
-			{#if nonMember}
+			{#if nonMember && !verified}
 				<!-- ADR-063: no visit question. A resident declares the permit; anyone else is partially verified until a border confirms them in person (ADR-061). -->
 				<div class="grid gap-2 text-sm sm:col-span-2">
 					<label class="flex items-start gap-2"><input type="checkbox" name="resident" bind:checked={resident} class="mt-0.5" /><span>{t('profile.personal.residentCheck', { country: data.homeCountry || '?' })}</span></label>
