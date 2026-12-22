@@ -1,0 +1,95 @@
+# ADR-074: Pay once at home, all members pre-clear, entry rights bought at trip time
+
+- Status: Proposed (Ahmad, 22 December 2026: 08:14 UTC described the model and asked "is it better or not ?";
+  08:19 UTC "VNTI call to the country's own eVisa system, and for the application after all the card printed available
+  countries will be only the countries who approve the application"). Awaiting his review before any code.
+- Date: 22 December 2026
+- Amends: ADR-073 decision 1 (each destination charges before its review), ADR-051 (traveller picks destinations),
+  ADR-063 item 14 (Get clearance per trip)
+- Keeps: ADR-073 decisions 2 to 7 (collection mode per country, operator service and portal, shared content),
+  ADR-033 R2 (link to the national ETA or eVisa system), ADR-049 home-first approval, ADR-061 residency
+
+## Context
+
+PR 54 (ADR-073) made each destination charge its own fee before it reviews. Ahmad's intended model is different:
+
+1. The traveller pays one fee, for the profile and the application, to the home country (or the residence country,
+   ADR-061).
+2. Every member country then pre-clears the application. The card lists only the countries that approved.
+3. When the traveller decides to travel, for example to TT, the app asks TT's service for that traveller. If the
+   traveller's nationality needs a visa for TT, the app shows the visa fee, the traveller pays, VNTI asks TT's own eVisa
+   system to issue it, and TT is then listed as usable. No further payment is needed until the service's limits run
+   out (single entry, 30 days and so on) or the traveller wants another type (for example business, multiple entry,
+   valid until the card expires).
+
+This is close to the APEC Business Travel Card, where the home economy charges one fee and the participating
+economies pre-clear (docs/research/abtc-feature-comparison.md, verified there; whether pre-clearing economies also
+charge is not stated in any source reached). It is not the same: ABTC replaces a business visa where the destination's
+law says so, while here a visa-required nationality still gets a visa from the destination's own system.
+
+## Decision
+
+### 1. One fee, at home
+
+1. The home (or residence) country's service carries the application fee. It is paid once, before the home review,
+   with the collection mode of that country (ADR-073 decision 2: its own merchant or the operator).
+2. Destinations charge nothing at pre-clearance by default. A country may set a pre-clearance (vetting) fee in its
+   settings, default zero; when set it is a line on the same home checkout, owed to that country, and settled by the
+   operator or by statement (open question Q1).
+3. The fee is not refunded when the home country or any destination refuses (shown before payment).
+
+### 2. Every member pre-clears
+
+1. After the home approval the application goes to every member country that accepts the traveller's nationality
+   (country settings, ADR-061 rules unchanged). The traveller no longer picks destinations.
+2. Each destination receives only the fields its service asks for (unchanged). The traveller consents once, before
+   payment, to sharing with all members; the consent lists them.
+3. Each destination decides independently, with its own workflow and risk matrix (unchanged).
+4. The card is printed or issued when every destination has decided, and lists only the countries that approved
+   (ADR-049 rule kept). A country that approves later (reconsideration) is added on the next card refresh; the virtual
+   card updates at once, a printed card is reprinted only on request (open question Q2).
+
+### 3. Entry rights at trip time
+
+1. "Get clearance" (ADR-063 item 14) becomes the trip-time step. The app asks the destination node for the traveller's
+   entry rights: the node's service decides, from nationality and the published rules, whether an entry right is
+   needed, which types are offered (for example tourist single entry 30 days, business multiple entry until the card
+   expires) and the fee of each.
+2. When no entry right is needed (visa-free nationality), the trip clearance runs as today.
+3. When one is needed, the traveller picks a type and pays the destination's fee, collected by that country or by the
+   operator (ADR-073). After payment the node asks the country's own eVisa system to issue the visa through the
+   national authorisation port (ADR-033 R2, extended with an "apply" call). The eVisa system's reference is stored on
+   the entry right; VNTI never issues the visa itself.
+4. An entry right has the type's limits: entries allowed, entries used (border events, as today), days per stay and
+   valid until (never beyond the card's expiry or the eVisa system's own expiry). While it has entries left and is
+   valid, later trips need no payment. When it runs out, or the traveller wants another type, the app offers a new one.
+5. A refusal or failure from the eVisa system refunds the fee (open question Q3) and the trip clearance continues as
+   normal border processing, never a VNTI refusal.
+
+### 4. What changes in the built system
+
+1. Submissions: no destination fee at review; the home draft carries the single fee; the traveller's destination
+   picker is replaced by "all accepting members" with the consent list.
+2. Services: a destination service gains entry-right types (code, label, nationalities, fee lines, entries, days,
+   valid-until rule). The pre-clearance fee of today's seeds moves to the home service or to a default entry-right type.
+3. Node: entry rights table, purchase checkout, eVisa apply call with retry (as the national registration pass),
+   border entry counting against the entry right.
+4. App and traveller portal: card shows approved countries; Get clearance shows entry-right offers and pays.
+5. Operator collection (ADR-073) applies to the home fee and to entry-right fees unchanged.
+
+## Open questions for Ahmad
+
+- Q1: Destination vetting fee: keep the setting (default zero) or drop it entirely?
+- Q2: Printed card after a later approval: reprint automatically, or only on request?
+- Q3: eVisa refused after payment: full refund, or keep a processing part?
+- Q4: Countries the traveller should not be sent to (for example a country they never intend to visit): allow opting
+  out of single countries, or always all members?
+
+## Consequences
+
+- Lower first payment and money tied to real travel; destinations with mostly visa-free visitors earn little unless
+  they set a vetting fee.
+- Every member receives every applicant: more officer workload per country and a wider data-sharing consent. This
+  reverses the "traveller picks countries" rule of ADR-051.
+- The visa remains a sovereign act of the destination's own system; each country must confirm that a visa applied for
+  through VNTI is lawful under its law, and provide an eVisa interface (simulated in the demo).
