@@ -7,6 +7,7 @@ using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 using Vnti.Simulation.Api;
 
 namespace Vnti.IntegrationTests.EndToEnd;
@@ -68,6 +69,24 @@ public sealed class CivilRegisterTests(PostgresFixture postgres)
         Assert.True(person.GetProperty("hasPhoto").GetBoolean());
         Assert.Equal(HttpStatusCode.OK, (await sim.GetAsync($"/registry/jor/people/{person.GetProperty("id").GetGuid()}/photo", ct)).StatusCode);
 
+        // A refused form says so in the error box and adds nobody.
+        using (var form = new MultipartFormDataContent
+        {
+            { new StringContent("Noor Ali"), "givenNames" },
+            { new StringContent(surname), "surname" },
+            { new StringContent("1991-03-03"), "dateOfBirth" },
+            { new StringContent("F"), "sex" },
+            { new StringContent("9911000000"), "nationalNumber" },
+            { new StringContent($"V{Random.Shared.Next(1000000, 9999999)}"), "passportNumber" },
+            { new StringContent("2034-01-01"), "passportExpiry" },
+            { new ByteArrayContent([0x47, 0x49, 0x46, 0x38]), "photo", "face.gif" },
+        })
+        {
+            var page = await (await sim.PostAsync("/registry/jor/people", form, ct)).Content.ReadAsStringAsync(ct);
+            Assert.Contains("class=\"result bad\" role=\"alert\">Not added. The photo must be a JPEG or PNG image.", page, StringComparison.Ordinal);
+            Assert.Contains("People (1)", page, StringComparison.Ordinal);
+        }
+
         // Matching names and date of birth pass against the register; a passport not on it fails (no
         // simulator trigger is in these numbers, so only the register decides).
         Assert.Equal("Passed", Find(await VerifyAsync(stack, "Noor Ali", surname, passport, ct), "DocumentAuthenticity"));
@@ -119,6 +138,50 @@ public sealed class CivilRegisterTests(PostgresFixture postgres)
         // Jordanian and Jamaican demo travellers sit at their own country's home when it runs.
         Assert.Equal("JO", Vnti.Admin.DevSetup.DemoData.HomeOf(6, ["JM", "TT", "BB", "JO"]));
         Assert.Equal("JM", Vnti.Admin.DevSetup.DemoData.HomeOf(1, ["JM", "TT", "BB", "JO"]));
+    }
+
+    [Fact]
+    public void Demo_travellers_apply_where_the_platform_accepts_them()
+    {
+        foreach (var countries in new[] { new[] { "JM", "TT", "JO" }, ["JM", "TT"], ["JM", "TT", "BB", "GY", "BS", "HT", "SR", "BZ", "JO"], [.. Vnti.Admin.DevSetup.DemoCountries.AllCodes] })
+        {
+            var options = new DemoSeedOptions { Countries = string.Join(',', countries) };
+            for (var i = 1; i <= Vnti.Admin.DevSetup.DemoData.Travellers; i++)
+            {
+                var destinations = options.DestinationsOf(i);
+                var national = DemoSeeder.MemberOf.TryGetValue(DemoSeeder.Nationalities[i - 1], out var own) && countries.Contains(own);
+                Assert.NotEmpty(destinations);
+                Assert.Equal(destinations.Distinct(), destinations);
+                Assert.All(destinations, d => Assert.Contains(d, countries));
+                // A member's national never names their own country; everyone else includes the one that holds the profile.
+                Assert.Equal(!national, destinations.Contains(options.HomeOf(i)));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Every_demo_traveller_is_created_and_applies()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var stack = await PilotStack.StartAsync(
+            postgres,
+            (country, builder) =>
+            {
+                builder.UseSetting("Seed:CountryPack", "true");
+                builder.UseSetting("Workflow:Connections:national-register:BaseUrl", $"http://simulators/national/v1/{country}/");
+                builder.UseSetting("Workflow:AllowedHosts:0", "simulators");
+            },
+            configureSimulators: builder =>
+            {
+                builder.UseSetting("Simulator:Seed:Countries", "JM,TT");
+                builder.UseSetting("Simulator:Seed:QuietSeconds", "3");
+                builder.UseSetting("Simulator:Seed:TravellerPassword", PilotStack.Password);
+            });
+
+        // Seeding is off at start-up here, so the test runs it once itself.
+        var seeder = stack.Simulators.Services.GetRequiredService<DemoSeeder>();
+        Assert.Equal(12, await seeder.RunAsync(ct));
+        Assert.Equal("done: 12 new demo traveller(s)", seeder.LastRunStatus);
     }
 
     private static async Task<JsonElement> VerifyAsync(PilotStack stack, string givenNames, string surname, string passport, CancellationToken ct)

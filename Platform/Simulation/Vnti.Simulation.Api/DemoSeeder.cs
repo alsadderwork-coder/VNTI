@@ -13,6 +13,9 @@ public sealed class DemoSeedOptions
     /// <summary>Number of synthetic travellers (demo01@travellers.vnti.test and on).</summary>
     public int Travellers { get; set; } = 12;
 
+    /// <summary>After a payment, how long to watch for another fee to come due before moving to the next traveller.</summary>
+    public int QuietSeconds { get; set; } = 20;
+
     /// <summary>The synthetic password every demo traveller gets; also listed on the traveller portal's sign-in page.</summary>
     public string TravellerPassword { get; set; } = string.Empty;
 
@@ -33,6 +36,24 @@ public sealed class DemoSeedOptions
     {
         var nationality = DemoSeeder.Nationalities[(index - 1) % DemoSeeder.Nationalities.Count];
         return DemoSeeder.MemberOf.TryGetValue(nationality, out var own) && CountryList.Contains(own) ? own : CountryList[(index - 1) % CountryList.Count];
+    }
+
+    /// <summary>
+    /// The destinations demo traveller <paramref name="index"/> applies to: JM, TT or both. A member's national never
+    /// names their own country (it approves first by itself). Everyone else must include the country that holds their
+    /// profile, which decides first (ADR-051).
+    /// </summary>
+    public IReadOnlyList<string> DestinationsOf(int index)
+    {
+        string[] pilots = (index % 3) switch { 0 => ["JM", "TT"], 1 => ["JM"], _ => ["TT"] };
+        var home = HomeOf(index);
+        var nationality = DemoSeeder.Nationalities[(index - 1) % DemoSeeder.Nationalities.Count];
+        if (DemoSeeder.MemberOf.TryGetValue(nationality, out var own) && CountryList.Contains(own))
+        {
+            return [.. pilots.Where(d => d != own).DefaultIfEmpty(own == "JM" ? "TT" : "JM")];
+        }
+
+        return pilots.Contains(home) ? pilots : [home, .. pilots];
     }
 }
 
@@ -74,7 +95,8 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         ("Emre", "Watchford", "TUR", "1982-08-08"),
     ];
 
-    private static readonly Dictionary<string, string> Products = new(StringComparer.OrdinalIgnoreCase) { ["JM"] = "JM-PRECLEARANCE", ["TT"] = "TT-PRECLEARANCE" };
+    /// <summary>ADR-053: every member country publishes one pre-clearance service.</summary>
+    private static string ProductOf(string country) => $"{country}-PRECLEARANCE";
 
     /// <summary>The demo member countries by nationality (Vnti.Admin DevSetup/DemoCountries.cs): their nationals belong to their own home and do not apply to their own country.</summary>
     public static readonly IReadOnlyDictionary<string, string> MemberOf = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -126,26 +148,29 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
             homes[country] = settings.Homes.TryGetValue(country, out var url)
                 ? new Uri(url.TrimEnd('/') + "/")
                 : throw new InvalidOperationException($"no home service configured for {country} (Simulator:Homes:{country})");
-            await WaitForCatalogueAsync(http, homes[country], ct);
+            await WaitForCatalogueAsync(http, homes[country], [.. new[] { "JM", "TT", country }.Distinct().Select(ProductOf)], ct);
         }
 
         var seeded = 0;
+        var failed = 0;
         var forDecision = new List<(int Index, string Destination)>();
         for (var i = 1; i <= seed.Travellers; i++)
         {
             LastRunStatus = $"traveller {i} of {seed.Travellers}";
-            var person = People[(i - 1) % People.Length];
-            var destinations = (i % 3) switch { 0 => new[] { "JM", "TT" }, 1 => ["JM"], _ => ["TT"] };
-            if (MemberOf.TryGetValue(person.Nationality, out var own) && seed.CountryList.Contains(own))
+            var destinations = seed.DestinationsOf(i);
+            try
             {
-                // A member's nationals apply to the other members, never to their own country.
-                destinations = destinations.Where(d => d != own).DefaultIfEmpty(own == "JM" ? "TT" : "JM").ToArray();
+                if (await SeedTravellerAsync(http, homes[seed.HomeOf(i)], i, destinations, ct))
+                {
+                    seeded++;
+                    forDecision.AddRange(destinations.Where(d => d == "JM").Select(d => (i, d)));
+                }
             }
-
-            if (await SeedTravellerAsync(http, homes[seed.HomeOf(i)], i, destinations, ct))
+            catch (Exception e) when (e is HttpRequestException or TimeoutException or InvalidOperationException)
             {
-                seeded++;
-                forDecision.AddRange(destinations.Where(d => d == "JM").Select(d => (i, d)));
+                // One traveller the platform refuses does not keep the others from being created.
+                failed++;
+                logger.LogWarning(e, "Demo data: traveller {Index} was not completed", i);
             }
         }
 
@@ -157,7 +182,7 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         }
 
         LastRunSeeded = seeded;
-        LastRunStatus = $"done: {seeded} new demo traveller(s)";
+        LastRunStatus = $"done: {seeded} new demo traveller(s)" + (failed > 0 ? $", {failed} not completed (see the simulators' log)" : string.Empty);
         if (logger.IsEnabled(LogLevel.Information))
         {
             logger.LogInformation("Demo data: {Seeded} new traveller(s)", seeded);
@@ -165,7 +190,7 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         return seeded;
     }
 
-    private async Task<bool> SeedTravellerAsync(HttpClient http, Uri home, int index, string[] destinations, CancellationToken ct)
+    private async Task<bool> SeedTravellerAsync(HttpClient http, Uri home, int index, IReadOnlyList<string> destinations, CancellationToken ct)
     {
         var email = Email(index);
         var person = People[(index - 1) % People.Length];
@@ -197,11 +222,11 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         }
 
         var answers = new Dictionary<string, string> { ["purpose"] = index % 2 == 0 ? "Business meetings" : "Tourism", ["arrivalDate"] = DateTime.UtcNow.AddDays(30 + index).ToString("yyyy-MM-dd"), ["stayDays"] = (7 + index).ToString(System.Globalization.CultureInfo.InvariantCulture), ["funds"] = (4000 + (index * 250)).ToString(System.Globalization.CultureInfo.InvariantCulture) };
-        // Only JM-PRECLEARANCE offers expedited processing in the pilot seed; TT-PRECLEARANCE does not.
+        // No seeded destination service offers expedited processing (ADR-074), so none is asked for.
         await SendAsync(http, HttpMethod.Post, new Uri(home, "api/traveller/submissions"), token, new
         {
             consentGiven = true,
-            items = destinations.Select(d => new { destination = d, productCode = Products[d], expedited = d == "JM" && index % 5 == 0, priority = index % 4 == 0, answers }).ToArray(),
+            items = destinations.Select(d => new { destination = d, productCode = ProductOf(d), expedited = false, priority = index % 4 == 0, answers }).ToArray(),
         }, ct);
 
         // Travellers 6 and 11 leave the fee unpaid, to show the payment step (12, Watchford, pays and reaches the officer).
@@ -210,18 +235,30 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
             return true;
         }
 
+        // ADR-074: the first approving country asks for the application fee; a destination with its own fee (TT) asks
+        // only after that approval, and a free one never asks. So pay what comes due, and stop once every application is
+        // past payment or nothing new came due for a while (an officer has to decide first).
+        var quiet = TimeSpan.FromSeconds(seed.QuietSeconds);
         var deadline = DateTime.UtcNow.AddMinutes(2);
+        var lastPayment = DateTime.UtcNow;
         var paid = new HashSet<string>();
-        while (paid.Count < destinations.Length && DateTime.UtcNow < deadline)
+        while (DateTime.UtcNow < deadline)
         {
             var drafts = await GetAsync(http, new Uri(home, "api/traveller/applications"), token, ct);
             foreach (var draft in drafts.EnumerateArray().Where(d => d.GetProperty("status").GetString() == "PaymentRequired" && d.GetProperty("checkoutUrl").ValueKind == JsonValueKind.String))
             {
                 var checkoutId = draft.GetProperty("checkoutUrl").GetString()!.Split('/').Last();
-                if (paid.Add(draft.GetProperty("destination").GetString()!))
+                if (paid.Add(checkoutId))
                 {
                     await Payments.CompleteAsync(checkoutId, true, state, settings, clients, Json);
+                    lastPayment = DateTime.UtcNow;
                 }
+            }
+
+            var pending = drafts.EnumerateArray().Any(d => d.GetProperty("status").GetString() is "Draft" or "Submitting" or "Submitted" or "PaymentRequired" or "WaitingForApproval");
+            if (!pending || (paid.Count > 0 && DateTime.UtcNow - lastPayment > quiet))
+            {
+                break;
             }
 
             await Task.Delay(TimeSpan.FromSeconds(1), ct);
@@ -230,7 +267,7 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         return true;
     }
 
-    private static async Task WaitForCatalogueAsync(HttpClient http, Uri home, CancellationToken ct)
+    private static async Task WaitForCatalogueAsync(HttpClient http, Uri home, IReadOnlyList<string> products, CancellationToken ct)
     {
         var deadline = DateTime.UtcNow.AddMinutes(10);
         while (true)
@@ -238,7 +275,7 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
             try
             {
                 var catalogue = await http.GetFromJsonAsync<JsonElement>(new Uri(home, "catalogue"), ct);
-                if (catalogue.ValueKind == JsonValueKind.Array && catalogue.GetArrayLength() >= Products.Count)
+                if (catalogue.ValueKind == JsonValueKind.Array && products.All(p => catalogue.EnumerateArray().Any(e => e.GetProperty("productCode").GetString() == p)))
                 {
                     return;
                 }
@@ -249,7 +286,7 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
 
             if (DateTime.UtcNow > deadline)
             {
-                throw new TimeoutException($"the catalogue of {home} did not list the pilot products within 10 minutes");
+                throw new TimeoutException($"the catalogue of {home} did not list {string.Join(", ", products)} within 10 minutes");
             }
 
             await Task.Delay(TimeSpan.FromSeconds(5), ct);

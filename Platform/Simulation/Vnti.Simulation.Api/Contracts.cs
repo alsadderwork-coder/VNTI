@@ -263,6 +263,8 @@ internal static class Html
         <style>
           body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 960px; color: #1f2937; }
           .banner { background: #fef3c7; border: 1px solid #f59e0b; padding: .5rem 1rem; border-radius: .5rem; margin-bottom: 1.5rem; }
+          .result { border: 2px solid; border-radius: .5rem; padding: .75rem 1rem; margin: 1rem 0; font-size: 1.05rem; font-weight: 600; }
+          .result.ok { background: #ecfdf5; border-color: #047857; color: #065f46; } .result.bad { background: #fef2f2; border-color: #b91c1c; color: #7f1d1d; }
           table { border-collapse: collapse; width: 100%; font-size: .9rem; } td, th { border-bottom: 1px solid #e5e7eb; padding: .4rem; text-align: left; vertical-align: top; }
           label { display: block; margin: .6rem 0; } input, select { display: block; padding: .4rem; min-width: 18rem; }
           button { padding: .5rem 1rem; margin-right: .5rem; border-radius: .4rem; border: 1px solid #111827; background: #111827; color: white; cursor: pointer; }

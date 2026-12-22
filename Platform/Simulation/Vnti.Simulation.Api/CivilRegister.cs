@@ -591,7 +591,7 @@ public static class CivilRegisterEndpoints
         }
 
         var path = $"/registry/{options.Country.ToLowerInvariant()}";
-        app.MapGet(path, async (ICivilRegisterStore store, string? message, CancellationToken ct) => Results.Content(await RegisterPageAsync(options, store, path, message, ct), "text/html"));
+        app.MapGet(path, async (ICivilRegisterStore store, string? message, bool? failed, CancellationToken ct) => Results.Content(await RegisterPageAsync(options, store, path, message, failed == true, ct), "text/html"));
         app.MapGet($"{path}/people", async (ICivilRegisterStore store, CancellationToken ct) => Results.Ok(await store.PeopleAsync(ct)));
         app.MapGet($"{path}/pkd/certificates", async (ICivilRegisterStore store, CancellationToken ct) =>
             Results.Ok((await store.CertificatesAsync(ct)).Select(c => new { c.Thumbprint, c.Subject, c.NotBefore, c.NotAfter, c.Source, c.UploadedAt })));
@@ -607,7 +607,9 @@ public static class CivilRegisterEndpoints
 
             var form = await request.ReadFormAsync(ct);
             var problem = await AddPersonAsync(form, store, time, ct);
-            return Results.Redirect($"{path}?message={Uri.EscapeDataString(problem ?? "Person added.")}");
+            return Results.Redirect(problem is null
+                ? $"{path}?message={Uri.EscapeDataString("Person added.")}"
+                : $"{path}?failed=true&message={Uri.EscapeDataString($"Not added. {problem}")}");
         });
 
         app.MapPost($"{path}/people/{{id:guid}}/delete", async (Guid id, HttpRequest request, ICivilRegisterStore store, CancellationToken ct) =>
@@ -785,7 +787,7 @@ public static class CivilRegisterEndpoints
         _ => throw new InvalidOperationException($"no civil register mapping for {alpha3}"),
     };
 
-    private static async Task<string> RegisterPageAsync(CivilRegisterOptions options, ICivilRegisterStore store, string path, string? message, CancellationToken ct)
+    private static async Task<string> RegisterPageAsync(CivilRegisterOptions options, ICivilRegisterStore store, string path, string? message, bool failed, CancellationToken ct)
     {
         static string E(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
         var people = await store.PeopleAsync(ct);
@@ -798,7 +800,7 @@ public static class CivilRegisterEndpoints
             """);
         if (!string.IsNullOrEmpty(message))
         {
-            body.Append(CultureInfo.InvariantCulture, $"<p><strong>{E(message)}</strong></p>");
+            body.Append(CultureInfo.InvariantCulture, $"<div class=\"result {(failed ? "bad" : "ok")}\" role=\"{(failed ? "alert" : "status")}\">{E(message)}</div>");
         }
 
         body.Append(CultureInfo.InvariantCulture, $"<h2>People ({people.Count})</h2><table><tr><th>Photo</th><th>Name</th><th>Date of birth</th><th>Sex</th><th>National number</th><th>Passport</th><th>Expires</th><th></th></tr>");
