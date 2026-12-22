@@ -249,7 +249,7 @@ export const opEn = {
 	"des.inlineMake": "Make a one-off copy",
 	"des.inlineMakeHelp": "Copy this block's steps into this workflow to change them here only.",
 	"blk.stepCount": "{count} steps",
-	"svcNew.title": "New service",
+	"svcNew.title": "Set up pre-clearance",
 	"svcNew.help": "Answer a few questions. The draft opens in the service editor, where you add content, fees and documents, and its workflow opens in the designer. No JSON is needed.",
 	"svcNew.description": "Short description",
 	"svcNew.from": "Start from",

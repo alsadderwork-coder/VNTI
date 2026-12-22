@@ -1,5 +1,5 @@
 <script lang="ts">
-	// OP item 31: the guided "New service" form (moved from the Products page to Workflows, 21 Dec 2026).
+	// OP item 31: the guided set-up form; on the Pre-clearance page since 22 Dec 2026, used while the country has no service.
 	import Dialog from '@vnti/ui/dialog.svelte';
 	import Input from '@vnti/ui/input.svelte';
 	import Label from '@vnti/ui/label.svelte';
@@ -21,9 +21,9 @@
 </script>
 
 <Dialog bind:open title={t('svcNew.title')} description={t('svcNew.help')} class="sm:max-w-2xl">
-	<form method="POST" action="/workflows?/create" class="grid gap-4">
+	<form method="POST" action="/preclearance?/create" class="grid gap-4">
 		<div class="grid gap-4 sm:grid-cols-2">
-			<Label>{t('prod.code')} <span class="text-destructive">*</span><Input name="productCode" required pattern="[A-Za-z0-9][A-Za-z0-9-]{'{'}1,39{'}'}" placeholder="TT-STUDENT" /></Label>
+			<Label>{t('prod.code')} <span class="text-destructive">*</span><Input name="productCode" required pattern="[A-Za-z0-9][A-Za-z0-9-]{'{'}1,39{'}'}" placeholder="TT-PRECLEARANCE" /></Label>
 			<Label>{t('case.name')} <span class="text-destructive">*</span><Input name="name" required maxlength={120} /></Label>
 		</div>
 		<Label>{t('svcNew.description')}<Input name="description" maxlength={500} /></Label>

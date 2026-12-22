@@ -31,3 +31,14 @@ Real ABTC (the reference Ahmad names) is not a visa. It is pre-clearance by each
 - Integration tests and the smoke test use the new codes.
 
 Details are assumptions A213 to A218 in docs/handover/assumptions-and-open-items.md.
+
+## Amendment, 22 December 2026: one Pre-clearance page
+
+Requested by Ahmad (05:00 UTC "why do we need the fees and service ?"; 05:03 UTC "yes" to replacing the Services list with one page).
+
+- The service stays: it is the versioned, dual-controlled rulebook a destination publishes (content, questions, documents, fees, validity, entries, workflow) and the copy every home service uses. Only the screens change.
+- Workflow > Services becomes Workflow > Pre-clearance (`/preclearance`). It opens the country's service directly: live version summary, all versions, the workflow, and one change action. The editor moves to `/preclearance/{versionId}`; `/services` and `/services/{id}` redirect.
+- "New service" leaves Workflows. The guided form appears on the Pre-clearance page only while the country has no service.
+- The data model, the node API, clone and package import are unchanged, so a country can still hold several products (A366). The page picks the one to show (A367) and lists any others so nothing is hidden. Bringing a list back later is a screen change.
+- SRS 3.14 adds FR-OPS-047 and AT-105.
+

@@ -9,7 +9,7 @@ const int = (form: FormData, key: string, fallback: number) => {
 	return Number.isFinite(value) ? Math.trunc(value) : fallback;
 };
 
-/** OP item 31: the guided "New service" form; the definition is built from the fields, never typed as JSON. */
+/** OP item 31: the guided set-up form (Pre-clearance page since 22 Dec 2026, while the country has no service); the definition is built from the fields, never typed as JSON. */
 export async function createService(request: Request, cookies: Cookies) {
 	const form = await request.formData();
 	const productCode = String(form.get('productCode') ?? '').trim().toUpperCase();
@@ -35,5 +35,5 @@ export async function createService(request: Request, cookies: Cookies) {
 	} catch (error) {
 		return fail(400, { error: message(error), creating: true });
 	}
-	redirect(303, `/services/${id}`);
+	redirect(303, `/preclearance/${id}`);
 }

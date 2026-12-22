@@ -250,7 +250,7 @@ export const opAr = {
 	"des.inlineMake": "إنشاء نسخة خاصة",
 	"des.inlineMakeHelp": "انسخ خطوات هذه الكتلة إلى هذا المسار لتعديلها هنا فقط.",
 	"blk.stepCount": "{count} خطوات",
-	"svcNew.title": "خدمة جديدة",
+	"svcNew.title": "إعداد التصريح المسبق",
 	"svcNew.help": "أجب عن بضعة أسئلة. تُفتح المسودة في محرر الخدمة لإضافة المحتوى والرسوم والمستندات، ويُفتح مسار العمل في المصمم. لا حاجة إلى JSON.",
 	"svcNew.description": "وصف قصير",
 	"svcNew.from": "البدء من",

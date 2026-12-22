@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.13, fees on the service's Fees tab (supersedes 3.12; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.14, Pre-clearance page (supersedes 3.13; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 21 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -50,6 +50,7 @@ security team, government stakeholders, and Claude Code\
 | 3.11 | 21 December 2026 | Ahmad (10:41 UTC "Should I add Send and Read back sections to the HTTP form? yes / ... another user cannot publish it ... it keeps as a draft") | FR-OPS-040 and FR-OPS-041, AT-100 and AT-101: the Activities page sets the fields an HTTP activity sends and the values it reads back; fields on a GET, duplicate names, and personal data to a connection not approved for it are refused at submission; the page labels Submit and Publish and says the next step on each version. Assumptions A358 to A360 |
 | 3.12 | 21 December 2026 | Ahmad (10:45 UTC "in the forms where can i see the Options from lookup values page"; 10:47 UTC "we should change it to match aman page and code base") | ADR-072: new section 6.24, FR-OPS-042 to FR-OPS-046, AT-102 and AT-103: Workflow > Lookups library (items retired not deleted, export and import); forms, choice questions and officer information forms take options from it; a service version copies the active items in when submitted. Assumptions A361 to A364 |
 | 3.13 | 21 December 2026 | Ahmad (12:30 UTC "since we have removed the visa(services) concept do we still need this ?"; 12:31 UTC decision card "Remove page, keep Fees tab") | FR-DST-008 amended and AT-104 added: no separate Service fees page now that each country has one service; the breakdown (lines, tax, exemptions, account codes, platform line, standard and expedited totals) is on the service version's Fees tab. ADR-040 amendment. Assumption A365 |
+| 3.14 | 22 December 2026 | Ahmad (05:00 UTC "why do we need the fees and service ?"; 05:03 UTC "yes" to one Pre-clearance page) | FR-OPS-047 and AT-105: Workflow > Pre-clearance replaces the Services list; it opens the country's single service and its versions; the guided set-up form appears only while the country has none (no New service button on Workflows). ADR-053 amendment. Assumptions A366, A367 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -2512,6 +2513,17 @@ items the file lacks.
 
 - **AT-102:** on a fresh TT stack the library holds `purpose` with 7 active items and names the seeded service; an item `sport` is added, a duplicate code is refused, `family` is retired and still listed as not active, changing its code is refused; export of `purpose` carries 8 items; an import without overwrite skips `purpose` and adds `region`; the next published service version offers `sport` and not `family` (FR-OPS-042 to FR-OPS-044, FR-OPS-046).
 - **AT-103:** the form builder's "Options from lookup" lists the library lookups with their active items in the preview, and links to Workflow > Lookups (FR-OPS-044).
+
+**FR-OPS-047 (P1) (v3.14):** Workflow > Pre-clearance MUST show the country's
+pre-clearance service, not a list of services: its live version (traveller fee,
+documents, entries, validity), every version with its status, a link to its
+workflow, and one action to change it (open the pending draft, or create a new
+version). While the country has no service the page MUST offer the guided
+set-up form instead; there is no other "New service" action. Old `/services`
+links MUST lead to the new page. Further services created by clone or import
+are listed under "Other services in this country" so none is hidden.
+
+- **AT-105 (v3.14):** on a fresh TT stack Workflow shows Pre-clearance and no Services entry; the page shows TT-PRECLEARANCE with its published version and fee; "Change (new version)" opens a draft in the editor, after which the page offers "Open draft"; `/services` redirects to `/preclearance`; Workflows has no New service button (FR-OPS-047).
 
 
 ------------------------------------------------------------------------

@@ -373,6 +373,8 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A363 | Active window on the page | Whole days in UTC; the end day still counts (stored as the next day's start, exclusive) | Simple and the same for every officer | Use the country's local day |
 | A364 | Lookup code format | VNTI's existing lower-case format, not upper case as on the reference page | Existing services, forms and seed files name lookups that way | Convert to upper case with a migration |
 | A365 | Fees after the Fees page is removed | The node keeps `GET /products/fees` and `GET /products/{id}/fees`; only the portal page goes | The Services list and the Fees tab still read them; removing an endpoint gains nothing | Remove the list endpoint and have the Services list compute its totals |
+| A366 | Several services per country after the Pre-clearance page | Data model, node API, clone and package import unchanged; extra products are listed on the page under "Other services in this country" | Keeps a future second programme (lanes-only, crew, paid express) a screen change, not a rebuild | Block clone and import of new product codes |
+| A367 | Which service the Pre-clearance page shows | One with a published version first, then a code ending in -PRECLEARANCE, then the most recent | Every seeded country has exactly one such service; the apply page's own pick (ADR-053, first authorisation service) agrees for seeded data | Add a "main service" flag in Country settings |
 
 ## Open items that need Ahmad or real environments
 

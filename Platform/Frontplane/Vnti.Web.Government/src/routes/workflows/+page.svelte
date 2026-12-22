@@ -11,19 +11,14 @@
 	import Dialog from '@vnti/ui/dialog.svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import EmptyState from '@vnti/ui/empty-state.svelte';
-	import { Workflow, Boxes, History, ArrowRight, GitBranch, Copy, Download, Upload, Archive, ArchiveRestore, Tags, Power, PowerOff, FilePlus2, Trash2, Plus } from '@lucide/svelte';
+	import { Workflow, Boxes, History, ArrowRight, GitBranch, Copy, Download, Upload, Archive, ArchiveRestore, Tags, Power, PowerOff, FilePlus2, Trash2 } from '@lucide/svelte';
 	import { page } from '$app/state';
-	import NewServiceDialog from '#lib/products/NewServiceDialog.svelte';
 	import { i18n } from '#lib/i18n.js';
 	import type { WorkflowLibraryEntry } from '#lib/types.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	const { t, f, status } = $derived(i18n(page.data.locale));
-	let creating = $state(false);
-	$effect(() => {
-		if (form && 'creating' in form && form.creating) creating = true;
-	});
 
 	type Mode = 'clone' | 'deactivate' | 'classify' | 'import' | null;
 	let mode = $state<Mode>(null);
@@ -63,7 +58,6 @@
 <div class="grid gap-6">
 	<PageHeader title={t('nav.workflows')} subtitle={t('wfl.description')} icon={Workflow}>
 		{#snippet actions()}
-			<Button size="sm" onclick={() => (creating = true)}><Plus class="size-4" />{t('svcNew.title')}</Button>
 			<a class={buttonClass('outline', 'sm')} href="/workflows/blocks"><Boxes class="size-4" />{t('nav.blocks')}</a>
 			<a class={buttonClass('outline', 'sm')} href="/workflows/runs"><History class="size-4" />{t('nav.runs')}</a>
 			<Button size="sm" variant="outline" onclick={() => show('import')}><Upload class="size-4" />{t('wfl.import')}</Button>
@@ -238,4 +232,3 @@
 	{/if}
 </Dialog>
 
-<NewServiceDialog bind:open={creating} products={data.products} {t} />
