@@ -172,6 +172,7 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | BR-WF-25 | An HTTP activity sets what it sends (Send: field name + fact, up to 20) and what it reads back (Read back: name + JSON pointer, up to 10); GET sends nothing; personal data to a connection not approved for it is refused at submission; Submit and Publish are labelled buttons and each version says the next step | BUILT in PR 50 | FR-OPS-040, FR-OPS-041 |
 | BR-WF-26 | Workflow > Lookups (as the reference platform's System > Lookups): lookups and their items, retire instead of delete, export and import; forms, choice questions and officer information forms take their options from it; a service version copies the active items in when submitted | BUILT in PR 51 | FR-OPS-042 to FR-OPS-046 |
 | BR-WF-27 | No Service fees page: each country has one service, so the fee breakdown (lines, tax, exemptions, account codes, platform line, standard and expedited totals) is on the service version's Fees tab | BUILT in PR 52 | FR-DST-008 |
+| BR-WF-28 | Workflow > Pre-clearance replaces Services: it opens the country's one service with its versions and workflow; "Set up pre-clearance" appears only when the country has none; Workflows has no New service button | BUILT in PR 53 | FR-OPS-047 |
 
 ### 7.1 Test scenarios (risk matrices)
 
@@ -190,6 +191,7 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | TS-WF-08 | E2E | Workflow > Activities: New activity, HTTP, add Send rows and a Read back row, save; Submit as supervisor@ with a note; the row says another account publishes; sign in as supervisor2@ and Publish; sending Surname to a connection not approved for personal data is refused at Submit | READY TO TEST (PR 50) |
 | TS-WF-09 | E2E | Workflow > Lookups: purpose is listed with its items; add an item, retire another (still listed as Retired), export it, import a file with a new lookup; in Forms, a list field offers the library lookups; submit and publish a new service version and see the new item offered in the trip purpose list | READY TO TEST (PR 51) |
 | TS-WF-10 | E2E | The Workflow menu has no Service fees; Workflow > Services > open the pre-clearance version > Fees: the right-hand breakdown shows each line with tax and account code, the platform line, the standard total and the expedited total (Not offered when there is no expedite line) | READY TO TEST (PR 52) |
+| TS-WF-11 | E2E | Workflow menu shows Pre-clearance, not Services; the page shows the pre-clearance service, its fee, documents, entries, validity and versions; Change (new version) opens a draft and the page then offers Open draft; an old /services link lands on Pre-clearance; Workflows has no New service button | READY TO TEST (PR 53) |
 
 ## Change log
 
@@ -216,3 +218,4 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | 0.19 | 21 Dec 2026 | BR-WF-25 HTTP activity Send and Read back, labelled Submit/Publish; TS-WF-08 |
 | 0.20 | 21 Dec 2026 | BR-WF-26 lookup library; TS-WF-09 |
 | 0.21 | 21 Dec 2026 | BR-WF-27 Service fees page removed, breakdown on the Fees tab; TS-WF-10 |
+| 0.22 | 22 Dec 2026 | BR-WF-28 Pre-clearance page replaces Services; TS-WF-11 |

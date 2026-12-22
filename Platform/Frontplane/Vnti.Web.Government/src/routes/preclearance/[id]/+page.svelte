@@ -229,7 +229,7 @@
 {/snippet}
 
 <div class="grid gap-4">
-	<EditorHeader backHref="/services" backLabel={t('nav.services')} icon={LayoutList} bind:name nameLabel={t('case.name')} {editable} onedit={touch}>
+	<EditorHeader backHref="/preclearance" backLabel={t('nav.preclearance')} icon={LayoutList} bind:name nameLabel={t('case.name')} {editable} onedit={touch}>
 		{#snippet detail()}<code>{version.productCode}</code> v{version.versionNumber} · {f.dateTime(version.createdAt)}{/snippet}
 		{#snippet badges()}
 			<Badge variant={version.status === 'Published' ? 'success' : version.status === 'Retired' ? 'secondary' : 'warning'}>{status(version.status)}</Badge>
