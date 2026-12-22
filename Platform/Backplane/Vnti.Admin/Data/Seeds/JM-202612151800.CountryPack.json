@@ -1228,26 +1228,14 @@
     ],
     "settings": {
       "name": "Demo preferences (synthetic)",
-      "description": "ADR-049 demo seed: payment, card and non-member preferences and example risk rules. All values synthetic.",
+      "description": "ADR-049 demo seed: card and non-member preferences and example risk rules. All values synthetic.",
       "body": {
         "caseHandling": {
           "timeZone": "America/Jamaica"
         },
         "applications": {
           "acceptNonMemberNationals": true,
-          "paymentMode": "perCountry",
-          "cardIssue": "automatic",
-          "exchangeRates": {
-            "TTD": 23.0,
-            "BBD": 78.0,
-            "BSD": 156.0,
-            "BZD": 78.0,
-            "GYD": 0.75,
-            "HTG": 1.2,
-            "SRD": 4.4,
-            "USD": 156.0,
-            "JOD": 220.0
-          }
+          "cardIssue": "automatic"
         },
         "risk": {
           "criteria": [

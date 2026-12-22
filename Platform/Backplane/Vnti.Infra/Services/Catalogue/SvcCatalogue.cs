@@ -153,10 +153,7 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
     private static void ApplyPreferences(CountryProfileEntry entry, CountryProfileV1 profile)
     {
         entry.AcceptsNonMemberNationals = profile.AcceptsNonMemberNationals;
-        entry.PaymentMode = Vnti.Core.Domain.Constants.PaymentModes.IsOffered(profile.PaymentMode) ? profile.PaymentMode : null;
         entry.CardIssue = Vnti.Core.Domain.Constants.CardIssueModes.IsKnown(profile.CardIssue) ? profile.CardIssue : null;
-        var rates = profile.ExchangeRates?.Where(r => r.Key.Length == 3 && r.Value > 0).ToDictionary(r => r.Key, r => r.Value);
-        entry.ExchangeRatesJson = rates is { Count: > 0 } ? JsonSerializer.Serialize(rates, Outbox.JsonOptions) : null;
         entry.ReapplyAfterDays = Math.Clamp(profile.ReapplyAfterDays, 0, 3650);
         entry.TravellerPortalUrl = Uri.TryCreate(profile.TravellerPortalUrl, UriKind.Absolute, out var portal) && portal.Scheme is "https" or "http" ? portal.GetLeftPart(UriPartial.Authority) : null;
         entry.AcceptsPartiallyVerified = profile.AcceptsPartiallyVerified;
@@ -171,8 +168,7 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
 
     internal static CountryProfileV1 ToProfile(CountryProfileEntry e) =>
         new(e.Id, e.Participation, e.NationalityCode, e.FastTrackLanes, e.PublishedAt, e.LaneRecognition.Split(',', StringSplitOptions.RemoveEmptyEntries),
-            e.AcceptsNonMemberNationals, e.PaymentMode, null,
-            e.ExchangeRatesJson is null ? null : JsonSerializer.Deserialize<Dictionary<string, decimal>>(e.ExchangeRatesJson, Outbox.JsonOptions), e.CardIssue, e.ReapplyAfterDays, e.TravellerPortalUrl,
+            e.AcceptsNonMemberNationals, null, e.CardIssue, e.ReapplyAfterDays, e.TravellerPortalUrl,
             e.AcceptsPartiallyVerified, e.TrustsOtherConfirmations, e.MinimumAge, e.MinimumPassportValidityMonths, e.ChipPassportRequired, e.ClearanceWindowHours,
             e.WithheldDocuments?.Split(',', StringSplitOptions.RemoveEmptyEntries));
 

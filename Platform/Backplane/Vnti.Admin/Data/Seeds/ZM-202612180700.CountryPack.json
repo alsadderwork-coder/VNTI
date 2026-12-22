@@ -1105,14 +1105,13 @@
     ],
     "settings": {
       "name": "Demo preferences (synthetic)",
-      "description": "ADR-049 demo seed: payment, card and non-member preferences and example risk rules. All values synthetic.",
+      "description": "ADR-049 demo seed: card and non-member preferences and example risk rules. All values synthetic.",
       "body": {
         "caseHandling": {
           "timeZone": "Africa/Lusaka"
         },
         "applications": {
           "acceptNonMemberNationals": true,
-          "paymentMode": "perCountry",
           "cardIssue": "automatic"
         },
         "risk": {

@@ -30,27 +30,6 @@ public static class FeeCalculator
         return new FeeQuote(quote.Currency, [.. quote.Lines, new FeeLineQuote(Payments.PlatformFee.LineCode, platform!.Label, amount, FeeRecipients.Platform)], quote.Total + amount);
     }
 
-    /// <summary>
-    /// ADR-049 decision 4: a destination's quote in the collecting country's currency, at the rate that country set
-    /// (units of its currency for one unit of the other). Null when it needs a rate the collector has not set.
-    /// </summary>
-    public static FeeQuote? Convert(FeeQuote quote, string toCurrency, IReadOnlyDictionary<string, decimal>? rates)
-    {
-        ArgumentNullException.ThrowIfNull(quote);
-        if (string.Equals(quote.Currency, toCurrency, StringComparison.OrdinalIgnoreCase))
-        {
-            return quote;
-        }
-
-        if (rates is null || !rates.TryGetValue(quote.Currency.ToUpperInvariant(), out var rate) || rate <= 0)
-        {
-            return null;
-        }
-
-        var lines = quote.Lines.Select(l => l with { Amount = decimal.Round(l.Amount * rate, 2, MidpointRounding.ToEven) }).ToList();
-        return new FeeQuote(toCurrency, lines, lines.Sum(l => l.Amount));
-    }
-
     /// <summary>ADR-059: a service that takes no payment is quoted at zero with no lines, so no checkout opens and no platform fee is added.</summary>
     private static FeeQuote Free(string currency, bool expediteAvailable, bool expedited) =>
         expedited && !expediteAvailable ? throw new InvalidOperationException("This product does not offer expedited processing.") : new FeeQuote(currency, [], 0);

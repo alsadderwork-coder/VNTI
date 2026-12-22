@@ -36,7 +36,6 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
 
         var preview = await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/api/traveller/submissions/first-approval", ct), p => p.GetProperty("kind").GetString() == "home", "home approval preview");
         Assert.Equal("JM-HOME-APPROVAL", preview.GetProperty("productCode").GetString());
-        Assert.Equal("perCountry", preview.GetProperty("paymentMode").GetString());
 
         (await home.PostAsJsonAsync("/api/traveller/submissions", new
         {

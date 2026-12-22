@@ -39,7 +39,6 @@
 	const fa = $derived(data.firstApproval);
 	const hostMissing = $derived(!data.amend && fa?.kind === 'primary' && chosen.length > 0 && !chosenItems.some((i) => i.destination === fa.country));
 	const approver = $derived(fa?.country ?? null);
-	const approverPays = $derived(fa?.paymentMode ?? null);
 
 	// ADR-061 decision 7: countries that need an in-person check at a member border first cannot be chosen yet.
 	const needsCheck = $derived(new Set(fa?.needsInPersonCheck ?? []));
@@ -222,7 +221,7 @@
 					{/if}
 					{#if chosen.length > 1}<p class="text-muted-foreground">{t('apply.first.waiting')}</p>{/if}
 					{#if approver && chosen.length > 1}
-						<p class="text-muted-foreground">{approverPays === 'single' ? t('apply.first.payOnce', { country: country(approver) }) : t('apply.first.payEach')}</p>
+						<p class="text-muted-foreground">{t('apply.first.payEach', { country: country(approver) })}</p>
 					{/if}
 					<p class="text-muted-foreground">{t('apply.first.card')}</p>
 				</CardContent>

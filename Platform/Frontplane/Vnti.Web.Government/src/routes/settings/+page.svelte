@@ -75,7 +75,6 @@
 	const legalText = $derived((handling?.legalBases ?? []).map((l) => [l.code, l.label.en ?? '', l.label.ar ?? ''].join(' | ')).join('\n'));
 	const statusText = $derived((handling?.statusReasons ?? []).map((r) => [r.code, r.actions.join(','), r.label.en ?? '', r.label.ar ?? ''].join(' | ')).join('\n'));
 	const withheldText = $derived((appPrefs?.withheldDocuments ?? []).map((w) => `${w.destination}:${w.documentType}`).join('\n'));
-	const ratesText = $derived(Object.entries(appPrefs?.exchangeRates ?? {}).map(([k, v]) => `${k}=${v}`).join('\n'));
 	const variant = (s: SettingsVersion['status']) => (s === 'Active' ? 'success' : s === 'Draft' || s === 'AwaitingActivation' ? 'warning' : 'secondary');
 	const field = inputClass;
 </script>
@@ -205,12 +204,6 @@
 						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="acceptPartiallyVerified" class="mt-1" checked={appPrefs?.acceptPartiallyVerified ?? true} disabled={!editable} /><span>{t('set.acceptPartiallyVerified')}<span class="block text-muted-foreground">{t('set.acceptPartiallyVerifiedHelp')}</span></span></label>
 						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="trustOtherConfirmations" class="mt-1" checked={appPrefs?.trustOtherConfirmations ?? true} disabled={!editable} /><span>{t('set.trustOtherConfirmations')}<span class="block text-muted-foreground">{t('set.trustOtherConfirmationsHelp')}</span></span></label>
 						<div class="grid gap-4 sm:grid-cols-2">
-							<!-- ADR-073: one payment for every country is withdrawn; each destination collects its own fee before its review. -->
-							<div class="grid gap-1 text-sm">
-								<span class="font-medium">{t('set.paymentMode')}</span>
-								<input type="hidden" name="paymentMode" value="perCountry" />
-								<span class="text-muted-foreground">{t('set.paymentMode.perCountryOnly')}</span>
-							</div>
 							<Label>{t('set.cardIssue')}
 								<select name="cardIssue" class={field} value={appPrefs?.cardIssue ?? 'automatic'} disabled={!editable}>
 									<option value="automatic">{t('set.cardIssue.automatic')}</option>
@@ -235,9 +228,6 @@
 						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="travellerNoteFreeText" class="mt-1" checked={appPrefs?.travellerNoteFreeText ?? true} disabled={!editable} /><span>{t('set.travellerNoteFreeText')}<span class="block text-muted-foreground">{t('set.travellerNoteFreeTextHelp')}</span></span></label>
 						<Label>{t('set.withheld')}<Textarea name="withheldDocuments" rows={3} class="font-mono" value={withheldText} disabled={!editable} placeholder="JM:bank-statement" />
 							<span class="font-normal text-muted-foreground">{t('set.withheldHelp')}</span>
-						</Label>
-						<Label>{t('set.rates')}<Textarea name="exchangeRates" rows={3} class="font-mono" value={ratesText} disabled={!editable} />
-							<span class="font-normal text-muted-foreground">{t('set.ratesHelp')}</span>
 						</Label>
 					</Card>
 

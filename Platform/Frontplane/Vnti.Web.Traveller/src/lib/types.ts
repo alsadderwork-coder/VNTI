@@ -270,8 +270,6 @@ export interface FirstApprovalPreview {
 	productCode: string | null;
 	productName: string | null;
 	publication: CatalogueItem['publication'] | null;
-	paymentMode: 'perCountry' | 'single' | null;
-	exchangeRates: Record<string, number> | null;
 	/** ADR-061: member countries that take this traveller's application only after a member's border confirmed them in person. */
 	needsInPersonCheck?: string[] | null;
 }
@@ -285,10 +283,8 @@ export interface CountryProfile {
 	nationalityCode: string | null;
 	fastTrackLanes: string | null;
 	publishedAt: string;
-	/** ADR-049: may decide first for citizens of countries that are not members; how it is paid when it does. */
+	/** ADR-049: may decide first for citizens of countries that are not members. */
 	acceptsNonMemberNationals?: boolean;
-	paymentMode?: 'perCountry' | 'single' | null;
-	exchangeRates?: Record<string, number> | null;
 	/** ADR-051: days after a refusal before the country can be asked again; its traveller portal. */
 	reapplyAfterDays?: number;
 	travellerPortalUrl?: string | null;

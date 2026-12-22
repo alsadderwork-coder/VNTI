@@ -824,9 +824,7 @@ public static class ParticipationTiers
 /// nationality code is the ICAO code on the country's passports, so the home service can find a citizen's home node.
 /// </summary>
 /// <param name="AcceptsNonMemberNationals">ADR-049: the country can be the primary (first approving) country for citizens of non-members.</param>
-/// <param name="PaymentMode">ADR-049: <c>perCountry</c> or <c>single</c> when this country approves first.</param>
-/// <param name="Currency">The currency of this country's fees and of its exchange rates.</param>
-/// <param name="ExchangeRates">Units of <paramref name="Currency"/> for one unit of each other currency, set by the country.</param>
+/// <param name="Currency">The currency of this country's fees. The payment mode and exchange rates were removed (22 December 2026): each country collects its own fee.</param>
 /// <param name="CardIssue">ADR-049 decision 8: <c>automatic</c> or <c>onRequest</c>.</param>
 /// <param name="ReapplyAfterDays">ADR-051 decision 3: days after a refusal before the country can be asked again in an amendment.</param>
 /// <param name="TravellerPortalUrl">ADR-051 decision 1: the country's traveller portal, where its citizens and the non-member citizens it hosts sign up.</param>
@@ -838,7 +836,7 @@ public static class ParticipationTiers
 /// <param name="ClearanceWindowHours">ADR-063: how many hours before departure trip clearance opens.</param>
 /// <param name="WithheldDocuments">ADR-063 (walkthrough item 12): as the hosting country, document types it does not send to a destination, as "CC:type".</param>
 public sealed record CountryProfileV1(string Country, string Participation, string? NationalityCode, string? FastTrackLanes, DateTimeOffset PublishedAt, IReadOnlyList<string>? LaneRecognition = null,
-    bool AcceptsNonMemberNationals = true, string? PaymentMode = null, string? Currency = null, IReadOnlyDictionary<string, decimal>? ExchangeRates = null, string? CardIssue = null,
+    bool AcceptsNonMemberNationals = true, string? Currency = null, string? CardIssue = null,
     int ReapplyAfterDays = 0, string? TravellerPortalUrl = null, bool AcceptsPartiallyVerified = true, bool TrustsOtherConfirmations = true,
     int MinimumAge = 18, int MinimumPassportValidityMonths = 6, bool ChipPassportRequired = false, int ClearanceWindowHours = 24,
     IReadOnlyList<string>? WithheldDocuments = null);

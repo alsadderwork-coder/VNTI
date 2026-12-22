@@ -27,9 +27,12 @@
 		const money = t('nav.group.money');
 		const site = t('nav.group.site');
 		if (can(data.account, P.paymentsRead)) {
-			list.push({ href: '/overview', label: t('nav.overview'), icon: LayoutDashboard, group: money });
-			list.push({ href: '/payments', label: t('nav.payments'), icon: Receipt, group: money });
-			if (data.operatorCollects) list.push({ href: '/settlement', label: t('nav.settlement'), icon: Landmark, group: money });
+			// Ahmad 22 Dec 2026: the money pages only matter when the operator collects (VNTI_PAYMENT_COLLECTION=operator).
+			if (data.operatorCollects) {
+				list.push({ href: '/overview', label: t('nav.overview'), icon: LayoutDashboard, group: money });
+				list.push({ href: '/payments', label: t('nav.payments'), icon: Receipt, group: money });
+				list.push({ href: '/settlement', label: t('nav.settlement'), icon: Landmark, group: money });
+			}
 			list.push({ href: '/countries', label: t('nav.countries'), icon: Globe2, group: money });
 		}
 		if (can(data.account, P.contentManage)) list.push({ href: '/content', label: t('nav.content'), icon: Newspaper, group: site });
