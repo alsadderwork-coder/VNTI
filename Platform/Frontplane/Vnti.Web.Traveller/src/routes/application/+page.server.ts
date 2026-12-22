@@ -91,6 +91,11 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 const secure = (url: URL) => url.protocol === 'https:';
 
 export const actions: Actions = {
+	details: async (event) => {
+		const result = await profileActions.saveDetails(event);
+		if ('status' in result) return result;
+		redirect(303, '/application');
+	},
 	personal: profileActions.savePersonal,
 	document: profileActions.saveDocument,
 	employer: profileActions.saveEmployer,
@@ -106,6 +111,9 @@ export const actions: Actions = {
 	},
 	answers: async ({ request, cookies, url, locals }) => {
 		const form = await request.formData();
+		// Ahmad 22 December 2026: one Continue saves the employer with the answers.
+		const employerError = await profileActions.saveEmployerFields(cookies, form, locals.locale);
+		if (employerError) return fail(400, { section: 'employer', error: employerError });
 		const flow = readFlow(cookies);
 		const answers: Record<string, Record<string, string>> = {};
 		for (const [name, value] of form.entries()) {

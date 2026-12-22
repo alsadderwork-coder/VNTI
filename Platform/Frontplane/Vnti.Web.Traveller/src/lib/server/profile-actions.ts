@@ -4,8 +4,9 @@ import { message } from '@vnti/bff';
 import { api } from '#lib/server/api.js';
 import { i18n } from '#lib/i18n.js';
 import { isOccupationGroup } from '#lib/profile/occupations.js';
+import { isEmploymentStatus, namesCompany, needsRole } from '#lib/profile/employment.js';
 import type { Locale } from '@vnti/ui/i18n';
-import type { NameView, ProfileView } from '#lib/types.js';
+import type { Employer, NameView, ProfileView } from '#lib/types.js';
 
 /**
  * The profile's form handlers, shared by the profile page and the guided application (ADR-063, walkthrough items 15
@@ -15,10 +16,9 @@ type Event = { request: Request; cookies: Cookies; locals: { locale: Locale } };
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
 
-export async function savePersonal({ request, cookies }: Event) {
-	const form = await request.formData();
+function personalFrom(form: FormData) {
 	const resident = form.get('resident') === 'on';
-	const details = {
+	return {
 		givenNames: text(form, 'givenNames'),
 		surname: text(form, 'surname'),
 		dateOfBirth: text(form, 'dateOfBirth'),
@@ -27,8 +27,19 @@ export async function savePersonal({ request, cookies }: Event) {
 		// residence permit (ADR-061) or is partially verified until a border confirms them in person; the server decides.
 		residencePermitNumber: resident ? text(form, 'residencePermitNumber').toUpperCase() || null : null
 	};
+}
+
+const documentFrom = (form: FormData) => ({
+	documentType: String(form.get('documentType') ?? 'P'),
+	issuingCountry: text(form, 'issuingCountry').toUpperCase(),
+	number: text(form, 'number').toUpperCase(),
+	expiresOn: text(form, 'expiresOn')
+});
+
+export async function savePersonal({ request, cookies }: Event) {
+	const form = await request.formData();
 	try {
-		await api.call(cookies, '/api/traveller/profile/personal', { method: 'PUT', body: JSON.stringify(details) });
+		await api.call(cookies, '/api/traveller/profile/personal', { method: 'PUT', body: JSON.stringify(personalFrom(form)) });
 		return { section: 'personal', saved: true };
 	} catch (error) {
 		return fail(400, { section: 'personal', error: message(error) });
@@ -37,55 +48,139 @@ export async function savePersonal({ request, cookies }: Event) {
 
 export async function saveDocument({ request, cookies }: Event) {
 	const form = await request.formData();
-	const input = {
-		documentType: String(form.get('documentType') ?? 'P'),
-		issuingCountry: text(form, 'issuingCountry').toUpperCase(),
-		number: text(form, 'number').toUpperCase(),
-		expiresOn: text(form, 'expiresOn')
-	};
 	try {
-		await api.call(cookies, '/api/traveller/profile/documents', { method: 'POST', body: JSON.stringify(input) });
+		await api.call(cookies, '/api/traveller/profile/documents', { method: 'POST', body: JSON.stringify(documentFrom(form)) });
 		return { section: 'document', saved: true };
 	} catch (error) {
 		return fail(400, { section: 'document', error: message(error) });
 	}
 }
 
-/** ADR-063: the role is an ISCO-08 major group and the country one of the world list; no registration number. */
+/**
+ * ADR-063: the role is an ISCO-08 major group and the country one of the world list; no registration number.
+ * Ahmad 22 December 2026: the employment status decides what is asked (EmployerFields). No status: nothing is kept.
+ * Returns undefined when there is nothing to change, null to remove, or the employer to save.
+ */
+function employerFrom(form: FormData, locale: Locale): { employer: Employer | null | undefined } | { error: string } {
+	const { t } = i18n(locale);
+	const status = text(form, 'employmentStatus');
+	if (!status) return { employer: form.get('employerHad') === '1' ? null : undefined };
+	if (!isEmploymentStatus(status)) return { error: t('profile.employer.statusPlaceholder') };
+	if (!namesCompany(status)) return { employer: { organisation: '', role: '', country: '', registrationNumber: null, status } };
+	const role = text(form, 'role');
+	if (role && !isOccupationGroup(role)) return { error: t('profile.employer.roleRequired') };
+	if (needsRole(status) && !role) return { error: t('profile.employer.roleRequired') };
+	return { employer: { organisation: text(form, 'organisation'), role, country: text(form, 'employerCountry').toUpperCase(), registrationNumber: null, status } };
+}
+
+async function putEmployer(cookies: Cookies, employer: Employer | null) {
+	const result = await api.call<{ informed: string[] }>(cookies, '/api/traveller/profile/employer', { method: 'PUT', body: JSON.stringify({ employer }) });
+	return result.informed;
+}
+
+/** The employer fields inside another form (the guided application's requirements step): an error message, or null. */
+export async function saveEmployerFields(cookies: Cookies, form: FormData, locale: Locale): Promise<string | null> {
+	if (!form.has('employmentStatus')) return null;
+	const parsed = employerFrom(form, locale);
+	if ('error' in parsed) return parsed.error;
+	if (parsed.employer === undefined) return null;
+	try {
+		await putEmployer(cookies, parsed.employer);
+		return null;
+	} catch (error) {
+		return message(error);
+	}
+}
+
 export async function saveEmployer({ request, cookies, locals }: Event) {
 	const form = await request.formData();
-	const remove = form.get('remove') === '1';
-	const role = text(form, 'role');
-	if (!remove && !isOccupationGroup(role)) {
-		return fail(400, { section: 'employer', error: i18n(locals.locale).t('profile.employer.roleRequired') });
-	}
-	const employer = remove ? null : { organisation: text(form, 'organisation'), role, country: text(form, 'country').toUpperCase(), registrationNumber: null };
+	const parsed = employerFrom(form, locals.locale);
+	if ('error' in parsed) return fail(400, { section: 'employer', error: parsed.error });
+	if (parsed.employer === undefined) return { section: 'employer', saved: true, informed: [] as string[] };
 	try {
-		const result = await api.call<{ informed: string[] }>(cookies, '/api/traveller/profile/employer', { method: 'PUT', body: JSON.stringify({ employer }) });
-		return { section: 'employer', saved: true, informed: result.informed };
+		return { section: 'employer', saved: true, informed: await putEmployer(cookies, parsed.employer) };
 	} catch (error) {
 		return fail(400, { section: 'employer', error: message(error) });
 	}
 }
 
-/** ADR-051 decision 6, ADR-063: address and phone; the phone must be valid for the country code chosen. */
-export async function saveContact({ request, cookies, locals }: Event) {
-	const form = await request.formData();
+/**
+ * ADR-051 decision 6, ADR-063: address and phone; the phone must be valid for the country code chosen. With one Save
+ * for the profile (Ahmad 22 December 2026), empty contact fields keep nothing (and remove what was kept).
+ */
+function contactFrom(form: FormData, locale: Locale): { contact: ContactInput | null | undefined } | { error: string } {
 	const value = (name: string) => text(form, name) || null;
-	const remove = form.get('remove') === '1';
+	const fields = ['addressLine1', 'addressLine2', 'city', 'region', 'postalCode', 'country', 'phone'];
+	if (form.get('remove') === '1' || fields.every((f) => !value(f))) return { contact: form.get('contactHad') === '1' || form.get('remove') === '1' ? null : undefined };
 	const phone = value('phone');
-	if (!remove && phone && !parsePhoneNumberFromString(phone)?.isValid()) {
-		return fail(400, { section: 'contact', error: i18n(locals.locale).t('phone.invalidAny') });
-	}
-	const contact = remove
-		? null
-		: { addressLine1: value('addressLine1'), addressLine2: value('addressLine2'), city: value('city'), region: value('region'), postalCode: value('postalCode'), country: (value('country') ?? '').toUpperCase(), phone };
+	if (phone && !parsePhoneNumberFromString(phone)?.isValid()) return { error: i18n(locale).t('phone.invalidAny') };
+	return { contact: { addressLine1: value('addressLine1'), addressLine2: value('addressLine2'), city: value('city'), region: value('region'), postalCode: value('postalCode'), country: (value('country') ?? '').toUpperCase(), phone } };
+}
+
+type ContactInput = { addressLine1: string | null; addressLine2: string | null; city: string | null; region: string | null; postalCode: string | null; country: string; phone: string | null };
+
+export async function saveContact({ request, cookies, locals }: Event) {
+	const parsed = contactFrom(await request.formData(), locals.locale);
+	if ('error' in parsed) return fail(400, { section: 'contact', error: parsed.error });
+	if (parsed.contact === undefined) return { section: 'contact', saved: true };
 	try {
-		await api.call(cookies, '/api/traveller/profile/contact', { method: 'PUT', body: JSON.stringify({ contact }) });
+		await api.call(cookies, '/api/traveller/profile/contact', { method: 'PUT', body: JSON.stringify({ contact: parsed.contact }) });
 		return { section: 'contact', saved: true };
 	} catch (error) {
 		return fail(400, { section: 'contact', error: message(error) });
 	}
+}
+
+/**
+ * Ahmad 22 December 2026: one Save for the profile. Personal details, a new passport (only when its number is filled
+ * in), contact and employer are saved in that order; the first failure stops and names its section.
+ */
+export async function saveProfile({ request, cookies, locals }: Event) {
+	const form = await request.formData();
+	const contact = contactFrom(form, locals.locale);
+	if ('error' in contact) return fail(400, { section: 'contact', error: contact.error });
+	const employer = employerFrom(form, locals.locale);
+	if ('error' in employer) return fail(400, { section: 'employer', error: employer.error });
+	const step = async (section: string, run: () => Promise<unknown>) => {
+		try {
+			await run();
+			return null;
+		} catch (error) {
+			return fail(400, { section, error: message(error) });
+		}
+	};
+	const failed =
+		(await step('personal', () => api.call(cookies, '/api/traveller/profile/personal', { method: 'PUT', body: JSON.stringify(personalFrom(form)) }))) ??
+		(text(form, 'number') ? await step('document', () => api.call(cookies, '/api/traveller/profile/documents', { method: 'POST', body: JSON.stringify(documentFrom(form)) })) : null) ??
+		(contact.contact !== undefined ? await step('contact', () => api.call(cookies, '/api/traveller/profile/contact', { method: 'PUT', body: JSON.stringify({ contact: contact.contact }) })) : null);
+	if (failed) return failed;
+	let informed: string[] = [];
+	if (employer.employer !== undefined) {
+		try {
+			informed = await putEmployer(cookies, employer.employer);
+		} catch (error) {
+			return fail(400, { section: 'employer', error: message(error) });
+		}
+	}
+	return { section: 'profile', saved: true, informed };
+}
+
+/** The guided application's first step (ADR-063 item 18): personal details and passport, saved together. */
+export async function saveDetails({ request, cookies }: Event) {
+	const form = await request.formData();
+	try {
+		await api.call(cookies, '/api/traveller/profile/personal', { method: 'PUT', body: JSON.stringify(personalFrom(form)) });
+	} catch (error) {
+		return fail(400, { section: 'personal', error: message(error) });
+	}
+	if (text(form, 'number')) {
+		try {
+			await api.call(cookies, '/api/traveller/profile/documents', { method: 'POST', body: JSON.stringify(documentFrom(form)) });
+		} catch (error) {
+			return fail(400, { section: 'document', error: message(error) });
+		}
+	}
+	return { section: 'details', saved: true };
 }
 
 /** ADR-063: a bank statement, payslip or salary certificate, uploaded only (no bank connection). */
@@ -124,14 +219,29 @@ export async function deleteFile({ request, cookies }: Event) {
 	}
 }
 
-export async function verifyIdentity({ request, cookies }: Event) {
+/**
+ * Ahmad 22 December 2026: a verification that did not pass must say so. The profile stays inactive, so the traveller is
+ * told which checks of the latest attempt failed instead of seeing nothing happen.
+ */
+export async function verifyIdentity({ request, cookies, locals }: Event) {
 	const form = await request.formData();
+	let profile: ProfileView;
 	try {
-		await api.call(cookies, '/api/traveller/profile/verify-identity', { method: 'POST', body: JSON.stringify({ faceToken: text(form, 'faceToken') }) });
-		return { section: 'identity', saved: true };
+		profile = await api.call<ProfileView>(cookies, '/api/traveller/profile/verify-identity', { method: 'POST', body: JSON.stringify({ faceToken: text(form, 'faceToken') }) });
 	} catch (error) {
 		return fail(400, { section: 'identity', error: message(error) });
 	}
+	if (profile.status === 'Active' || profile.status === 'DuplicateReview' || profile.status === 'ContinuityReview') return { section: 'identity', saved: true };
+	const { t, status } = i18n(locals.locale);
+	const latest = new Map<string, ProfileView['evidence'][number]>();
+	for (const e of profile.evidence) {
+		const seen = latest.get(e.kind);
+		if (!seen || e.observedAt > seen.observedAt) latest.set(e.kind, e);
+	}
+	const failed = [...latest.values()].filter((e) => e.outcome !== 'Passed' && e.outcome !== 'NotChecked').map((e) => e.kind);
+	const parts = [t('profile.identity.failed', { checks: failed.map((k) => status(k)).join(', ') || status(profile.status) })];
+	if (failed.includes('DocumentAuthenticity')) parts.push(t('profile.identity.failedDocument'));
+	return fail(400, { section: 'identity', error: parts.join(' ') });
 }
 
 type NameInput = Pick<NameView, 'script' | 'purpose' | 'givenNames' | 'surname'> & { id?: string };

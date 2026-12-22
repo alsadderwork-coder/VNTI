@@ -11,10 +11,10 @@
 	import Button from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
-	import { Paperclip, SquarePen, FileText, BadgeCheck } from '@lucide/svelte';
+	import { Paperclip, SquarePen, FileText } from '@lucide/svelte';
 	import ApplicantFormView, { formFor } from '@vnti/ui/applicant-form.svelte';
 	import type { CatalogueItem } from '#lib/types.js';
-	import { feeLabel, indicativeTotal, text } from '#lib/services.js';
+	import { text } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
@@ -24,8 +24,6 @@
 	const { t, f, n, country, locale } = $derived(i18n(data.locale));
 
 	const key = (item: CatalogueItem) => `${item.destination}:${item.productCode}`;
-	const total = (item: CatalogueItem) => indicativeTotal(item, !!expedite[key(item)], data.nationality);
-	const exempt = (fee: CatalogueItem['publication']['fees'][number]) => !!data.nationality && !!fee.exemptNationalities?.includes(data.nationality);
 
 	// ADR-063 (walkthrough item 17): documents come only from the profile. A type a chosen country requires and the
 	// profile lacks blocks the submission, with a link to the profile.
@@ -154,25 +152,7 @@
 								<ApplicantFormView layout={applicantForm.layout} language={locale} defaultLanguage={item.publication.defaultLanguage ?? 'en'} lookups={item.publication.lookups} namePrefix={`${key(item)}:`} chooseLabel={t('apply.choose')} />
 							</div>
 						{/if}
-						{#if item.publication.paymentRequired === false}
-							<!-- ADR-059: this country takes no payment; the request goes to it as soon as it is submitted. -->
-							<div class="flex items-start gap-2 rounded-lg border border-success/30 bg-success/5 p-3 text-sm sm:p-4"><BadgeCheck class="mt-0.5 size-4 shrink-0 text-success" />{t('apply.noPayment', { country: item.destination })}</div>
-						{:else}
-						<div class="rounded-lg border bg-muted/50 p-3 text-sm sm:p-4">
-							<div class="mb-2 font-medium">{t('apply.fees', { currency: item.publication.currency })}</div>
-							{#each item.publication.fees as fee (fee.code)}
-								<div class="flex justify-between gap-3" class:text-muted-foreground={(fee.appliesWhen === 'expedited' && !expedite[key(item)]) || exempt(fee)}>
-									<span>{feeLabel(fee, locale)}{fee.appliesWhen === 'expedited' ? ` ${t('apply.ifExpedited')}` : ''}{exempt(fee) ? ` ${t('apply.exempt')}` : ''}</span><span class:line-through={exempt(fee)}>{f.number(fee.amount)}</span>
-								</div>
-							{/each}
-							{#if item.publication.platformFee}
-								{@const pf = item.publication.platformFee}
-								<div class="flex justify-between gap-3 text-muted-foreground"><span class="min-w-0">{pf.label}</span><span>{f.number(expedite[key(item)] && pf.expeditedAmount !== null ? pf.expeditedAmount : pf.amount)}</span></div>
-							{/if}
-							<div class="mt-2 flex justify-between border-t pt-2 font-medium"><span>{t('apply.total')}</span><span>{f.money(total(item), item.publication.currency)}</span></div>
-							<p class="mt-2 text-xs text-muted-foreground">{t('apply.quoteNote')}</p>
-						</div>
-						{/if}
+						<!-- ADR-074 (Ahmad, 22 December 2026): no fee is shown while choosing countries; the application page shows what is due. -->
 						{#if item.publication.expediteAvailable}
 							<label class="flex items-center gap-2 text-sm">
 								<input type="checkbox" name={`${key(item)}:expedite`} bind:checked={expedite[key(item)]} /> {t('apply.expedite')}

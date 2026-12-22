@@ -17,15 +17,13 @@
 	import Button from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
-	import Select, { selectClass } from '@vnti/ui/select.svelte';
-	import CountrySelect from '@vnti/ui/country-select.svelte';
-	import { worldCountryOptions } from '@vnti/ui/countries';
+	import { selectClass } from '@vnti/ui/select.svelte';
 	import ApplicantFormView, { formFor } from '@vnti/ui/applicant-form.svelte';
 	import PersonalCard from '#lib/profile/PersonalCard.svelte';
 	import PassportCard from '#lib/profile/PassportCard.svelte';
 	import ProfileDocuments from '#lib/profile/ProfileDocuments.svelte';
 	import { documentTypes } from '#lib/profile/documents.js';
-	import { occupationGroups } from '#lib/profile/occupations.js';
+	import EmployerFields from '#lib/profile/EmployerFields.svelte';
 	import { feeLabel, indicativeTotal, text } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { CatalogueItem } from '#lib/types.js';
@@ -38,12 +36,18 @@
 	const index = $derived(stepKeys.indexOf(data.step));
 	const key = (item: CatalogueItem) => `${item.destination}:${item.productCode}`;
 	const chosenItems = $derived(data.offered.filter((i) => data.chosen.includes(i.destination)));
-	let picked = $state<string[]>(untrack(() => [...data.chosen]));
+	// ADR-074: every member country is ticked by default; the traveller may untick any before submitting.
+	let picked = $state<string[]>(
+		untrack(() =>
+			data.chosen.length
+				? [...data.chosen]
+				: data.offered.filter((i) => !(data.firstApproval?.needsInPersonCheck ?? []).includes(i.destination)).map((i) => i.destination)
+		)
+	);
 	let uploads = $state(untrack(() => data.uploads));
 	let expedite = $state<Record<string, boolean>>({});
 	const docTypes = $derived(documentTypes(data.offered, data.chosen));
 	const employerNeeded = $derived(chosenItems.some((i) => i.publication.identity?.employer));
-	const world = $derived(worldCountryOptions(data.locale));
 	const inputType = (kind: string) => (kind === 'number' ? 'number' : kind === 'date' ? 'date' : 'text');
 	const fa = $derived(data.firstApproval);
 	const needsCheck = $derived(new Set(fa?.needsInPersonCheck ?? []));
@@ -77,8 +81,12 @@
 	{#if form && 'error' in form && form.error && ['countries', 'answers', 'review'].includes(form.section ?? '')}<Alert variant="destructive">{form.error}</Alert>{/if}
 
 	{#if data.step === 'details'}
-		<PersonalCard {data} {form} />
-		<PassportCard {data} {form} />
+		<!-- Ahmad 22 December 2026: one Save for the step. -->
+		<form method="POST" action="?/details" class="grid gap-6">
+			<PersonalCard {data} {form} embedded />
+			<PassportCard {data} {form} embedded />
+			<div class="flex justify-end"><Button type="submit" size="lg">{t('profile.saveDetails')}<ChevronRight class="size-4 rtl:rotate-180" /></Button></div>
+		</form>
 	{:else if data.step === 'countries'}
 		<form method="POST" action="?/countries" class="grid gap-4">
 			<Card>
@@ -93,7 +101,6 @@
 							<span class="grid min-w-0 gap-1">
 								<span class="font-medium">{country(item.destination)}</span>
 								<span class="text-xs text-muted-foreground">{item.name} · {t('apply.validDays', { days: item.publication.validityDays })}</span>
-								<span class="text-xs">{item.publication.paymentRequired === false ? t('flow.noFee') : f.money(indicativeTotal(item, false, data.nationality), item.publication.currency)}</span>
 								{#if needsCheck.has(item.destination)}<Badge variant="warning">{t('apply.inPerson.badge')}</Badge>{/if}
 							</span>
 						</label>
@@ -122,28 +129,17 @@
 			</CardContent>
 		</Card>
 
-		{#if employerNeeded}
-			<Card>
-				<CardHeader><CardTitle>{t('profile.employer.title')}</CardTitle><CardDescription>{t('flow.employer.lead')}</CardDescription></CardHeader>
-				<CardContent>
-					{#if form?.section === 'employer' && 'error' in form && form.error}<Alert variant="destructive" class="mb-3">{form.error}</Alert>{/if}
-					<form method="POST" action="?/employer" class="grid gap-4 sm:grid-cols-2">
-						<Label>{t('profile.employer.organisation')}<Input name="organisation" required maxlength={200} value={data.employer?.organisation ?? ''} /></Label>
-						<Label>{t('profile.employer.role')}
-							<Select name="role" required value={data.employer?.role ?? ''}>
-								<option value="" disabled>{t('profile.employer.rolePlaceholder')}</option>
-								{#each occupationGroups as g (g)}<option value={g}>{t(`occupation.${g}`)}</option>{/each}
-							</Select>
-						</Label>
-						<Label class="sm:col-span-2">{t('profile.employer.country')}<CountrySelect name="country" required value={data.employer?.country ?? ''} options={world} scopeLabel={t('country.scope.world')} placeholder={t('country.search')} noResults={t('country.none')} /></Label>
-						<div><Button type="submit" variant="outline">{t('profile.employer.save')}</Button></div>
-					</form>
-				</CardContent>
-			</Card>
-		{/if}
-
 		<!-- The questions and the form each chosen country asks; kept until the application is submitted. -->
 		<form method="POST" action="?/answers" class="grid gap-4">
+			{#if employerNeeded}
+				<Card>
+					<CardHeader><CardTitle>{t('profile.employer.title')}</CardTitle><CardDescription>{t('flow.employer.lead')}</CardDescription></CardHeader>
+					<CardContent>
+						{#if form?.section === 'employer' && 'error' in form && form.error}<Alert variant="destructive" class="mb-3">{form.error}</Alert>{/if}
+						<EmployerFields employer={data.employer} locale={data.locale} required={chosenItems.some((i) => i.publication.identity?.employerRequired)} />
+					</CardContent>
+				</Card>
+			{/if}
 			{#each chosenItems as item (key(item))}
 				{@const lang = item.publication.defaultLanguage}
 				{@const applicantForm = formFor(item.publication.forms, data.nationality)}
@@ -251,8 +247,5 @@
 				<Button type="submit" size="lg" disabled={hostMissing}>{t('flow.submit')}</Button>
 			</div>
 		</form>
-	{/if}
-	{#if data.step === 'details' && data.done.details}
-		<div class="flex justify-end"><Button href="/application?step=countries">{t('flow.continue')}<ChevronRight class="size-4 rtl:rotate-180" /></Button></div>
 	{/if}
 </div>

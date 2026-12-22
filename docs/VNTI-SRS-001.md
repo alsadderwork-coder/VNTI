@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.16, Pay once at home and entry rights at trip time (supersedes 3.15; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.17, Traveller profile and application fixes from testing (supersedes 3.16; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 22 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -53,6 +53,7 @@ security team, government stakeholders, and Claude Code\
 | 3.14 | 22 December 2026 | Ahmad (05:00 UTC "why do we need the fees and service ?"; 05:03 UTC "yes" to one Pre-clearance page) | FR-OPS-047 and AT-105: Workflow > Pre-clearance replaces the Services list; it opens the country's single service and its versions; the guided set-up form appears only while the country has none (no New service button on Workflows). ADR-053 amendment. Assumptions A366, A367 |
 | 3.15 | 22 December 2026 | Ahmad (05:15 to 05:23 UTC: each destination collects its own fee before its review; central collection by the operator behind a settings key; operator portal with content management of the shared traveller home page; "ADR first, then build one PR") | Section 6.25, FR-PAY-015 to FR-PAY-019, FR-OPS-048 to FR-OPS-050, AT-106 to AT-109: single payment withdrawn; Payments:Collection country or operator per node; operator payment service, ledger and settlement statements; operator portal; signed shared content pulled by every home service. ADR-073 (amends ADR-032 A.2 and ADR-049 decision 4). Assumptions A368 to A376, open items O43 to O45 |
 | 3.16 | 22 December 2026 | Ahmad (08:14 to 08:31 UTC: one fee at home, all members pre-clear by default with untick, entry rights bought at trip time through the destination's own eVisa system, "agreed , you can go ahead"; 08:36 UTC main and sub status, 08:37 UTC "yes") | Section 6.26, FR-PAY-020 to FR-PAY-024, FR-APP-030 to FR-APP-031, AT-110 to AT-114. ADR-074 (amends ADR-073 decision 1 and FR-PAY-015: only a test destination charges before review). FR-OPS-048 amended: operator Overview, Payments and Settlement hidden unless the operator collects (Ahmad 09:29 and 09:49 UTC); FR-APP-024 withdrawn (payment mode and exchange rates removed). Assumptions A377 to A387, open items O46 to O48 |
+| 3.17 | 22 December 2026 | Ahmad (11:42 UTC, findings from testing PR 57) | Section 6.27, FR-APP-032 to FR-APP-036: no fee shown while choosing countries, every country ticked by default in the guided flow, employment status in the employer section, one Save for the profile and for the details step, a failed identity verification says which check failed. Assumptions A388 to A392 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -2662,6 +2663,46 @@ trip.entryRight.evisaReference.
 
 
 ------------------------------------------------------------------------
+
+## 6.27 Traveller profile and application fixes from testing (v3.17)
+
+Ahmad tested trunk after PR 57 on 22 December 2026 (11:42 UTC).
+
+**FR-APP-032 (P0):** While the traveller chooses countries (the guided
+application and the add-country page), no fee MUST be shown. The fees due
+are shown on the review step before consent and on the application page.
+Every member country the traveller may apply to MUST be ticked by default
+in the guided application too (ADR-074, FR-APP-030).
+
+**FR-APP-033 (P1):** The employer section MUST start with the employment
+status: employed, self-employed, business owner or investor, not employed,
+retired or student. Employed, self-employed and business owner or investor
+MUST name the company and its country; only an employee MUST give a role.
+The other statuses keep no company. The status is sent with the employer
+details to a country whose service asks for them; a record saved before
+has no status and is read as employed.
+
+**FR-APP-034 (P1):** The profile page MUST have one Save for personal
+details, a new passport, address and phone, and employment. Names in other
+scripts, files and identity verification keep their own buttons, because
+each adds, removes or runs one thing. A saved passport stays when the
+passport fields are left empty.
+
+**FR-APP-035 (P1):** The first step of the guided application MUST save
+personal details and passport with one button and move on.
+
+**FR-APP-036 (P0):** When identity verification does not make the profile
+active, the traveller MUST be told which checks of that attempt failed;
+for a failed document check, that the passport could not be confirmed
+with the issuing country's records.
+
+- **AT-115 (v3.17):** with every check passing, one Save on the profile
+  stores personal details, address and employment; a business owner or
+  investor with a company name and no role is accepted; a not employed
+  traveller keeps only the status (FR-APP-033, FR-APP-034).
+- **AT-116 (v3.17):** a Jordanian passport that is not on Jordan's
+  simulated civil register fails identity verification with the document
+  message; added to the register, it passes (FR-APP-036).
 
 # 7. Business workflows
 
