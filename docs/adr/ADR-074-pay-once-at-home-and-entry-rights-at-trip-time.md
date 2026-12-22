@@ -36,8 +36,12 @@ law says so, while here a visa-required nationality still gets a visa from the d
 2. Destinations charge nothing for pre-clearance. Vetting is reciprocal: each country vets the others' applicants and
    is paid by its own citizens and residents through its home fee (Ahmad, 22 December 2026 08:20 UTC: "after all the
    country will also take fees for the application form it own citizen/ resident"). There is no destination vetting
-   fee setting.
-3. The fee is not refunded when the home country or any destination refuses (shown before payment).
+   fee in the base model.
+3. For testing only, the software keeps a destination pre-clearance fee: a service may still carry fee lines owed to the
+   destination, charged on the home checkout and settled by statement or by the operator. One demo destination keeps
+   such a fee (TT); every other seeded destination charges nothing (Ahmad, 08:22 UTC: "keep 1 destenation with fee only
+   for testing").
+4. The fee is not refunded when the home country or any destination refuses (shown before payment).
 
 ### 2. Every member pre-clears
 
@@ -46,9 +50,9 @@ law says so, while here a visa-required nationality still gets a visa from the d
 2. Each destination receives only the fields its service asks for (unchanged). The traveller consents once, before
    payment, to sharing with all members; the consent lists them.
 3. Each destination decides independently, with its own workflow and risk matrix (unchanged).
-4. The card is printed or issued when every destination has decided, and lists only the countries that approved
-   (ADR-049 rule kept). A country that approves later (reconsideration) is added on the next card refresh; the virtual
-   card updates at once, a printed card is reprinted only on request (open question Q2).
+4. While some destinations have not decided, the card's status is "partially approved" and the virtual card shows the
+   countries approved so far. When every destination has decided, the traveller can print the card, which lists only
+   the countries that approved (Ahmad, 08:22 UTC).
 
 ### 3. Entry rights at trip time
 
@@ -64,8 +68,8 @@ law says so, while here a visa-required nationality still gets a visa from the d
 4. An entry right has the type's limits: entries allowed, entries used (border events, as today), days per stay and
    valid until (never beyond the card's expiry or the eVisa system's own expiry). While it has entries left and is
    valid, later trips need no payment. When it runs out, or the traveller wants another type, the app offers a new one.
-5. A refusal or failure from the eVisa system refunds the fee (open question Q3) and the trip clearance continues as
-   normal border processing, never a VNTI refusal.
+5. A refusal or failure from the eVisa system does not refund the fee (Ahmad, 08:22 UTC: "no refund now"); the trip
+   clearance continues as normal border processing, never a VNTI refusal.
 
 ### 4. What changes in the built system
 
@@ -81,8 +85,9 @@ law says so, while here a visa-required nationality still gets a visa from the d
 ## Open questions for Ahmad
 
 - Q1: Answered 08:20 UTC: no destination vetting fee; reciprocity, each country is paid by its own applicants.
-- Q2: Printed card after a later approval: reprint automatically, or only on request?
-- Q3: eVisa refused after payment: full refund, or keep a processing part?
+- Q2: Answered 08:22 UTC: "partially approved" until every country decides, then the traveller prints the card with the
+  approving countries.
+- Q3: Answered 08:22 UTC: no refund.
 - Q4: Countries the traveller should not be sent to (for example a country they never intend to visit): allow opting
   out of single countries, or always all members?
 
