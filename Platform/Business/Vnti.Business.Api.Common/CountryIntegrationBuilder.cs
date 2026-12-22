@@ -47,6 +47,28 @@ public sealed class CountryIntegrationBuilder(IServiceCollection services, IConf
         where TPort : class
     {
         ArgumentNullException.ThrowIfNull(create);
+        var name = AddClient(adapterId, baseAddress);
+        services.AddKeyedTransient(DeploymentKey, (sp, _) => create(sp.GetRequiredService<IHttpClientFactory>().CreateClient(name), sp));
+        return this;
+    }
+
+    /// <summary>
+    /// Puts an adapter in front of the one registered so far for a port of this deployment (ADR-075). It gets that
+    /// adapter and, when <paramref name="baseAddress"/> is set, its own HTTP client with the same call reporting.
+    /// </summary>
+    public CountryIntegrationBuilder DecorateHttpAdapter<TPort>(string adapterId, Uri? baseAddress, Func<TPort, HttpClient?, IServiceProvider, TPort> create)
+        where TPort : class
+    {
+        ArgumentNullException.ThrowIfNull(create);
+        var inner = services.LastOrDefault(d => d.ServiceType == typeof(TPort) && Equals(d.ServiceKey, DeploymentKey))?.KeyedImplementationFactory
+            ?? throw new InvalidOperationException($"No {typeof(TPort).Name} adapter is registered for {DeploymentKey}.");
+        var name = baseAddress is null ? null : AddClient(adapterId, baseAddress);
+        services.AddKeyedTransient(DeploymentKey, (sp, key) => create((TPort)inner(sp, key), name is null ? null : sp.GetRequiredService<IHttpClientFactory>().CreateClient(name), sp));
+        return this;
+    }
+
+    private string AddClient(string adapterId, Uri baseAddress)
+    {
         var name = $"business-{country}-{DeploymentKey}-{adapterId}";
         services.AddHttpClient(name, client =>
         {
@@ -61,8 +83,7 @@ public sealed class CountryIntegrationBuilder(IServiceCollection services, IConf
                 client.DefaultRequestHeaders.Add(SimulatorCountryHeader, country);
             }
         }).AddHttpMessageHandler(() => new ProviderCallObserver());
-        services.AddKeyedTransient(DeploymentKey, (sp, _) => create(sp.GetRequiredService<IHttpClientFactory>().CreateClient(name), sp));
-        return this;
+        return name;
     }
 
     /// <summary>Registers a non-HTTP adapter (an SDK client, a queue) for a port of this deployment, replacing the default.</summary>

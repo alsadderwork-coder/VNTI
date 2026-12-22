@@ -42,10 +42,13 @@ public static class MauiProgram
         builder.Services.AddSingleton<IHolderKeyStore, Droid.AndroidKeystoreHolderKeyStore>();
         builder.Services.AddSingleton<IPassportChipReader, Droid.NfcPassportChipReader>();
         builder.Services.AddSingleton<IMrzScanner, Droid.MlKitMrzScanner>();
+        // The live face check with the home country's real identity provider (ADR-075).
+        builder.Services.AddSingleton<IIdentityCapture, Droid.RegulaIdentityCapture>();
 #else
         builder.Services.AddSingleton<IHolderKeyStore, SecureStorageHolderKeyStore>();
         builder.Services.AddSingleton<IPassportChipReader, UnsupportedChipReader>();
         builder.Services.AddSingleton<IMrzScanner, UnsupportedMrzScanner>();
+        builder.Services.AddSingleton<IIdentityCapture, UnsupportedIdentityCapture>();
 #endif
         builder.Services.AddSingleton<ICredentialStore, SecureStorageCredentialStore>();
 #if DEBUG

@@ -80,10 +80,11 @@ public sealed class PilotStack : IAsyncDisposable
     public required IReadOnlyDictionary<string, string> VaultDatabases { get; init; }
 
     /// <param name="configureNode">Extra settings per node, for example its programme (ADR-028).</param>
+    /// <param name="faceApi">ADR-075: a stand-in for the countries' Regula Face API.</param>
     /// <param name="configureHome">Extra settings per home service, for example sealed answers (ADR-037).</param>
     /// <param name="configureSimulators">Extra simulator settings, for example the civil register (ADR-050).</param>
     /// <param name="operatorCollection">ADR-073: runs the operator service, and every node collects through it.</param>
-    public static async Task<PilotStack> StartAsync(PostgresFixture postgres, Action<string, IWebHostBuilder>? configureNode = null, Action<string, IWebHostBuilder>? configureHome = null, Action<IWebHostBuilder>? configureSimulators = null, bool operatorCollection = false)
+    public static async Task<PilotStack> StartAsync(PostgresFixture postgres, Action<string, IWebHostBuilder>? configureNode = null, Action<string, IWebHostBuilder>? configureHome = null, Action<IWebHostBuilder>? configureSimulators = null, bool operatorCollection = false, Func<HttpMessageHandler>? faceApi = null)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var homeDbs = new Dictionary<string, string>();
@@ -289,8 +290,8 @@ public sealed class PilotStack : IAsyncDisposable
         }
 
         // Each country's Business host (ADR-044): the only process that calls the (simulated) outside systems.
-        var jamaica = BusinessHost<Vnti.Business.Jamaica.JamaicaIntegrations>(router);
-        var trinidad = BusinessHost<Vnti.Business.TrinidadAndTobago.TrinidadAndTobagoIntegrations>(router);
+        var jamaica = BusinessHost<Vnti.Business.Jamaica.JamaicaIntegrations>(router, faceApi is not null);
+        var trinidad = BusinessHost<Vnti.Business.TrinidadAndTobago.TrinidadAndTobagoIntegrations>(router, faceApi is not null);
 
         var simulators = new Configured<SimulatorsEntryPoint>(builder =>
         {
@@ -353,6 +354,11 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.ConfigureTestServices(services => services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router))));
             });
             router["operator-api"] = () => operatorHost.Server.CreateHandler();
+        }
+
+        if (faceApi is not null)
+        {
+            router["face-api"] = faceApi;
         }
 
         router["simulators"] = () => simulators.Server.CreateHandler();
@@ -485,7 +491,7 @@ public sealed class PilotStack : IAsyncDisposable
         }
     }
 
-    private static Configured<T> BusinessHost<T>(Dictionary<string, Func<HttpMessageHandler>> router)
+    private static Configured<T> BusinessHost<T>(Dictionary<string, Func<HttpMessageHandler>> router, bool faceApi)
         where T : class => new(builder =>
         {
             builder.UseEnvironment("Testing");
@@ -494,6 +500,11 @@ public sealed class PilotStack : IAsyncDisposable
             builder.UseSetting("Business:Screening:Token", "test-token");
             builder.UseSetting("Business:Screening:ClientId", "test-client");
             builder.UseSetting("Business:Screening:ClientSecret", "test-secret");
+            if (faceApi)
+            {
+                builder.UseSetting("Business:RegulaFace:BaseUrl", "http://face-api");
+            }
+
             builder.ConfigureTestServices(services => services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new HostRouter(router))));
         });
 

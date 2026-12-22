@@ -8,7 +8,7 @@
 	<!-- Passport chip (ISO-DEP); the app still installs on phones without NFC and explains why the chip step is off. -->
 	<uses-permission android:name="android.permission.NFC" />
 	<uses-feature android:name="android.hardware.nfc" android:required="false" />
-	<!-- QR codes, the passport data page and the selfie; processed on the device. -->
+	<!-- QR codes and the passport data page, processed on the device; the live face check, sent to the home country's identity provider. -->
 	<uses-permission android:name="android.permission.CAMERA" />
 	<uses-feature android:name="android.hardware.camera" android:required="false" />
 	<queries>

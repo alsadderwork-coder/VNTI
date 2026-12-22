@@ -177,9 +177,29 @@ The traveller app (`Platform/Mobile/Vnti.Wallet.App`, ADR-027) runs against this
    (PowerShell: `$env:VNTI_PUBLIC_HOST="192.168.1.20"` first.) The containers call the nodes' public addresses for payment webhooks, so Docker must be able to reach that address too, which it normally can.
 3. Build and install the app with the phone connected by USB and developer mode on: from Visual Studio (Android target), or `dotnet build Platform/Mobile/Vnti.Wallet.App -t:Run -f net10.0-android`. That needs exactly one workload, `dotnet workload install maui-android`, plus the Android SDK and a JDK (Visual Studio's ".NET Multi-platform App UI development" installs both; otherwise pass `-p:AndroidSdkDirectory=<sdk folder>`). No Tizen, iOS or Windows workload is needed. `scripts/build-mobile.sh` also builds the shared `net10.0` library target, which is opt-in (`VntiSharedTarget=true`).
 4. In the app, open Settings, choose the home country (JM or TT) and set its address to `http://192.168.1.20:5101` for JM or `:5102` for TT, save and restart the app. The defaults (`http://10.0.2.2:5101` and `:5102`) are the Android emulator's address for this computer. A traveller whose nationality is neither JAM nor TTO ticks "the latest member country I visited" on the profile; a JAM national cannot register at the TT home, and the reverse.
-5. Register or sign in, add a passport, verify identity (chip and selfie through the KYC simulator), apply, pay in the browser, and add the granted authorisation to the wallet. Verification e-mails and wallet codes arrive in the simulator mailbox (port 5300).
+5. Register or sign in, add a passport, verify identity (needs the real provider, next section; the app has no simulated selfie), apply, pay in the browser, and add the granted authorisation to the wallet. Verification e-mails and wallet codes arrive in the simulator mailbox (port 5300).
 
 Local settings differ from deployments on purpose: the home services accept software holder keys and devices with an unlocked bootloader, and nodes accept any key storage level. The Android emulator's key attestation is not expected to chain to Google's roots, so use a phone for anything beyond the screens.
+
+## Real identity check on the phone (ADR-075)
+
+The Android app checks the face with Regula Face SDK against a Face API that runs next to the stack. Without it the app reads the chip but says the country has not connected its identity provider. The web portal keeps the simulator.
+
+1. Get a Face SDK web service licence for your own test, file `regula.license`, from the [Regula Client Portal](https://client.regulaforensics.com/) (My Licenses: a free trial of 30 days and 2,000 checks; see [licensing](https://docs.regulaforensics.com/develop/face-sdk/overview/licensing/)). It is an online licence, so the Face API container needs internet access. Save it as `Platform/Cloud/secrets/regula.license`. That folder is git-ignored: never commit the licence.
+2. Start the stack with the `kyc` profile (PowerShell, with this computer's address on the phone's network):
+
+   ```powershell
+   $env:VNTI_PUBLIC_HOST="192.168.1.20"
+   $env:VNTI_KYC_URL="http://face-api:41101"
+   $env:VNTI_KYC_PUBLIC_URL="http://192.168.1.20:41101"
+   docker compose -f Platform/Cloud/docker-compose.yml --profile kyc up --build -d
+   ```
+
+   The Face API image is about 1.1 GB to download. Allow port 41101 in the firewall for the phone.
+3. Check it: http://localhost:41101/api/ping must show your licence id and a `valid-until` date. `FACER_NO_LICENSE` means the licence was not accepted; `docker compose -f Platform/Cloud/docker-compose.yml logs face-api kyc-setup` says why.
+4. In the app: add the passport, Verify identity, hold the passport to the phone, then follow the face check. The passport's CSCA must be in the trust store of that country (see "Testing a real passport chip" below), or the face is not compared.
+
+Use your own face and passport only, on your own computer. The selfie stays in this stack's RustFS until the check is judged, then it is deleted. A stolen session is of no use: the reference is bound to the account and works once.
 
 ## Jordan's civil register and PKD page (ADR-050)
 
@@ -207,7 +227,7 @@ For a Jordanian passport (the simulated member country Jordan):
 1. On http://localhost:5300/registry/jor, upload Jordan's CSCA certificate and its current CRL (or a master list or LDIF file that holds them), and add yourself as a person with the passport's number, names, date of birth and expiry, and a photo.
 2. Wait a minute and check the government portal of Jordan (http://localhost:3017, profile administrator `profiles-admin@jo.vnti.test`), Citizen profiles, Trust store: the CSCA is listed as Active with its CRL.
 3. Register at the Jordan traveller portal (http://localhost:3010) or in the app with the Jordan home service (`http://<this computer>:5109`), nationality JOR, and add the passport exactly as on the data page.
-4. In the app, Verify identity, Read chip, and hold the passport against the back of the phone until the read finishes. The app sends only EF.SOD and DG1 to its home service; the face image (DG2) stays on the phone. The profile shows document authenticity from the register and the chip status: Verified when the signature chains to the uploaded CSCA, the CRL is current and DG1 matches the passport entered. On the web portal (no chip reader) the simulators issue a synthetic chip instead, so only the register check is real there.
+4. In the app, Verify identity, Read chip, and hold the passport against the back of the phone until the read finishes. Then take the live selfie ("Real identity check on the phone" above must be set up). The app sends EF.SOD, DG1 and the chip photo (DG2) to its home service, which compares the photo with the live face and does not store it. The profile shows document authenticity from the register and the chip status: Verified when the signature chains to the uploaded CSCA, the CRL is current and DG1 matches the passport entered. On the web portal (no chip reader) the simulators issue a synthetic chip instead, so only the register check is real there.
 5. When finished, remove the person and the certificate on the register page, withdraw the anchor in each trust store, or reset the stack (`down -v`) so nothing remains in the local databases.
 
 For a passport of another country:

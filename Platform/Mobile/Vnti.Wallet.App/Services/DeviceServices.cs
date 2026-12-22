@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Vnti.Mrtd;
 
 namespace Vnti.Wallet.App.Services;
@@ -50,40 +49,6 @@ public interface IMrzScanner
 
 /// <summary>The MRZ fields and the corrected lines (sent to VNTI, which checks the check digits again).</summary>
 public sealed record ScannedMrz(MrzData Data, string Text);
-
-/// <summary>
-/// Stand-in for a KYC provider's capture SDK (the pilot's KYC is the simulator): it takes a selfie with the
-/// camera and derives the capture reference the simulator expects. The photo never leaves the phone. A real
-/// provider SDK replaces this class; liveness and injection detection are the provider's duty (SRS v1.2).
-/// </summary>
-public static class SimulatedKycCapture
-{
-    /// <summary>Pilot scenarios understood by the KYC simulator (see its page), for testing failures.</summary>
-    public static readonly string[] Scenarios = ["genuine", "spoof", "nomatch", "lowmatch", "lowquality", "inject"];
-
-    public static async Task<string?> CaptureFaceAsync(string scenario)
-    {
-        if (!MediaPicker.Default.IsCaptureSupported)
-        {
-            // Emulators without a camera: a random reference, so each capture is a new face for deduplication.
-            return Reference(RandomNumberGenerator.GetBytes(32), scenario);
-        }
-
-        var photo = await MediaPicker.Default.CapturePhotoAsync(new MediaPickerOptions { Title = "Selfie for identity verification" });
-        if (photo is null)
-        {
-            return null;
-        }
-
-        await using var stream = await photo.OpenReadAsync();
-        var hash = await SHA256.HashDataAsync(stream);
-        File.Delete(photo.FullPath);
-        return Reference(hash, scenario);
-    }
-
-    private static string Reference(byte[] seed, string scenario) =>
-        $"face-{Convert.ToHexString(seed)[..24].ToLowerInvariant()}{(scenario == "genuine" ? string.Empty : "-" + scenario)}";
-}
 
 /// <summary>Off Android (the library build): no NFC and no OCR.</summary>
 public sealed class UnsupportedChipReader : IPassportChipReader

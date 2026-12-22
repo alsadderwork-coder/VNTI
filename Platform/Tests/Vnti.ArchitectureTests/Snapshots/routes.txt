@@ -108,6 +108,7 @@ main home POST /api/traveller/profile/chip/challenge profile.self
 main home POST /api/traveller/profile/continuity profile.self
 main home POST /api/traveller/profile/continuity/withdraw profile.self
 main home POST /api/traveller/profile/documents profile.self
+main home POST /api/traveller/profile/identity-capture profile.self
 main home POST /api/traveller/profile/verify-identity profile.self
 main home POST /api/traveller/submissions profile.self
 main home POST /api/traveller/submissions/{id:guid}/countries profile.self

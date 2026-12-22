@@ -1,6 +1,6 @@
 # VNTI Implementation Status
 
-Updated: 19 December 2026
+Updated: 22 December 2026
 
 ## Milestones
 
@@ -57,6 +57,7 @@ Updated: 19 December 2026
 | Country adapter worked sample (21 December 2026) | Merged (PR 48) | Jordan's node screens through its own (synthetic) watchlist service: Vnti.Business.Jordan/Screening, simulator POST /jor/watchlist/v2/inquiries, guide docs/development/country-adapter-sample.md, A350-A352. Every other adapter of every country is still the simulator |
 | Simulator Checks page and JM/TT adapter samples (21 December 2026) | Open PR | Simulator /checks: national watchlists per country, shared UN list and SLTD in vnti_simulation, per-country switches and query log, JSON API /checks/v1; adapters send X-Vnti-Country to the simulators only; Jamaica and Trinidad and Tobago screen through their own synthetic contracts. A353-A357 |
 | M8 hardening, buildable parts | Done (PR 2) | Replica-safe jobs and replay guard, trust rotation, revocation and locally pinned roots, optional federation mTLS, per-client sign-in rate limits behind proxies, portal CSP, Helm charts and Helmfile, backup and restore, threat model, onboarding runbook, load test (`deployment/`, `security/`). Not done: installation on the target cluster, MFA, external audit anchoring, image signing (package SBOMs and Grype scan run in CI since PR 10) |
+| Real identity check in the Android app (22 December 2026, ADR-075, SRS v3.20 section 6.29) | Open PR | Regula Face SDK in the app, `POST /api/traveller/profile/identity-capture`, adapter and router in `Vnti.Business.Api.Common`, compose profile `kyc`; the simulated selfie is gone from the app. Tests: `RegulaFaceTests`, `RealFaceCaptureTests`. Open: licence, real phone and passport (O50), vendor report and thresholds (O51), no-chip passports and iOS (O52) |
 
 ## What the pilot does
 

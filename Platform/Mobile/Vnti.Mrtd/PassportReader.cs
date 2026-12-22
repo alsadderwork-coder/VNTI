@@ -13,7 +13,8 @@ public sealed record ChipReadProgress(string Step, int BytesRead, int BytesTotal
 /// <summary>
 /// What was read from the chip. <see cref="Sod"/> and <see cref="Dg1"/> go to the home service for Passive
 /// Authentication, with <see cref="Dg14"/> and <see cref="Dg15"/> (public keys) when the chip has them;
-/// <see cref="Dg2"/> stays on the phone.
+/// <see cref="Dg2"/> (the portrait) goes to the traveller's own home service only with a real identity check, to be
+/// compared with the live face, and is not stored there (ADR-075).
 /// </summary>
 public sealed record ChipReadResult(ChipAccessProtocol Protocol, SmCipher Cipher, byte[] Com, byte[] Sod, byte[] Dg1, byte[]? Dg2, MrzData? Mrz, byte[]? Dg14 = null, byte[]? Dg15 = null);
 

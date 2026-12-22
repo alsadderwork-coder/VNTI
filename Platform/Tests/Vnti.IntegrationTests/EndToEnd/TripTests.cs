@@ -190,7 +190,7 @@ public sealed class TripTests(PostgresFixture postgres)
         await TravellerFlow.WaitForStatusAsync(home, "JM", "Granted", ct);
     }
 
-    private static async Task<(HttpClient Officer, Guid CaseId)> GrantAsync(PilotStack stack, HttpClient home, CancellationToken ct)
+    internal static async Task<(HttpClient Officer, Guid CaseId)> GrantAsync(PilotStack stack, HttpClient home, CancellationToken ct)
     {
         var officer = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
         var cases = await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM case under review");

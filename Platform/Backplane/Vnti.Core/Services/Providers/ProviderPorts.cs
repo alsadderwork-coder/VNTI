@@ -154,7 +154,8 @@ public sealed record IdentityVerificationRequest(
     DateOnly DateOfBirth,
     string FaceToken,
     IReadOnlyList<BiometricCapture>? AdditionalCaptures = null,
-    PreviousDocument? PreviousDocument = null);
+    PreviousDocument? PreviousDocument = null,
+    byte[]? ReferencePortrait = null);
 
 /// <summary>
 /// The passport the traveller held before (FR-ID-011): the home country's provider says whether the new passport

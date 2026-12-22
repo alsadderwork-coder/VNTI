@@ -46,6 +46,7 @@ public static class BusinessHost
             var integrations = new CountryIntegrationBuilder(services, builder.Configuration, country.Country.ToUpperInvariant(), deployment);
             DefaultAdapters.Register(integrations);
             country.Register(integrations);
+            FaceCaptureRouter.Register(integrations); // ADR-075: real captures, in front of the country's KYC adapter
         }
 
         // gRPC over cleartext HTTP/2 inside the country's network (TLS or the cluster mesh in production).

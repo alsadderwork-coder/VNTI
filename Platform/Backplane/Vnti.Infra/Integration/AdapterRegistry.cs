@@ -62,7 +62,7 @@ public sealed class AdapterRegistry
         },
         new()
         {
-            Id = Kyc, Name = "Identity verification: document, chip, liveness, face match (simulated)", Categories = [AdapterCategories.Kyc, AdapterCategories.Biometric, AdapterCategories.DocumentVerification], Direction = "outbound",
+            Id = Kyc, Name = "Identity verification: document, chip, liveness, face match (simulated; the Android app uses the country's real provider when configured, ADR-075)", Categories = [AdapterCategories.Kyc, AdapterCategories.Biometric, AdapterCategories.DocumentVerification], Direction = "outbound",
             Operations = ["verify-identity", "link-previous-passport"], DataCategories = ["document-data", "face-image-reference", "chip-data", "previous-document-number"], Availability = ["home"],
             Authentication = "service network only (pilot); provider API key or mTLS in production", TimeoutSeconds = 20, RetryPolicy = "none: the traveller retries the step",
             Retention = "per provider registration (Providers:Kyc), 7 to 30 days in the pilot", ProcessingLocations = ["EU", "TT"], StorageLocations = ["EU", "TT"],

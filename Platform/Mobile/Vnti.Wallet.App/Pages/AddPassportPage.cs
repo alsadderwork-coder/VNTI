@@ -39,6 +39,7 @@ public sealed class AddPassportPage : ContentPage
         {
             var expiresOn = DateOnly.FromDateTime(expiry.Date ?? DateTime.Today);
             await home.AddPassportAsync(country.Text?.Trim().ToUpperInvariant() ?? string.Empty, number.Text?.Trim().ToUpperInvariant() ?? string.Empty, expiresOn, CancellationToken.None);
+            ChipPortrait.Forget();
             await ChipKeys.RememberAsync(number.Text!.Trim().ToUpperInvariant(), expiresOn);
             await Navigation.PopAsync();
         });

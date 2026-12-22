@@ -58,6 +58,7 @@ The country's key custodians create these in `vnti-<site>-<suffix>` before the f
 | Object | Contents |
 | --- | --- |
 | Secret `vnti-home-env` | `ConnectionStrings__Home`, `ConnectionStrings__Vault`, `Crypto__Vault__KeyId`, `Crypto__Vault__FieldKey`, `Crypto__Vault__LookupKey`, `Business__ApiKey`, `Redis__Password` when Redis is on, `ObjectStorage__AccessKey` and `ObjectStorage__SecretKey` when object storage is on |
+| Optional keys for the real identity check (ADR-075, see "Face API" below) | in `vnti-home-env`: `Home__IdentityCapture__ServiceUrl`, `Home__IdentityCapture__Assurance__<n>__Check`, `__Level`, `__Report`; in `vnti-business-env`: `Business__RegulaFace__BaseUrl`, `Business__RegulaFace__MatchThreshold` |
 | Secret `vnti-node-env` | `ConnectionStrings__Node`, `Crypto__Node__KeyId`, `Crypto__Node__FieldKey`, `Crypto__Node__LookupKey`, `Business__ApiKey`, `Payments__WebhookSecret`, legal-basis citations (`Node__LegalBasis__*`), `Redis__Password` when Redis is on, `ObjectStorage__AccessKey` and `ObjectStorage__SecretKey` when object storage is on |
 | Secret `vnti-business-env` | `Business__ApiKey` and the credentials of the country's outside systems |
 | Secret `vnti-home-keys` (files at `/secrets`) | `home-token.pem`, `home-federation.pem`, `home-wallet-provider.pem`, `home-wallet-provider-chain.pem` |
@@ -130,3 +131,14 @@ The node API stays public because travellers' wallets fetch credentials from it;
 - OpenSearch runs with its security plugin off in every environment, as AMAN does, reachable only from pods of its namespace (NetworkPolicy). Turn the plugin on with an admin password Secret and TLS before real data.
 - RustFS: the service address `rustfs-svc:9000` matches the rustfs chart's template and AMAN's use of chart 0.0.98; not yet installed on a cluster by VNTI. The local secrets script gives the apps the RustFS root key; production should give each home and node a RustFS user limited to its own bucket. Back up the RustFS volume with the databases: documents are no longer in PostgreSQL.
 - No Prometheus ServiceMonitor or OpenTelemetry exporter; logs go to standard output.
+
+## Face API of the real identity check (ADR-075)
+
+Not part of the platform chart: each country installs the vendor's Face API ([vendor Helm guide](https://docs.regulaforensics.com/develop/face-sdk/web-service/installation/containers/advanced/helm/)) in its own site, with its own licence, database and object storage. No VNTI chart change is needed; the settings are the optional keys in the Secrets table above.
+
+- The Face API does not authenticate callers. Publish to the internet, over https, only `POST /api/v2/liveness/start`, `POST /api/v2/liveness` and `POST /api/v2/liveness/video`; everything else, and every other method on those paths, answers 404 at the gateway. `Home__IdentityCapture__ServiceUrl` is that public address. Limit the request rate there.
+- `Business__RegulaFace__BaseUrl` is the internal address. A NetworkPolicy allows only the gateway and the business pods to reach the Face API.
+- In its config: `service.webServer.demoApp.enabled: false`, `service.liveness.consistency: strong` (the default, `eventual`, may not show a capture that was just made).
+- VNTI deletes each session when it is judged. Abandoned sessions stay, so set an expiry rule of one day on the `faceapi-sessions` bucket and match `Home__IdentityCapture__RetentionDays`.
+- Do not set `Home__IdentityCapture__AcceptSimulatedCaptures` on a real deployment.
+- If the licence server or the licence fails, checks become unavailable; they are never recorded as failed.
