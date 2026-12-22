@@ -74,8 +74,7 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
         (await jmSupervisor.PostAsync($"/api/countries/JM/applications/{jmCase}/claim", null, ct)).EnsureSuccessStatusCode();
         (await jmSupervisor.PostAsJsonAsync($"/api/countries/JM/applications/{jmCase}/decision", new { outcome = "Grant", reasonCode = "criteria-met", reasonText = "Grounds accepted on reconsideration." }, ct)).EnsureSuccessStatusCode();
         await WaitForDraftsAsync(home, d => Status(d, "JM") == "Granted", "JM granted on reconsideration", ct);
-        // Granted on reconsideration: TT now receives the application and asks for its own payment.
-        await TravellerFlow.PayInOrderAsync(home, sim, 1, ct);
+        // Granted on reconsideration: TT now receives the application (ADR-074 as amended: no payment at application).
         var jmDetail = await jmSupervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{jmCase}", ct);
         Assert.Equal("Reconsideration", jmDetail.GetProperty("decision").GetProperty("stage").GetString());
 

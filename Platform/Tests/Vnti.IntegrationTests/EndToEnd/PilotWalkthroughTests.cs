@@ -29,6 +29,8 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         Assert.Contains(catalogue.EnumerateArray(), p => p.GetProperty("destination").GetString() == "JM");
         // ADR-074: JM's seeded pre-clearance is free; this walkthrough exercises a paid, expedited destination.
         await TravellerFlow.PublishVersionAsync(stack, "JM", TravellerFlow.PayingJm, ct, home);
+        // ADR-074 as amended 22 December 2026: TT charges nothing at application; this walkthrough gives it back its fee.
+        await TravellerFlow.PublishVersionAsync(stack, "TT", TravellerFlow.PayingTt, ct, home);
 
         // Register, verify e-mail from the simulator mailbox, sign in.
         var email = $"traveller-{Guid.NewGuid():N}@example.test";
@@ -165,9 +167,7 @@ public sealed class PilotWalkthroughTests(PostgresFixture postgres)
         (await home.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = face }, ct)).EnsureSuccessStatusCode();
         var answers = new Dictionary<string, string>();
         (await home.PostAsJsonAsync("/api/traveller/submissions", new { consentGiven = true, items = new[] { new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers } } }, ct)).EnsureSuccessStatusCode();
-        var drafts = await WaitForDraftsAsync(home, d => Status(d, "TT") == "PaymentRequired", "payment", ct);
-        var checkoutId = drafts[0].GetProperty("checkoutUrl").GetString()!.Split('/').Last();
-        (await sim.PostAsync($"/payments/v1/checkouts/{checkoutId}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
+        // ADR-074 as amended 22 December 2026: TT charges nothing at application.
 
         var ttNode = stack.Client("TT");
         PilotStack.UseToken(ttNode, await PilotStack.SignInAsync(ttNode, "/auth/v1/login", "officer@tt.vnti.test", PilotStack.Password));

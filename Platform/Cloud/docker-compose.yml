@@ -1439,6 +1439,8 @@ services:
     environment:
       HOME_API_URL: http://home-jm:8080
       HOME_COUNTRY: JM
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3000
       # Financial evidence uploads are up to 5 MB (FR-FIN-004); documents sent with an answer up to 10 MB in all (O37);
       # adapter-node's default body limit is 512 KB.
@@ -1463,6 +1465,8 @@ services:
     environment:
       HOME_API_URL: http://home-tt:8080
       HOME_COUNTRY: TT
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3003
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-tt.json
@@ -1488,6 +1492,8 @@ services:
     environment:
       HOME_API_URL: http://home-bb:8080
       HOME_COUNTRY: BB
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3004
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-bb.json
@@ -1512,6 +1518,8 @@ services:
     environment:
       HOME_API_URL: http://home-gy:8080
       HOME_COUNTRY: GY
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3005
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-gy.json
@@ -1536,6 +1544,8 @@ services:
     environment:
       HOME_API_URL: http://home-bs:8080
       HOME_COUNTRY: BS
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3006
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-bs.json
@@ -1560,6 +1570,8 @@ services:
     environment:
       HOME_API_URL: http://home-ht:8080
       HOME_COUNTRY: HT
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3007
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ht.json
@@ -1584,6 +1596,8 @@ services:
     environment:
       HOME_API_URL: http://home-sr:8080
       HOME_COUNTRY: SR
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3008
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-sr.json
@@ -1608,6 +1622,8 @@ services:
     environment:
       HOME_API_URL: http://home-bz:8080
       HOME_COUNTRY: BZ
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3009
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-bz.json
@@ -1632,6 +1648,8 @@ services:
     environment:
       HOME_API_URL: http://home-jo:8080
       HOME_COUNTRY: JO
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3010
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-jo.json
@@ -1656,6 +1674,8 @@ services:
     environment:
       HOME_API_URL: http://home-ke:8080
       HOME_COUNTRY: KE
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3101
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ke.json
@@ -1680,6 +1700,8 @@ services:
     environment:
       HOME_API_URL: http://home-rw:8080
       HOME_COUNTRY: RW
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3102
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-rw.json
@@ -1704,6 +1726,8 @@ services:
     environment:
       HOME_API_URL: http://home-ug:8080
       HOME_COUNTRY: UG
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3103
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ug.json
@@ -1728,6 +1752,8 @@ services:
     environment:
       HOME_API_URL: http://home-gh:8080
       HOME_COUNTRY: GH
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3104
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-gh.json
@@ -1752,6 +1778,8 @@ services:
     environment:
       HOME_API_URL: http://home-ng:8080
       HOME_COUNTRY: NG
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3105
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ng.json
@@ -1776,6 +1804,8 @@ services:
     environment:
       HOME_API_URL: http://home-sn:8080
       HOME_COUNTRY: SN
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3106
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-sn.json
@@ -1800,6 +1830,8 @@ services:
     environment:
       HOME_API_URL: http://home-ci:8080
       HOME_COUNTRY: CI
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3107
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ci.json
@@ -1824,6 +1856,8 @@ services:
     environment:
       HOME_API_URL: http://home-ao:8080
       HOME_COUNTRY: AO
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3108
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ao.json
@@ -1848,6 +1882,8 @@ services:
     environment:
       HOME_API_URL: http://home-zm:8080
       HOME_COUNTRY: ZM
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3109
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-zm.json
@@ -1872,6 +1908,8 @@ services:
     environment:
       HOME_API_URL: http://home-za:8080
       HOME_COUNTRY: ZA
+      # The simulated providers' public address (SimID Verify hosted capture), Development and demo only.
+      SIMULATOR_PUBLIC_URL: http://localhost:5300
       ORIGIN: http://localhost:3110
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-za.json

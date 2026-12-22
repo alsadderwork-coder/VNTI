@@ -33,12 +33,15 @@ public sealed class EntryRightRulesTests
     }
 
     [Fact]
-    public void Trinidad_keeps_its_pre_clearance_test_fee_and_sells_no_entry_rights()
+    public void Trinidad_charges_nothing_at_application_and_sells_its_demo_fee_at_trip_time()
     {
+        // Ahmad 22 December 2026: a destination charges only when the traveller asks for trip clearance.
         var tt = Seed("TT");
-        Assert.True(tt.TakesPayment);
-        Assert.Equal(200, FeeCalculator.Quote(tt, false).Lines.Single(l => l.Code == "base").Amount);
-        Assert.Empty(EntryTypeDefinition.For(tt.EntryTypes, "JOR"));
+        Assert.Empty(tt.Validate());
+        Assert.False(tt.TakesPayment);
+        var visitor = Assert.Single(EntryTypeDefinition.For(tt.EntryTypes, "JOR"));
+        Assert.Equal(("visitor-90", 200m, 1), (visitor.Code, visitor.Fee, visitor.Entries!.Value));
+        Assert.Empty(EntryTypeDefinition.For(tt.EntryTypes, "JAM"));
     }
 
     [Fact]

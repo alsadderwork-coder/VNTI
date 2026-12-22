@@ -38,12 +38,28 @@ public static class IdentitySessions
     public const string Brand = "SimID Verify";
     private const string Accent = "#0f766e";
 
-    public static IResult Page(string id) => !Sessions.TryGetValue(id, out var session)
+    public static IResult Page(string id, string? returnTo = null) => !Sessions.TryGetValue(id, out var session)
         ? Results.NotFound()
-        : Results.Content(session.Status == "open" ? StepsPage(session) : ResultPage(session, null), "text/html");
+        : Results.Content(session.Status == "open" ? StepsPage(session, SafeReturn(returnTo)) : ResultPage(session, null, SafeReturn(returnTo)), "text/html");
+
+    /// <summary>
+    /// Ahmad 22 December 2026: a provider step looks like the real one, the portal sends the traveller here and the
+    /// provider sends them back. Only an absolute http(s) address is followed; anything else is dropped.
+    /// </summary>
+    public static string? SafeReturn(string? returnTo) =>
+        Uri.TryCreate(returnTo, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) ? uri.ToString() : null;
+
+    /// <summary>The link back to the portal, and a script that follows it after a few seconds.</summary>
+    public static string ReturnBlock(string? returnTo, string label) => returnTo is null
+        ? "<p class=\"small muted\">You can close this page and return to your application.</p>"
+        : $$"""
+            <p style="margin-top:18px"><a class="btn" id="back" href="{{SimUi.E(returnTo)}}">{{SimUi.E(label)}}</a></p>
+            <p class="small muted">Taking you back in <span id="secs">4</span> seconds.</p>
+            <script>(() => { let n = 4; const s = document.getElementById("secs"); const t = setInterval(() => { n--; s.textContent = n; if (n <= 0) { clearInterval(t); location.href = document.getElementById("back").href; } }, 1000); })();</script>
+            """;
 
     /// <summary>The page shown once the session is complete: what the destination received and what happens next.</summary>
-    public static string ResultPage(IdentitySessionRecord session, int? callbackStatus)
+    public static string ResultPage(IdentitySessionRecord session, int? callbackStatus, string? returnTo = null)
     {
         var (tone, icon, heading, text) = session.Status switch
         {
@@ -59,7 +75,7 @@ public static class IdentitySessions
               <h1>{{heading}}</h1>
               <p class="lead">{{text}}</p>
               {{delivered}}
-              <p class="small muted">You can close this page and return to your application.</p>
+              {{ReturnBlock(returnTo, "Back to your application")}}
             </div>
             <style>.res { width: 72px; height: 72px; margin: 6px auto 16px; border-radius: 50%; display: grid; place-items: center; font-size: 32px; font-weight: 700; }
               .res.ok { background: #ecfdf5; color: var(--ok); } .res.warn { background: #fffbeb; color: var(--warn); } .res.bad { background: #fef2f2; color: var(--bad); }</style>
@@ -90,10 +106,32 @@ public static class IdentitySessions
             """);
     }
 
-    private static string StepsPage(IdentitySessionRecord session)
+    private static string StepsPage(IdentitySessionRecord session, string? returnTo)
     {
         var r = session.Request;
         var destination = SimUi.CountryName(session.Country);
+        var lead = $"{SimUi.E(destination)} asks {Brand} to confirm that you hold passport {SimUi.E(r.IssuingCountry)} {SimUi.E(SimUi.Mask(r.DocumentNumber))}. It takes about a minute.";
+        var data = $"""
+            <dt>Name</dt><dd>{SimUi.E(r.GivenNames)} {SimUi.E(r.Surname)}</dd>
+            <dt>Date of birth</dt><dd>{r.DateOfBirth:dd MMM yyyy}</dd>
+            <dt>Nationality</dt><dd>{SimUi.E(r.Nationality)}</dd>
+            <dt>Passport</dt><dd class="mono">{SimUi.E(r.IssuingCountry)} {SimUi.E(SimUi.Mask(r.DocumentNumber))}</dd>
+            """;
+        const string outcomes = """
+            <label class="opt"><input type="radio" name="outcome" value="passed" checked> All checks pass</label>
+            <label class="opt"><input type="radio" name="outcome" value="review"> Low face match (officer review)</label>
+            <label class="opt"><input type="radio" name="outcome" value="failed"> Liveness fails</label>
+            """;
+        var hidden = returnTo is null ? string.Empty : $"<input type=\"hidden\" name=\"return\" value=\"{SimUi.E(returnTo)}\">";
+        return Wizard($"/identity/{SimUi.E(session.SessionId)}", lead, SimUi.E(destination), data, outcomes, hidden);
+    }
+
+    /// <summary>
+    /// The provider's capture steps (consent, passport chip, selfie, send), shared by the destination session and the
+    /// hosted capture a home portal sends its traveller to. <paramref name="recipient"/> and the other parts are HTML.
+    /// </summary>
+    public static string Wizard(string action, string lead, string recipient, string chipData, string outcomes, string hidden)
+    {
         var body = $$"""
             <style>
               .idv { max-width: 640px; margin: 0 auto; }
@@ -124,13 +162,13 @@ public static class IdentitySessions
             </style>
             <div class="idv">
               <h1>Verify your identity</h1>
-              <p class="lead">{{SimUi.E(destination)}} asks {{Brand}} to confirm that you hold passport {{SimUi.E(r.IssuingCountry)}} {{SimUi.E(SimUi.Mask(r.DocumentNumber))}}. It takes about a minute.</p>
+              <p class="lead">{{lead}}</p>
               <ol class="steps"><li class="on">Consent</li><li>Passport chip</li><li>Selfie</li><li>Send</li></ol>
-              <form method="post" action="/identity/{{SimUi.E(session.SessionId)}}" id="f" class="card rise">
+              <form method="post" action="{{action}}" id="f" class="card rise">{{hidden}}
                 <section class="pane" data-step="0">
                   <h2>Before you start</h2>
-                  <p class="muted">We will read the chip in your passport and take a short selfie video to check that you are a live person and the same person as the chip photo. {{Brand}} sends the result of each check to {{SimUi.E(destination)}}; it does not send the images.</p>
-                  <label class="chk"><input type="checkbox" id="consent"> <span>I agree that {{Brand}} checks my passport chip and selfie for {{SimUi.E(destination)}}'s decision on my application.</span></label>
+                  <p class="muted">We will read the chip in your passport and take a short selfie video to check that you are a live person and the same person as the chip photo. {{Brand}} sends the result of each check to {{recipient}}; it does not send the images.</p>
+                  <label class="chk"><input type="checkbox" id="consent"> <span>I agree that {{Brand}} checks my passport chip and selfie for {{recipient}}'s decision on my application.</span></label>
                   <div class="actions"><span></span><button class="btn" type="button" data-next disabled id="c0">Start</button></div>
                 </section>
                 <section class="pane" data-step="1" hidden>
@@ -138,12 +176,7 @@ public static class IdentitySessions
                   <p class="muted">Hold the top of your phone against the back cover of your passport and keep still.</p>
                   <div class="nfc" id="nfc"><span class="wave"></span><span class="wave"></span><span class="wave"></span><div class="passport">PASSPORT</div><div class="phone"></div></div>
                   <ul class="log" id="chiplog"><li>Open a secure channel (PACE)</li><li>Read personal data (DG1)</li><li>Read the chip photo (DG2)</li><li>Check the issuer's signature (Passive Authentication)</li></ul>
-                  <dl class="dg" id="dg" hidden>
-                    <dt>Name</dt><dd>{{SimUi.E(r.GivenNames)}} {{SimUi.E(r.Surname)}}</dd>
-                    <dt>Date of birth</dt><dd>{{r.DateOfBirth:dd MMM yyyy}}</dd>
-                    <dt>Nationality</dt><dd>{{SimUi.E(r.Nationality)}}</dd>
-                    <dt>Passport</dt><dd class="mono">{{SimUi.E(r.IssuingCountry)}} {{SimUi.E(SimUi.Mask(r.DocumentNumber))}}</dd>
-                  </dl>
+                  <dl class="dg" id="dg" hidden>{{chipData}}</dl>
                   <div class="actions"><button class="btn ghost" type="button" data-back>Back</button><button class="btn" type="button" id="scan">Scan chip</button><button class="btn" type="button" data-next hidden id="c1">Continue</button></div>
                 </section>
                 <section class="pane" data-step="2" hidden>
@@ -151,15 +184,13 @@ public static class IdentitySessions
                   <p class="muted">Put your face in the oval and follow the prompts. Good light, no glasses or hat.</p>
                   <div class="cam" id="cam"><div class="oval"><div class="face"></div></div><div class="prompt" id="prompt">Ready when you are</div></div>
                   <div class="sim-ctl"><strong>Simulator: choose the result</strong>No camera is used and no image is taken.
-                    <label class="opt"><input type="radio" name="outcome" value="passed" checked> All checks pass</label>
-                    <label class="opt"><input type="radio" name="outcome" value="review"> Low face match (officer review)</label>
-                    <label class="opt"><input type="radio" name="outcome" value="failed"> Liveness fails</label>
+                    {{outcomes}}
                   </div>
                   <div class="actions"><button class="btn ghost" type="button" data-back>Back</button><button class="btn" type="button" id="live">Start liveness check</button><button class="btn" type="button" data-next hidden id="c2">Continue</button></div>
                 </section>
                 <section class="pane" data-step="3" hidden>
-                  <h2>Send to {{SimUi.E(destination)}}</h2>
-                  <p class="muted">{{Brand}} will send the outcome of the chip check, the liveness check and the face match, each with its confidence. The destination decides what they mean for your application.</p>
+                  <h2>Send to {{recipient}}</h2>
+                  <p class="muted">{{Brand}} will send the outcome of the chip check, the liveness check and the face match, each with its confidence. {{recipient}} decides what they mean for your application.</p>
                   <div class="actions"><button class="btn ghost" type="button" data-back>Back</button><button class="btn" type="submit" id="send">Send result</button></div>
                 </section>
               </form>

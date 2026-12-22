@@ -42,10 +42,11 @@ internal static class TravellerFlow
             consentGiven = true,
             items = destinations.Select(d => new { destination = d, productCode = Products[d], expedited = false, answers = answers ?? Answers, primary = d == primary }).ToArray(),
         }, ct)).EnsureSuccessStatusCode();
-        // ADR-074: only TT keeps a destination fee (for testing). A primary country also charges its home approval fee to
-        // the visitor whose profile it hosts, but the pilot stack seeds no home approval unless a test seeds the country pack
-        // (then it passes the number of payments).
-        return await PayInOrderAsync(home, sim, payments ?? destinations.Count(d => d == "TT"), ct);
+        // ADR-074, amended 22 December 2026: no destination charges at application (fees are paid at trip time as entry
+        // rights). A primary country charges its home approval fee to the visitor whose profile it hosts, but the pilot
+        // stack seeds no home approval unless a test seeds the country pack; a test that republishes a paid service
+        // (PayingJm, PayingTt) passes the number of payments.
+        return await PayInOrderAsync(home, sim, payments ?? 0, ct);
     }
 
     /// <summary>Pays each application as it asks for payment (ADR-049: the first approver first, then the others), until <paramref name="count"/> are paid.</summary>
@@ -120,6 +121,20 @@ internal static class TravellerFlow
             [
               { "code": "base", "label": "Authorisation fee", "amount": 300, "appliesWhen": "always", "recipient": "government", "accountCode": "JM-GOV-VISA-01" },
               { "code": "expedite", "label": "Expedited processing", "amount": 150, "appliesWhen": "expedited", "recipient": "government", "accountCode": "JM-GOV-EXP-01" }
+            ]
+            """);
+    }
+
+    /// <summary>
+    /// Ahmad 22 December 2026: TT's seeded pre-clearance charges nothing at application. Tests of destination fee
+    /// mechanics give TT back the TTD 200 fee it had before.
+    /// </summary>
+    public static void PayingTt(JsonNode definition)
+    {
+        definition.AsObject().Remove("paymentRequired");
+        definition["fees"] = JsonNode.Parse("""
+            [
+              { "code": "base", "label": "Authorisation fee", "amount": 200, "appliesWhen": "always", "recipient": "government", "accountCode": "TT-GOV-VISA-01" }
             ]
             """);
     }

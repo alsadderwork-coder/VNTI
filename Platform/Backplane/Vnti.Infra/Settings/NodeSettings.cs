@@ -49,6 +49,12 @@ public sealed record NodeSettings(
     /// <summary>The return page of the traveller's own home portal, else <see cref="PaymentReturnUrl"/>.</summary>
     public Uri PaymentReturnUrlFor(string homeDeployment) =>
         Deployments.CountryOf(homeDeployment) is { } home && PaymentReturnUrls.TryGetValue(home, out var url) ? url : PaymentReturnUrl;
+
+    /// <summary>
+    /// Where an entry-right checkout returns: the trips page of the same portal as <see cref="PaymentReturnUrlFor"/>, since
+    /// the traveller bought the right while preparing a trip (ADR-074 amendment, 22 December 2026).
+    /// </summary>
+    public Uri TripsReturnUrlFor(string homeDeployment) => new(PaymentReturnUrlFor(homeDeployment), "/trips");
 }
 
 /// <summary>

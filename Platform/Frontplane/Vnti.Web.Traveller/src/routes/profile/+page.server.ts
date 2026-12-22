@@ -4,10 +4,11 @@ import { message } from '@vnti/bff';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import { members as loadMembers } from '#lib/server/members.js';
 import * as profileActions from '#lib/server/profile-actions.js';
+import { captureUrl, takeIdentityResult } from '#lib/server/capture.js';
 import type { CatalogueItem, DocumentTypeView, Employer, FinancialDocumentView, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, cookies }) => {
+export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	requireAccount(locals);
 	const profile = await api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd);
 	const [financial, documentTypes, employer, unsent, { members, home }, catalogue, submissions] = await Promise.all([
@@ -37,7 +38,10 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		homeCountry: home,
 		homeNationality,
 		// ADR-063: nationalities of the other members; their citizens hold their profile with their own country.
-		otherMemberNationalities: members.filter((m) => m.country !== home).map((m) => m.nationality)
+		otherMemberNationalities: members.filter((m) => m.country !== home).map((m) => m.nationality),
+		// Ahmad 22 December 2026: the identity check runs on the provider's hosted page and comes back here.
+		identityCapture: captureUrl(url.origin, '/profile'),
+		identityResult: takeIdentityResult(cookies)
 	};
 };
 

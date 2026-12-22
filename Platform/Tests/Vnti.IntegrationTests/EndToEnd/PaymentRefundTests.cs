@@ -21,7 +21,9 @@ public sealed class PaymentRefundTests(PostgresFixture postgres)
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"refund-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(home, "Hala", $"Refund{Guid.NewGuid():N}"[..12], $"RF{Random.Shared.Next(1000000, 9999999)}", ct);
-        var checkouts = await TravellerFlow.ApplyAndPayAsync(home, sim, ["TT"], ct);
+        // ADR-074 as amended: TT charges nothing at application; this test gives it back the fee it had.
+        await TravellerFlow.PublishVersionAsync(stack, "TT", TravellerFlow.PayingTt, ct, home);
+        var checkouts = await TravellerFlow.ApplyAndPayAsync(home, sim, ["TT"], ct, payments: 1);
         await TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct);
 
         var tt = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");
@@ -72,7 +74,8 @@ public sealed class PaymentRefundTests(PostgresFixture postgres)
         await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue mirror");
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"refund-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(home, "Hala", $"Refund{Guid.NewGuid():N}"[..12], $"RF{Random.Shared.Next(1000000, 9999999)}", ct);
-        await TravellerFlow.ApplyAndPayAsync(home, sim, ["TT"], ct);
+        await TravellerFlow.PublishVersionAsync(stack, "TT", TravellerFlow.PayingTt, ct, home);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["TT"], ct, payments: 1);
         await TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct);
         var tt = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor@tt.vnti.test");
         var applicationId = (await tt.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications", ct))[0].GetProperty("id").GetGuid();

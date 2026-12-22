@@ -36,6 +36,20 @@
 	const nationality = $derived(profile.registeredNationality ?? profile.personal?.nationality ?? '');
 	const scopeWorld = $derived(t('country.scope.world'));
 	let profileUploads = $state(untrack(() => data.profileDocuments));
+	// Ahmad 22 December 2026: one action row for the whole page. Names and financial files are edited here and saved
+	// with the rest; only document uploads (sent at once, as files) and the identity check (the provider's page) act alone.
+	type NameRow = { script: string; purpose: string; givenNames: string; surname: string };
+	let names = $state<NameRow[]>(untrack(() => data.profile.names.map(({ script, purpose, givenNames, surname }) => ({ script, purpose, givenNames, surname }))));
+	let removedFinancial = $state<string[]>([]);
+	$effect(() => {
+		// After a save the page data is fresh: start again from what the server holds.
+		const fresh = data.profile.names;
+		untrack(() => {
+			names = fresh.map(({ script, purpose, givenNames, surname }) => ({ script, purpose, givenNames, surname }));
+			removedFinancial = [];
+		});
+	});
+	const addName = () => (names = [...names, { script: scripts[0], purpose: 'native', givenNames: '', surname: '' }]);
 	const docTypes = $derived(documentTypes(data.catalogue));
 </script>
 
@@ -48,11 +62,33 @@
 		<Alert title={t('profile.underReview.title')}>{t('profile.underReview.body')}</Alert>
 	{/if}
 
-	<!-- Ahmad 22 December 2026: one Save for the whole profile; lists (names, files) and identity verification act on their own. -->
-	<form method="POST" action="?/save" class="grid gap-6">
+	<!-- Ahmad 22 December 2026: one form and one action row, at the bottom, for the whole page. -->
+	<form method="POST" action="?/save" enctype="multipart/form-data" class="grid gap-6">
 		<PersonalCard {data} {form} embedded />
 
 		<PassportCard {data} {form} embedded />
+
+		<Card>
+			<CardHeader icon={Languages}>
+				<CardTitle>{t('profile.names.title')}</CardTitle>
+				<CardDescription>{t('profile.names.lead')}</CardDescription>
+			</CardHeader>
+			<CardContent class="grid gap-3">
+				{#if form?.section === 'names' && form.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+				<input type="hidden" name="names" value={JSON.stringify(names.filter((n) => n.givenNames.trim() || n.surname.trim()))} />
+				{#each names as n, i (i)}
+					<div class="grid items-end gap-3 rounded-lg border p-3 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
+						<Label>{t('profile.names.script')}<Select bind:value={n.script}>{#each scripts as code (code)}<option value={code}>{t(`script.${code}`)}</option>{/each}</Select></Label>
+						<Label>{t('profile.names.kind')}<Select bind:value={n.purpose}><option value="native">{t('profile.names.native')}</option><option value="alias">{t('profile.names.alias')}</option><option value="previous">{t('profile.names.previous')}</option></Select></Label>
+						<Label>{t('field.givenNames')}<Input bind:value={n.givenNames} dir="auto" /></Label>
+						<Label>{t('field.surname')}<Input bind:value={n.surname} dir="auto" /></Label>
+						<Button type="button" variant="ghost" onclick={() => (names = names.filter((_, x) => x !== i))}>{t('profile.names.remove')}</Button>
+					</div>
+				{/each}
+				<div><Button type="button" variant="outline" size="sm" onclick={addName}>{t('profile.names.add')}</Button></div>
+			</CardContent>
+		</Card>
+
 
 		<!-- ADR-051 decision 6: address and phone, sent only to a country whose service asks for them. -->
 		<Card>
@@ -86,54 +122,27 @@
 			</CardContent>
 		</Card>
 
-		<div class="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border bg-background/90 p-3 backdrop-blur">
-			<Button type="submit" size="lg">{t('profile.save')}</Button>
-			{#if form?.section === 'profile' && form.saved}<span class="text-sm text-success">{t('profile.saved')}</span>{/if}
-			{#if form?.section === 'profile' && 'informed' in form && form.informed?.length}<span class="text-sm text-muted-foreground">{t('profile.employer.informed', { destinations: form.informed.join(', ') })}</span>{/if}
-		</div>
-	</form>
-
-	<Card>
-		<CardHeader icon={Languages}>
-			<CardTitle>{t('profile.names.title')}</CardTitle>
-			<CardDescription>{t('profile.names.lead')}</CardDescription>
-		</CardHeader>
-		<CardContent class="grid gap-4">
-			{#if form?.section === 'names' && form.error}<Alert variant="destructive">{form.error}</Alert>{/if}
-			{#if profile.names.length}
-				<Table columns={[t('profile.names.name'), t('profile.names.script'), t('profile.names.kind'), { label: t('ui.actions'), actions: true }]}>
-						{#each profile.names as n (n.id)}
-							<tr>
-								<td><bdi>{n.givenNames} {n.surname}</bdi></td>
-								<td>{t(`script.${n.script}`)}</td>
-								<td>{t(`purpose.${n.purpose}`)}</td>
-								<td class="actions"><form method="POST" action="?/nameRemove" class="flex"><input type="hidden" name="id" value={n.id} /><Button type="submit" size="sm" variant="outline">{t('profile.names.remove')}</Button></form></td>
-							</tr>
-						{/each}
-				</Table>
-			{/if}
-			<form method="POST" action="?/nameAdd" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-				<Label>{t('profile.names.script')}<Select name="script">{#each scripts as code (code)}<option value={code}>{t(`script.${code}`)}</option>{/each}</Select></Label>
-				<Label>{t('profile.names.kind')}<Select name="purpose"><option value="native">{t('profile.names.native')}</option><option value="alias">{t('profile.names.alias')}</option><option value="previous">{t('profile.names.previous')}</option></Select></Label>
-				<Label>{t('field.givenNames')}<Input name="givenNames" required dir="auto" /></Label>
-				<Label>{t('field.surname')}<Input name="surname" required dir="auto" /></Label>
-				<div class="flex items-end"><Button type="submit" variant="outline">{t('profile.names.add')}</Button></div>
-			</form>
-		</CardContent>
-	</Card>
-
 	<Card>
 		<CardHeader icon={ScanFace}>
 			<CardTitle>{t('profile.identity.title')}</CardTitle>
 			<CardDescription>{t('profile.identity.lead')}</CardDescription>
 		</CardHeader>
 		<CardContent class="grid gap-4">
-			<form method="POST" action="?/identity" class="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-				{#if form?.section === 'identity' && form.error}<Alert variant="destructive" class="col-span-full">{form.error}</Alert>{/if}
-				<Label>{t('profile.identity.faceToken')}<Input name="faceToken" required placeholder={t('profile.identity.faceTokenPlaceholder')} /></Label>
-				<Button type="submit" disabled={!activeDocument}>{t('profile.identity.verify')}</Button>
-			</form>
-			<p class="text-xs text-muted-foreground">{t('profile.identity.testTokens')}</p>
+			{#if data.identityResult}<Alert variant="destructive">{data.identityResult}</Alert>{:else if data.identityResult === null}<Alert>{t('profile.identity.verified')}</Alert>{/if}
+			{#if data.identityCapture}
+				<div class="flex flex-wrap items-center justify-between gap-3">
+					<p class="text-sm text-muted-foreground">{t('profile.identity.hosted')}</p>
+					{#if activeDocument}<Button href={data.identityCapture}>{t('profile.identity.verify')}</Button>{:else}<Button disabled>{t('profile.identity.verify')}</Button>{/if}
+				</div>
+			{:else}
+				<!-- Without a hosted provider (no SIMULATOR_PUBLIC_URL), the capture reference is typed and checked on its own. -->
+				<div class="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+					{#if form?.section === 'identity' && form.error}<Alert variant="destructive" class="col-span-full">{form.error}</Alert>{/if}
+					<Label>{t('profile.identity.faceToken')}<Input name="faceToken" placeholder={t('profile.identity.faceTokenPlaceholder')} /></Label>
+					<Button type="submit" formaction="?/identity" formnovalidate disabled={!activeDocument}>{t('profile.identity.verify')}</Button>
+				</div>
+				<p class="text-xs text-muted-foreground">{t('profile.identity.testTokens')}</p>
+			{/if}
 			{#each profile.evidence.filter((e) => e.kind === 'DocumentDataMatch' && e.mismatches?.length) as e (e.id)}
 				<Alert variant="destructive">{t('profile.identity.mismatch', { fields: (e.mismatches ?? []).map((m) => t(`profile.identity.field.${m}` as never)).join(data.locale === 'ar' ? '، ' : ', ') })}</Alert>
 			{/each}
@@ -160,16 +169,14 @@
 		</CardHeader>
 		<CardContent class="grid gap-4">
 			{#if form?.section === 'financial' && form.error}<Alert variant="destructive">{form.error}</Alert>{/if}
-			<form method="POST" action="?/financialUpload" enctype="multipart/form-data" class="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-				<Label>{t('profile.financial.upload')}
-					<Input type="file" name="file" accept="application/pdf,image/jpeg,image/png" required />
-				</Label>
-				<Button type="submit">{t('profile.financial.uploadButton')}</Button>
-			</form>
+			<Label>{t('profile.financial.upload')}
+				<Input type="file" name="financialFile" accept="application/pdf,image/jpeg,image/png" />
+			</Label>
+			{#each removedFinancial as id (id)}<input type="hidden" name="financialRemove" value={id} />{/each}
 			{#if data.financial.length}
 				<Table columns={[t('profile.financial.source'), t('profile.financial.type'), { label: t('profile.financial.average'), end: true }, t('profile.financial.checks'), { label: t('ui.actions'), actions: true }]}>
 						{#each data.financial as fin (fin.id)}
-							<tr>
+							<tr class:opacity-50={removedFinancial.includes(fin.id)}>
 								<td class="break-words">{fin.fileName}</td>
 								<td>{status(fin.documentClass ?? 'Unknown')}</td>
 								<td class="end">{fin.assertions?.averageBalance ?? 'n/a'} {fin.assertions?.currency ?? ''}</td>
@@ -179,7 +186,11 @@
 									{/if}
 								</td>
 								<td class="actions">
-									<form method="POST" action="?/financialDelete" class="flex"><input type="hidden" name="id" value={fin.id} /><Button type="submit" variant="outline" size="sm">{t('profile.financial.delete')}</Button></form>
+									{#if removedFinancial.includes(fin.id)}
+										<Button type="button" variant="ghost" size="sm" onclick={() => (removedFinancial = removedFinancial.filter((x) => x !== fin.id))}>{t('profile.financial.undo')}</Button>
+									{:else}
+										<Button type="button" variant="outline" size="sm" onclick={() => (removedFinancial = [...removedFinancial, fin.id])}>{t('profile.financial.delete')}</Button>
+									{/if}
 								</td>
 							</tr>
 						{/each}
@@ -198,4 +209,10 @@
 		</CardContent>
 	</Card>
 
+		<div class="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border bg-background/90 p-3 backdrop-blur">
+			<Button type="submit" size="lg">{t('profile.save')}</Button>
+			{#if form?.section === 'profile' && form.saved}<span class="text-sm text-success">{t('profile.saved')}</span>{/if}
+			{#if form?.section === 'profile' && 'informed' in form && form.informed?.length}<span class="text-sm text-muted-foreground">{t('profile.employer.informed', { destinations: form.informed.join(', ') })}</span>{/if}
+		</div>
+	</form>
 </div>

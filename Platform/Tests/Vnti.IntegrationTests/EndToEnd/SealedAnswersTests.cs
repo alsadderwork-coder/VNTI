@@ -37,7 +37,7 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
         await TravellerFlow.ActivateProfileAsync(home, "Rosa", $"Sealed{Guid.NewGuid():N}"[..12], $"SEA{Random.Shared.Next(1000000, 9999999)}", ct);
         var purpose = $"Conference {Guid.NewGuid():N}";
         var answers = new Dictionary<string, string>(TravellerFlow.Answers) { ["purpose"] = purpose };
-        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM", "TT"], ct, answers, payments: 2);
+        await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM", "TT"], ct, answers, payments: 1);
 
         // The home service holds only the sealed form: no table or queued message carries the answer.
         await using (var vault = new NpgsqlConnection(stack.VaultDatabases["TT"]))
@@ -95,7 +95,7 @@ public sealed class SealedAnswersTests(PostgresFixture postgres)
         }, ct);
         Assert.True(submitted.IsSuccessStatusCode, await submitted.Content.ReadAsStringAsync(ct));
         // ADR-049: TT (the first item, so the primary country) decides first; JM receives its application after TT approves.
-        await TravellerFlow.PayInOrderAsync(home, sim, 1, ct);
+        // ADR-074 as amended: TT charges nothing at application.
         await TravellerFlow.WaitForStatusAsync(home, "JM", "NotAccepted", ct);
 
         // A key the destination does not publish is refused at home before anything is sent (ADR-051: JM is asked
