@@ -2,7 +2,7 @@
 
 - Status: Accepted for implementation (Ahmad, 22 December 2026 14:44 UTC: "prepare the android to use real kyc so if it
   need sdk put it no simulation for this one on android"). The provider named here is a recommendation he has not
-  confirmed (A400).
+  confirmed (A403).
 - Date: 22 December 2026
 - Amends: ADR-027 decision 10 and assumption A39 (DG2 stays on the phone), for this case only
 - Keeps: ADR-031 (identity is checked in the traveller's home country), ADR-044 (Business host per country), ADR-063
@@ -68,4 +68,4 @@ CEN/TS 18099 injection testing was found. Prices were not researched.
   `POST /api/v2/liveness/video` may be published to phones; reading, deleting and matching stay on the internal network.
 - Regula reports no image quality score and its similarity is on its own scale. A policy that asks for face match
   confidence 0.9 or quality 0.5 sends genuine travellers to an officer until the country sets thresholds from its own
-  test (A402).
+  test (A405).

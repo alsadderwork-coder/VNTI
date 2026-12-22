@@ -14,7 +14,7 @@ public sealed record RegulaFaceOptions(Uri? BaseUrl, decimal MatchThreshold)
 {
     public const string Section = "RegulaFace";
 
-    /// <summary>A starting value to be replaced after the country's own test (hand-over A402); it is not a certified setting.</summary>
+    /// <summary>A starting value to be replaced after the country's own test (hand-over A405); it is not a certified setting.</summary>
     public const decimal DefaultMatchThreshold = 0.75m;
 
     public static RegulaFaceOptions From(IConfiguration business)

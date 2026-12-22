@@ -48,7 +48,7 @@ x-backplane: &backplane
     Home__IdentityCapture__ServiceUrl: ${VNTI_KYC_PUBLIC_URL:-}
     # Local and demo stacks only: the web portal and the seeded travellers still use the simulator. Never on a real deployment.
     Home__IdentityCapture__AcceptSimulatedCaptures: "true"
-    # Local only: the vendor states these levels; no test report has been read (hand-over A403). A country enters its own.
+    # Local only: the vendor states these levels; no test report has been read (hand-over A406). A country enters its own.
     Home__IdentityCapture__Assurance__0__Check: Liveness
     Home__IdentityCapture__Assurance__0__Level: "1"
     Home__IdentityCapture__Assurance__0__Report: "Vendor statement only, report not supplied (local stack)"
