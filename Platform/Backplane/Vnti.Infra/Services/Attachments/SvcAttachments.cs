@@ -73,7 +73,8 @@ public sealed class SvcAttachments(
     TimeProvider timeProvider,
     IDocumentScanner scanner,
     AttachmentScanOptions scanOptions,
-    DocumentContent documents)
+    DocumentContent documents,
+    HomeSettings settings)
 {
     /// <summary>Everything one application may carry, after decoding.</summary>
     public const int MaxBytesPerApplication = 10 * 1024 * 1024;
@@ -145,7 +146,9 @@ public sealed class SvcAttachments(
         {
             // ADR-063 (walkthrough item 17): documents are collected in the profile, once, by type. A type is accepted
             // when any member country's current service asks for it, in a format every country asking for it accepts.
-            var asking = (await catalogue.ListCurrentAsync(cancellationToken))
+            // This country's own home approval may ask too; it is not listed among the services a traveller chooses.
+            var homeApproval = await catalogue.HomeApprovalProductAsync(settings.Country, cancellationToken);
+            var asking = (await catalogue.ListCurrentAsync(cancellationToken)).Concat(homeApproval is null ? [] : [homeApproval])
                 .SelectMany(c => (c.Publication.Attachments ?? []).Where(a => a.Code == upload.RequirementCode).Select(a => (Service: new ServiceRef(c.Destination, c.ProductCode), Requirement: a)))
                 .ToList();
             if (asking.Count == 0)

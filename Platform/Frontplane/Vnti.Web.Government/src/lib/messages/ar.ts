@@ -154,6 +154,8 @@ export const ar = {
 	'case.claimedByYou': 'مستلَم من قبلك',
 	'case.claimedBy': 'مستلَم من قبل {name}',
 	'case.claimFirst': 'استلم الملف لاتخاذ القرار أو طلب معلومات.',
+	'case.action.title': "الإجراء",
+	'case.action.choose': "ماذا تريد أن تفعل؟",
 	'case.redacted.title': 'حُذف محتوى الملف',
 	'case.redacted.text': 'حُذف وفق سياسة الاحتفاظ لدى هذه الوجهة في {when}. يبقى القرار والنتائج والسجل.',
 	'case.hold.title': 'حجز قانوني',

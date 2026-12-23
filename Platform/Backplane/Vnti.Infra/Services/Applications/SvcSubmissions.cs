@@ -240,7 +240,7 @@ public sealed class SvcSubmissions(
         if (homeProduct is not null)
         {
             var (homeAnswers, homeSealed) = AnswersFor(approver, homeProduct.ProductCode, homeProduct.Publication, context.Personal.Nationality, new SubmissionItem(approver, homeProduct.ProductCode, false, input.HomeAnswers ?? []));
-            gate = await CreateHomeGateAsync(accountId, context, submission.Id, homeProduct, JsonSerializer.Serialize(homeAnswers, Outbox.JsonOptions), homeSealed, cancellationToken);
+            gate = await CreateHomeGateAsync(accountId, context, submission.Id, homeProduct, JsonSerializer.Serialize(homeAnswers, Outbox.JsonOptions), homeSealed, null, cancellationToken);
         }
         else
         {
@@ -344,7 +344,7 @@ public sealed class SvcSubmissions(
     }
 
     /// <summary>ADR-049: the home approval line in the traveller's own country, sent with the list of waiting destinations by the caller.</summary>
-    private async Task<DestinationDraft> CreateHomeGateAsync(Guid accountId, ApplyContext context, Guid submissionId, CatalogueItem homeProduct, string answersJson, string? sealedAnswers, CancellationToken cancellationToken)
+    private async Task<DestinationDraft> CreateHomeGateAsync(Guid accountId, ApplyContext context, Guid submissionId, CatalogueItem homeProduct, string answersJson, string? sealedAnswers, Guid? renewedGateId, CancellationToken cancellationToken)
     {
         var session = vault.Session;
         var approver = settings.Country;
@@ -354,7 +354,12 @@ public sealed class SvcSubmissions(
         gate.Status = DraftStatus.Submitting;
         gate.NextAction = "Waiting for your home country to acknowledge";
         await session.SaveAsync(gate, cancellationToken);
-        var consent = ConsentRecord.Create(Guid.CreateVersion7(), context.Traveller.Id, approver, gate.Id, MessagePurposes.ApplicationProcessing, string.Join(',', DisclosedFields.Append("destinations")), context.Now, ConsentNotices.SubmissionHomeVisibility);
+
+        // The documents the home approval itself asks for (ADR-049 as amended 23 December 2026), sent to this country only.
+        // Its own withholding list is about other destinations, so nothing is withheld here.
+        var sentAttachments = await attachments.TakeForAsync(context.Traveller, approver, homeProduct.ProductCode, homeProduct.Publication.Attachments, gate, renewedGateId, cancellationToken);
+        IEnumerable<string> disclosed = sentAttachments is null ? DisclosedFields.Append("destinations") : DisclosedFields.Append("destinations").Append("attachments");
+        var consent = ConsentRecord.Create(Guid.CreateVersion7(), context.Traveller.Id, approver, gate.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), context.Now, ConsentNotices.SubmissionHomeVisibility);
         await session.SaveAsync(consent, cancellationToken);
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "application.home-approval-requested", AuditOutcomes.Succeeded, approver, TargetType: nameof(DestinationDraft), TargetId: gate.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: gate.Id.ToString()), cancellationToken);
         return gate;
@@ -468,9 +473,10 @@ public sealed class SvcSubmissions(
     }
 
     /// <summary>
-    /// ADR-051 decision 4: renews every granted or expired destination line of an application at once, inside it.
+    /// ADR-051 decision 4: renews the granted or expired destination lines of an application at once, inside it: every one,
+    /// or only those in <paramref name="chosen"/>.
     /// </summary>
-    public async Task<IReadOnlyList<DraftView>> RenewApplicationAsync(Guid accountId, Guid submissionId, bool consentGiven, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<DraftView>> RenewApplicationAsync(Guid accountId, Guid submissionId, bool consentGiven, IReadOnlyList<Guid>? chosen, CancellationToken cancellationToken)
     {
         var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
         var submission = await vault.Session.GetAsync<Submission>(submissionId, global::NHibernate.LockMode.Upgrade, cancellationToken);
@@ -482,6 +488,16 @@ public sealed class SvcSubmissions(
         var drafts = await vault.Session.Query<DestinationDraft>().Where(d => d.SubmissionId == submission.Id).ToListAsync(cancellationToken);
         var renewed = drafts.Select(d => d.RenewsDraftId).OfType<Guid>().ToHashSet();
         var due = drafts.Where(d => d.Role != DraftRole.HomeApproval && d.Status is DraftStatus.Granted or DraftStatus.Expired && !renewed.Contains(d.Id)).ToList();
+        if (chosen is { Count: > 0 })
+        {
+            if (chosen.Any(id => !due.Any(d => d.Id == id)))
+            {
+                throw ServiceProblemException.Conflict("not-renewable", "one of the chosen countries cannot be renewed now");
+            }
+
+            due = due.Where(d => chosen.Contains(d.Id)).ToList();
+        }
+
         if (due.Count == 0)
         {
             throw ServiceProblemException.Conflict("not-renewable", "nothing in this application can be renewed");
@@ -539,7 +555,7 @@ public sealed class SvcSubmissions(
             DestinationDraft newGate;
             if (homeProduct is not null)
             {
-                newGate = await CreateHomeGateAsync(accountId, context, submission.Id, homeProduct, gate?.AnswersJson ?? "{}", gate?.SealedAnswers, cancellationToken);
+                newGate = await CreateHomeGateAsync(accountId, context, submission.Id, homeProduct, gate?.AnswersJson ?? "{}", gate?.SealedAnswers, gate?.Id, cancellationToken);
                 drafts.Insert(0, newGate);
             }
             else

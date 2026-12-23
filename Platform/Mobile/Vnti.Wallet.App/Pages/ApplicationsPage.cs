@@ -38,7 +38,11 @@ public sealed class ApplicationsPage : ContentPage
         _summary.Children.Clear();
         if (submissions.FirstOrDefault(x => x.Open) is { } current)
         {
-            _summary.Children.Add(Summary(current));
+            // Nothing to add once every country is in the application; an expired one is renewed instead.
+            string[] ended = ["Refused", "NotAccepted", "NotForwarded", "Withdrawn", "Revoked"];
+            var included = current.Applications.Where(a => a.Role != "HomeApproval" && !ended.Contains(a.Status)).Select(a => a.Destination).ToHashSet();
+            var catalogue = await _home.CatalogueAsync(CancellationToken.None);
+            _summary.Children.Add(Summary(current, catalogue.Any(c => !included.Contains(c.Destination))));
         }
 
         _list.Children.Clear();
@@ -65,9 +69,9 @@ public sealed class ApplicationsPage : ContentPage
 
     /// <summary>
     /// ADR-051: the open application: who decides first, each country's line in order, and the two actions on the
-    /// application as a whole, adding countries (only they decide) and renewing every granted or expired country.
+    /// application as a whole, adding countries (only they decide) and renewing the countries whose approval is about to expire or has expired.
     /// </summary>
-    private Border Summary(SubmissionView sub)
+    private Border Summary(SubmissionView sub, bool canAdd)
     {
         var first = sub.FirstApproval == "Home" ? $"First approval: {Countries.Name(sub.FirstApprover)} (your home country)" : $"First approval: {Countries.Name(sub.FirstApprover)} (your primary country)";
         var lines = new VerticalStackLayout { Spacing = 6 };
@@ -85,19 +89,25 @@ public sealed class ApplicationsPage : ContentPage
             lines,
             Ui.Note(sub.CardReleasedAt is null ? "Your card is issued once every country has decided." : "Your card shows the countries that approved."),
             Ui.Note(sub.ApprovedUntil is { } until ? $"Approved by {Countries.Name(sub.FirstApprover)} until {until.LocalDateTime.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}" : string.Empty),
-            add,
         ];
+        if (canAdd)
+        {
+            children.Add(add);
+        }
 
-        var renewable = sub.Applications.Where(a => a.Role != "HomeApproval" && a.Status is "Granted" or "Expired").ToList();
+        // Offered from the day the expiry reminder goes out (90 days before), or after expiry; never twice for one country.
+        var renewed = sub.Applications.Select(a => a.RenewsDraftId).OfType<Guid>().ToHashSet();
+        var renewable = sub.Applications.Where(a => a.Role != "HomeApproval" && !renewed.Contains(a.Id)
+            && (a.Status == "Expired" || (a.Status == "Granted" && a.ValidUntil is { } until && until <= DateTimeOffset.Now.AddDays(90)))).ToList();
         if (renewable.Count > 0)
         {
-            var renew = new Button { Text = "Renew all", Style = Ui.Style("SecondaryButton") };
+            var renew = new Button { Text = "Renew", Style = Ui.Style("SecondaryButton") };
             renew.Clicked += async (_, _) => await Ui.RunAsync(this, renew, async () =>
             {
                 var countries = string.Join(", ", renewable.Select(a => Countries.Name(a.Destination)));
-                if (await DisplayAlertAsync("Renew all", $"{countries} receive the application again with the same answers and decide again. Your consent covers sending your verified profile, answers and documents. Fees apply as published.", "Renew", "Cancel"))
+                if (await DisplayAlertAsync("Renew", $"{countries} receive the application again with the same answers and decide again. Your consent covers sending your verified profile, answers and documents. Fees apply as published.", "Renew", "Cancel"))
                 {
-                    await _home.RenewApplicationAsync(sub.Id, CancellationToken.None);
+                    await _home.RenewApplicationAsync(sub.Id, renewable.Select(a => a.Id).ToList(), CancellationToken.None);
                     await RefreshAsync();
                 }
             });
@@ -212,20 +222,6 @@ public sealed class ApplicationPage : ContentPage
             });
             stack.Children.Add(add);
             stack.Children.Add(code);
-        }
-
-        if (draft.Status is "Granted" or "Expired" && draft.Role != "HomeApproval")
-        {
-            var renew = new Button { Text = "Renew (same answers)", Style = Ui.Style("SecondaryButton") };
-            renew.Clicked += async (_, _) => await Ui.RunAsync(this, renew, async () =>
-            {
-                if (await DisplayAlertAsync("Renew", $"A new application with the same answers goes to {draft.Destination}, which decides it again. Your consent covers sending your verified profile and answers. Fees apply as published.", "Renew", "Cancel"))
-                {
-                    await home.RenewAsync(draft.Id, CancellationToken.None);
-                    await Navigation.PopAsync();
-                }
-            });
-            stack.Children.Add(renew);
         }
 
         if (draft.Status == "Refused")

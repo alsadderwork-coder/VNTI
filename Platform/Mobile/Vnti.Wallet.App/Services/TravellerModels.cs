@@ -162,7 +162,7 @@ public sealed record SubmissionItem(string Destination, string ProductCode, bool
 /// ADR-049: who decides first. "home": the traveller's own country approves first (one payment to it when its
 /// payment mode is "single"); "primary": the traveller names one of the chosen countries; "none": every country at once.
 /// </summary>
-public sealed record FirstApprovalPreview(string Kind, string? Country, string? ProductCode, string? ProductName);
+public sealed record FirstApprovalPreview(string Kind, string? Country, string? ProductCode, string? ProductName, Publication? Publication = null);
 
 /// <summary>ADR-037: one destination node's key for sealed answers, with its root-signed trust entry.</summary>
 public sealed record AnswerKeyView(string Country, string KeyId, System.Text.Json.Nodes.JsonObject Jwk, string SignedEntry);

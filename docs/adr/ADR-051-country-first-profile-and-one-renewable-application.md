@@ -73,3 +73,13 @@ What the code did before this ADR (trunk after PR 25 and PR 26):
 - **The home country approves every application, not the profile:** with one application per traveller the two are the same; the coordinator's question was answered by the one-application rule.
 - **A profile holding every field every country could ask for, collected up front:** rejected for data minimisation (SRS 12): a traveller would hand over data for countries they never apply to.
 - **A new application for each added country:** rejected by Ahmad's one-application rule.
+
+## Amendment (23 December 2026): one Renew action
+
+Decision 4 offered two actions, *Renew application* (every country) and *Renew* on each country's line. They did the same thing at a different scope, and both showed as soon as a country had granted.
+
+- One Renew action on the application, with a tick per country. The API takes the chosen lines; without any it renews all, as before.
+- It shows only for countries whose authorisation has expired or expires within 90 days, the same window as the reminder. The API itself has no such limit.
+- The phone app renews all the countries that are due; it has no tick per country yet.
+
+This is a recommendation applied for review (assumption A411), not a decision Ahmad made in words.

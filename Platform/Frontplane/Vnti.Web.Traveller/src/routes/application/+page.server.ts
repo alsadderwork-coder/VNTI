@@ -9,6 +9,7 @@ import { clearFlow, readFlow, steps, writeFlow, type Step } from '#lib/server/fl
 import * as profileActions from '#lib/server/profile-actions.js';
 import { applicationCheckout } from '#lib/server/checkout.js';
 import { leaveTo } from '#lib/server/leave.js';
+import { homeApprovalAsking } from '#lib/profile/documents.js';
 import { controlsOf, formFor } from '@vnti/ui/applicant-form.svelte';
 import { i18n } from '#lib/i18n.js';
 import type { CatalogueItem, CountryProfile, DocumentTypeView, Employer, FirstApprovalPreview, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
@@ -50,7 +51,9 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	// not asked for, and the review step warns before payment that the destination decides without it.
 	const withheldSet = new Set(c.countries.find((p) => p.country === c.home)?.withheldDocuments ?? []);
 	const isWithheld = (destination: string, code: string) => withheldSet.has(`${destination}:${code}`);
-	const missingDocs = chosen.flatMap((i) => (i.publication.attachments ?? []).filter((r) => r.required && !isWithheld(i.destination, r.code) && !profileDocs.some((u) => u.requirementCode === r.code)).map((r) => ({ country: i.destination, requirement: r, defaultLanguage: i.publication.defaultLanguage })));
+	// The home country's approval may ask for documents of its own (Jordan: a bank statement).
+	const homeAsking = homeApprovalAsking(c.firstApproval);
+	const missingDocs = [...homeAsking, ...chosen].flatMap((i) => (i.publication.attachments ?? []).filter((r) => r.required && !isWithheld(i.destination, r.code) && !profileDocs.some((u) => u.requirementCode === r.code)).map((r) => ({ country: i.destination, requirement: r, defaultLanguage: i.publication.defaultLanguage })));
 	const withheld = chosen.flatMap((i) => (i.publication.attachments ?? []).filter((r) => isWithheld(i.destination, r.code)).map((r) => ({ country: i.destination, requirement: r, defaultLanguage: i.publication.defaultLanguage })));
 	const employerMissing = chosen.some((i) => i.publication.identity?.employerRequired) && !c.employer;
 	const nationality = c.profile.personal?.nationality ?? c.profile.registeredNationality ?? null;
@@ -82,6 +85,7 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		chosen: flow.countries,
 		answers: flow.answers,
 		catalogue: c.catalogue,
+		homeAsking,
 		uploads: profileDocs,
 		missingDocs,
 		withheld,

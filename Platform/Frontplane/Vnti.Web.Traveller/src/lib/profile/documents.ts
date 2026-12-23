@@ -1,4 +1,4 @@
-import type { AttachmentRequirement, CatalogueItem } from '#lib/types.js';
+import type { AttachmentRequirement, CatalogueItem, FirstApprovalPreview } from '#lib/types.js';
 import { accepts } from '#lib/services.js';
 
 /**
@@ -15,8 +15,16 @@ export type DocumentType = {
 	maxSizeKb: number;
 };
 
-export function documentTypes(catalogue: CatalogueItem[], chosen?: string[]): DocumentType[] {
-	const byCode = new Map<string, { item: CatalogueItem; r: AttachmentRequirement }[]>();
+type Asking = Pick<CatalogueItem, 'destination' | 'publication'>;
+
+/** The home country's own approval, when it asks for documents: it is not among the services a traveller chooses. */
+export function homeApprovalAsking(first: FirstApprovalPreview | null): Asking[] {
+	if (first?.kind !== 'home' || !first.country || !first.publication?.attachments?.length) return [];
+	return [{ destination: first.country, publication: first.publication }];
+}
+
+export function documentTypes(catalogue: Asking[], chosen?: string[]): DocumentType[] {
+	const byCode = new Map<string, { item: Asking; r: AttachmentRequirement }[]>();
 	for (const item of catalogue) {
 		if (chosen && !chosen.includes(item.destination)) continue;
 		for (const r of item.publication.attachments ?? []) byCode.set(r.code, [...(byCode.get(r.code) ?? []), { item, r }]);

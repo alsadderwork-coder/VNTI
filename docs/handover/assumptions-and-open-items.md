@@ -418,6 +418,9 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A408 | Simulated captures next to real ones | The local stack accepts both, because the web portal and seeded travellers use the simulator. On a stack with a real provider and without that switch, identity is verified only in the app | Ahmad asked for no simulation "on android" |
 | A409 | Injection detection | Recorded as not checked: Regula states no CEN/TS 18099 injection test that was found. App and device integrity checks (for example Play Integrity) are not built | ADR-075 |
 | A410 | Liveness mode | Active liveness (the traveller moves the face), video not uploaded, front camera; settings are in `RegulaIdentityCapture` | Implementation choice |
+| A411 | One Renew button | The two renew actions are merged into one with a tick per country, shown from 90 days before expiry or after it. Overturnable: Ahmad asked why both exist and has not chosen yet | Recommendation, ADR-051 amendment |
+| A412 | Which document Jordan asks for | The bank statement is on Jordan's home approval, so Jordan's own citizens provide it once with the application; Jamaica and Trinidad and Tobago do not receive it | Reading of Ahmad 23 December 2026 10:00 UTC |
+| A413 | What stays outside the case page's action bar | Resolving a screening match, clearing a declared trip and signalling a waiting event act on one row, so they stay on the row | Reading of Ahmad 23 December 2026 11:40 UTC, "only one action button bar at the bottom" |
 
 ## Open items that need Ahmad or real environments
 

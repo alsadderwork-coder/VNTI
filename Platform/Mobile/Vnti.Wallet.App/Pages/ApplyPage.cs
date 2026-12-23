@@ -14,6 +14,9 @@ public sealed class ApplyPage : ContentPage
     private readonly VerticalStackLayout _products = new() { Spacing = 12 };
     private readonly List<Row> _rows = [];
     private List<AttachmentView> _uploads = [];
+
+    /// <summary>The home country's own approval, when it asks for documents; its files are kept in the profile ('*').</summary>
+    private CatalogueItem? _homeAsking;
     private readonly Label _mode = Ui.Note(string.Empty);
     // ADR-051 decision 3: while the traveller's one application is open, this page adds countries to it.
     private SubmissionView? _open;
@@ -68,6 +71,12 @@ public sealed class ApplyPage : ContentPage
         var missing = chosen.SelectMany(r => (r.Item.Publication.Attachments ?? [])
             .Where(a => a.Required && !_uploads.Any(u => ((u.Destination == r.Item.Destination && u.ProductCode == r.Item.ProductCode) || u.Destination == "*") && u.RequirementCode == a.Code))
             .Select(a => $"{r.Item.Name}: {RichContent.Text(a.Label, r.Item.Publication.DefaultLanguage, a.Code)}")).ToList();
+        if (_homeAsking is { } asking)
+        {
+            missing.InsertRange(0, (asking.Publication.Attachments ?? []).Where(a => a.Required && !_uploads.Any(u => u.Destination == "*" && u.RequirementCode == a.Code))
+                .Select(a => $"{asking.Name}: {RichContent.Text(a.Label, asking.Publication.DefaultLanguage, a.Code)}"));
+        }
+
         if (missing.Count > 0)
         {
             await DisplayAlertAsync("Documents needed", string.Join("\n", missing), "OK");
@@ -145,7 +154,7 @@ public sealed class ApplyPage : ContentPage
         var catalogue = await _home.CatalogueAsync(CancellationToken.None);
         _uploads = await _home.AttachmentsAsync(CancellationToken.None);
         _open = (await _home.SubmissionsAsync(CancellationToken.None)).FirstOrDefault(x => x.Open);
-        string[] settled = ["Refused", "NotAccepted", "NotForwarded", "Withdrawn", "Revoked", "Expired"];
+        string[] settled = ["Refused", "NotAccepted", "NotForwarded", "Withdrawn", "Revoked"];
         var included = _open?.Applications.Where(a => a.Role != "HomeApproval" && !settled.Contains(a.Status)).Select(a => a.Destination).ToHashSet() ?? [];
         catalogue = catalogue.Where(c => !included.Contains(c.Destination)).ToList();
         _mode.Text = _open is null
@@ -154,8 +163,23 @@ public sealed class ApplyPage : ContentPage
         _mode.IsVisible = _open is not null;
         if (catalogue.Count == 0)
         {
-            _products.Children.Add(Ui.Empty("No destination publishes a service yet."));
+            _products.Children.Add(Ui.Empty(_open is null ? "No destination publishes a service yet." : "Every country is already in your application."));
             return;
+        }
+
+        // The home country's approval may ask for documents of its own; a country added later goes under that approval.
+        _homeAsking = null;
+        if (_open is null && await _home.FirstApprovalAsync(CancellationToken.None) is { Kind: "home", Country: { } own, Publication: { Attachments.Count: > 0 } publication } first)
+        {
+            _homeAsking = new CatalogueItem("*", "*", 0, first.ProductName ?? Countries.Name(own), publication);
+            var rows = new VerticalStackLayout { Spacing = 8 };
+            rows.Children.Add(new Label { Text = $"{Countries.Name(own)}: {_homeAsking.Name}", FontAttributes = FontAttributes.Bold, FontSize = 16 });
+            foreach (var requirement in publication.Attachments!)
+            {
+                rows.Children.Add(DocumentRow(_homeAsking, requirement));
+            }
+
+            _products.Children.Add(Ui.Card(rows));
         }
 
         // ADR-053: one service per member country, so the traveller chooses countries; should a country publish more

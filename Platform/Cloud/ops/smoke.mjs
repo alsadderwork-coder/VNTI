@@ -145,6 +145,10 @@ if (homeCc && destinationCc) {
 		if (profile.status !== 'Active') throw new Error(`profile status ${profile.status}`);
 	}, { step: true });
 	await check(`traveller applies to ${destinationCc} and pays`, async () => {
+		// The documents the home country's own approval requires (Jordan: a bank statement), as synthetic files.
+		const first = await call(`${home}/api/traveller/submissions/first-approval`, { token });
+		for (const d of (first.publication?.attachments ?? []).filter((a) => a.required))
+			await call(`${home}/api/traveller/attachments`, { method: 'POST', token, body: { destination: '*', productCode: '*', requirementCode: d.code, fileName: `${d.code}.pdf`, mediaType: 'application/pdf', contentBase64: Buffer.from('%PDF-1.4\n% synthetic\n').toString('base64') }, expect: [200, 201] });
 		await call(`${home}/api/traveller/submissions`, {
 			method: 'POST',
 			token,

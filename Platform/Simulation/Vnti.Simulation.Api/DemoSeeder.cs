@@ -222,6 +222,17 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
         }
 
         var answers = new Dictionary<string, string> { ["purpose"] = index % 2 == 0 ? "Business meetings" : "Tourism", ["arrivalDate"] = DateTime.UtcNow.AddDays(30 + index).ToString("yyyy-MM-dd"), ["stayDays"] = (7 + index).ToString(System.Globalization.CultureInfo.InvariantCulture), ["funds"] = (4000 + (index * 250)).ToString(System.Globalization.CultureInfo.InvariantCulture) };
+        // The documents the home country's own approval requires (Jordan: a bank statement), as synthetic files.
+        var firstApproval = await GetAsync(http, new Uri(home, "api/traveller/submissions/first-approval"), token, ct);
+        if (firstApproval.TryGetProperty("publication", out var publication) && publication.ValueKind == JsonValueKind.Object
+            && publication.TryGetProperty("attachments", out var documents) && documents.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var required in documents.EnumerateArray().Where(d => d.GetProperty("required").GetBoolean()).Select(d => d.GetProperty("code").GetString()))
+            {
+                await SendAsync(http, HttpMethod.Post, new Uri(home, "api/traveller/attachments"), token, new { destination = "*", productCode = "*", requirementCode = required, fileName = $"{required}.pdf", mediaType = "application/pdf", contentBase64 = Convert.ToBase64String("%PDF-1.4\n% synthetic demo document\n%%EOF\n"u8) }, ct);
+            }
+        }
+
         // No seeded destination service offers expedited processing (ADR-074), so none is asked for.
         await SendAsync(http, HttpMethod.Post, new Uri(home, "api/traveller/submissions"), token, new
         {

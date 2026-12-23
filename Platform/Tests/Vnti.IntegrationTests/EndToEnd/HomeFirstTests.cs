@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
 
 namespace Vnti.IntegrationTests.EndToEnd;
@@ -93,6 +94,53 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         await DecideAsync(stack, home, "TT", "Destination", grant: true, ct);
         submission = await PilotStack.WaitForAsync(() => SubmissionAsync(home, ct), s => s.GetProperty("cardReleasedAt").ValueKind != JsonValueKind.Null, "card released after every country decided");
         Assert.Equal("Completed", submission.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task A_document_the_home_approval_requires_goes_to_the_home_officer_only()
+    {
+        await using var stack = await StartAsync(postgres);
+        var ct = TestContext.Current.CancellationToken;
+        var home = stack.Client("home");
+        var sim = stack.Client("simulators");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/catalogue", ct), c => c.GetArrayLength() == 2, "catalogue with one service per country (ADR-053)");
+        await TravellerFlow.PublishHomeApprovalVersionAsync(stack, "JM", d => d["attachments"] = JsonNode.Parse("""[{ "code": "bank-statement", "label": { "en": "Bank statement" }, "required": true, "mediaTypes": ["application/pdf"], "maxSizeKb": 5120 }]"""), ct);
+
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"home-docs-{Guid.NewGuid():N}@example.test", ct));
+        await TravellerFlow.ActivateProfileAsync(home, "Keisha", $"Docs{Guid.NewGuid():N}"[..12], $"HD{Random.Shared.Next(1000000, 9999999)}", ct, nationality: "JAM");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/api/traveller/submissions/first-approval", ct),
+            p => p.GetProperty("kind").GetString() == "home" && p.GetProperty("publication").TryGetProperty("attachments", out var a) && a.ValueKind == JsonValueKind.Array && a.GetArrayLength() == 1, "home approval that asks for a bank statement");
+        var application = new { consentGiven = true, items = new[] { new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers = Answers } } };
+
+        var without = await home.PostAsJsonAsync("/api/traveller/submissions", application, ct);
+        Assert.False(without.IsSuccessStatusCode);
+        Assert.Contains("Bank statement", await without.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
+        (await home.PostAsJsonAsync("/api/traveller/attachments", new { destination = "*", productCode = "*", requirementCode = "bank-statement", fileName = "statement.pdf", mediaType = "application/pdf", contentBase64 = Convert.ToBase64String("%PDF-1.4 synthetic"u8) }, ct)).EnsureSuccessStatusCode();
+        (await home.PostAsJsonAsync("/api/traveller/submissions", application, ct)).EnsureSuccessStatusCode();
+        var drafts = await DraftsAsync(home, d => StatusOf(d, "HomeApproval") == "PaymentRequired", "home approval asks for the application fee", ct);
+        (await sim.PostAsync($"/payments/v1/checkouts/{drafts.Single(d => d.GetProperty("role").GetString() == "HomeApproval").GetProperty("checkoutUrl").GetString()!.Split('/').Last()}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
+
+        var jmOfficer = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
+        var jmCases = await PilotStack.WaitForAsync(() => jmOfficer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications", ct), q => q.GetArrayLength() == 1, "JM home approval case");
+        var jmDetail = await jmOfficer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{jmCases[0].GetProperty("id").GetGuid()}", ct);
+        Assert.Equal("Bank statement", Assert.Single(jmDetail.GetProperty("attachments").EnumerateArray()).GetProperty("label").GetString());
+
+        // TT did not ask for it, so it does not receive it.
+        await DecideAsync(stack, home, "JM", "HomeApproval", grant: true, ct);
+        var ttOfficer = await TravellerFlow.SignedInAsync(stack, "TT", "officer@tt.vnti.test");
+        var ttCases = await PilotStack.WaitForAsync(() => ttOfficer.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications", ct), q => q.GetArrayLength() == 1, "TT case");
+        var ttDetail = await ttOfficer.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{ttCases[0].GetProperty("id").GetGuid()}", ct);
+        Assert.Empty(ttDetail.GetProperty("attachments").EnumerateArray());
+
+        // Renewal of the chosen countries only: one that is not in the application is refused, the chosen one is asked again.
+        await DecideAsync(stack, home, "TT", "Destination", grant: true, ct);
+        var granted = (await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().Single(d => d.GetProperty("role").GetString() == "Destination");
+        var renew = $"/api/traveller/submissions/{granted.GetProperty("submissionId").GetGuid()}/renew";
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, (await home.PostAsJsonAsync(renew, new { consentGiven = true, applications = new[] { Guid.NewGuid() } }, ct)).StatusCode);
+        (await home.PostAsJsonAsync(renew, new { consentGiven = true, applications = new[] { granted.GetProperty("id").GetGuid() } }, ct)).EnsureSuccessStatusCode();
+        var after = await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct);
+        Assert.Single(after.EnumerateArray(), d => d.TryGetProperty("renewsDraftId", out var r) && r.ValueKind == JsonValueKind.String && r.GetGuid() == granted.GetProperty("id").GetGuid());
     }
 
     [Fact]

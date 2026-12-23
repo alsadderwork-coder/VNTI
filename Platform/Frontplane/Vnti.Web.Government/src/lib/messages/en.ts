@@ -152,6 +152,8 @@ export const en = {
 	'case.claimedByYou': 'Claimed by you',
 	'case.claimedBy': 'Claimed by {name}',
 	'case.claimFirst': 'Claim the case to decide or request information.',
+	'case.action.title': "Your action",
+	'case.action.choose': "What do you want to do?",
 	'case.redacted.title': 'Case content removed',
 	'case.redacted.text': 'Removed under this destination\'s retention policy on {when}. The decision, findings and history remain.',
 	'case.hold.title': 'Legal hold',
