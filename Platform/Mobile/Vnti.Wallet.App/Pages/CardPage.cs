@@ -90,7 +90,7 @@ public sealed class CardPage : ContentPage
                     new HorizontalStackLayout { Spacing = 10, Children = { new Image { Source = "vnti_mark.png", HeightRequest = 28, WidthRequest = 28 }, new Label { Text = $"PRE-CLEARANCE CARD · {issued.HomeCountry}", TextColor = Colors.White, FontAttributes = FontAttributes.Bold, FontSize = 12, CharacterSpacing = 1.5, VerticalOptions = LayoutOptions.Center } } },
                     new Label { Text = $"{card.Surname}, {card.GivenNames}", TextColor = Colors.White, FontSize = 20, FontAttributes = FontAttributes.Bold, Margin = new Thickness(0, 18, 0, 0) },
                     new Label { Text = issued.CardNumber, TextColor = Colors.White, FontFamily = "monospace", FontSize = 18, CharacterSpacing = 2 },
-                    new Label { Text = $"Valid until {issued.ValidUntil.LocalDateTime.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}", TextColor = Colors.White.WithAlpha(0.85f), FontSize = 13 },
+                    new Label { Text = $"Valid until {issued.ValidUntil.UtcDateTime.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}", TextColor = Colors.White.WithAlpha(0.85f), FontSize = 13 },
                 },
             });
             _content.Children.Add(new Border { StrokeThickness = 0, StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 18 }, Content = face, Shadow = new Shadow { Brush = Colors.Black, Opacity = 0.18f, Radius = 18, Offset = new Point(0, 8) } });

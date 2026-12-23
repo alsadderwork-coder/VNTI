@@ -3,6 +3,7 @@ import { api } from '#lib/server/api.js';
 import { message } from '@vnti/bff';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import { applicationCheckout } from '#lib/server/checkout.js';
+import { leaveTo } from '#lib/server/leave.js';
 import type { CatalogueItem, CountryProfile, FirstApprovalPreview, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
 import { i18n } from '#lib/i18n.js';
 import { controlsOf } from '@vnti/ui/applicant-form.svelte';
@@ -79,6 +80,8 @@ export const actions: Actions = {
 			return fail(400, { error: message(error) });
 		}
 		// Ahmad 22 December 2026: a payment due goes straight to the payment page, which returns to the applications page.
-		redirect(303, (await applicationCheckout(cookies)) ?? '/applications?submitted=1');
+		const checkout = await applicationCheckout(cookies);
+		if (checkout) leaveTo(checkout);
+		redirect(303, '/applications?submitted=1');
 	}
 };

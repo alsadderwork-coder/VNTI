@@ -34,7 +34,7 @@
 				<h2 id="vnti-card" class="text-lg font-semibold">{t('card.issued.title')}</h2>
 				<div class="flex flex-wrap justify-center gap-6">
 					<!-- The card always reads from the left; each translated text on it keeps its own direction. -->
-					<PassCard class="w-full max-w-sm" title={t('pass.title')} subtitle={t('pass.subtitle')} holder={`${card.surname}, ${card.givenNames}`} number={issued.cardNumber} validUntil={t('card.until', { when: f.date(issued.validUntil) })} countries={card.destinations.map((d) => ({ code: d.destination }))} />
+					<PassCard class="w-full max-w-sm" title={t('pass.title')} subtitle={t('pass.subtitle')} holder={`${card.surname}, ${card.givenNames}`} number={issued.cardNumber} validUntil={t('card.until', { when: f.date(issued.validUntil.slice(0, 10)) })} countries={card.destinations.map((d) => ({ code: d.destination }))} />
 					<div class="relative aspect-[85.6/53.98] w-full max-w-sm overflow-hidden rounded-[1.35rem] border bg-card p-4 text-xs shadow-float print:shadow-none" dir="ltr">
 						<p class="mb-2 text-[0.65rem] font-semibold tracking-widest uppercase"><bdi>{t('card.issued.back')}</bdi></p>
 						<table class="w-full">

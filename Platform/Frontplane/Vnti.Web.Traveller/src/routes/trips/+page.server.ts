@@ -1,9 +1,10 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { fail } from '@sveltejs/kit';
 import { ApiError, message } from '@vnti/bff';
 import { api } from '#lib/server/api.js';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import { entryRightCheckout } from '#lib/server/checkout.js';
 import { captureUrlTo } from '#lib/server/capture.js';
+import { leaveTo } from '#lib/server/leave.js';
 import type { TripClearanceOption, TripView } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -74,7 +75,7 @@ export const actions: Actions = {
 		const draftId = text(await request.formData(), 'draftId') ?? '';
 		const target = captureUrlTo(`${url.origin}/trips?draft=${encodeURIComponent(draftId)}`);
 		if (!target) return fail(400, { error: 'The identity provider is not configured.' });
-		redirect(303, target);
+		leaveTo(target);
 	},
 	// ADR-074: ask the destination for an entry right of one type; it answers with a payment link (or issues a free one).
 	entryRight: async ({ locals, cookies, request }) => {
@@ -89,7 +90,7 @@ export const actions: Actions = {
 		}
 		// Straight to the destination's payment page, as with a real provider; it returns to Trips.
 		const checkout = await entryRightCheckout(cookies, draftId, typeCode);
-		if (checkout) redirect(303, checkout);
+		if (checkout) leaveTo(checkout);
 		return { entryRequested: true };
 	},
 	remove: async ({ locals, cookies, request }) => {
