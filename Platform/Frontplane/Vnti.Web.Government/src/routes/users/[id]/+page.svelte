@@ -40,12 +40,12 @@
 	});
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={data.user.displayName} subtitle={`${data.user.email} · ${data.access.role}`} icon={KeyRound} backHref="/users" backLabel={t('common.back')} />
 	<Alert>{t('acc.lead')}</Alert>
 
 	<div class="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-		<Card class="p-4 sm:p-5">
+		<Card class="p-4 sm:p-4">
 			<h2 class="font-semibold">{t('acc.effective')}</h2>
 			<div class="grid gap-3">
 				{#each data.modules as m (m.code)}
@@ -66,7 +66,7 @@
 			</div>
 		</Card>
 
-		<Card class="p-4 sm:p-5">
+		<Card class="p-4 sm:p-4">
 			<h2 class="font-semibold">{t('acc.add')}</h2>
 			{#if data.self}
 				<p class="text-sm text-muted-foreground">{t('acc.self')}</p>
@@ -94,7 +94,7 @@
 
 	{#if attrs?.supported}
 		<!-- ADR-055: attribute rules (ABAC), after AMAN's user contexts. -->
-		<Card class="p-4 sm:p-5">
+		<Card class="p-4 sm:p-4">
 			<h2 class="flex items-center gap-2 font-semibold"><SlidersHorizontal class="size-4 text-primary" />{t('abac.title')}</h2>
 			<p class="text-sm text-muted-foreground">{t('abac.lead')}</p>
 			{#if attrs.updatedBy}<p class="text-xs text-muted-foreground">{t('abac.updated', { by: data.updatedByName ?? attrs.updatedBy, at: attrs.updatedAt ? f.dateTime(attrs.updatedAt) : '' })}</p>{/if}
@@ -133,7 +133,7 @@
 		</Card>
 	{/if}
 
-	<Card class="p-4 sm:p-5">
+	<Card class="p-4 sm:p-4">
 		<h2 class="font-semibold">{t('acc.exceptions')}</h2>
 		{#if !data.access.overrides.length}<p class="text-sm text-muted-foreground">{t('acc.none')}</p>{/if}
 		<div class="grid gap-2 stagger">

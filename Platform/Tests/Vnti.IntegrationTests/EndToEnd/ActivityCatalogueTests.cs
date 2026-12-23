@@ -123,15 +123,22 @@ public sealed class ActivityCatalogueTests(PostgresFixture postgres)
         Assert.Contains(forms.EnumerateArray(), f => f.GetProperty("code").GetString() == "TRAVEL-HISTORY");
         var unknownForm = await officer.PostAsJsonAsync($"/api/countries/TT/applications/{caseId}/information-requests", new { question = "Please upload the letter.", respondWithinDays = 7, formCode = "NO-SUCH-FORM" }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, unknownForm.StatusCode);
+        // The documents come from the country's lookup, with five additional ones the note explains; free text is refused.
+        var choices = await officer.GetFromJsonAsync<JsonElement>("/api/countries/TT/information-request-documents", ct);
+        var codes = choices.EnumerateArray().Select(c => c.GetProperty("code").GetString()).ToList();
+        Assert.Contains("bank-statement", codes);
+        Assert.Equal(["additional-1", "additional-2", "additional-3", "additional-4", "additional-5"], codes[^5..]);
+        var freeText = await officer.PostAsJsonAsync($"/api/countries/TT/applications/{caseId}/information-requests", new { question = "Please upload the letter.", respondWithinDays = 7, documents = new[] { new { name = "Bank reference letter", required = true } } }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, freeText.StatusCode);
         (await officer.PostAsJsonAsync($"/api/countries/TT/applications/{caseId}/information-requests", new
         {
-            question = "Please upload a bank reference letter.",
+            question = "Please upload a bank statement. Additional document 1: a letter from your bank, if you have one.",
             respondWithinDays = 7,
-            documents = new[] { new { name = "Bank reference letter", required = true } },
+            documents = new[] { new { name = "", code = "bank-statement", required = true }, new { name = "", code = "additional-1", required = false } },
         }, ct)).EnsureSuccessStatusCode();
         var docsAsked = (await TravellerFlow.WaitForStatusAsync(home, "TT", "InformationRequested", ct)).Single(d => d.GetProperty("destination").GetString() == "TT");
         var docsRequest = docsAsked.GetProperty("informationRequest");
-        Assert.Equal("Bank reference letter", Assert.Single(docsRequest.GetProperty("documents").EnumerateArray()).GetProperty("name").GetString());
+        Assert.Equal(["Bank statement", "Additional document 1"], docsRequest.GetProperty("documents").EnumerateArray().Select(d => d.GetProperty("name").GetString()!).ToArray());
 
         // O37: an answer without the required file is refused; the file goes with the answer.
         var textOnly = await home.PostAsJsonAsync($"/api/traveller/applications/{draftId}/response", new { informationRequestId = docsRequest.GetProperty("id").GetGuid(), response = "Added to my profile." }, ct);
@@ -146,7 +153,7 @@ public sealed class ActivityCatalogueTests(PostgresFixture postgres)
         Assert.True(withFile.IsSuccessStatusCode, await withFile.Content.ReadAsStringAsync(ct));
         var detail = await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{caseId}", ct),
             c => c.GetProperty("informationRequests").EnumerateArray().Any(r => r.GetProperty("response").GetString() == "Here is the letter."), "officer sees the answer");
-        Assert.Contains(detail.GetProperty("attachments").EnumerateArray(), a => a.GetProperty("label").GetString() == "Bank reference letter" && a.GetProperty("fileName").GetString() == "letter.pdf");
+        Assert.Contains(detail.GetProperty("attachments").EnumerateArray(), a => a.GetProperty("label").GetString() == "Bank statement" && a.GetProperty("fileName").GetString() == "letter.pdf");
     }
 
     /// <summary>

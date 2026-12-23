@@ -1,3 +1,4 @@
+using Vnti.Core.Services.Identity;
 using NHibernate.Linq;
 using Vnti.Core.Domain.Common;
 using Vnti.Core.Domain.Constants;
@@ -49,7 +50,7 @@ public static class TripClearanceStates
 
 /// <summary>A trip coming to this country, for the destination's "Coming to us" tab.</summary>
 public sealed record ArrivingTripView(Guid Id, Guid ApplicationId, string ApplicationNumber, string ApplicantName, string Nationality, DateOnly ArrivalDate, DateTimeOffset? DepartureAt,
-    string Mode, string? Carrier, string? ServiceNumber, string? Purpose, int? StayDays, string Status, bool AwaitingOfficer, DateTimeOffset RequestedAt);
+    string Mode, string? Carrier, string? ServiceNumber, string? Purpose, int? StayDays, string Status, bool AwaitingOfficer, DateTimeOffset RequestedAt, Guid? PhotoId = null);
 
 /// <summary>
 /// OP item 16 (BRD-002): every trip clearance asked of this country. Each destination sees only trips to itself (its own
@@ -89,6 +90,10 @@ public sealed class SvcTripClearances(UnitOfWork unitOfWork, SvcAudit audit, Svc
         var ids = rows.Select(r => r.ApplicationId).Distinct().ToList();
         var applications = ids.Count == 0 ? [] : await session.Query<DestinationApplication>().Where(a => ids.Contains(a.Id)).ToListAsync(cancellationToken);
         var byId = applications.ToDictionary(a => a.Id);
+        // ADR-076: the selfie of each trip on the page, or the one of its application when the trip has none.
+        var pictures = ids.Count == 0 ? [] : (await session.Query<CaseAttachment>()
+            .Where(p => ids.Contains(p.ApplicationId) && p.RequirementCode.StartsWith("face:") && (p.ContentProtected != null || p.ContentKey != null))
+            .Select(p => new { p.Id, p.ApplicationId, p.RequirementCode }).ToListAsync(cancellationToken));
         await audit.AppendAsync(session, new AuditEntry(actor, "trip-clearances.listed", AuditOutcomes.Succeeded, TargetType: nameof(TripCheck),
             Reason: $"{rows.Count} of {total}; status {status ?? "any"}; {from ?? "-"} to {to ?? "-"}", Purpose: MessagePurposes.ApplicationProcessing), cancellationToken);
         return (rows.Select(r =>
@@ -96,7 +101,8 @@ public sealed class SvcTripClearances(UnitOfWork unitOfWork, SvcAudit audit, Svc
             var a = byId.GetValueOrDefault(r.ApplicationId);
             var name = a is null || a.ContentRedactedAt is not null ? string.Empty : caseStatus.ApplicantName(a);
             return new ArrivingTripView(r.Id, r.ApplicationId, a?.ApplicationNumber ?? string.Empty, name, a?.Nationality ?? string.Empty, r.ArrivalDate, r.DepartureAt,
-                r.Mode, r.Carrier, r.ServiceNumber, r.Purpose, r.StayDays, TripClearanceStates.Of(r.Status, r.ArrivalDate, today), r.Status == TripCheckStatus.AwaitingOfficer, r.RequestedAt);
+                r.Mode, r.Carrier, r.ServiceNumber, r.Purpose, r.StayDays, TripClearanceStates.Of(r.Status, r.ArrivalDate, today), r.Status == TripCheckStatus.AwaitingOfficer, r.RequestedAt,
+                (pictures.FirstOrDefault(p => p.RequirementCode == FacePhotos.Trip(r.Id)) ?? pictures.FirstOrDefault(p => p.ApplicationId == r.ApplicationId && p.RequirementCode == FacePhotos.Live))?.Id);
         }).ToList(), total);
     }
 }

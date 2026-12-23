@@ -56,9 +56,8 @@ public sealed class ObjectStorageTests(PostgresFixture postgres, RustFsFixture r
         Assert.NotEmpty(vaultRows);
         Assert.All(vaultRows, r => Assert.True(r.Protected is null && r.Key is not null, "vault row holds content"));
         var nodeRows = await RowsAsync(stack.NodeDatabases["JM"], "case_attachment", ct);
-        var caseRow = Assert.Single(nodeRows);
-        Assert.Null(caseRow.Protected);
-        Assert.StartsWith("case-attachments/", caseRow.Key, StringComparison.Ordinal);
+        Assert.Equal(3, nodeRows.Count); // the document the traveller sent, the passport photo and the live photo (ADR-076)
+        Assert.All(nodeRows, r => Assert.True(r.Protected is null && r.Key!.StartsWith("case-attachments/", StringComparison.Ordinal), "case row holds content"));
 
         // Objects: in the deployment's own bucket, encrypted, never the PDF itself.
         using var s3 = rustfs.Client();
@@ -71,10 +70,14 @@ public sealed class ObjectStorageTests(PostgresFixture postgres, RustFsFixture r
             Assert.DoesNotContain(Convert.ToBase64String(ServiceContentTests.Ticket), stored, StringComparison.Ordinal);
         }
 
-        var caseObject = await ReadAsync(s3, $"t{run}-node-jm", caseRow.Key!, ct);
-        Assert.DoesNotContain(plain, caseObject, StringComparison.Ordinal);
-        Assert.DoesNotContain(Convert.ToBase64String(ServiceContentTests.Ticket), caseObject, StringComparison.Ordinal);
-        await Assert.ThrowsAnyAsync<AmazonS3Exception>(() => s3.GetObjectAsync($"t{run}-home-jm", caseRow.Key, ct));
+        foreach (var row in nodeRows)
+        {
+            var stored = await ReadAsync(s3, $"t{run}-node-jm", row.Key!, ct);
+            Assert.DoesNotContain(plain, stored, StringComparison.Ordinal);
+            Assert.DoesNotContain(Convert.ToBase64String(ServiceContentTests.Ticket), stored, StringComparison.Ordinal);
+            Assert.DoesNotContain("PNG", stored, StringComparison.Ordinal);
+            await Assert.ThrowsAnyAsync<AmazonS3Exception>(() => s3.GetObjectAsync($"t{run}-home-jm", row.Key, ct));
+        }
 
         // Removing the profile copy removes its object; the copy sent with the application stays.
         var kept = Assert.Single((await home.GetFromJsonAsync<JsonElement>("/api/traveller/attachments", ct)).EnumerateArray());

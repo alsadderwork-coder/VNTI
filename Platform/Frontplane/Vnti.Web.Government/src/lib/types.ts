@@ -1,3 +1,5 @@
+import type { LocalText } from '@vnti/ui/content-languages';
+
 export interface CaseSummary {
 	id: string;
 	applicationNumber: string;
@@ -81,6 +83,8 @@ export interface CaseDetail {
 	taskDueAt?: string | null;
 	/** ADR-040: documents the traveller uploaded; opening one is audited. */
 	attachments?: { id: string; requirementCode: string; label: string | null; fileName: string; mediaType: string; sizeBytes: number; sha256: string; receivedAt: string; available: boolean }[] | null;
+	/** ADR-076: face photos, opened like an attachment; a trip's selfie names its check. */
+	photos?: { id: string; kind: 'passport' | 'live' | 'trip'; tripCheckId: string | null; takenAt: string }[] | null;
 	/** ADR-049: this country's risk rules; never sent to another country. */
 	risk?: { level: 'low' | 'medium' | 'high' | 'critical'; likelihood: number; severity: number; matched: { id: string; name: string; axis: string; score: number; explanation: string }[]; assessedAt: string; matrix?: string | null } | null;
 	/** ADR-049: the case's part in a submission to several countries. */
@@ -406,6 +410,12 @@ export interface LegalBasisView {
 }
 
 /** ADR-041: one pre-travel check of a trip the traveller declared. */
+/** A document the officer can ask the traveller for: from the lookup information-documents, or an additional one. */
+export interface RequestableDocument {
+	code: string;
+	label: LocalText;
+}
+
 export interface TripCheckView {
 	id: string;
 	mode: 'air' | 'sea' | 'land';
@@ -481,12 +491,13 @@ export interface WorkflowActions {
 
 // ADR-052: citizen profile work against the country's home service (formerly the operations console).
 export interface PersonDetails { givenNames: string; surname: string; dateOfBirth: string; nationality: string }
-export interface DuplicateParty { travellerId: string; status: string; name: string | null; dateOfBirth: string | null; nationality: string | null }
+export interface FacePhoto { kind: 'passport' | 'live'; takenAt: string }
+export interface DuplicateParty { travellerId: string; status: string; name: string | null; dateOfBirth: string | null; nationality: string | null; photos?: FacePhoto[] | null }
 export interface DuplicateCase { id: string; score: number; status: string; createdAt: string; traveller: DuplicateParty; candidate: DuplicateParty; proposedBy: string | null; proposedReason: string | null; resolvedBy: string | null; reason: string | null }
 export interface ContinuityCase {
 	id: string; travellerId: string; change: string; status: string; reason: string; current: PersonDetails | null; proposed: PersonDetails | null;
 	document: { documentType: string; issuingCountry: string; numberMasked: string; expiresOn: string; status: string; chipStatus: string } | null;
-	findings: string[]; createdAt: string; resolvedBy: string | null; decisionNote: string | null;
+	findings: string[]; createdAt: string; resolvedBy: string | null; decisionNote: string | null; photos?: FacePhoto[] | null;
 }
 export interface DataRequestCase { id: string; travellerId: string; kind: string; status: string; reason: string; current: PersonDetails | null; proposed: PersonDetails | null; createdAt: string; decidedBy: string | null; decisionNote: string | null }
 export interface TrustAnchor {
@@ -516,11 +527,11 @@ export type PreviousDecision = { applicationNumber: string; productCode: string;
 /** OP item 16: a trip coming to this country ("Coming to us"). */
 export interface ArrivingTrip {
 	id: string; applicationId: string; applicationNumber: string; applicantName: string; nationality: string; arrivalDate: string; departureAt: string | null;
-	mode: string; carrier: string | null; serviceNumber: string | null; purpose: string | null; stayDays: number | null; status: string; awaitingOfficer: boolean; requestedAt: string;
+	mode: string; carrier: string | null; serviceNumber: string | null; purpose: string | null; stayDays: number | null; status: string; awaitingOfficer: boolean; requestedAt: string; photoId?: string | null;
 }
 
 /** OP item 16: one of this country's profile holders' trip clearance requests ("Our travellers"), status only. */
-export interface OurTravellerTrip { id: string; travellerId: string; travellerName: string | null; destination: string; arrivalDate: string; status: string; requestedAt: string }
+export interface OurTravellerTrip { id: string; travellerId: string; travellerName: string | null; destination: string; arrivalDate: string; status: string; requestedAt: string; hasPhoto?: boolean }
 
 /** OP item 26: a workflow connection as the Connections page shows it; never the secret. */
 export interface WorkflowConnectionDetails {

@@ -23,7 +23,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 			transformPageChunk: ({ html }) => html.replace('%vnti.lang%', locale).replace('%vnti.dir%', direction(locale)).replace('%vnti.theme%', theme)
 		})
 	);
-	response.headers.set('x-frame-options', 'DENY');
+	// Only the document viewer's files (documentResponse) may be framed, and only by this portal.
+	if (!response.headers.has('x-frame-options')) response.headers.set('x-frame-options', 'DENY');
 	response.headers.set('referrer-policy', 'same-origin');
 	return response;
 };

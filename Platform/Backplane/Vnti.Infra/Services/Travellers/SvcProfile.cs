@@ -48,7 +48,11 @@ public sealed record ResidenceView(string Country, string PermitNumberMasked, Da
 
 public sealed record DocumentInput(string DocumentType, string IssuingCountry, string Number, DateOnly ExpiresOn);
 
-public sealed record DocumentView(Guid Id, string DocumentType, string IssuingCountry, string NumberMasked, DateOnly ExpiresOn, DocumentStatus Status, ChipStatus ChipStatus, DateTimeOffset AddedAt);
+/// <param name="Number">
+/// The full number, only in the owner's own profile and only for the document in use, so the forms show what was entered
+/// (Ahmad 23 December 2026). Reviewers and lists get the masked number.
+/// </param>
+public sealed record DocumentView(Guid Id, string DocumentType, string IssuingCountry, string NumberMasked, DateOnly ExpiresOn, DocumentStatus Status, ChipStatus ChipStatus, DateTimeOffset AddedAt, string? Number = null);
 
 /// <param name="Mismatches">ADR-063 (walkthrough item 6): for a failed document data match, the typed details the document does not show (surname, givenNames, dateOfBirth, nationality).</param>
 public sealed record EvidenceView(Guid Id, Guid? DocumentId, EvidenceKind Kind, EvidenceOutcome Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt, string? Modality = null, IReadOnlyList<string>? Mismatches = null);
@@ -60,7 +64,7 @@ public sealed record NameView(Guid Id, string Script, string Purpose, string Giv
 /// <param name="VettingBasis">home, visited, firstVisit or resident (ADR-030, ADR-034, ADR-061).</param>
 /// <param name="Contact">ADR-051 decision 6: postal address and phone.</param>
 /// <param name="Residence">ADR-061: the confirmed residence permit of a resident.</param>
-public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names, string? VettingBasis = null, ContactDetailsV1? Contact = null, ResidenceView? Residence = null, string? RegisteredNationality = null);
+public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names, string? VettingBasis = null, ContactDetailsV1? Contact = null, ResidenceView? Residence = null, string? RegisteredNationality = null, IReadOnlyList<FacePhotoView>? Photos = null);
 
 /// <summary>
 /// The traveller's reusable profile (SRS 7.1, FR-ID) at the traveller's home service (ADR-031): personal details
@@ -82,6 +86,7 @@ public sealed class SvcProfile(
     SvcTrustStore trustStore,
     DocumentTypeCatalogue documentTypes,
     SvcIdentityContinuity continuity,
+    SvcFacePhotos photos,
     IResidencePermitRegistry residencePermits,
     TimeProvider timeProvider)
 {
@@ -101,14 +106,15 @@ public sealed class SvcProfile(
             traveller.Id,
             traveller.Status,
             ReadPersonal(traveller),
-            documents.Select(ToView).ToList(),
+            documents.Select(d => d.Status == DocumentStatus.Active ? ToView(d) with { Number = DecryptNumber(d) } : ToView(d)).ToList(),
             evidence.Select(e => new EvidenceView(e.Id, e.DocumentId, e.Kind, e.Outcome, e.Confidence, e.Provider, e.ObservedAt, e.Modality,
                 e.Kind == EvidenceKind.DocumentDataMatch && e.ProviderReference.Contains(":mismatch:", StringComparison.Ordinal) ? e.ProviderReference[(e.ProviderReference.LastIndexOf(':') + 1)..].Split(',') : null)).ToList(),
             await ReadNamesAsync(traveller.Id, cancellationToken),
             traveller.VettingBasis,
             ReadContact(traveller),
             ReadResidence(traveller),
-            traveller.RegisteredNationality);
+            traveller.RegisteredNationality,
+            (await photos.ListAsync([traveller.Id], cancellationToken))[traveller.Id].ToList());
     }
 
     /// <summary>ADR-061: the confirmed residence permit, with the number masked.</summary>
@@ -505,12 +511,24 @@ public sealed class SvcProfile(
         var session = vault.Session;
         var lookup = protector.Lookup(input.Number);
         var issuing = input.IssuingCountry.ToUpperInvariant();
-        var holder = await session.Query<TravelDocument>().Where(d => d.IssuingCountry == issuing && d.DocumentType == type.Code && d.NumberLookup == lookup && d.Status == DocumentStatus.Active).Select(d => d.TravellerId).FirstOrDefaultAsync(cancellationToken);
-        if (holder != Guid.Empty)
+        var same = await session.Query<TravelDocument>().FirstOrDefaultAsync(d => d.TravellerId == traveller.Id && d.IssuingCountry == issuing && d.DocumentType == type.Code && d.NumberLookup == lookup && d.Status == DocumentStatus.Active, cancellationToken);
+        if (same is not null)
         {
-            throw ServiceProblemException.Conflict("document-linked", holder == traveller.Id
-                ? "this document is already on your profile"
-                : "this document is linked to another profile; one passport belongs to one profile");
+            // Before the identity check the typed expiry date can still be corrected; the same passport is not added twice.
+            if (same.ExpiresOn != input.ExpiresOn && traveller.Status is ProfileStatus.Incomplete or ProfileStatus.CorrectionRequired or ProfileStatus.IdentityPending)
+            {
+                same.ExpiresOn = input.ExpiresOn;
+                await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "profile.document-corrected", AuditOutcomes.Succeeded, TargetType: nameof(TravelDocument), TargetId: same.Id.ToString()), cancellationToken);
+                return ToView(same);
+            }
+
+            throw ServiceProblemException.Conflict("document-linked", "this document is already on your profile");
+        }
+
+        if (await RegisteredToAnotherAsync(traveller, type.Code, issuing, lookup, cancellationToken))
+        {
+            await vaultAudit.AppendAsync(new AuditEntry(accountId.ToString(), "profile.document-already-registered", AuditOutcomes.Failed, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString()), cancellationToken);
+            throw AlreadyRegistered(type.Code);
         }
 
         var document = TravelDocument.Create(Guid.CreateVersion7(), traveller.Id, type.Code, issuing, protector.Protect(input.Number.Trim().ToUpperInvariant()), lookup, input.ExpiresOn, now);
@@ -525,6 +543,16 @@ public sealed class SvcProfile(
         // The partial unique index checks active documents at statement time; flush the supersede first.
         await session.FlushAsync(cancellationToken);
         await session.SaveAsync(document, cancellationToken);
+        try
+        {
+            await session.FlushAsync(cancellationToken);
+        }
+        catch (global::NHibernate.Exceptions.GenericADOException e) when (e.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
+        {
+            // Two accounts sent the same passport at the same moment: the second one gets the same answer as a later one.
+            throw AlreadyRegistered(type.Code);
+        }
+
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), previous.Count > 0 ? "profile.document-replaced" : "profile.document-added", AuditOutcomes.Succeeded, TargetType: nameof(TravelDocument), TargetId: document.Id.ToString()), cancellationToken);
 
         if (previous.Count > 0 && type.TravelDocument)
@@ -542,6 +570,41 @@ public sealed class SvcProfile(
 
         return ToView(document);
     }
+
+    /// <summary>
+    /// Ahmad 23 December 2026: one passport belongs to one profile of this home country. Another profile holds the number
+    /// when its document in use has it and was issued by the same country, or belongs to someone of the same nationality
+    /// (so a different issuing country typed by mistake does not let the same passport in twice); or when it once passed
+    /// the identity check there and was replaced since. Other home countries are not asked.
+    /// </summary>
+    private async Task<bool> RegisteredToAnotherAsync(Traveller traveller, string type, string issuing, string lookup, CancellationToken cancellationToken)
+    {
+        var session = vault.Session;
+        var nationality = traveller.Nationality ?? traveller.RegisteredNationality;
+        var others = await session.Query<TravelDocument>()
+            .Where(d => d.TravellerId != traveller.Id && d.DocumentType == type && d.NumberLookup == lookup && (d.Status == DocumentStatus.Active || d.Status == DocumentStatus.Superseded))
+            .Select(d => new { d.Id, d.TravellerId, d.IssuingCountry, d.Status }).Take(50).ToListAsync(cancellationToken);
+        foreach (var other in others)
+        {
+            if (other.IssuingCountry != issuing
+                && (nationality is null || !await session.Query<Traveller>().AnyAsync(t => t.Id == other.TravellerId && (t.Nationality == nationality || t.RegisteredNationality == nationality), cancellationToken)))
+            {
+                continue;
+            }
+
+            if (other.Status == DocumentStatus.Active
+                || await session.Query<EvidenceRecord>().AnyAsync(e => e.DocumentId == other.Id && e.Kind == EvidenceKind.FaceMatch && e.Outcome == EvidenceOutcome.Passed, cancellationToken))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static ServiceProblemException AlreadyRegistered(string type) => ServiceProblemException.Conflict("document-registered", type == Core.Services.Identity.DocumentTypes.Passport
+        ? "this passport is already registered; if it is yours, sign in to the account that has it, or reset its password"
+        : "this document is already registered; if it is yours, sign in to the account that has it, or reset its password");
 
     /// <summary>
     /// Runs identity verification on the active document: document authenticity, chip PA, liveness
@@ -619,6 +682,7 @@ public sealed class SvcProfile(
         // FR-BIO-002: only modalities the routed provider declares are sent; the others are recorded as not checked.
         var supported = additionalCaptures.Where(c => provider.Modalities.Contains(c.Modality)).ToList();
         IdentityVerificationResult result;
+        byte[]? trustedPortrait = null;
         var checkedChip = capture is null ? null : await CheckChipAsync(accountId, document, appChip, traveller.Id, timeProvider.GetUtcNow(), cancellationToken);
         try
         {
@@ -628,6 +692,7 @@ public sealed class SvcProfile(
             }
 
             var portrait = capture is null ? null : TrustedPortrait(document, appChip!);
+            trustedPortrait = portrait;
             result = capture is not null && portrait is null
                 ? NotCompared(provider.Id, document)
                 : await kyc.VerifyAsync(
@@ -746,6 +811,8 @@ public sealed class SvcProfile(
             traveller.Status = candidates.Count > 0 ? ProfileStatus.DuplicateReview : allPassed ? ProfileStatus.Active : ProfileStatus.CorrectionRequired;
         }
 
+        // ADR-076: the photos officers compare with the person.
+        await photos.KeepAsync(traveller.Id, result with { Photos = PhotosOf(result, trustedPortrait) }, cancellationToken);
         traveller.UpdatedAt = now;
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "profile.identity-verified", allPassed ? AuditOutcomes.Succeeded : AuditOutcomes.Failed, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: $"status {traveller.Status}"), cancellationToken);
         return await GetAsync(accountId, cancellationToken);
@@ -773,7 +840,7 @@ public sealed class SvcProfile(
 
     /// <summary>
     /// ADR-075: the portrait the issuing country signed, for the comparison with the live face. Null unless Passive
-    /// Authentication covered this DG2 and the chip is not a copy: an unproven photo proves nothing. It is never stored.
+    /// Authentication covered this DG2 and the chip is not a copy: an unproven photo proves nothing. DG2 itself is not stored; the picture is (ADR-076).
     /// </summary>
     private static byte[]? TrustedPortrait(TravelDocument document, ChipReadData chip)
     {
@@ -785,6 +852,10 @@ public sealed class SvcProfile(
         return Vnti.Mrtd.Lds.Dg2Face(Convert.FromBase64String(chip.DataGroups[2]))?.Image
             ?? throw ServiceProblemException.Invalid("chip", "the photo in the passport chip has a format that cannot be read");
     }
+
+    /// <summary>The provider's pictures; for the passport photo, else the portrait the chip gave when a browser can show it.</summary>
+    private static IdentityPhotos PhotosOf(IdentityVerificationResult result, byte[]? portrait) =>
+        new(result.Photos?.Passport ?? (portrait is not null && FacePhotos.MediaTypeOf(portrait) is not null ? portrait : null), result.Photos?.Live);
 
     private static IdentityVerificationResult NotCompared(string provider, TravelDocument document)
     {
@@ -828,10 +899,10 @@ public sealed class SvcProfile(
     /// ADR-063 (walkthrough item 14): before a trip clearance the traveller proves again, with a new capture, that they
     /// hold the verified passport. Only the provider's liveness and face match count; chip, continuity and the duplicate
     /// check are not repeated. The new evidence keeps the validity of the profile's current face match, so a re-check never
-    /// extends the profile's verification. Returns false when either check did not pass.
+    /// extends the profile's verification. Passed is false when either check did not pass; Live is the new selfie (ADR-076).
     /// </summary>
     /// <param name="portraitDg2">ADR-075: DG2 (base64) of the verified passport, with a real capture. It must be the one the issuing country signed.</param>
-    public async Task<bool> RecheckIdentityAsync(Traveller traveller, string faceToken, CancellationToken cancellationToken, string? portraitDg2 = null)
+    public async Task<(bool Passed, byte[]? Live)> RecheckIdentityAsync(Traveller traveller, string faceToken, CancellationToken cancellationToken, string? portraitDg2 = null)
     {
         if (string.IsNullOrWhiteSpace(faceToken) || faceToken.Length > 200)
         {
@@ -896,7 +967,7 @@ public sealed class SvcProfile(
             await vaultAudit.AppendAsync(audit, cancellationToken);
         }
 
-        return passed;
+        return (passed, passed ? result.Photos?.Live : null);
     }
 
     /// <summary>
@@ -1112,17 +1183,18 @@ public sealed class SvcProfile(
     public async Task WithdrawContinuityAsync(Guid accountId, CancellationToken cancellationToken) =>
         await continuity.WithdrawAsync(await GetTravellerAsync(accountId, cancellationToken), cancellationToken);
 
-    /// <summary>Continuity cases for platform reviewers, with the details and document they need and no biometric data.</summary>
+    /// <summary>Continuity cases for platform reviewers, with the details, document and photos they need.</summary>
     public async Task<IReadOnlyList<ContinuityReviewView>> ContinuityReviewAsync(bool openOnly, string actor, CancellationToken cancellationToken)
     {
         var session = vault.Session;
         var cases = await continuity.ReviewCasesAsync(openOnly, cancellationToken);
+        var faces = await photos.ListAsync(cases.Select(c => c.TravellerId).Distinct().ToList(), cancellationToken);
         var views = new List<ContinuityReviewView>();
         foreach (var c in cases)
         {
             var traveller = await session.GetAsync<Traveller>(c.TravellerId, cancellationToken);
             var document = await session.GetAsync<TravelDocument>(c.DocumentId, cancellationToken);
-            views.Add(new ContinuityReviewView(c.Id, c.TravellerId, c.Change, c.Status, c.Reason, ReadPersonal(traveller), continuity.Proposed(c), document is null ? null : ToView(document), (c.Findings ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries), c.CreatedAt, c.ResolvedBy, c.DecisionNote));
+            views.Add(new ContinuityReviewView(c.Id, c.TravellerId, c.Change, c.Status, c.Reason, ReadPersonal(traveller), continuity.Proposed(c), document is null ? null : ToView(document), (c.Findings ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries), c.CreatedAt, c.ResolvedBy, c.DecisionNote, faces[c.TravellerId].ToList()));
         }
 
         await vaultAudit.AppendAsync(session, new AuditEntry(actor, "continuity.review-listed", AuditOutcomes.Succeeded, Reason: $"cases {views.Count}", Purpose: "identity-continuity"), cancellationToken);

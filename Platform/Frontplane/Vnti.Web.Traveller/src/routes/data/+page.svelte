@@ -22,7 +22,7 @@
 	const { t, f, status } = $derived(i18n(data.locale));
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('data.title')} subtitle={t('data.lead')} icon={Database} />
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
@@ -51,7 +51,7 @@
 							<td class="font-mono text-xs"><span dir="ltr">{d.fields.join(', ')}</span></td>
 						</tr>
 					{:else}
-						<tr><td colspan="4" class="py-8 text-center text-muted-foreground">{t('data.log.none')}</td></tr>
+						<tr><td colspan="4" class="py-5 text-center text-muted-foreground">{t('data.log.none')}</td></tr>
 					{/each}
 			</Table>
 		</CardContent>

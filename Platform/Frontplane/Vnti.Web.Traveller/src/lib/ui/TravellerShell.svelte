@@ -46,7 +46,7 @@
 
 <div class="min-h-screen bg-background pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-0">
 	<header class="glass sticky top-0 z-30 border-b print:hidden">
-		<div class="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
+		<div class="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4">
 			<a href="/" class="flex min-w-0 items-center gap-2.5 leading-tight" aria-label={brand}>
 				<BrandMark class="size-9" />
 				<span class="grid min-w-0 max-sm:hidden">
@@ -86,8 +86,8 @@
 		</div>
 	</header>
 
-	<main class="mx-auto max-w-6xl px-4 pt-5 sm:px-6 sm:pt-8 [view-transition-name:main]">{@render children()}</main>
-	{#if footer}<footer class="mx-auto max-w-6xl px-4 pt-12 pb-8 sm:px-6 print:hidden">{@render footer()}</footer>{/if}
+	<main class="mx-auto max-w-7xl px-4 pt-3 [view-transition-name:main]">{@render children()}</main>
+	{#if footer}<footer class="mx-auto max-w-7xl px-4 pt-6 pb-5 print:hidden">{@render footer()}</footer>{/if}
 
 	<nav aria-label={labels.tabs} class="glass fixed inset-x-0 bottom-0 z-30 border-t pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden">
 		<ul class="mx-auto grid max-w-xl" style:grid-template-columns="repeat({tabItems.length}, minmax(0, 1fr))">

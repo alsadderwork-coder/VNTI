@@ -153,7 +153,7 @@
 			open ? 'z-50 w-[min(20rem,calc(100vw-3rem))] shadow-lift transition-[width,transform] lg:z-30 lg:shadow-none' : 'z-30 w-68 transition-[width,transform,visibility] max-md:invisible max-md:ltr:-translate-x-full max-md:rtl:translate-x-full md:w-16',
 			rail ? 'lg:w-16' : 'lg:w-68'
 		)}>
-		<div class="flex h-16 shrink-0 items-center gap-3 border-b border-sidebar-border px-3">
+		<div class="flex h-14 shrink-0 items-center gap-3 border-b border-sidebar-border px-3">
 			<a href="/" class="flex min-w-0 flex-1 items-center gap-3" onclick={() => (open = false)} aria-label={brand}>
 				<BrandMark />
 				<span class={cn('grid min-w-0 leading-tight', stripHidden)}>
@@ -166,7 +166,7 @@
 		<nav bind:this={nav} class="flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-3 [scrollbar-width:thin]" aria-label={labels.main ?? 'Main'}>
 			{#each items as item, i (item.href)}
 				{#if item.group && item.group !== items[i - 1]?.group}
-					<div class={cn('px-3 pt-4 pb-1.5 text-[11px] font-semibold tracking-wider whitespace-nowrap text-sidebar-muted uppercase', i === 0 && 'pt-1', stripHidden)}>{item.group}</div>
+					<div class={cn('px-3 pt-3 pb-1 text-[11px] font-semibold tracking-wider whitespace-nowrap text-sidebar-muted uppercase', i === 0 && 'pt-1', stripHidden)}>{item.group}</div>
 					{#if i > 0 && !open}<div aria-hidden="true" class={cn('mx-2 my-2 hidden border-t border-sidebar-border md:max-lg:block', rail && 'lg:block')}></div>{/if}
 				{/if}
 				{@const Icon = item.icon}
@@ -178,7 +178,7 @@
 					aria-current={on ? 'page' : undefined}
 					aria-label={item.label}
 					class={cn(
-						'relative mb-0.5 flex min-h-10 items-center gap-3 rounded-md px-2.5 py-2 text-sm text-sidebar-muted transition-colors duration-150 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground',
+						'relative mb-px flex min-h-10 items-center gap-3 rounded-md px-2.5 py-1.5 text-sm md:min-h-9 text-sidebar-muted transition-colors duration-150 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground',
 						on && "bg-sidebar-accent font-semibold text-sidebar-accent-foreground before:absolute before:inset-y-2 before:start-0 before:w-1 before:rounded-e-full before:bg-sidebar-primary before:content-['']"
 					)}>
 					{#if Icon}<Icon class="size-5 shrink-0" />{/if}
@@ -210,7 +210,7 @@
 
 	<!-- Out of reach for the keyboard and screen readers while the drawer covers it. -->
 	<div class="flex min-w-0 flex-1 flex-col" inert={open}>
-		<header class="sticky top-0 z-20 flex h-16 items-center gap-2 border-b bg-card px-3 sm:px-4 md:px-6 print:hidden">
+		<header class="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-card px-3 sm:px-4 md:px-6 print:hidden">
 			<button bind:this={menuButton} type="button" class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg hover:bg-accent lg:hidden" aria-label={labels.openMenu ?? 'Open menu'} aria-expanded={open} onclick={show}>
 				<Menu class="size-5" />
 			</button>
@@ -225,6 +225,6 @@
 				{#if user}<UserMenu name={user.name} detail={user.detail} label={labels.account ?? user.name}>{@render userMenu?.()}</UserMenu>{/if}
 			</div>
 		</header>
-		<main class={cn('min-w-0 flex-1 [view-transition-name:main]', wide ? 'flex flex-col p-3 md:p-4' : 'p-4 md:p-6')}>{@render children()}</main>
+		<main class={cn('min-w-0 flex-1 [view-transition-name:main]', wide ? 'flex flex-col p-3 md:p-4' : 'p-3 md:p-4')}>{@render children()}</main>
 	</div>
 </div>

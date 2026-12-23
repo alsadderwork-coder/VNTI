@@ -14,7 +14,7 @@
 	};
 </script>
 
-<div class="flex items-start justify-between gap-3 rounded-xl border bg-card p-4 shadow-soft sm:p-5">
+<div class="flex items-start justify-between gap-3 rounded-xl border bg-card p-4 shadow-soft sm:p-4">
 	<div class="min-w-0">
 		<div class="text-sm text-muted-foreground">{label}</div>
 		<div class="mt-1 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">{typeof value === 'number' ? value.toLocaleString('en') : value}</div>

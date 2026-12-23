@@ -51,7 +51,7 @@ public sealed record TripClearanceOption(Guid DraftId, string Destination, strin
 /// traveller's identity with a new capture, and asks the trip details the pre-clearance no longer asks: dates, flight,
 /// purpose (the destination's list) and length of stay.
 /// </summary>
-public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, SvcCatalogue catalogue, TimeProvider timeProvider, HomeProgrammeOptions programme, SvcTravellerEntryRights entryRights)
+public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, SvcCatalogue catalogue, TimeProvider timeProvider, HomeProgrammeOptions programme, SvcTravellerEntryRights entryRights, SvcFacePhotos photos)
 {
     public const int MaxUpcoming = 20;
     public const int MaxDaysAhead = 365;
@@ -93,8 +93,11 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
         var publication = (await catalogue.FindCurrentAsync(draft.Destination, draft.ProductCode, cancellationToken))?.Publication
             ?? await catalogue.PublicationAsync(draft.Destination, draft.ProductCode, draft.ProductVersion, cancellationToken);
         var purposes = publication?.Lookups?.GetValueOrDefault(PurposeLookup) ?? [];
-        return (Math.Clamp(profile?.ClearanceWindowHours ?? 24, 1, 168), publication?.MaxStayDays ?? 0, purposes);
+        return (Math.Clamp(profile?.ClearanceWindowHours ?? Settings.ApplicationPreferences.DefaultClearanceWindowHours, 1, 168), publication?.MaxStayDays ?? 0, purposes);
     }
+
+    /// <summary>The window as the traveller reads it: whole days in days, anything else in hours.</summary>
+    public static string WindowText(int hours) => hours % 24 != 0 ? $"{hours} hours" : hours == 24 ? "24 hours" : $"{hours / 24} days";
 
     public async Task<TripView> DeclareAsync(Guid accountId, TripInput input, CancellationToken cancellationToken)
     {
@@ -145,7 +148,7 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
 
         if (departure > now.AddHours(window))
         {
-            throw ServiceProblemException.Invalid("departureAt", $"{draft.Destination} opens trip clearance {window} hours before departure; ask again from {departure.AddHours(-window):yyyy-MM-dd HH:mm} UTC");
+            throw ServiceProblemException.Invalid("departureAt", $"the departure must be within {WindowText(window)} from now for {draft.Destination}; add this trip from {departure.AddHours(-window):yyyy-MM-dd HH:mm} UTC");
         }
 
         var departureDay = DateOnly.FromDateTime(departure.UtcDateTime);
@@ -174,7 +177,8 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
         }
 
         // ADR-063: a new capture proves the traveller still holds the verified passport. A failed re-check sends nothing.
-        if (!await profiles.RecheckIdentityAsync(traveller, input.FaceToken ?? string.Empty, cancellationToken, input.PortraitDg2))
+        var recheck = await profiles.RecheckIdentityAsync(traveller, input.FaceToken ?? string.Empty, cancellationToken, input.PortraitDg2);
+        if (!recheck.Passed)
         {
             throw ServiceProblemException.Invalid("faceToken", "the identity check did not pass; take a new selfie and try again");
         }
@@ -185,11 +189,13 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
         trip.StayDays = stay;
         trip.IdentityRechecked = true;
         await session.SaveAsync(trip, cancellationToken);
+        // ADR-076: the destination's officers see the selfie of this trip next to the photos of the application.
+        var photo = await photos.KeepForTripAsync(traveller.Id, trip.Id, recheck.Live, cancellationToken);
 
         // The booking reference is not sent: the destination receives booking data from carriers, not from VNTI.
         // The longest stay is judged by the destination (stay-too-long), not here.
         await session.EnqueueAsync(Deployments.Node(draft.Destination), MessageTypes.TripDeclared, MessagePurposes.PreTravelCheck, draft.Id.ToString(),
-            new TripDeclaredV1(draft.Id, trip.Id, mode, carrier, service, input.ArrivalDate, departure, purpose, stay, IdentityRechecked: true), now, cancellationToken);
+            new TripDeclaredV1(draft.Id, trip.Id, mode, carrier, service, input.ArrivalDate, departure, purpose, stay, IdentityRechecked: true, photo), now, cancellationToken);
         await vaultAudit.AppendAsync(session, new AuditEntry(traveller.AccountId.ToString(), "trip.declared", AuditOutcomes.Succeeded, TargetType: nameof(TravellerTrip), TargetId: trip.Id.ToString(), Purpose: MessagePurposes.PreTravelCheck, CorrelationId: draft.Id.ToString()), cancellationToken);
         return View(trip, draft.ApplicationNumber);
     }

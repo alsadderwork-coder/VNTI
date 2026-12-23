@@ -100,7 +100,7 @@ function body(f: FormData): SettingsBody {
 			minimumAge: num(f.get('minimumAge')) ?? 18,
 			minimumPassportValidityMonths: num(f.get('minimumPassportValidityMonths')) ?? 6,
 			chipPassportRequired: f.get('chipPassportRequired') === 'on',
-			clearanceWindowHours: num(f.get('clearanceWindowHours')) ?? 24,
+			clearanceWindowHours: num(f.get('clearanceWindowHours')) ?? 168,
 			travellerNoteFreeText: f.get('travellerNoteFreeText') === 'on',
 			// ADR-063 (walkthrough item 12): exceptions only, "CC:type" per line; every other type asked for is sent.
 			withheldDocuments: String(f.get('withheldDocuments') ?? '')

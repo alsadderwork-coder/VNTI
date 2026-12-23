@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { ArrowLeftRight, ClipboardCheck, FileText, Gavel, History, Plane, Receipt, UserRound, FolderCheck } from '@lucide/svelte';
+	import { ArrowLeftRight, ClipboardCheck, FileText, Gavel, Hand, History, Plane, Receipt, UserRound, FolderCheck } from '@lucide/svelte';
+	import DocumentViewer from '@vnti/ui/document-viewer.svelte';
 	import FormDialog from '@vnti/ui/form-dialog.svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import Table from '@vnti/ui/table.svelte';
@@ -19,8 +20,9 @@
 	import { dimensions, statusVariant } from '#lib/index.js';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
-	import { pick } from '@vnti/ui/content-languages';
 	import { P, can } from '#lib/permissions.js';
+	import ActionDialog, { type CaseAction } from './ActionDialog.svelte';
+	import CasePhoto from './CasePhoto.svelte';
 	import type { PageProps } from './$types';
 
 	const riskVariant = (level: string) => (level === 'low' ? 'success' : level === 'medium' ? 'warning' : 'destructive');
@@ -35,10 +37,7 @@
 	const reconsidering = $derived(s.status === 'UnderReconsideration');
 	const allows = (outcome: string) => !d.allowedOutcomes || d.allowedOutcomes.includes(outcome);
 	const decidable = $derived((s.status === 'UnderReview' || reconsidering) && s.claimedBy === data.me);
-	// ADR-063 (walkthrough item 13): the officer picks a reason from the country's list for the chosen outcome.
-	// Ahmad 23 December 2026: one action bar at the bottom of the case. The officer picks what to do in one card, and the
-	// bar's one button sends it.
-	type CaseAction = 'grant' | 'refuse' | 'rfi' | 'employerReview' | 'returnToStep' | 'terminate';
+	// Ahmad 23 December 2026: what the officer can do on this case, in one popup opened from the top of the page.
 	const available = $derived<CaseAction[]>([
 		...(s.openTaskStep === 'employer-change' ? (['employerReview'] as const) : []),
 		...(decidable && allows('grant') ? (['grant'] as const) : []),
@@ -47,15 +46,11 @@
 		...(data.workflow?.returnTargets.length ? (['returnToStep'] as const) : []),
 		...(data.workflow?.canTerminate ? (['terminate'] as const) : [])
 	]);
-	let picked = $state<CaseAction | null>(null);
-	const action = $derived(picked && available.includes(picked) ? picked : (available[0] ?? null));
-	const post = $derived(action === 'grant' || action === 'refuse' ? 'decide' : action);
-	const actionLabel = (a: CaseAction) =>
-		({ grant: t('case.decision.grant'), refuse: t('case.decision.refuse'), rfi: t('case.rfi'), employerReview: t('case.employer.complete'), returnToStep: t('wfc.returnTo'), terminate: t('wfc.terminate') })[a];
-	const sendLabel = $derived(
-		action === null ? '' : { grant: t('case.decision.record'), refuse: t('case.decision.record'), rfi: t('case.rfi.send'), employerReview: t('case.employer.complete'), returnToStep: t('wfc.return'), terminate: t('wfc.terminate') }[action]
-	);
-	const reasons = $derived((d.decisionReasons ?? []).filter((r) => r.outcome === action));
+	let acting = $state(false);
+	// ADR-076: the passport photo, the selfie of the identity check, and one selfie for each trip.
+	const photos = $derived(d.photos ?? []);
+	const tripPhoto = (checkId: string) => photos.find((p) => p.kind === 'trip' && p.tripCheckId === checkId);
+	const fileOf = (id: string) => `/applications/${s.id}/attachments/${id}`;
 	const chipVariant = (value: string | undefined) => (value === 'Verified' ? 'success' : value === 'Failed' ? 'destructive' : 'warning') as never;
 	const dataMatch = $derived(d.package?.evidence.find((e) => e.kind === 'DocumentDataMatch'));
 	// ADR-063 (walkthrough items 7 and 9): the home service's clone check, and whether the data match came from a printed MRZ only.
@@ -63,7 +58,6 @@
 	const printedOnly = $derived(!!dataMatch?.method?.startsWith('printed MRZ'));
 	// Actions on the case that ask for a reason, each in a dialog.
 	let holding = $state(false);
-	let rfiDocuments = $state<string[]>([]);
 	let refunding = $state(false);
 	let resolving = $state<(typeof d.screeningHits)[number] | null>(null);
 	// OP item 8: staff by display name; an actor that is not a staff account (a system job) is shown as it is.
@@ -99,12 +93,12 @@
 		[t(`employment.${e.status ?? 'employed'}` as never), e.organisation, e.role, e.country, e.registrationNumber].filter(Boolean).join(' · ');
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader
 		title={s.applicationNumber}
 		mono
 		icon={FileText}
-		backHref="/applications"
+		backHref={data.queue}
 		backLabel={t('apps.title')}
 		subtitle={`${s.productCode} v${s.productVersion}${d.package?.renewsApplicationNumber ? ` · ${t('case.renews', { number: d.package.renewsApplicationNumber })}` : ''} · ${t('case.received', { when: when(s.receivedAt) })}`}>
 		{#snippet badges()}
@@ -115,9 +109,17 @@
 			{#if d.submission?.stage === 'firstApproval'}<Badge variant="secondary">{t(d.submission.firstApprovalKind === 'home' ? 'case.stage.home' : 'case.stage.primary')}</Badge>{/if}
 			{#if s.claimedBy}<Badge variant="secondary"><span title={s.claimant?.email ?? undefined}>{mine ? t('case.claimedByYou') : t('case.claimedBy', { name: s.claimant?.name ?? nm(s.claimedBy) })}</span></Badge>{/if}
 		{/snippet}
+		{#snippet actions()}
+			{#if canClaim}<form method="POST" action="?/claim"><Button type="submit" variant={available.length ? 'outline' : 'default'}><Hand />{t('case.claim')}</Button></form>{/if}
+			{#if available.length}<Button onclick={() => (acting = true)}><Gavel />{t('case.action.title')}</Button>{/if}
+			{#if canRelease}<Button variant="outline" onclick={() => (releasing = true)}>{t('case.release')}</Button>{/if}
+			{#if canReassign}<Button variant="outline" onclick={() => (reassigning = true)}>{t('case.reassign')}</Button>{/if}
+			{#if canRefund}<Button variant="outline" onclick={() => (refunding = true)}>{t('case.payment.refund')}</Button>{/if}
+			{#if canHold}<Button variant="outline" onclick={() => (holding = true)}>{d.retention?.legalHold ? t('case.hold.lift') : t('case.hold.place')}</Button>{/if}
+		{/snippet}
 	</PageHeader>
 
-	{#if d.submission?.stage === 'firstApproval' && d.submission.waitingDestinations.length}
+	{#if d.submission?.stage === 'firstApproval' && !d.decision && d.submission.waitingDestinations.length}
 		<!-- OP item 9: who is waiting on this country's decision, at the top of the case. -->
 		<Alert title={t('case.waitingBanner.title')}>{t('case.waitingBanner.text', { countries: d.submission.waitingDestinations.map((w) => w.country).join(t('common.listSeparator')) })}</Alert>
 	{/if}
@@ -134,10 +136,10 @@
 		</div>
 	</div>
 
-	<section class="grid gap-6" class:hidden={!show('overview')}>
+	<section class="grid gap-4" class:hidden={!show('overview')}>
 
 	{#if d.previousDecisions?.length}
-		<Card class="p-4 sm:p-5">
+		<Card class="p-4 sm:p-4">
 			<h2 class="flex items-center gap-2 font-semibold"><History class="size-4" />{t('case.previous.title')}</h2>
 			<p class="text-sm text-muted-foreground">{t('case.previous.help')}</p>
 			<ul class="mt-2 grid gap-1 text-sm">
@@ -153,37 +155,6 @@
 		</Card>
 	{/if}
 
-	{#if d.submission || d.risk}
-		<div class="grid gap-4 md:grid-cols-2">
-			{#if d.submission}
-				<Card class="p-4 sm:p-5">
-					<h2 class="font-semibold">{t('case.submission')}</h2>
-					{#if d.submission.stage === 'firstApproval'}
-						<p class="text-sm">{t(d.submission.firstApprovalKind === 'home' ? 'case.submission.home' : 'case.submission.primary')}</p>
-						{#if d.submission.collectedForOthers}
-							<p class="text-sm text-muted-foreground">{t(d.submission.collectedShareRefunded ? 'case.submission.collectedRefunded' : 'case.submission.collected', { amount: String(d.submission.collectedForOthers) })}</p>
-						{/if}
-					{:else if d.submission.paidTo}
-						<p class="text-sm">{t('case.submission.paidTo', { country: d.submission.paidTo })}</p>
-					{/if}
-				</Card>
-			{/if}
-			{#if d.risk}
-				<Card class="p-4 sm:p-5">
-					<h2 class="font-semibold">{t('case.riskTitle')}</h2>
-					<p class="text-sm">{t('case.riskScore', { level: t(`risk.level.${d.risk.level}`), likelihood: d.risk.likelihood, severity: d.risk.severity })}</p>
-					{#if d.risk.matrix}<p class="text-xs text-muted-foreground">{t('case.riskMatrix')} <code dir="ltr">{d.risk.matrix}</code></p>{/if}
-					{#if d.risk.matched.length}
-						<ul class="list-disc ps-5 text-sm text-muted-foreground">
-							{#each d.risk.matched as m (m.id)}<li>{m.name}: {t(`risk.${m.axis}`)} {m.score}</li>{/each}
-						</ul>
-					{:else}<p class="text-sm text-muted-foreground">{t('case.riskNone')}</p>{/if}
-					<p class="text-xs text-muted-foreground">{t('case.riskOwn')}</p>
-				</Card>
-			{/if}
-		</div>
-	{/if}
-
 	{#if s.openTaskStep === 'employer-change'}
 		<Alert title={t('case.employer.changed')}>
 			<p class="text-sm">{t('case.employer.changedText')}</p>
@@ -197,10 +168,49 @@
 		<Alert title={t('case.hold.title')}>{d.retention.legalHoldReason} {t('case.hold.text')}</Alert>
 	{/if}
 
-	<div class="grid gap-6 lg:grid-cols-2">
+	<!-- Two columns that fill on their own, so a short card leaves no gap beside a long one. -->
+	<div class="grid items-start gap-4 lg:grid-cols-2">
+		<div class="grid min-w-0 gap-4">
+			{#if d.submission}
+				<Card class="p-4 sm:p-4">
+					<h2 class="font-semibold">{t('case.submission')}</h2>
+					{#if d.submission.stage === 'firstApproval'}
+						<p class="text-sm">{t(d.submission.firstApprovalKind === 'home' ? 'case.submission.home' : 'case.submission.primary')}</p>
+						{#if d.submission.collectedForOthers}
+							<p class="text-sm text-muted-foreground">{t(d.submission.collectedShareRefunded ? 'case.submission.collectedRefunded' : 'case.submission.collected', { amount: String(d.submission.collectedForOthers) })}</p>
+						{/if}
+					{:else if d.submission.paidTo}
+						<p class="text-sm">{t('case.submission.paidTo', { country: d.submission.paidTo })}</p>
+					{/if}
+				</Card>
+			{/if}
+			{#if d.risk}
+				<Card class="p-4 sm:p-4">
+					<h2 class="font-semibold">{t('case.riskTitle')}</h2>
+					<p class="text-sm">{t('case.riskScore', { level: t(`risk.level.${d.risk.level}`), likelihood: d.risk.likelihood, severity: d.risk.severity })}</p>
+					{#if d.risk.matrix}<p class="text-xs text-muted-foreground">{t('case.riskMatrix')} <code dir="ltr">{d.risk.matrix}</code></p>{/if}
+					{#if d.risk.matched.length}
+						<ul class="list-disc ps-5 text-sm text-muted-foreground">
+							{#each d.risk.matched as m (m.id)}<li>{m.name}: {t(`risk.${m.axis}`)} {m.score}</li>{/each}
+						</ul>
+					{:else}<p class="text-sm text-muted-foreground">{t('case.riskNone')}</p>{/if}
+					<p class="text-xs text-muted-foreground">{t('case.riskOwn')}</p>
+				</Card>
+			{/if}
 		<Card>
 			<CardHeader icon={UserRound}><CardTitle>{t('case.applicant')}</CardTitle><CardDescription>{t('case.applicant.description', { subject: d.package?.subjectId ?? '' })}</CardDescription></CardHeader>
-			<CardContent class="details-grid text-sm">
+			<CardContent class="grid gap-3">
+				{#if photos.some((p) => p.kind !== 'trip')}
+					<div class="flex flex-wrap gap-3">
+						{#each photos.filter((p) => p.kind !== 'trip') as p (p.id)}
+							<figure class="grid gap-1 text-xs text-muted-foreground">
+								<CasePhoto href={fileOf(p.id)} name={t(`case.photo.${p.kind}`)} />
+								<figcaption>{t(`case.photo.${p.kind}`)}</figcaption>
+							</figure>
+						{/each}
+					</div>
+				{/if}
+				<div class="details-grid text-sm">
 				<div class="text-muted-foreground">{t('case.name')}</div><div><bdi>{d.package?.applicant.givenNames} {d.package?.applicant.surname}</bdi></div>
 				<div class="text-muted-foreground">{t('case.dateOfBirth')}</div><div>{d.package?.applicant.dateOfBirth}</div>
 				<div class="text-muted-foreground">{t('apps.nationality')}</div><div>{d.package?.applicant.nationality}</div>
@@ -232,7 +242,7 @@
 					{/if}
 					{#if dataMatch}
 						<div class="text-xs">
-							<Badge variant={dataMatch.outcome === 'Passed' ? (printedOnly ? 'warning' : 'success') : 'destructive'}>{t(printedOnly ? (dataMatch.outcome === 'Passed' ? 'case.chip.printedMatch' : 'case.chip.printedMismatch') : dataMatch.outcome === 'Passed' ? 'case.chip.dataMatch' : 'case.chip.dataMismatch')}</Badge>
+							<Badge class="md:whitespace-normal" variant={dataMatch.outcome === 'Passed' ? (printedOnly ? 'warning' : 'success') : 'destructive'}>{t(printedOnly ? (dataMatch.outcome === 'Passed' ? 'case.chip.printedMatch' : 'case.chip.printedMismatch') : dataMatch.outcome === 'Passed' ? 'case.chip.dataMatch' : 'case.chip.dataMismatch')}</Badge>
 						</div>
 					{/if}
 				</div>
@@ -265,6 +275,7 @@
 						<div class="text-muted-foreground">{k}</div><div><bdi>{v}</bdi></div>
 					{/each}
 				{/if}
+				</div>
 			</CardContent>
 		</Card>
 
@@ -272,9 +283,11 @@
 			<Card>
 				<CardHeader icon={Plane}><CardTitle>{t('case.trips')}</CardTitle><CardDescription>{t('case.trips.description')}</CardDescription></CardHeader>
 				<CardContent>
-					<Table columns={[t('case.trips.service'), t('case.trips.date'), t('case.trips.declared'), t('apps.status'), t('case.trips.reasons')]}>
+					<Table columns={[t('case.photo.trip'), t('case.trips.service'), t('case.trips.date'), t('case.trips.declared'), t('apps.status'), t('case.trips.reasons')]}>
 							{#each data.trips as trip (trip.id)}
+								{@const selfie = tripPhoto(trip.id)}
 								<tr>
+									<td>{#if selfie}<CasePhoto href={fileOf(selfie.id)} name={t('case.photo.trip')} small />{:else}-{/if}</td>
 									<td>{t(`case.trips.mode.${trip.mode}`)}{trip.serviceNumber ? ` · ${trip.serviceNumber}` : ''}{trip.carrier ? ` · ${trip.carrier}` : ''}{#if trip.departureAt}<div class="text-xs text-muted-foreground">{t('case.trips.departs', { when: when(trip.departureAt) })}</div>{/if}</td>
 									<td><span dir="ltr">{trip.arrivalDate}</span></td>
 									<td class="text-xs">
@@ -301,8 +314,9 @@
 				</CardContent>
 			</Card>
 		{/if}
+		</div>
 
-		<Card>
+		<Card class="min-w-0">
 			<CardHeader icon={FolderCheck}><CardTitle>{t('case.evidence')}</CardTitle><CardDescription>{t('case.evidence.description')}</CardDescription></CardHeader>
 			<CardContent>
 				<Table columns={[t('case.evidence.kind'), t('case.evidence.outcome'), { label: t('case.evidence.confidence'), end: true }, t('case.evidence.provider')]}>
@@ -325,7 +339,7 @@
 								<span class="min-w-0 text-xs break-all text-muted-foreground" dir="auto">{a.fileName}</span>
 								<span class="text-xs text-muted-foreground">{Math.max(1, Math.round(a.sizeBytes / 1024))} KB</span>
 								{#if a.available}
-									<a class="ms-auto text-sm font-medium text-primary underline-offset-4 hover:underline" href={`/applications/${s.id}/attachments/${a.id}`} download>{t('case.attachments.open')}</a>
+									<DocumentViewer class="ms-auto" href={fileOf(a.id)} name={a.fileName} mediaType={a.mediaType} {t} />
 								{:else}
 									<span class="ms-auto text-xs text-muted-foreground">{t('case.attachments.removed')}</span>
 								{/if}
@@ -392,7 +406,7 @@
 
 	</section>
 
-	<section class="grid gap-6" class:hidden={!show('findings')}>
+	<section class="grid gap-4" class:hidden={!show('findings')}>
 	<Card>
 		<CardHeader icon={ClipboardCheck}>
 			<CardTitle>{t('case.findings')}</CardTitle>
@@ -418,7 +432,7 @@
 
 	</section>
 
-	<section class="grid gap-6" class:hidden={!show('decision')}>
+	<section class="grid gap-4" class:hidden={!show('decision')}>
 	{#if reconsidering}
 		<Alert title={t('case.reconsideration.title')}>{t('case.reconsideration.text')}</Alert>
 	{/if}
@@ -431,73 +445,7 @@
 		<Alert>{t('case.claimFirst')}</Alert>
 	{/if}
 
-	{#if action}
-		<Card>
-			<CardHeader icon={Gavel}>
-				<CardTitle>{t('case.action.title')}</CardTitle>
-				<CardDescription>{post === 'decide' ? t('case.decision.description') : action === 'rfi' ? t('case.rfi.description') : action === 'employerReview' ? t('case.employer.changedText') : t('wfc.help')}</CardDescription>
-			</CardHeader>
-			<CardContent>
-				<form id="case-action" method="POST" action={`?/${post}`} class="grid gap-4">
-					<fieldset>
-						<legend class="mb-2 text-sm font-medium">{t('case.action.choose')}</legend>
-						<div class="flex flex-wrap gap-2">
-							{#each available as a (a)}
-								<label class="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-									<input type="radio" name="caseAction" value={a} checked={action === a} onchange={() => (picked = a)} />{actionLabel(a)}
-								</label>
-							{/each}
-						</div>
-					</fieldset>
-					{#key action}
-						<div class="grid max-w-3xl gap-3">
-							{#if post === 'decide'}
-								<input type="hidden" name="outcome" value={action === 'grant' ? 'Grant' : 'Refuse'} />
-								<Label>{t('case.decision.reason')}<Select name="reasonCode" required>
-									<option value="" disabled selected>{t('case.decision.reasonPick')}</option>
-									{#each reasons as r (r.code)}<option value={r.code}>{pick(r.label, page.data.locale)}</option>{/each}
-								</Select></Label>
-								<Label>{t('case.decision.internalNote')}<Textarea name="reasonText" required={action === 'refuse'} /><span class="font-normal text-muted-foreground">{t('case.decision.internalNoteHelp')}</span></Label>
-								{#if d.travellerNoteAllowed}
-									<Label>{t('case.decision.travellerNote')}<Textarea name="travellerNote" maxlength={1000} /><span class="font-normal text-muted-foreground">{t('case.decision.travellerNoteHelp')}</span></Label>
-								{/if}
-							{:else if action === 'rfi'}
-								<Label>{t('case.rfi.question')}<Textarea name="question" required /></Label>
-								<Label>{t('case.rfi.days')}<Input name="days" type="number" min="1" max="30" placeholder={t('case.rfi.daysDefault')} /></Label>
-								<fieldset class="grid gap-2 text-sm">
-									<legend class="mb-1 font-medium">{t('case.rfi.documentsAsk')}</legend>
-									{#each rfiDocuments as _, i (i)}
-										<div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
-											<Input name="documentName" maxlength={100} bind:value={rfiDocuments[i]} placeholder={t('case.rfi.documentPlaceholder')} aria-label={t('case.rfi.documentName')} />
-											<label class="flex items-center gap-1 text-xs"><input type="checkbox" name="documentRequired" value={String(i)} checked />{t('case.rfi.required')}</label>
-											<Button type="button" variant="ghost" size="sm" aria-label={t('case.rfi.removeDocument')} onclick={() => (rfiDocuments = rfiDocuments.filter((_, j) => j !== i))}>×</Button>
-										</div>
-									{/each}
-									{#if rfiDocuments.length < 10}<div><Button type="button" variant="ghost" size="sm" onclick={() => (rfiDocuments = [...rfiDocuments, ''])}>{t('case.rfi.addDocument')}</Button></div>{/if}
-								</fieldset>
-								{#if data.rfiForms.length}
-									<Label>{t('case.rfi.formAsk')}
-										<Select name="formCode">
-											<option value="">{t('case.rfi.noForm')}</option>
-											{#each data.rfiForms as fm (fm.code)}<option value={fm.code}>{pick(fm.name, page.data.locale) || fm.code}</option>{/each}
-										</Select>
-									</Label>
-								{/if}
-							{:else if action === 'employerReview'}
-								<Label>{t('case.employer.note')}<Input name="reason" required maxlength={1000} /></Label>
-							{:else}
-								{#if action === 'returnToStep'}
-									<Label>{t('wfc.returnTo')}<Select name="stepId" required>{#each data.workflow?.returnTargets ?? [] as target (target.stepId)}<option value={target.stepId}>{target.name ?? target.stepId} ({target.type})</option>{/each}</Select></Label>
-								{/if}
-								<Label>{t('wfc.reason')}<Textarea name="reason" required minlength={3} rows={2} /></Label>
-							{/if}
-						</div>
-					{/key}
-				</form>
-			</CardContent>
-		</Card>
-	{/if}
-
+	{#if !d.decision}<p class="text-sm text-muted-foreground">{t('case.decision.none')}</p>{/if}
 	{#if d.decision}
 		<Card>
 			<CardHeader icon={Gavel}><CardTitle>{d.decision.stage === 'Reconsideration' ? t('case.decision.onReconsideration') : t('case.decision')}</CardTitle></CardHeader>
@@ -523,8 +471,8 @@
 
 	</section>
 
-	<section class="grid gap-6" class:hidden={!show('history')}>
-	<div class="grid gap-6 lg:grid-cols-2">
+	<section class="grid gap-4" class:hidden={!show('history')}>
+	<div class="grid items-start gap-4 lg:grid-cols-2">
 		<Card>
 			<CardHeader icon={Receipt}><CardTitle>{t('case.requestsAndPayment')}</CardTitle></CardHeader>
 			<CardContent class="grid gap-3 text-sm">
@@ -592,26 +540,9 @@
 		<ArrowLeftRight class="size-4" />{t('case.countryRequests', { count: data.crossBorder.length })}
 	</a>
 	</section>
-
-	{#if action || canClaim || canRelease || canReassign || canHold || canRefund}
-		<div class="sticky bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-xl border bg-background/90 p-3 backdrop-blur" role="group" aria-label={t('ui.actions')}>
-			{#if canClaim}<form method="POST" action="?/claim"><Button type="submit">{t('case.claim')}</Button></form>{/if}
-			{#if action}
-				{#if show('decision')}
-					<Button type="submit" form="case-action" variant={action === 'terminate' ? 'destructive' : canClaim ? 'outline' : 'default'}>{sendLabel}</Button>
-				{:else}
-					<Button type="button" variant={canClaim ? 'outline' : 'default'} onclick={() => (tab = 'decision')}>{t('case.action.title')}</Button>
-				{/if}
-			{/if}
-			<div class="ms-auto flex flex-wrap items-center gap-2">
-				{#if canRelease}<Button variant="outline" onclick={() => (releasing = true)}>{t('case.release')}</Button>{/if}
-				{#if canReassign}<Button variant="outline" onclick={() => (reassigning = true)}>{t('case.reassign')}</Button>{/if}
-				{#if canRefund}<Button variant="outline" onclick={() => (refunding = true)}>{t('case.payment.refund')}</Button>{/if}
-				{#if canHold}<Button variant="outline" onclick={() => (holding = true)}>{d.retention?.legalHold ? t('case.hold.lift') : t('case.hold.place')}</Button>{/if}
-			</div>
-		</div>
-	{/if}
 </div>
+
+<ActionDialog bind:open={acting} {available} detail={d} workflow={data.workflow} forms={data.rfiForms} documents={data.rfiDocuments} />
 
 <FormDialog bind:open={holding} title={d.retention?.legalHold ? t('case.hold.lift') : t('case.hold.place')} description={s.applicationNumber} action="?/legalHold" hidden={{ hold: String(!d.retention?.legalHold) }} submitLabel={d.retention?.legalHold ? t('case.hold.lift') : t('case.hold.place')} cancelLabel={t('ui.cancel')}>
 	<Label>{d.retention?.legalHold ? t('case.hold.liftReason') : t('case.hold.placeReason')}<Textarea name="reason" required rows={3} /></Label>

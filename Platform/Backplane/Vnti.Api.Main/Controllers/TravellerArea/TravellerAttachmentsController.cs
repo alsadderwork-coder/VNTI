@@ -5,6 +5,7 @@ using Vnti.Api.Common.Mvc;
 using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Security;
 using Vnti.Infra.Services.Attachments;
+using Vnti.Infra.Services.Travellers;
 
 namespace Vnti.Api.Main.Controllers.TravellerArea;
 
@@ -35,6 +36,24 @@ public sealed class TravellerAttachmentsController : ControllerBase
     {
         var user = User;
         return Results.Ok(await svc.UploadAsync(user.AccountId(), upload, ct));
+    }
+
+    [HttpGet("attachments/{id:guid}/content")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> Open([FromRoute] Guid id, [FromServices] SvcAttachments svc, CancellationToken ct)
+    {
+        var (fileName, mediaType, content) = await svc.OpenAsync(User.AccountId(), id, ct);
+        return Results.File(content, mediaType, fileName);
+    }
+
+    // ADR-076: the traveller sees the same passport photo and selfie the officers see.
+    [HttpGet("profile/photos/{kind}")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> Photo([FromRoute] string kind, [FromServices] SvcProfile profiles, [FromServices] SvcFacePhotos photos, CancellationToken ct)
+    {
+        var traveller = await profiles.GetTravellerAsync(User.AccountId(), ct);
+        var (mediaType, content) = await photos.OpenAsync(traveller.Id, SvcFacePhotos.CodeOf(kind), User.Subject(), purpose: null, ct);
+        return Results.File(content, mediaType);
     }
 
     [HttpDelete("attachments/{id:guid}")]

@@ -1,3 +1,4 @@
+using Vnti.Core.Services.Identity;
 using System.Text.Json;
 using NHibernate;
 using NHibernate.Linq;
@@ -78,7 +79,13 @@ public sealed record CaseDetail(
     IReadOnlyList<Settings.DecisionReason>? DecisionReasons = null,
     bool TravellerNoteAllowed = false,
     IReadOnlyList<PreviousDecisionView>? PreviousDecisions = null,
-    IReadOnlyDictionary<string, Identity.StaffRef>? Staff = null);
+    IReadOnlyDictionary<string, Identity.StaffRef>? Staff = null,
+    IReadOnlyList<CasePhotoView>? Photos = null);
+
+/// <summary>ADR-076: a photo of the applicant received with the application or a trip, opened like a document (audited).</summary>
+/// <param name="Kind">passport, live or trip.</param>
+/// <param name="TripCheckId">For a trip selfie, the trip check it belongs to.</param>
+public sealed record CasePhotoView(Guid Id, string Kind, Guid? TripCheckId, DateTimeOffset TakenAt);
 
 /// <summary>ADR-059: an answer with the label it was asked with; Form names the applicant form the field came from.</summary>
 public sealed record CaseAnswerView(string Id, string Label, string Value, string? Form);
@@ -121,7 +128,8 @@ public sealed partial class SvcCaseReview(
     Settings.CountrySettingsCache settings,
     SvcOwnHistory history,
     Identity.SvcStaffDirectory staff,
-    Workflow.SvcCountryForms forms)
+    Workflow.SvcCountryForms forms,
+    Workflow.SvcCountryLookups lookups)
 {
     public const int MaxRfiDays = 30;
     public const int MaxTravellerNote = 1000;
@@ -154,6 +162,9 @@ public sealed partial class SvcCaseReview(
         // OP item 8: every staff member on the page by display name (email on hover), never the account id.
         var rules = await RulesAsync(application, cancellationToken);
         var names = await staff.NamesAsync(new[] { task?.ClaimedBy, decision?.DecidedBy }.Concat(events.Select(e => e.Actor)).Concat(hits.Select(h => h.ResolvedBy)).Concat(requests.Select(r => r.RequestedBy)), cancellationToken);
+        var photos = (await session.Query<CaseAttachment>().Where(a => a.ApplicationId == id && a.RequirementCode.StartsWith("face:") && (a.ContentProtected != null || a.ContentKey != null))
+                .Select(a => new { a.Id, a.RequirementCode, a.ReceivedAt }).ToListAsync(cancellationToken))
+            .OrderBy(p => p.ReceivedAt).Select(p => new CasePhotoView(p.Id, FacePhotos.KindOf(p.RequirementCode), FacePhotos.TripOf(p.RequirementCode), p.ReceivedAt)).ToList();
         return new CaseDetail(
             Summarise(application, task) with { Claimant = task?.ClaimedBy is { } by ? names[by] : null },
             application.ContentRedactedAt is null ? caseStatus.ReadPackage(application) : null,
@@ -180,7 +191,8 @@ public sealed partial class SvcCaseReview(
             (countrySettings.Applications ?? new Settings.ApplicationPreferences()).TravellerNoteFreeText,
             // ADR-063 (walkthrough item 5): this country's own earlier decisions on the person.
             await history.ForAsync(application, cancellationToken),
-            names);
+            names,
+            photos);
     }
 
     /// <summary>OP item 12: the pinned version's rules by id, so findings can be named in plain language. An unreadable definition gives none.</summary>
@@ -245,7 +257,7 @@ public sealed partial class SvcCaseReview(
 
     private async Task<IReadOnlyList<CaseAttachmentView>> AttachmentsAsync(DestinationApplication application, CancellationToken cancellationToken)
     {
-        var rows = await unitOfWork.Session.Query<CaseAttachment>().Where(a => a.ApplicationId == application.Id).OrderBy(a => a.RequirementCode).ToListAsync(cancellationToken);
+        var rows = await unitOfWork.Session.Query<CaseAttachment>().Where(a => a.ApplicationId == application.Id && !a.RequirementCode.StartsWith("face:")).OrderBy(a => a.RequirementCode).ToListAsync(cancellationToken);
         if (rows.Count == 0)
         {
             return [];
@@ -433,10 +445,21 @@ public sealed partial class SvcCaseReview(
 
     private static string Truncate(string text, int max) => text.Length <= max ? text : text[..max];
 
+    /// <summary>The documents an officer can ask for, with their labels.</summary>
+    public async Task<IReadOnlyList<LookupOption>> RequestableDocumentsAsync(CancellationToken cancellationToken) =>
+        InformationDocuments.Choices((await lookups.ActiveAsync(cancellationToken)).GetValueOrDefault(InformationDocuments.LookupCode));
+
     public async Task RequestInformationAsync(Guid applicationId, string question, int respondWithinDays, IReadOnlyList<RequestedDocument>? documentsAsked, string? formCode, string actor, CancellationToken cancellationToken)
     {
-        // ADR-071: the officer names the documents to upload (each required or optional) and may add a form.
-        var asked = documentsAsked is { Count: > 0 } ? documentsAsked.Select(d => d with { Name = d.Name?.Trim() ?? string.Empty }).ToList() : null;
+        // ADR-071: the officer chooses the documents to upload (each required or optional) and may add a form. Ahmad 23
+        // December 2026: they come from the country's lookup, plus the additional documents the note describes.
+        string? unknown = null;
+        var asked = documentsAsked is { Count: > 0 } ? InformationDocuments.Resolve(documentsAsked, await RequestableDocumentsAsync(cancellationToken), Workflow.SvcCountryLookups.DefaultLanguage, out unknown) : null;
+        if (unknown is not null)
+        {
+            throw ServiceProblemException.Invalid("documents", unknown);
+        }
+
         if (new InformationStepConfig("documents", Documents: asked).Problems().FirstOrDefault() is { } documentProblem)
         {
             throw ServiceProblemException.Invalid("documents", documentProblem);
@@ -444,7 +467,7 @@ public sealed partial class SvcCaseReview(
 
         if (string.IsNullOrWhiteSpace(question) || question.Length > 2000)
         {
-            throw ServiceProblemException.Invalid("question", "a question of up to 2000 characters is required");
+            throw ServiceProblemException.Invalid("question", "write a note of up to 2000 characters saying what you need");
         }
 
         if (respondWithinDays is < 1 or > MaxRfiDays)

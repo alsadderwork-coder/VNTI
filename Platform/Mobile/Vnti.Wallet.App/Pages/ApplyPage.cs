@@ -44,7 +44,7 @@ public sealed class ApplyPage : ContentPage
             _mode,
             selectAll,
             _products,
-            Ui.Card(new HorizontalStackLayout { Spacing = 8, Children = { consent, new Label { Text = "I consent to sending my verified profile, answers and documents to the destinations I selected. The service of the country where I registered sends them for me and can see which destinations I apply to, what I send, and the status (not the reasons) of my trip clearances.", VerticalOptions = LayoutOptions.Center, WidthRequest = 280, FontSize = 13 } } }),
+            Ui.Card(new HorizontalStackLayout { Spacing = 8, Children = { consent, new Label { Text = "I consent to sending my verified profile, answers, documents and face photos (the photo from my passport and the photo taken in my identity check) to the destinations I selected. When I ask for clearance for a trip, the photo taken for it also goes to that destination. Fingerprints, iris data and biometric templates are not sent. The service of the country where I registered sends them for me and can see which destinations I apply to, what I send, and the status (not the reasons) of my trip clearances.", VerticalOptions = LayoutOptions.Center, WidthRequest = 280, FontSize = 13 } } }),
             submit);
     }
 
@@ -70,16 +70,16 @@ public sealed class ApplyPage : ContentPage
         // ADR-040: the home refuses a submission without the required documents; say which first.
         var missing = chosen.SelectMany(r => (r.Item.Publication.Attachments ?? [])
             .Where(a => a.Required && !_uploads.Any(u => ((u.Destination == r.Item.Destination && u.ProductCode == r.Item.ProductCode) || u.Destination == "*") && u.RequirementCode == a.Code))
-            .Select(a => $"{r.Item.Name}: {RichContent.Text(a.Label, r.Item.Publication.DefaultLanguage, a.Code)}")).ToList();
+            .Select(a => RichContent.Text(a.Label, r.Item.Publication.DefaultLanguage, a.Code))).ToList();
         if (_homeAsking is { } asking)
         {
             missing.InsertRange(0, (asking.Publication.Attachments ?? []).Where(a => a.Required && !_uploads.Any(u => u.Destination == "*" && u.RequirementCode == a.Code))
-                .Select(a => $"{asking.Name}: {RichContent.Text(a.Label, asking.Publication.DefaultLanguage, a.Code)}"));
+                .Select(a => RichContent.Text(a.Label, asking.Publication.DefaultLanguage, a.Code)));
         }
 
         if (missing.Count > 0)
         {
-            await DisplayAlertAsync("Documents needed", string.Join("\n", missing), "OK");
+            await DisplayAlertAsync("Documents needed", string.Join("\n", missing.Distinct()), "OK");
             return;
         }
 

@@ -31,6 +31,8 @@
 	const profileHas = (code: string) => data.uploads.some((u) => u.destination === '*' && u.requirementCode === code);
 	const missing = (item: CatalogueItem) => (item.publication.attachments ?? []).filter((r) => r.required && !profileHas(r.code));
 	const blocked = $derived(chosenItems.filter((i) => missing(i).length > 0));
+	// Ahmad 23 December 2026: which documents are missing, not which country asks for them.
+	const missingNames = $derived([...new Map(blocked.flatMap((i) => missing(i).map((r) => [r.code, text(r.label, locale, i.publication.defaultLanguage) || r.code] as const))).values()]);
 
 	// ADR-049 decision 1, ADR-051 decision 1: who decides first. For a citizen of a country that is not a member, the
 	// member country that holds the profile; it must be part of the application.
@@ -57,7 +59,7 @@
 	const inputType = (kind: string) => (kind === 'number' ? 'number' : kind === 'date' ? 'date' : 'text');
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={data.amend ? t('apply.amend.title') : t('apply.title')} subtitle={data.amend ? t('apply.amend.lead') : t('apply.lead')} icon={SquarePen} />
 	{#if data.amend}
 		<Alert title={t('apply.amend.note', { country: country(data.amend.firstApprover) })}>
@@ -89,7 +91,7 @@
 		</div>
 	{/if}
 
-	<form method="POST" class="grid gap-6">
+	<form method="POST" class="grid gap-4">
 		{#each data.catalogue as item (key(item))}
 			<Card class={chosen.includes(key(item)) ? 'border-primary ring-4 ring-primary/12 transition-shadow' : 'transition-shadow hover:border-primary/40'}>
 				<CardHeader>
@@ -147,7 +149,7 @@
 						{@const applicantForm = formFor(item.publication.forms, data.nationality)}
 						{#if applicantForm?.layout}
 							<!-- ADR-059: the form this country set for the traveller's nationality. -->
-							<div class="grid gap-4 rounded-xl border border-primary/25 bg-primary/[0.03] p-4 sm:p-5">
+							<div class="grid gap-4 rounded-xl border border-primary/25 bg-primary/[0.03] p-4 sm:p-4">
 								<div class="flex items-center gap-2 font-medium"><FileText class="size-4 text-primary" />{text(applicantForm.name, locale, item.publication.defaultLanguage) || t('apply.form')}</div>
 								<ApplicantFormView layout={applicantForm.layout} language={locale} defaultLanguage={item.publication.defaultLanguage ?? 'en'} lookups={item.publication.lookups} namePrefix={`${key(item)}:`} chooseLabel={t('apply.choose')} />
 							</div>
@@ -218,7 +220,7 @@
 					</label>
 					{#if blocked.length}
 						<Alert variant="destructive" title={t('apply.docs.missing')}>
-							{#each blocked as i (key(i))}<div>{country(i.destination)}: {missing(i).map((r) => text(r.label, locale, i.publication.defaultLanguage) || r.code).join(', ')}</div>{/each}
+							{#each missingNames as name (name)}<div>{name}</div>{/each}
 							<a class="font-medium underline" href="/profile#documents">{t('apply.docs.toProfile')}</a>
 						</Alert>
 					{/if}

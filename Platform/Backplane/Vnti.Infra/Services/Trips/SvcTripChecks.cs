@@ -1,3 +1,5 @@
+using Vnti.Core.Services.Identity;
+using Vnti.Infra.Storage;
 using NHibernate;
 using NHibernate.Linq;
 using Vnti.Core.Domain.Common;
@@ -40,7 +42,7 @@ public sealed record TripCheckView(Guid Id, string Mode, string? Carrier, string
 /// longer than the product allows is a record problem; a workflow with auto-clear off holds a clean trip for an officer.
 /// A trip nobody answers in time is not refused: the traveller is processed at the border as usual.
 /// </summary>
-public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, TimeProvider timeProvider)
+public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, TimeProvider timeProvider, SvcCaseStatus caseStatus, DocumentContent documents)
 {
     public const string Actor = "trip-check";
 
@@ -71,6 +73,14 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
         check.StayDays = trip.StayDays is >= 1 and <= 365 ? trip.StayDays : null;
         check.IdentityRechecked = trip.IdentityRechecked;
         await session.SaveAsync(check, cancellationToken);
+        // ADR-076: the selfie of the traveller's identity re-check, kept with the case like its other documents.
+        if (application.ContentRedactedAt is null && FacePhotos.Accept(trip.Photo, FacePhotos.Trip(trip.TripId)) is not null)
+        {
+            var photo = CaseAttachment.Create(Guid.CreateVersion7(), application.Id, FacePhotos.Trip(check.Id), trip.Photo!.FileName, trip.Photo.MediaType, trip.Photo.SizeBytes, trip.Photo.Sha256, timeProvider.GetUtcNow());
+            await documents.SetAsync(photo, DocumentContent.CaseAttachments, caseStatus.Protector.Protect(trip.Photo.ContentBase64!), cancellationToken);
+            await session.SaveAsync(photo, cancellationToken);
+        }
+
         await audit.AppendAsync(session, new AuditEntry(Actor, "trip.received", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(TripCheck), TargetId: check.Id.ToString(), Purpose: MessagePurposes.PreTravelCheck, CorrelationId: trip.DraftId.ToString()), cancellationToken);
 
         var reasons = await RecordProblemsAsync(application, check.ArrivalDate, cancellationToken, check.StayDays);

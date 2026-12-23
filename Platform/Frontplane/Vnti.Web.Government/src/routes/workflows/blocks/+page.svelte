@@ -20,7 +20,7 @@
 	const codes = $derived([...new Set(data.blocks.map((b) => b.code))]);
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('nav.blocks')} subtitle={t('blk.description')} icon={Boxes}>
 		{#snippet actions()}<Button size="sm" onclick={() => (open = true)}><Plus class="size-4" />{t('blk.new')}</Button>{/snippet}
 	</PageHeader>
@@ -31,7 +31,7 @@
 			{@const versions = data.blocks.filter((b) => b.code === code).sort((a, b) => b.versionNumber - a.versionNumber)}
 			{@const latest = versions[0]}
 			{@const published = versions.find((v) => v.status === 'Published')}
-			<Card class="grid gap-3 p-4 sm:p-5">
+			<Card class="grid gap-3 p-4 sm:p-4">
 				<div class="flex flex-wrap items-center gap-2">
 					<span class="font-semibold">{latest.name}</span>
 					<code class="rounded bg-muted px-1.5 text-xs">{code}</code>

@@ -551,7 +551,7 @@ public static class PkdReader
 /// <summary>The register's KYC check of a passport of its country (ADR-050).</summary>
 public static class CivilRegisterCheck
 {
-    public sealed record Outcome(bool Passed, string Reason, bool HasPhoto);
+    public sealed record Outcome(bool Passed, string Reason, bool HasPhoto, Guid? PersonId = null);
 
     public static async Task<Outcome?> CheckAsync(CivilRegisterOptions options, ICivilRegisterStore store, KycRequest request, DateOnly today, CancellationToken ct)
     {
@@ -573,7 +573,7 @@ public static class CivilRegisterCheck
 
         return person.PassportExpiry < today
             ? new(false, "the civil register shows the passport expired", person.HasPhoto)
-            : new(true, "matches the civil register", person.HasPhoto);
+            : new(true, "matches the civil register", person.HasPhoto, person.Id);
     }
 
     public static string Normalise(string value) => string.Join(' ', value.Trim().ToUpperInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries));

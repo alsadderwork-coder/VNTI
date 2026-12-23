@@ -11,7 +11,7 @@
 </script>
 
 <h1 class="text-3xl font-medium tracking-tight">{t('login.title')}</h1>
-<p class="mt-1.5 mb-6 text-sm text-pretty text-muted-foreground">{t('login.lead')}</p>
+<p class="mt-1.5 mb-4 text-sm text-pretty text-muted-foreground">{t('login.lead')}</p>
 <form method="POST" class="grid gap-4">
 	{#if data.verified}<Alert>{t('login.verified')}</Alert>{/if}
 	{#if data.reset}<Alert>{t('reset.done')}</Alert>{/if}

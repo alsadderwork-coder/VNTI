@@ -49,7 +49,7 @@
 </script>
 
 <div class="grid min-h-screen bg-background lg:grid-cols-[1.15fr_1fr] lg:gap-4 lg:p-4">
-	<aside class="brand-panel m-3 mb-0 flex flex-col justify-between gap-6 rounded-panel p-5 sm:p-8 lg:m-0 lg:p-11">
+	<aside class="brand-panel m-3 mb-0 flex flex-col justify-between gap-4 rounded-panel p-4 sm:p-6 lg:m-0 lg:p-8">
 		<div class="flex items-center gap-3 leading-tight">
 			<BrandMark />
 			<span class="grid min-w-0">
@@ -65,7 +65,7 @@
 	</aside>
 	<div class="flex min-w-0 flex-col">
 		<div class="flex flex-wrap items-center justify-end gap-1 px-4 py-3 text-sm">{@render header?.()}</div>
-		<main class="m-auto grid w-full max-w-md gap-8 px-4 pt-4 pb-12 sm:px-6">
+		<main class="m-auto grid w-full max-w-md gap-5 px-4 pt-4 pb-6 sm:px-6">
 			<div>{@render children()}</div>
 			{#if testUsers.length}
 				<section aria-label={testUsersTitle} class="overflow-hidden rounded-xl border border-dashed border-primary/40 bg-card">

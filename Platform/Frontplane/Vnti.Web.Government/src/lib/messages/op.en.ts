@@ -355,11 +355,6 @@ export const opEn = {
 	"sn.bell": "Notifications",
 	"sn.bellUnread": "Notifications, {n} unread",
 	"case.rfi.documentsAsk": "Documents to upload",
-	"case.rfi.documentPlaceholder": "e.g. Bank statement",
-	"case.rfi.documentName": "Document name",
-	"case.rfi.required": "Required",
-	"case.rfi.removeDocument": "Remove document",
-	"case.rfi.addDocument": "+ Add a document",
 	"case.rfi.formAsk": "Form to fill in",
 	"case.rfi.noForm": "No form"
 };

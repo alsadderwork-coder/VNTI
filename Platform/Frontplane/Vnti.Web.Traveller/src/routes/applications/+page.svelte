@@ -68,7 +68,7 @@
 	});
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('applications.title')} subtitle={t('applications.lead')} icon={FileText}>
 		{#snippet actions()}{#if !data.open || data.canAdd}<Button href="/apply"><Plus />{data.open ? t('applications.addCountries') : t('applications.new')}</Button>{/if}{/snippet}
 	</PageHeader>
@@ -91,7 +91,7 @@
 			<h2 class="text-lg font-semibold tracking-tight">{t('applications.submissions')}</h2>
 			<p class="text-xs text-muted-foreground">{t('applications.oneRule')}</p>
 			{#each data.submissions as sub (sub.id)}
-				<div class="grid gap-5 rounded-[1.5rem] border bg-card p-5 text-sm shadow-soft sm:p-6">
+				<div class="grid gap-4 rounded-[1.5rem] border bg-card p-4 text-sm shadow-soft sm:p-5">
 					<div class="flex flex-wrap items-center gap-2">
 						{#if sub.main && sub.subStatus}
 							<Badge variant={sub.main === 'Completed' ? 'outline' : 'secondary'}>{t(`status.main.${sub.main}`)}</Badge>
@@ -191,7 +191,7 @@
 						<div class="text-xs text-muted-foreground">{t('applications.respondBy', { when: f.dateTime(ir.respondBy) })}</div>
 						{#each ir.documents ?? [] as doc, i (i)}
 							<Label>
-								<span>{doc.name}{#if doc.required} <span class="text-destructive">*</span>{/if}</span>
+								<span>{doc.name}</span>
 								<input type="file" name={`rfi-${i + 1}`} accept="application/pdf,image/jpeg,image/png" required={doc.required} class="text-sm file:me-3 file:rounded-md file:border file:bg-muted file:px-3 file:py-1.5" />
 							</Label>
 						{/each}

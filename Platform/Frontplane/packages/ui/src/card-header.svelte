@@ -13,8 +13,8 @@
 	}: HTMLAttributes<HTMLDivElement> & { icon?: Component<{ class?: string }>; actions?: Snippet; children?: Snippet } = $props();
 </script>
 
-<div data-slot="card-header" class={cn('flex flex-wrap items-start gap-3 px-4 sm:px-5', className)} {...rest}>
-	{#if Icon}<span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary" aria-hidden="true"><Icon class="size-4" /></span>{/if}
-	<div class="grid min-w-0 flex-1 basis-40 gap-1.5">{@render children?.()}</div>
+<div data-slot="card-header" class={cn('flex flex-wrap items-start gap-2.5 px-4', className)} {...rest}>
+	{#if Icon}<span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary" aria-hidden="true"><Icon class="size-4" /></span>{/if}
+	<div class="grid min-w-0 flex-1 basis-40 gap-0.5">{@render children?.()}</div>
 	{#if actions}<div class="flex flex-wrap items-center gap-2">{@render actions()}</div>{/if}
 </div>

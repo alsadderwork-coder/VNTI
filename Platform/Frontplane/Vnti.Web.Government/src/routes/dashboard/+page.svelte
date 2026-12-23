@@ -39,7 +39,7 @@
 	</Card>
 {/snippet}
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('dash.title')} subtitle={t('dash.description', { from: when(r.from), to: when(r.to) })} icon={LayoutDashboard}>
 		{#snippet actions()}<Button href={`/dashboard/export${data.query ? `?from=${data.from}&to=${data.to}` : ''}`} variant="outline"><Download />{t('dash.csv')}</Button>{/snippet}
 	</PageHeader>

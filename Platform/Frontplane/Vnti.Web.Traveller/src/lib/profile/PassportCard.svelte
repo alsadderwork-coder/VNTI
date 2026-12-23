@@ -33,8 +33,9 @@
 	const activeDocument = $derived(profile.documents.find((d) => d.status === 'Active' && d.documentType === 'P'));
 	const typeLabel = (code: string) => data.documentTypes.find((t) => t.code === code)?.label ?? code;
 	const nationality = $derived(profile.registeredNationality ?? profile.personal?.nationality ?? '');
-	// Embedded in one Save with a passport already active, the fields add a new passport only when filled in.
-	const passportRequired = $derived(!embedded || !activeDocument);
+	// Embedded, the fields show the passport in use (Ahmad 23 December 2026: going back must not show them empty). The
+	// server saves them only when one was changed. The profile page's own "add" form starts empty.
+	const kept = $derived(embedded ? activeDocument : undefined);
 </script>
 
 <Card>
@@ -60,10 +61,10 @@
 		{#if embedded && activeDocument}<p class="text-sm text-muted-foreground">{t('profile.documents.newOnly')}</p>{/if}
 		<svelte:element this={embedded ? 'div' : 'form'} method={embedded ? undefined : 'POST'} action={embedded ? undefined : `${action}?/document`} class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
 			{#if form?.section === 'document' && form.error}<Alert variant="destructive" class="sm:col-span-full">{form.error}</Alert>{/if}
-			<Label>{t('profile.documents.documentType')}<Select name="documentType">{#each data.documentTypes as t (t.code)}<option value={t.code}>{t.label}</option>{/each}</Select></Label>
-			<Label>{t('profile.documents.issuingState')}<CountrySelect name="issuingCountry" required={passportRequired} value={nationality} options={world} scopeLabel={scopeWorld} placeholder={t('country.search')} noResults={t('country.none')} /></Label>
-			<Label>{t('profile.documents.documentNumber')}<Input name="number" required={passportRequired} /></Label>
-			<Label>{t('profile.documents.expiryDate')}<DatePicker name="expiresOn" required={passportRequired} min={tomorrow} locale={data.locale} placeholder={t('date.choose')} /></Label>
+			<Label>{t('profile.documents.documentType')}<Select name="documentType" value={kept?.documentType ?? 'P'}>{#each data.documentTypes as t (t.code)}<option value={t.code}>{t.label}</option>{/each}</Select></Label>
+			<Label>{t('profile.documents.issuingState')}<CountrySelect name="issuingCountry" required value={kept?.issuingCountry ?? nationality} options={world} scopeLabel={scopeWorld} placeholder={t('country.search')} noResults={t('country.none')} /></Label>
+			<Label>{t('profile.documents.documentNumber')}<Input name="number" required value={kept?.number ?? ''} dir="ltr" /></Label>
+			<Label>{t('profile.documents.expiryDate')}<DatePicker name="expiresOn" required value={kept?.expiresOn ?? ''} min={tomorrow} locale={data.locale} placeholder={t('date.choose')} /></Label>
 			{#if !embedded}
 				<div class="sm:col-span-full">
 					<Button type="submit" variant={activeDocument ? 'outline' : 'default'}>{t('profile.documents.add')}</Button>

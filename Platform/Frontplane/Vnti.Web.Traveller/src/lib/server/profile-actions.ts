@@ -54,6 +54,19 @@ async function putPersonal(cookies: Cookies, form: FormData) {
 	await api.call(cookies, '/api/traveller/profile/personal', { method: 'PUT', body: JSON.stringify(details) });
 }
 
+/**
+ * Saves the passport fields that stand in one form with the rest. They show the passport in use, so they are sent only
+ * when one was changed; empty fields keep what is there.
+ */
+async function putDocument(cookies: Cookies, form: FormData) {
+	const typed = documentFrom(form);
+	if (!typed.number) return;
+	const profile = await api.call<ProfileView>(cookies, '/api/traveller/profile');
+	const now = profile.documents.find((d) => d.status === 'Active' && d.documentType === typed.documentType);
+	if (now && now.number === typed.number && now.issuingCountry === typed.issuingCountry && now.expiresOn === typed.expiresOn) return;
+	await api.call(cookies, '/api/traveller/profile/documents', { method: 'POST', body: JSON.stringify(typed) });
+}
+
 export async function savePersonal({ request, cookies }: Event) {
 	const form = await request.formData();
 	try {
@@ -95,6 +108,9 @@ async function putEmployer(cookies: Cookies, employer: Employer | null) {
 	const result = await api.call<{ informed: string[] }>(cookies, '/api/traveller/profile/employer', { method: 'PUT', body: JSON.stringify({ employer }) });
 	return result.informed;
 }
+
+/** The employer fields as typed, complete or not, to show them again later in the guided application. */
+export const employerDraft = (form: FormData): Employer => ({ organisation: text(form, 'organisation'), role: text(form, 'role'), country: text(form, 'employerCountry').toUpperCase(), registrationNumber: null, status: text(form, 'employmentStatus') });
 
 /** The employer fields inside another form (the guided application's requirements step): an error message, or null. */
 export async function saveEmployerFields(cookies: Cookies, form: FormData, locale: Locale): Promise<string | null> {
@@ -150,8 +166,7 @@ export async function saveContact({ request, cookies, locals }: Event) {
 }
 
 /**
- * Ahmad 22 December 2026: one Save for the profile. Personal details, a new passport (only when its number is filled
- * in), contact and employer are saved in that order; the first failure stops and names its section.
+ * Ahmad 22 December 2026: one Save for the profile. Personal details, the passport (only when changed), contact and employer are saved in that order; the first failure stops and names its section.
  */
 export async function saveProfile({ request, cookies, locals }: Event) {
 	const form = await request.formData();
@@ -169,7 +184,7 @@ export async function saveProfile({ request, cookies, locals }: Event) {
 	};
 	const failed =
 		(await step('personal', () => putPersonal(cookies, form))) ??
-		(text(form, 'number') ? await step('document', () => api.call(cookies, '/api/traveller/profile/documents', { method: 'POST', body: JSON.stringify(documentFrom(form)) })) : null) ??
+		(await step('document', () => putDocument(cookies, form))) ??
 		(contact.contact !== undefined ? await step('contact', () => api.call(cookies, '/api/traveller/profile/contact', { method: 'PUT', body: JSON.stringify({ contact: contact.contact }) })) : null);
 	if (failed) return failed;
 	// Ahmad 22 December 2026: names and financial files are saved with the rest of the profile.
@@ -238,12 +253,10 @@ export async function saveDetails({ request, cookies }: Event) {
 	} catch (error) {
 		return fail(400, { section: 'personal', error: message(error) });
 	}
-	if (text(form, 'number')) {
-		try {
-			await api.call(cookies, '/api/traveller/profile/documents', { method: 'POST', body: JSON.stringify(documentFrom(form)) });
-		} catch (error) {
-			return fail(400, { section: 'document', error: message(error) });
-		}
+	try {
+		await putDocument(cookies, form);
+	} catch (error) {
+		return fail(400, { section: 'document', error: message(error) });
 	}
 	return { section: 'details', saved: true };
 }

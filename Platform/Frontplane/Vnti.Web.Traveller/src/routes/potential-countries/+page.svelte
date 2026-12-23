@@ -30,7 +30,7 @@
 				{/each}
 			</nav>
 		</header>
-		<main class="mx-auto max-w-7xl px-4 pb-16">
+		<main class="mx-auto max-w-7xl px-4 pb-8">
 			<PotentialCountries data={data.research} locale={data.locale} />
 		</main>
 	</div>

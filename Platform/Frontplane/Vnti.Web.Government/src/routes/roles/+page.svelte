@@ -40,7 +40,7 @@
 	});
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('nav.roles')} subtitle={t('roles.description')} icon={ShieldCheck}>
 		{#snippet actions()}<Button size="sm" onclick={create}><Plus class="size-4" />{t('roles.new')}</Button>{/snippet}
 	</PageHeader>
@@ -68,7 +68,7 @@
 
 		{#if draft}
 			{#key selectedCode ?? 'new'}
-				<Card class="p-4 sm:p-5">
+				<Card class="p-4 sm:p-4">
 					<form method="POST" action="?/save" use:enhance={() => async ({ update }) => update({ reset: false })} class="grid gap-4">
 						<div class="grid gap-4 sm:grid-cols-2">
 							<Label>{t('roles.code')}
@@ -87,7 +87,7 @@
 				</Card>
 			{/key}
 		{:else}
-			<div class="grid place-items-center rounded-xl border border-dashed p-10 text-sm text-muted-foreground">{t('roles.pick')}</div>
+			<div class="grid place-items-center rounded-xl border border-dashed p-6 text-sm text-muted-foreground">{t('roles.pick')}</div>
 		{/if}
 	</div>
 </div>

@@ -29,7 +29,7 @@
 		{/each}
 	{/snippet}
 	<h1 class="text-3xl font-medium tracking-tight">{t('login.title')}</h1>
-	<p class="mt-1 mb-6 text-sm text-muted-foreground">{t('login.lead')}</p>
+	<p class="mt-1 mb-4 text-sm text-muted-foreground">{t('login.lead')}</p>
 	<form method="POST" class="grid gap-4">
 		{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 		{#if page.url.searchParams.get('accepted')}<Alert>{t('login.accepted')}</Alert>{/if}

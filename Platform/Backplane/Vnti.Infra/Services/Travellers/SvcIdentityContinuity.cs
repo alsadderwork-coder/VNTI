@@ -30,7 +30,7 @@ public sealed record ContinuityRequestInput(string GivenNames, string Surname, s
 
 public sealed record ContinuityView(Guid Id, ContinuityChange Change, ContinuityStatus Status, string Reason, DateTimeOffset CreatedAt, DateTimeOffset? ResolvedAt, string? DecisionNote);
 
-/// <summary>What a reviewer sees: current and proposed details, the new document, and the checks. No biometric data.</summary>
+/// <summary>What a reviewer sees: current and proposed details, the new document, the checks and (ADR-076) the photos of the last passed identity check.</summary>
 public sealed record ContinuityReviewView(
     Guid Id,
     Guid TravellerId,
@@ -43,7 +43,8 @@ public sealed record ContinuityReviewView(
     IReadOnlyList<string> Findings,
     DateTimeOffset CreatedAt,
     string? ResolvedBy,
-    string? DecisionNote);
+    string? DecisionNote,
+    IReadOnlyList<FacePhotoView>? Photos = null);
 
 /// <summary>The result of the continuity checks on the first verification of a new document.</summary>
 public sealed record ContinuityOutcome(ContinuityStatus Status, PersonalDetails? Applied);

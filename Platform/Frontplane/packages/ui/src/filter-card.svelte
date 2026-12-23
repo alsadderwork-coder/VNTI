@@ -19,8 +19,8 @@
 	}: { submitLabel: string; resetLabel?: string; resetHref?: string; action?: string; class?: string; children: Snippet; actions?: Snippet } = $props();
 </script>
 
-<form method="GET" {action} class={cn('grid gap-4 rounded-xl border bg-card p-4 shadow-soft sm:p-5', className)}>
-	<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{@render children()}</div>
+<form method="GET" {action} class={cn('grid gap-3 rounded-xl border bg-card p-3 shadow-soft sm:px-4', className)}>
+	<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{@render children()}</div>
 	<div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
 		{@render actions?.()}
 		{#if resetHref}<Button variant="outline" href={resetHref}>{resetLabel}</Button>{/if}

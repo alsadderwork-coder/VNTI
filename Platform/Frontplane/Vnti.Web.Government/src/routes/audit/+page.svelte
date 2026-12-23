@@ -32,7 +32,7 @@
 	</dl>
 {/snippet}
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('nav.audit')} icon={ScrollText} />
 	<FilterCard submitLabel={t('ui.search')} resetLabel={t('ui.reset')} resetHref="/audit">
 		<DateRange range={data.range} />
@@ -49,7 +49,7 @@
 				<td class="text-xs">{e.reason ?? ''}</td>
 			</tr>
 		{:else}
-			<tr><td colspan="6" class="py-8 text-center text-muted-foreground">{t('audit.none')}</td></tr>
+			<tr><td colspan="6" class="py-5 text-center text-muted-foreground">{t('audit.none')}</td></tr>
 		{/each}
 	</Table>
 	<Pager page={data.pageNumber} size={50} total={data.total} />

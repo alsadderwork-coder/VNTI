@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { Plane } from '@lucide/svelte';
+	import { Plane, UserRound } from '@lucide/svelte';
+	import DocumentViewer from '@vnti/ui/document-viewer.svelte';
 	import FilterCard from '@vnti/ui/filter-card.svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import Table from '@vnti/ui/table.svelte';
@@ -19,6 +20,11 @@
 	const variant = (s: string) => (s === 'Clear' ? 'success' : s === 'ActionNeeded' ? 'destructive' : s === 'NoAnswerInTime' ? 'outline' : 'warning') as never;
 	const tabHref = (tab: string) => `/trips?tab=${tab}`;
 </script>
+
+<!-- ADR-076: the photo is loaded only when the officer opens it, because every opening is audited. -->
+{#snippet photo(href: string | null, name: string)}
+	{#if href}<DocumentViewer {href} {name} mediaType="image/jpeg" {t} size="icon" class="size-9 rounded-full p-0"><UserRound /></DocumentViewer>{:else}<span class="text-muted-foreground">-</span>{/if}
+{/snippet}
 
 <div class="grid gap-4">
 	<PageHeader title={t('nav.trips')} subtitle={t('trips.description')} icon={Plane} />
@@ -46,9 +52,10 @@
 		{#if data.arriving.length === 0}
 			<EmptyState title={t('trips.none')} icon={Plane} />
 		{:else}
-			<Table columns={[t('trips.traveller'), t('trips.arrival'), t('trips.travel'), t('trips.purpose'), t('apps.status'), t('trips.requested')]}>
+			<Table columns={[t('trips.photo'), t('trips.traveller'), t('trips.arrival'), t('trips.travel'), t('trips.purpose'), t('apps.status'), t('trips.requested')]}>
 				{#each data.arriving as trip (trip.id)}
 					<tr>
+						<td>{@render photo(trip.photoId ? `/applications/${trip.applicationId}/attachments/${trip.photoId}` : null, trip.applicantName || trip.applicationNumber)}</td>
 						<td><a class="font-medium text-primary underline-offset-4 hover:underline" href={`/applications/${trip.applicationId}`}><bdi>{trip.applicantName || trip.applicationNumber}</bdi></a><div class="font-mono text-xs text-muted-foreground">{trip.applicationNumber} · {trip.nationality}</div></td>
 						<td dir="ltr">{trip.arrivalDate}</td>
 						<td>{t(`case.trips.mode.${trip.mode}` as never)}{trip.serviceNumber ? ` · ${trip.serviceNumber}` : ''}{trip.carrier ? ` · ${trip.carrier}` : ''}</td>
@@ -62,9 +69,10 @@
 	{:else if data.travellers.length === 0}
 		<EmptyState title={t('trips.none')} icon={Plane} />
 	{:else}
-		<Table columns={[t('trips.traveller'), t('trips.destination'), t('trips.arrival'), t('apps.status'), t('trips.requested')]}>
+		<Table columns={[t('trips.photo'), t('trips.traveller'), t('trips.destination'), t('trips.arrival'), t('apps.status'), t('trips.requested')]}>
 			{#each data.travellers as trip (trip.id)}
 				<tr>
+					<td>{@render photo(trip.hasPhoto ? `/trips/${trip.id}/photo` : null, trip.travellerName ?? t('trips.traveller'))}</td>
 					<td><bdi>{trip.travellerName ?? '-'}</bdi></td>
 					<td>{trip.destination}</td>
 					<td dir="ltr">{trip.arrivalDate}</td>

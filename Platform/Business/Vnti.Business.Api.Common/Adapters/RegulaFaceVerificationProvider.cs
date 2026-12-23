@@ -35,9 +35,11 @@ public sealed record RegulaFaceOptions(Uri? BaseUrl, decimal MatchThreshold)
 /// <summary>
 /// ADR-075: identity verification with Regula Face SDK. The traveller app ran the liveness check with the SDK against
 /// the country's Face API; this adapter asks that server, not the phone, for the outcome, and compares the live face
-/// with the portrait from the passport chip that the home service verified. Only outcomes leave this class: the session
-/// (selfie and video) is deleted at the provider once it is judged, which also makes a capture usable once.
-/// API: Regula Face SDK web service 8 (GET and DELETE /api/v2/liveness, POST /api/match).
+/// with the portrait from the passport chip that the home service verified. The outcomes leave this class and, since
+/// ADR-076, the aligned crops of the two compared faces, for officers to look at. The session (selfie and video) is deleted at the provider once it is judged, which also makes a capture usable once.
+/// API: Regula Face SDK web service 8 (GET and DELETE /api/v2/liveness, POST /api/match
+/// with outputImageParams.crop, which adds a Base64 "crop" to every detected face:
+/// https://github.com/regulaforensics/FaceSDK-web-openapi/blob/master/match.yml).
 /// </summary>
 public sealed class RegulaFaceVerificationProvider(HttpClient http, decimal matchThreshold, ILogger<RegulaFaceVerificationProvider> logger) : IIdentityVerificationProvider
 {
@@ -45,6 +47,9 @@ public sealed class RegulaFaceVerificationProvider(HttpClient http, decimal matc
     private const int DocumentRfid = 2;
     private const int Live = 3;
     private const int Confirmed = 0;
+
+    // FaceImageQualityAlignType: a 3:4 portrait, the shape of a passport photo; 300 by 400 is the size the API documents for it.
+    private const int AlignThreeByFour = 0;
 
     // Result codes: https://docs.regulaforensics.com/develop/face-sdk/web-service/development/enums/face-sdk-result-code/
     // The server itself cannot answer (internal error, configuration, no licence, not started): nothing about the traveller.
@@ -66,11 +71,11 @@ public sealed class RegulaFaceVerificationProvider(HttpClient http, decimal matc
         try
         {
             var liveness = await LivenessAsync(capture, cancellationToken);
-            var match = liveness.Outcome == "Passed"
+            var (match, photos) = liveness.Outcome == "Passed"
                 ? await MatchAsync(capture, portrait, cancellationToken)
-                : new ProviderEvidence("FaceMatch", "NotChecked", null, capture.TransactionId, BiometricModalities.Face, "not compared: the liveness check did not pass");
+                : (new ProviderEvidence("FaceMatch", "NotChecked", null, capture.TransactionId, BiometricModalities.Face, "not compared: the liveness check did not pass"), null);
             await DeleteAsync(capture, cancellationToken);
-            return new IdentityVerificationResult(providerId, "NotSupported", [liveness, match]);
+            return new IdentityVerificationResult(providerId, "NotSupported", [liveness, match], Photos: photos);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
         {
@@ -107,7 +112,7 @@ public sealed class RegulaFaceVerificationProvider(HttpClient http, decimal matc
         ProviderEvidence Liveness(string outcome, string method) => new("Liveness", outcome, null, capture.TransactionId, BiometricModalities.Face, method);
     }
 
-    private async Task<ProviderEvidence> MatchAsync(FaceCaptureToken capture, byte[] portrait, CancellationToken cancellationToken)
+    private async Task<(ProviderEvidence Match, IdentityPhotos? Photos)> MatchAsync(FaceCaptureToken capture, byte[] portrait, CancellationToken cancellationToken)
     {
         var body = new
         {
@@ -116,6 +121,7 @@ public sealed class RegulaFaceVerificationProvider(HttpClient http, decimal matc
                 new { index = 0, type = DocumentRfid, data = Convert.ToBase64String(portrait) },
                 new { index = 1, type = Live, livenessTransactionId = capture.TransactionId },
             },
+            outputImageParams = new { crop = new { type = AlignThreeByFour, size = new[] { 300, 400 } } },
         };
         using var response = await http.PostAsJsonAsync("api/match", body, Json, cancellationToken);
         response.EnsureSuccessStatusCode();
@@ -125,7 +131,7 @@ public sealed class RegulaFaceVerificationProvider(HttpClient http, decimal matc
         if (answer.Code != 0 || pair.Count == 0)
         {
             // For example no face found in the chip portrait or in the capture. Never a match, never a refusal.
-            return Match("Inconclusive", null, $"the provider could not compare the faces (code {answer.Code})");
+            return (Match("Inconclusive", null, $"the provider could not compare the faces (code {answer.Code})"), null);
         }
 
         var similarity = pair.Max(r => r.Similarity) ?? throw new JsonException("no similarity in the match answer");
@@ -136,7 +142,16 @@ public sealed class RegulaFaceVerificationProvider(HttpClient http, decimal matc
         }
 
         var confidence = Math.Round((decimal)similarity, 4, MidpointRounding.ToZero);
-        return Match(confidence >= matchThreshold ? "Passed" : "Failed", confidence, FormattableString.Invariant($"live face compared with the chip portrait (DG2), threshold {matchThreshold}"));
+        return (Match(confidence >= matchThreshold ? "Passed" : "Failed", confidence, FormattableString.Invariant($"live face compared with the chip portrait (DG2), threshold {matchThreshold}")),
+            new IdentityPhotos(Crop(0), Crop(1)));
+
+        // A missing or unreadable crop leaves the photo out; the comparison stands.
+        byte[]? Crop(int image)
+        {
+            var crop = answer.Detections?.FirstOrDefault(d => d.ImageIndex == image)?.Faces?.FirstOrDefault()?.Crop;
+            var buffer = new byte[(crop?.Length ?? 0) * 3 / 4];
+            return crop is { Length: > 0 } && Convert.TryFromBase64String(crop, buffer, out var length) ? buffer[..length] : null;
+        }
 
         ProviderEvidence Match(string outcome, decimal? score, string method) => new("FaceMatch", outcome, score, capture.TransactionId, BiometricModalities.Face, method);
     }
@@ -168,7 +183,11 @@ public sealed class RegulaFaceVerificationProvider(HttpClient http, decimal matc
 
     private sealed record LivenessTransaction(int? Code, int? Status, string? Tag);
 
-    private sealed record MatchResponse(int Code, List<MatchResult>? Results);
+    private sealed record MatchResponse(int Code, List<MatchResult>? Results, List<MatchDetection>? Detections = null);
+
+    private sealed record MatchDetection(int ImageIndex, List<MatchFace>? Faces);
+
+    private sealed record MatchFace(string? Crop);
 
     private sealed record MatchResult(int FirstIndex, int SecondIndex, double? Similarity);
 }

@@ -55,7 +55,7 @@
 	);
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('nav.workflows')} subtitle={t('wfl.description')} icon={Workflow}>
 		{#snippet actions()}
 			<a class={buttonClass('outline', 'sm')} href="/workflows/blocks"><Boxes class="size-4" />{t('nav.blocks')}</a>
@@ -76,7 +76,7 @@
 	{#if form && 'done' in form && form.done}<Alert>{t(`wfl.done.${form.done}`)}</Alert>{/if}
 
 	{#if form && 'imported' in form && form.imported}
-		<Card class="grid gap-2 p-5">
+		<Card class="grid gap-2 p-4">
 			<p class="font-semibold">{t('wfl.imported')}</p>
 			<ul class="grid gap-1 text-sm">
 				{#each form.imported as item (item.kind + item.sourceCode)}
@@ -93,7 +93,7 @@
 	{/if}
 
 	{#if form && 'preview' in form && form.preview}
-		<Card class="grid gap-4 p-5">
+		<Card class="grid gap-4 p-4">
 			<div>
 				<p class="font-semibold">{t('wfl.previewTitle')}</p>
 				<p class="text-sm text-muted-foreground">{t('wfl.previewHelp', { source: form.preview.source, date: f.dateTime(form.preview.exportedAt) })}</p>
@@ -146,7 +146,7 @@
 		{#each data.library as entry (entry.code)}
 			{@const versions = versionsOf(entry.code)}
 			{@const latest = versions[0]}
-			<Card class="grid content-start gap-4 p-4 sm:p-5 {entry.archived ? 'opacity-70' : ''}">
+			<Card class="grid content-start gap-4 p-4 sm:p-4 {entry.archived ? 'opacity-70' : ''}">
 				<div class="flex items-start gap-3">
 					<span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><GitBranch class="size-5" /></span>
 					<div class="min-w-0 flex-1">

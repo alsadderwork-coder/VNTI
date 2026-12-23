@@ -43,7 +43,7 @@
 		<FlowDesigner bind:steps {catalogue} {run} readonly {locale} {t} />
 	</div>
 	<div class="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-		<Card class="p-4 sm:p-5">
+		<Card class="p-4 sm:p-4">
 			<h2 class="font-semibold">{t('runs.history')}</h2>
 			<ol class="relative grid gap-2 border-s ps-5 stagger">
 				{#each d.history as h, i (i)}
@@ -56,13 +56,13 @@
 			</ol>
 		</Card>
 		<div class="grid content-start gap-4">
-			<Card class="p-4 sm:p-5">
+			<Card class="p-4 sm:p-4">
 				<h2 class="font-semibold">{t('runs.waits')}</h2>
 				{#each d.waits as w (w.stepId + w.createdAt)}
 					<div class="flex flex-wrap items-center gap-2 text-sm"><code class="text-xs">{w.stepId}</code><Badge variant="secondary">{w.kind}</Badge>{#if w.eventName}<span>{w.eventName}</span>{/if}<Badge variant={w.status === 'Pending' ? 'warning' : 'secondary'}>{status(w.status)}</Badge>{#if w.dueAt}<span class="text-xs text-muted-foreground">{f.dateTime(w.dueAt)}</span>{/if}</div>
 				{:else}<p class="text-sm text-muted-foreground">{t('runs.noWaits')}</p>{/each}
 			</Card>
-			<Card class="p-4 sm:p-5">
+			<Card class="p-4 sm:p-4">
 				<h2 class="font-semibold">{t('runs.facts')}</h2>
 				<p class="text-xs text-muted-foreground">{t('runs.factsHelp')}</p>
 				<dl class="details-grid text-xs">

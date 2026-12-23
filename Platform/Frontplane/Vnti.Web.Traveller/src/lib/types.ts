@@ -10,6 +10,8 @@ export interface DocumentView {
 	documentType: string;
 	issuingCountry: string;
 	numberMasked: string;
+	/** The full number, only for the owner's document in use, so the form can show what was typed. */
+	number?: string | null;
 	expiresOn: string;
 	status: string;
 	chipStatus: string;
@@ -40,6 +42,8 @@ export interface ProfileView {
 	registeredNationality?: string | null;
 	/** ADR-051: postal address and phone. */
 	contact?: ContactDetails | null;
+	/** ADR-076: the passport photo and the selfie of the identity check, as the officers see them. */
+	photos?: { kind: 'passport' | 'live'; takenAt: string }[] | null;
 	/** ADR-061: the residence permit this country's register confirmed (number masked). */
 	residence?: { country: string; permitNumberMasked: string; validUntil: string } | null;
 }
@@ -75,6 +79,7 @@ export interface FinancialDocumentView {
 	id: string;
 	method: string;
 	fileName: string;
+	mediaType?: string | null;
 	status: string;
 	documentClass: string | null;
 	issues: { code: string; detail: string }[];

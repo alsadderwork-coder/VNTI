@@ -17,7 +17,7 @@
 	const tone = (s: string) => (s === 'Published' ? 'default' : s === 'AwaitingApproval' ? 'secondary' : 'outline');
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('nav.riskMatrices')} subtitle={t('rml.subtitle')} icon={Gauge}>
 		{#snippet actions()}<Button size="sm" href="/risk-matrices/new"><Plus class="size-4" />{t('rml.new')}</Button>{/snippet}
 	</PageHeader>
@@ -36,7 +36,7 @@
 				{@const versions = data.library.versions.filter((v) => v.code === code).sort((x, y) => y.versionNumber - x.versionNumber)}
 				{@const latest = versions[0]}
 				{@const live = versions.find((v) => v.status === 'Published')}
-				<Card class="relative grid gap-3 p-4 transition-colors hover:border-primary/50 sm:p-5">
+				<Card class="relative grid gap-3 p-4 transition-colors hover:border-primary/50 sm:p-4">
 					<div class="flex items-start gap-3">
 						<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><Gauge class="size-4.5" /></span>
 						<div class="min-w-0">

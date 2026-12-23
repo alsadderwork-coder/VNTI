@@ -222,9 +222,13 @@ public sealed record ApplicationPreferences(
     int MinimumAge = 18,
     int MinimumPassportValidityMonths = 6,
     bool ChipPassportRequired = false,
-    int ClearanceWindowHours = 24,
+    int ClearanceWindowHours = ApplicationPreferences.DefaultClearanceWindowHours,
     bool TravellerNoteFreeText = true,
-    IReadOnlyList<DocumentBlock>? WithheldDocuments = null);
+    IReadOnlyList<DocumentBlock>? WithheldDocuments = null)
+{
+    /// <summary>Ahmad 23 December 2026: a trip is added at most 7 days before departure, unless the country sets another window.</summary>
+    public const int DefaultClearanceWindowHours = 168;
+}
 
 /// <summary>
 /// ADR-063 (walkthrough item 12): an exception to the default of sending a document a destination asks for: this

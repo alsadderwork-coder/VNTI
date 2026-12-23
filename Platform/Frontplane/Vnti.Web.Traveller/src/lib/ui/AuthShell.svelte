@@ -39,16 +39,16 @@
 <div class="min-h-screen bg-background px-3 pt-3 sm:px-4">
 	{@render header()}
 	<div class="mx-auto grid max-w-7xl gap-4 py-4 lg:min-h-[calc(100vh-6.5rem)] lg:grid-cols-[1.1fr_1fr] lg:py-5">
-		<aside class="brand-panel aurora flex flex-col justify-between gap-8 rounded-[2rem] p-6 sm:p-10 max-lg:order-2 lg:p-12">
+		<aside class="brand-panel aurora flex flex-col justify-between gap-5 rounded-[2rem] p-4 sm:p-6 max-lg:order-2 lg:p-8">
 			<div>
 				<p class="display text-[clamp(2rem,1.2rem+2.6vw,3.5rem)] whitespace-pre-line"><span class="text-glow">{headline}</span></p>
 				{#if lead}<p class="mt-5 max-w-[34em] text-pretty text-muted-foreground">{lead}</p>{/if}
 			</div>
 			{#if art}<div class="max-lg:hidden">{@render art()}</div>{/if}
 		</aside>
-		<main class="flex items-center justify-center py-6 lg:py-10">
-			<div class="grid w-full max-w-md gap-8 animate-enter">
-				<div class="rounded-[1.75rem] border bg-card p-6 shadow-float sm:p-8">{@render children()}</div>
+		<main class="flex items-center justify-center py-5 lg:py-6">
+			<div class="grid w-full max-w-md gap-5 animate-enter">
+				<div class="rounded-[1.75rem] border bg-card p-4 shadow-float sm:p-6">{@render children()}</div>
 				{#if testUsers.length}
 					<section aria-label={testUsersTitle} class="overflow-hidden rounded-2xl border border-dashed border-primary/40 bg-card">
 						<div class="border-b px-4 py-3">

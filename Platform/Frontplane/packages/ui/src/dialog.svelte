@@ -20,7 +20,7 @@
 	<Dialog.Portal to="#overlays">
 		<Dialog.Overlay class="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] animate-fade" />
 		<Dialog.Content
-			class={cn('fixed start-1/2 top-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-y-1/2 gap-4 overflow-y-auto rounded-lg border bg-popover p-4 sm:p-6 text-popover-foreground shadow-lift ltr:-translate-x-1/2 rtl:translate-x-1/2', className)}>
+			class={cn('fixed start-1/2 top-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-y-1/2 gap-4 overflow-y-auto rounded-lg border bg-popover p-4 sm:p-5 text-popover-foreground shadow-lift ltr:-translate-x-1/2 rtl:translate-x-1/2', className)}>
 			<div class="animate-pop grid gap-4">
 				<div class="grid gap-1 pe-6">
 					<Dialog.Title class="text-lg font-semibold">{title}</Dialog.Title>

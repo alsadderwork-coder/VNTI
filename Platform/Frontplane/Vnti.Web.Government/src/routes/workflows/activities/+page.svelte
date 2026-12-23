@@ -71,7 +71,7 @@
 </script>
 
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('nav.activities')} subtitle={t('act.description')} icon={Blocks}>
 		{#snippet actions()}<Button size="sm" onclick={startNew}><Plus class="size-4" />{t('act.new')}</Button>{/snippet}
 	</PageHeader>
@@ -91,7 +91,7 @@
 				{#each visibleCodes as code (code)}
 					{@const versions = data.catalogue.country.filter((a) => a.code === code).sort((x, y) => y.versionNumber - x.versionNumber)}
 					{@const latest = versions[0]}
-					<Card class="grid gap-3 p-4 sm:p-5">
+					<Card class="grid gap-3 p-4 sm:p-4">
 						<div class="flex items-start gap-3">
 							<div class="min-w-0">
 								<div class="font-semibold">{latest.body.name[locale]}</div>

@@ -112,7 +112,7 @@
 	<div class="min-h-screen px-3 pt-3 sm:px-4">
 		{@render publicHeader()}
 		<main class="mx-auto max-w-7xl [view-transition-name:main]">{@render children()}</main>
-		<footer class="mx-auto mt-16 grid max-w-7xl gap-6 border-t px-2 py-10 text-sm sm:grid-cols-[1fr_auto] sm:px-4">
+		<footer class="mx-auto mt-6 grid max-w-7xl gap-4 border-t px-2 py-6 text-sm sm:grid-cols-[1fr_auto] sm:px-4">
 			<div class="flex items-start gap-3">
 				<BrandMark class="size-8" />
 				<p class="max-w-[46em] text-xs text-pretty text-muted-foreground">{t('app.footer')}</p>

@@ -20,7 +20,7 @@
 	const variant = (s: string) => (s === 'Completed' ? 'success' : s === 'Failed' ? 'destructive' : s === 'WaitingHuman' ? 'warning' : 'secondary');
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('nav.runs')} subtitle={t('runs.description')} icon={History} />
 	<FilterCard submitLabel={t('runs.filter')} resetLabel={t('runs.clear')} resetHref="/workflows/runs">
 			<Label>{t('apps.product')}<Input name="product" value={data.filter.product ?? ''} /></Label>

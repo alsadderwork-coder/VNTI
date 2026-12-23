@@ -64,6 +64,9 @@ Plan references "OP item N" point to plans/officer-portal-planned-changes.md (se
 | BR-CASE-08 | Two case views: single page (default) and tabs; the officer's choice is remembered | BUILT in PR 42 (OP item 14) | |
 | BR-CASE-09 | Only the officer holding the claim, or a supervisor, can resolve a screening hit (API enforced) | BUILT in PR 42 (OP item 15) | FR-SEC |
 | BR-CASE-10 | An information request (manual or from a Document / Additional information step) may name documents and a form; the case page shows the documents asked, the form's name, the traveller's text, the form answers with their labels (list answers shown by option label), and the files among the attachments under the requested document's name | BUILT in PR 43 (O37) | FR-OPS-019 |
+| BR-CASE-11 | "Take action" opens a dialog with the actions the officer may take, on home and destination cases; after an action the officer returns to the list, after a claim the officer stays | READY TO TEST | SRS v3.22 FR-OPS-051, 053 |
+| BR-CASE-12 | Documents asked for come from the lookup information-documents plus Additional document 1 to 5, with a note to the traveller | READY TO TEST | SRS v3.22 FR-OPS-052 |
+| BR-CASE-13 | The case shows the passport photo and the identity check photo, Trip clearances the selfie of each trip | READY TO TEST | SRS v3.22 FR-APP-057, ADR-076 |
 ### 2.2 Sections built today (top to bottom)
 
 Header (number, service, received, badges, Claim, Legal hold), Submission + Risk, Applicant, Trips, Evidence (evidence list, attachments with SHA-256, financial figures, external checks, screening hits with Resolve), Findings per dimension, Workflow control (supervisors), Decision + Request information, Decision result (authorisation, border sync), Requests and payment (Refund), History, Ask another country.
@@ -258,3 +261,4 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | 0.23 | 22 Dec 2026 | Section 8 payments and the operator: BR-PAY-01 to BR-PAY-05, TS-PAY-01 to TS-PAY-04 (ADR-073) |
 | 0.24 | 22 Dec 2026 | Section 8.1 one fee at home and entry rights: BR-PAY-06 to BR-PAY-08, TS-PAY-05, TS-PAY-06 (ADR-074) |
 | 0.25 | 22 Dec 2026 | BR-PAY-09, TS-PAY-07: no application fee on a pre-clearance service (SRS v3.19, FR-APP-042) |
+| 0.26 | 23 Dec 2026 | BR-CASE-11 to 13 (SRS v3.22, ADR-076) |

@@ -264,7 +264,7 @@
 	{#if tab !== 'entries' && tab !== 'preview' && tab !== 'forms'}{@render languageBar()}{/if}
 
 	{#if tab === 'content'}
-		<Card class="grid gap-5 p-4 sm:p-5">
+		<Card class="grid gap-4 p-4 sm:p-4">
 			<p class="text-sm text-muted-foreground">{t('svc.content.help')}</p>
 			{@render field(t('svc.content.summary'), content.summary, true, 600)}
 			{#each richSections as key (key)}
@@ -295,7 +295,7 @@
 		</Card>
 	{:else if tab === 'questions'}
 		<!-- ADR-042: the questions the traveller answers, and the lookups choice questions take their answers from. -->
-		<Card class="grid gap-4 p-4 sm:p-5">
+		<Card class="grid gap-4 p-4 sm:p-4">
 			<div class="flex flex-wrap items-center gap-3">
 				<p class="min-w-56 flex-1 text-sm text-muted-foreground">{t('svc.q.help')}</p>
 				{#if editable}<Button size="sm" variant="outline" onclick={addQuestion}><Plus class="size-4" />{t('svc.q.add')}</Button>{/if}
@@ -345,7 +345,7 @@
 				<p class="text-sm text-muted-foreground">{t('svc.q.none')}</p>
 			{/each}
 		</Card>
-		<Card class="grid gap-4 p-4 sm:p-5">
+		<Card class="grid gap-4 p-4 sm:p-4">
 			<div class="flex flex-wrap items-center gap-2">
 				<div class="min-w-56 flex-1"><div class="font-medium">{t('svc.lk.title')}</div><p class="text-sm text-muted-foreground">{t('svc.lk.help')}</p><p class="text-sm text-muted-foreground">{t('svc.lk.libraryHelp')} <a class="font-medium text-primary hover:underline" href="/lookups">{t('nav.lookups')}</a></p></div>
 				{#if editable}
@@ -377,7 +377,7 @@
 		</Card>
 	{:else if tab === 'forms'}
 		<!-- ADR-059: the form a nationality fills in when it adds this country. No payment is taken at application (ADR-074 as amended). -->
-		<Card class="grid gap-4 p-4 sm:p-5">
+		<Card class="grid gap-4 p-4 sm:p-4">
 			<div class="flex flex-wrap items-center gap-3">
 				<p class="min-w-56 flex-1 text-sm text-muted-foreground">{t('svc.forms.help')}</p>
 				<a class={buttonClass('ghost', 'sm')} href="/forms"><ExternalLink class="size-4" />{t('nav.forms')}</a>
@@ -406,7 +406,7 @@
 			{/each}
 		</Card>
 	{:else if tab === 'documents'}
-		<Card class="grid gap-4 p-4 sm:p-5">
+		<Card class="grid gap-4 p-4 sm:p-4">
 			<div class="flex flex-wrap items-center gap-3">
 				<p class="min-w-56 flex-1 text-sm text-muted-foreground">{t('svc.docs.help')}</p>
 				{#if editable}<Button size="sm" variant="outline" onclick={addDocument} disabled={attachments.length >= 8}><Plus class="size-4" />{t('svc.docs.add')}</Button>{/if}
@@ -441,7 +441,7 @@
 		</Card>
 	{:else if tab === 'fees'}
 		<div class="grid gap-4">
-			<Card class="grid content-start gap-4 p-4 sm:p-5">
+			<Card class="grid content-start gap-4 p-4 sm:p-4">
 				<div class="flex flex-wrap items-center gap-2">
 					<Label>{t('svc.currency')}<input class={cn(input, 'sm:w-24 font-mono uppercase')} bind:value={definition.currency} oninput={touch} disabled={!editable} maxlength="3" /></Label>
 					<p class="min-w-56 flex-1 text-sm text-muted-foreground">{t('svc.fees.tripOnly')}</p>
@@ -484,7 +484,7 @@
 			</Card>
 		</div>
 	{:else if tab === 'entries'}
-		<Card class="grid gap-5 p-4 sm:p-5">
+		<Card class="grid gap-4 p-4 sm:p-4">
 			<p class="text-sm text-muted-foreground">{t('svc.entries.help')}</p>
 			<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
 				<Label>{t('svc.entries')}
@@ -519,7 +519,7 @@
 	<!-- The traveller portal's labels stay in its own languages; the content is shown in the language chosen. -->
 	{@const L = i18n(lang === 'ar' || lang === 'en' ? lang : (uiLocale as 'en' | 'ar'))}
 	{@const tx = (v: LocalText | null | undefined) => pick(v, lang, main) ?? ''}
-	<Card class="grid gap-5 p-4 sm:p-6" dir={dirOf(lang)} lang={lang}>
+	<Card class="grid gap-4 p-4 sm:p-5" dir={dirOf(lang)} lang={lang}>
 		<div>
 			<div class="text-xl font-semibold">{name}</div>
 			<p class="text-sm text-muted-foreground">{tx(content.summary) || definition.description}</p>

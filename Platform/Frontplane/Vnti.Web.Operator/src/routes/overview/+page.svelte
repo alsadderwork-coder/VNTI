@@ -20,13 +20,13 @@
 
 <PageHeader title={t('ov.title')} subtitle={t('ov.lead')} icon={LayoutDashboard} />
 
-<div class="mt-6 grid gap-3 sm:grid-cols-3">
+<div class="mt-4 grid gap-3 sm:grid-cols-3">
 	<StatCard label={t('ov.countries')} value={data.countries.length} icon={Globe2} />
 	<StatCard label={t('ov.paymentsTotal')} value={data.countries.reduce((n, c) => n + c.paid, 0)} icon={Receipt} tone="success" />
 	<StatCard label={t('ov.owedTotal')} value={owed.length ? owed.map(([cur, v]) => f.money(v, cur)).join(' · ') : '0'} icon={Landmark} tone="warning" />
 </div>
 
-<div class="mt-6">
+<div class="mt-4">
 	{#if data.countries.every((c) => c.payments === 0)}
 		<EmptyState title={t('common.none')} description={t('ov.empty')} icon={Receipt} />
 	{/if}

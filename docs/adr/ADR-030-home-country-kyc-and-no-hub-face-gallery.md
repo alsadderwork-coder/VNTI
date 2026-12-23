@@ -1,6 +1,7 @@
 # ADR-030: Home-country KYC and biometrics, no Hub face gallery
 
 Status: Partly superseded (15 December 2026). Decisions 1, 2 and 6 are implemented. The routing in decisions 3 and 4 (Hub asks the home node) is superseded by ADR-031: the traveller's home service calls its own country's provider directly, and a non-member national registers with the member country visited last. Decision 5 (destination `identityVerification` activity, FR-KYC-010) is not built yet.
+Amended by: [ADR-076](ADR-076-face-photos-for-officers.md) (23 December 2026): the passport photo and the live photo go to the destinations; templates still do not
 Amended (ADR-034, 15 December 2026): decision 4's "never visited a member country is not eligible" no longer holds; such a traveller registers as a first-time visitor and destinations verify them in their own workflows.
 Date: 15 December 2026
 Deciders: Ahmad (08:23 UTC "for the face deduplication I will go just like APEC, however the KYC integration will be based on the country, so the call will be for the country KYC / biometric"; 08:26 UTC "yes it will be the traveller home country, and if it's not the first time it can also vet the destination, but this will be based on the dynamic workflow we will apply"; 08:28 and 08:30 UTC on non-member nationals, point 4; 08:30 UTC decision card on routing, point 3)

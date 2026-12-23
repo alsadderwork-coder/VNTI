@@ -1,10 +1,11 @@
 import type { CountryFormSummary } from '#lib/forms/types.js';
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { message } from '@vnti/bff';
 import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
 import { requireCaseworker } from '#lib/server/supervisor.js';
-import type { CaseDetail, CrossBorderView, StaffRef, TripCheckView, WorkflowActions } from '#lib/types.js';
+import { queueUrl } from '#lib/server/queue.js';
+import type { CaseDetail, CrossBorderView, RequestableDocument, StaffRef, TripCheckView, WorkflowActions } from '#lib/types.js';
 import { P, permissionsOf } from '#lib/permissions.js';
 import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -32,7 +33,11 @@ export const load: PageServerLoad = async ({ locals, cookies, params }) => {
 	const rfiForms = canDecideTrips
 		? await api.call<CountryFormSummary[]>(cookies, countryPath('/information-request-forms')).catch(() => [] as CountryFormSummary[])
 		: [];
-	return { detail, crossBorder, trips, workflow, me: account.id, canDecideTrips, assignees, rfiForms };
+	// Ahmad 23 December 2026: the documents to ask for come from the country's lookup, with five additional ones.
+	const rfiDocuments = canDecideTrips
+		? await api.call<RequestableDocument[]>(cookies, countryPath('/information-request-documents')).catch(() => [] as RequestableDocument[])
+		: [];
+	return { detail, crossBorder, trips, workflow, me: account.id, canDecideTrips, assignees, rfiForms, rfiDocuments, queue: queueUrl(cookies) };
 };
 
 async function post(cookies: Parameters<typeof api.call>[0], path: string, body: unknown, done: string) {
@@ -44,24 +49,34 @@ async function post(cookies: Parameters<typeof api.call>[0], path: string, body:
 	}
 }
 
+/**
+ * An action that ends the officer's work on the case goes back to the table they came from, with its filters; the layout
+ * shows `done` as a notice there (Ahmad 23 December 2026). A refusal stays on the case.
+ */
+async function postAndLeave(cookies: Parameters<typeof api.call>[0], path: string, body: unknown, done: string) {
+	const result = await post(cookies, path, body, done);
+	if (!('done' in result)) return result;
+	redirect(303, queueUrl(cookies, done));
+}
+
 export const actions: Actions = {
 	// ADR-028: the traveller changed the employer this destination holds; the officer records the review.
-	employerReview: async ({ request, cookies, params, locals }) => {
+	employerReview: async ({ request, cookies, params }) => {
 		const form = await request.formData();
-		return post(cookies, `/applications/${params.id}/employer-review`, { reason: String(form.get('reason') ?? '').trim() }, i18n(locals.locale).t('case.employer.done'));
+		return postAndLeave(cookies, `/applications/${params.id}/employer-review`, { reason: String(form.get('reason') ?? '').trim() }, 'case.employer.done');
 	},
 	legalHold: async ({ request, cookies, params, locals }) => {
 		const form = await request.formData();
 		const hold = form.get('hold') === 'true';
 		return post(cookies, `/applications/${params.id}/legal-hold`, { hold, reason: String(form.get('reason') ?? '').trim() }, i18n(locals.locale).t(hold ? 'case.done.holdPlaced' : 'case.done.holdLifted'));
 	},
-	returnToStep: async ({ request, cookies, params, locals }) => {
+	returnToStep: async ({ request, cookies, params }) => {
 		const form = await request.formData();
-		return post(cookies, `/applications/${params.id}/workflow/return`, { stepId: String(form.get('stepId') ?? ''), reason: String(form.get('reason') ?? '').trim() }, i18n(locals.locale).t('wfc.done.returned'));
+		return postAndLeave(cookies, `/applications/${params.id}/workflow/return`, { stepId: String(form.get('stepId') ?? ''), reason: String(form.get('reason') ?? '').trim() }, 'wfc.done.returned');
 	},
-	terminate: async ({ request, cookies, params, locals }) => {
+	terminate: async ({ request, cookies, params }) => {
 		const form = await request.formData();
-		return post(cookies, `/applications/${params.id}/workflow/terminate`, { reason: String(form.get('reason') ?? '').trim() }, i18n(locals.locale).t('wfc.done.terminated'));
+		return postAndLeave(cookies, `/applications/${params.id}/workflow/terminate`, { reason: String(form.get('reason') ?? '').trim() }, 'wfc.done.terminated');
 	},
 	// ADR-063: clear, or ask the traveller to act on, a trip the workflow held for an officer.
 	tripDecision: async ({ request, cookies, params, locals }) => {
@@ -70,9 +85,9 @@ export const actions: Actions = {
 		return post(cookies, `/applications/${params.id}/trips/${String(form.get('checkId') ?? '')}/decision`, { clear }, i18n(locals.locale).t(clear ? 'case.trips.done.cleared' : 'case.trips.done.actionNeeded'));
 	},
 	claim: ({ cookies, params, locals }) => post(cookies, `/applications/${params.id}/claim`, undefined, i18n(locals.locale).t('case.done.claimed')),
-	decide: async ({ request, cookies, params, locals }) => {
+	decide: async ({ request, cookies, params }) => {
 		const form = await request.formData();
-		return post(
+		return postAndLeave(
 			cookies,
 			`/applications/${params.id}/decision`,
 			{
@@ -81,7 +96,7 @@ export const actions: Actions = {
 				reasonText: String(form.get('reasonText') ?? '').trim() || null,
 				travellerNote: String(form.get('travellerNote') ?? '').trim() || null
 			},
-			i18n(locals.locale).t('case.done.decided')
+			'case.done.decided'
 		);
 	},
 	resolveHit: async ({ request, cookies, params, locals }) => {
@@ -94,14 +109,14 @@ export const actions: Actions = {
 		);
 	},
 	// OP item 7: the holder releases their own claim; a supervisor releases anyone's with a reason.
-	release: async ({ request, cookies, params, locals }) => {
+	release: async ({ request, cookies, params }) => {
 		const form = await request.formData();
 		const reason = String(form.get('reason') ?? '').trim();
-		return post(cookies, `/applications/${params.id}/release`, reason ? { reason } : {}, i18n(locals.locale).t('case.done.released'));
+		return postAndLeave(cookies, `/applications/${params.id}/release`, reason ? { reason } : {}, 'case.done.released');
 	},
-	reassign: async ({ request, cookies, params, locals }) => {
+	reassign: async ({ request, cookies, params }) => {
 		const form = await request.formData();
-		return post(cookies, `/applications/${params.id}/reassign`, { accountId: String(form.get('accountId') ?? ''), reason: String(form.get('reason') ?? '').trim() }, i18n(locals.locale).t('case.done.reassigned'));
+		return postAndLeave(cookies, `/applications/${params.id}/reassign`, { accountId: String(form.get('accountId') ?? ''), reason: String(form.get('reason') ?? '').trim() }, 'case.done.reassigned');
 	},
 	refund: async ({ request, cookies, params, locals }) => {
 		const form = await request.formData();
@@ -117,22 +132,19 @@ export const actions: Actions = {
 		const name = String(form.get('event') ?? '').trim();
 		return post(cookies, `/applications/${params.id}/workflow/events`, { event: name }, i18n(locals.locale).t('case.done.signalled', { event: name }));
 	},
-	rfi: async ({ request, cookies, params, locals }) => {
+	rfi: async ({ request, cookies, params }) => {
 		const form = await request.formData();
-		return post(
+		return postAndLeave(
 			cookies,
 			`/applications/${params.id}/information-requests`,
 			{
 				question: String(form.get('question') ?? '').trim(),
 				respondWithinDays: Number(form.get('days')) || null,
 				// ADR-071: the documents to upload, each required or optional, and an optional form.
-				documents: form
-					.getAll('documentName')
-					.map((name, i) => ({ name: String(name).trim(), required: form.getAll('documentRequired').map(String).includes(String(i)) }))
-					.filter((d) => d.name),
+				documents: form.getAll('document').map((code) => ({ name: String(code), code: String(code), required: !form.getAll('documentOptional').includes(code) })),
 				formCode: String(form.get('formCode') ?? '') || null
 			},
-			i18n(locals.locale).t('case.done.rfi')
+			'case.done.rfi'
 		);
 	}
 };

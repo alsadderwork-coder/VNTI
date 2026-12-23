@@ -26,7 +26,7 @@
 	const money = (n: number) => n.toFixed(2);
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('settle.title')} subtitle={t('settle.description', { from: when(r.from), to: when(r.to) })} icon={Landmark}>
 		{#snippet actions()}<Button href={`/settlement/export${data.query ? `?from=${data.from}&to=${data.to}` : ''}`} variant="outline"><Download />{t('settle.export')}</Button>{/snippet}
 	</PageHeader>

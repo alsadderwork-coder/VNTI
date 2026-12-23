@@ -30,20 +30,20 @@
 	} = $props();
 </script>
 
-<div class={cn('brand-panel flex flex-col gap-4 rounded-panel px-5 py-5 sm:flex-row sm:flex-wrap sm:items-center sm:px-7 sm:py-6 print:hidden', className)}>
-	<div class="flex min-w-0 flex-1 items-start gap-3 sm:min-w-80 sm:items-center sm:gap-4">
+<div class={cn('brand-panel flex flex-col gap-3 rounded-panel px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:px-5 sm:py-3.5 print:hidden', className)}>
+	<div class="flex min-w-0 flex-1 items-start gap-3 sm:min-w-80 sm:items-center sm:gap-3">
 		{#if backHref}
 			<a href={backHref} aria-label={backLabel} title={backLabel} class="mt-1 inline-flex size-9 shrink-0 items-center justify-center rounded-lg border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:mt-0"><ArrowLeft class="size-4 rtl:rotate-180" /></a>
 		{/if}
 		{#if Icon}
-			<span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary" aria-hidden="true"><Icon class="size-5" /></span>
+			<span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary" aria-hidden="true"><Icon class="size-5" /></span>
 		{/if}
 		<div class="min-w-0 flex-1">
 			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-				<h1 class={cn('min-w-0 text-2xl leading-tight font-medium tracking-tight break-words sm:text-[2rem]', mono && 'font-mono text-xl sm:text-2xl')}><bdi>{title}</bdi></h1>
+				<h1 class={cn('min-w-0 text-xl leading-tight font-medium tracking-tight break-words sm:text-2xl', mono && 'font-mono text-lg sm:text-xl')}><bdi>{title}</bdi></h1>
 				{@render badges?.()}
 			</div>
-			{#if subtitle}<p class="mt-2 max-w-[60em] text-sm text-pretty text-muted-foreground">{subtitle}</p>{/if}
+			{#if subtitle}<p class="mt-0.5 max-w-[80em] text-sm text-pretty text-muted-foreground">{subtitle}</p>{/if}
 		</div>
 	</div>
 	{#if actions}<div class="flex flex-wrap items-center gap-2">{@render actions()}</div>{/if}

@@ -30,7 +30,7 @@
 	});
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('nav.forms')} subtitle={t('frm.description')} icon={FormInput}>
 		{#snippet actions()}<a class={buttonClass('default', 'sm')} href="/forms/new"><Plus class="size-4" />{t('frm.new')}</a>{/snippet}
 	</PageHeader>

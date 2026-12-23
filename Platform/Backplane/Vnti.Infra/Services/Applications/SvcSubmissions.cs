@@ -109,6 +109,7 @@ public sealed class SvcSubmissions(
     SvcTrustStore trustStore,
     SvcFinancialEvidence financialEvidence,
     SvcAttachments attachments,
+    SvcFacePhotos photos,
     SvcCards cards,
     FieldProtector protector,
     HomeProgrammeOptions programme,
@@ -120,7 +121,7 @@ public sealed class SvcSubmissions(
     public static readonly IReadOnlyList<string> DisclosedFields =
     [
         "givenNames", "surname", "dateOfBirth", "nationality", "document.type", "document.issuingCountry", "document.number", "document.expiresOn",
-        "document.chipStatus", "evidence.summary", "answers",
+        "document.chipStatus", "evidence.summary", "answers", FacePhotos.DisclosedField,
     ];
 
     public const int MaxDestinationsPerSubmission = 10;
@@ -334,7 +335,7 @@ public sealed class SvcSubmissions(
                 disclosed = [.. disclosed, "attachments"];
             }
 
-            var consent = ConsentRecord.Create(Guid.CreateVersion7(), traveller.Id, destination, draft.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), context.Now, ConsentNotices.SubmissionHomeVisibility);
+            var consent = ConsentRecord.Create(Guid.CreateVersion7(), traveller.Id, destination, draft.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), context.Now, ConsentNotices.SubmissionPhotos);
             await session.SaveAsync(consent, cancellationToken);
             await vaultAudit.AppendAsync(session, new AuditEntry(traveller.AccountId.ToString(), renewing is null ? "application.submitted" : "application.renewal-submitted", AuditOutcomes.Succeeded, destination, TargetType: nameof(DestinationDraft), TargetId: draft.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: draft.Id.ToString()), cancellationToken);
             drafts.Add(draft);
@@ -359,7 +360,7 @@ public sealed class SvcSubmissions(
         // Its own withholding list is about other destinations, so nothing is withheld here.
         var sentAttachments = await attachments.TakeForAsync(context.Traveller, approver, homeProduct.ProductCode, homeProduct.Publication.Attachments, gate, renewedGateId, cancellationToken);
         IEnumerable<string> disclosed = sentAttachments is null ? DisclosedFields.Append("destinations") : DisclosedFields.Append("destinations").Append("attachments");
-        var consent = ConsentRecord.Create(Guid.CreateVersion7(), context.Traveller.Id, approver, gate.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), context.Now, ConsentNotices.SubmissionHomeVisibility);
+        var consent = ConsentRecord.Create(Guid.CreateVersion7(), context.Traveller.Id, approver, gate.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), context.Now, ConsentNotices.SubmissionPhotos);
         await session.SaveAsync(consent, cancellationToken);
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "application.home-approval-requested", AuditOutcomes.Succeeded, approver, TargetType: nameof(DestinationDraft), TargetId: gate.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: gate.Id.ToString()), cancellationToken);
         return gate;
@@ -887,7 +888,9 @@ public sealed class SvcSubmissions(
         var mapping = await SubjectForAsync(traveller.Id, draft.Destination, cancellationToken);
         var package = new SubmissionPackageV1(draft.Id, draft.SubmissionId, mapping.SubjectId, draft.ProductCode, draft.ProductVersion, draft.Expedited, applicant, await DocumentDataAsync(carrying, cancellationToken), evidence, answers, consent.Id, disclosed, financial, supportingData,
             draft.Priority, firstApproved, employer, renews, draft.SealedAnswers, sentAttachments, firstApproval, prepaid, contact,
-            draft.WithheldAttachments?.Split(',', StringSplitOptions.RemoveEmptyEntries));
+            draft.WithheldAttachments?.Split(',', StringSplitOptions.RemoveEmptyEntries),
+            // ADR-076: only under a consent whose text says so; one given before does not cover the photos.
+            disclosed.Contains(FacePhotos.DisclosedField) ? await photos.ForPackageAsync(traveller.Id, cancellationToken) : null);
         draft.Status = DraftStatus.Submitting;
         draft.UpdatedAt = now;
         await session.EnqueueAsync(Deployments.Node(draft.Destination), MessageTypes.SubmissionPackage, MessagePurposes.ApplicationProcessing, draft.Id.ToString(), package, now, cancellationToken);

@@ -819,8 +819,10 @@ public sealed record NotificationStepConfig(string Message, string? Recipients =
     }
 }
 
-/// <summary>OP item 28: one document a Document activity asks for.</summary>
-public sealed record RequestedDocument(string Name, bool Required = true);
+/// <summary>OP item 28: one document a Document activity or an officer asks for.</summary>
+/// <param name="Code">Ahmad 23 December 2026: for an officer's request, the item of the documents lookup, or additional-1 to additional-5.</param>
+/// <param name="Label">The item's label in every language it has, as it was when asked.</param>
+public sealed record RequestedDocument(string Name, bool Required = true, string? Code = null, LocalText? Label = null);
 
 /// <summary>
 /// OP item 28: what a requestInformation activity asks the traveller (a Document or Additional information catalogue

@@ -1,13 +1,14 @@
 <!--
-	ADR-063 (walkthrough item 17): the documents of the profile, collected once by type. Each type lists the countries
-	asking for it; it is required only for the countries the traveller chose. Each chosen country gets its own copy of
-	the file when the application is submitted (ADR-051 decision 6).
+	ADR-063 (walkthrough item 17): the documents of the profile, collected once by type. A type is required when a chosen
+	country requires it; the traveller sees only "Required", not which country asks (Ahmad, 23 December 2026). Each
+	chosen country that asks gets its own copy when the application is submitted (ADR-051 decision 6).
 -->
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
 	import { Paperclip, Trash2, Upload, Info } from '@lucide/svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Button from '@vnti/ui/button.svelte';
+	import DocumentViewer from '@vnti/ui/document-viewer.svelte';
 	import { text } from '#lib/services.js';
 	import type { TravellerAttachment } from '#lib/types.js';
 	import type { DocumentType } from './documents.js';
@@ -17,8 +18,7 @@
 		uploads = $bindable(),
 		chosen = [],
 		locale,
-		t,
-		country
+		t
 	}: {
 		types: DocumentType[];
 		uploads: TravellerAttachment[];
@@ -26,12 +26,11 @@
 		chosen?: string[];
 		locale: string;
 		t: (key: string, values?: Record<string, string | number>) => string;
-		country: (code: string) => string;
 	} = $props();
 
 	let busy = $state<Record<string, boolean>>({});
 	const held = (code: string) => uploads.find((u) => u.destination === '*' && u.requirementCode === code);
-	const requiredFor = (d: DocumentType) => d.requiredBy.filter((c) => chosen.includes(c));
+	const isRequired = (d: DocumentType) => d.requiredBy.some((c) => chosen.includes(c));
 	const names = (types: string[]) => types.map((m) => (m === 'application/pdf' ? 'PDF' : m === 'image/png' ? 'PNG' : 'JPEG')).join(', ');
 
 	function base64(file: File) {
@@ -77,18 +76,19 @@
 <div class="grid gap-2 text-sm">
 	{#each types as d (d.code)}
 		{@const u = held(d.code)}
-		{@const needed = requiredFor(d)}
-		<div class="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-3" class:border-warning={needed.length > 0 && !u}>
+		{@const needed = isRequired(d)}
+		<div class="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2" class:border-warning={needed && !u}>
 			<Paperclip class="size-4 shrink-0 text-muted-foreground" />
 			<div class="min-w-48 flex-1">
 				<div>
 					{text(d.requirement.label, locale, d.defaultLanguage) || d.code}
-					{#if needed.length}<Badge variant="warning">{t('profile.docs.requiredFor', { countries: needed.map(country).join(', ') })}</Badge>{:else}<Badge variant="secondary">{t('svc.optional')}</Badge>{/if}
+					{#if needed}<Badge variant="warning">{t('svc.required')}</Badge>{:else}<Badge variant="secondary">{t('svc.optional')}</Badge>{/if}
 				</div>
-				<div class="text-xs text-muted-foreground">{t('profile.docs.askedBy', { countries: d.countries.map(country).join(', ') })} · {t('svc.fileRule', { types: names(d.mediaTypes), size: Math.round((d.maxSizeKb / 1024) * 10) / 10 })}</div>
+				<div class="text-xs text-muted-foreground">{t('svc.fileRule', { types: names(d.mediaTypes), size: Math.round((d.maxSizeKb / 1024) * 10) / 10 })}</div>
 			</div>
 			{#if u}
 				<span class="max-w-48 truncate text-xs" dir="auto" title={u.fileName}>{u.fileName}</span>
+				<DocumentViewer href={`/files/attachments/${u.id}`} name={u.fileName} mediaType={u.mediaType} {t} />
 				<Button type="button" size="sm" variant="ghost" onclick={() => remove(u)} aria-label={t('apply.docs.remove')}><Trash2 class="size-4" /></Button>
 			{/if}
 			<label class="inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary/40 bg-card px-3 text-[0.8125rem] font-medium text-primary focus-within:ring-[3px] focus-within:ring-ring/50 hover:bg-primary/5 max-sm:w-full md:min-h-8" class:opacity-50={busy[d.code]}>

@@ -26,7 +26,7 @@
 	const tx = (v: Record<string, string> | null | undefined) => text(v, lang, main);
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={item.name} icon={LayoutList} backHref="/services" backLabel={t('svc.title')}>
 		{#snippet badges()}
 			<Badge variant="outline">{country(item.destination)}</Badge>
@@ -53,8 +53,8 @@
 		<div class="rounded-xl border bg-card p-3 shadow-soft sm:p-4"><div class="flex items-center gap-1.5 text-xs text-muted-foreground"><Receipt class="size-3.5 shrink-0" />{t('svc.fee')}</div><div class="mt-1 font-semibold">{f.money(indicativeTotal(item, false), p.currency)}</div></div>
 	</div>
 
-	<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-		<div class="grid content-start gap-6">
+	<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+		<div class="grid content-start gap-4">
 			{#each sections as key (key)}
 				{@const doc = pick(c[key], lang, main)}
 				{#if doc}
@@ -99,7 +99,7 @@
 			{/if}
 		</div>
 
-		<Card class="grid h-fit gap-3 p-4 sm:p-5 lg:sticky lg:top-22">
+		<Card class="grid h-fit gap-3 p-4 sm:p-4 lg:sticky lg:top-22">
 			<h2 class="font-semibold">{t('svc.fees', { currency: p.currency })}</h2>
 			{#if p.expediteAvailable}
 				<label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={expedited} />{t('apply.expedite')}</label>

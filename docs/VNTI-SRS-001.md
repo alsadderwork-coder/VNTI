@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.21, Home approval documents, one Renew, one action bar on the case (supersedes 3.20; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.22, Photos for officers, registered passports, action dialog (supersedes 3.21; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 23 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -58,6 +58,7 @@ security team, government stakeholders, and Claude Code\
 | 3.19 | 22 December 2026 | Ahmad (decision card 14:43 UTC: "Remove it", the option for a country to charge a fee at application) | FR-APP-042, AT-120 added; FR-PAY-015 withdrawn; FR-APP-037 and FR-PAY-020 amended. ADR-074 amendment. Assumptions A400 to A402; open item O49 closed |
 | 3.20 | 22 December 2026 | Ahmad (14:44 UTC: "prepare the android to use real kyc so if it need sdk put it no simulation for this one on android") | Section 6.29, FR-APP-043 to FR-APP-049, AT-121 to AT-124: the Android app checks identity with a real provider SDK; the live face is compared with the passport chip portrait by the home country; no simulated selfie in the app. FR-APP-039 stays for the web portal. ADR-075. Assumptions A403 to A410, open items O50 to O52 |
 | 3.21 | 23 December 2026 | Ahmad (10:00 UTC: Jordan asks for a bank statement, mandatory; 11:40 UTC: hide Add countries when all are in, one action bar on the case page). The single Renew action is a recommendation recorded as assumption A411, open to his no | Section 6.30, FR-APP-050, FR-APP-051, FR-OPS-051, AT-125, AT-126 added; FR-APP-031 amended |
+| 3.22 | 23 December 2026 | Ahmad (11 findings before deployment, 23 December 2026, and his answers of 18:49 UTC) | Section 6.31, FR-APP-052 to FR-APP-058, FR-OPS-052, FR-OPS-053, AT-127 to AT-130 added; FR-OPS-051 amended; ADR-076 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -2846,11 +2847,12 @@ only where its own service asks for that document (ADR-049 amendment).
 is already in the traveller's open application. Otherwise it MUST list only
 the countries not in it. An expired country is renewed, not added.
 
-**FR-OPS-051 (P1):** The officer's case page MUST have one action bar, at the
-bottom. The officer picks one action (grant, refuse, request information and,
-where allowed, employer review, return to a step or terminate) and one button
-in the bar sends it. Claim, release, reassign, refund and legal hold are in
-the same bar. Controls that act on one row of a list (a screening match, a
+**FR-OPS-051 (P1) (amended v3.22):** The officer's case page MUST have one
+"Take action" button in its header, which opens a dialog. The officer picks one
+action (grant, refuse, request information and, where allowed, employer review,
+return to a step or terminate) and one button in the dialog sends it. Claim,
+release, reassign, refund and legal hold are in the same header. The page is
+the same for a home approval and a destination case. Controls that act on one row of a list (a screening match, a
 declared trip, a waiting event) stay on that row.
 
 - **AT-125 (v3.21):** without the bank statement the home approval requires,
@@ -2858,6 +2860,60 @@ declared trip, a waiting event) stay on that row.
   destination does not (FR-APP-050).
 - **AT-126 (v3.21):** renewing a chosen country adds one line for it; an id
   that is not renewable is refused (FR-APP-031).
+
+## 6.31 Changes before deployment (v3.22)
+
+**FR-APP-052 (P1):** Registration MUST ask for the password twice, on the web
+and in the app, and MUST refuse two different ones.
+
+**FR-APP-053 (P0):** A home country MUST refuse a passport that another of its
+profiles holds: the same number with the same issuing country, or with the same
+nationality whatever issuing country was typed. A passport that once passed an
+identity check stays with that profile after it was replaced. The traveller is
+told that the passport is already registered. Other home countries are not
+asked. Another nationality MAY hold the same number.
+
+**FR-APP-054 (P1):** The documents step MUST show each document once, as
+required or optional, without naming the country that asks. The consent MUST
+still name the countries that receive the traveller's data.
+
+**FR-APP-055 (P0):** Going back in the guided application MUST keep what was
+typed and show what was saved, passport number and expiry date included. Before
+the identity check the expiry date of the saved passport MAY be corrected.
+
+**FR-APP-056 (P1):** Travellers and officers MUST be able to view an uploaded
+PDF, JPEG or PNG in the portal without downloading it. Only those three types
+are shown in the page, and only on the portal's own pages.
+
+**FR-APP-057 (P0):** Officers of the home and the destination country MUST see
+the passport photo and the live photo of the identity check on the case, and the
+selfie of each trip clearance (ADR-076). The consent MUST say so. Biometric
+templates MUST NOT be sent. Opening a photo MUST be audited.
+
+**FR-APP-058 (P1):** The trip clearance window is 7 days (168 hours) before
+departure unless the country sets another. A departure outside it MUST be
+refused with a message that says the window.
+
+**FR-OPS-052 (P1):** The documents an officer asks for in an information request
+MUST come from the country's lookup `information-documents`, followed by
+"Additional document 1" to "5". The officer writes a note that says what is
+needed. A document that is not in the list MUST be refused.
+
+**FR-OPS-053 (P2):** After grant, refuse, request information, release and the
+other actions that end the officer's turn, the portal MUST return to the list
+the officer came from, with its filters, and confirm the action. After a claim
+the officer stays on the case.
+
+- **AT-127 (v3.22):** a second JOR profile cannot add a passport number a JOR
+  profile holds, with JOR or another issuing country; a GBR profile can
+  (FR-APP-053).
+- **AT-128 (v3.22):** the officer of the destination sees two photos on the case
+  and one per trip; the home officer sees the same trip photo; none is listed as
+  a document (FR-APP-057).
+- **AT-129 (v3.22):** an information request with a document outside the list is
+  refused; with listed codes the traveller sees their names (FR-OPS-052).
+- **AT-130 (v3.22):** a departure in 8 days is refused and one within 7 days is
+  accepted, with the default window (FR-APP-058).
 
 # 7. Business workflows
 

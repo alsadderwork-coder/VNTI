@@ -1,3 +1,5 @@
+using Vnti.Core.Services;
+using Vnti.Core.Services.Identity;
 using NHibernate.Linq;
 using Vnti.Core.Domain.Common;
 using Vnti.Core.Domain.Constants;
@@ -11,14 +13,14 @@ using Vnti.Infra.Services.Travellers;
 namespace Vnti.Infra.Services.Trips;
 
 /// <summary>One trip clearance request of a profile holder, for the hosting country's "Our travellers" tab: status only.</summary>
-public sealed record OurTravellerTripView(Guid Id, Guid TravellerId, string? TravellerName, string Destination, DateOnly ArrivalDate, string Status, DateTimeOffset RequestedAt);
+public sealed record OurTravellerTripView(Guid Id, Guid TravellerId, string? TravellerName, string Destination, DateOnly ArrivalDate, string Status, DateTimeOffset RequestedAt, bool HasPhoto = false);
 
 /// <summary>
 /// OP item 16 (BRD-002): the hosting country (the profile owner) sees its profile holders' trip clearance requests to
 /// every destination: destination, date and status. Never the destination's reasons. Own permission (profiles.trips,
 /// mapped to trips.read here), every listing audited in the profile store's chain; the traveller consent text says so.
 /// </summary>
-public sealed class SvcOurTravellersTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, Settings.CountrySettingsCache settings, TimeProvider timeProvider)
+public sealed class SvcOurTravellersTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, SvcFacePhotos photos, Settings.CountrySettingsCache settings, TimeProvider timeProvider)
 {
     public const int MaxPageSize = 100;
 
@@ -57,13 +59,22 @@ public sealed class SvcOurTravellersTrips(UnitOfWork vault, SvcAudit vaultAudit,
         var rows = await query.OrderByDescending(t => t.CreatedAt).Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);
         var ids = rows.Select(r => r.TravellerId).Distinct().ToList();
         var travellers = ids.Count == 0 ? new Dictionary<Guid, Traveller>() : (await session.Query<Traveller>().Where(t => ids.Contains(t.Id)).ToListAsync(cancellationToken)).ToDictionary(t => t.Id);
+        var codes = rows.Select(r => FacePhotos.Trip(r.Id)).ToList();
+        var withPhoto = codes.Count == 0 ? [] : (await session.Query<TravellerAttachment>().Where(a => codes.Contains(a.RequirementCode) && (a.ContentProtected != null || a.ContentKey != null)).Select(a => a.RequirementCode).ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
         await vaultAudit.AppendAsync(session, new AuditEntry(actor, "trips.listed", AuditOutcomes.Succeeded, TargetType: nameof(TravellerTrip),
             Reason: $"{rows.Count} of {total}; destination {destination ?? "any"}; status {status ?? "any"}; {from ?? "-"} to {to ?? "-"}", Purpose: "trip-oversight"), cancellationToken);
         return (rows.Select(r =>
         {
             var personal = travellers.TryGetValue(r.TravellerId, out var t) ? profiles.ReadPersonal(t) : null;
             return new OurTravellerTripView(r.Id, r.TravellerId, personal is null ? null : $"{personal.GivenNames} {personal.Surname}", r.Destination, r.ArrivalDate,
-                TripClearanceStates.Of(r.Status, r.ArrivalDate, today), r.CreatedAt);
+                TripClearanceStates.Of(r.Status, r.ArrivalDate, today), r.CreatedAt, withPhoto.Contains(FacePhotos.Trip(r.Id)));
         }).ToList(), total);
+    }
+
+    /// <summary>ADR-076: the selfie of one of our travellers' trips. Every opening is audited.</summary>
+    public async Task<(string MediaType, byte[] Content)> OpenPhotoAsync(Guid tripId, string actor, CancellationToken cancellationToken)
+    {
+        var trip = await vault.Session.GetAsync<TravellerTrip>(tripId, cancellationToken) ?? throw ServiceProblemException.NotFound("trip");
+        return await photos.OpenAsync(trip.TravellerId, FacePhotos.Trip(trip.Id), actor, "trip-oversight", cancellationToken);
     }
 }

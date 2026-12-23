@@ -44,7 +44,7 @@
 	const highlight = $derived(tested?.result ? { likelihood: tested.result.likelihood, severity: tested.result.severity } : null);
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('nav.riskMatrix')} subtitle={t('rm.subtitle')} icon={Gauge}>
 		{#snippet badges()}
 			{#if data.draft}<Badge variant="secondary">{t('rm.editingDraft', { version: data.draft.versionNumber })}</Badge>
@@ -53,7 +53,7 @@
 	</PageHeader>
 
 	<div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
-		<Card class="p-4 sm:p-5">
+		<Card class="p-4 sm:p-4">
 			{#if data.catalogue}
 				<RiskMatrixEditor bind:matrix facts={data.catalogue.facts} operators={data.catalogue.operators} locale={ar ? 'ar' : 'en'} {t} {highlight} />
 			{:else}

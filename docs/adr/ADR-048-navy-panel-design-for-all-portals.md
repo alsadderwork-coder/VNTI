@@ -28,6 +28,13 @@ The other rules of ADR-046 stay: flat surfaces, no lift on hover, shadows only o
 - The wording "A country may check it again before your first visit" follows ADR-034. The Arabic text needs the same native review as the rest.
 - Known and not changed here: the success and warning label colours in light mode and the white text on the dark mode's blue button are below the 4.5:1 contrast of WCAG AA. These values are older than this decision.
 
+## Amendment, 23 December 2026: compact pages
+
+Ahmad: "minimize the white space in all the pages, being modern does not need to have a lot of white space". Page headers,
+cards, filters, table rows, gaps and line heights are tighter in the traveller, government and operator portals. The
+officer's case page fills two columns independently, so a short card leaves no gap beside a long one. Font sizes and
+control heights are unchanged, so touch targets stay as they were.
+
 ## Alternatives considered
 
 - Only the public pages: smaller, but the portals would look like two products.

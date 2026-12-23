@@ -38,6 +38,14 @@ public sealed class TravellerFinancialController : ControllerBase
         return Results.Ok(await svc.ConnectOpenBankingAsync(user.AccountId(), input, ct));
     }
 
+    [HttpGet("financial/{id:guid}/content")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> Open([FromRoute] Guid id, [FromServices] SvcFinancialEvidence svc, CancellationToken ct)
+    {
+        var (fileName, mediaType, content) = await svc.OpenAsync(User.AccountId(), id, ct);
+        return Results.File(content, mediaType, fileName);
+    }
+
     [HttpDelete("financial/{id:guid}")]
     [RequiredPermission(Permissions.ProfileSelf)]
     public async Task<IResult> Delete([FromRoute] Guid id, [FromServices] SvcFinancialEvidence svc, CancellationToken ct)

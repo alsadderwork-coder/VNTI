@@ -52,7 +52,7 @@ public sealed class TripTests(PostgresFixture postgres)
         // The form offers JM's window, longest stay and purposes.
         var options = await home.GetFromJsonAsync<JsonElement>("/api/traveller/trips/options", ct);
         var option = options.EnumerateArray().Single(o => o.GetProperty("draftId").GetGuid() == draftId);
-        Assert.Equal(24, option.GetProperty("windowHours").GetInt32());
+        Assert.Equal(168, option.GetProperty("windowHours").GetInt32());
         Assert.Equal(90, option.GetProperty("maxStayDays").GetInt32());
         Assert.Contains(option.GetProperty("purposes").EnumerateArray(), p => p.GetProperty("code").GetString() == "business");
 
@@ -65,7 +65,7 @@ public sealed class TripTests(PostgresFixture postgres)
         }
 
         await Refused(Trip(draftId, "rocket", soon), "mode");
-        await Refused(Trip(draftId, "air", DateTimeOffset.UtcNow.AddHours(30)), "departureAt");
+        await Refused(Trip(draftId, "air", DateTimeOffset.UtcNow.AddDays(8)), "departureAt");
         await Refused(Trip(draftId, "air", DateTimeOffset.UtcNow.AddHours(-1)), "departureAt");
         await Refused(Trip(draftId, "air", soon, purpose: "holiday"), "purpose");
         await Refused(Trip(draftId, "air", soon, stay: 0), "stayDays");
@@ -122,6 +122,24 @@ public sealed class TripTests(PostgresFixture postgres)
         Assert.Equal(3, ours.GetArrayLength());
         Assert.All(ours.EnumerateArray(), t => Assert.False(t.TryGetProperty("reasons", out _)));
         Assert.Equal(HttpStatusCode.Forbidden, (await home.GetAsync("/api/platform/trips", ct)).StatusCode);
+
+        // ADR-076: officers on both sides see the person. The case has the passport photo and the live photo of the identity
+        // check, each trip its own selfie; none of them is listed among the documents the traveller sent.
+        var photos = detail.GetProperty("photos").EnumerateArray().ToList();
+        Assert.Equal(["live", "passport", "trip", "trip", "trip"], photos.Select(p => p.GetProperty("kind").GetString()!).Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal(checks.EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).Order().ToArray(), photos.Where(p => p.GetProperty("kind").GetString() == "trip").Select(p => p.GetProperty("tripCheckId").GetGuid()).Order().ToArray());
+        Assert.DoesNotContain(detail.GetProperty("attachments").EnumerateArray(), a => a.GetProperty("fileName").GetString()!.Contains("photo", StringComparison.Ordinal));
+        foreach (var photo in photos)
+        {
+            var picture = await officer.GetAsync($"/api/countries/JM/applications/{caseId}/attachments/{photo.GetProperty("id").GetGuid()}", ct);
+            Assert.Equal("image/png", picture.Content.Headers.ContentType?.MediaType);
+        }
+
+        Assert.All(arriving.EnumerateArray(), t => Assert.Equal(JsonValueKind.String, t.GetProperty("photoId").ValueKind));
+        Assert.All(ours.EnumerateArray(), t => Assert.True(t.GetProperty("hasPhoto").GetBoolean()));
+        Assert.Equal("image/png", (await reviewer.GetAsync($"/api/platform/trips/{ours[0].GetProperty("id").GetGuid()}/photo", ct)).Content.Headers.ContentType?.MediaType);
+        Assert.Equal(HttpStatusCode.Forbidden, (await home.GetAsync($"/api/platform/trips/{ours[0].GetProperty("id").GetGuid()}/photo", ct)).StatusCode);
+        Assert.Equal("image/png", (await home.GetAsync("/api/traveller/profile/photos/live", ct)).Content.Headers.ContentType?.MediaType);
 
         // Only a trip held for an officer can be decided.
         var answered = checks[0].GetProperty("id").GetGuid();

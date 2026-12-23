@@ -183,7 +183,13 @@ public sealed class SvcIntake(
         var now = timeProvider.GetUtcNow();
         var protector = caseStatus.Protector;
         var received = package.Attachments ?? [];
-        package = package with { Attachments = received.Count == 0 ? null : received.Select(a => a with { ContentBase64 = null }).ToList() };
+        // ADR-076: the passport photo and the selfie, at most one of each. One that cannot be shown is left out; it never stops the application.
+        var photos = (package.Photos ?? []).DistinctBy(p => p.Code).Where(p => FacePhotos.Accept(p, FacePhotos.Passport, FacePhotos.Live) is not null).ToList();
+        package = package with
+        {
+            Attachments = received.Count == 0 ? null : received.Select(a => a with { ContentBase64 = null }).ToList(),
+            Photos = photos.Count == 0 ? null : photos.Select(p => p with { ContentBase64 = null }).ToList(),
+        };
         var application = DestinationApplication.Create(
             Guid.CreateVersion7(),
             node.CountryValue,
@@ -228,7 +234,7 @@ public sealed class SvcIntake(
 
         await risk.AssessAsync(application, intakeFacts, cancellationToken);
         await session.SaveAsync(application, cancellationToken);
-        foreach (var file in received)
+        foreach (var file in received.Concat(photos))
         {
             var attachment = CaseAttachment.Create(Guid.CreateVersion7(), application.Id, file.Code, file.FileName, file.MediaType, file.SizeBytes, file.Sha256, now);
             await documents.SetAsync(attachment, DocumentContent.CaseAttachments, protector.Protect(file.ContentBase64!), cancellationToken);

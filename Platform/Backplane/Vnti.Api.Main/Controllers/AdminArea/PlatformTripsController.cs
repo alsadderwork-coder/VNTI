@@ -24,4 +24,13 @@ public sealed class PlatformTripsController : ControllerBase
         Response.Headers["X-Total-Count"] = total.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return Results.Ok(items);
     }
+
+    // ADR-076: the selfie of the trip's identity re-check, for the officers of the traveller's own country.
+    [HttpGet("trips/{id:guid}/photo")]
+    [RequiredPermission(Permissions.TripsRead)]
+    public async Task<IResult> Photo([FromRoute] Guid id, [FromServices] SvcOurTravellersTrips svc, CancellationToken ct)
+    {
+        var (mediaType, content) = await svc.OpenPhotoAsync(id, User.Subject(), ct);
+        return Results.File(content, mediaType);
+    }
 }

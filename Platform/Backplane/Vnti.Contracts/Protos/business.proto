@@ -237,6 +237,9 @@ message IdentityVerificationResult {
   string chip_status = 2;
   repeated ProviderEvidence evidence = 3;
   optional ChipReadData chip = 4;
+  // ADR-076: JPEG or PNG pictures for officers to look at; never templates.
+  optional bytes passport_photo = 5;
+  optional bytes live_photo = 6;
 }
 
 // ---- Notifications ----
