@@ -54,7 +54,7 @@ internal static class CheckoutPage
                   <div class="state {(checkout.Status == "paid" ? "ok" : "bad")}">{(checkout.Status == "paid" ? "✓" : "!")}</div>
                   <h2>{(checkout.Status == "paid" ? "This order is paid" : "This payment did not go through")}</h2>
                   <p class="muted">Status: {SimUi.E(checkout.Status)}</p>
-                  <a class="btn" href="{SimUi.E(checkout.ReturnUrl)}">Return to the merchant</a>
+                  <a class="btn" href="{SimUi.E(Payments.ReturnAddress(checkout))}">Return to the merchant</a>
                 </div>
                 """;
 

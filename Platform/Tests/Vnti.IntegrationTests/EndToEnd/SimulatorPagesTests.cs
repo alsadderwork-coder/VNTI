@@ -35,6 +35,25 @@ public sealed class SimulatorPagesTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_paid_checkout_names_itself_in_the_return_address_and_a_declined_one_does_not()
+    {
+        await using var stack = await PilotStack.StartAsync(postgres);
+        var ct = TestContext.Current.CancellationToken;
+        var sim = stack.Client("simulators");
+        foreach (var (outcome, paid) in new[] { ("paid", true), ("declined", false) })
+        {
+            var created = await (await sim.PostAsJsonAsync("/payments/v1/checkouts", new
+            {
+                orderId = Guid.NewGuid(), amount = 200m, currency = "TTD", description = "Synthetic order", returnUrl = "/", webhookUrl = "http://127.0.0.1:9/hook", merchant = "TT",
+            }, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
+            var id = created.GetProperty("checkoutId").GetString()!;
+
+            var back = (await sim.PostAsync($"/pay/{id}", new FormUrlEncodedContent([new("outcome", outcome)]), ct)).EnsureSuccessStatusCode();
+            Assert.Equal(paid ? $"?paid={id}" : string.Empty, back.RequestMessage!.RequestUri!.Query);
+        }
+    }
+
+    [Fact]
     public async Task Government_consoles_send_signed_feeds_the_node_accepts()
     {
         await using var stack = await PilotStack.StartAsync(postgres);

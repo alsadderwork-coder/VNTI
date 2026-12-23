@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { goto, invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import Card from '@vnti/ui/card.svelte';
@@ -18,10 +19,19 @@
 	import { Plane, Ship, Car, Luggage, CircleCheck, TriangleAlert, LoaderCircle } from '@lucide/svelte';
 	import { pick } from '@vnti/ui/content-languages';
 	import { i18n } from '#lib/i18n.js';
+	import { confirmForMs, isConfirming } from '#lib/paid.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	const { t, country, f } = $derived(i18n(data.locale));
+	// The payment page returned with the checkout that was just paid; stop waiting for its confirmation after a while.
+	let gaveUp = $state(false);
+	$effect(() => {
+		if (!page.url.searchParams.has('paid')) return;
+		const timer = setTimeout(() => (gaveUp = true), confirmForMs);
+		return () => clearTimeout(timer);
+	});
+	const confirming = (checkoutUrl: string | null) => !gaveUp && isConfirming(page.url.searchParams.get('paid'), checkoutUrl);
 	const today = new Date().toISOString().slice(0, 10);
 	// ADR-063: the form follows the chosen authorisation: its destination's purposes, window and longest stay.
 	let draftId = $state(untrack(() => data.options.find((o) => o.draftId === data.chosenDraft)?.draftId ?? data.options[0]?.draftId ?? ''));
@@ -120,17 +130,19 @@
 							<div class="font-medium">{t('trips.entry.title', { country: country(option.destination) })}</div>
 							{#each option.entryRights ?? [] as r (r.id)}
 								<div class="flex flex-wrap items-center gap-2">
-									<Badge variant={r.status === 'issued' ? 'success' : r.status === 'refused' ? 'destructive' : 'secondary'}>{t(`trips.entry.status.${r.status}` as Parameters<typeof t>[0])}</Badge>
+									<Badge variant={r.status === 'issued' ? 'success' : r.status === 'refused' ? 'destructive' : 'secondary'}>{r.status === 'payment-required' && confirming(r.checkoutUrl) ? t('pay.confirming') : t(`trips.entry.status.${r.status}` as Parameters<typeof t>[0])}</Badge>
 									<span>{pick(option.entryTypes.find((e) => e.code === r.typeCode)?.label ?? {}, data.locale) ?? r.typeCode}</span>
 									{#if r.number}<span class="font-mono text-xs" dir="ltr">{r.number}</span>{/if}
 									{#if r.status === 'issued'}
 										<span class="text-xs text-muted-foreground">{r.entriesAllowed ? t('trips.entry.left', { left: r.entriesAllowed - r.entriesUsed, of: r.entriesAllowed }) : t('trips.entry.unlimited')}{#if r.validUntil} · {t('trips.entry.until', { when: f.date(r.validUntil) })}{/if}</span>
 									{/if}
-									{#if r.status === 'payment-required' && r.checkoutUrl}<Button size="sm" href={r.checkoutUrl}>{t('trips.entry.pay')}</Button>{/if}
+									{#if r.status === 'payment-required' && r.checkoutUrl && !confirming(r.checkoutUrl)}<Button size="sm" href={r.checkoutUrl}>{t('trips.entry.pay')}</Button>{/if}
 									{#if r.reason && r.status === 'refused'}<span class="text-xs text-muted-foreground">{r.reason}</span>{/if}
 								</div>
 							{/each}
-							{#if !option.entryRightReady}
+							{#if option.entryRights?.some((r) => r.status === 'applying' || (r.status === 'payment-required' && confirming(r.checkoutUrl)))}
+								<p class="text-muted-foreground" role="status">{t('trips.entry.wait')}</p>
+							{:else if !option.entryRightReady}
 								<p class="text-muted-foreground">{t('trips.entry.needed')}</p>
 								<!-- A full post: the server sends the traveller to the payment page and the payment page back here. -->
 								<form method="POST" action="?/entryRight" class="grid gap-2">
