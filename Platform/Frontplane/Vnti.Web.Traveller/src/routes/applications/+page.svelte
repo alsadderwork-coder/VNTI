@@ -22,6 +22,7 @@
 	import { confirmForMs, isConfirming, openPayment } from '#lib/paid.js';
 	import { pick } from '@vnti/ui/content-languages';
 	import { untrack } from 'svelte';
+	import type { DraftView } from '#lib/types.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -48,6 +49,9 @@
 	/** ADR-074: colour of the application's sub status. */
 	const subVariant = (sub: string) =>
 		({ Approved: 'success', PartiallyApproved: 'warning', Refused: 'destructive', Expired: 'secondary', Withdrawn: 'secondary', ActionNeeded: 'warning', AwaitingPayment: 'warning' })[sub] ?? 'secondary';
+	// Renewal is offered from the day the expiry reminder goes out (90 days before), or after expiry.
+	const renewFromMs = 90 * 24 * 60 * 60 * 1000;
+	const dueForRenewal = (a: DraftView) => a.role !== 'HomeApproval' && !renewing.has(a.id) && (a.status === 'Expired' || (a.status === 'Granted' && !!a.validUntil && Date.parse(a.validUntil) - Date.now() <= renewFromMs));
 	const anyGranted = $derived(data.drafts.some((d) => d.status === 'Granted'));
 	const pending = $derived(data.drafts.some((d) => ['Submitting', 'Submitted', 'InAssessment', 'UnderReconsideration', 'WaitingForApproval'].includes(d.status) || confirmingDraft(d.id)));
 
@@ -66,7 +70,7 @@
 
 <div class="grid gap-6">
 	<PageHeader title={t('applications.title')} subtitle={t('applications.lead')} icon={FileText}>
-		{#snippet actions()}<Button href="/apply"><Plus />{data.open ? t('applications.addCountries') : t('applications.new')}</Button>{/snippet}
+		{#snippet actions()}{#if !data.open || data.canAdd}<Button href="/apply"><Plus />{data.open ? t('applications.addCountries') : t('applications.new')}</Button>{/if}{/snippet}
 	</PageHeader>
 
 	{#if data.submitted}<Alert>{t('applications.submitted')}</Alert>{/if}
@@ -103,21 +107,23 @@
 					<p class="text-xs text-muted-foreground">{sub.cardReleasedAt ? t('applications.sub.card') : t('applications.sub.cardWaiting')}</p>
 					{#if sub.approvedUntil}<p class="text-xs">{t('applications.sub.approvedUntil', { country: country(sub.firstApprover), when: f.date(sub.approvedUntil) })}</p>{/if}
 					{#if sub.open}
-						{@const renewable = sub.applications.filter((a) => a.role !== 'HomeApproval' && (a.status === 'Granted' || a.status === 'Expired') && !renewing.has(a.id))}
-						<div class="flex flex-wrap items-start gap-2 border-t pt-2">
-							<Button href="/apply" variant="outline" size="sm"><Plus />{t('applications.addCountries')}</Button>
-							{#if renewable.length}
-								<details class="min-w-0 flex-1 rounded-lg border p-2">
-									<summary class="cursor-pointer text-sm font-medium">{t('applications.renewAll.title')}</summary>
-									<form method="POST" action="?/renewApplication" class="mt-2 grid gap-2">
-										<input type="hidden" name="id" value={sub.id} />
-										<p class="text-xs text-muted-foreground">{t('applications.renewAll.body', { countries: renewable.map((a) => country(a.destination)).join(', ') })}</p>
-										<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="consent" required class="mt-0.5 size-4" /><span>{t('apply.consent')}</span></label>
-										<div><Button type="submit" variant="outline" size="sm">{t('applications.renewAll.button')}</Button></div>
-									</form>
-								</details>
-							{/if}
-						</div>
+						{@const renewable = sub.applications.filter(dueForRenewal)}
+						{#if renewable.length}
+							<details class="min-w-0 rounded-lg border p-3">
+								<summary class="cursor-pointer text-sm font-medium">{t('applications.renew.button')}</summary>
+								<form method="POST" action="?/renewApplication" class="mt-3 grid gap-3">
+									<input type="hidden" name="id" value={sub.id} />
+									<p class="text-xs text-muted-foreground">{t('applications.renew.lead')}</p>
+									<div class="grid gap-1.5">
+										{#each renewable as a (a.id)}
+											<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="application" value={a.id} checked class="mt-0.5 size-4" /><span>{country(a.destination)} <span class="text-xs text-muted-foreground">{a.status === 'Expired' ? status(a.status) : t('applications.renew.until', { when: a.validUntil ? f.date(a.validUntil) : '' })}</span></span></label>
+										{/each}
+									</div>
+									<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="consent" required class="mt-0.5 size-4" /><span>{t('apply.consent')}</span></label>
+									<div><Button type="submit" variant="outline" size="sm">{t('applications.renew.button')}</Button></div>
+								</form>
+							</details>
+						{/if}
 					{/if}
 				</div>
 			{/each}
@@ -240,18 +246,6 @@
 							</div>
 						{/if}
 					</div>
-				{/if}
-
-				{#if (d.status === 'Granted' || d.status === 'Expired') && d.role !== 'HomeApproval' && !renewing.has(d.id)}
-					<details class="rounded-lg border p-3">
-						<summary class="cursor-pointer text-sm font-medium">{t('applications.renew.title')}</summary>
-						<form method="POST" action="?/renew" class="mt-3 grid gap-3">
-							<input type="hidden" name="id" value={d.id} />
-							<p class="text-xs text-muted-foreground">{t('applications.renew.body', { destination: d.destination })}</p>
-							<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="consent" required class="mt-0.5 size-4" /><span>{t('apply.consent')}</span></label>
-							<div><Button type="submit" variant="outline">{t('applications.renew.button')}</Button></div>
-						</form>
-					</details>
 				{/if}
 
 				{#if !terminal.has(d.status) && d.status !== 'Submitting'}

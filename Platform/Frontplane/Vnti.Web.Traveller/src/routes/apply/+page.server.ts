@@ -7,7 +7,7 @@ import { leaveTo } from '#lib/server/leave.js';
 import type { CatalogueItem, CountryProfile, FirstApprovalPreview, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
 import { i18n } from '#lib/i18n.js';
 import { controlsOf } from '@vnti/ui/applicant-form.svelte';
-import { offeredServices } from '#lib/server/offer.js';
+import { addableServices, includedCountries } from '#lib/server/offer.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
@@ -26,15 +26,17 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const open = submissions.find((s) => s.open) ?? null;
 	// ADR-063 (walkthrough item 18): a new application goes through the guided flow; this page adds countries to the open one.
 	if (!open) redirect(303, '/application');
-	const settled = new Set(['Refused', 'NotAccepted', 'NotForwarded', 'Withdrawn', 'Revoked', 'Expired']);
-	const included = new Set(open ? open.applications.filter((a) => a.role !== 'HomeApproval' && !settled.has(a.status)).map((a) => a.destination) : []);
+	const included = includedCountries(open);
+	const offered = addableServices(catalogue, countries, firstApproval, open);
+	// Every country is in the application already: nothing to add.
+	if (catalogue.length > 0 && offered.length === 0) redirect(303, '/applications');
 	const lanesOnly = countries.filter((c) => c.participation === 'lanesOnly');
 	// ADR-033 R1: the travel documents the traveller holds, to offer a choice where a product accepts more than one.
 	const heldDocuments = [...new Set(profile.documents.filter((d) => d.status === 'Active').map((d) => d.documentType))];
 	return {
-		catalogue: offeredServices(catalogue, countries, firstApproval, included),
+		catalogue: offered,
 		allCatalogue: catalogue,
-		amend: open ? { id: open.id, firstApprover: open.firstApprover, included: [...included] } : null,
+		amend: open ? { id: open.id, firstApprover: open.firstApprover, included } : null,
 		lanesOnly,
 		heldDocuments,
 		profileStatus: profile.status,

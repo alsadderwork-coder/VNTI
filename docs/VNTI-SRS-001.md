@@ -1,8 +1,8 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.20, Real identity check in the Android app (supersedes 3.19; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
-**Date:** 22 December 2026\
+**Version:** 3.21, Home approval documents, one Renew, one action bar on the case (supersedes 3.20; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Date:** 23 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
 security team, government stakeholders, and Claude Code\
@@ -57,6 +57,7 @@ security team, government stakeholders, and Claude Code\
 | 3.18 | 22 December 2026 | Ahmad (13:33 UTC: "the country fees will be applied when i add a trip"; 13:36 and 13:37 UTC: redirect to the simulated payment page "to look like real application", "for any thing like this"; 13:37 UTC: one action row for the whole page) | Section 6.28, FR-APP-037 to FR-APP-041, AT-117 to AT-119: no destination charges at application in the demo (TT's test fee becomes a trip-time entry right); payments and identity checks run on the provider's hosted page and return; entry-right payments return to Trips; the profile page has one action row. FR-APP-034 amended. ADR-074 amendment. Assumptions A393 to A399, open item O49 |
 | 3.19 | 22 December 2026 | Ahmad (decision card 14:43 UTC: "Remove it", the option for a country to charge a fee at application) | FR-APP-042, AT-120 added; FR-PAY-015 withdrawn; FR-APP-037 and FR-PAY-020 amended. ADR-074 amendment. Assumptions A400 to A402; open item O49 closed |
 | 3.20 | 22 December 2026 | Ahmad (14:44 UTC: "prepare the android to use real kyc so if it need sdk put it no simulation for this one on android") | Section 6.29, FR-APP-043 to FR-APP-049, AT-121 to AT-124: the Android app checks identity with a real provider SDK; the live face is compared with the passport chip portrait by the home country; no simulated selfie in the app. FR-APP-039 stays for the web portal. ADR-075. Assumptions A403 to A410, open items O50 to O52 |
+| 3.21 | 23 December 2026 | Ahmad (10:00 UTC: Jordan asks for a bank statement, mandatory; 11:40 UTC: hide Add countries when all are in, one action bar on the case page). The single Renew action is a recommendation recorded as assumption A411, open to his no | Section 6.30, FR-APP-050, FR-APP-051, FR-OPS-051, AT-125, AT-126 added; FR-APP-031 amended |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -1415,8 +1416,10 @@ the open application. Only the added countries decide; earlier decisions
 MUST NOT change. A country that refused MAY be added again only after its
 published waiting period (ADR-051 decision 3).
 
-**FR-APP-031 (P0) (v2.8):** Renewal MUST happen inside the application,
-per country or for every granted or expired country at once. The first
+**FR-APP-031 (P0) (v2.8, amended v3.21):** Renewal MUST happen inside the application,
+through one Renew action where the traveller ticks the countries to renew.
+It MUST be offered for a country only when its authorisation has expired or
+is inside the reminder window (90 days before expiry). The first
 approval MUST be asked again only when its validity has passed. The
 application MUST show the first approval's validity, never past the
 expiry of the travel document it was given for; it MUST NOT change any
@@ -2831,6 +2834,30 @@ detection) MUST be recorded as not checked.
 - **AT-124 (v3.20):** a home country without a provider answers
   "not connected" to the app, and a provider without a licence is
   unavailable (FR-APP-043, FR-APP-049).
+
+## 6.30 Home approval documents, adding countries and the case page (v3.21)
+
+**FR-APP-050 (P0):** A home approval MAY ask for documents, each required or
+optional. A required one MUST block the submission until it is uploaded, and
+MUST go only to the home country's officers. Another country receives a file
+only where its own service asks for that document (ADR-049 amendment).
+
+**FR-APP-051 (P1):** "Add countries" MUST be hidden when every member country
+is already in the traveller's open application. Otherwise it MUST list only
+the countries not in it. An expired country is renewed, not added.
+
+**FR-OPS-051 (P1):** The officer's case page MUST have one action bar, at the
+bottom. The officer picks one action (grant, refuse, request information and,
+where allowed, employer review, return to a step or terminate) and one button
+in the bar sends it. Claim, release, reassign, refund and legal hold are in
+the same bar. Controls that act on one row of a list (a screening match, a
+declared trip, a waiting event) stay on that row.
+
+- **AT-125 (v3.21):** without the bank statement the home approval requires,
+  the submission is refused; with it, the home officer sees the file and the
+  destination does not (FR-APP-050).
+- **AT-126 (v3.21):** renewing a chosen country adds one line for it; an id
+  that is not renewable is refused (FR-APP-031).
 
 # 7. Business workflows
 

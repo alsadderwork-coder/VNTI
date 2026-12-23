@@ -1,24 +1,29 @@
 import { fail } from '@sveltejs/kit';
 import { api } from '#lib/server/api.js';
 import { message } from '@vnti/bff';
+import { i18n } from '#lib/i18n.js';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
-import type { CatalogueItem, DraftView, SubmissionView, TravellerAttachment } from '#lib/types.js';
+import { addableServices } from '#lib/server/offer.js';
+import type { CatalogueItem, CountryProfile, DraftView, FirstApprovalPreview, SubmissionView, TravellerAttachment } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	requireAccount(locals);
-	const [drafts, catalogue, sent, submissions] = await Promise.all([
+	const [drafts, catalogue, sent, submissions, countries, firstApproval] = await Promise.all([
 		api.call<DraftView[]>(cookies, '/api/traveller/applications').catch(onSessionEnd),
 		api.anonymous<CatalogueItem[]>('/catalogue').then((r) => (r.ok ? r.body : [])),
 		// ADR-040: the documents sent with each application.
 		api.call<TravellerAttachment[]>(cookies, '/api/traveller/attachments?sent=true').catch(() => [] as TravellerAttachment[]),
 		// ADR-049: submissions to several countries, with the status the traveller sees.
-		api.call<SubmissionView[]>(cookies, '/api/traveller/submissions').catch(() => [] as SubmissionView[])
+		api.call<SubmissionView[]>(cookies, '/api/traveller/submissions').catch(() => [] as SubmissionView[]),
+		api.anonymous<CountryProfile[]>('/country-profiles').then((r) => (r.ok ? r.body : [])),
+		api.call<FirstApprovalPreview>(cookies, '/api/traveller/submissions/first-approval').catch(() => null)
 	]);
 	// Reconsideration windows per destination product, as published (FR-APP-014).
 	const reconsideration = Object.fromEntries(catalogue.map((c) => [`${c.destination}:${c.productCode}`, c.publication.reconsiderationDays ?? null]));
 	// ADR-051: one application per traveller, shown with its countries; older closed ones stay listed.
-	return { drafts, reconsideration, sent, submissions, open: submissions.find((x) => x.open) ?? null, submitted: url.searchParams.has('submitted') };
+	const open = submissions.find((x) => x.open) ?? null;
+	return { drafts, reconsideration, sent, submissions, open, canAdd: !!open && addableServices(catalogue, countries, firstApproval, open).length > 0, submitted: url.searchParams.has('submitted') };
 };
 
 async function post(cookies: Parameters<typeof api.call>[0], path: string, body?: unknown) {
@@ -64,15 +69,12 @@ export const actions: Actions = {
 		const form = await request.formData();
 		return post(cookies, `/api/traveller/applications/${form.get('id')}/relink`);
 	},
-	// ADR-028: one-step renewal with the same answers; the destination decides again.
-	renew: async ({ request, cookies }) => {
+	// ADR-051 decision 4: renew the ticked countries of the application, with the same answers; each decides again.
+	renewApplication: async ({ request, cookies, locals }) => {
 		const form = await request.formData();
-		return post(cookies, `/api/traveller/applications/${form.get('id')}/renew`, { consentGiven: form.get('consent') === 'on' });
-	},
-	// ADR-051 decision 4: renew every granted or expired country of the application at once.
-	renewApplication: async ({ request, cookies }) => {
-		const form = await request.formData();
-		return post(cookies, `/api/traveller/submissions/${form.get('id')}/renew`, { consentGiven: form.get('consent') === 'on' });
+		const applications = form.getAll('application').map(String);
+		if (applications.length === 0) return fail(400, { error: i18n(locals.locale).t('apply.chooseOne') });
+		return post(cookies, `/api/traveller/submissions/${form.get('id')}/renew`, { consentGiven: form.get('consent') === 'on', applications });
 	},
 	// ADR-028: lost or replaced phone; every destination cancels its wallet copies and sends a new offer.
 	walletReset: async ({ cookies }) => {

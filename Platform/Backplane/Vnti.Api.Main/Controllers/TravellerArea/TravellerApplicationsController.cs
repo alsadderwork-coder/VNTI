@@ -61,13 +61,13 @@ public sealed class TravellerApplicationsController : ControllerBase
         return Results.Ok(await svc.AmendAsync(user.AccountId(), id, input, ct));
     }
 
-    // ADR-051 decision 4: renew every granted or expired country of the application.
+    // ADR-051 decision 4: renew the granted or expired countries of the application, all or the chosen ones.
     [HttpPost("submissions/{id:guid}/renew")]
     [RequiredPermission(Permissions.ProfileSelf)]
-    public async Task<IResult> RenewApplication([FromRoute] Guid id, [FromBody] ConsentRequest input, [FromServices] SvcSubmissions svc, CancellationToken ct)
+    public async Task<IResult> RenewApplication([FromRoute] Guid id, [FromBody] RenewApplicationRequest input, [FromServices] SvcSubmissions svc, CancellationToken ct)
     {
         var user = User;
-        return Results.Ok(await svc.RenewApplicationAsync(user.AccountId(), id, input.ConsentGiven, ct));
+        return Results.Ok(await svc.RenewApplicationAsync(user.AccountId(), id, input.ConsentGiven, input.Applications, ct));
     }
 
     [HttpPost("applications/{id:guid}/response")]

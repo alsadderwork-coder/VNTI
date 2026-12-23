@@ -50,7 +50,7 @@
 		});
 	});
 	const addName = () => (names = [...names, { script: scripts[0], purpose: 'native', givenNames: '', surname: '' }]);
-	const docTypes = $derived(documentTypes(data.catalogue));
+	const docTypes = $derived(documentTypes([...data.homeAsking, ...data.catalogue]));
 </script>
 
 <div class="grid gap-6">

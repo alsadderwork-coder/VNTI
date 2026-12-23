@@ -777,6 +777,26 @@
             }
           ],
           "questions": [],
+          "attachments": [
+            {
+              "code": "bank-statement",
+              "label": {
+                "en": "Bank statement",
+                "ar": "كشف حساب بنكي"
+              },
+              "hint": {
+                "en": "Your latest bank statement (synthetic test files only).",
+                "ar": "أحدث كشف حساب بنكي (ملفات اختبار فقط)."
+              },
+              "required": true,
+              "mediaTypes": [
+                "application/pdf",
+                "image/jpeg",
+                "image/png"
+              ],
+              "maxSizeKb": 5120
+            }
+          ],
           "validityDays": 365,
           "maxStayDays": 1,
           "targets": {

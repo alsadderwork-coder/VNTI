@@ -362,11 +362,12 @@ public sealed record ProductDefinition(
         }
 
         // ADR-049 decision 1: a home approval decides for the traveller's own country only; it grants nothing to travel.
+        // It may ask for documents (ADR-049 as amended, Ahmad 23 December 2026).
         if (Kind == ProductKinds.HomeApproval)
         {
-            if (Benefits?.FastTrackLanes == true || NationalAuthorisation == NationalAuthorisationModes.Linked || FirstApprovalModes.Uses(FirstApproval) || Attachments is { Count: > 0 })
+            if (Benefits?.FastTrackLanes == true || NationalAuthorisation == NationalAuthorisationModes.Linked || FirstApprovalModes.Uses(FirstApproval))
             {
-                problems.Add("a homeApproval product has no lanes, national link, first approval use or documents");
+                problems.Add("a homeApproval product has no lanes, national link or first approval use");
             }
 
             if (AllWorkflows().Any(w => w.Workflow.Steps?.Any(s => s.Type == StepTypes.Activity && s.Activity is WorkflowActivities.CardIssuance or WorkflowActivities.ConsultIssuer) == true))

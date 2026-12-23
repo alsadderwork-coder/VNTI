@@ -1,4 +1,4 @@
-import type { CatalogueItem, CountryProfile, FirstApprovalPreview } from '#lib/types.js';
+import type { CatalogueItem, CountryProfile, FirstApprovalPreview, SubmissionView } from '#lib/types.js';
 
 /**
  * The countries a traveller can choose, one service each (ADR-053). A lanes-only country takes no visa applications but
@@ -17,3 +17,14 @@ export function offeredServices(catalogue: CatalogueItem[], countries: CountryPr
 	}
 	return [...perCountry.values()];
 }
+
+// A country whose request ended can be asked again; an expired authorisation is renewed instead (ADR-051 decision 4).
+const ended = new Set(['Refused', 'NotAccepted', 'NotForwarded', 'Withdrawn', 'Revoked']);
+
+/** The countries already in the open application. */
+export const includedCountries = (open: SubmissionView | null) =>
+	[...new Set((open?.applications ?? []).filter((a) => a.role !== 'HomeApproval' && !ended.has(a.status)).map((a) => a.destination))];
+
+/** What can still be added to the open application; empty when every member country is in it. */
+export const addableServices = (catalogue: CatalogueItem[], countries: CountryProfile[], firstApproval: FirstApprovalPreview | null, open: SubmissionView | null) =>
+	offeredServices(catalogue, countries, firstApproval, includedCountries(open));

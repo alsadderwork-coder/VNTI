@@ -235,9 +235,12 @@ export function installFormUx(): () => void {
 	// A form the browser posts itself (not one a page handles with script) shows that it is being sent, and a second click
 	// does not send it again: that would drop the answer to the first, such as the move to the payment page.
 	const sent = new Set<HTMLFormElement>();
+	// Submit buttons that belong to the form by their form attribute, such as those of an action bar.
+	const outside = (form: HTMLFormElement) => Array.from(form.elements).filter((b) => b instanceof HTMLButtonElement && b.type === 'submit' && !form.contains(b));
 	const release = (form: HTMLFormElement) => {
 		sent.delete(form);
 		form.removeAttribute('aria-busy');
+		outside(form).forEach((b) => b.removeAttribute('aria-busy'));
 	};
 	const onSending = (event: Event) => {
 		const form = event.target;
@@ -250,6 +253,7 @@ export function installFormUx(): () => void {
 		}
 		sent.add(form);
 		form.setAttribute('aria-busy', 'true');
+		outside(form).forEach((b) => b.setAttribute('aria-busy', 'true'));
 		// The page normally leaves before this; a file download or a lost connection must not leave the form locked.
 		setTimeout(() => release(form), 30_000);
 	};

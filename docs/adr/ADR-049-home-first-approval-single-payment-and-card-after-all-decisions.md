@@ -75,3 +75,12 @@ Trunk sent every application straight to each destination (ADR-028 D2). Each des
 Decision 4 (single payment, first approving country collects for all) is withdrawn: each destination charges its own
 fee before its review, either itself or through the operator (ADR-073). Home-first approval and the card after all
 decisions are unchanged.
+
+## Amendment (23 December 2026): the home approval may ask for documents (Ahmad)
+
+A `homeApproval` product may list `attachments`, as a destination service does. Until now the product rules refused them.
+
+- The traveller is asked for them with the documents of the chosen countries (decision 3), and a required one blocks the submission.
+- The file goes to the home country's officers only. The other countries receive only what their own services ask for.
+- A renewal that needs a new home approval sends the earlier file again unless the traveller uploaded a newer one.
+- Demo seed: Jordan's home approval requires a bank statement (`bank-statement`). The seed applies to a new database only; an existing one needs a new version of the service, published by two supervisors.

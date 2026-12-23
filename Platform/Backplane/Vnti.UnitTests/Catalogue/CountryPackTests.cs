@@ -112,6 +112,17 @@ public sealed class CountryPackTests
     }
 
     [Fact]
+    public void Jordan_home_approval_requires_a_bank_statement()
+    {
+        var home = Pack("JO").GetProperty("products").EnumerateArray().Single(p => p.GetProperty("productCode").GetString() == "JO-HOME-APPROVAL");
+        var definition = TestSeeds.Expanded(ProductDefinition.Parse(home.GetProperty("definition").GetRawText()), "JO");
+        Assert.Empty(definition.Validate());
+        var asked = Assert.Single(definition.Attachments!);
+        Assert.Equal("bank-statement", asked.Code);
+        Assert.True(asked.Required);
+    }
+
+    [Fact]
     public void Trinidad_runs_its_own_workflow_for_Jamaican_citizens()
     {
         using var file = JsonDocument.Parse(File.ReadAllText(TestSeeds.Pack("TT")));

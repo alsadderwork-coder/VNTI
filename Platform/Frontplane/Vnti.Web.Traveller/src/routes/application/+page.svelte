@@ -45,7 +45,8 @@
 		)
 	);
 	let uploads = $state(untrack(() => data.uploads));
-	const docTypes = $derived(documentTypes(data.offered, data.chosen));
+	const asking = $derived([...data.homeAsking.map((i) => i.destination), ...data.chosen]);
+	const docTypes = $derived(documentTypes([...data.homeAsking, ...data.offered], asking));
 	const employerNeeded = $derived(chosenItems.some((i) => i.publication.identity?.employer));
 	const inputType = (kind: string) => (kind === 'number' ? 'number' : kind === 'date' ? 'date' : 'text');
 	const fa = $derived(data.firstApproval);
@@ -117,11 +118,11 @@
 		<Card>
 			<CardHeader>
 				<CardTitle>{t('flow.docs.title')}</CardTitle>
-				<CardDescription>{t('flow.docs.lead', { countries: data.chosen.map(country).join(', ') })}</CardDescription>
+				<CardDescription>{t('flow.docs.lead', { countries: asking.map(country).join(', ') })}</CardDescription>
 			</CardHeader>
 			<CardContent>
 				{#if docTypes.length}
-					<ProfileDocuments types={docTypes} bind:uploads chosen={data.chosen} locale={data.locale} {t} {country} />
+					<ProfileDocuments types={docTypes} bind:uploads chosen={asking} locale={data.locale} {t} {country} />
 				{:else}
 					<p class="text-sm text-muted-foreground">{t('flow.docs.none')}</p>
 				{/if}

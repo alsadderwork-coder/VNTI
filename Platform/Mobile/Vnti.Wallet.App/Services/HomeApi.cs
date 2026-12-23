@@ -116,9 +116,9 @@ public sealed class HomeApi(HttpClient http)
     public async Task AddCountriesAsync(Guid submissionId, IReadOnlyList<SubmissionItem> items, CancellationToken ct) =>
         await SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/submissions/{submissionId}/countries", new { items, consentGiven = true }, ct);
 
-    /// <summary>ADR-051 decision 4: renew every granted or expired country of the application at once.</summary>
-    public Task RenewApplicationAsync(Guid submissionId, CancellationToken ct) =>
-        SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/submissions/{submissionId}/renew", new { consentGiven = true }, ct);
+    /// <summary>ADR-051 decision 4: renew the given country lines of the application at once.</summary>
+    public Task RenewApplicationAsync(Guid submissionId, IReadOnlyList<Guid> applications, CancellationToken ct) =>
+        SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/submissions/{submissionId}/renew", new { consentGiven = true, applications }, ct);
 
     /// <summary>ADR-049: whether the home country approves first, or the traveller names a primary country.</summary>
     public Task<FirstApprovalPreview> FirstApprovalAsync(CancellationToken ct) => GetAsync<FirstApprovalPreview>("/api/traveller/submissions/first-approval", ct);
@@ -137,9 +137,6 @@ public sealed class HomeApi(HttpClient http)
     /// <summary>E-mails the transaction code for a wallet offer opened on another device (cross-device issuance).</summary>
     /// <summary>ADR-028: the combined card.</summary>
     public Task<CombinedCard> CardAsync(CancellationToken ct) => GetAsync<CombinedCard>("/api/traveller/card", ct);
-
-    /// <summary>ADR-028: one-step renewal with the same answers; the destination decides again.</summary>
-    public Task RenewAsync(Guid id, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/applications/{id}/renew", new { consentGiven = true }, ct);
 
     /// <summary>ADR-028: lost or replaced phone; every destination cancels wallet copies and sends a fresh offer.</summary>
     public Task ResetWalletAsync(CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Post, "/api/traveller/wallet/reset", null, ct);
