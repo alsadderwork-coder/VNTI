@@ -460,6 +460,27 @@
 		margin-inline-start: 0.2rem;
 		font-weight: 600;
 	}
+	/* A form on its way to the server: its submit button turns until the next page arrives. */
+	form[aria-busy='true'] button:is([type='submit'], :not([type])) {
+		pointer-events: none;
+		opacity: 0.7;
+		cursor: progress;
+	}
+	form[aria-busy='true'] button:is([type='submit'], :not([type]))::after {
+		content: '';
+		width: 1em;
+		height: 1em;
+		flex-shrink: 0;
+		border: 2px solid currentColor;
+		border-inline-end-color: transparent;
+		border-radius: 9999px;
+		animation: spin 0.8s linear infinite;
+	}
+	@keyframes spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
 	:where(input, select, textarea)[aria-invalid='true'] {
 		border-color: var(--destructive) !important;
 		box-shadow: 0 0 0 3px color-mix(in oklab, var(--destructive) 18%, transparent);

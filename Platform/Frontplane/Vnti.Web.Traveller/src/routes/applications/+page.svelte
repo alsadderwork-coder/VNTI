@@ -19,8 +19,9 @@
 	import ApplicantFormView from '@vnti/ui/applicant-form.svelte';
 	import { credentialClaims, statusVariant } from '#lib/index.js';
 	import { i18n } from '#lib/i18n.js';
-	import { confirmForMs, isConfirming } from '#lib/paid.js';
+	import { confirmForMs, isConfirming, openPayment } from '#lib/paid.js';
 	import { pick } from '@vnti/ui/content-languages';
+	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -34,6 +35,13 @@
 	});
 	const confirming = (checkoutUrl: string | null) => !gaveUp && isConfirming(page.url.searchParams.get('paid'), checkoutUrl);
 	const confirmingDraft = (id: string) => data.drafts.some((d) => d.id === id && d.status === 'PaymentRequired' && confirming(d.checkoutUrl));
+	// Just submitted, and the fee was not ready in time to go straight to the payment page: go there when it is. A fee
+	// already due when this page opened (Back from the payment page) stays a button.
+	const feeDue = $derived(data.drafts.find((d) => d.status === 'PaymentRequired' && d.checkoutUrl)?.checkoutUrl ?? null);
+	const awaitingFee = untrack(() => data.submitted && !feeDue);
+	$effect(() => {
+		if (awaitingFee && feeDue) openPayment(feeDue);
+	});
 	const terminal = new Set(['Granted', 'Suspended', 'Refused', 'Withdrawn', 'Revoked', 'NotAccepted']);
 	const closedRenewal = new Set(['NotAccepted', 'Withdrawn', 'Refused']);
 	const renewing = $derived(new Set(data.drafts.filter((d) => d.renewsDraftId && !closedRenewal.has(d.status)).map((d) => d.renewsDraftId)));

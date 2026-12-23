@@ -35,11 +35,12 @@ public sealed class FederationController : ControllerBase
         });
 
     [HttpPost(HttpFederationTransport.Path)]
+    [RequestSizeLimit(FederationProtocol.MaxEnvelopeBytes)]
     [AllowAnonymous]
     public async Task<IResult> ReceiveEnvelope([FromServices] EnvelopeVerifier verifier, [FromServices] MessageDispatcher dispatcher, [FromServices] SvcAudit audit, [FromServices] FederationMtls mtls, [FromServices] CountryGrantCheck grants, CancellationToken cancellationToken)
     {
         var http = HttpContext;
-        if (http.Request.ContentLength is > MaxEnvelopeBytes)
+        if (http.Request.ContentLength is > FederationProtocol.MaxEnvelopeBytes)
         {
             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
@@ -84,8 +85,6 @@ public sealed class FederationController : ControllerBase
             _ => Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: result.ToString()),
         };
     }
-
-    private const int MaxEnvelopeBytes = 1024 * 1024;
 
     public const string MembersPath = "/federation/v1/members";
 }

@@ -11,7 +11,8 @@ namespace Vnti.Contracts.Federation;
 /// </summary>
 public sealed class EnvelopeVerifier(string selfDeploymentId, TrustRegistry registry, IReplayCache replayCache, TimeProvider timeProvider)
 {
-    private readonly JsonWebTokenHandler _handler = new();
+    // The library's default limit (250 KB) refuses an application that carries documents.
+    private readonly JsonWebTokenHandler _handler = new() { MaximumTokenSizeInBytes = FederationProtocol.MaxEnvelopeBytes };
 
     public async Task<EnvelopeVerificationResult> VerifyAsync(string envelope)
     {

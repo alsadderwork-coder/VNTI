@@ -43,7 +43,7 @@ A product version already carries fee lines, questions, validity, maximum stay a
 
 - Contracts gain optional fields only: `ProductPublication.Content`, `Attachments`, `MaxEntries`, `PlatformFee`; `FeeLineDefinition.LabelAr` and `Description`; `SubmissionPackageV1.Attachments`; `VerificationResult.EntriesAllowed` and `EntriesUsed`. Older messages still read.
 - Migrations: Vault 0022 (traveller attachments), Node 0029 (case attachments, authorisation entry limit, discrepancy kind).
-- Packages with attachments are larger. The federation request limit stays at the server default (30 MB), and the 10 MB cap per application keeps a signed envelope well under it.
+- Packages with attachments are larger. The federation request limit stays at the server default (30 MB), and the 10 MB cap per application keeps a signed envelope well under it. (Corrected 23 December 2026: the receiver refused envelopes over 1 MB and its signature check any over 250 KB; both now use `FederationProtocol.MaxEnvelopeBytes`, 30 MB, and so does the ingress.)
 
 ## Amendment (15 December 2026): rich text and any number of languages
 

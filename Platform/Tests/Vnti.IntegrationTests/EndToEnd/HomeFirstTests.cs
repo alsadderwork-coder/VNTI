@@ -37,11 +37,14 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         var preview = await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/api/traveller/submissions/first-approval", ct), p => p.GetProperty("kind").GetString() == "home", "home approval preview");
         Assert.Equal("JM-HOME-APPROVAL", preview.GetProperty("productCode").GetString());
 
-        (await home.PostAsJsonAsync("/api/traveller/submissions", new
+        // A double click on Submit makes one application: the second request is told that it exists.
+        var clicks = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => home.PostAsJsonAsync("/api/traveller/submissions", new
         {
             consentGiven = true,
             items = new[] { new { destination = "TT", productCode = "TT-PRECLEARANCE", expedited = false, answers = Answers } },
-        }, ct)).EnsureSuccessStatusCode();
+        }, ct)));
+        Assert.Single(clicks, r => r.IsSuccessStatusCode);
+        Assert.Contains("application-open", await clicks.Single(r => !r.IsSuccessStatusCode).Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
 
         // ADR-074: the one application fee goes to JM, the home country; TT waits for JM's approval.
         var drafts = await DraftsAsync(home, d => StatusOf(d, "HomeApproval") == "PaymentRequired", "home approval asks for the application fee", ct);

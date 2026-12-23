@@ -15,8 +15,9 @@ metadata:
     cert-manager.io/cluster-issuer: {{ . }}
     {{- end }}
     {{- if hasPrefix "nginx" $class }}
-    # Document uploads are up to 5 MB each (FR-FIN-004, ADR-040).
-    nginx.ingress.kubernetes.io/proxy-body-size: 16m
+    # Document uploads are up to 5 MB each (FR-FIN-004); an application's 10 MB of documents reach another country as a
+    # signed message of about 18 MB (ADR-040). The same limit as the API.
+    nginx.ingress.kubernetes.io/proxy-body-size: 30m
     {{- end }}
     {{- if and $internal $.Values.internalIngress.sourceRanges }}
     nginx.ingress.kubernetes.io/whitelist-source-range: {{ join "," $.Values.internalIngress.sourceRanges | quote }}

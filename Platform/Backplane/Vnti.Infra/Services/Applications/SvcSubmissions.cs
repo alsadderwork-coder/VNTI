@@ -178,7 +178,9 @@ public sealed class SvcSubmissions(
         var traveller = context.Traveller;
         var session = vault.Session;
 
-        // ADR-051 decision 2: one application per traveller; a new one only once the last is closed.
+        // ADR-051 decision 2: one application per traveller; a new one only once the last is closed. The lock makes a second
+        // click on Submit wait for the first, so it finds that application instead of creating another.
+        await session.LockAsync(traveller, global::NHibernate.LockMode.Upgrade, cancellationToken);
         if (await OpenApplicationAsync(traveller.Id, cancellationToken) is not null)
         {
             throw ServiceProblemException.Conflict("application-open", "you already have an application: add countries to it or renew it instead");
