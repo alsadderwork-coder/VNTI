@@ -19,11 +19,21 @@
 	import ApplicantFormView from '@vnti/ui/applicant-form.svelte';
 	import { credentialClaims, statusVariant } from '#lib/index.js';
 	import { i18n } from '#lib/i18n.js';
+	import { confirmForMs, isConfirming } from '#lib/paid.js';
 	import { pick } from '@vnti/ui/content-languages';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	const { t, country, f, status } = $derived(i18n(data.locale));
+	// The payment page returned with the checkout that was just paid; stop waiting for its confirmation after a while.
+	let gaveUp = $state(false);
+	$effect(() => {
+		if (!page.url.searchParams.has('paid')) return;
+		const timer = setTimeout(() => (gaveUp = true), confirmForMs);
+		return () => clearTimeout(timer);
+	});
+	const confirming = (checkoutUrl: string | null) => !gaveUp && isConfirming(page.url.searchParams.get('paid'), checkoutUrl);
+	const confirmingDraft = (id: string) => data.drafts.some((d) => d.id === id && d.status === 'PaymentRequired' && confirming(d.checkoutUrl));
 	const terminal = new Set(['Granted', 'Suspended', 'Refused', 'Withdrawn', 'Revoked', 'NotAccepted']);
 	const closedRenewal = new Set(['NotAccepted', 'Withdrawn', 'Refused']);
 	const renewing = $derived(new Set(data.drafts.filter((d) => d.renewsDraftId && !closedRenewal.has(d.status)).map((d) => d.renewsDraftId)));
@@ -31,7 +41,7 @@
 	const subVariant = (sub: string) =>
 		({ Approved: 'success', PartiallyApproved: 'warning', Refused: 'destructive', Expired: 'secondary', Withdrawn: 'secondary', ActionNeeded: 'warning', AwaitingPayment: 'warning' })[sub] ?? 'secondary';
 	const anyGranted = $derived(data.drafts.some((d) => d.status === 'Granted'));
-	const pending = $derived(data.drafts.some((d) => ['Submitting', 'Submitted', 'InAssessment', 'UnderReconsideration', 'WaitingForApproval'].includes(d.status)));
+	const pending = $derived(data.drafts.some((d) => ['Submitting', 'Submitted', 'InAssessment', 'UnderReconsideration', 'WaitingForApproval'].includes(d.status) || confirmingDraft(d.id)));
 
 	const stopState = (s: string): 'done' | 'refused' | 'active' | 'waiting' =>
 		s === 'Granted' ? 'done' : ['Refused', 'Revoked', 'NotAccepted', 'Withdrawn', 'NotForwarded'].includes(s) ? 'refused' : ['WaitingForApproval', 'Submitting', 'Suspended'].includes(s) ? 'waiting' : 'active';
@@ -73,7 +83,7 @@
 					<div class="flex flex-wrap items-center gap-2">
 						{#if sub.main && sub.subStatus}
 							<Badge variant={sub.main === 'Completed' ? 'outline' : 'secondary'}>{t(`status.main.${sub.main}`)}</Badge>
-							<Badge variant={subVariant(sub.subStatus) as never}>{t(`status.sub.${sub.subStatus}`)}</Badge>
+							<Badge variant={subVariant(sub.subStatus) as never}>{sub.applications.some((a) => confirmingDraft(a.id)) ? t('pay.confirming') : t(`status.sub.${sub.subStatus}`)}</Badge>
 						{:else}
 							<Badge variant={statusVariant(sub.status) as never}>{status(sub.status)}</Badge>
 						{/if}
@@ -81,7 +91,7 @@
 						{#if sub.paymentMode === 'single'}<span class="text-muted-foreground">· {t('applications.sub.single', { country: country(sub.firstApprover) })}</span>{/if}
 						<span class="ms-auto text-xs text-muted-foreground">{f.dateTime(sub.createdAt)}</span>
 					</div>
-					<Journey stops={[...sub.applications].sort((a, b) => (a.role === 'HomeApproval' ? -1 : b.role === 'HomeApproval' ? 1 : 0)).map((a) => ({ key: a.id, title: a.role === 'HomeApproval' ? t('applications.homeApproval') : country(a.destination), detail: status(a.status), state: stopState(a.status) }))} />
+					<Journey stops={[...sub.applications].sort((a, b) => (a.role === 'HomeApproval' ? -1 : b.role === 'HomeApproval' ? 1 : 0)).map((a) => ({ key: a.id, title: a.role === 'HomeApproval' ? t('applications.homeApproval') : country(a.destination), detail: confirmingDraft(a.id) ? t('pay.confirming') : status(a.status), state: stopState(a.status) }))} />
 					<p class="text-xs text-muted-foreground">{sub.cardReleasedAt ? t('applications.sub.card') : t('applications.sub.cardWaiting')}</p>
 					{#if sub.approvedUntil}<p class="text-xs">{t('applications.sub.approvedUntil', { country: country(sub.firstApprover), when: f.date(sub.approvedUntil) })}</p>{/if}
 					{#if sub.open}
@@ -115,10 +125,10 @@
 						<CardDescription>
 							<span dir="ltr">{d.applicationNumber ?? t('applications.numberPending')}</span>{d.expedited ? ` · ${t('applications.expedited')}` : ''}{d.priority ? ` · ${t('applications.priority')}` : ''}{d.renewsDraftId ? ` · ${t('applications.renewal')}` : ''} · {t('applications.updated', { when: f.dateTime(d.updatedAt) })}
 						</CardDescription>
-				{#snippet actions()}<Badge variant={statusVariant(d.status) as never}>{status(d.status)}</Badge>{/snippet}
+				{#snippet actions()}<Badge variant={statusVariant(d.status) as never}>{confirmingDraft(d.id) ? t('pay.confirming') : status(d.status)}</Badge>{/snippet}
 			</CardHeader>
 			<CardContent class="grid gap-4">
-				{#if d.nextAction}<p class="text-sm">{d.nextAction}</p>{/if}
+				{#if d.nextAction && !confirmingDraft(d.id)}<p class="text-sm">{d.nextAction}</p>{/if}
 				{#if d.decisionReasonLabel || d.decisionNote}
 					<div class="rounded-lg border bg-muted/40 p-3 text-sm">
 						{#if d.decisionReasonLabel}<p><span class="font-medium">{t('applications.decisionReason')}</span> {pick(d.decisionReasonLabel, data.locale) ?? d.decisionReason}</p>{/if}
@@ -152,7 +162,9 @@
 					</div>
 				{/if}
 
-				{#if d.status === 'PaymentRequired' && d.checkoutUrl}
+				{#if confirmingDraft(d.id)}
+					<p role="status">{t('pay.confirmingLong')}</p>
+				{:else if d.status === 'PaymentRequired' && d.checkoutUrl}
 					<div><Button href={d.checkoutUrl}>{t('applications.pay', { amount: d.quote ? f.money(d.quote.total, d.quote.currency) : '' })}</Button></div>
 				{/if}
 

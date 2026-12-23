@@ -347,12 +347,12 @@ app.MapPost("/pay/{id}", async (string id, HttpRequest http, SimulatorState stat
     // A second post (back button, double click) does not complete the checkout twice.
     if (state.Checkouts.TryGetValue(id, out var existing) && existing.Status != "open")
     {
-        return Results.Redirect(existing.ReturnUrl);
+        return Results.Redirect(Payments.ReturnAddress(existing));
     }
 
     var form = await http.ReadFormAsync();
     var result = await Payments.CompleteAsync(id, form["outcome"] == "paid", state, settings, clients, json);
-    return result.Checkout is null ? Results.NotFound() : Results.Redirect(result.Checkout.ReturnUrl);
+    return result.Checkout is null ? Results.NotFound() : Results.Redirect(Payments.ReturnAddress(result.Checkout));
 }).DisableAntiforgery();
 
 app.MapPost("/payments/v1/checkouts/{id}/complete", async (string id, string outcome, bool? webhook, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients) =>

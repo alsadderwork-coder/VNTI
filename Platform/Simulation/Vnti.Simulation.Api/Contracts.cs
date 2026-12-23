@@ -45,6 +45,14 @@ public sealed record VerifierCheckRequest(string ClientId, string DocumentNumber
 
 internal static class Payments
 {
+    /// <summary>
+    /// Where the browser goes after the checkout. A paid order names its checkout (<c>?paid=chk_...</c>), so the merchant
+    /// can say the payment is being confirmed; it is only a hint, the signed webhook is what proves the payment.
+    /// </summary>
+    public static string ReturnAddress(CheckoutRecord checkout) => checkout.Status == "paid"
+        ? Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(checkout.ReturnUrl, "paid", checkout.CheckoutId)
+        : checkout.ReturnUrl;
+
     /// <param name="webhook">False only in tests: the provider captures but the merchant never hears of it, for reconciliation.</param>
     public static async Task<(CheckoutRecord? Checkout, int WebhookStatus)> CompleteAsync(string id, bool paid, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json, bool webhook = true)
     {
