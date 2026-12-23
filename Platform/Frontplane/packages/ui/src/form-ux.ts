@@ -232,6 +232,28 @@ export function installFormUx(): () => void {
 			event.stopImmediatePropagation();
 		}
 	};
+	// A form the browser posts itself (not one a page handles with script) shows that it is being sent, and a second click
+	// does not send it again: that would drop the answer to the first, such as the move to the payment page.
+	const sent = new Set<HTMLFormElement>();
+	const release = (form: HTMLFormElement) => {
+		sent.delete(form);
+		form.removeAttribute('aria-busy');
+	};
+	const onSending = (event: Event) => {
+		const form = event.target;
+		if (!(form instanceof HTMLFormElement) || event.defaultPrevented) return;
+		// Read as attributes: a field called "method" would hide the form's property.
+		if (form.getAttribute('method')?.toLowerCase() !== 'post' || (form.getAttribute('target') ?? '_self') !== '_self') return;
+		if (sent.has(form)) {
+			event.preventDefault();
+			return;
+		}
+		sent.add(form);
+		form.setAttribute('aria-busy', 'true');
+		// The page normally leaves before this; a file download or a lost connection must not leave the form locked.
+		setTimeout(() => release(form), 30_000);
+	};
+	const onPageShow = () => sent.forEach(release);
 	const onChange = (event: Event) => {
 		const field = event.target;
 		if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement || field instanceof HTMLTextAreaElement)) return;
@@ -242,11 +264,15 @@ export function installFormUx(): () => void {
 		}
 	};
 	document.addEventListener('submit', onSubmit, true);
+	window.addEventListener('submit', onSending);
+	window.addEventListener('pageshow', onPageShow);
 	document.addEventListener('input', onChange, true);
 	document.addEventListener('change', onChange, true);
 	return () => {
 		observer.disconnect();
 		document.removeEventListener('submit', onSubmit, true);
+		window.removeEventListener('submit', onSending);
+		window.removeEventListener('pageshow', onPageShow);
 		document.removeEventListener('input', onChange, true);
 		document.removeEventListener('change', onChange, true);
 	};

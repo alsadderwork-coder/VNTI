@@ -59,6 +59,20 @@ public sealed class FederationEnvelopeTests
     }
 
     [Fact]
+    public async Task A_package_with_10_MB_of_documents_is_accepted()
+    {
+        var file = Convert.ToBase64String(new byte[10 * 1024 * 1024]);
+        var message = Message with { Payload = JsonSerializer.SerializeToElement(new { attachments = new[] { new { contentBase64 = file } } }) };
+
+        var envelope = HomeSigner().Sign("node:JM", message);
+        var result = await (await SaVerifierAsync()).VerifyAsync(envelope);
+
+        Assert.True(envelope.Length < FederationProtocol.MaxEnvelopeBytes);
+        Assert.True(result.IsValid, result.Detail);
+        Assert.Equal(file.Length, result.Message!.Message.Payload.GetProperty("attachments")[0].GetProperty("contentBase64").GetString()!.Length);
+    }
+
+    [Fact]
     public async Task Tampered_payload_fails_the_signature()
     {
         var envelope = HomeSigner().Sign("node:JM", Message);

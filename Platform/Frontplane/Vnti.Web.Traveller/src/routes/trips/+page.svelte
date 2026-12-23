@@ -19,7 +19,7 @@
 	import { Plane, Ship, Car, Luggage, CircleCheck, TriangleAlert, LoaderCircle } from '@lucide/svelte';
 	import { pick } from '@vnti/ui/content-languages';
 	import { i18n } from '#lib/i18n.js';
-	import { confirmForMs, isConfirming } from '#lib/paid.js';
+	import { confirmForMs, isConfirming, openPayment } from '#lib/paid.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -32,6 +32,12 @@
 		return () => clearTimeout(timer);
 	});
 	const confirming = (checkoutUrl: string | null) => !gaveUp && isConfirming(page.url.searchParams.get('paid'), checkoutUrl);
+	// The same after "Continue to payment" when the country was slow to open its payment page.
+	const feeDue = $derived(form?.entryRequested ? (data.options.flatMap((o) => o.entryRights ?? []).filter((r) => r.status === 'payment-required' && r.checkoutUrl).at(-1)?.checkoutUrl ?? null) : null);
+	const alreadyDue = untrack(() => new Set(data.options.flatMap((o) => o.entryRights ?? []).map((r) => r.checkoutUrl)));
+	$effect(() => {
+		if (feeDue && !alreadyDue.has(feeDue)) openPayment(feeDue);
+	});
 	const today = new Date().toISOString().slice(0, 10);
 	// ADR-063: the form follows the chosen authorisation: its destination's purposes, window and longest stay.
 	let draftId = $state(untrack(() => data.options.find((o) => o.draftId === data.chosenDraft)?.draftId ?? data.options[0]?.draftId ?? ''));

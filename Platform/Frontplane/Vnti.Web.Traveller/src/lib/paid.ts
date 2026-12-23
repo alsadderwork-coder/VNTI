@@ -9,3 +9,8 @@ export const confirmForMs = 120_000;
 export function isConfirming(paid: string | null, checkoutUrl: string | null): boolean {
 	return !!paid && !!checkoutUrl && URL.canParse(checkoutUrl) && new URL(checkoutUrl).pathname.split('/').at(-1) === paid;
 }
+
+/** Opens the provider's payment page; anything that is not a web address is ignored. */
+export function openPayment(checkoutUrl: string, go: (url: string) => void = (url) => location.assign(url)): void {
+	if (URL.canParse(checkoutUrl) && /^https?:$/.test(new URL(checkoutUrl).protocol)) go(checkoutUrl);
+}

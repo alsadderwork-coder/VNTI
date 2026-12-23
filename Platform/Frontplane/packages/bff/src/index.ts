@@ -32,18 +32,20 @@ export interface TokenResponse {
 }
 
 export class ApiError extends Error {
-	constructor(
-		public readonly status: number,
-		message: string,
-		public readonly code?: string
-	) {
+	readonly status: number;
+	readonly code?: string;
+
+	constructor(status: number, message: string, code?: string) {
 		super(message);
+		this.status = status;
+		this.code = code;
 	}
 }
 
 const ACCESS = 'vnti_at';
 const REFRESH = 'vnti_rt';
 const ACCOUNT = 'vnti_who';
+const RENEWAL_KEPT_MS = 30_000;
 
 export function createApi(options: ApiOptions) {
 	const cookieOptions = (maxAge: number) => ({ path: '/', httpOnly: true, sameSite: 'lax' as const, secure: options.secureCookies, maxAge });
@@ -79,15 +81,39 @@ export function createApi(options: ApiOptions) {
 		return fetch(new URL(path, options.baseUrl), { ...init, headers });
 	}
 
+	/**
+	 * A refresh token works once: using it again ends the session, as it could be stolen. A page makes several API calls
+	 * at once, and the browser may send another request before it has the new cookies, so calls with the same token share
+	 * one renewal, and its result is kept for a short while. Null when the API refused the token.
+	 */
+	const renewals = new Map<string, Promise<TokenResponse | null>>();
+
+	function renew(refreshToken: string): Promise<TokenResponse | null> {
+		const running = renewals.get(refreshToken);
+		if (running) return running;
+		const renewal = (async () => {
+			const response = await raw(options.refreshPath, { method: 'POST', body: JSON.stringify({ refreshToken }) });
+			if (response.status === 401 || response.status === 403) return null;
+			// A busy or restarting API is not a reason to sign the person out.
+			if (!response.ok) throw new ApiError(response.status, response.statusText);
+			return (await response.json()) as TokenResponse;
+		})();
+		renewals.set(refreshToken, renewal);
+		renewal.then(
+			() => setTimeout(() => renewals.delete(refreshToken), RENEWAL_KEPT_MS).unref(),
+			() => renewals.delete(refreshToken)
+		);
+		return renewal;
+	}
+
 	async function refresh(cookies: Cookies): Promise<string | null> {
 		const refreshToken = cookies.get(REFRESH);
 		if (!refreshToken) return null;
-		const response = await raw(options.refreshPath, { method: 'POST', body: JSON.stringify({ refreshToken }) });
-		if (!response.ok) {
+		const tokens = await renew(refreshToken);
+		if (!tokens) {
 			clear(cookies);
 			return null;
 		}
-		const tokens = (await response.json()) as TokenResponse;
 		store(cookies, tokens);
 		return tokens.accessToken;
 	}
@@ -173,6 +199,7 @@ export function createApi(options: ApiOptions) {
 
 	async function signOut(cookies: Cookies, logoutPath: string) {
 		const refreshToken = cookies.get(REFRESH);
+		if (refreshToken) renewals.delete(refreshToken);
 		if (refreshToken) await raw(logoutPath, { method: 'POST', body: JSON.stringify({ refreshToken }) }).catch(() => undefined);
 		clear(cookies);
 	}

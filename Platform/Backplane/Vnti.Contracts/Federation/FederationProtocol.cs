@@ -13,6 +13,12 @@ public static class FederationProtocol
     public static readonly TimeSpan MaxEnvelopeLifetime = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan ClockSkew = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// The largest signed envelope accepted (ADR-040): the server's request limit. Documents of 10 MB in one application
+    /// are base64-encoded twice, once in the package and once by the signature format, so they arrive as about 18 MB.
+    /// </summary>
+    public const int MaxEnvelopeBytes = 30_000_000;
+
     public static string NodeDeploymentId(string countryCode) => $"node:{countryCode.ToUpperInvariant()}";
 
     /// <summary>A country's traveller service (ADR-031): accounts and profiles of its nationals, and of non-member nationals vetted there.</summary>

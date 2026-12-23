@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { message } from '@vnti/bff';
+import { ApiError, message } from '@vnti/bff';
 import { api } from '#lib/server/api.js';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import { members as loadMembers } from '#lib/server/members.js';
@@ -153,7 +153,8 @@ export const actions: Actions = {
 		try {
 			await api.call(cookies, '/api/traveller/submissions', { method: 'POST', body: JSON.stringify({ items, consentGiven: true, homeAnswers }) });
 		} catch (error) {
-			return fail(400, { section: 'review', error: message(error) });
+			// A second click on Submit: the first one already made the application, so go on to its payment.
+			if (!(error instanceof ApiError && error.code === 'application-open')) return fail(400, { section: 'review', error: message(error) });
 		}
 		clearFlow(cookies);
 		// Straight to the payment page when a fee is due (the home application fee), as with a real provider.
