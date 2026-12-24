@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """Walks the wallet app's first screens on a running emulator (called by android-emulator-smoke.sh, SRS AT-136 to AT-139).
 
-No VNTI service runs there, so the last step is also the check of the error page. Usage: android-first-screens.py <output-dir>
+No VNTI service runs there. A stand-in on the home service's port (5101, Jamaica) keeps the request waiting and then
+hangs up: first the waiting screen, then the error page. Usage: android-first-screens.py <output-dir>
 """
 import re
+import socket
 import subprocess
 import sys
+import threading
 import time
 import xml.etree.ElementTree as ET
 
 OUT = sys.argv[1]
+HOLD = 20
 
 
 def adb(*args):
@@ -24,6 +28,17 @@ def nodes():
             return list(ET.fromstring(match.group(0)).iter("node"))
         time.sleep(1)
     raise SystemExit("The screen could not be read.")
+
+
+def slow_service():
+    server = socket.create_server(("0.0.0.0", 5101))
+
+    def hold(connection):
+        time.sleep(HOLD)
+        connection.close()
+
+    while True:
+        threading.Thread(target=hold, args=(server.accept()[0],), daemon=True).start()
 
 
 def shot(name):
@@ -101,7 +116,13 @@ for index, value in enumerate(["Demo", "demo@example.test", "synthetic-password-
 expect(not any(n.get("text") == "Enter your name." for n in nodes()), "An error stays after its field was corrected.")
 shot("4-filled")
 
+threading.Thread(target=slow_service, daemon=True).start()
+time.sleep(1)
 tap(find("Send me a code"))
+find("One moment, please", 8)
+adb("shell", "input", "keyevent", "BACK")
+time.sleep(1)
+expect(any(n.get("text", "").startswith("One moment, please") for n in nodes()), "The Back key closes the waiting screen.")
 shot("5-waiting")
 find("No connection", 60)
 shot("6-error-page")
