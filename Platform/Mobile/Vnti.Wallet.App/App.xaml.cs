@@ -1,9 +1,10 @@
+using Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific;
 using Vnti.Wallet.App.Pages;
 using Vnti.Wallet.App.Services;
 
 namespace Vnti.Wallet.App;
 
-public partial class App : Application
+public partial class App : Microsoft.Maui.Controls.Application
 {
     private readonly IServiceProvider _services;
     private Window? _window;
@@ -14,6 +15,8 @@ public partial class App : Application
     {
         InitializeComponent();
         _services = services;
+        // Forms scroll above the keyboard (Ui.Page keeps clear of it) instead of being pushed up with their button hidden below it.
+        On<Microsoft.Maui.Controls.PlatformConfiguration.Android>().UseWindowSoftInputModeAdjust(WindowSoftInputModeAdjust.Resize);
         _services.GetRequiredService<HomeApi>().SessionEnded += (_, _) => MainThread.BeginInvokeOnMainThread(() =>
         {
             // While the opening plays, StartAsync decides what comes next.

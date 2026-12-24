@@ -65,6 +65,12 @@ def inputs():
     return [n for n in nodes() if n.get("class") == "android.widget.EditText"]
 
 
+def close_keyboard():
+    if b"mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+        adb("shell", "input", "keyevent", "BACK")
+        time.sleep(1)
+
+
 def expect(condition, message):
     if not condition:
         shot("failed")
@@ -89,15 +95,16 @@ shot("2-required-fields")
 for index, value in enumerate(["Demo", "demo@example.test", "synthetic-password-1", "synthetic-password-1"]):
     tap(inputs()[index])
     adb("shell", "input", "text", value)
-    adb("shell", "input", "keyevent", "111")  # Escape closes the keyboard and stays on the page.
-    time.sleep(1)
+    if index == 0:
+        shot("3-keyboard")
+    close_keyboard()
 expect(not any(n.get("text") == "Enter your name." for n in nodes()), "An error stays after its field was corrected.")
-shot("3-filled")
+shot("4-filled")
 
 tap(find("Send me a code"))
-shot("4-waiting")
+shot("5-waiting")
 find("No connection", 60)
-shot("5-error-page")
+shot("6-error-page")
 tap(find("Back to the page"))
 find("demo@example.test")
 print("First screens passed.")
