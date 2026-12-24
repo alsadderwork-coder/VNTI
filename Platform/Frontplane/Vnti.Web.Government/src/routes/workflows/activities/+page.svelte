@@ -75,7 +75,7 @@
 	<PageHeader title={t('nav.activities')} subtitle={t('act.description')} icon={Blocks}>
 		{#snippet actions()}<Button size="sm" onclick={startNew}><Plus class="size-4" />{t('act.new')}</Button>{/snippet}
 	</PageHeader>
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 
 	<div class="flex flex-wrap gap-1.5" role="tablist" aria-label={t('act.category')}>

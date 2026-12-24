@@ -29,7 +29,7 @@
 		{#if data.all}<input type="hidden" name="all" value="1" />{/if}
 		<DateRange range={data.range} />
 	</FilterCard>
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 	{#if data.requests.length === 0}<EmptyState title={t('prof.none')} icon={Inbox} />{/if}
 	{#each data.requests as r (r.id)}

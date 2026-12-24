@@ -95,7 +95,7 @@ public sealed class VerifyIdentityPage : ContentPage
             var face = _face;
             _face = null; // One capture, one use: a retry takes a new one.
             var profile = await home.VerifyIdentityAsync(face, chip, CancellationToken.None);
-            var document = profile.Documents is { Count: > 0 } documents ? documents[^1] : null;
+            var document = profile.Documents.LastOrDefault(d => d.Status == "Active");
             if (document?.ChipStatus == "Verified" && Outcome(profile, "FaceMatch") == "Passed")
             {
                 await ChipPortrait.KeepAsync(portrait);

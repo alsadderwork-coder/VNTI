@@ -66,7 +66,7 @@
 			{/if}
 		{/snippet}
 	</PageHeader>
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if data.legalBlocks.length}
 		<Alert variant="destructive" title={t('prod.legal.blocked')}>
 			<ul class="list-disc ps-5">{#each data.legalBlocks as p (p)}<li>{p}</li>{/each}</ul>
@@ -205,7 +205,7 @@
 		<form method="POST" action="?/clone" class="grid gap-3">
 			<input type="hidden" name="id" value={source?.id} />
 			<p class="text-sm text-muted-foreground">{t('wfl.cloneHelp', { code: target.code, version: source?.versionNumber ?? 0 })}</p>
-			<Label>{t('blk.code')}<Input name="code" required maxlength={40} pattern="[A-Za-z0-9-]+" /></Label>
+			<Label>{t('blk.code')}<Input name="code" required maxlength={40} pattern="[A-Za-z0-9\-]+" /></Label>
 			<Label>{t('case.name')}<Input name="name" value={target.name} /></Label>
 			<Button type="submit"><Copy class="size-4" />{t('wfl.clone')}</Button>
 		</form>

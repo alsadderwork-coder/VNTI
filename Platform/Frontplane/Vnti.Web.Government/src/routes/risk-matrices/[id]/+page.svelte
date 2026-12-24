@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '@vnti/ui/enhance';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import { Gauge, FlaskConical, Save, Send, CheckCheck, Undo2, Copy, ArrowLeft, Trash2 } from '@lucide/svelte';

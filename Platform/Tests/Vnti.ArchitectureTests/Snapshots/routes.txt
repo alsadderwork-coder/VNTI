@@ -22,6 +22,7 @@ integration node POST /verification/v1/token anonymous limit:sign-in
 main home ANY /health/ready anonymous
 main home DELETE /api/traveller/attachments/{id:guid} profile.self
 main home DELETE /api/traveller/financial/{id:guid} profile.self
+main home DELETE /api/traveller/profile/documents/{id:guid} profile.self
 main home DELETE /api/traveller/trips/{id:guid} profile.self
 main home GET /.well-known/jwks.json anonymous
 main home GET /answer-keys anonymous

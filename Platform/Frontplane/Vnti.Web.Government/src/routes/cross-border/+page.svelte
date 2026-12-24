@@ -41,7 +41,7 @@
 			{/each}
 		</nav>
 	{/if}
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 
 	{#if data.tab === 'outgoing' && data.options}

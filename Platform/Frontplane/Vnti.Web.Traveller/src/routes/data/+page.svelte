@@ -24,7 +24,7 @@
 
 <div class="grid gap-4">
 	<PageHeader title={t('data.title')} subtitle={t('data.lead')} icon={Database} />
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 
 	<Card>

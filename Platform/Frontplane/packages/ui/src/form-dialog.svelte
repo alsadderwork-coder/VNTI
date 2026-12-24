@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance } from './enhance.js';
 	import Alert from './alert.svelte';
 	import Button, { type ButtonVariant } from './button.svelte';
 	import Dialog from './dialog.svelte';
@@ -67,7 +67,7 @@
 			};
 		}}>
 		{#each Object.entries(hidden) as [name, value] (name)}<input type="hidden" {name} value={value ?? ''} />{/each}
-		{#if refused}<div bind:this={notice}><Alert variant="destructive">{refused}</Alert></div>{/if}
+		{#if refused}<div bind:this={notice}><Alert variant="destructive" formError>{refused}</Alert></div>{/if}
 		{@render children?.()}
 		<div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
 			<Button variant="outline" onclick={() => (open = false)}>{cancelLabel}</Button>

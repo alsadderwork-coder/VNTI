@@ -218,6 +218,12 @@ services:
   simulators:
     <<: *backplane
     command: ["simulators.env", "Vnti.Simulation.Api"]
+    environment:
+      # Optional, git-ignored: people who are on Jordan's civil register after every reset (local/README.md).
+      Simulator__CivilRegister__SeedFile: /local/civil-register.json
+    volumes:
+      - ./secrets:/secrets:ro
+      - ./local:/local:ro
     ports:
       - "5300:8080"
     depends_on:

@@ -23,6 +23,7 @@ Plan references "OP item N" point to plans/officer-portal-planned-changes.md (se
 | BR-APP-06 | A case is claimed (locked to one officer) before it is decided; the API refuses a decision on an unclaimed task. Today: claim exists (only the claimant can decide or release) but is optional | BUILT in PR 42 (OP item 6) | SvcCaseReview.cs |
 | BR-APP-07 | A supervisor can reassign or release any claim, with a reason, audited; a claim is released automatically after a per-country number of hours without activity | BUILT in PR 42 (OP item 7) | |
 | BR-GOV-05 | Staff are always shown by display name (email on hover), never by account id, in every list and record | BUILT in PR 42 (OP item 8) | |
+| BR-GOV-06 | The portal wears its country's flag colours; Country settings > Branding can name others (activated by a second administrator, visible within a minute, also in the traveller portal). "Use the flag colours" goes back. Text stays readable in light and dark whatever is chosen | READY TO TEST | SRS v3.23 FR-OPS-054, ADR-077 |
 
 ### 1.2 Functional behaviour (built today)
 
@@ -262,3 +263,4 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | 0.24 | 22 Dec 2026 | Section 8.1 one fee at home and entry rights: BR-PAY-06 to BR-PAY-08, TS-PAY-05, TS-PAY-06 (ADR-074) |
 | 0.25 | 22 Dec 2026 | BR-PAY-09, TS-PAY-07: no application fee on a pre-clearance service (SRS v3.19, FR-APP-042) |
 | 0.26 | 23 Dec 2026 | BR-CASE-11 to 13 (SRS v3.22, ADR-076) |
+| 0.27 | 24 Dec 2026 | BR-GOV-06 country colours (SRS v3.23, ADR-077) |

@@ -24,7 +24,7 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 
 	{#if data.notifications.items.length === 0}
 		<EmptyState title={t('sn.empty')} description={t('sn.emptyHelp')} />

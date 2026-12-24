@@ -2,8 +2,8 @@
 
 | Item | Value |
 |---|---|
-| Version | 0.19 (draft, grows page by page; statuses updated for PR 41) |
-| Date | 18 December 2026 |
+| Version | 0.21 (draft, grows page by page) |
+| Date | 24 December 2026 |
 | Owner | Ahmad (product owner) |
 | Audience | Testers, developers writing end-to-end and integration tests, reviewers |
 | Baseline | Code on `trunk` after PR 37; `docs/VNTI-SRS-001.md` (v3.x) stays the master requirements baseline |
@@ -223,6 +223,11 @@ The profile is the reusable identity held by the hosting country's home service.
 | BR-PRF-25 | The documents step says only required or optional, never which country asks; going back keeps every typed value; uploaded files open in a viewer | READY TO TEST | SRS v3.22 FR-APP-054 to 056 |
 | BR-PRF-26 | Home and destination officers see the passport photo, the identity check photo and each trip's selfie; the consent says so | READY TO TEST | SRS v3.22 FR-APP-057, ADR-076 |
 | BR-PRF-27 | Trip clearance can be asked for a departure within 7 days, unless the country sets another window | READY TO TEST | SRS v3.22 FR-APP-058 |
+| BR-PRF-28 | A failed identity check names the check that failed and what to do; it never says which personal detail differs | READY TO TEST | SRS v3.23 FR-APP-059, ADR-077 |
+| BR-PRF-29 | One passport: corrected or removed until the identity check passes, afterwards "Change passport" needs a new check; earlier passports only as history on the profile page | READY TO TEST | SRS v3.23 FR-APP-060 |
+| BR-PRF-30 | A waiting screen with the VNTI mark covers the page while the system works; no press or key gets through | READY TO TEST | SRS v3.23 FR-APP-061 |
+| BR-PRF-31 | An error label disappears when its field is corrected or its file uploaded | READY TO TEST | SRS v3.23 FR-APP-062 |
+| BR-PRF-32 | The portal wears its country's colours; a service page those of the destination | READY TO TEST | SRS v3.23 FR-APP-063 |
 | BR-PRF-08 | Non-member declaration ("last visited member" / "first visit") | BUILT, TO BE REPLACED by the residency rule (PR B) | ADR-030, ADR-034 |
 
 ### 5.3 Page sections and behaviour
@@ -273,6 +278,9 @@ The profile is the reusable identity held by the hosting country's home service.
 | TS-PRF-23 | INT | Destination asks for a bank statement: receives the bank statement file plus figures and issues, even if a payslip was uploaded later | BUILT IN PR 41 (plan item 12); INT test FinancialEvidenceTests |
 | TS-PRF-24 | E2E | Granted JM traveller (JM asked for employer) changes employer: traveller sees "JM informed"; JM officer sees the change banner, completes review with a note; authorisation stays active | BUILT |
 | TS-PRF-25 | INT | Employer country "JM" (2 letters): refused | BUILT |
+| TS-PRF-26 | E2E | JO portal, passport number not on http://localhost:5300/registry/jor: the message says the country has no passport with this number. Add the person there with another birth date: the message says other names or another date of birth. Correct the entry: the check passes | READY TO TEST |
+| TS-PRF-27 | E2E | Before the check: change the number, save, reopen, remove the passport, add it again. After the check: only "Change passport" is offered | READY TO TEST |
+| TS-PRF-28 | E2E | During a slow save press Escape and click: nothing happens, typed values stay | READY TO TEST |
 | TS-PRF-09 | INT | Typed surname differs from the chip DG1 surname: verification refused | BUILT IN PR 41 (plan item 6); INT test DocumentDataMatchTests |
 
 ## 6. Destination decision notes (government portal case page; partial, more when the case page is walked through)
@@ -331,3 +339,4 @@ The profile is the reusable identity held by the hosting country's home service.
 | 0.18 | 18 Dec 2026 | Guided profile-and-application flow, countries at step 2 (item 18) |
 | 0.19 | 19 Dec 2026 | Section 6A information request answers with documents and form, web and app (O37, O40) |
 | 0.20 | 23 Dec 2026 | BR-PRF-24 to 27, password confirmation at registration (SRS v3.22) |
+| 0.21 | 24 Dec 2026 | BR-PRF-28 to 32, TS-PRF-26 to 28 (SRS v3.23, ADR-077) |

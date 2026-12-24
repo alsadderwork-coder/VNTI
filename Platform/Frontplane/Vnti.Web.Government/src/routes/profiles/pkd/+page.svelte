@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { CloudDownload, FileUp, Plus, KeyRound, RefreshCw } from '@lucide/svelte';
-	import { enhance } from '$app/forms';
+	import { enhance } from '@vnti/ui/enhance';
 	import Alert from '@vnti/ui/alert.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Button from '@vnti/ui/button.svelte';
@@ -33,7 +33,7 @@
 	<PageHeader title={t('nav.profiles.pkd')} subtitle={t('pkd.description')} icon={CloudDownload}>
 		{#snippet actions()}<Button onclick={() => (adding = true)}><Plus />{t('pkd.add')}</Button>{/snippet}
 	</PageHeader>
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 	{#if o.pendingApproval > 0}
 		<Alert>

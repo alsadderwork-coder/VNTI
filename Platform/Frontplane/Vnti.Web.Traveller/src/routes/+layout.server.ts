@@ -25,7 +25,8 @@ export const load: LayoutServerLoad = async ({ locals, url, cookies }) => {
 		rail: locals.rail,
 		// For the map beside the signed-out forms (ADR-048).
 		destinations: !locals.account && /^\/(login|register|verify-email|start|forgot-password|reset-password)\/?$/.test(url.pathname) ? [...new Set((await catalogue()).map((c) => c.destination))] : [],
-		// Home country's active branding (ADR-039), cached for a minute; null keeps the VNTI look.
+		homeCountry: (process.env.HOME_COUNTRY ?? '').toUpperCase(),
+		// Home country's active branding (ADR-039), cached for a minute; without colours of its own the portal takes those of the flag (ADR-077).
 		branding: await loadBranding(process.env.HOME_API_URL ?? 'http://localhost:5101')
 	};
 };

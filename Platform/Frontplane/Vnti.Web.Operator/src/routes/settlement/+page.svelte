@@ -15,7 +15,7 @@
 
 <PageHeader title={t('set.title')} subtitle={t('set.lead')} icon={Landmark} />
 
-{#if form?.error}<Alert variant="destructive" class="mt-4">{form.error}</Alert>{/if}
+{#if form?.error}<Alert variant="destructive" formError class="mt-4">{form.error}</Alert>{/if}
 <Alert class="mt-4">{t('set.splitNote')}</Alert>
 
 <section class="mt-4">

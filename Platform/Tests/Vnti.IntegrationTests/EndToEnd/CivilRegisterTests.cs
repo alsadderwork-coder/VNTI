@@ -92,6 +92,32 @@ public sealed class CivilRegisterTests(PostgresFixture postgres)
         Assert.Equal("Passed", Find(await VerifyAsync(stack, "Noor Ali", surname, passport, ct), "DocumentAuthenticity"));
         Assert.Equal("Failed", Find(await VerifyAsync(stack, "Noor Ali", surname, $"U{Random.Shared.Next(1000000, 9999999)}", ct), "DocumentAuthenticity"));
 
+        // One passport belongs to one profile, so each of the next travellers has their own on the register.
+        async Task<string> RegisterAsync()
+        {
+            var number = $"T{Random.Shared.Next(1000000, 9999999)}";
+            using var form = new MultipartFormDataContent
+            {
+                { new StringContent("Noor Ali"), "givenNames" }, { new StringContent(surname), "surname" }, { new StringContent("1991-03-03"), "dateOfBirth" },
+                { new StringContent("F"), "sex" }, { new StringContent("9911000000"), "nationalNumber" }, { new StringContent(number), "passportNumber" }, { new StringContent("2034-01-01"), "passportExpiry" },
+            };
+            Assert.Contains("Person added.", await (await sim.PostAsync("/registry/jor/people", form, ct)).Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+            return number;
+        }
+
+        var (second, third) = (await RegisterAsync(), await RegisterAsync());
+
+        // Ahmad 24 December 2026: what does not change the person does not fail the check: a space in the number, a hyphen,
+        // names split differently between the fields.
+        Assert.Equal("Passed", Find(await VerifyAsync(stack, "Noor", $"Ali-{surname}", $"{second[..1]} {second[1..]}", ct), "DocumentAuthenticity"));
+
+        // A refusal says which kind of problem it is, never which detail; the register page shows the field to its operator.
+        Assert.Equal("not-on-register", Reason(await VerifyAsync(stack, "Noor Ali", surname, $"W{Random.Shared.Next(1000000, 9999999)}", ct)));
+        Assert.Equal("details-differ", Reason(await VerifyAsync(stack, "Noor", surname, third, ct)));
+        var checks = WebUtility.HtmlDecode(await sim.GetStringAsync("/registry/jor", ct));
+        Assert.Contains("given names: the register has \"NOOR ALI\", the profile has \"NOOR\"", checks, StringComparison.Ordinal);
+        Assert.Contains("This passport number is not on the register.", checks, StringComparison.Ordinal);
+
         // PKD: a Master List with a JO CSCA and a foreign one; then the JO CSCA's CRL.
         using var joKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var jo = Csca("CN=Synthetic test CSCA, O=Test, C=JO", joKey);
@@ -117,6 +143,56 @@ public sealed class CivilRegisterTests(PostgresFixture postgres)
         var anchor = anchors.EnumerateArray().Single(x => string.Equals(x.GetProperty("thumbprint").GetString(), thumbprint, StringComparison.OrdinalIgnoreCase));
         Assert.Equal("JOR", anchor.GetProperty("issuingCountry").GetString());
         Assert.Equal("Active", anchor.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task People_of_the_local_seed_file_come_back_after_a_reset()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("vnti-register-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "civil-register.json");
+            CivilRegisterSeed Seed(ICivilRegisterStore store) => new(
+                new CivilRegisterOptions { Enabled = true, SeedFile = path }, store, TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<CivilRegisterSeed>.Instance);
+
+            // What was added by hand, with the photo, is saved; the synthetic demo people are not.
+            var before = new InMemoryCivilRegisterStore();
+            byte[] photo = [0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10];
+            var person = new CivilPerson(Guid.NewGuid(), "9911000000", "NOOR ALI", "SAMPLE", new DateOnly(1991, 3, 3), "F", "T1234567", new DateOnly(2034, 1, 1), true, false, DateTimeOffset.UtcNow);
+            await before.AddAsync(person, photo, "image/jpeg", ct);
+            await before.AddAsync(CivilRegisterEndpoints.Synthetic("Demo", "Person", new DateOnly(1990, 1, 1), "D7654321", new DateOnly(2034, 1, 1), DateTimeOffset.UtcNow), null, null, ct);
+            await File.WriteAllBytesAsync(path, await Seed(before).ExportAsync(ct), ct);
+
+            var after = new InMemoryCivilRegisterStore();
+            var seed = Seed(after);
+            await seed.RunAsync(ct);
+            var restored = Assert.Single(await after.PeopleAsync(ct));
+            Assert.Equal(person with { Id = restored.Id, CreatedAt = restored.CreatedAt }, restored);
+            Assert.Equal(photo, (await after.PhotoAsync(restored.Id, ct))!.Value.Photo);
+
+            // The next start changes nothing.
+            await seed.RunAsync(ct);
+            Assert.Equal("Seed file: 0 added, 1 already on the register.", seed.Status);
+
+            // A mistake in the file is named by its place, without the value.
+            await File.WriteAllTextAsync(path, """{"people":[{"givenNames":"Noor","surname":"Secret","dateOfBirth":"3 March","sex":"F","nationalNumber":"1","passportNumber":"T7654321","passportExpiry":"2034-01-01"}]}""", ct);
+            await seed.RunAsync(ct);
+            Assert.Contains("person 1: Dates are yyyy-mm-dd.", seed.Status, StringComparison.Ordinal);
+            await File.WriteAllTextAsync(path, """{"people": [ Secret""", ct);
+            await seed.RunAsync(ct);
+            Assert.Equal("The seed file is not valid JSON (line 1).", seed.Status);
+
+            // No file, no change.
+            File.Delete(path);
+            var empty = new InMemoryCivilRegisterStore();
+            await Seed(empty).RunAsync(ct);
+            Assert.Empty(await empty.PeopleAsync(ct));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     [Fact]
@@ -194,6 +270,9 @@ public sealed class CivilRegisterTests(PostgresFixture postgres)
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(ct));
         return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("evidence");
     }
+
+    private static string? Reason(JsonElement evidence) =>
+        evidence.EnumerateArray().Single(e => e.GetProperty("kind").GetString() == "DocumentAuthenticity").GetProperty("reasonCode").GetString();
 
     private static string Find(JsonElement evidence, string kind) =>
         evidence.EnumerateArray().Single(e => e.GetProperty("kind").GetString() == kind).GetProperty("outcome").GetString()!;

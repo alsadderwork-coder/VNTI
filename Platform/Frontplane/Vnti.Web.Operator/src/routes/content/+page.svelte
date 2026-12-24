@@ -96,7 +96,7 @@
 	{/snippet}
 </PageHeader>
 
-{#if form?.error}<Alert variant="destructive" class="mt-4">{form.error === 'content' ? t('cn.badJson') : form.error}</Alert>{/if}
+{#if form?.error}<Alert variant="destructive" formError class="mt-4">{form.error === 'content' ? t('cn.badJson') : form.error}</Alert>{/if}
 {#if !published}<Alert class="mt-4">{t('cn.noPublished')}</Alert>{/if}
 {#if !draft}<p class="mt-4 text-sm text-muted-foreground">{t('cn.noDraft')}</p>{/if}
 {#if draft?.problems.length}

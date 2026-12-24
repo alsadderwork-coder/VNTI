@@ -4,7 +4,7 @@
 	application page opens, where payment follows.
 -->
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '@vnti/ui/enhance';
 	import { untrack } from 'svelte';
 	import { Check, ChevronLeft, ChevronRight, Globe2, ListChecks, ScanFace, Send, UserRound } from '@lucide/svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
@@ -22,6 +22,7 @@
 	import ApplicantFormView, { formFor } from '@vnti/ui/applicant-form.svelte';
 	import PersonalCard from '#lib/profile/PersonalCard.svelte';
 	import PassportCard from '#lib/profile/PassportCard.svelte';
+	import IdentityProblem from '#lib/profile/IdentityProblem.svelte';
 	import ProfileDocuments from '#lib/profile/ProfileDocuments.svelte';
 	import { documentTypes } from '#lib/profile/documents.js';
 	import EmployerFields from '#lib/profile/EmployerFields.svelte';
@@ -49,6 +50,8 @@
 	let uploads = $state(untrack(() => data.uploads));
 	const asking = $derived([...data.homeAsking.map((i) => i.destination), ...data.chosen]);
 	const docTypes = $derived(documentTypes([...data.homeAsking, ...data.offered], asking));
+	// The list follows the uploads on this page: a document leaves it as soon as it is there (Ahmad 24 December 2026).
+	const missingDocs = $derived(data.missingDocs.filter((m) => !uploads.some((u) => u.requirementCode === m.requirement.code)));
 	const employerNeeded = $derived(chosenItems.some((i) => i.publication.identity?.employer));
 	const inputType = (kind: string) => (kind === 'number' ? 'number' : kind === 'date' ? 'date' : 'text');
 	const fa = $derived(data.firstApproval);
@@ -85,13 +88,13 @@
 		{/each}
 	</ol>
 
-	{#if form && 'error' in form && form.error && ['countries', 'answers', 'review'].includes(form.section ?? '')}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form && 'error' in form && form.error && ['countries', 'answers', 'review'].includes(form.section ?? '')}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 
 	{#if data.step === 'details'}
 		<!-- Ahmad 22 December 2026: one Save for the step. -->
 		<form id="step" method="POST" action="?/details" class="grid gap-4" use:enhance={keepTyped}>
 			<PersonalCard {data} {form} embedded />
-			<PassportCard {data} {form} embedded />
+			<PassportCard {data} {form} />
 			<div class="flex justify-end"><Button type="submit" size="lg">{t('profile.saveDetails')}<ChevronRight class="size-4 rtl:rotate-180" /></Button></div>
 		</form>
 	{:else if data.step === 'countries'}
@@ -142,7 +145,7 @@
 				<Card>
 					<CardHeader><CardTitle>{t('profile.employer.title')}</CardTitle><CardDescription>{t('flow.employer.lead')}</CardDescription></CardHeader>
 					<CardContent>
-						{#if form?.section === 'employer' && 'error' in form && form.error}<Alert variant="destructive" class="mb-3">{form.error}</Alert>{/if}
+						{#if form?.section === 'employer' && 'error' in form && form.error}<Alert variant="destructive" formError class="mb-3">{form.error}</Alert>{/if}
 						<EmployerFields employer={data.employer} locale={data.locale} required={chosenItems.some((i) => i.publication.identity?.employerRequired)} />
 					</CardContent>
 				</Card>
@@ -176,9 +179,9 @@
 					</Card>
 				{/if}
 			{/each}
-			{#if data.missingDocs.length}
+			{#if missingDocs.length}
 				<Alert variant="destructive" title={t('apply.docs.missing')}>
-					{#each data.missingDocs as m (m.requirement.code)}<div>{text(m.requirement.label, locale, m.defaultLanguage) || m.requirement.code}</div>{/each}
+					{#each missingDocs as m (m.requirement.code)}<div>{text(m.requirement.label, locale, m.defaultLanguage) || m.requirement.code}</div>{/each}
 				</Alert>
 			{/if}
 			<div class="flex flex-wrap justify-between gap-2">
@@ -193,8 +196,8 @@
 				{#if data.done.identity}
 					<Alert title={t('flow.identity.done')}>{t('flow.identity.doneBody')}</Alert>
 				{:else}
-					{#if form?.section === 'identity' && 'error' in form && form.error}<Alert variant="destructive">{form.error}</Alert>{/if}
-					{#if data.identityError}<Alert variant="destructive">{data.identityError}</Alert>{/if}
+					{#if form?.section === 'identity' && 'error' in form && form.error}<IdentityProblem text={form.error} registerUrl={data.registerUrl} {t} />{/if}
+					{#if data.identityError}<IdentityProblem text={data.identityError} registerUrl={data.registerUrl} {t} />{/if}
 					{#if data.profile.status === 'DuplicateReview' || data.profile.status === 'ContinuityReview'}<Alert title={t('profile.underReview.title')}>{t('profile.underReview.body')}</Alert>{/if}
 					{#if data.identityCapture}
 						<p class="text-sm text-muted-foreground">{t('profile.identity.hosted')}</p>

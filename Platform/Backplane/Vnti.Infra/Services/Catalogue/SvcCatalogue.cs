@@ -164,13 +164,20 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
         entry.ClearanceWindowHours = Math.Clamp(profile.ClearanceWindowHours, 1, 168);
         var withheld = (profile.WithheldDocuments ?? []).Where(w => w.Length is > 3 and <= 43 && w[2] == ':' && !w.Contains(',', StringComparison.Ordinal)).Take(200).ToList();
         entry.WithheldDocuments = withheld.Count == 0 ? null : string.Join(',', withheld);
+        entry.PrimaryColour = Colour(profile.Colours?.Primary);
+        entry.AccentColour = Colour(profile.Colours?.Accent);
+        entry.SidebarColour = Colour(profile.Colours?.Sidebar);
+
+        // The value ends up in a style attribute of the portal: only #rrggbb is kept.
+        static string? Colour(string? value) => value is { Length: 7 } && value[0] == '#' && value.Skip(1).All(char.IsAsciiHexDigit) ? value.ToLowerInvariant() : null;
     }
 
     internal static CountryProfileV1 ToProfile(CountryProfileEntry e) =>
         new(e.Id, e.Participation, e.NationalityCode, e.FastTrackLanes, e.PublishedAt, e.LaneRecognition.Split(',', StringSplitOptions.RemoveEmptyEntries),
             e.AcceptsNonMemberNationals, null, e.CardIssue, e.ReapplyAfterDays, e.TravellerPortalUrl,
             e.AcceptsPartiallyVerified, e.TrustsOtherConfirmations, e.MinimumAge, e.MinimumPassportValidityMonths, e.ChipPassportRequired, e.ClearanceWindowHours,
-            e.WithheldDocuments?.Split(',', StringSplitOptions.RemoveEmptyEntries));
+            e.WithheldDocuments?.Split(',', StringSplitOptions.RemoveEmptyEntries),
+            (e.PrimaryColour ?? e.AccentColour ?? e.SidebarColour) is null ? null : new CountryColoursV1(e.PrimaryColour, e.AccentColour, e.SidebarColour));
 
     /// <summary>A country's published profile, or null when it has not published one.</summary>
     public async Task<CountryProfileV1?> ProfileAsync(string country, CancellationToken cancellationToken) =>

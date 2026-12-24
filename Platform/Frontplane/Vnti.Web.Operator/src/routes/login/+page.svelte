@@ -22,7 +22,7 @@
 	<h1 class="text-3xl font-medium tracking-tight">{t('login.title')}</h1>
 	<p class="mt-1 mb-4 text-sm text-muted-foreground">{t('login.lead')}</p>
 	<form method="POST" class="grid gap-4">
-		{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+		{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 		<Label>{t('common.email')}<Input name="email" type="email" required autocomplete="username" value={form?.email ?? ''} /></Label>
 		<Label>{t('common.password')}<Input name="password" type="password" required autocomplete="current-password" /></Label>
 		<Button type="submit" size="lg" class="mt-2 w-full">{t('common.signIn')}</Button>

@@ -182,7 +182,11 @@
 	--input: rgb(255 255 255 / 0.28);
 	--ring: #8bb4ff;
 	color-scheme: dark;
-	background: var(--panel);
+	/* ADR-077: navy for VNTI, warming to the country's own colour at the far end. --aurora-a is always dark enough for white text. */
+	background: linear-gradient(100deg, var(--panel) 45%, color-mix(in oklab, var(--aurora-a, var(--panel)) 60%, var(--panel)));
+	&:dir(rtl) {
+		background: linear-gradient(-100deg, var(--panel) 45%, color-mix(in oklab, var(--aurora-a, var(--panel)) 60%, var(--panel)));
+	}
 	color: #ffffff;
 }
 

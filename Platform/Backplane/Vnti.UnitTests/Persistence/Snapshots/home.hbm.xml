@@ -315,6 +315,15 @@
     <property name="WithheldDocuments">
       <column name="withheld_documents" unique="false" sql-type="text" />
     </property>
+    <property name="PrimaryColour">
+      <column name="primary_colour" unique="false" sql-type="text" />
+    </property>
+    <property name="AccentColour">
+      <column name="accent_colour" unique="false" sql-type="text" />
+    </property>
+    <property name="SidebarColour">
+      <column name="sidebar_colour" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="StaffRole" table="staff_role">
     <id name="Id" column="id" type="Guid">

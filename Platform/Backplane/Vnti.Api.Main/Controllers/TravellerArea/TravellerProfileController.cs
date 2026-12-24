@@ -65,6 +65,15 @@ public sealed class TravellerProfileController : ControllerBase
         return Results.Ok(await svc.AddDocumentAsync(user.AccountId(), input, ct));
     }
 
+    // Ahmad 24 December 2026: a document can be removed until the identity check has passed for it.
+    [HttpDelete("profile/documents/{id:guid}")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> RemoveDocument(Guid id, [FromServices] SvcProfile svc, CancellationToken ct)
+    {
+        await svc.RemoveDocumentAsync(User.AccountId(), id, ct);
+        return Results.NoContent();
+    }
+
     [HttpGet("profile/continuity")]
     [RequiredPermission(Permissions.ProfileSelf)]
     public async Task<IResult> ContinuityCases([FromServices] SvcProfile svc, CancellationToken ct)

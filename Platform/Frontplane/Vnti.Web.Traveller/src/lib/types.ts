@@ -28,6 +28,8 @@ export interface EvidenceView {
 	observedAt: string;
 	/** ADR-063 (walkthrough item 6): the typed details the passport does not show (surname, givenNames, dateOfBirth, nationality). */
 	mismatches?: string[] | null;
+	/** ADR-077: why the check did not pass, as far as the traveller may know (not-on-register, details-differ, expired-on-register, document-rejected). */
+	reasonCode?: string | null;
 }
 
 export interface ProfileView {
@@ -293,6 +295,8 @@ export interface CountryProfile {
 	/** ADR-051: days after a refusal before the country can be asked again; its traveller portal. */
 	reapplyAfterDays?: number;
 	travellerPortalUrl?: string | null;
+	/** ADR-077: the colours the country chose in its settings; without them its flag's apply. */
+	colours?: { primary: string | null; accent: string | null; sidebar: string | null } | null;
 }
 
 export interface Employer {

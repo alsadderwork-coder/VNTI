@@ -55,7 +55,7 @@
 		<h2 class="text-lg font-semibold">{t('set.transfer')}</h2>
 		<p class="mt-1 text-sm text-muted-foreground">{t('set.transferLead')}</p>
 		<form method="POST" action="?/transfer" class="mt-4 grid gap-4 sm:grid-cols-3">
-			{#if form?.error}<Alert variant="destructive" class="sm:col-span-3">{form.error}</Alert>{/if}
+			{#if form?.error}<Alert variant="destructive" formError class="sm:col-span-3">{form.error}</Alert>{/if}
 			<Label>{t('set.reference')}<Input name="reference" required maxlength={100} value={form?.reference ?? ''} /></Label>
 			<Label>{t('set.transferredOn')}<Input name="transferredOn" type="date" required max={today} value={form?.transferredOn ?? today} /></Label>
 			<Label>{t('common.amount')} ({s.currency})<Input name="amount" type="number" step="0.01" required value={form?.amount ?? s.governmentNet} /></Label>

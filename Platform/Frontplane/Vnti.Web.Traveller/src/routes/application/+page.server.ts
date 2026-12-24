@@ -3,7 +3,7 @@ import { ApiError, message } from '@vnti/bff';
 import { api } from '#lib/server/api.js';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import { members as loadMembers } from '#lib/server/members.js';
-import { captureUrl, takeIdentityResult } from '#lib/server/capture.js';
+import { captureUrl, registerUrl, takeIdentityResult } from '#lib/server/capture.js';
 import { offeredServices } from '#lib/server/offer.js';
 import { clearFlow, HOME, readFlow, steps, writeFlow, type Step } from '#lib/server/flow.js';
 import * as profileActions from '#lib/server/profile-actions.js';
@@ -95,7 +95,8 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		nationality,
 		// Ahmad 22 December 2026: the identity check runs on the provider's hosted page and comes back here.
 		identityCapture: captureUrl(url.origin, '/application'),
-		identityError: takeIdentityResult(cookies) ?? null
+		identityError: takeIdentityResult(cookies) ?? null,
+		registerUrl: registerUrl(c.profile)
 	};
 };
 
@@ -130,6 +131,7 @@ export const actions: Actions = {
 	},
 	personal: profileActions.savePersonal,
 	document: profileActions.saveDocument,
+	documentRemove: profileActions.removeDocument,
 	employer: profileActions.saveEmployer,
 	contact: profileActions.saveContact,
 	identity: profileActions.verifyIdentity,

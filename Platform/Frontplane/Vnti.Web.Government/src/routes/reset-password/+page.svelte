@@ -15,7 +15,7 @@
 <h1 class="text-3xl font-medium tracking-tight">{t('reset.title')}</h1>
 <p class="mt-1.5 mb-4 text-sm text-pretty text-muted-foreground">{t('reset.lead')}</p>
 <form method="POST" class="grid gap-4">
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if page.url.searchParams.get('sent')}<Alert>{t('reset.sent')}</Alert>{/if}
 	<Label>{t('common.email')}<Input name="email" type="email" required autocomplete="username" value={email} /></Label>
 	<Label>{t('reset.code')}<Input name="code" required maxlength={8} autocomplete="one-time-code" class="font-mono uppercase" /></Label>

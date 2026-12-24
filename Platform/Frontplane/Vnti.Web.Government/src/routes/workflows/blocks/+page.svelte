@@ -24,7 +24,7 @@
 	<PageHeader title={t('nav.blocks')} subtitle={t('blk.description')} icon={Boxes}>
 		{#snippet actions()}<Button size="sm" onclick={() => (open = true)}><Plus class="size-4" />{t('blk.new')}</Button>{/snippet}
 	</PageHeader>
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if !codes.length}<EmptyState icon={Boxes} title={t('blk.empty')} description={t('blk.emptyHelp')} />{/if}
 	<div class="grid gap-4 stagger md:grid-cols-2 xl:grid-cols-3">
 		{#each codes as code (code)}
@@ -59,7 +59,7 @@
 
 <Dialog bind:open title={t('blk.new')} description={t('blk.newHelp')}>
 	<form method="POST" action="?/create" class="grid gap-4">
-		<Label>{t('blk.code')}<Input name="code" required pattern="[a-z0-9-]{'{'}2,40{'}'}" value={form?.code ?? ''} placeholder="registry-check" /></Label>
+		<Label>{t('blk.code')}<Input name="code" required pattern="[a-z0-9\-]{'{'}2,40{'}'}" value={form?.code ?? ''} placeholder="registry-check" /></Label>
 		<Label>{t('case.name')}<Input name="name" required value={form?.name ?? ''} /></Label>
 		<Button type="submit">{t('blk.create')}</Button>
 	</form>

@@ -1,6 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { message } from '@vnti/bff';
-import { api, countryPath } from '#lib/server/api.js';
+import { flagOf } from '@vnti/ui/flag-colours';
+import { api, country, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
 import { requirePermission } from '#lib/server/supervisor.js';
 import { P, can } from '#lib/permissions.js';
@@ -64,6 +65,14 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 const num = (v: FormDataEntryValue | null) => (v === null || String(v).trim() === '' ? null : Number(v));
 const text = (v: FormDataEntryValue | null) => String(v ?? '').trim() || null;
 
+/** ADR-077: the flag's own colours are not stored, so a later correction of the flag palette reaches the country. */
+function colours(f: FormData) {
+	const chosen = { primary: text(f.get('primary')), accent: text(f.get('accent')), sidebar: text(f.get('sidebar')) };
+	const flag = flagOf(country);
+	const same = (['primary', 'accent', 'sidebar'] as const).every((k) => chosen[k]?.toLowerCase() === flag[k]);
+	return same ? { primary: null, accent: null, sidebar: null } : chosen;
+}
+
 function body(f: FormData): SettingsBody {
 	return {
 		branding: {
@@ -71,9 +80,7 @@ function body(f: FormData): SettingsBody {
 			titleAr: text(f.get('titleAr')),
 			slogan: text(f.get('slogan')),
 			sloganAr: text(f.get('sloganAr')),
-			primary: text(f.get('primary')),
-			accent: text(f.get('accent')),
-			sidebar: text(f.get('sidebar')),
+			...colours(f),
 			loginBackdrop: text(f.get('loginBackdrop')),
 			logo: text(f.get('logo'))
 		},

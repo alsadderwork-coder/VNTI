@@ -9,6 +9,7 @@
 	import Badge from '@vnti/ui/badge.svelte';
 	import Button from '@vnti/ui/button.svelte';
 	import DocumentViewer from '@vnti/ui/document-viewer.svelte';
+	import { whileBusy } from '@vnti/ui/busy';
 	import { text } from '#lib/services.js';
 	import type { TravellerAttachment } from '#lib/types.js';
 	import type { DocumentType } from './documents.js';
@@ -50,11 +51,13 @@
 		if (file.size > d.maxSizeKb * 1024) return toast.error(t('apply.docs.tooBig', { size: d.maxSizeKb }));
 		busy[d.code] = true;
 		try {
-			const response = await fetch('/apply/attachments', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ destination: '*', productCode: '*', requirementCode: d.code, fileName: file.name, mediaType: file.type, contentBase64: await base64(file) })
-			});
+			const response = await whileBusy(async () =>
+				fetch('/apply/attachments', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ destination: '*', productCode: '*', requirementCode: d.code, fileName: file.name, mediaType: file.type, contentBase64: await base64(file) })
+				})
+			);
 			const result = await response.json();
 			if (!response.ok) throw new Error(result.error ?? response.statusText);
 			uploads = [...uploads.filter((u) => !(u.destination === '*' && u.requirementCode === d.code)), result as TravellerAttachment];
@@ -67,7 +70,7 @@
 	}
 
 	async function remove(u: TravellerAttachment) {
-		const response = await fetch(`/apply/attachments?id=${u.id}`, { method: 'DELETE' });
+		const response = await whileBusy(() => fetch(`/apply/attachments?id=${u.id}`, { method: 'DELETE' }));
 		if (response.ok) uploads = uploads.filter((x) => x.id !== u.id);
 		else toast.error((await response.json().catch(() => ({}))).error ?? response.statusText);
 	}

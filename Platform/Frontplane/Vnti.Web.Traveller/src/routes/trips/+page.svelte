@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '@vnti/ui/enhance';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
@@ -80,7 +80,7 @@
 <div class="grid gap-4">
 	<PageHeader title={t('trips.title')} subtitle={t('trips.lead')} icon={Luggage} />
 
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 
 	<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
 		<section class="grid content-start gap-3" aria-label={t('trips.title')}>

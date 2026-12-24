@@ -17,6 +17,8 @@ builder.Services.TryAddSingleton(TimeProvider.System);
 
 // ADR-050: the simulated civil register and PKD of one member country (Jordan), like AMAN's simulation person profiles.
 var register = builder.Configuration.GetSection("Simulator:CivilRegister").Get<CivilRegisterOptions>() ?? new CivilRegisterOptions();
+builder.Services.AddSingleton<CivilRegisterLog>();
+builder.Services.AddSingleton<CivilRegisterSeed>();
 builder.Services.AddSingleton(register);
 builder.Services.AddSingleton<ICivilRegisterStore>(string.IsNullOrWhiteSpace(register.ConnectionString)
     ? new InMemoryCivilRegisterStore()
@@ -55,6 +57,11 @@ if (register.Enabled || !string.IsNullOrWhiteSpace(checksConnection))
             await Task.Delay(TimeSpan.FromSeconds(2));
         }
     }
+}
+
+if (register.Enabled)
+{
+    await app.Services.GetRequiredService<CivilRegisterSeed>().RunAsync(CancellationToken.None);
 }
 
 app.MapCivilRegister();
@@ -123,7 +130,7 @@ app.MapPost("/seed/v1/demo", async (DemoSeeder seeder, DemoSeedOptions seed, Can
 // KYC: document authenticity, chip PA, liveness, face match and injection detection, as two
 // registered simulated providers (query "provider"). Liveness, matching and injection detection are
 // separate outcomes (FR-BIO-003, 008).
-app.MapPost("/kyc/v1/verifications", async (KycRequest request, string? provider, SimulatorState state, SyntheticChipIssuer chips, CivilRegisterOptions registerOptions, ICivilRegisterStore registerStore, TimeProvider time, CancellationToken ct) =>
+app.MapPost("/kyc/v1/verifications", async (KycRequest request, string? provider, SimulatorState state, SyntheticChipIssuer chips, CivilRegisterOptions registerOptions, ICivilRegisterStore registerStore, CivilRegisterLog registerLog, TimeProvider time, CancellationToken ct) =>
 {
     if (state.IsDown("kyc"))
     {
@@ -137,10 +144,15 @@ app.MapPost("/kyc/v1/verifications", async (KycRequest request, string? provider
     var quality = face.Contains("lowquality", StringComparison.Ordinal) ? 0.35m : 0.93m;
     // ADR-050: a passport of the register's country must match a person on its civil register.
     var registered = await CivilRegisterCheck.CheckAsync(registerOptions, registerStore, request, DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime), ct);
+    if (registered is not null)
+    {
+        registerLog.Add(new RegisterCheck(Guid.CreateVersion7(), time.GetUtcNow(), request, registered.Passed, registered.Detail ?? registered.Reason));
+    }
+
     var authentic = registered?.Passed ?? !number.StartsWith("FAKE", StringComparison.Ordinal);
     var evidence = new List<object>
     {
-        new { kind = "DocumentAuthenticity", outcome = authentic ? "Passed" : "Failed", confidence = authentic ? 0.98m : 0.12m, reference = registered is null ? reference : $"{reference} {registered.Reason}", method = registered is null ? "document-image-and-mrz" : "civil-registry-lookup" },
+        new { kind = "DocumentAuthenticity", outcome = authentic ? "Passed" : "Failed", confidence = authentic ? 0.98m : 0.12m, reference = registered is null ? reference : $"{reference} {registered.Reason}", method = registered is null ? "document-image-and-mrz" : "civil-registry-lookup", reasonCode = authentic ? null : registered?.ReasonCode ?? "document-rejected" },
         new { kind = "Liveness", outcome = face.Contains("spoof", StringComparison.Ordinal) ? "Failed" : "Passed", confidence = face.Contains("spoof", StringComparison.Ordinal) ? 0.08m : 0.99m, reference, modality = "face", method = "passive-liveness", quality },
         new
         {
@@ -441,7 +453,7 @@ app.MapPost("/identity/v1/sessions/{id}/complete", async (string id, string outc
 // Home identity check as a hosted capture (Ahmad 22 December 2026): the traveller portal sends the traveller here and gets
 // back a capture reference, which the home service then checks with /kyc/v1/verifications.
 app.MapGet("/capture", (string? country, [Microsoft.AspNetCore.Mvc.FromQuery(Name = "return")] string? returnTo) =>
-    Results.Content(HostedCapture.Page(country, IdentitySessions.SafeReturn(returnTo)), "text/html"));
+    Results.Content(HostedCapture.Page(country, IdentitySessions.SafeReturn(returnTo), register), "text/html"));
 app.MapPost("/capture", async (HttpRequest http) =>
 {
     var form = await http.ReadFormAsync();

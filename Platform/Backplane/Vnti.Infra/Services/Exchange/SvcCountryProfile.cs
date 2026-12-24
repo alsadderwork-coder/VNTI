@@ -12,12 +12,14 @@ public sealed class SvcCountryProfile(UnitOfWork unitOfWork, NodeSettings node, 
     public async Task<CountryProfileV1> CurrentAsync(CancellationToken cancellationToken, Settings.CountrySettingsBody? body = null)
     {
         var programme = node.Programme;
-        var applications = (body ?? (await settings.GetAsync(cancellationToken)).Body).Applications ?? new Settings.ApplicationPreferences();
+        var active = body ?? (await settings.GetAsync(cancellationToken)).Body;
+        var applications = active.Applications ?? new Settings.ApplicationPreferences();
+        var colours = active.Branding is { } b && (b.Primary ?? b.Accent ?? b.Sidebar) is not null ? new CountryColoursV1(b.Primary, b.Accent, b.Sidebar) : null;
         return new CountryProfileV1(node.CountryValue, programme.Participation, programme.NationalityCode, programme.FastTrackLanes, timeProvider.GetUtcNow(), [.. programme.LaneRecognition.Select(c => c.ToUpperInvariant()).Order(StringComparer.Ordinal)],
             applications.AcceptNonMemberNationals, null, applications.CardIssue, applications.ReapplyAfterDays, programme.TravellerPortalUrl,
             applications.AcceptPartiallyVerified, applications.TrustOtherConfirmations,
             applications.MinimumAge, applications.MinimumPassportValidityMonths, applications.ChipPassportRequired, applications.ClearanceWindowHours,
-            applications.WithheldDocuments?.Select(b => b.Encoded).Distinct(StringComparer.Ordinal).ToList());
+            applications.WithheldDocuments?.Select(b => b.Encoded).Distinct(StringComparer.Ordinal).ToList(), colours);
     }
 
     /// <summary>Sends the profile to every home service; <paramref name="body"/> is a settings version activated in this transaction.</summary>

@@ -4,10 +4,10 @@
 	import Textarea from '@vnti/ui/textarea.svelte';
 	import Label from '@vnti/ui/label.svelte';
 	import Input from '@vnti/ui/input.svelte';
-	import { enhance } from '$app/forms';
+	import { enhance } from '@vnti/ui/enhance';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { Settings2, Plus, Copy, Send, CheckCheck, Undo2, Palette, Timer, ScanFace, Landmark, Globe2, Gauge, Gavel } from '@lucide/svelte';
+	import { Settings2, Plus, Copy, Send, CheckCheck, Undo2, Palette, Timer, ScanFace, Landmark, Globe2, Gauge, Gavel, Flag } from '@lucide/svelte';
 	import RiskMatrixEditor, { emptyRisk, normaliseRisk, type RiskMatrix } from '#lib/settings/RiskMatrixEditor.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
@@ -15,6 +15,10 @@
 	import Alert from '@vnti/ui/alert.svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import LegalBasisPanel from '#lib/products/LegalBasisPanel.svelte';
+	import { brandingStyle, coloursOf } from '@vnti/ui/branding';
+	import { flagOf } from '@vnti/ui/flag-colours';
+	import FlagRibbon from '@vnti/ui/flag-ribbon.svelte';
+	import BrandMark from '@vnti/ui/brand-mark.svelte';
 	import { cn } from '@vnti/ui/utils';
 	import { i18n } from '#lib/i18n.js';
 	import type { SettingsVersion } from './+page.server.js';
@@ -29,11 +33,13 @@
 	const active = $derived(data.versions.find((v) => v.status === 'Active'));
 	const selected = $derived(data.versions.find((v) => v.id === selectedId) ?? (fresh ? null : active ?? data.versions[0] ?? null));
 	const editable = $derived(fresh || selected?.status === 'Draft');
-	// Live preview of the branding while it is edited.
-	let b = $state({ title: '', titleAr: '', slogan: '', sloganAr: '', primary: '#2563eb', accent: '#0ea5e9', sidebar: '#0f172a', loginBackdrop: 'aurora', logo: '' });
+	// Live preview of the branding while it is edited. ADR-077: a country starts from the colours of its flag.
+	const flag = $derived(flagOf(page.data.country));
+	let b = $state({ title: '', titleAr: '', slogan: '', sloganAr: '', primary: '', accent: '', sidebar: '', loginBackdrop: 'aurora', logo: '' });
 	$effect(() => {
 		const src = fresh ? null : selected?.body.branding;
-		b = { title: src?.title ?? '', titleAr: src?.titleAr ?? '', slogan: src?.slogan ?? '', sloganAr: src?.sloganAr ?? '', primary: src?.primary ?? '#2563eb', accent: src?.accent ?? '#0ea5e9', sidebar: src?.sidebar ?? '#0f172a', loginBackdrop: src?.loginBackdrop ?? 'aurora', logo: src?.logo ?? '' };
+		const colours = coloursOf(src, page.data.country);
+		b = { title: src?.title ?? '', titleAr: src?.titleAr ?? '', slogan: src?.slogan ?? '', sloganAr: src?.sloganAr ?? '', primary: colours.primary, accent: colours.accent, sidebar: colours.sidebar, loginBackdrop: src?.loginBackdrop ?? 'aurora', logo: src?.logo ?? '' };
 	});
 	$effect(() => {
 		if (form?.error) toast.error(form.error);
@@ -45,6 +51,8 @@
 			}
 		}
 	});
+	const usesFlag = $derived(b.primary.toLowerCase() === flag.primary && b.accent.toLowerCase() === flag.accent && b.sidebar.toLowerCase() === flag.sidebar);
+	const previewStyle = $derived(brandingStyle(b, page.data.country, page.data.theme === 'dark' ? 'dark' : 'light'));
 	function readLogo(e: Event & { currentTarget: HTMLInputElement }) {
 		const file = e.currentTarget.files?.[0];
 		if (!file) return;
@@ -120,9 +128,13 @@
 								<Label>{t('set.sloganAr')}<input name="sloganAr" dir="rtl" maxlength="140" class={field} bind:value={b.sloganAr} disabled={!editable} /></Label>
 								{#each [['primary', 'set.primary'], ['accent', 'set.accent'], ['sidebar', 'set.sidebar']] as [key, label] (key)}
 									<Label>{t(label)}
-										<span class="flex items-center gap-2"><input type="color" class="h-10 w-12 shrink-0 rounded-lg border bg-card p-1 md:h-9" bind:value={b[key as 'primary']} disabled={!editable} /><input name={key} class={cn(field, 'flex-1 font-mono')} bind:value={b[key as 'primary']} disabled={!editable} /></span>
+										<span class="flex items-center gap-2"><input type="color" class="h-10 w-12 shrink-0 rounded-lg border bg-card p-1 md:h-9" bind:value={b[key as 'primary']} disabled={!editable} /><input name={key} class={cn(field, 'flex-1 font-mono')} pattern={'#[0-9a-fA-F]{6}'} title={t('set.colourFormat')} bind:value={b[key as 'primary']} disabled={!editable} /></span>
 									</Label>
 								{/each}
+								<div class="flex flex-wrap items-center gap-3 sm:col-span-2">
+									<Button type="button" variant="outline" size="sm" disabled={!editable || usesFlag} onclick={() => ((b.primary = flag.primary), (b.accent = flag.accent), (b.sidebar = flag.sidebar))}><Flag class="size-4" />{t('set.useFlag')}</Button>
+									<span class="text-xs text-muted-foreground">{t(usesFlag ? 'set.flagInUse' : 'set.coloursHelp')}</span>
+								</div>
 								<Label>{t('set.backdrop')}
 									<select name="loginBackdrop" class={field} bind:value={b.loginBackdrop} disabled={!editable}>
 										{#each ['aurora', 'globe', 'plain'] as k (k)}<option value={k}>{t(`set.backdrop.${k}`)}</option>{/each}
@@ -133,16 +145,21 @@
 									<input type="hidden" name="logo" value={b.logo} />
 								</Label>
 							</div>
-							<!-- Preview of the sign-in header with these colours. -->
-							<div class="overflow-hidden rounded-xl border shadow-soft">
-								<div class="flex items-center gap-2 px-3 py-2 text-white" style:background={b.sidebar}>
-									{#if b.logo}<img src={b.logo} alt="" class="size-7 rounded object-contain" />{:else}<span class="flex size-7 items-center justify-center rounded text-xs font-bold" style:background={b.primary}>V</span>{/if}
+							<!-- Preview of both portals with these colours, adjusted for contrast as the pages do it. -->
+							<div class="content-start overflow-hidden rounded-xl border bg-card shadow-soft" style={previewStyle}>
+								<FlagRibbon class="h-1.5" />
+								<div class="flex items-center gap-2 border-b bg-sidebar px-3 py-2 text-sidebar-foreground">
+									{#if b.logo}<img src={b.logo} alt="" class="size-7 rounded object-contain" />{:else}<BrandMark class="size-7" />{/if}
 									<span class="text-sm font-semibold">{(page.data.locale === 'ar' ? b.titleAr : b.title) || 'VNTI'}</span>
 								</div>
-								<div class="grid gap-2 p-4" style:background={`linear-gradient(135deg, ${b.primary}22, ${b.accent}22)`}>
+								<div class="grid gap-3 p-3">
+									<span class="flex items-center gap-2 rounded-lg bg-sidebar-accent px-3 py-2 text-xs font-medium text-sidebar-accent-foreground"><Globe2 class="size-4" />{t('nav.applications')}</span>
 									<p class="text-xs text-muted-foreground">{(page.data.locale === 'ar' ? b.sloganAr : b.slogan) || t('set.previewSlogan')}</p>
-									<span class="justify-self-start rounded-md px-3 py-1.5 text-xs font-medium text-white" style:background={b.primary}>{t('set.previewButton')}</span>
-									<span class="h-1.5 w-24 rounded-full" style:background={b.accent}></span>
+									<span class="flex items-center gap-3">
+										<span class="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground">{t('set.previewButton')}</span>
+										<span class="text-xs font-medium text-primary underline">{t('set.previewLink')}</span>
+									</span>
+									<span class="h-1.5 w-24 rounded-full" style:background="var(--brand-accent)"></span>
 								</div>
 							</div>
 						</div>
@@ -186,7 +203,7 @@
 						<div class="grid gap-2">
 							{#each reasons as r, i (i)}
 								<div class="grid gap-2 rounded-lg border p-3 md:grid-cols-[10rem_8rem_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
-									<Label>{t('set.reason.code')}<input class={field} bind:value={r.code} pattern="[a-z0-9-]{'{1,40}'}" required disabled={!editable} /></Label>
+									<Label>{t('set.reason.code')}<input class={field} bind:value={r.code} pattern="[a-z0-9\-]{'{1,40}'}" required disabled={!editable} /></Label>
 									<Label>{t('set.reason.outcome')}<select class={field} bind:value={r.outcome} disabled={!editable}><option value="grant">{t('set.reason.grant')}</option><option value="refuse">{t('set.reason.refuse')}</option></select></Label>
 									<Label>{t('set.reason.labelEn')}<input class={field} bind:value={r.label.en} maxlength={200} required disabled={!editable} /></Label>
 									<Label>{t('set.reason.labelAr')}<input class={field} dir="rtl" bind:value={r.label.ar} maxlength={200} disabled={!editable} /></Label>

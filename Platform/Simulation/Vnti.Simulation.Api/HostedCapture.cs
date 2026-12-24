@@ -23,7 +23,7 @@ public static class HostedCapture
         ["otherperson"] = "otherperson",
     };
 
-    public static string Page(string? country, string? returnTo)
+    public static string Page(string? country, string? returnTo, CivilRegisterOptions register)
     {
         if (returnTo is null)
         {
@@ -34,6 +34,10 @@ public static class HostedCapture
         }
 
         var home = string.IsNullOrWhiteSpace(country) ? "your home country" : SimUi.E(SimUi.CountryName(country));
+        // Choosing "All checks pass" does not put a passport on the register, so the page says what else decides.
+        var registerNote = register is { Enabled: true, Enforce: true } && string.Equals(country, CivilRegisterEndpoints.Alpha2(register.Country), StringComparison.OrdinalIgnoreCase)
+            ? $"<p class=\"muted\">These choices decide the chip and selfie only. Document authenticity of a {SimUi.E(register.Country)} passport is decided by the <a href=\"/registry/{register.Country.ToLowerInvariant()}\" target=\"_blank\" rel=\"noopener\">civil register</a>: the person must be on it with the same passport number, names and date of birth.</p>"
+            : string.Empty;
         const string outcomes = """
             <label class="opt"><input type="radio" name="outcome" value="passed" checked> All checks pass</label>
             <label class="opt"><input type="radio" name="outcome" value="lowmatch"> Low face match (officer review)</label>
@@ -45,7 +49,7 @@ public static class HostedCapture
             """;
         var hidden = $"<input type=\"hidden\" name=\"return\" value=\"{SimUi.E(returnTo)}\">";
         var lead = $"{home} asks {IdentitySessions.Brand} to confirm that you are the holder of the passport in your profile. It takes about a minute.";
-        return IdentitySessions.Wizard("/capture", lead, home, "<dt>Chip</dt><dd>Read (simulated)</dd>", outcomes, hidden, sendsPhotos: true);
+        return IdentitySessions.Wizard("/capture", lead, home, "<dt>Chip</dt><dd>Read (simulated)</dd>", registerNote + outcomes, hidden, sendsPhotos: true);
     }
 
     /// <summary>Sends the traveller back with <c>capture=&lt;reference&gt;</c> added to the return address.</summary>

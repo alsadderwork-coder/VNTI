@@ -1,5 +1,11 @@
-import type { AttachmentRequirement, CatalogueItem, FirstApprovalPreview } from '#lib/types.js';
+import type { AttachmentRequirement, CatalogueItem, FirstApprovalPreview, ProfileView } from '#lib/types.js';
 import { accepts } from '#lib/services.js';
+
+/**
+ * The statuses in which the home service still accepts corrected details and a removed passport (SvcProfile): the
+ * identity check has not passed yet. The server decides; the pages use this to show the right controls.
+ */
+export const beforeIdentityCheck = (profile: Pick<ProfileView, 'status'>) => ['Incomplete', 'CorrectionRequired', 'IdentityPending'].includes(profile.status);
 
 /**
  * ADR-063 (walkthrough item 17): every document any member country asks for, by type, with the countries asking for

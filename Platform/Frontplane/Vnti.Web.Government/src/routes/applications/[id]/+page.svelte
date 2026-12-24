@@ -124,7 +124,7 @@
 		<Alert title={t('case.waitingBanner.title')}>{t('case.waitingBanner.text', { countries: d.submission.waitingDestinations.map((w) => w.country).join(t('common.listSeparator')) })}</Alert>
 	{/if}
 
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		{#if layout === 'tabs'}

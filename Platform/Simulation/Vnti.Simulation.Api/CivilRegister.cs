@@ -15,7 +15,8 @@ namespace Vnti.Simulation.Api;
 /// records a national civil ID provider would hold, with a reference photo, and the CSCA certificates and CRLs the
 /// country supplies. The KYC simulator checks a passport of that country against the register, and the trust material
 /// endpoint serves the uploaded CSCA certificates, so a real passport can be checked end to end on a local stack.
-/// Whatever is uploaded stays in this simulator's database; nothing here is committed or seeded with real data.
+/// Whatever is uploaded stays in this simulator's database; nothing here is committed. People may be
+/// loaded at start from a git-ignored file on the same computer (<see cref="CivilRegisterSeed"/>).
 /// </summary>
 public sealed class CivilRegisterOptions
 {
@@ -30,6 +31,9 @@ public sealed class CivilRegisterOptions
 
     /// <summary>PostgreSQL database of the register (created when missing). Empty: kept in memory until restart.</summary>
     public string? ConnectionString { get; set; }
+
+    /// <summary>JSON file with people to put on the register at start; nothing happens when it does not exist.</summary>
+    public string? SeedFile { get; set; }
 
     public const int MaxPhotoBytes = 2 * 1024 * 1024;
     public const int MaxPkdBytes = 20 * 1024 * 1024;
@@ -551,7 +555,10 @@ public static class PkdReader
 /// <summary>The register's KYC check of a passport of its country (ADR-050).</summary>
 public static class CivilRegisterCheck
 {
-    public sealed record Outcome(bool Passed, string Reason, bool HasPhoto, Guid? PersonId = null);
+    /// <param name="Reason">What the evidence reference records; names no detail, because the home service stores it.</param>
+    /// <param name="ReasonCode">The reason in the words of the provider contract (EvidenceReasons).</param>
+    /// <param name="Detail">For the register page only: which field differs and how.</param>
+    public sealed record Outcome(bool Passed, string Reason, bool HasPhoto, Guid? PersonId = null, string? ReasonCode = null, string? Detail = null);
 
     public static async Task<Outcome?> CheckAsync(CivilRegisterOptions options, ICivilRegisterStore store, KycRequest request, DateOnly today, CancellationToken ct)
     {
@@ -560,23 +567,87 @@ public static class CivilRegisterCheck
             return null;
         }
 
-        var person = await store.FindByPassportAsync(Normalise(request.DocumentNumber), ct);
+        var person = await store.FindByPassportAsync(DocumentNumber(request.DocumentNumber), ct);
         if (person is null)
         {
-            return new(false, "passport number not on the civil register", false);
+            return new(false, "passport number not on the civil register", false, ReasonCode: "not-on-register", Detail: "This passport number is not on the register. Add the person below.");
         }
 
-        if (Normalise(person.Surname) != Normalise(request.Surname) || Normalise(person.GivenNames) != Normalise(request.GivenNames) || person.DateOfBirth != request.DateOfBirth)
+        var differences = new List<string>();
+        // The same letters in the same order are the same name wherever the fields and spaces fall: several given names and
+        // a family name with AL are often split differently. A name that is missing on one side is a difference.
+        if (Letters($"{person.GivenNames} {person.Surname}") != Letters($"{request.GivenNames} {request.Surname}"))
         {
-            return new(false, "name or date of birth differs from the civil register", person.HasPhoto);
+            Compare("surname", person.Surname, request.Surname, Letters);
+            Compare("given names", person.GivenNames, request.GivenNames, Letters);
+        }
+
+        Compare("date of birth", person.DateOfBirth.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), request.DateOfBirth.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), v => v);
+        if (differences.Count > 0)
+        {
+            return new(false, "name or date of birth differs from the civil register", person.HasPhoto, ReasonCode: "details-differ", Detail: string.Join("; ", differences));
         }
 
         return person.PassportExpiry < today
-            ? new(false, "the civil register shows the passport expired", person.HasPhoto)
-            : new(true, "matches the civil register", person.HasPhoto, person.Id);
+            ? new(false, "the civil register shows the passport expired", person.HasPhoto, ReasonCode: "expired-on-register", Detail: $"The register shows the passport expired on {person.PassportExpiry:yyyy-MM-dd}.")
+            : new(true, "matches the civil register", person.HasPhoto, person.Id, Detail: "Number, names and date of birth match.");
+
+        void Compare(string field, string register, string sent, Func<string, string> form)
+        {
+            if (form(register) != form(sent))
+            {
+                differences.Add($"{field}: the register has \"{register}\", the profile has \"{Normalise(sent)}\"");
+            }
+        }
     }
 
     public static string Normalise(string value) => string.Join(' ', value.Trim().ToUpperInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>
+    /// A passport number as the register keeps it: letters and digits only. A number typed with a space or a hyphen is the
+    /// same passport; it used to be reported as not on the register.
+    /// </summary>
+    public static string DocumentNumber(string value) => new([.. value.ToUpperInvariant().Where(char.IsAsciiLetterOrDigit)]);
+
+    /// <summary>
+    /// The letters of a name for comparison. The machine readable zone (ICAO Doc 9303 Part 3) leaves out apostrophes and
+    /// writes a hyphen as a space, so AL-SAMPLE, AL SAMPLE and ALSAMPLE are not different people. Letters must be the same.
+    /// </summary>
+    private static string Letters(string value) => new([.. value.ToUpperInvariant().Where(char.IsLetterOrDigit)]);
+}
+
+/// <summary>One check of the register, for its page. Kept in memory only: the last ones, until the simulator restarts.</summary>
+public sealed record RegisterCheck(Guid Id, DateTimeOffset At, KycRequest Request, bool Passed, string Detail);
+
+/// <summary>
+/// The latest checks of the register (Ahmad 24 December 2026): "document authenticity failed" alone does not say what to
+/// correct, and the traveller is told only the kind of problem. The operator of the demo sees here which field differs.
+/// </summary>
+public sealed class CivilRegisterLog
+{
+    private const int Kept = 20;
+    private readonly Lock _gate = new();
+    private readonly LinkedList<RegisterCheck> _checks = [];
+
+    public void Add(RegisterCheck check)
+    {
+        lock (_gate)
+        {
+            _checks.AddFirst(check);
+            while (_checks.Count > Kept)
+            {
+                _checks.RemoveLast();
+            }
+        }
+    }
+
+    public IReadOnlyList<RegisterCheck> Latest()
+    {
+        lock (_gate)
+        {
+            return [.. _checks];
+        }
+    }
 }
 
 /// <summary>The register and PKD pages (Jordan only in the pilot) and their JSON reads.</summary>
@@ -591,8 +662,10 @@ public static class CivilRegisterEndpoints
         }
 
         var path = $"/registry/{options.Country.ToLowerInvariant()}";
-        app.MapGet(path, async (ICivilRegisterStore store, string? message, bool? failed, CancellationToken ct) => Results.Content(await RegisterPageAsync(options, store, path, message, failed == true, ct), "text/html"));
+        app.MapGet(path, async (ICivilRegisterStore store, CivilRegisterLog log, CivilRegisterSeed seed, string? message, bool? failed, Guid? check, CancellationToken ct) =>
+            Results.Content(await RegisterPageAsync(options, store, log.Latest(), seed.Status, check, path, message, failed == true, ct), "text/html"));
         app.MapGet($"{path}/people", async (ICivilRegisterStore store, CancellationToken ct) => Results.Ok(await store.PeopleAsync(ct)));
+        app.MapGet($"{path}/seed-file", async (CivilRegisterSeed seed, CancellationToken ct) => Results.File(await seed.ExportAsync(ct), "application/json", "civil-register.json"));
         app.MapGet($"{path}/pkd/certificates", async (ICivilRegisterStore store, CancellationToken ct) =>
             Results.Ok((await store.CertificatesAsync(ct)).Select(c => new { c.Thumbprint, c.Subject, c.NotBefore, c.NotAfter, c.Source, c.UploadedAt })));
         app.MapGet($"{path}/people/{{id:guid}}/photo", async (Guid id, ICivilRegisterStore store, CancellationToken ct) =>
@@ -661,7 +734,7 @@ public static class CivilRegisterEndpoints
 
     /// <summary>A synthetic register record for a demo traveller, so the demo data passes the register check.</summary>
     public static CivilPerson Synthetic(string givenNames, string surname, DateOnly dateOfBirth, string passportNumber, DateOnly expiry, DateTimeOffset now) =>
-        new(Guid.CreateVersion7(), $"SYN{passportNumber}", CivilRegisterCheck.Normalise(givenNames), CivilRegisterCheck.Normalise(surname), dateOfBirth, "X", CivilRegisterCheck.Normalise(passportNumber), expiry, false, true, now);
+        new(Guid.CreateVersion7(), $"SYN{passportNumber}", CivilRegisterCheck.Normalise(givenNames), CivilRegisterCheck.Normalise(surname), dateOfBirth, "X", CivilRegisterCheck.DocumentNumber(passportNumber), expiry, false, true, now);
 
     // A form post from another site carries its own Origin; the pages post to themselves only.
     private static bool SameOrigin(HttpRequest request)
@@ -676,30 +749,7 @@ public static class CivilRegisterEndpoints
 
     private static async Task<string?> AddPersonAsync(IFormCollection form, ICivilRegisterStore store, TimeProvider time, CancellationToken ct)
     {
-        string Field(string name) => CivilRegisterCheck.Normalise(form[name].ToString());
-        var given = Field("givenNames");
-        var surname = Field("surname");
-        var national = Field("nationalNumber");
-        var passport = Field("passportNumber").Replace(" ", string.Empty, StringComparison.Ordinal);
-        var sex = Field("sex");
-        if (given.Length is 0 or > 100 || surname.Length is 0 or > 100 || national.Length is 0 or > 20 || passport.Length is < 5 or > 20 || !passport.All(char.IsAsciiLetterOrDigit))
-        {
-            return "Names, national number and a passport number of 5 to 20 letters or digits are required.";
-        }
-
-        if (sex is not ("M" or "F" or "X"))
-        {
-            return "Sex is M, F or X (Doc 9303).";
-        }
-
-        if (!DateOnly.TryParseExact(form["dateOfBirth"].ToString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dob)
-            || !DateOnly.TryParseExact(form["passportExpiry"].ToString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var expiry))
-        {
-            return "Dates are yyyy-mm-dd.";
-        }
-
         byte[]? photo = null;
-        string? type = null;
         if (form.Files.GetFile("photo") is { Length: > 0 } file)
         {
             if (file.Length > CivilRegisterOptions.MaxPhotoBytes)
@@ -710,15 +760,57 @@ public static class CivilRegisterEndpoints
             using var buffer = new MemoryStream();
             await file.CopyToAsync(buffer, ct);
             photo = buffer.ToArray();
-            type = ImageType(photo);
-            if (type is null)
+        }
+
+        string Field(string name) => form[name].ToString();
+        return ReadPerson(Field("givenNames"), Field("surname"), Field("nationalNumber"), Field("passportNumber"), Field("sex"), Field("dateOfBirth"), Field("passportExpiry"), photo, time.GetUtcNow(), out var person, out var type) is { } problem
+            ? problem
+            : await store.AddAsync(person!, photo, type, ct) ? null : "That passport number is already on the register.";
+    }
+
+    /// <summary>Checks a person typed on the page or read from the seed file; returns what is wrong, else null.</summary>
+    internal static string? ReadPerson(
+        string? givenNames, string? familyName, string? nationalNumber, string? passportNumber, string? sexCode, string? dateOfBirth, string? passportExpiry,
+        byte[]? photo, DateTimeOffset now, out CivilPerson? person, out string? photoType)
+    {
+        (person, photoType) = (null, null);
+        var given = CivilRegisterCheck.Normalise(givenNames ?? string.Empty);
+        var surname = CivilRegisterCheck.Normalise(familyName ?? string.Empty);
+        var national = CivilRegisterCheck.Normalise(nationalNumber ?? string.Empty);
+        var passport = CivilRegisterCheck.DocumentNumber(passportNumber ?? string.Empty);
+        var sex = CivilRegisterCheck.Normalise(sexCode ?? string.Empty);
+        if (given.Length is 0 or > 100 || surname.Length is 0 or > 100 || national.Length is 0 or > 20 || passport.Length is < 5 or > 20)
+        {
+            return "Names, national number and a passport number of 5 to 20 letters or digits are required.";
+        }
+
+        if (sex is not ("M" or "F" or "X"))
+        {
+            return "Sex is M, F or X (Doc 9303).";
+        }
+
+        if (!DateOnly.TryParseExact(dateOfBirth, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dob)
+            || !DateOnly.TryParseExact(passportExpiry, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var expiry))
+        {
+            return "Dates are yyyy-mm-dd.";
+        }
+
+        if (photo is not null)
+        {
+            if (photo.Length > CivilRegisterOptions.MaxPhotoBytes)
+            {
+                return "The photo is larger than 2 MB.";
+            }
+
+            photoType = ImageType(photo);
+            if (photoType is null)
             {
                 return "The photo must be a JPEG or PNG image.";
             }
         }
 
-        var person = new CivilPerson(Guid.CreateVersion7(), national, given, surname, dob, sex, passport, expiry, photo is not null, false, time.GetUtcNow());
-        return await store.AddAsync(person, photo, type, ct) ? null : "That passport number is already on the register.";
+        person = new CivilPerson(Guid.CreateVersion7(), national, given, surname, dob, sex, passport, expiry, photo is not null, false, now);
+        return null;
     }
 
     private static async Task<string> UploadPkdAsync(CivilRegisterOptions options, IFormCollection form, ICivilRegisterStore store, TimeProvider time, CancellationToken ct)
@@ -787,7 +879,7 @@ public static class CivilRegisterEndpoints
         _ => throw new InvalidOperationException($"no civil register mapping for {alpha3}"),
     };
 
-    private static async Task<string> RegisterPageAsync(CivilRegisterOptions options, ICivilRegisterStore store, string path, string? message, bool failed, CancellationToken ct)
+    private static async Task<string> RegisterPageAsync(CivilRegisterOptions options, ICivilRegisterStore store, IReadOnlyList<RegisterCheck> checks, string? seedStatus, Guid? prefill, string path, string? message, bool failed, CancellationToken ct)
     {
         static string E(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
         var people = await store.PeopleAsync(ct);
@@ -803,6 +895,26 @@ public static class CivilRegisterEndpoints
             body.Append(CultureInfo.InvariantCulture, $"<div class=\"result {(failed ? "bad" : "ok")}\" role=\"{(failed ? "alert" : "status")}\">{E(message)}</div>");
         }
 
+        // The last identity checks and, for a refused one, what differs; the row fills the form below.
+        body.Append(CultureInfo.InvariantCulture, $"<h2 id=\"checks\">Last identity checks ({checks.Count})</h2>");
+        if (checks.Count == 0)
+        {
+            body.Append(CultureInfo.InvariantCulture, $"<p class=\"note\">None since the simulator started. When a traveller verifies a {E(options.Country)} passport, this list says whether it matched this register and, if not, which field differs.</p>");
+        }
+        else
+        {
+            body.Append("<table><tr><th>When (UTC)</th><th>Passport</th><th>Name in the profile</th><th>Result</th><th>Why</th><th></th></tr>");
+            foreach (var c in checks)
+            {
+                var known = people.Any(p => p.PassportNumber == CivilRegisterCheck.DocumentNumber(c.Request.DocumentNumber));
+                var add = c.Passed || known ? string.Empty : $"<a href=\"{path}?check={c.Id}#add\">Add this person</a>";
+                body.Append(CultureInfo.InvariantCulture, $"<tr><td>{c.At.UtcDateTime:yyyy-MM-dd HH:mm:ss}</td><td>{E(c.Request.DocumentNumber)}</td><td>{E(c.Request.Surname)}, {E(c.Request.GivenNames)}</td><td>{(c.Passed ? "Passed" : "<strong>Failed</strong>")}</td><td>{E(c.Detail)}</td><td>{add}</td></tr>");
+            }
+
+            body.Append("</table>");
+        }
+
+        var from = checks.FirstOrDefault(c => c.Id == prefill)?.Request;
         body.Append(CultureInfo.InvariantCulture, $"<h2>People ({people.Count})</h2><table><tr><th>Photo</th><th>Name</th><th>Date of birth</th><th>Sex</th><th>National number</th><th>Passport</th><th>Expires</th><th></th></tr>");
         foreach (var p in people)
         {
@@ -812,14 +924,16 @@ public static class CivilRegisterEndpoints
 
         body.Append(CultureInfo.InvariantCulture, $"""
             </table>
-            <h2>Add a person</h2>
+            <p class="note"><a href="{path}/seed-file">Save the people added by hand as a seed file</a> and put it at Platform/Cloud/local/civil-register.json on this computer: they come back after every reset. Git ignores that file; do not share it. {E(seedStatus)}</p>
+            <h2 id="add">Add a person</h2>
+            <p class="note">Type the names exactly as in the passport and in the traveller's profile. All given names must be there. Capital letters, spaces, hyphens and apostrophes make no difference.</p>
             <form method="post" action="{path}/people" enctype="multipart/form-data">
-              <label>Given names <input name="givenNames" required maxlength="100"></label>
-              <label>Surname <input name="surname" required maxlength="100"></label>
-              <label>Date of birth <input name="dateOfBirth" type="date" required></label>
+              <label>Given names <input name="givenNames" required maxlength="100" value="{E(from?.GivenNames)}"></label>
+              <label>Surname <input name="surname" required maxlength="100" value="{E(from?.Surname)}"></label>
+              <label>Date of birth <input name="dateOfBirth" type="date" required value="{from?.DateOfBirth:yyyy-MM-dd}"></label>
               <label>Sex <select name="sex"><option>M</option><option>F</option><option>X</option></select></label>
               <label>National number <input name="nationalNumber" required maxlength="20"></label>
-              <label>Passport number <input name="passportNumber" required maxlength="20"></label>
+              <label>Passport number <input name="passportNumber" required maxlength="20" value="{E(from?.DocumentNumber)}"></label>
               <label>Passport expiry <input name="passportExpiry" type="date" required></label>
               <label>Personal photo (JPEG or PNG, up to 2 MB) <input name="photo" type="file" accept="image/jpeg,image/png"></label>
               <button>Add to the register</button>

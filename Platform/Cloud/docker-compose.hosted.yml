@@ -131,6 +131,9 @@ services:
 
   simulators:
     ports: !reset []
+    # A shared demo never loads a real person's register data.
+    environment:
+      Simulator__CivilRegister__SeedFile: ""
 
   home-jm:
     ports: !reset []

@@ -1,10 +1,14 @@
+import { startBusy } from './busy.js';
+
 /**
  * ADR-059 (form behaviour in both portals). Installed once by the root layout, it works on every form without changes
  * to the pages:
  * - a red star after the label text of every required field;
  * - the browser's validation pop-ups are off (novalidate); on submit the form is checked here and each rejected field
  *   shows its message in the theme under the field, the first one is focused, and nothing is posted;
- * - a message goes away as soon as the field changes.
+ * - a message goes away as soon as the field is right; the server's answer to a form (Alert formError) goes away as
+ *   soon as something in that form is changed (ADR-077);
+ * - while a form is on its way the page is covered by the waiting screen (ADR-077).
  * Server-side checks stay the authority; this only spares the traveller and the officer a round trip.
  */
 
@@ -205,6 +209,35 @@ function prepareForms(root: ParentNode) {
 	}
 }
 
+const FORM_ERROR = '[data-form-error]';
+
+/**
+ * Hides the server's refusal once the user corrects something it may be about: the message in the same card, one of the
+ * same form outside any card, or one of the page that belongs to no form.
+ */
+function hideFormErrors(field: Element) {
+	const form = field instanceof HTMLInputElement || field instanceof HTMLSelectElement || field instanceof HTMLTextAreaElement ? field.form : null;
+	// A search or filter box corrects nothing.
+	if (form && form.getAttribute('method')?.toLowerCase() !== 'post') return;
+	for (const note of Array.from(document.querySelectorAll<HTMLElement>(FORM_ERROR))) {
+		const card = note.closest('[data-slot="card"]');
+		const owner = note.closest('form');
+		if (card ? card.contains(field) : !owner || owner === form) note.hidden = true;
+	}
+}
+
+/** Before a form is sent again: its answer may carry the same text, and that must be seen. */
+function showFormErrors() {
+	for (const note of Array.from(document.querySelectorAll<HTMLElement>(FORM_ERROR))) note.hidden = false;
+}
+
+/** Fields that stopped being wrong without an event of their own, such as one that is no longer required. */
+function recheck() {
+	for (const field of Array.from(document.querySelectorAll<Field>('[data-error-id][aria-invalid="true"]'))) {
+		if (field.checkValidity()) clearFieldError(field);
+	}
+}
+
 /** Installs the behaviour on the document; returns the function that removes it. */
 export function installFormUx(): () => void {
 	let pending = false;
@@ -215,6 +248,7 @@ export function installFormUx(): () => void {
 			pending = false;
 			prepareForms(document);
 			markRequired(document);
+			recheck();
 		});
 	};
 	refresh();
@@ -230,14 +264,17 @@ export function installFormUx(): () => void {
 		if (!checkForm(form)) {
 			event.preventDefault();
 			event.stopImmediatePropagation();
+			return;
 		}
+		showFormErrors();
 	};
 	// A form the browser posts itself (not one a page handles with script) shows that it is being sent, and a second click
 	// does not send it again: that would drop the answer to the first, such as the move to the payment page.
-	const sent = new Set<HTMLFormElement>();
+	const sent = new Map<HTMLFormElement, () => void>();
 	// Submit buttons that belong to the form by their form attribute, such as those of an action bar.
 	const outside = (form: HTMLFormElement) => Array.from(form.elements).filter((b) => b instanceof HTMLButtonElement && b.type === 'submit' && !form.contains(b));
 	const release = (form: HTMLFormElement) => {
+		sent.get(form)?.();
 		sent.delete(form);
 		form.removeAttribute('aria-busy');
 		outside(form).forEach((b) => b.removeAttribute('aria-busy'));
@@ -251,18 +288,26 @@ export function installFormUx(): () => void {
 			event.preventDefault();
 			return;
 		}
-		sent.add(form);
+		sent.set(form, startBusy());
 		form.setAttribute('aria-busy', 'true');
 		outside(form).forEach((b) => b.setAttribute('aria-busy', 'true'));
 		// The page normally leaves before this; a file download or a lost connection must not leave the form locked.
 		setTimeout(() => release(form), 30_000);
 	};
-	const onPageShow = () => sent.forEach(release);
+	const onPageShow = () => Array.from(sent.keys()).forEach(release);
 	const onChange = (event: Event) => {
 		const field = event.target;
 		if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement || field instanceof HTMLTextAreaElement)) return;
-		if (field.getAttribute('aria-invalid') !== 'true') return;
+		if (event.isTrusted || event.type === 'change') hideFormErrors(field);
+		// Only messages shown here; a field a page marks by itself is not ours.
+		if (field.getAttribute('aria-invalid') !== 'true' || !field.dataset.errorId) return;
 		if (field.checkValidity()) clearFieldError(field);
+		else {
+			// Still wrong, but perhaps for another reason: "required" must not stay under a value that is too short.
+			const note = document.getElementById(field.dataset.errorId);
+			const text = fieldMessage(field);
+			if (note && note.textContent !== text) note.textContent = text;
+		}
 		if (field instanceof HTMLInputElement && field.type === 'radio' && field.form) {
 			for (const other of Array.from(field.form.querySelectorAll<HTMLInputElement>(`input[type="radio"][name="${CSS.escape(field.name)}"]`))) clearFieldError(other);
 		}

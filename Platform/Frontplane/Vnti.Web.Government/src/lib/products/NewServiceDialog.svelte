@@ -22,7 +22,7 @@
 <Dialog bind:open title={t('svcNew.title')} description={t('svcNew.help')} class="sm:max-w-2xl">
 	<form method="POST" action="/preclearance?/create" class="grid gap-4">
 		<div class="grid gap-4 sm:grid-cols-2">
-			<Label>{t('prod.code')} <span class="text-destructive">*</span><Input name="productCode" required pattern="[A-Za-z0-9][A-Za-z0-9-]{'{'}1,39{'}'}" placeholder="TT-PRECLEARANCE" /></Label>
+			<Label>{t('prod.code')} <span class="text-destructive">*</span><Input name="productCode" required pattern="[A-Za-z0-9][A-Za-z0-9\-]{'{'}1,39{'}'}" placeholder="TT-PRECLEARANCE" /></Label>
 			<Label>{t('case.name')} <span class="text-destructive">*</span><Input name="name" required maxlength={120} /></Label>
 		</div>
 		<Label>{t('svcNew.description')}<Input name="description" maxlength={500} /></Label>

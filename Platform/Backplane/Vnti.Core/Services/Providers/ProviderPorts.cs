@@ -178,7 +178,22 @@ public static class BiometricModalities
     public static readonly IReadOnlyList<string> Additional = [Fingerprint, Iris];
 }
 
-public sealed record ProviderEvidence(string Kind, string Outcome, decimal? Confidence, string Reference, string? Modality = null, string? Method = null, decimal? Quality = null);
+public sealed record ProviderEvidence(string Kind, string Outcome, decimal? Confidence, string Reference, string? Modality = null, string? Method = null, decimal? Quality = null, string? ReasonCode = null);
+
+/// <summary>
+/// Why a check did not pass, as far as the traveller may be told. "details-differ" deliberately does not say which detail:
+/// naming it would let someone holding another person's passport number find out their name or date of birth by trying.
+/// </summary>
+public static class EvidenceReasons
+{
+    public const string NotOnRegister = "not-on-register";
+    public const string DetailsDiffer = "details-differ";
+    public const string ExpiredOnRegister = "expired-on-register";
+    public const string DocumentRejected = "document-rejected";
+
+    /// <summary>The code when it is one of ours; anything else a provider sends is dropped.</summary>
+    public static string? Known(string? code) => code is NotOnRegister or DetailsDiffer or ExpiredOnRegister or DocumentRejected ? code : null;
+}
 
 /// <summary>
 /// Raw chip data groups read over NFC (FR-ID-015), base64: the Document Security Object and the data

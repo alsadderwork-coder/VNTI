@@ -3,6 +3,7 @@ import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
 import { message } from '@vnti/bff';
 import { api } from '#lib/server/api.js';
 import { i18n } from '#lib/i18n.js';
+import { beforeIdentityCheck } from '#lib/profile/documents.js';
 import { isOccupationGroup } from '#lib/profile/occupations.js';
 import { isEmploymentStatus, namesCompany, needsRole } from '#lib/profile/employment.js';
 import type { Locale } from '@vnti/ui/i18n';
@@ -32,12 +33,10 @@ function personalFrom(form: FormData) {
 const documentFrom = (form: FormData) => ({
 	documentType: String(form.get('documentType') ?? 'P'),
 	issuingCountry: text(form, 'issuingCountry').toUpperCase(),
-	number: text(form, 'number').toUpperCase(),
+	// As the home service keeps it: a space or hyphen typed in the number is not part of it.
+	number: text(form, 'number').toUpperCase().replace(/[^\p{L}\p{N}]/gu, ''),
 	expiresOn: text(form, 'expiresOn')
 });
-
-/** The statuses in which the home service accepts new personal details (SvcProfile.UpdatePersonalAsync). */
-const editable = new Set(['Incomplete', 'CorrectionRequired', 'IdentityPending']);
 
 /**
  * Saves the personal details. Once identity is verified the home service refuses them, so they are sent only when the
@@ -50,7 +49,7 @@ async function putPersonal(cookies: Cookies, form: FormData) {
 	const same = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
 	const unchanged =
 		!!now && !details.residencePermitNumber && same(details.givenNames, now.givenNames) && same(details.surname, now.surname) && details.dateOfBirth === now.dateOfBirth && same(details.nationality, now.nationality);
-	if (unchanged && !editable.has(profile.status)) return;
+	if (unchanged && !beforeIdentityCheck(profile)) return;
 	await api.call(cookies, '/api/traveller/profile/personal', { method: 'PUT', body: JSON.stringify(details) });
 }
 
@@ -84,6 +83,17 @@ export async function saveDocument({ request, cookies }: Event) {
 		return { section: 'document', saved: true };
 	} catch (error) {
 		return fail(400, { section: 'document', error: message(error) });
+	}
+}
+
+/** ADR-077: takes a document off the profile; the home service refuses once the identity check passed or an application carries it. */
+export async function removeDocument({ request, cookies }: Event) {
+	const form = await request.formData();
+	try {
+		await api.call(cookies, `/api/traveller/profile/documents/${encodeURIComponent(text(form, 'id'))}`, { method: 'DELETE' });
+		return { section: 'documents', saved: true, removed: text(form, 'documentType') };
+	} catch (error) {
+		return fail(400, { section: 'documents', error: message(error) });
 	}
 }
 
@@ -299,7 +309,7 @@ export async function deleteFile({ request, cookies }: Event) {
 
 /**
  * Ahmad 22 December 2026: a verification that did not pass must say so. The profile stays inactive, so the traveller is
- * told which checks of the latest attempt failed instead of seeing nothing happen.
+ * told which checks of the latest attempt failed instead of seeing nothing happen. ADR-077: and why, for each check.
  */
 export async function verifyIdentity({ request, cookies, locals }: Event) {
 	const form = await request.formData();
@@ -325,10 +335,15 @@ export async function checkIdentity(cookies: Cookies, locale: Locale, faceToken:
 		const seen = latest.get(e.kind);
 		if (!seen || e.observedAt > seen.observedAt) latest.set(e.kind, e);
 	}
-	const failed = [...latest.values()].filter((e) => e.outcome !== 'Passed' && e.outcome !== 'NotChecked').map((e) => e.kind);
-	const parts = [t('profile.identity.failed', { checks: failed.map((k) => status(k)).join(', ') || status(profile.status) })];
-	if (failed.includes('DocumentAuthenticity')) parts.push(t('profile.identity.failedDocument'));
-	return parts.join(' ');
+	const failed = [...latest.values()].filter((e) => e.outcome !== 'Passed' && e.outcome !== 'NotChecked');
+	if (failed.length === 0) return t('profile.identity.failed');
+	const why = (e: (typeof failed)[number]) => {
+		const keys = [e.reasonCode && `profile.identity.why.${e.kind}.${e.reasonCode}`, `profile.identity.why.${e.kind}`, 'profile.identity.why.other'];
+		const key = keys.find((k) => k && t(k) !== k);
+		return t(key || 'profile.identity.why.other');
+	};
+	// One line per check, so the traveller sees which one failed and what to do about it.
+	return [t('profile.identity.failed'), ...failed.map((e) => `${status(e.kind)}: ${why(e)}`)].join('\n');
 }
 
 type NameInput = Pick<NameView, 'script' | 'purpose' | 'givenNames' | 'surname'> & { id?: string };
