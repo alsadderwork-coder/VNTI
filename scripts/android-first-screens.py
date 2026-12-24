@@ -27,8 +27,14 @@ def nodes():
 
 
 def shot(name):
+    """Keeps a picture, and writes what is on the screen and where to the job's log."""
     with open(f"{OUT}/{name}.png", "wb") as file:
         file.write(adb("exec-out", "screencap", "-p"))
+    print(f"--- {name}")
+    for node in nodes():
+        words = node.get("text") or node.get("hint") or node.get("content-desc")
+        if words:
+            print(f"{node.get('bounds'):>24} {node.get('class', '').split('.')[-1]:<14} {'' if node.get('enabled') == 'true' else '(disabled) '}{words}", flush=True)
 
 
 def find(text, seconds=20):
@@ -55,6 +61,10 @@ def button(text):
     return next((n for n in nodes() if n.get("text") == text and n.get("class") == "android.widget.Button"), None)
 
 
+def inputs():
+    return [n for n in nodes() if n.get("class") == "android.widget.EditText"]
+
+
 def expect(condition, message):
     if not condition:
         shot("failed")
@@ -65,7 +75,7 @@ find("Please select your nationality")
 expect(button("Login").get("enabled") == "false" and button("Create account").get("enabled") == "false", "Login or Create account can be pressed before a nationality is selected.")
 shot("1-nationality")
 
-tap(find("Select your nationality"))
+tap(inputs()[0])
 tap(find("Jamaica"))
 expect(button("Login").get("enabled") == "true", "Login stays disabled after a nationality is selected.")
 tap(button("Create account"))
@@ -77,8 +87,7 @@ find("Enter your name.")
 shot("2-required-fields")
 
 for index, value in enumerate(["Demo", "demo@example.test", "synthetic-password-1", "synthetic-password-1"]):
-    fields = [n for n in nodes() if n.get("class") == "android.widget.EditText"]
-    tap(fields[index])
+    tap(inputs()[index])
     adb("shell", "input", "text", value)
     adb("shell", "input", "keyevent", "111")  # Escape closes the keyboard and stays on the page.
     time.sleep(1)

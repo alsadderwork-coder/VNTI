@@ -17,7 +17,8 @@ internal sealed class FormField : VerticalStackLayout
         if (!string.IsNullOrEmpty(label))
         {
             Children.Add(Caption(label, required, bold: true));
-            SemanticProperties.SetDescription(input, required ? $"{label}, required" : label);
+            // A hint, not a description: on Android a description hides the typed value from a screen reader.
+            SemanticProperties.SetHint(input, required ? $"{label}, required" : label);
         }
 
         Children.Add(input);
