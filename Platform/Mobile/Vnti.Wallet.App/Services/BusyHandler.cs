@@ -2,7 +2,7 @@ using Vnti.Wallet.App.Pages;
 
 namespace Vnti.Wallet.App.Services;
 
-/// <summary>Shows the waiting screen for every service call the traveller waits for (FR-APP-065), unless the call is marked quiet.</summary>
+/// <summary>Every service call passes here: it shows the waiting screen (FR-APP-065) unless the call is marked quiet, and gives one kind of error for a lost connection.</summary>
 public sealed class BusyHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
 {
     /// <summary>For calls under a screen with instructions of its own: the opening, and the passport chip reading.</summary>
@@ -12,10 +12,41 @@ public sealed class BusyHandler(HttpMessageHandler inner) : DelegatingHandler(in
     {
         if (request.Options.TryGetValue(Quiet, out var quiet) && quiet)
         {
-            return await base.SendAsync(request, cancellationToken);
+            return await SendWholeAsync(request, cancellationToken);
         }
 
         using var _ = Busy.Start();
-        return await base.SendAsync(request, cancellationToken);
+        return await SendWholeAsync(request, cancellationToken);
     }
+
+    /// <summary>
+    /// Reads the whole answer, and reports every broken connection as HttpRequestException. Android's message handler lets
+    /// others through (System.Net.WebException for a reset connection), which no caller expects.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendWholeAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        HttpResponseMessage? response = null;
+        try
+        {
+            response = await base.SendAsync(request, cancellationToken);
+            await response.Content.LoadIntoBufferAsync(cancellationToken);
+            return response;
+        }
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested && IsBrokenConnection(e))
+        {
+            response?.Dispose();
+            throw new HttpRequestException(HttpRequestError.ConnectionError, "The connection was lost.", e);
+        }
+        catch
+        {
+            response?.Dispose();
+            throw;
+        }
+    }
+
+    private static bool IsBrokenConnection(Exception error) => error is System.Net.WebException or IOException
+#if ANDROID
+        or Java.IO.IOException
+#endif
+        ;
 }

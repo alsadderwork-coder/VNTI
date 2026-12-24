@@ -177,7 +177,7 @@ internal static class Ui
         {
             // The session ended; the app is already showing the first screen.
         }
-        catch (Exception e) when (e is HomeException or HttpRequestException or TaskCanceledException { InnerException: TimeoutException })
+        catch (Exception e) when (e is HomeException or HttpRequestException or System.Text.Json.JsonException or TaskCanceledException { InnerException: TimeoutException })
         {
             var (title, reason) = ErrorView.Describe(e) ?? ("Something went wrong", Accounts.Sentence(e.Message));
             ErrorView.Cover(page, new ErrorView(title, reason, "Try again", () => LoadAsync(page, load)));

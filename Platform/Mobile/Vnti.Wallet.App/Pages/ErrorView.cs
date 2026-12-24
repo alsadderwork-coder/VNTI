@@ -74,7 +74,7 @@ internal sealed class ErrorView : ContentView
     {
         HttpRequestException => ("No connection", "VNTI could not be reached. Check your internet connection and try again."),
         TaskCanceledException { InnerException: TimeoutException } => ("No answer yet", "VNTI took too long to answer. Check your internet connection and try again."),
-        HomeException { Status: >= System.Net.HttpStatusCode.InternalServerError } => ("Something went wrong", "VNTI could not complete this right now. Try again in a few minutes."),
+        HomeException { Status: >= System.Net.HttpStatusCode.InternalServerError } or System.Text.Json.JsonException => ("Something went wrong", "VNTI could not complete this right now. Try again in a few minutes."),
         _ => null,
     };
 }
