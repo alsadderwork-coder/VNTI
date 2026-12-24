@@ -27,11 +27,13 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const email = String(form.get('email') ?? '');
 		const nationality = String(form.get('nationality') ?? '').trim().toUpperCase();
+		const displayName = String(form.get('displayName') ?? '');
+		if (String(form.get('password') ?? '') !== String(form.get('passwordConfirm') ?? '')) return fail(400, { email, nationality, displayName, error: t('reset.mismatch') });
 		const result = await api.anonymous<{ detail?: string }>('/auth/v1/register', {
 			method: 'POST',
-			body: JSON.stringify({ email, password: form.get('password'), displayName: form.get('displayName'), language: locals.locale, nationality })
+			body: JSON.stringify({ email, password: form.get('password'), displayName, language: locals.locale, nationality })
 		}, getClientAddress());
-		if (!result.ok) return fail(result.status, { email, nationality, error: result.body?.detail ?? t('register.failed') });
+		if (!result.ok) return fail(result.status, { email, nationality, displayName, error: result.body?.detail ?? t('register.failed') });
 		redirect(303, `/verify-email?email=${encodeURIComponent(email)}`);
 	}
 };

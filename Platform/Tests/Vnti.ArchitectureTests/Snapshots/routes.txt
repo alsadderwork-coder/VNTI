@@ -39,12 +39,15 @@ main home GET /api/platform/roles/assignable users.manage
 main home GET /api/platform/roles/catalogue roles.manage
 main home GET /api/platform/settings settings.manage
 main home GET /api/platform/settings/{id:guid} settings.manage
+main home GET /api/platform/travellers/{travellerId:guid}/photos/{kind} dedup.review
 main home GET /api/platform/trips trips.read
+main home GET /api/platform/trips/{id:guid}/photo trips.read
 main home GET /api/platform/trust-anchors trust-store.manage
 main home GET /api/platform/users users.manage
 main home GET /api/platform/users/{id:guid}/access roles.manage
 main home GET /api/traveller/applications profile.self
 main home GET /api/traveller/attachments profile.self
+main home GET /api/traveller/attachments/{id:guid}/content profile.self
 main home GET /api/traveller/card profile.self
 main home GET /api/traveller/data-export profile.self
 main home GET /api/traveller/data-requests profile.self
@@ -52,9 +55,11 @@ main home GET /api/traveller/disclosures profile.self
 main home GET /api/traveller/document-types profile.self
 main home GET /api/traveller/entry-rights profile.self
 main home GET /api/traveller/financial profile.self
+main home GET /api/traveller/financial/{id:guid}/content profile.self
 main home GET /api/traveller/profile profile.self
 main home GET /api/traveller/profile/continuity profile.self
 main home GET /api/traveller/profile/employer profile.self
+main home GET /api/traveller/profile/photos/{kind} profile.self
 main home GET /api/traveller/submissions profile.self
 main home GET /api/traveller/submissions/first-approval profile.self
 main home GET /api/traveller/trips profile.self
@@ -169,6 +174,7 @@ main node GET /api/countries/{countryCode}/cross-border-requests/options cross-b
 main node GET /api/countries/{countryCode}/cross-border-requests/outgoing cross-border.request country
 main node GET /api/countries/{countryCode}/forms products.manage country
 main node GET /api/countries/{countryCode}/forms/{code} products.manage country
+main node GET /api/countries/{countryCode}/information-request-documents applications.decide country
 main node GET /api/countries/{countryCode}/information-request-forms applications.decide country
 main node GET /api/countries/{countryCode}/integration-clients integration-clients.manage country
 main node GET /api/countries/{countryCode}/integration-clients/options integration-clients.manage country

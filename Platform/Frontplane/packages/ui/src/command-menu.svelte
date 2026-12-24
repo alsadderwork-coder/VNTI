@@ -51,7 +51,7 @@
 				</div>
 				<Command.List class="max-h-80 overflow-y-auto p-2">
 					<Command.Viewport>
-						<Command.Empty class="py-8 text-center text-sm text-muted-foreground">{empty}</Command.Empty>
+						<Command.Empty class="py-5 text-center text-sm text-muted-foreground">{empty}</Command.Empty>
 						{#each groups as group (group)}
 							<Command.Group>
 								{#if group}<Command.GroupHeading class="px-2 pt-3 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{group}</Command.GroupHeading>{/if}

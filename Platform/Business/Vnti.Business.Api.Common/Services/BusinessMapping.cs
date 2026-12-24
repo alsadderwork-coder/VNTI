@@ -121,6 +121,16 @@ internal static class BusinessMapping
             message.Chip = chipMessage;
         }
 
+        if (r.Photos?.Passport is { } passport)
+        {
+            message.PassportPhoto = Google.Protobuf.ByteString.CopyFrom(passport);
+        }
+
+        if (r.Photos?.Live is { } live)
+        {
+            message.LivePhoto = Google.Protobuf.ByteString.CopyFrom(live);
+        }
+
         return message;
     }
 

@@ -137,11 +137,11 @@ public sealed record ChipTrustAnchorV1(string IssuingCountry, string Thumbprint,
 
 /// <summary>
 /// Chip evidence a destination can re-verify against the same trust material (FR-ID-016): the SOD
-/// (hashes and Document Signer certificate) and DG1 (MRZ). DG2, the face image, is never disclosed.
+/// (hashes and Document Signer certificate) and DG1 (MRZ). DG2 itself is not in it; the passport photo travels as a picture (ADR-076).
 /// </summary>
 public sealed record ChipEvidenceV1(string Sod, string? Dg1, IReadOnlyList<ChipTrustAnchorV1> TrustAnchors);
 
-/// <summary>Evidence summary disclosed to a destination: outcome, confidence and provenance, never the raw biometric.</summary>
+/// <summary>Evidence summary disclosed to a destination: outcome, confidence and provenance, never a biometric sample or template.</summary>
 public sealed record EvidenceSummary(
     string Kind,
     string Outcome,
@@ -160,7 +160,7 @@ public sealed record EvidenceSummary(
 /// Home to node: one destination application from a multi-destination submission (ADR-021). Carries
 /// only the fields the traveller consented to disclose, under the destination's subject id.
 /// </summary>
-/// <remarks>ADR-037: where the home country seals answers, <c>Answers</c> is empty and <c>SealedAnswers</c> carries them as a JWE only the destination node can open.</remarks>
+/// <remarks>ADR-037: where the home country seals answers, <c>Answers</c> is empty and <c>SealedAnswers</c> carries them as a JWE only the destination node can open. ADR-076: <c>Photos</c> are the passport photo and the live selfie, when the consent names them.</remarks>
 public sealed record SubmissionPackageV1(
     Guid DraftId,
     Guid SubmissionId,
@@ -185,7 +185,8 @@ public sealed record SubmissionPackageV1(
     FirstApprovalV1? FirstApproval = null,
     PrepaidV1? Prepaid = null,
     ContactDetailsV1? Contact = null,
-    IReadOnlyList<string>? WithheldAttachments = null);
+    IReadOnlyList<string>? WithheldAttachments = null,
+    IReadOnlyList<AttachmentV1>? Photos = null);
 
 /// <summary>
 /// ADR-049: this application is the submission's first approval. It lists the destinations that wait for it and,
@@ -327,8 +328,9 @@ public sealed record FirstEntryRecordedV1(Guid DraftId, string Country, DateTime
 /// <param name="Purpose">ADR-063: the purpose code from the destination's purpose lookup, asked per trip, not at pre-clearance.</param>
 /// <param name="StayDays">ADR-063: the stay the traveller declares for this trip.</param>
 /// <param name="IdentityRechecked">ADR-063: the home service re-checked liveness and face match against the profile for this trip.</param>
+/// <param name="Photo">ADR-076: the selfie of that re-check, for the destination's officers.</param>
 public sealed record TripDeclaredV1(Guid DraftId, Guid TripId, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate,
-    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false);
+    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false, AttachmentV1? Photo = null);
 
 /// <summary>Destination node to home (ADR-041 decision 6): clear or actionNeeded, with reason codes. Never a guarantee of entry.</summary>
 public sealed record TripCheckResultV1(Guid DraftId, Guid TripId, string Result, IReadOnlyList<string> Reasons, DateTimeOffset CheckedAt);
@@ -843,7 +845,7 @@ public static class ParticipationTiers
 public sealed record CountryProfileV1(string Country, string Participation, string? NationalityCode, string? FastTrackLanes, DateTimeOffset PublishedAt, IReadOnlyList<string>? LaneRecognition = null,
     bool AcceptsNonMemberNationals = true, string? Currency = null, string? CardIssue = null,
     int ReapplyAfterDays = 0, string? TravellerPortalUrl = null, bool AcceptsPartiallyVerified = true, bool TrustsOtherConfirmations = true,
-    int MinimumAge = 18, int MinimumPassportValidityMonths = 6, bool ChipPassportRequired = false, int ClearanceWindowHours = 24,
+    int MinimumAge = 18, int MinimumPassportValidityMonths = 6, bool ChipPassportRequired = false, int ClearanceWindowHours = 168,
     IReadOnlyList<string>? WithheldDocuments = null);
 
 /// <summary>Home to node: the employer the destination holds for an application changed (null: removed).</summary>

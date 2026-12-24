@@ -33,7 +33,7 @@
 	const variant = (s: string) => (s === 'Published' ? 'success' : s === 'Draft' || s === 'AwaitingApproval' ? 'warning' : 'secondary');
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('nav.preclearance')} subtitle={t('pcl.description')} icon={ShieldCheck} />
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if done}<Alert>{t(done)}</Alert>{/if}
@@ -44,7 +44,7 @@
 		</EmptyState>
 		<NewServiceDialog bind:open={creating} products={data.products} {t} />
 	{:else}
-		<Card class="grid content-start gap-4 p-4 sm:p-5">
+		<Card class="grid content-start gap-4 p-4 sm:p-4">
 			<div class="flex flex-wrap items-start gap-3">
 				<span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><ShieldCheck class="size-5" /></span>
 				<div class="min-w-0 flex-1">

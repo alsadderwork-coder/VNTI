@@ -356,11 +356,6 @@ export const opAr = {
 	"sn.bell": "الإشعارات",
 	"sn.bellUnread": "الإشعارات، {n} غير مقروءة",
 	"case.rfi.documentsAsk": "الوثائق المطلوب رفعها",
-	"case.rfi.documentPlaceholder": "مثال: كشف حساب بنكي",
-	"case.rfi.documentName": "اسم الوثيقة",
-	"case.rfi.required": "مطلوبة",
-	"case.rfi.removeDocument": "إزالة الوثيقة",
-	"case.rfi.addDocument": "+ إضافة وثيقة",
 	"case.rfi.formAsk": "نموذج للتعبئة",
 	"case.rfi.noForm": "بدون نموذج"
 } satisfies Record<keyof typeof opEn, string>;

@@ -79,7 +79,7 @@
 	const field = inputClass;
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('nav.settings')} subtitle={t('set.description')} icon={Settings2}>
 		{#snippet actions()}<Button size="sm" onclick={() => ((fresh = true), (selectedId = null))}><Plus class="size-4" />{t('set.new')}</Button>{/snippet}
 	</PageHeader>
@@ -101,7 +101,7 @@
 			{#if selected || fresh}
 				<form method="POST" action="?/save" use:enhance={() => async ({ update }) => update({ reset: false })} class="grid gap-4">
 					<input type="hidden" name="id" value={fresh ? '' : selected?.id} />
-					<Card class="p-4 sm:p-5">
+					<Card class="p-4 sm:p-4">
 						<div class="flex flex-wrap items-center gap-3">
 							<input name="name" required maxlength="100" class={cn(field, 'w-auto min-w-48 flex-1 font-semibold')} aria-label={t('set.name')} placeholder={t('set.name')} value={fresh ? '' : selected?.name} disabled={!editable} />
 							{#if selected && !fresh}<Badge variant={variant(selected.status)}>{status(selected.status)}</Badge>{/if}
@@ -110,7 +110,7 @@
 						{#if selected?.status === 'Active'}<Alert>{t('set.activeHelp', { who: selected.activatedBy ?? '', when: f.dateTime(selected.activatedAt) })}</Alert>{/if}
 					</Card>
 
-					<Card class="p-4 sm:p-5">
+					<Card class="p-4 sm:p-4">
 						<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Palette class="size-4" /></span>{t('set.branding')}</h2>
 						<div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
 							<div class="grid content-start gap-4 sm:grid-cols-2">
@@ -149,7 +149,7 @@
 					</Card>
 
 					<div class="grid gap-4 md:grid-cols-2">
-						<Card class="p-4 sm:p-5">
+						<Card class="p-4 sm:p-4">
 							<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Timer class="size-4" /></span>{t('set.caseHandling')}</h2>
 							<Label>{t('set.dueHours')}<input name="defaultDueHours" type="number" min="1" max="8760" class={field} value={fresh ? '' : (selected?.body.caseHandling?.defaultDueHours ?? '')} disabled={!editable} /></Label>
 							<Label>{t('set.rfiDays')}<input name="rfiDefaultDays" type="number" min="1" max="30" class={field} value={fresh ? 14 : (selected?.body.caseHandling?.rfiDefaultDays ?? 14)} disabled={!editable} /></Label>
@@ -164,7 +164,7 @@
 							</Label>
 							<Label>{t('set.requestDays')}<input name="requestResponseDays" type="number" min="1" max="90" class={field} value={handling?.requestResponseDays ?? 10} disabled={!editable} /><span class="font-normal text-muted-foreground">{t('set.requestDaysHelp')}</span></Label>
 						</Card>
-						<Card class="p-4 sm:p-5">
+						<Card class="p-4 sm:p-4">
 							<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><ScanFace class="size-4" /></span>{t('set.evidence')}</h2>
 							<Label>{t('set.minFace')}<input name="minFaceMatchConfidence" type="number" min="0" max="1" step="0.01" class={field} value={fresh ? '' : (selected?.body.evidence?.minFaceMatchConfidence ?? '')} disabled={!editable} />
 								<span class="font-normal text-muted-foreground">{t('set.minFaceHelp')}</span>
@@ -172,7 +172,7 @@
 						</Card>
 					</div>
 
-					<Card class="p-4 sm:p-5">
+					<Card class="p-4 sm:p-4">
 						<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Gavel class="size-4" /></span>{t('set.lookups')}</h2>
 						<p class="text-sm text-muted-foreground">{t('set.lookupsHelp')}</p>
 						<div class="grid gap-4 md:grid-cols-2">
@@ -180,7 +180,7 @@
 							<Label>{t('set.statusReasons')}<Textarea name="statusReasons" rows={5} class="font-mono text-xs" value={statusText} disabled={!editable} /></Label>
 						</div>
 					</Card>
-					<Card class="p-4 sm:p-5">
+					<Card class="p-4 sm:p-4">
 						<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Gavel class="size-4" /></span>{t('set.decisionReasons')}</h2>
 						<p class="text-sm text-muted-foreground">{t('set.decisionReasonsHelp')}</p>
 						<div class="grid gap-2">
@@ -196,7 +196,7 @@
 							{#if editable}<div><Button type="button" variant="outline" size="sm" onclick={() => reasons.push({ code: '', outcome: 'refuse', label: { en: '', ar: '' } })}><Plus class="size-4" />{t('set.reason.add')}</Button></div>{/if}
 						</div>
 					</Card>
-					<Card class="p-4 sm:p-5">
+					<Card class="p-4 sm:p-4">
 						<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Globe2 class="size-4" /></span>{t('set.applications')}</h2>
 						<p class="text-sm text-muted-foreground">{t('set.applicationsHelp')}</p>
 						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="acceptNonMemberNationals" class="mt-1" checked={appPrefs?.acceptNonMemberNationals ?? true} disabled={!editable} />{t('set.acceptNonMember')}</label>
@@ -220,7 +220,7 @@
 							<Label>{t('set.minimumPassportValidityMonths')}<Input name="minimumPassportValidityMonths" type="number" min={0} max={24} required value={appPrefs?.minimumPassportValidityMonths ?? 6} disabled={!editable} />
 								<span class="font-normal text-muted-foreground">{t('set.minimumPassportValidityMonthsHelp')}</span>
 							</Label>
-							<Label>{t('set.clearanceWindowHours')}<Input name="clearanceWindowHours" type="number" min={1} max={168} required value={appPrefs?.clearanceWindowHours ?? 24} disabled={!editable} />
+							<Label>{t('set.clearanceWindowHours')}<Input name="clearanceWindowHours" type="number" min={1} max={168} required value={appPrefs?.clearanceWindowHours ?? 168} disabled={!editable} />
 								<span class="font-normal text-muted-foreground">{t('set.clearanceWindowHoursHelp')}</span>
 							</Label>
 						</div>
@@ -231,7 +231,7 @@
 						</Label>
 					</Card>
 
-					<Card class="p-4 sm:p-5">
+					<Card class="p-4 sm:p-4">
 						<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Gauge class="size-4" /></span>{t('set.risk')}</h2>
 						<p class="text-sm text-muted-foreground">{t('set.riskHelp')} <a href="/risk-matrix" class="text-primary hover:underline">{t('set.riskBuilder')}</a></p>
 						<input type="hidden" name="riskJson" value={JSON.stringify(riskMatrix)} />
@@ -257,10 +257,10 @@
 					</div>
 				{/if}
 			{:else}
-				<div class="grid place-items-center rounded-xl border border-dashed p-10 text-sm text-muted-foreground">{t('set.none')}</div>
+				<div class="grid place-items-center rounded-xl border border-dashed p-6 text-sm text-muted-foreground">{t('set.none')}</div>
 			{/if}
 
-			<Card class="p-4 sm:p-5">
+			<Card class="p-4 sm:p-4">
 				<h2 class="flex items-center gap-3 font-semibold"><span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Landmark class="size-4" /></span>{t('set.governance')}</h2>
 				<p class="text-sm text-muted-foreground">{t('set.governanceHelp')}</p>
 				{#if data.retention}

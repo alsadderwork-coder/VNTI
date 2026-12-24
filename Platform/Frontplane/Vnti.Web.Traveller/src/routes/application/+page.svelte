@@ -4,6 +4,7 @@
 	application page opens, where payment follows.
 -->
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { untrack } from 'svelte';
 	import { Check, ChevronLeft, ChevronRight, Globe2, ListChecks, ScanFace, Send, UserRound } from '@lucide/svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
@@ -33,7 +34,8 @@
 	const { t, f, country, locale } = $derived(i18n(data.locale));
 	const stepKeys = ['details', 'countries', 'requirements', 'identity', 'review'] as const;
 	const icons = { details: UserRound, countries: Globe2, requirements: ListChecks, identity: ScanFace, review: Send };
-	const index = $derived(stepKeys.indexOf(data.step));
+	/** A refusal keeps every field as typed; the page is not loaded again. */
+	const keepTyped = () => ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) => update({ reset: false });
 	const key = (item: CatalogueItem) => `${item.destination}:${item.productCode}`;
 	const chosenItems = $derived(data.offered.filter((i) => data.chosen.includes(i.destination)));
 	// ADR-074: every member country is ticked by default; the traveller may untick any before submitting.
@@ -52,10 +54,13 @@
 	const fa = $derived(data.firstApproval);
 	const needsCheck = $derived(new Set(fa?.needsInPersonCheck ?? []));
 	const hostMissing = $derived(fa?.kind === 'primary' && !data.chosen.includes(fa.country ?? ''));
+	// The form of the current step and the action that keeps it: Back and the step links submit it, so nothing typed is lost.
+	const keep: Partial<Record<(typeof stepKeys)[number], string>> = { details: '?/details', countries: '?/countries', requirements: '?/answers', review: '?/review' };
+	const keepAction = $derived(keep[data.step]);
 	const reachable = (i: number) => i <= stepKeys.findIndex((s) => !data.done[s]) || stepKeys.every((s, j) => j >= i || data.done[s]);
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('flow.title')} subtitle={t('flow.lead')} icon={ListChecks} />
 
 	<!-- The steps. A later one opens once the earlier ones are complete; going back is always possible. -->
@@ -63,17 +68,19 @@
 		{#each stepKeys as s, i (s)}
 			{@const Icon = icons[s]}
 			{@const current = s === data.step}
+			{@const look = `flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-sm transition-colors ${current ? 'border-primary bg-primary/5 font-medium' : reachable(i) ? 'cursor-pointer hover:border-primary/40' : 'pointer-events-none opacity-50'}`}
 			<li>
-				<a
-					href={reachable(i) ? `/application?step=${s}` : undefined}
-					aria-current={current ? 'step' : undefined}
-					class="flex items-center gap-2 rounded-xl border p-3 text-sm transition-colors {current ? 'border-primary bg-primary/5 font-medium' : reachable(i) ? 'hover:border-primary/40' : 'pointer-events-none opacity-50'}"
-				>
+				{#snippet face()}
 					<span class="flex size-7 shrink-0 items-center justify-center rounded-full {data.done[s] ? 'bg-success text-success-foreground' : current ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}">
 						{#if data.done[s]}<Check class="size-4" />{:else}<Icon class="size-4" />{/if}
 					</span>
-					<span class="min-w-0"><span class="block text-xs text-muted-foreground">{t('flow.stepN', { n: i + 1 })}</span>{t(`flow.step.${s}`)}</span>
-				</a>
+					<span class="min-w-0 text-start leading-snug"><span class="block text-xs text-muted-foreground">{t('flow.stepN', { n: i + 1 })}</span>{t(`flow.step.${s}`)}</span>
+				{/snippet}
+				{#if keepAction && !current && reachable(i)}
+					<button type="submit" form="step" formaction={keepAction} formnovalidate name="go" value={s} class={look}>{@render face()}</button>
+				{:else}
+					<a href={reachable(i) ? `/application?step=${s}` : undefined} aria-current={current ? 'step' : undefined} class={look}>{@render face()}</a>
+				{/if}
 			</li>
 		{/each}
 	</ol>
@@ -82,13 +89,13 @@
 
 	{#if data.step === 'details'}
 		<!-- Ahmad 22 December 2026: one Save for the step. -->
-		<form method="POST" action="?/details" class="grid gap-6">
+		<form id="step" method="POST" action="?/details" class="grid gap-4" use:enhance={keepTyped}>
 			<PersonalCard {data} {form} embedded />
 			<PassportCard {data} {form} embedded />
 			<div class="flex justify-end"><Button type="submit" size="lg">{t('profile.saveDetails')}<ChevronRight class="size-4 rtl:rotate-180" /></Button></div>
 		</form>
 	{:else if data.step === 'countries'}
-		<form method="POST" action="?/countries" class="grid gap-4">
+		<form id="step" method="POST" action="?/countries" class="grid gap-4" use:enhance={keepTyped}>
 			<Card>
 				<CardHeader icon={Globe2}>
 					<CardTitle>{t('flow.countries.title')}</CardTitle>
@@ -110,7 +117,7 @@
 				</CardContent>
 			</Card>
 			<div class="flex flex-wrap justify-between gap-2">
-				<Button href="/application?step=details" variant="outline"><ChevronLeft class="size-4 rtl:rotate-180" />{t('flow.back')}</Button>
+				<Button type="submit" formaction="?/countries" formnovalidate name="go" value="details" variant="outline"><ChevronLeft class="size-4 rtl:rotate-180" />{t('flow.back')}</Button>
 				<Button type="submit" disabled={picked.length === 0}>{t('flow.continue')}<ChevronRight class="size-4 rtl:rotate-180" /></Button>
 			</div>
 		</form>
@@ -118,11 +125,11 @@
 		<Card>
 			<CardHeader>
 				<CardTitle>{t('flow.docs.title')}</CardTitle>
-				<CardDescription>{t('flow.docs.lead', { countries: asking.map(country).join(', ') })}</CardDescription>
+				<CardDescription>{t('flow.docs.lead')}</CardDescription>
 			</CardHeader>
 			<CardContent>
 				{#if docTypes.length}
-					<ProfileDocuments types={docTypes} bind:uploads chosen={asking} locale={data.locale} {t} {country} />
+					<ProfileDocuments types={docTypes} bind:uploads chosen={asking} locale={data.locale} {t} />
 				{:else}
 					<p class="text-sm text-muted-foreground">{t('flow.docs.none')}</p>
 				{/if}
@@ -130,7 +137,7 @@
 		</Card>
 
 		<!-- The questions and the form each chosen country asks; kept until the application is submitted. -->
-		<form method="POST" action="?/answers" class="grid gap-4">
+		<form id="step" method="POST" action="?/answers" class="grid gap-4" use:enhance={keepTyped}>
 			{#if employerNeeded}
 				<Card>
 					<CardHeader><CardTitle>{t('profile.employer.title')}</CardTitle><CardDescription>{t('flow.employer.lead')}</CardDescription></CardHeader>
@@ -171,11 +178,11 @@
 			{/each}
 			{#if data.missingDocs.length}
 				<Alert variant="destructive" title={t('apply.docs.missing')}>
-					{#each data.missingDocs as m (m.country + m.requirement.code)}<div>{country(m.country)}: {text(m.requirement.label, locale, m.defaultLanguage) || m.requirement.code}</div>{/each}
+					{#each data.missingDocs as m (m.requirement.code)}<div>{text(m.requirement.label, locale, m.defaultLanguage) || m.requirement.code}</div>{/each}
 				</Alert>
 			{/if}
 			<div class="flex flex-wrap justify-between gap-2">
-				<Button href="/application?step=countries" variant="outline"><ChevronLeft class="size-4 rtl:rotate-180" />{t('flow.back')}</Button>
+				<Button type="submit" formaction="?/answers" formnovalidate name="go" value="countries" variant="outline"><ChevronLeft class="size-4 rtl:rotate-180" />{t('flow.back')}</Button>
 				<Button type="submit">{t('flow.continue')}<ChevronRight class="size-4 rtl:rotate-180" /></Button>
 			</div>
 		</form>
@@ -206,7 +213,7 @@
 			{#if data.done.identity}<Button href="/application?step=review">{t('flow.continue')}<ChevronRight class="size-4 rtl:rotate-180" /></Button>{:else if data.identityCapture}<Button href={data.identityCapture}>{t('profile.identity.verify')}<ChevronRight class="size-4 rtl:rotate-180" /></Button>{/if}
 		</div>
 	{:else}
-		<form method="POST" action="?/submit" class="grid gap-4">
+		<form id="step" method="POST" action="?/submit" class="grid gap-4">
 			<Card>
 				<CardHeader icon={Send}><CardTitle>{t('flow.review.title')}</CardTitle><CardDescription>{t('flow.review.lead')}</CardDescription></CardHeader>
 				<CardContent class="grid gap-4 text-sm">
@@ -222,7 +229,16 @@
 					{#if fa && fa.kind === 'home' && fa.publication?.questions.length}
 						<div class="grid gap-4 sm:grid-cols-2">
 							{#each fa.publication.questions as q (q.id)}
-								<Label>{text(q.labels, locale, fa.publication.defaultLanguage) || q.label}<Input name={`home:${q.id}`} type={inputType(q.kind)} required={q.required} /></Label>
+								<Label>{text(q.labels, locale, fa.publication.defaultLanguage) || q.label}{q.required ? '' : ` ${t('apply.optional')}`}
+									{#if q.kind === 'choice'}
+										<select name={`home:${q.id}`} required={q.required} class={selectClass} value={data.answers.home?.[q.id] ?? ''}>
+											<option value="">{t('apply.choose')}</option>
+											{#each fa.publication.lookups?.[q.lookup ?? ''] ?? [] as o (o.code)}<option value={o.code}>{text(o.label, locale, fa.publication.defaultLanguage)}</option>{/each}
+										</select>
+									{:else}
+										<Input name={`home:${q.id}`} type={inputType(q.kind)} required={q.required} value={data.answers.home?.[q.id] ?? ''} />
+									{/if}
+								</Label>
 							{/each}
 						</div>
 					{/if}
@@ -239,7 +255,7 @@
 				</CardContent>
 			</Card>
 			<div class="flex flex-wrap justify-between gap-2">
-				<Button href="/application?step=identity" variant="outline"><ChevronLeft class="size-4 rtl:rotate-180" />{t('flow.back')}</Button>
+				<Button type="submit" formaction="?/review" formnovalidate name="go" value="identity" variant="outline"><ChevronLeft class="size-4 rtl:rotate-180" />{t('flow.back')}</Button>
 				<Button type="submit" size="lg" disabled={hostMissing}>{t('flow.submit')}</Button>
 			</div>
 		</form>

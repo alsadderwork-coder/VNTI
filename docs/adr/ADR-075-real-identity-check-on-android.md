@@ -5,6 +5,8 @@
   confirmed (A403).
 - Date: 22 December 2026
 - Amends: ADR-027 decision 10 and assumption A39 (DG2 stays on the phone), for this case only
+- Amended by: [ADR-076](ADR-076-face-photos-for-officers.md) (23 December 2026): the photos of a passed check are kept at home and
+  sent to the destinations the traveller applies to; decision 4's "never stored" no longer holds for them
 - Keeps: ADR-031 (identity is checked in the traveller's home country), ADR-044 (Business host per country), ADR-063
   (the server decides whether a chip is genuine), CLAUDE.md section 4 (no biometric template to a destination)
 

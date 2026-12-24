@@ -12,6 +12,7 @@
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import Table from '@vnti/ui/table.svelte';
 	import DecideForm from '#lib/profiles/DecideForm.svelte';
+	import ProfilePhotos from '#lib/profiles/ProfilePhotos.svelte';
 	import OpenToggle from '#lib/profiles/OpenToggle.svelte';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
@@ -47,6 +48,10 @@
 						<tr><td class="font-medium">{label}</td><td>{p.name ?? '-'}</td><td dir="ltr">{p.dateOfBirth ?? '-'}</td><td>{p.nationality ?? '-'}</td><td>{p.status}</td></tr>
 					{/each}
 				</Table>
+				<div class="flex flex-wrap gap-x-10 gap-y-3">
+					<ProfilePhotos title={t('prof.dup.new')} travellerId={c.traveller.travellerId} photos={c.traveller.photos ?? []} />
+					<ProfilePhotos title={t('prof.dup.existing')} travellerId={c.candidate.travellerId} photos={c.candidate.photos ?? []} />
+				</div>
 				{#if c.status === 'PendingConfirmation'}
 					<p class="text-sm">{t('prof.dup.proposed', { who: c.proposedBy === data.self ? t('prof.you') : (c.proposedBy ?? '-'), reason: c.proposedReason ?? '' })}</p>
 				{/if}

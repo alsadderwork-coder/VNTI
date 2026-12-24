@@ -5,7 +5,7 @@ import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import { members as loadMembers } from '#lib/server/members.js';
 import { captureUrl, takeIdentityResult } from '#lib/server/capture.js';
 import { offeredServices } from '#lib/server/offer.js';
-import { clearFlow, readFlow, steps, writeFlow, type Step } from '#lib/server/flow.js';
+import { clearFlow, HOME, readFlow, steps, writeFlow, type Step } from '#lib/server/flow.js';
 import * as profileActions from '#lib/server/profile-actions.js';
 import { applicationCheckout } from '#lib/server/checkout.js';
 import { leaveTo } from '#lib/server/leave.js';
@@ -53,9 +53,9 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	const isWithheld = (destination: string, code: string) => withheldSet.has(`${destination}:${code}`);
 	// The home country's approval may ask for documents of its own (Jordan: a bank statement).
 	const homeAsking = homeApprovalAsking(c.firstApproval);
-	const missingDocs = [...homeAsking, ...chosen].flatMap((i) => (i.publication.attachments ?? []).filter((r) => r.required && !isWithheld(i.destination, r.code) && !profileDocs.some((u) => u.requirementCode === r.code)).map((r) => ({ country: i.destination, requirement: r, defaultLanguage: i.publication.defaultLanguage })));
+	const missingDocs = [...homeAsking, ...chosen].flatMap((i) => (i.publication.attachments ?? []).filter((r) => r.required && !isWithheld(i.destination, r.code) && !profileDocs.some((u) => u.requirementCode === r.code)).map((r) => ({ requirement: r, defaultLanguage: i.publication.defaultLanguage }))).filter((m, i, all) => all.findIndex((x) => x.requirement.code === m.requirement.code) === i);
 	const withheld = chosen.flatMap((i) => (i.publication.attachments ?? []).filter((r) => isWithheld(i.destination, r.code)).map((r) => ({ country: i.destination, requirement: r, defaultLanguage: i.publication.defaultLanguage })));
-	const employerMissing = chosen.some((i) => i.publication.identity?.employerRequired) && !c.employer;
+	const employerMissing = chosen.some((i) => i.publication.identity?.employerRequired) && (!c.employer || !!flow.employer);
 	const nationality = c.profile.personal?.nationality ?? c.profile.registeredNationality ?? null;
 	const answersMissing = chosen.some((i) => {
 		const answers = flow.answers[key(i)] ?? {};
@@ -89,7 +89,8 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		uploads: profileDocs,
 		missingDocs,
 		withheld,
-		employer: c.employer,
+		// What was typed before going back, when it was not complete enough for the profile.
+		employer: flow.employer ?? c.employer,
 		firstApproval: c.firstApproval,
 		nationality,
 		// Ahmad 22 December 2026: the identity check runs on the provider's hosted page and comes back here.
@@ -100,11 +101,32 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 
 const secure = (url: URL) => url.protocol === 'https:';
 
+/**
+ * Ahmad 23 December 2026: going back must not lose what was typed. Back and the step links submit the step's form with
+ * `go` set to the step to open, without the browser's required checks; what was typed is kept and that step opens.
+ */
+const goTo = (form: FormData) => {
+	const go = String(form.get('go') ?? '') as Step;
+	return steps.includes(go) ? go : null;
+};
+
+/** The answers in the form, by service (`JM:CODE`) or HOME, each a question or form field and its value. */
+function answersIn(form: FormData) {
+	const answers: Record<string, Record<string, string>> = {};
+	for (const [name, value] of form.entries()) {
+		const parts = name.split(':');
+		const [group, id] = parts.length === 3 ? [`${parts[0]}:${parts[1]}`, parts[2]] : parts.length === 2 && parts[0] === HOME ? [HOME, parts[1]] : [];
+		if (group && id) (answers[group] ??= {})[id] = String(value).trim();
+	}
+	return answers;
+}
+
 export const actions: Actions = {
 	details: async (event) => {
+		const go = goTo(await event.request.clone().formData());
 		const result = await profileActions.saveDetails(event);
 		if ('status' in result) return result;
-		redirect(303, '/application');
+		redirect(303, go ? `/application?step=${go}` : '/application');
 	},
 	personal: profileActions.savePersonal,
 	document: profileActions.saveDocument,
@@ -114,31 +136,41 @@ export const actions: Actions = {
 	countries: async ({ request, cookies, url, locals }) => {
 		const form = await request.formData();
 		const countries = form.getAll('country').map(String);
-		if (countries.length === 0) return fail(400, { section: 'countries', error: i18n(locals.locale).t('apply.chooseOne') });
+		const go = goTo(form);
+		if (countries.length === 0 && !go) return fail(400, { section: 'countries', error: i18n(locals.locale).t('apply.chooseOne') });
 		const flow = readFlow(cookies);
-		writeFlow(cookies, { countries, answers: Object.fromEntries(Object.entries(flow.answers).filter(([k]) => countries.includes(k.split(':')[0]))) }, secure(url));
-		redirect(303, '/application?step=requirements');
+		// The answers of a country unticked by mistake stay while they fit in the cookie.
+		if (!writeFlow(cookies, { ...flow, countries }, secure(url))) {
+			writeFlow(cookies, { ...flow, countries, answers: Object.fromEntries(Object.entries(flow.answers).filter(([k]) => k === HOME || countries.includes(k.split(':')[0]))) }, secure(url));
+		}
+		redirect(303, `/application?step=${go ?? 'requirements'}`);
 	},
 	answers: async ({ request, cookies, url, locals }) => {
 		const form = await request.formData();
+		const go = goTo(form);
 		// Ahmad 22 December 2026: one Continue saves the employer with the answers.
 		const employerError = await profileActions.saveEmployerFields(cookies, form, locals.locale);
-		if (employerError) return fail(400, { section: 'employer', error: employerError });
+		if (employerError && !go) return fail(400, { section: 'employer', error: employerError });
 		const flow = readFlow(cookies);
-		const answers: Record<string, Record<string, string>> = {};
-		for (const [name, value] of form.entries()) {
-			const [destination, product, id] = name.split(':');
-			if (!destination || !product || !id) continue;
-			(answers[`${destination}:${product}`] ??= {})[id] = String(value).trim();
-		}
-		if (!writeFlow(cookies, { ...flow, answers }, secure(url))) return fail(400, { section: 'answers', error: i18n(locals.locale).t('flow.answersTooLong') });
-		redirect(303, '/application?step=identity');
+		const employer = employerError ? profileActions.employerDraft(form) : null;
+		if (!writeFlow(cookies, { ...flow, employer, answers: { ...flow.answers, ...answersIn(form) } }, secure(url))) return fail(400, { section: 'answers', error: i18n(locals.locale).t('flow.answersTooLong') });
+		redirect(303, `/application?step=${go ?? 'identity'}`);
 	},
-	submit: async ({ request, cookies, locals }) => {
+	/** Back or a step link from the review: keeps the answers to the home country's own questions. */
+	review: async ({ request, cookies, url }) => {
+		const form = await request.formData();
+		const flow = readFlow(cookies);
+		writeFlow(cookies, { ...flow, answers: { ...flow.answers, ...answersIn(form) } }, secure(url));
+		redirect(303, `/application?step=${goTo(form) ?? 'review'}`);
+	},
+	submit: async ({ request, cookies, locals, url }) => {
 		const { t } = i18n(locals.locale);
 		const form = await request.formData();
-		if (form.get('consent') !== 'on') return fail(400, { section: 'review', error: t('apply.consentRequired') });
+		const homeAnswers = answersIn(form)[HOME] ?? {};
 		const flow = readFlow(cookies);
+		// Kept first, so a refusal below does not empty them.
+		writeFlow(cookies, { ...flow, answers: { ...flow.answers, [HOME]: homeAnswers } }, secure(url));
+		if (form.get('consent') !== 'on') return fail(400, { section: 'review', error: t('apply.consentRequired') });
 		const catalogue = await api.anonymous<CatalogueItem[]>('/catalogue').then((r) => (r.ok ? r.body : []));
 		const countries = await api.anonymous<CountryProfile[]>('/country-profiles').then((r) => (r.ok ? r.body : []));
 		const firstApproval = await api.call<FirstApprovalPreview>(cookies, '/api/traveller/submissions/first-approval').catch(() => null);
@@ -153,7 +185,6 @@ export const actions: Actions = {
 				answers: flow.answers[key(i)] ?? {}
 			}));
 		if (items.length === 0) return fail(400, { section: 'review', error: t('apply.chooseOne') });
-		const homeAnswers = Object.fromEntries([...form.entries()].filter(([k]) => k.startsWith('home:')).map(([k, v]) => [k.slice(5), String(v).trim()]));
 		try {
 			await api.call(cookies, '/api/traveller/submissions', { method: 'POST', body: JSON.stringify({ items, consentGiven: true, homeAnswers }) });
 		} catch (error) {

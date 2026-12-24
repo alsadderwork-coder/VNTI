@@ -139,6 +139,12 @@ public sealed class ApplicationsController : ControllerBase
     public async Task<IResult> InformationRequestForms([FromServices] Vnti.Infra.Services.Workflow.SvcCountryForms forms, CancellationToken ct) =>
         Results.Ok(await forms.ListAsync(ct));
 
+    // The documents an officer may ask for: the lookup information-documents and the additional ones.
+    [HttpGet("information-request-documents")]
+    [RequiredPermission(Permissions.ApplicationsDecide)]
+    public async Task<IResult> InformationRequestDocuments([FromServices] SvcCaseReview svc, CancellationToken ct) =>
+        Results.Ok(await svc.RequestableDocumentsAsync(ct));
+
     [HttpPost("applications/{id:guid}/information-requests")]
     [RequiredPermission(Permissions.ApplicationsDecide)]
     public async Task<IResult> Active([FromRoute] Guid id, [FromBody] RfiRequest input, [FromServices] SvcCaseReview svc, [FromServices] Vnti.Infra.Services.Settings.SvcCountrySettings settings, CancellationToken ct)

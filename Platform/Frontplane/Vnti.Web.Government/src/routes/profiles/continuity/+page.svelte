@@ -9,6 +9,7 @@
 	import EmptyState from '@vnti/ui/empty-state.svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import DecideForm from '#lib/profiles/DecideForm.svelte';
+	import ProfilePhotos from '#lib/profiles/ProfilePhotos.svelte';
 	import OpenToggle from '#lib/profiles/OpenToggle.svelte';
 	import PersonTable from '#lib/profiles/PersonTable.svelte';
 	import { page } from '$app/state';
@@ -35,6 +36,7 @@
 			<CardContent class="grid gap-3">
 				{#if c.reason}<p class="text-sm">{t('prof.travellerReason', { reason: c.reason })}</p>{/if}
 				<PersonTable current={c.current} proposed={c.proposed} />
+				{#if c.photos?.length}<ProfilePhotos travellerId={c.travellerId} photos={c.photos} />{/if}
 				{#if c.document}
 					<p class="text-sm text-muted-foreground" dir="auto">{t('prof.cont.document', { type: c.document.documentType, country: c.document.issuingCountry, number: c.document.numberMasked, expires: c.document.expiresOn, chip: c.document.chipStatus })}</p>
 				{/if}

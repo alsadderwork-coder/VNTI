@@ -127,9 +127,9 @@
 	{/each}
 {/snippet}
 
-<div class="grid gap-10">
+<div class="grid gap-6">
 	<header class="grid gap-4">
-		<div class="brand-panel rounded-panel px-5 py-6 sm:px-10 sm:py-9">
+		<div class="brand-panel rounded-panel px-5 py-5 sm:px-10 sm:py-6">
 			<h1 class="text-2xl font-medium tracking-tight sm:text-4xl">{t('pc.title')}</h1>
 			<p class="mt-2 max-w-3xl text-sm text-muted-foreground">{t('pc.subtitle', { date: asOf })}</p>
 			<p class="mt-1 text-xs text-muted-foreground">{t('pc.version', { version: data.meta.version })}{locale !== 'en' ? ` · ${t('pc.contentLanguage')}` : ''}</p>
@@ -146,7 +146,7 @@
 	</header>
 
 	<!-- 1. Overview -->
-	<section id="overview" aria-labelledby="pc-overview" class="grid scroll-mt-32 gap-6">
+	<section id="overview" aria-labelledby="pc-overview" class="grid scroll-mt-32 gap-4">
 		<h2 id="pc-overview" class="text-xl font-semibold">{t('pc.nav.overview')}</h2>
 		<div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
 			{#each [{ label: t('pc.kpi.countries'), value: data.countries.length }, { label: t('pc.kpi.tier1'), value: data.countries.filter((c) => c.tier === tier1).length }, { label: t('pc.kpi.agreements'), value: data.agreements.length }, { label: t('pc.kpi.programmes'), value: programmeCount }] as kpi (kpi.label)}
@@ -157,7 +157,7 @@
 			{/each}
 		</div>
 
-		<div class="rounded-xl border bg-card p-4 shadow-soft sm:p-5">
+		<div class="rounded-xl border bg-card p-4 shadow-soft sm:p-4">
 			<div class="flex flex-wrap items-end justify-between gap-3">
 				<div>
 					<h3 class="font-semibold">{t('pc.chart.title')}</h3>
@@ -214,7 +214,7 @@
 			</div>
 		</div>
 
-		<div class="rounded-xl border bg-card p-4 shadow-soft sm:p-5">
+		<div class="rounded-xl border bg-card p-4 shadow-soft sm:p-4">
 			<h3 class="font-semibold">{t('pc.findings')}</h3>
 			<ul class="mt-3 grid list-disc gap-2 ps-5 text-sm" lang="en" dir="auto">
 				{#each data.keyFindings as finding, i (i)}<li>{@render rich(finding)}</li>{/each}
@@ -275,7 +275,7 @@
 						{#if open[country.iso2]}
 							<tr id={`pc-detail-${country.iso2}`} class="bg-muted/20" lang="en">
 								<td colspan="8" class="whitespace-normal">
-									<div class="grid gap-6 py-2 text-start font-normal xl:grid-cols-[22rem_minmax(0,1fr)]">
+									<div class="grid gap-4 py-2 text-start font-normal xl:grid-cols-[22rem_minmax(0,1fr)]">
 										<div>
 											<h4 class="mb-2 text-sm font-semibold">{t('pc.details.scores')}</h4>
 											<ul class="grid gap-2">
@@ -300,7 +300,7 @@
 											</ul>
 											<p class="mt-2 text-xs text-muted-foreground">{t('pc.details.lowConfidence')}</p>
 										</div>
-										<div class="grid content-start gap-5">
+										<div class="grid content-start gap-4">
 											<div>
 												<h4 class="mb-2 text-sm font-semibold">{t('pc.details.conclusions')}</h4>
 												{#each country.conclusions as conclusion, i (i)}
@@ -487,13 +487,13 @@
 			</div>
 
 			<div class="grid gap-3 md:grid-cols-2">
-				<div class="rounded-xl border bg-card p-4 shadow-soft sm:p-5">
+				<div class="rounded-xl border bg-card p-4 shadow-soft sm:p-4">
 					<h3 class="font-semibold">{t('pc.pricing.revenue')}</h3>
 					<ul class="mt-3 grid list-disc gap-2 ps-5 text-sm" lang="en" dir="auto">
 						{#each pricing.governmentRevenue as item, i (i)}<li>{@render rich(item)}</li>{/each}
 					</ul>
 				</div>
-				<div class="rounded-xl border bg-card p-4 shadow-soft sm:p-5">
+				<div class="rounded-xl border bg-card p-4 shadow-soft sm:p-4">
 					<h3 class="font-semibold">{t('pc.pricing.principles')}</h3>
 					<ul class="mt-3 grid list-disc gap-2 ps-5 text-sm" lang="en" dir="auto">
 						{#each pricing.principles as item, i (i)}<li>{@render rich(item)}</li>{/each}
@@ -521,7 +521,7 @@
 			</div>
 
 			{#if feeBars.length}
-				<div class="rounded-xl border bg-card p-4 shadow-soft sm:p-5">
+				<div class="rounded-xl border bg-card p-4 shadow-soft sm:p-4">
 					<h3 class="font-semibold">{t('pc.pricing.chart')}</h3>
 					<p class="text-xs text-muted-foreground">{t('pc.pricing.chartNote')}</p>
 					<ol class="mt-4 grid gap-1">
@@ -544,7 +544,7 @@
 		</section>
 	{/if}
 
-	<footer class="grid gap-2 rounded-xl border bg-card p-4 text-sm shadow-soft sm:p-5">
+	<footer class="grid gap-2 rounded-xl border bg-card p-4 text-sm shadow-soft sm:p-4">
 		<h2 class="font-semibold">{t('pc.caveats')}</h2>
 		<ul class="grid list-disc gap-1 ps-5 text-xs" lang="en" dir="auto">
 			{#each data.meta.caveats as caveat, i (i)}<li>{@render rich(caveat)}</li>{/each}

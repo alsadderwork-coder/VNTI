@@ -15,7 +15,7 @@
 	const { t, f: fmt } = $derived(i18n(page.data.locale));
 </script>
 
-<div class="space-y-6">
+<div class="space-y-4">
 	<PageHeader title={t('sn.title')} subtitle={t('sn.subtitle')} icon={Bell}>
 		{#snippet actions()}
 			{#if data.notifications.unread > 0}

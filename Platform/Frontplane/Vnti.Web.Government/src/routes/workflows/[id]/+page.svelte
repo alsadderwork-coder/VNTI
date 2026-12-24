@@ -329,7 +329,7 @@
 						</div>
 					{/if}
 				{:else}
-					<div class="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">{t('des.noDryRun')}</div>
+					<div class="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{t('des.noDryRun')}</div>
 				{/if}
 			</div>
 		</div>

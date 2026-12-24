@@ -23,7 +23,7 @@
 	const when = (value: string | null | undefined) => fmt.dateTime(value);
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('nav.verifiers')} subtitle={t('ver.description')} icon={ScanLine} />
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}

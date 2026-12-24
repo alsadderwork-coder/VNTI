@@ -20,7 +20,7 @@
 	const openOrder = $derived(issued?.printOrders.find((o) => ['Requested', 'Submitted', 'Printed', 'Dispatched'].includes(o.status)) ?? null);
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('card.title')} subtitle={t('card.lead')} icon={IdCard}>
 		{#snippet actions()}{#if card?.destinations.length}<Button variant="outline" onclick={() => window.print()}><Printer />{t('card.print')}</Button>{/if}{/snippet}
 	</PageHeader>
@@ -32,7 +32,7 @@
 			<!-- ADR-035: VNTI's own card design in ID-1 proportions (85.60 x 53.98 mm); no programme logo or artwork. -->
 			<section class="grid gap-4" aria-labelledby="vnti-card">
 				<h2 id="vnti-card" class="text-lg font-semibold">{t('card.issued.title')}</h2>
-				<div class="flex flex-wrap justify-center gap-6">
+				<div class="flex flex-wrap justify-center gap-4">
 					<!-- The card always reads from the left; each translated text on it keeps its own direction. -->
 					<PassCard class="w-full max-w-sm" title={t('pass.title')} subtitle={t('pass.subtitle')} holder={`${card.surname}, ${card.givenNames}`} number={issued.cardNumber} validUntil={t('card.until', { when: f.date(issued.validUntil.slice(0, 10)) })} countries={card.destinations.map((d) => ({ code: d.destination }))} />
 					<div class="relative aspect-[85.6/53.98] w-full max-w-sm overflow-hidden rounded-[1.35rem] border bg-card p-4 text-xs shadow-float print:shadow-none" dir="ltr">

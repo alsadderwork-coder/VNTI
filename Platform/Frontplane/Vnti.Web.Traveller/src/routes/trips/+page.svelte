@@ -43,6 +43,11 @@
 	let draftId = $state(untrack(() => data.options.find((o) => o.draftId === data.chosenDraft)?.draftId ?? data.options[0]?.draftId ?? ''));
 	const option = $derived(data.options.find((o) => o.draftId === draftId) ?? data.options[0]);
 	let tzOffset = $state('0');
+	// Ahmad 23 December 2026: the departure is within the destination's window (7 days unless the country changed it).
+	const windowHours = $derived(option?.windowHours ?? 168);
+	const windowText = $derived(windowHours % 24 ? t('trips.windowHours', { count: windowHours }) : t('trips.windowDays', { count: windowHours / 24 }));
+	let opened = $state(0);
+	const local = (at: number) => new Date(at - Number(tzOffset) * 60_000).toISOString().slice(0, 16);
 	const icons = { air: Plane, sea: Ship, land: Car } as const;
 	const checking = $derived(data.trips.some((trip) => trip.status === 'checking'));
 	// The payment result and the entry right arrive a moment after the traveller returns from the payment page.
@@ -57,6 +62,7 @@
 	// While a destination is still checking, or an entry right waits for payment or issue, look again every few seconds.
 	onMount(() => {
 		tzOffset = String(new Date().getTimezoneOffset());
+		opened = Date.now();
 		const timer = setInterval(() => (checking || entryPending) && invalidateAll(), 5000);
 		return () => clearInterval(timer);
 	});
@@ -71,12 +77,12 @@
 	});
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('trips.title')} subtitle={t('trips.lead')} icon={Luggage} />
 
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 
-	<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+	<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
 		<section class="grid content-start gap-3" aria-label={t('trips.title')}>
 			{#each data.trips as trip, i (trip.id)}
 				{@const Icon = icons[trip.mode] ?? Plane}
@@ -124,7 +130,7 @@
 				{#if data.options.length === 0}
 					<p class="text-sm text-muted-foreground">{t('trips.noGranted')}</p>
 				{:else}
-					<p class="text-sm text-muted-foreground">{t('trips.window', { hours: option?.windowHours ?? 24 })}</p>
+					<p class="text-sm text-muted-foreground">{t('trips.window', { window: windowText })}</p>
 					<Label>{t('trips.application')}
 						<Select required bind:value={draftId}>
 							{#each data.options as o (o.draftId)}<option value={o.draftId}>{country(o.destination)} · {o.applicationNumber ?? ''}</option>{/each}
@@ -192,7 +198,7 @@
 								<option value="land">{t('trips.mode.land')}</option>
 							</Select>
 						</Label>
-						<Label>{t('trips.departure')}<Input type="datetime-local" name="departureAt" required /></Label>
+						<Label>{t('trips.departure')}<Input type="datetime-local" name="departureAt" required min={opened ? local(opened) : undefined} max={opened ? local(opened + windowHours * 3_600_000) : undefined} /></Label>
 						<Label>{t('trips.arrival')}<Input type="date" name="arrivalDate" min={today} required /></Label>
 						<Label>{t('trips.stay')}<Input type="number" name="stayDays" min={1} max={option?.maxStayDays || 365} required inputmode="numeric" /></Label>
 						<Label>{t('trips.carrier')}<Input name="carrier" maxlength={40} autocomplete="off" /></Label>

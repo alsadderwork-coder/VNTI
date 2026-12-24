@@ -1,3 +1,4 @@
+using Vnti.Core.Services.Identity;
 using System.Security.Cryptography;
 using NHibernate.Linq;
 using Vnti.Core.Domain.Common;
@@ -307,9 +308,22 @@ public sealed class SvcAttachments(
     public async Task<IReadOnlyList<TravellerAttachmentView>> ListAsync(Guid accountId, Guid? draftId, CancellationToken cancellationToken, bool sent = false)
     {
         var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
-        var query = vault.Session.Query<TravellerAttachment>().Where(a => a.TravellerId == traveller.Id);
+        var query = vault.Session.Query<TravellerAttachment>().Where(a => a.TravellerId == traveller.Id && !a.RequirementCode.StartsWith("face:")); // ADR-076: photos are not documents the traveller uploaded
         query = draftId is { } id ? query.Where(a => a.DraftId == id) : sent ? query.Where(a => a.DraftId != null) : query.Where(a => a.DraftId == null);
         return (await query.OrderBy(a => a.Destination).ThenBy(a => a.ProductCode).ThenBy(a => a.RequirementCode).ToListAsync(cancellationToken)).Select(ToView).ToList();
+    }
+
+    /// <summary>One of the traveller's own documents, to look at it again without downloading it (Ahmad 23 December 2026).</summary>
+    public async Task<(string FileName, string MediaType, byte[] Content)> OpenAsync(Guid accountId, Guid id, CancellationToken cancellationToken)
+    {
+        var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
+        var attachment = await vault.Session.GetAsync<TravellerAttachment>(id, cancellationToken);
+        if (attachment is null || attachment.TravellerId != traveller.Id || FacePhotos.IsPhoto(attachment.RequirementCode) || !DocumentContent.Has(attachment))
+        {
+            throw ServiceProblemException.NotFound("attachment");
+        }
+
+        return (attachment.FileName, attachment.MediaType, Convert.FromBase64String(protector.Unprotect(await ContentOfAsync(attachment, cancellationToken))));
     }
 
     /// <summary>An unsent upload or a profile document can be removed; a sent copy stays with its application.</summary>
@@ -317,7 +331,7 @@ public sealed class SvcAttachments(
     {
         var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
         var attachment = await vault.Session.GetAsync<TravellerAttachment>(id, cancellationToken);
-        if (attachment is null || attachment.TravellerId != traveller.Id)
+        if (attachment is null || attachment.TravellerId != traveller.Id || FacePhotos.IsPhoto(attachment.RequirementCode))
         {
             throw ServiceProblemException.NotFound("attachment");
         }

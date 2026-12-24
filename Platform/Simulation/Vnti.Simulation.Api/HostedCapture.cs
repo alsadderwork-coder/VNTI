@@ -7,7 +7,8 @@ namespace Vnti.Simulation.Api;
 /// to this page, the traveller "reads the chip" and "takes a selfie", and the page sends them back to the portal with a
 /// capture reference. The portal hands that reference to its home service, which asks <c>/kyc/v1/verifications</c> for
 /// the outcome, as before. The reference carries the outcome chosen here in the words that endpoint reads (for example
-/// <c>spoof</c>), so the KYC contract is unchanged. Synthetic only; no camera is used and no image is taken.
+/// <c>spoof</c>), so the KYC contract is unchanged. Synthetic only; no camera is used: the
+/// pictures of the check are drawn (<see cref="SyntheticPortrait"/>).
 /// </summary>
 public static class HostedCapture
 {
@@ -44,7 +45,7 @@ public static class HostedCapture
             """;
         var hidden = $"<input type=\"hidden\" name=\"return\" value=\"{SimUi.E(returnTo)}\">";
         var lead = $"{home} asks {IdentitySessions.Brand} to confirm that you are the holder of the passport in your profile. It takes about a minute.";
-        return IdentitySessions.Wizard("/capture", lead, home, "<dt>Chip</dt><dd>Read (simulated)</dd>", outcomes, hidden);
+        return IdentitySessions.Wizard("/capture", lead, home, "<dt>Chip</dt><dd>Read (simulated)</dd>", outcomes, hidden, sendsPhotos: true);
     }
 
     /// <summary>Sends the traveller back with <c>capture=&lt;reference&gt;</c> added to the return address.</summary>

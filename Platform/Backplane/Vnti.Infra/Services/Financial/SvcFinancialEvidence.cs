@@ -41,7 +41,8 @@ public sealed record FinancialDocumentView(
     string? DocumentClass,
     IReadOnlyList<FinancialIssue> Issues,
     FinancialAssertionsV1? Assertions,
-    DateTimeOffset UploadedAt);
+    DateTimeOffset UploadedAt,
+    string? MediaType = null);
 
 /// <summary>
 /// The traveller's financial evidence (FR-FIN): upload (PDF, JPEG, PNG; FR-FIN-004) or an authorised
@@ -148,6 +149,19 @@ public sealed class SvcFinancialEvidence(
         return await StoreAsync(accountId, document, extraction, false, cancellationToken);
     }
 
+    /// <summary>The traveller's own financial document, to look at it again without downloading it (Ahmad 23 December 2026).</summary>
+    public async Task<(string FileName, string MediaType, byte[] Content)> OpenAsync(Guid accountId, Guid id, CancellationToken cancellationToken)
+    {
+        var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
+        var document = await vault.Session.GetAsync<FinancialDocument>(id, cancellationToken);
+        if (document is null || document.TravellerId != traveller.Id || document.Status == FinancialDocumentStatus.Deleted || await documents.GetAsync(document, cancellationToken) is not { } content)
+        {
+            throw ServiceProblemException.NotFound("financial document");
+        }
+
+        return (document.FileName, document.MediaType, Convert.FromBase64String(protector.Unprotect(content)));
+    }
+
     public async Task DeleteAsync(Guid accountId, Guid id, CancellationToken cancellationToken)
     {
         var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
@@ -202,5 +216,6 @@ public sealed class SvcFinancialEvidence(
         d.DocumentClass,
         d.IssuesJson is null ? [] : JsonSerializer.Deserialize<List<FinancialIssue>>(d.IssuesJson, ProductJson) ?? [],
         d.AssertionsProtected is null ? null : JsonSerializer.Deserialize<FinancialAssertionsV1>(protector.Unprotect(d.AssertionsProtected), ProductJson),
-        d.UploadedAt);
+        d.UploadedAt,
+        d.MediaType);
 }

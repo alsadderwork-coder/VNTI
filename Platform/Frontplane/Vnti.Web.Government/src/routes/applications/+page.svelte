@@ -63,7 +63,7 @@
 		<Label>{t('apps.status')}<Select name="status" value={data.filters.status}><option value="">{t('apps.all')}</option>{#each statuses as s (s)}<option value={s}>{status(s)}</option>{/each}</Select></Label>
 		<Label>{t('apps.risk')}<Select name="risk" value={data.filters.risk}><option value="">{t('apps.all')}</option>{#each risks as r (r)}<option value={r}>{t(`risk.level.${r}`)}</option>{/each}</Select></Label>
 		<DateRange range={data.range} />
-		<div class="flex flex-col justify-end gap-2 text-sm">
+		<div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm sm:col-span-2 lg:col-span-3 xl:col-span-4">
 			<label class="flex items-center gap-2"><input type="checkbox" name="overdue" value="true" checked={data.filters.overdue === 'true'} />{t('apps.filter.overdue')}</label>
 			<label class="flex items-center gap-2"><input type="checkbox" name="expedited" value="true" checked={data.filters.expedited === 'true'} />{t('apps.filter.expedited')}</label>
 		</div>
@@ -86,7 +86,7 @@
 				<td>{#if c.claimant}<Staff who={c.claimant} />{:else if c.openTaskId}{t('apps.unclaimed')}{/if}</td>
 			</tr>
 		{:else}
-			<tr><td colspan="8" class="py-10 text-center text-muted-foreground">{t('apps.none')}</td></tr>
+			<tr><td colspan="8" class="py-6 text-center text-muted-foreground">{t('apps.none')}</td></tr>
 		{/each}
 	</Table>
 	<Pager page={data.paging.page} size={data.paging.size} total={data.paging.total} />

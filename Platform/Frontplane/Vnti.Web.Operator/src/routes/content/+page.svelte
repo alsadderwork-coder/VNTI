@@ -106,10 +106,10 @@
 	</Alert>
 {/if}
 
-<form method="POST" action="?/save" class="mt-6 grid gap-6" onsubmit={checkJson}>
+<form method="POST" action="?/save" class="mt-4 grid gap-4" onsubmit={checkJson}>
 	<input type="hidden" name="content" value={body} />
 
-	<Card class="grid gap-4 p-5">
+	<Card class="grid gap-4 p-4">
 		<h2 class="text-lg font-semibold">{t('cn.hero')}</h2>
 		<p class="text-sm font-medium">{t('cn.heroTitle')}</p>
 		{@render languages(hero.title, false, false)}
@@ -117,7 +117,7 @@
 		{@render languages(hero.subtitle, true, false)}
 	</Card>
 
-	<Card class="grid gap-4 p-5">
+	<Card class="grid gap-4 p-4">
 		<div class="flex items-center justify-between gap-3">
 			<h2 class="text-lg font-semibold">{t('cn.steps')}</h2>
 			<Button type="button" size="sm" variant="outline" disabled={steps.length >= 8} onclick={() => steps.push({ title: text(null), text: text(null) })}><Plus />{t('cn.add')}</Button>
@@ -133,7 +133,7 @@
 		{/each}
 	</Card>
 
-	<Card class="grid gap-4 p-5">
+	<Card class="grid gap-4 p-4">
 		<div class="flex items-center justify-between gap-3">
 			<h2 class="text-lg font-semibold">{t('cn.questions')}</h2>
 			<Button type="button" size="sm" variant="outline" disabled={questions.length >= 30} onclick={() => questions.push({ question: text(null), answer: text(null) })}><Plus />{t('cn.add')}</Button>
@@ -149,7 +149,7 @@
 		{/each}
 	</Card>
 
-	<Card class="grid gap-4 p-5">
+	<Card class="grid gap-4 p-4">
 		<div class="flex items-center justify-between gap-3">
 			<h2 class="text-lg font-semibold">{t('cn.notices')}</h2>
 			<Button type="button" size="sm" variant="outline" disabled={notices.length >= 5} onclick={() => notices.push({ title: text(null), text: text(null), level: 'info' })}><Plus />{t('cn.add')}</Button>
@@ -176,7 +176,7 @@
 		{/each}
 	</Card>
 
-	<Card class="grid gap-3 p-5">
+	<Card class="grid gap-3 p-4">
 		<h2 class="text-lg font-semibold">{t('cn.potential')}</h2>
 		<p class="text-sm text-muted-foreground">{t('cn.potentialLead')}</p>
 		<Textarea bind:value={potential} rows={8} class="font-mono text-xs" spellcheck="false" />
@@ -187,7 +187,7 @@
 </form>
 
 {#if draft}
-	<Card class="mt-6 grid gap-3 p-5">
+	<Card class="mt-4 grid gap-3 p-4">
 		<p class="text-sm text-muted-foreground">{t('cn.signed')}</p>
 		<form method="POST" action="?/publish" class="flex flex-wrap items-end gap-3">
 			<Label class="min-w-64 flex-1">{t('cn.changeNote')}<Input name="changeNote" maxlength={500} /></Label>
@@ -198,7 +198,7 @@
 {/if}
 
 {#if data.state.history.length}
-	<section class="mt-8">
+	<section class="mt-5">
 		<h2 class="text-lg font-semibold">{t('cn.history')}</h2>
 		<Table class="mt-3" columns={['#', t('common.status'), t('cn.changeNote'), t('common.date')]}>
 			{#each data.state.history as v (v.id)}

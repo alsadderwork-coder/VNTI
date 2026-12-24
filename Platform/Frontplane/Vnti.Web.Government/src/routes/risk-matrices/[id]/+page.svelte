@@ -63,7 +63,7 @@
 	<input type="hidden" name="code" value={code} />
 {/snippet}
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={isNew ? t('rml.new') : `${v!.body.name[ar ? 'ar' : 'en'] || v!.code}`} subtitle={t('rml.editorSubtitle')} icon={Gauge}>
 		{#snippet badges()}
 			{#if v}<Badge variant="outline"><span dir="ltr">{v.code} v{v.versionNumber}</span></Badge><Badge variant="secondary">{t(`status.${v.status}`)}</Badge>{/if}
@@ -73,7 +73,7 @@
 
 	<div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
 		<div class="grid content-start gap-4">
-			<Card class="grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
+			<Card class="grid gap-3 p-4 sm:grid-cols-2 sm:p-4">
 				{#if isNew}
 					<Label class="sm:col-span-2">
 						{t('rml.code')}
@@ -86,7 +86,7 @@
 				<Label class="sm:col-span-2">{t('rml.descriptionLabel')}<textarea class={textareaClass} disabled={!editable} maxlength="500" bind:value={description}></textarea></Label>
 				{#if v?.changeNote}<p class="text-sm text-muted-foreground sm:col-span-2">{t('rml.changeNote')}: {v.changeNote}</p>{/if}
 			</Card>
-			<Card class="p-4 sm:p-5">
+			<Card class="p-4 sm:p-4">
 				{#if data.catalogue}
 					{#if editable}
 						<RiskMatrixEditor bind:matrix facts={data.catalogue.facts} operators={data.catalogue.operators} locale={ar ? 'ar' : 'en'} {t} {highlight} />

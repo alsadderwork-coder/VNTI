@@ -75,6 +75,7 @@ public sealed class SignInPage : ContentPage
         };
         var email = Ui.Field("E-mail", keyboard: Keyboard.Email);
         var password = new Entry { Placeholder = "Password", IsPassword = true };
+        var confirm = new Entry { Placeholder = "Confirm password", IsPassword = true, IsVisible = false };
         var name = Ui.Field("Your name (for e-mails)");
         var code = Ui.Field("Code from the e-mail", keyboard: Keyboard.Text);
         name.IsVisible = false;
@@ -92,8 +93,14 @@ public sealed class SignInPage : ContentPage
         {
             if (!name.IsVisible)
             {
-                name.IsVisible = true;
+                name.IsVisible = confirm.IsVisible = true;
                 register.Text = "Send me a code";
+                return;
+            }
+
+            if (!string.Equals(password.Text, confirm.Text, StringComparison.Ordinal))
+            {
+                await DisplayAlertAsync("Create an account", "The two passwords are not the same.", "OK");
                 return;
             }
 
@@ -101,7 +108,7 @@ public sealed class SignInPage : ContentPage
             {
                 await api.RegisterAsync(email.Text?.Trim() ?? string.Empty, password.Text ?? string.Empty, name.Text?.Trim() ?? string.Empty, CancellationToken.None);
                 code.IsVisible = verify.IsVisible = true;
-                register.IsVisible = signIn.IsVisible = false;
+                register.IsVisible = signIn.IsVisible = confirm.IsVisible = false;
             });
         };
         verify.Clicked += async (_, _) => await Ui.RunAsync(this, verify, async () =>
@@ -131,6 +138,7 @@ public sealed class SignInPage : ContentPage
             hostNote,
             email,
             password,
+            confirm,
             name,
             code,
             signIn,

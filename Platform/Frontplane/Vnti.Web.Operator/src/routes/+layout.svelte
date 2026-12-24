@@ -83,7 +83,7 @@
 		{#snippet footer()}{@render signOut()}{/snippet}
 		{#snippet userMenu()}{@render signOut()}{/snippet}
 		{@render children()}
-		<footer class="mt-10 text-xs text-pretty text-muted-foreground">{t('app.footer')}</footer>
+		<footer class="mt-5 text-xs text-pretty text-muted-foreground">{t('app.footer')}</footer>
 	</AppShell>
 {:else}
 	{@render children()}

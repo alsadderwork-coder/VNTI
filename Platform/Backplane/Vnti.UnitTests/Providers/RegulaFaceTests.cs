@@ -64,6 +64,20 @@ public sealed class RegulaFaceTests
         Assert.DoesNotContain("POST /api/match", calls);
     }
 
+    /// <summary>ADR-076: the two aligned crops of the comparison are the photos officers see; a missing or damaged one is left out.</summary>
+    [Theory]
+    [InlineData("\"/9j/AA==\"", true)]
+    [InlineData("\"not base64\"", false)]
+    [InlineData("null", false)]
+    public async Task The_crops_of_the_comparison_are_the_photos(string live, bool kept)
+    {
+        var match = $$"""{"code":0,"results":[{"firstIndex":0,"secondIndex":1,"similarity":0.99}],"detections":[{"imageIndex":0,"faces":[{"crop":"/9j/AQ=="}]},{"imageIndex":1,"faces":[{"crop":{{live}}}]}]}""";
+        var (result, _) = await VerifyAsync(Liveness, match);
+        Assert.Equal([0xFF, 0xD8, 0xFF, 0x01], result.Photos!.Passport);
+        Assert.Equal(kept, result.Photos.Live is not null);
+        Assert.Equal("Passed", result.Evidence.Single(e => e.Kind == "FaceMatch").Outcome);
+    }
+
     [Fact]
     public async Task An_answer_without_a_comparison_is_inconclusive()
     {

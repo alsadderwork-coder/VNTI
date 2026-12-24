@@ -186,9 +186,14 @@ app.MapPost("/kyc/v1/verifications", async (KycRequest request, string? provider
         evidence.Add(new { kind = "IdentityContinuity", outcome = other ? "Failed" : "Passed", confidence = other ? 0.05m : 0.98m, reference, method = "national identity record links both passports" });
     }
 
+    // ADR-076: the pictures of the check. A person on the civil register with a photo has that one; the others are drawn.
+    var anotherPerson = face.Contains("nomatch", StringComparison.Ordinal) || face.Contains("otherperson", StringComparison.Ordinal);
+    var registeredPhoto = registered is { Passed: true, HasPhoto: true, PersonId: { } personId } ? (await registerStore.PhotoAsync(personId, ct))?.Photo : null;
+    var live = anotherPerson || registeredPhoto is null ? SyntheticPortrait.Selfie(number, request.FaceToken, anotherPerson) : registeredPhoto;
+
     // The chip read stands in for the native app's NFC read (FR-ID-015); VNTI verifies it, not the provider.
     var chipData = chip == "NotPresent" ? null : chips.Issue(request.IssuingCountry, number, request.Surname, request.GivenNames, request.DateOfBirth, face);
-    return Results.Ok(new { provider = provider ?? "simulator-kyc", chipStatus = chip == "NotPresent" ? chip : "Read", evidence, chip = chipData });
+    return Results.Ok(new { provider = provider ?? "simulator-kyc", chipStatus = chip == "NotPresent" ? chip : "Read", evidence, chip = chipData, photos = new { passport = registeredPhoto ?? SyntheticPortrait.Passport(number), live } });
 });
 
 // Synthetic CSCA certificates and CRLs, as a participating government would supply them (FR-ID-016).

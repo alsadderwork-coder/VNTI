@@ -55,7 +55,7 @@
 	});
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('nav.lookups')} subtitle={t('lk.description')} icon={ListTree}>
 		{#snippet actions()}
 			<div class="flex flex-wrap gap-2">
@@ -69,7 +69,7 @@
 	{#if !data.lookups.length}
 		<EmptyState icon={ListTree} title={t('lk.empty')} description={t('lk.emptyHelp')} />
 	{:else}
-		<div class="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+		<div class="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
 			<Card class="grid content-start gap-3 p-3">
 				<div class="relative">
 					<Search class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -96,7 +96,7 @@
 
 			{#if selected}
 				<section class="grid content-start gap-4">
-					<Card class="flex flex-wrap items-start gap-4 p-4 sm:p-5">
+					<Card class="flex flex-wrap items-start gap-4 p-4 sm:p-4">
 						<div class="grid min-w-0 gap-1">
 							<h2 class="text-lg font-semibold">{pick(selected.name, locale) ?? selected.code}</h2>
 							<div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

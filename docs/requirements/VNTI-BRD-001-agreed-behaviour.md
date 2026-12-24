@@ -219,6 +219,10 @@ The profile is the reusable identity held by the hosting country's home service.
 | BR-PRF-21 | Profile input rules: nationality fixed by the portal for a member's citizen; no non-member radio boxes (derived); expiry after today and per-country minimum remaining validity at apply; date of birth not in the future (and not before 1900); per-country minimum age, default 18, at apply; no transliteration scheme; upload-only financial proof; employer role from a list, employer country from all world countries, no registration number; every country field is a drop-down marked member-only or world; phone = country code drop-down + number validated for that country; shadcn date pickers | BUILT IN PR 41 (plan item 15) | |
 | BR-PRF-22 | All documents are collected on the profile (union of every member's required types, tagged by country); the apply page never asks for documents; a document missing for a selected country blocks submission with a link to the profile | BUILT IN PR 41 (plan item 17) | ADR-049 |
 | BR-PRF-23 | Profile creation is one guided flow: details + passport, then choose countries, then only the items those countries ask for, then identity verification, then review, consent, payment and one submission. Until submitted, everything else is blocked except save-and-resume, language, sign out, help, "Your data" | BUILT IN PR 41 (plan item 18) | |
+| BR-PRF-24 | One passport belongs to one profile in a home country: same number with the same issuing country or the same nationality is refused with "this passport is already registered" | READY TO TEST | SRS v3.22 FR-APP-053 |
+| BR-PRF-25 | The documents step says only required or optional, never which country asks; going back keeps every typed value; uploaded files open in a viewer | READY TO TEST | SRS v3.22 FR-APP-054 to 056 |
+| BR-PRF-26 | Home and destination officers see the passport photo, the identity check photo and each trip's selfie; the consent says so | READY TO TEST | SRS v3.22 FR-APP-057, ADR-076 |
+| BR-PRF-27 | Trip clearance can be asked for a departure within 7 days, unless the country sets another window | READY TO TEST | SRS v3.22 FR-APP-058 |
 | BR-PRF-08 | Non-member declaration ("last visited member" / "first visit") | BUILT, TO BE REPLACED by the residency rule (PR B) | ADR-030, ADR-034 |
 
 ### 5.3 Page sections and behaviour
@@ -326,3 +330,4 @@ The profile is the reusable identity held by the hosting country's home service.
 | 0.17 | 18 Dec 2026 | Documents only in the profile (item 17); purpose of travel is a drop-down in the trip form |
 | 0.18 | 18 Dec 2026 | Guided profile-and-application flow, countries at step 2 (item 18) |
 | 0.19 | 19 Dec 2026 | Section 6A information request answers with documents and form, web and app (O37, O40) |
+| 0.20 | 23 Dec 2026 | BR-PRF-24 to 27, password confirmation at registration (SRS v3.22) |

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { untrack } from 'svelte';
 	import { Briefcase, FolderOpen, Landmark, Languages, MapPin, ScanFace, Stamp, UserRound } from '@lucide/svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
@@ -13,6 +14,7 @@
 	import Button from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
+	import DocumentViewer from '@vnti/ui/document-viewer.svelte';
 	import Select from '@vnti/ui/select.svelte';
 	import CountrySelect from '@vnti/ui/country-select.svelte';
 	import { alpha2Of, worldCountryOptions } from '@vnti/ui/countries';
@@ -28,7 +30,7 @@
 
 	let { data, form }: PageProps = $props();
 	const profile = $derived(data.profile);
-	const { t, f, status, country } = $derived(i18n(data.locale));
+	const { t, f, status } = $derived(i18n(data.locale));
 	const activeDocument = $derived(profile.documents.find((d) => d.status === 'Active' && d.documentType === 'P'));
 	const scripts = ['Arab', 'Latn', 'Cyrl', 'Grek', 'Hebr', 'Deva', 'Thai', 'Hani'];
 	// ADR-063 (walkthrough item 15): every country field is a drop-down; dates use the calendar; nothing derivable is asked.
@@ -53,7 +55,7 @@
 	const docTypes = $derived(documentTypes([...data.homeAsking, ...data.catalogue]));
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('profile.title')} subtitle={t('profile.lead')} icon={UserRound}>
 		{#snippet badges()}<Badge variant={statusVariant(profile.status) as never}>{status(profile.status)}</Badge>{/snippet}
 	</PageHeader>
@@ -63,7 +65,7 @@
 	{/if}
 
 	<!-- Ahmad 22 December 2026: one form and one action row, at the bottom, for the whole page. -->
-	<form method="POST" action="?/save" enctype="multipart/form-data" class="grid gap-6">
+	<form method="POST" action="?/save" enctype="multipart/form-data" class="grid gap-4" use:enhance={() => ({ update }) => update({ reset: false })}>
 		<PersonalCard {data} {form} embedded />
 
 		<PassportCard {data} {form} embedded />
@@ -143,6 +145,23 @@
 				</div>
 				<p class="text-xs text-muted-foreground">{t('profile.identity.testTokens')}</p>
 			{/if}
+			{#if profile.photos?.length}
+				<!-- ADR-076: the photos the officers see. -->
+				<div class="grid gap-2">
+					<div class="text-sm font-medium">{t('profile.photos.title')}</div>
+					<div class="flex flex-wrap gap-3">
+						{#each profile.photos as p (p.kind)}
+							<figure class="grid w-28 gap-1 text-xs text-muted-foreground">
+								<DocumentViewer href={`/files/photos/${p.kind}`} name={t(`profile.photos.${p.kind}`)} mediaType="image/jpeg" {t} variant="ghost" class="h-auto p-0 hover:bg-transparent md:min-h-0">
+									<img src={`/files/photos/${p.kind}`} alt="" class="aspect-[3/4] w-28 rounded-lg border bg-muted object-cover" />
+								</DocumentViewer>
+								<figcaption>{t(`profile.photos.${p.kind}`)}</figcaption>
+							</figure>
+						{/each}
+					</div>
+					<p class="text-xs text-muted-foreground">{t('profile.photos.note')}</p>
+				</div>
+			{/if}
 			{#each profile.evidence.filter((e) => e.kind === 'DocumentDataMatch' && e.mismatches?.length) as e (e.id)}
 				<Alert variant="destructive">{t('profile.identity.mismatch', { fields: (e.mismatches ?? []).map((m) => t(`profile.identity.field.${m}` as never)).join(data.locale === 'ar' ? '، ' : ', ') })}</Alert>
 			{/each}
@@ -185,13 +204,14 @@
 										{#each fin.issues as i (i.code + i.detail)}<div class="text-xs">{i.detail}</div>{/each}
 									{/if}
 								</td>
-								<td class="actions">
+								<td class="actions"><div class="flex gap-2">
+									{#if fin.mediaType}<DocumentViewer href={`/files/financial/${fin.id}`} name={fin.fileName} mediaType={fin.mediaType} {t} />{/if}
 									{#if removedFinancial.includes(fin.id)}
 										<Button type="button" variant="ghost" size="sm" onclick={() => (removedFinancial = removedFinancial.filter((x) => x !== fin.id))}>{t('profile.financial.undo')}</Button>
 									{:else}
 										<Button type="button" variant="outline" size="sm" onclick={() => (removedFinancial = [...removedFinancial, fin.id])}>{t('profile.financial.delete')}</Button>
 									{/if}
-								</td>
+								</div></td>
 							</tr>
 						{/each}
 				</Table>
@@ -205,7 +225,7 @@
 			<CardDescription>{t('profile.files.lead')}</CardDescription>
 		</CardHeader>
 		<CardContent class="grid gap-3">
-			<ProfileDocuments types={docTypes} bind:uploads={profileUploads} chosen={data.chosenCountries} locale={data.locale} {t} {country} />
+			<ProfileDocuments types={docTypes} bind:uploads={profileUploads} chosen={data.chosenCountries} locale={data.locale} {t} />
 		</CardContent>
 	</Card>
 

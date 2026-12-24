@@ -34,7 +34,7 @@
 	}
 </script>
 
-<div class="grid gap-6">
+<div class="grid gap-4">
 	<PageHeader title={t('nav.notifications')} subtitle={t('notif.description')} icon={Bell} />
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
@@ -50,7 +50,7 @@
 							<td class="actions"><div class="flex"><Button size="sm" variant="outline" onclick={() => edit(v)}>{t('notif.newVersion')}</Button></div></td>
 						</tr>
 					{:else}
-						<tr><td colspan="6" class="py-10 text-center text-muted-foreground">{t('notif.none')}</td></tr>
+						<tr><td colspan="6" class="py-6 text-center text-muted-foreground">{t('notif.none')}</td></tr>
 					{/each}
 	</Table>
 

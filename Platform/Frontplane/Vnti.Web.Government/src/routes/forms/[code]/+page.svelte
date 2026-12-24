@@ -273,7 +273,7 @@
 	</EditorHeader>
 	{#if data.form?.usedBy?.length}<Alert>{t('frm.usedHelp')}</Alert>{/if}
 
-	<Card class="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
+	<Card class="grid gap-4 p-4 sm:grid-cols-2 sm:p-4">
 		{#if isNew}
 			<label class="flex flex-col gap-1.5 text-sm font-medium">
 				{t('frm.code')}
@@ -375,7 +375,7 @@
 			</Card>
 		</div>
 	{:else}
-		<Card class="grid max-w-3xl gap-4 p-5 sm:p-6" dir={dirOf(previewLanguage)}>
+		<Card class="grid max-w-3xl gap-4 p-4 sm:p-5" dir={dirOf(previewLanguage)}>
 			<div>
 				<h2 class="text-lg font-semibold" lang={previewLanguage}>{pick(name, previewLanguage, main) || t('frm.new')}</h2>
 				<p class="text-sm text-muted-foreground">{t('frm.previewHelp')}</p>

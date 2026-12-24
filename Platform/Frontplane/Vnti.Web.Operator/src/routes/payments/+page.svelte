@@ -22,7 +22,7 @@
 
 <PageHeader title={t('pay.title')} subtitle={t('pay.lead')} icon={Receipt} />
 
-<form method="GET" class="mt-6 flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4">
+<form method="GET" class="mt-4 flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4">
 	<label class="grid gap-1 text-sm">{t('common.country')}
 		<select name="country" class={field} value={data.filter.country}>
 			<option value="">{t('common.all')}</option>

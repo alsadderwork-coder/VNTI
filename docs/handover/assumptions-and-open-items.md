@@ -421,6 +421,15 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A411 | One Renew button | The two renew actions are merged into one with a tick per country, shown from 90 days before expiry or after it. Overturnable: Ahmad asked why both exist and has not chosen yet | Recommendation, ADR-051 amendment |
 | A412 | Which document Jordan asks for | The bank statement is on Jordan's home approval, so Jordan's own citizens provide it once with the application; Jamaica and Trinidad and Tobago do not receive it | Reading of Ahmad 23 December 2026 10:00 UTC |
 | A413 | What stays outside the case page's action bar | Resolving a screening match, clearing a declared trip and signalling a waiting event act on one row, so they stay on the row | Reading of Ahmad 23 December 2026 11:40 UTC, "only one action button bar at the bottom" |
+| A414 | Trip selfie at home | Deleted 90 days after the check; the destination keeps its copy as long as the case | Implementation choice, ADR-076 |
+| A415 | Unusable photo | A photo with a wrong format, size or hash is dropped and the application continues without it | Implementation choice, ADR-076 |
+| A416 | Earlier applications | An application sent under the earlier consent notice gets no photos afterwards, and profiles verified before the change have none until the next identity check | ADR-076 |
+| A417 | Simulated photos | The simulator draws the portraits from the passport number, so passport photo and selfie are visibly the same synthetic person | Implementation choice |
+| A418 | Same nationality, other issuing country | The same number is refused when the holder has the same nationality, whatever issuing country was typed | Reading of Ahmad 23 December 2026, "same passport number on the same nationality", within the home country only |
+| A419 | Unverified number blocks | A number typed on another active profile blocks it even before that profile's identity check. Someone who typed a wrong or another person's number therefore blocks its owner until support removes it | Consequence of the rule; open to his no |
+| A420 | Expiry correction | Until the identity check is passed the traveller can correct the expiry date by entering the same passport again | Implementation choice |
+| A421 | Trip photos in the lists | Trip clearances lists show a button that opens the photo, because each opening is audited; the case page shows the photos directly | Implementation choice |
+| A422 | Starting list of documents | Twelve document types are created in the lookup of every country; each country edits them in Workflow > Lookups | Recommendation |
 
 ## Open items that need Ahmad or real environments
 
@@ -478,3 +487,4 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O50 | Real KYC end to end: a Regula Face API licence (the 30-day trial is enough to start), then a test on a real phone with a real passport. Without a licence the server starts but gives no decision | Ahmad: licence, phone, passport |
 | O51 | Read the vendor's presentation attack test report, set the threshold and the policy limits, and decide on injection detection before real travellers | Ahmad and each country |
 | O52 | Passports without a chip in the app (a document reader product with its own licence), and the iOS SDK | Ahmad |
+| O53 | Legal confirmation, per country, that its legal basis and exchange agreements cover receiving and keeping travellers' face photos (ADR-076) | Ahmad and each government |

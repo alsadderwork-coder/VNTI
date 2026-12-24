@@ -167,7 +167,7 @@
 			{#snippet footer()}{@render signOut()}{/snippet}
 			{#snippet userMenu()}{@render signOut()}{/snippet}
 			{@render children()}
-			{#if !wide}<footer class="mt-10 text-xs text-pretty text-muted-foreground">{t('app.footer')}</footer>{/if}
+			{#if !wide}<footer class="mt-5 text-xs text-pretty text-muted-foreground">{t('app.footer')}</footer>{/if}
 		</AppShell>
 	{:else if page.url.pathname.startsWith('/login') || page.url.pathname.startsWith('/potential-countries')}
 		{@render children()}

@@ -198,7 +198,7 @@
 			<button type="button" class="{buttonClass('outline', 'sm')} absolute start-3 top-3 z-10 shadow-soft lg:hidden" onclick={() => (picker = { after: selected })}><Plus />{t('wf.add')}</button>
 		{/if}
 		{#if steps.length === 0}
-			<div class="absolute inset-0 z-10 flex items-center justify-center p-6">
+			<div class="absolute inset-0 z-10 flex items-center justify-center p-4">
 				<EmptyState title={t('wf.empty')}>
 					{#if !readonly}<button type="button" class="text-sm font-medium text-primary hover:underline" onclick={() => (picker = { after: null })}>{t('wf.add')}</button>{/if}
 				</EmptyState>

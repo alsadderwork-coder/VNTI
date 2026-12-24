@@ -130,8 +130,9 @@ public static class IdentitySessions
     /// The provider's capture steps (consent, passport chip, selfie, send), shared by the destination session and the
     /// hosted capture a home portal sends its traveller to. <paramref name="recipient"/> and the other parts are HTML.
     /// </summary>
-    public static string Wizard(string action, string lead, string recipient, string chipData, string outcomes, string hidden)
+    public static string Wizard(string action, string lead, string recipient, string chipData, string outcomes, string hidden, bool sendsPhotos = false)
     {
+        var photosText = sendsPhotos ? ", your passport photo and your selfie" : string.Empty;
         var body = $$"""
             <style>
               .idv { max-width: 640px; margin: 0 auto; }
@@ -167,7 +168,7 @@ public static class IdentitySessions
               <form method="post" action="{{action}}" id="f" class="card rise">{{hidden}}
                 <section class="pane" data-step="0">
                   <h2>Before you start</h2>
-                  <p class="muted">We will read the chip in your passport and take a short selfie video to check that you are a live person and the same person as the chip photo. {{Brand}} sends the result of each check to {{recipient}}; it does not send the images.</p>
+                  <p class="muted">We will read the chip in your passport and take a short selfie video to check that you are a live person and the same person as the chip photo. {{Brand}} sends the result of each check{{photosText}} to {{recipient}}.</p>
                   <label class="chk"><input type="checkbox" id="consent"> <span>I agree that {{Brand}} checks my passport chip and selfie for {{recipient}}'s decision on my application.</span></label>
                   <div class="actions"><span></span><button class="btn" type="button" data-next disabled id="c0">Start</button></div>
                 </section>
@@ -183,7 +184,7 @@ public static class IdentitySessions
                   <h2>Take a selfie</h2>
                   <p class="muted">Put your face in the oval and follow the prompts. Good light, no glasses or hat.</p>
                   <div class="cam" id="cam"><div class="oval"><div class="face"></div></div><div class="prompt" id="prompt">Ready when you are</div></div>
-                  <div class="sim-ctl"><strong>Simulator: choose the result</strong>No camera is used and no image is taken.
+                  <div class="sim-ctl"><strong>Simulator: choose the result</strong>No camera is used; the pictures are drawn.
                     {{outcomes}}
                   </div>
                   <div class="actions"><button class="btn ghost" type="button" data-back>Back</button><button class="btn" type="button" id="live">Start liveness check</button><button class="btn" type="button" data-next hidden id="c2">Continue</button></div>

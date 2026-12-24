@@ -11,7 +11,7 @@
 	const destinations = $derived(byDestination(data.catalogue, country, locale));
 </script>
 
-<div class="grid gap-8 sm:gap-10">
+<div class="grid gap-5 sm:gap-6">
 	<PageHeader title={t('svc.title')} subtitle={t('svc.lead')} icon={LayoutList} />
 	{#if !data.catalogue.length}<EmptyState icon={LayoutList} title={t('apply.noProducts')} />{/if}
 	{#each destinations as d (d.code)}
@@ -23,7 +23,7 @@
 			<ul class="divide-y overflow-hidden rounded-xl border bg-card">
 				{#each d.services as item (serviceKey(item))}
 					<li>
-						<a href={`/services/${item.destination}/${item.productCode}`} class="flex flex-col gap-3 p-4 transition-colors hover:bg-muted sm:flex-row sm:justify-between sm:gap-6 sm:px-6 sm:py-5">
+						<a href={`/services/${item.destination}/${item.productCode}`} class="flex flex-col gap-3 p-4 transition-colors hover:bg-muted sm:flex-row sm:justify-between sm:gap-4 sm:px-6 sm:py-5">
 							<div class="min-w-0">
 								<h3 class="text-[1.0625rem] leading-snug font-semibold">{item.name}</h3>
 								<p class="mt-1 line-clamp-2 max-w-[38em] text-[0.9375rem] text-muted-foreground">{text(item.publication.content?.summary, locale, item.publication.defaultLanguage) || item.publication.description}</p>

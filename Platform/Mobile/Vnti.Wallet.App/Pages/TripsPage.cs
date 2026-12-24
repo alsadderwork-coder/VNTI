@@ -75,7 +75,7 @@ public sealed class TripsPage : ContentPage
             _service,
             _booking,
             add,
-            Ui.Note("Your home country's identity provider checks the new selfie and compares it with the photo from your passport chip; nothing goes to the destination if it does not match. If the destination does not answer before you travel, you are processed at the border as usual. The answer is not a guarantee of entry."));
+            Ui.Note("Your home country's identity provider checks the new selfie and compares it with the photo from your passport chip. If it matches, the selfie goes to the destination with your trip; if not, nothing is sent. If the destination does not answer before you travel, you are processed at the border as usual. The answer is not a guarantee of entry."));
         var refresh = new RefreshView
         {
             Content = new ScrollView
@@ -139,7 +139,8 @@ public sealed class TripsPage : ContentPage
         var language = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
         _purpose.ItemsSource = option?.Purposes.Select(p => p.Label.GetValueOrDefault(language) ?? p.Label.GetValueOrDefault("en") ?? p.Code).ToList() ?? [];
         _purpose.SelectedIndex = -1;
-        _window.Text = option is null ? string.Empty : $"You can ask from {option.WindowHours} hours before departure.";
+        _window.Text = option is null ? string.Empty : option.WindowHours % 24 == 0 ? $"Your departure must be within {option.WindowHours / 24} days from now." : $"Your departure must be within {option.WindowHours} hours from now.";
+        _departureDate.MaximumDate = DateTime.Now.AddHours(option?.WindowHours ?? 168).Date;
     }
 
     private async Task AddAsync()

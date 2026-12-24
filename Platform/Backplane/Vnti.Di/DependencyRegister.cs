@@ -406,6 +406,7 @@ public static class DependencyRegister
         services.AddSingleton((configuration.GetSection(IdentityCaptureOptions.Section).Get<IdentityCaptureOptions>() ?? new IdentityCaptureOptions())
             .Validated(allowHttp: builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing")));
         services.AddSingleton<Vnti.Infra.Security.IdentityCaptureTerminal>();
+        services.AddScoped(sp => Vault<SvcFacePhotos>(sp));
         services.AddScoped(sp => Vault<SvcProfile>(sp));
         services.AddScoped(sp => Vault<SvcDuplicateReview>(sp));
         services.AddSingleton<CatalogueCache>();

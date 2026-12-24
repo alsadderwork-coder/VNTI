@@ -42,12 +42,12 @@
 {/if}
 
 <!-- Hero: the aurora panel, the promise and the first step, with the pass as the picture. -->
-<section class="brand-panel aurora mt-3 grid items-center gap-10 rounded-[2rem] px-5 pt-10 pb-12 sm:px-10 sm:pt-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-6 lg:px-14 lg:pt-20 lg:pb-20">
+<section class="brand-panel aurora mt-3 grid items-center gap-6 rounded-[2rem] px-5 pt-7 pb-6 sm:px-10 sm:pt-9 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-5 lg:px-14 lg:pt-12 lg:pb-12">
 	<div class="stagger">
 		<p class="inline-flex items-center gap-2 rounded-full border bg-white/8 px-3 py-1 text-xs font-medium text-muted-foreground backdrop-blur"><Sparkles class="size-3.5 text-amber-300" />{t('home.eyebrow')}</p>
 		<h1 class="display mt-5 whitespace-pre-line"><span class="text-glow">{heroTitle}</span></h1>
-		<p class="mt-6 max-w-[34em] text-pretty text-muted-foreground sm:text-lg">{heroLead}</p>
-		<form method="GET" action="/start" class="mt-8 max-w-lg rounded-[1.5rem] border bg-white/8 p-2 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.6)] backdrop-blur-md">
+		<p class="mt-4 max-w-[34em] text-pretty text-muted-foreground sm:text-lg">{heroLead}</p>
+		<form method="GET" action="/start" class="mt-5 max-w-lg rounded-[1.5rem] border bg-white/8 p-2 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.6)] backdrop-blur-md">
 			<label for="citizen" class="block px-3 pt-2 text-sm font-semibold">{t('start.title')}</label>
 			<p class="px-3 pb-2 text-xs text-pretty text-muted-foreground">{t('home.start.lead')}</p>
 			<div class="flex flex-col gap-2 sm:flex-row">
@@ -61,13 +61,13 @@
 				<Button type="submit" size="lg" class="min-h-12 shrink-0 px-6">{t('home.start.continue')}<ArrowRight class="rtl:rotate-180" /></Button>
 			</div>
 		</form>
-		<div class="mt-8 flex flex-wrap gap-x-8 gap-y-3 text-sm">
+		<div class="mt-5 flex flex-wrap gap-x-8 gap-y-3 text-sm">
 			<div class="flex items-center gap-2"><Globe2 class="size-4.5 text-cyan-300" /><span class="font-semibold">{n('home.stat.countries', destinations.length || data.members.length)}</span></div>
 			<div class="flex items-center gap-2 text-muted-foreground"><BadgeCheck class="size-4.5 text-emerald-300" />{t('home.stat.one')}</div>
 			<div class="flex items-center gap-2 text-muted-foreground"><Scale class="size-4.5 text-sky-300" />{t('home.stat.decide')}</div>
 		</div>
 	</div>
-	<div class="relative mx-auto w-full max-w-lg py-6 lg:py-0">
+	<div class="relative mx-auto w-full max-w-lg py-5 lg:py-0">
 		<div class="absolute inset-x-10 top-10 -bottom-4 rounded-[1.5rem] bg-white/6 ring-1 ring-white/10 rotate-6" aria-hidden="true"></div>
 		<PassCard class="relative animate-float" title={t('pass.title')} subtitle={t('pass.subtitle')} holder={t('pass.sampleHolder')} number="VNTI 0000 0000 0000" validUntil={t('pass.sample')} countries={destinations.map((d) => ({ code: d.code }))} />
 		<div class="absolute -bottom-3 start-2 flex items-center gap-2 rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 shadow-lg animate-enter sm:-start-4" style="animation-delay: 300ms">
@@ -78,7 +78,7 @@
 
 <!-- Member countries: one card each, the one pre-clearance service with its price and validity. -->
 {#if destinations.length}
-	<section class="reveal px-1 pt-20 sm:px-4 sm:pt-28" aria-labelledby="countries">
+	<section class="reveal px-1 pt-10 sm:px-4 sm:pt-14" aria-labelledby="countries">
 		<div class="flex flex-wrap items-end justify-between gap-4">
 			<div class="max-w-2xl">
 				<p class="eyebrow">{t('home.countries.eyebrow')}</p>
@@ -87,9 +87,9 @@
 			</div>
 			<Button variant="outline" href="/services">{t('home.countries.all')}<ArrowRight class="rtl:rotate-180" /></Button>
 		</div>
-		<div class="mt-10 grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]">
+		<div class="mt-5 grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]">
 			{#each destinations as d, i (d.code)}
-				<a href={`/services#${d.code}`} class="group lift relative flex min-h-52 flex-col justify-between gap-6 overflow-hidden rounded-[1.5rem] border bg-card p-6 shadow-soft hover:border-primary/40">
+				<a href={`/services#${d.code}`} class="group lift relative flex min-h-52 flex-col justify-between gap-4 overflow-hidden rounded-[1.5rem] border bg-card p-4 shadow-soft hover:border-primary/40">
 					<div aria-hidden="true" class="pointer-events-none absolute -end-16 -top-16 size-48 rounded-full opacity-0 blur-2xl transition-opacity duration-500 group-hover:opacity-100" style="background: radial-gradient(circle, color-mix(in oklab, var(--aurora-{['a', 'b', 'c'][i % 3]}) 35%, transparent), transparent 70%)"></div>
 					<div class="flex items-start justify-between gap-3">
 						<span class="flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0b1d4a] to-[#1d4ed8] font-mono text-sm font-semibold tracking-wider text-white shadow-soft">{d.code}</span>
@@ -110,12 +110,12 @@
 {/if}
 
 <!-- How it works: four numbered steps on one line. -->
-<section class="reveal px-1 pt-20 sm:px-4 sm:pt-28" aria-labelledby="how">
+<section class="reveal px-1 pt-10 sm:px-4 sm:pt-14" aria-labelledby="how">
 	<p class="eyebrow">{t('home.how.eyebrow')}</p>
 	<h2 id="how" class="headline mt-3">{t('home.how')}</h2>
-	<ol class="relative mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+	<ol class="relative mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
 		{#each sharedSteps.length ? sharedSteps : steps.map((step) => ({ title: t(`home.how.${step}`), text: t(`home.how.${step}.text`) })) as step, i (i)}
-			<li class="relative rounded-[1.5rem] border bg-card p-6 shadow-soft">
+			<li class="relative rounded-[1.5rem] border bg-card p-4 shadow-soft">
 				<span class="flex size-10 items-center justify-center rounded-full bg-gradient-to-br from-primary to-cyan-500 text-sm font-semibold text-white shadow-[0_8px_20px_-6px] shadow-primary/60">{i + 1}</span>
 				<h3 class="mt-5 text-lg leading-snug font-semibold">{step.title}</h3>
 				{#if step.text}<p class="mt-2 text-sm text-pretty text-muted-foreground">{step.text}</p>{/if}
@@ -126,10 +126,10 @@
 
 <!-- ADR-073: questions and answers from the operator's shared content, when it has any. -->
 {#if questions.length}
-	<section class="reveal px-1 pt-20 sm:px-4 sm:pt-28" aria-labelledby="faq">
+	<section class="reveal px-1 pt-10 sm:px-4 sm:pt-14" aria-labelledby="faq">
 		<p class="eyebrow">{t('home.faq.eyebrow')}</p>
 		<h2 id="faq" class="headline mt-3">{t('home.faq')}</h2>
-		<div class="mt-8 grid gap-2">
+		<div class="mt-5 grid gap-2">
 			{#each questions as item, i (i)}
 				<details class="group rounded-2xl border bg-card px-5 py-4 shadow-soft">
 					<summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-medium">{item.q}<ChevronDown class="size-4 shrink-0 transition-transform group-open:rotate-180" /></summary>
@@ -141,8 +141,8 @@
 {/if}
 
 <!-- Data control: the traveller's rights, on a calm panel. -->
-<section class="reveal mt-20 px-1 sm:mt-28 sm:px-4" aria-labelledby="control">
-	<div class="grid gap-8 rounded-[2rem] border bg-card p-6 shadow-soft sm:p-10 lg:grid-cols-[1fr_1.2fr] lg:items-center">
+<section class="reveal mt-10 px-1 sm:mt-14 sm:px-4" aria-labelledby="control">
+	<div class="grid gap-5 rounded-[2rem] border bg-card p-4 shadow-soft sm:p-6 lg:grid-cols-[1fr_1.2fr] lg:items-center">
 		<div>
 			<p class="eyebrow">{t('home.control.eyebrow')}</p>
 			<h2 id="control" class="headline mt-3">{t('home.control')}</h2>
@@ -151,7 +151,7 @@
 		<ul class="grid gap-3 sm:grid-cols-3">
 			{#each control as c (c.key)}
 				{@const Icon = c.icon}
-				<li class="rounded-2xl bg-muted p-5">
+				<li class="rounded-2xl bg-muted p-4">
 					<Icon class="size-5 text-primary" />
 					<p class="mt-4 text-sm font-medium text-pretty">{t(c.key)}</p>
 				</li>

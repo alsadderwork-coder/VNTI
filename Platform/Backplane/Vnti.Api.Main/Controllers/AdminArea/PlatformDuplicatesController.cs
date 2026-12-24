@@ -34,4 +34,13 @@ public sealed class PlatformDuplicatesController : ControllerBase
         await svc.ResolveAsync(id, input.Duplicate, input.Reason, user.Subject(), ct);
         return Results.NoContent();
     }
+
+    // ADR-076: the passport photo or the selfie of a profile under identity review (duplicates and passport changes).
+    [HttpGet("travellers/{travellerId:guid}/photos/{kind}")]
+    [RequiredPermission(Permissions.DuplicateReview)]
+    public async Task<IResult> Photo([FromRoute] Guid travellerId, [FromRoute] string kind, [FromServices] SvcFacePhotos photos, CancellationToken ct)
+    {
+        var (mediaType, content) = await photos.OpenAsync(travellerId, SvcFacePhotos.CodeOf(kind), User.Subject(), "identity-review", ct);
+        return Results.File(content, mediaType);
+    }
 }

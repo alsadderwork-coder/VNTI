@@ -18,7 +18,7 @@
 {#if form?.error}<Alert variant="destructive" class="mt-4">{form.error}</Alert>{/if}
 <Alert class="mt-4">{t('set.splitNote')}</Alert>
 
-<section class="mt-6">
+<section class="mt-4">
 	<h2 class="text-lg font-semibold">{t('set.open')}</h2>
 	{#if data.open.length === 0}
 		<p class="mt-2 text-sm text-muted-foreground">{t('set.openEmpty')}</p>
@@ -46,7 +46,7 @@
 	{/if}
 </section>
 
-<section class="mt-8">
+<section class="mt-5">
 	<h2 class="text-lg font-semibold">{t('set.statements')}</h2>
 	{#if data.statements.length === 0}
 		<EmptyState title={t('set.statementsEmpty')} icon={Landmark} />

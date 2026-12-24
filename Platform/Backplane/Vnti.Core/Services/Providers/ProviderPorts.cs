@@ -188,11 +188,15 @@ public sealed record ProviderEvidence(string Kind, string Outcome, decimal? Conf
 /// <param name="AuthenticityToken">ADR-063: the home service's sealed challenge, with the chip's answers to it (base64).</param>
 public sealed record ChipReadData(string Sod, IReadOnlyDictionary<int, string> DataGroups, string? AuthenticityToken = null, string? ActiveAuthenticationSignature = null, string? ChipAuthenticationResponse = null);
 
-public sealed record IdentityVerificationResult(string Provider, string ChipStatus, IReadOnlyList<ProviderEvidence> Evidence, ChipReadData? Chip = null);
+/// <summary>ADR-076: the pictures of the check, for officers to look at: the photo of the passport and the live selfie. Either may be missing.</summary>
+public sealed record IdentityPhotos(byte[]? Passport, byte[]? Live);
+
+public sealed record IdentityVerificationResult(string Provider, string ChipStatus, IReadOnlyList<ProviderEvidence> Evidence, ChipReadData? Chip = null, IdentityPhotos? Photos = null);
 
 /// <summary>
 /// KYC provider: document authenticity, chip Passive Authentication, liveness with injection and
-/// deepfake detection (the provider's duty, SRS v1.2), and face match. Raw images stay with the provider.
+/// deepfake detection (the provider's duty, SRS v1.2), and face match. ADR-076: it also returns the passport photo and the
+/// selfie; videos, raw samples and templates stay with the provider.
 /// </summary>
 public interface IIdentityVerificationProvider
 {

@@ -15,4 +15,7 @@ public static class ConsentNotices
     /// and, since OP item 16 (19 December 2026), the status of the traveller's trip clearances.
     /// </summary>
     public const string SubmissionHomeVisibility = "submission-2026-12-19";
+
+    /// <summary>ADR-076 (23 December 2026): the text above, and that the passport photo and the live selfie go to each chosen country's officers.</summary>
+    public const string SubmissionPhotos = "submission-2026-12-23";
 }

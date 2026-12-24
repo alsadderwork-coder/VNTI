@@ -21,14 +21,14 @@
 	{#snippet badges()}<Badge variant={s.status === 'settled' ? 'success' : 'warning'}>{status(s.status)}</Badge>{/snippet}
 </PageHeader>
 
-<div class="mt-6 grid gap-3 sm:grid-cols-3">
+<div class="mt-4 grid gap-3 sm:grid-cols-3">
 	<Card class="p-4"><p class="text-sm text-muted-foreground">{t('set.governmentNet')}</p><p class="mt-1 text-2xl font-semibold">{f.money(s.governmentNet, s.currency)}</p></Card>
 	<Card class="p-4"><p class="text-sm text-muted-foreground">{t('set.platformNet')}</p><p class="mt-1 text-2xl font-semibold">{f.money(s.platformNet, s.currency)}</p></Card>
 	<Card class="p-4"><p class="text-sm text-muted-foreground">{t('set.tax')}</p><p class="mt-1 text-2xl font-semibold">{f.money(s.taxIncluded, s.currency)}</p></Card>
 </div>
 
 {#if s.body}
-	<Table class="mt-6" columns={[t('set.line'), t('set.recipient'), t('set.account'), { label: t('set.collected'), end: true }, { label: t('set.refunds'), end: true }, { label: t('set.chargeBacks'), end: true }, { label: t('set.net'), end: true }]}>
+	<Table class="mt-4" columns={[t('set.line'), t('set.recipient'), t('set.account'), { label: t('set.collected'), end: true }, { label: t('set.refunds'), end: true }, { label: t('set.chargeBacks'), end: true }, { label: t('set.net'), end: true }]}>
 		{#each s.body.lines as l (l.recipient + l.lineCode + (l.accountCode ?? ''))}
 			<tr>
 				<td class="font-mono text-xs">{l.lineCode}</td>
@@ -43,15 +43,15 @@
 	</Table>
 {/if}
 
-<dl class="mt-6 grid gap-2 text-sm">
+<dl class="mt-4 grid gap-2 text-sm">
 	<div><dt class="text-muted-foreground">{t('set.digest')}</dt><dd class="font-mono text-xs break-all">{s.digest}</dd></div>
 	<div><dt class="text-muted-foreground">{t('set.preparedBy')}</dt><dd>{s.preparedBy} · {f.dateTime(s.preparedAt)}</dd></div>
 </dl>
 
 {#if s.status === 'settled'}
-	<Alert class="mt-6">{t('set.transferDone', { reference: s.transferReference ?? '', amount: f.money(s.transferAmount ?? 0, s.currency), date: f.date(s.transferredOn ?? ''), by: s.recordedBy ?? '' })}</Alert>
+	<Alert class="mt-4">{t('set.transferDone', { reference: s.transferReference ?? '', amount: f.money(s.transferAmount ?? 0, s.currency), date: f.date(s.transferredOn ?? ''), by: s.recordedBy ?? '' })}</Alert>
 {:else if data.canManage}
-	<Card class="mt-6 p-5">
+	<Card class="mt-4 p-4">
 		<h2 class="text-lg font-semibold">{t('set.transfer')}</h2>
 		<p class="mt-1 text-sm text-muted-foreground">{t('set.transferLead')}</p>
 		<form method="POST" action="?/transfer" class="mt-4 grid gap-4 sm:grid-cols-3">

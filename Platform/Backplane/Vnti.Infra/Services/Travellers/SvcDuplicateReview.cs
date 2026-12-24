@@ -25,16 +25,16 @@ namespace Vnti.Infra.Services.Travellers;
 
 public sealed record DuplicateCaseView(Guid Id, decimal Score, ReviewStatus Status, DateTimeOffset CreatedAt, DuplicateParty Traveller, DuplicateParty Candidate, string? ProposedBy, string? ProposedReason, string? ResolvedBy, string? Reason);
 
-public sealed record DuplicateParty(Guid TravellerId, ProfileStatus Status, string? Name, DateOnly? DateOfBirth, string? Nationality);
+public sealed record DuplicateParty(Guid TravellerId, ProfileStatus Status, string? Name, DateOnly? DateOfBirth, string? Nationality, IReadOnlyList<FacePhotoView>? Photos = null);
 
 /// <summary>
 /// Platform reviewer work on face deduplication candidates (ADR-022). The reviewer sees the
-/// biographic data of both profiles and the match score, never the face images. Resolution is
+/// biographic data of both profiles and, since ADR-076, the passport photo and selfie of each. Resolution is
 /// manual: distinct profiles are released, a confirmed duplicate is suspended. Confirming a
 /// duplicate takes two reviewers (dual control for identity merge, FR-AUD-010): the first proposes,
 /// a different reviewer confirms. Either can clear the pair as distinct.
 /// </summary>
-public sealed class SvcDuplicateReview(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, TimeProvider timeProvider)
+public sealed class SvcDuplicateReview(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, SvcFacePhotos photos, TimeProvider timeProvider)
 {
     public async Task<IReadOnlyList<DuplicateCaseView>> ListAsync(bool openOnly, string actor, CancellationToken cancellationToken)
     {
@@ -48,8 +48,9 @@ public sealed class SvcDuplicateReview(UnitOfWork vault, SvcAudit vaultAudit, Sv
         var reviews = await query.OrderBy(r => r.CreatedAt).Take(100).ToListAsync(cancellationToken);
         var ids = reviews.SelectMany(r => new[] { r.TravellerId, r.CandidateTravellerId }).Distinct().ToList();
         var travellers = (await session.Query<Traveller>().Where(t => ids.Contains(t.Id)).ToListAsync(cancellationToken)).ToDictionary(t => t.Id);
+        var faces = await photos.ListAsync(ids, cancellationToken);
         await vaultAudit.AppendAsync(session, new AuditEntry(actor, "dedup.reviews-listed", AuditOutcomes.Succeeded, Purpose: "duplicate-review"), cancellationToken);
-        return reviews.Select(r => new DuplicateCaseView(r.Id, r.Score, r.Status, r.CreatedAt, Party(travellers, r.TravellerId), Party(travellers, r.CandidateTravellerId), r.ProposedBy, r.ProposedReason, r.ResolvedBy, r.Reason)).ToList();
+        return reviews.Select(r => new DuplicateCaseView(r.Id, r.Score, r.Status, r.CreatedAt, Party(travellers, faces, r.TravellerId), Party(travellers, faces, r.CandidateTravellerId), r.ProposedBy, r.ProposedReason, r.ResolvedBy, r.Reason)).ToList();
     }
 
     public async Task ResolveAsync(Guid reviewId, bool duplicate, string reason, string actor, CancellationToken cancellationToken)
@@ -104,7 +105,7 @@ public sealed class SvcDuplicateReview(UnitOfWork vault, SvcAudit vaultAudit, Sv
         await vaultAudit.AppendAsync(session, new AuditEntry(actor, "dedup.resolved", AuditOutcomes.Succeeded, TargetType: nameof(DuplicateReview), TargetId: review.Id.ToString(), Reason: $"{review.Status}: {reason}", Purpose: "duplicate-review"), cancellationToken);
     }
 
-    private DuplicateParty Party(Dictionary<Guid, Traveller> travellers, Guid id)
+    private DuplicateParty Party(Dictionary<Guid, Traveller> travellers, ILookup<Guid, FacePhotoView> faces, Guid id)
     {
         if (!travellers.TryGetValue(id, out var traveller))
         {
@@ -112,6 +113,6 @@ public sealed class SvcDuplicateReview(UnitOfWork vault, SvcAudit vaultAudit, Sv
         }
 
         var personal = profiles.ReadPersonal(traveller);
-        return new DuplicateParty(id, traveller.Status, personal is null ? null : $"{personal.GivenNames} {personal.Surname}", personal?.DateOfBirth, personal?.Nationality);
+        return new DuplicateParty(id, traveller.Status, personal is null ? null : $"{personal.GivenNames} {personal.Surname}", personal?.DateOfBirth, personal?.Nationality, faces[id].ToList());
     }
 }

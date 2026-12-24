@@ -207,6 +207,28 @@ export function createApi(options: ApiOptions) {
 	return { call, paged, file, anonymous, store, clear, account, signOut };
 }
 
+const viewable = new Set(['image/jpeg', 'image/png', 'application/pdf']);
+
+/**
+ * A stored document for the viewer of this portal (Ahmad 23 December 2026: no download needed to see it). Only
+ * pictures and PDF are shown in place; anything else is a download, so an uploaded file never runs as a page. The type
+ * is not guessed by the browser, nothing is cached, and only this portal may frame it.
+ */
+export function documentResponse(file: { bytes: ArrayBuffer; contentType: string; disposition: string | null }, download = false): Response {
+	const type = file.contentType.split(';')[0].trim().toLowerCase();
+	const attachment = file.disposition?.replace(/^\s*inline/i, 'attachment') ?? 'attachment';
+	return new Response(file.bytes, {
+		headers: {
+			'content-type': viewable.has(type) ? type : 'application/octet-stream',
+			'content-disposition': viewable.has(type) && !download ? 'inline' : attachment,
+			'cache-control': 'no-store',
+			'x-content-type-options': 'nosniff',
+			'x-frame-options': 'SAMEORIGIN',
+			'content-security-policy': "frame-ancestors 'self'"
+		}
+	});
+}
+
 export function message(error: unknown): string {
 	return error instanceof ApiError ? error.message : 'Something went wrong. Try again.';
 }

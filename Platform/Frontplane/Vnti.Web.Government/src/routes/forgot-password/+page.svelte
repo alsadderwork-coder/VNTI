@@ -12,7 +12,7 @@
 </script>
 
 <h1 class="text-3xl font-medium tracking-tight">{t('reset.forgotTitle')}</h1>
-<p class="mt-1.5 mb-6 text-sm text-pretty text-muted-foreground">{t('reset.forgotLead')}</p>
+<p class="mt-1.5 mb-4 text-sm text-pretty text-muted-foreground">{t('reset.forgotLead')}</p>
 <form method="POST" class="grid gap-4">
 	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
 	<Label>{t('common.email')}<Input name="email" type="email" required autocomplete="username" value={form?.email ?? page.url.searchParams.get('email') ?? ''} /></Label>

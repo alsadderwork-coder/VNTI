@@ -14,7 +14,7 @@
 </script>
 
 <h1 class="text-3xl font-medium tracking-tight">{t('start.title')}</h1>
-<p class="mt-1.5 mb-6 text-sm text-pretty text-muted-foreground">{t('start.lead')}</p>
+<p class="mt-1.5 mb-4 text-sm text-pretty text-muted-foreground">{t('start.lead')}</p>
 
 {#if data.citizen === 'OTHER'}
 	<p class="mb-3 text-sm font-medium">{t('start.hostTitle')}</p>

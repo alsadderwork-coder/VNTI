@@ -162,7 +162,7 @@
 	const counts = $derived(Object.fromEntries(levels.map((lv) => [lv, steps.flatMap((l) => steps.map((s) => levelAt(matrix, l, s))).filter((x) => x === lv).length])));
 </script>
 
-<div class="grid gap-5">
+<div class="grid gap-4">
 	<!-- Shape: size, method, bands. -->
 	<div class="grid gap-3 md:grid-cols-[auto_1fr] md:items-end">
 		<div class="grid gap-1.5">

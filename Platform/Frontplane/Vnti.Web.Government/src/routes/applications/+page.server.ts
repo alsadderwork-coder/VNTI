@@ -3,6 +3,7 @@ import { message } from '@vnti/bff';
 import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
 import { listRange, rangeRefusal } from '#lib/server/range.js';
+import { rememberQueue } from '#lib/server/queue.js';
 import { requireCaseworker } from '#lib/server/supervisor.js';
 import type { CaseSummary } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -12,6 +13,7 @@ const passThrough = ['status', 'view', 'number', 'passport', 'name', 'nationalit
 /** OP items 1-5: date range, exact search, filters, quick views and server-side sorting, all in the page address. */
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	requireCaseworker(locals);
+	rememberQueue(cookies, url);
 	const pageNumber = Math.max(1, Number(url.searchParams.get('page')) || 1);
 	const size = 50;
 	const filters = Object.fromEntries(passThrough.map((k) => [k, url.searchParams.get(k) ?? '']));
