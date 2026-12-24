@@ -8,43 +8,41 @@ public partial class App : Application
     private readonly IServiceProvider _services;
     private Window? _window;
     private Uri? _pendingLink;
+    private bool _opened;
 
     public App(IServiceProvider services)
     {
         InitializeComponent();
         _services = services;
-        _services.GetRequiredService<HomeApi>().SessionEnded += (_, _) => MainThread.BeginInvokeOnMainThread(ShowSignIn);
+        _services.GetRequiredService<HomeApi>().SessionEnded += (_, _) => MainThread.BeginInvokeOnMainThread(() =>
+        {
+            // While the opening plays, StartAsync decides what comes next.
+            if (_opened)
+            {
+                ShowSignIn();
+            }
+        });
     }
 
     protected override Window CreateWindow(IActivationState? activationState)
     {
-        // Shown while the saved session is restored: the brand mark on the brand gradient, continuing the splash screen.
-        _window = new Window(new ContentPage
-        {
-            Background = Pages.Ui.BrandGradient,
-            Content = new VerticalStackLayout
-            {
-                Spacing = 24,
-                VerticalOptions = LayoutOptions.Center,
-                HorizontalOptions = LayoutOptions.Center,
-                Children =
-                {
-                    new Image { Source = "vnti_mark.png", HeightRequest = 96, WidthRequest = 96 },
-                    new ActivityIndicator { IsRunning = true, Color = Colors.White },
-                },
-            },
-        }) { Title = "VNTI" };
-        _window.Created += async (_, _) =>
-        {
-            var restored = false;
-            try
-            {
-                restored = await _services.GetRequiredService<HomeApi>().RestoreAsync();
-            }
-            catch (HttpRequestException)
-            {
-            }
+        // The opening continues the system splash screen while the saved session is restored (ADR-078).
+        var opening = new OpeningPage();
+        _window = new Window(opening) { Title = "VNTI" };
+        _window.Created += async (_, _) => await StartAsync(opening);
+        return _window;
+    }
 
+    /// <summary>Plays the opening while the saved session is restored, then shows the app, the first screen or the error page.</summary>
+    private async Task StartAsync(OpeningPage opening)
+    {
+        var api = _services.GetRequiredService<HomeApi>();
+        var restoring = api.RestoreAsync();
+        await opening.PlayAsync(restoring);
+        try
+        {
+            var restored = await restoring;
+            _opened = true;
             if (restored)
             {
                 ShowApp();
@@ -53,8 +51,23 @@ public partial class App : Application
             {
                 ShowSignIn();
             }
-        };
-        return _window;
+        }
+        catch (Exception e) when (_window is not null)
+        {
+            var problem = ErrorView.Describe(e) ?? ("Something went wrong", "VNTI could not start. Try again.");
+            // Offline with a saved session: say so and keep the session, instead of asking to sign in again.
+            _opened = true;
+            _window.Page = new ContentPage
+            {
+                Content = new ErrorView(problem.Title, problem.Reason, "Try again", () =>
+                {
+                    _opened = false;
+                    var again = new OpeningPage();
+                    _window.Page = again;
+                    return StartAsync(again);
+                }, ("Go to login", ShowSignIn)),
+            };
+        }
     }
 
     /// <summary>Opened from a link or QR code with one of the wallet schemes (see the platform deep link setup).</summary>
@@ -74,7 +87,7 @@ public partial class App : Application
     {
         if (_window is not null)
         {
-            _window.Page = new NavigationPage(new SignInPage(_services.GetRequiredService<HomeApi>(), ShowApp));
+            _window.Page = new NavigationPage(new NationalityPage(_services.GetRequiredService<HomeApi>(), ShowApp));
         }
     }
 

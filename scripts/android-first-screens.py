@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Walks the wallet app's first screens on a running emulator (called by android-emulator-smoke.sh, SRS AT-136 to AT-139).
+
+No VNTI service runs there, so the last step is also the check of the error page. Usage: android-first-screens.py <output-dir>
+"""
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+OUT = sys.argv[1]
+
+
+def adb(*args):
+    return subprocess.run(["adb", *args], check=True, capture_output=True, timeout=60).stdout
+
+
+def nodes():
+    for _ in range(5):
+        dump = adb("exec-out", "uiautomator", "dump", "/dev/tty").decode("utf-8", "replace")
+        match = re.search(r"<\?xml.*</hierarchy>", dump, re.S)
+        if match:
+            return list(ET.fromstring(match.group(0)).iter("node"))
+        time.sleep(1)
+    raise SystemExit("The screen could not be read.")
+
+
+def shot(name):
+    with open(f"{OUT}/{name}.png", "wb") as file:
+        file.write(adb("exec-out", "screencap", "-p"))
+
+
+def find(text, seconds=20):
+    """The node whose text or description starts with the words, waiting for it."""
+    end = time.time() + seconds
+    while True:
+        seen = nodes()
+        for node in seen:
+            if node.get("text", "").startswith(text) or node.get("content-desc", "").startswith(text):
+                return node
+        if time.time() > end:
+            shot("failed")
+            raise SystemExit(f"Not on the screen: {text!r}. Seen: {[n.get('text') for n in seen if n.get('text')]}")
+        time.sleep(1)
+
+
+def tap(node):
+    left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+    adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+    time.sleep(1)
+
+
+def button(text):
+    return next((n for n in nodes() if n.get("text") == text and n.get("class") == "android.widget.Button"), None)
+
+
+def expect(condition, message):
+    if not condition:
+        shot("failed")
+        raise SystemExit(message)
+
+
+find("Please select your nationality")
+expect(button("Login").get("enabled") == "false" and button("Create account").get("enabled") == "false", "Login or Create account can be pressed before a nationality is selected.")
+shot("1-nationality")
+
+tap(find("Select your nationality"))
+tap(find("Jamaica"))
+expect(button("Login").get("enabled") == "true", "Login stays disabled after a nationality is selected.")
+tap(button("Create account"))
+
+find("Create your account")
+expect(button("Sign in") is None, "The registration screen has a Sign in button.")
+tap(find("Send me a code"))
+find("Enter your name.")
+shot("2-required-fields")
+
+for index, value in enumerate(["Demo", "demo@example.test", "synthetic-password-1", "synthetic-password-1"]):
+    fields = [n for n in nodes() if n.get("class") == "android.widget.EditText"]
+    tap(fields[index])
+    adb("shell", "input", "text", value)
+    adb("shell", "input", "keyevent", "111")  # Escape closes the keyboard and stays on the page.
+    time.sleep(1)
+expect(not any(n.get("text") == "Enter your name." for n in nodes()), "An error stays after its field was corrected.")
+shot("3-filled")
+
+tap(find("Send me a code"))
+shot("4-waiting")
+find("No connection", 60)
+shot("5-error-page")
+tap(find("Back to the page"))
+find("demo@example.test")
+print("First screens passed.")

@@ -140,7 +140,8 @@ internal static class Ui
         return stack;
     }
 
-    public static ScrollView Page(params IView[] children)
+    /// <summary>A scrolling page. The grid keeps it clear of the system bars and of the keyboard.</summary>
+    public static View Page(params IView[] children)
     {
         var stack = new VerticalStackLayout { Padding = new Thickness(16, 16, 16, 32), Spacing = 14 };
         foreach (var child in children)
@@ -148,7 +149,7 @@ internal static class Ui
             stack.Children.Add(child);
         }
 
-        return new ScrollView { Content = stack };
+        return new Grid { SafeAreaEdges = SafeAreaEdges.All, Children = { new ScrollView { Content = stack } } };
     }
 
     /// <summary>Fades and lifts a page's content in once, when it first shows.</summary>
@@ -162,7 +163,35 @@ internal static class Ui
     public static Entry Field(string placeholder, string? text = null, Keyboard? keyboard = null) =>
         new() { Placeholder = placeholder, Text = text, Keyboard = keyboard ?? Keyboard.Default };
 
-    /// <summary>Runs an action with the button disabled, and shows a failure as an alert in the traveller's words.</summary>
+    /// <summary>
+    /// Loads what a page shows. A failure takes the page's place with the reason and Try again (FR-APP-067).
+    /// </summary>
+    public static async Task LoadAsync(ContentPage page, Func<Task> load)
+    {
+        try
+        {
+            await load();
+            ErrorView.Uncover(page);
+        }
+        catch (HomeException e) when (e.Status == System.Net.HttpStatusCode.Unauthorized)
+        {
+            // The session ended; the app is already showing the first screen.
+        }
+        catch (Exception e) when (e is HomeException or HttpRequestException or TaskCanceledException { InnerException: TimeoutException })
+        {
+            var (title, reason) = ErrorView.Describe(e) ?? ("Something went wrong", Accounts.Sentence(e.Message));
+            ErrorView.Cover(page, new ErrorView(title, reason, "Try again", () => LoadAsync(page, load)));
+        }
+        catch (TaskCanceledException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Runs an action with the button disabled; the waiting screen covers its service calls. A refusal is an alert in the
+    /// traveller's words. When the service cannot be reached the error page leads back to the form as it was; it does not
+    /// repeat the action by itself, because the first try may have arrived.
+    /// </summary>
     public static async Task RunAsync(Page page, Button? button, Func<Task> action)
     {
         if (button is not null)
@@ -173,10 +202,6 @@ internal static class Ui
         try
         {
             await action();
-        }
-        catch (HomeException e)
-        {
-            await page.DisplayAlertAsync("Not completed", e.Message, "OK");
         }
         catch (WalletException e)
         {
@@ -190,9 +215,27 @@ internal static class Ui
         {
             await page.DisplayAlertAsync("Face check", e.Message, "OK");
         }
-        catch (HttpRequestException)
+        catch (Exception e) when (ErrorView.Describe(e) is { } problem)
         {
-            await page.DisplayAlertAsync("No connection", "VNTI could not be reached. Check the connection and try again.", "OK");
+            if (page is ContentPage content)
+            {
+                var reason = e is TaskCanceledException
+                    ? "VNTI took too long to answer, so we cannot tell whether your last step arrived. Check it before you send it again. What you entered is still there."
+                    : $"{problem.Reason} What you entered is still there.";
+                ErrorView.Cover(content, new ErrorView(problem.Title, reason, "Back to the page", () =>
+                {
+                    ErrorView.Uncover(content);
+                    return Task.CompletedTask;
+                }));
+            }
+            else
+            {
+                await page.DisplayAlertAsync(problem.Title, problem.Reason, "OK");
+            }
+        }
+        catch (HomeException e)
+        {
+            await page.DisplayAlertAsync("Not completed", Accounts.Sentence(e.Message), "OK");
         }
         catch (TaskCanceledException)
         {

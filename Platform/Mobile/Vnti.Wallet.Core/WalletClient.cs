@@ -646,7 +646,7 @@ public sealed class WalletClient(HttpClient http, IHolderKeyStore keys, ICredent
 /// Pilot anchors: the home service's published list of credential issuers and their country CAs (GET /wallet/trust-anchors),
 /// read once and cached. A production build pins the anchors instead (<see cref="StaticTrustAnchors"/>).
 /// </summary>
-public sealed class HomeTrustAnchors(HttpClient http, Uri homeBaseUrl) : ITrustAnchors
+public sealed class HomeTrustAnchors(HttpClient http, Func<Uri> homeBaseUrl) : ITrustAnchors
 {
     private Dictionary<string, IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>>? _cache;
 
@@ -654,7 +654,7 @@ public sealed class HomeTrustAnchors(HttpClient http, Uri homeBaseUrl) : ITrustA
     {
         if (_cache is null || !_cache.ContainsKey(credentialIssuer))
         {
-            var document = JsonNode.Parse(await http.GetStringAsync(new Uri(homeBaseUrl, "/wallet/trust-anchors"), ct));
+            var document = JsonNode.Parse(await http.GetStringAsync(new Uri(homeBaseUrl(), "/wallet/trust-anchors"), ct));
             _cache = (document?["issuers"] as JsonArray ?? [])
                 .OfType<JsonObject>()
                 .ToDictionary(

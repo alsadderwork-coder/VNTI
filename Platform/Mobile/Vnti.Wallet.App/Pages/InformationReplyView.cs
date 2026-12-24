@@ -1,5 +1,6 @@
 using System.Globalization;
 using Vnti.Wallet.App.Services;
+using Vnti.Wallet.Core.Forms;
 
 namespace Vnti.Wallet.App.Pages;
 
@@ -15,17 +16,16 @@ public sealed class InformationReplyView : ContentView
     private static readonly string[] Accepted = ["application/pdf", "image/jpeg", "image/png"];
 
     private readonly Page _page;
-    private readonly InformationRequestView _request;
+    private readonly List<FormField> _fields = [];
     private readonly Dictionary<string, ReplyFile> _files = [];
-    private readonly Dictionary<string, (FormControlView Control, Func<string> Value)> _fields = [];
+    private readonly Dictionary<string, Func<string>> _values = [];
 
     public InformationReplyView(Page page, HomeApi home, DraftView draft, InformationRequestView request, Func<Task> sent)
     {
         _page = page;
-        _request = request;
         var documents = request.Documents ?? [];
         var asksMore = documents.Count > 0 || request.Form is not null;
-        var answer = new Editor { Placeholder = asksMore ? "Your answer (optional)" : "Your answer", HeightRequest = 120 };
+        var answer = new Editor { HeightRequest = 120 };
         var stack = new VerticalStackLayout
         {
             Spacing = 10,
@@ -39,7 +39,7 @@ public sealed class InformationReplyView : ContentView
 
         for (var i = 0; i < documents.Count; i++)
         {
-            stack.Children.Add(DocumentRow($"rfi-{(i + 1).ToString(CultureInfo.InvariantCulture)}", documents[i]));
+            stack.Children.Add(DocumentField($"rfi-{(i + 1).ToString(CultureInfo.InvariantCulture)}", documents[i]));
         }
 
         if (request.Form is { } form)
@@ -51,18 +51,20 @@ public sealed class InformationReplyView : ContentView
             }
         }
 
-        stack.Children.Add(answer);
+        var answerField = new FormField("Your answer", answer, required: !asksMore, () => asksMore ? null : FieldRules.Required(answer.Text, "Write your answer."));
+        _fields.Add(answerField);
+        stack.Children.Add(answerField);
         var send = new Button { Text = "Send answer" };
         send.Clicked += async (_, _) => await Ui.RunAsync(page, send, async () =>
         {
-            var text = answer.Text?.Trim();
-            if (Missing(text, asksMore) is { } problem)
+            // What the node would refuse, shown under each field.
+            if (!await FormField.CheckAsync(_fields))
             {
-                await page.DisplayAlertAsync("Answer incomplete", problem, "OK");
                 return;
             }
 
-            var answers = _fields.ToDictionary(f => f.Key, f => f.Value.Value());
+            var text = answer.Text?.Trim();
+            var answers = _values.ToDictionary(f => f.Key, f => f.Value());
             await home.RespondAsync(draft.Id, request.Id, string.IsNullOrEmpty(text) ? null : text, answers.Count > 0 ? answers : null, _files.Count > 0 ? [.. _files.Values] : null, CancellationToken.None);
             await sent();
         });
@@ -70,69 +72,38 @@ public sealed class InformationReplyView : ContentView
         Content = Ui.Card(stack);
     }
 
-    /// <summary>What still has to be filled in, as the node would refuse it; null when the answer can be sent.</summary>
-    private string? Missing(string? text, bool asksMore)
-    {
-        if (!asksMore && string.IsNullOrEmpty(text))
-        {
-            return "Write your answer.";
-        }
-
-        var documents = _request.Documents ?? [];
-        for (var i = 0; i < documents.Count; i++)
-        {
-            if (documents[i].Required && !_files.ContainsKey($"rfi-{(i + 1).ToString(CultureInfo.InvariantCulture)}"))
-            {
-                return $"Attach \"{documents[i].Name}\".";
-            }
-        }
-
-        if (_fields.Values.FirstOrDefault(f => f.Control.Required && (string.IsNullOrEmpty(f.Value()) || (f.Control.Kind == "toggle" && f.Value() != "yes"))) is { Control: { } control } && _request.Form is { } form)
-        {
-            return $"Fill in \"{RichContent.Text(control.Label, form.DefaultLanguage, control.Id)}\".";
-        }
-
-        return null;
-    }
-
-    private View DocumentRow(string code, RequestedDocumentView document)
+    private FormField DocumentField(string code, RequestedDocumentView document)
     {
         var state = Ui.Note("Not attached yet · PDF, JPEG or PNG, up to 5 MB");
         var pick = new Button { Text = "Choose file", Style = Ui.Style("SecondaryButton") };
         var photo = new Button { Text = "Take photo", Style = Ui.Style("SecondaryButton"), IsVisible = MediaPicker.Default.IsCaptureSupported };
+        var field = new FormField(document.Name, new VerticalStackLayout { Spacing = 4, Children = { state, new HorizontalStackLayout { Spacing = 8, Children = { pick, photo } } } },
+            document.Required, () => !document.Required || _files.ContainsKey(code) ? null : "Attach this document.");
+        _fields.Add(field);
         pick.Clicked += async (_, _) => await Ui.RunAsync(_page, pick, async () =>
         {
             if (await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = document.Name, FileTypes = FileTypes }) is { } file)
             {
-                await AttachAsync(code, file, state);
+                await AttachAsync(code, file, state, field);
             }
         });
         photo.Clicked += async (_, _) => await Ui.RunAsync(_page, photo, async () =>
         {
             if (await MediaPicker.Default.CapturePhotoAsync() is { } shot)
             {
-                await AttachAsync(code, shot, state);
+                await AttachAsync(code, shot, state, field);
             }
         });
 
-        return new VerticalStackLayout
-        {
-            Spacing = 4,
-            Children =
-            {
-                new Label { Text = document.Name + (document.Required ? string.Empty : " (optional)"), FontAttributes = FontAttributes.Bold },
-                state,
-                new HorizontalStackLayout { Spacing = 8, Children = { pick, photo } },
-            },
-        };
+        return field;
     }
 
-    private async Task AttachAsync(string code, FileResult file, Label state)
+    private async Task AttachAsync(string code, FileResult file, Label state, FormField field)
     {
         var mediaType = ApplyPage.MediaTypeOf(file);
         if (!Accepted.Contains(mediaType))
         {
-            await _page.DisplayAlertAsync("File not accepted", "Send a PDF, JPEG or PNG file.", "OK");
+            field.Fail("Send a PDF, JPEG or PNG file.");
             return;
         }
 
@@ -142,11 +113,12 @@ public sealed class InformationReplyView : ContentView
         var others = _files.Where(f => f.Key != code).Sum(f => (long)f.Value.ContentBase64.Length * 3 / 4);
         if (buffer.Length > MaxFileBytes || others + buffer.Length > MaxTotalBytes)
         {
-            await _page.DisplayAlertAsync("File too large", "Each file may be at most 5 MB, and all files together at most 10 MB.", "OK");
+            field.Fail("Each file may be at most 5 MB, and all files together at most 10 MB.");
             return;
         }
 
         _files[code] = new ReplyFile(code, file.FileName, mediaType, Convert.ToBase64String(buffer.ToArray()));
+        field.Changed();
         state.Text = $"Attached: {file.FileName} ({(buffer.Length / 1024.0).ToString("0", CultureInfo.CurrentCulture)} KB)";
     }
 
@@ -154,43 +126,44 @@ public sealed class InformationReplyView : ContentView
     private View Control(InformationFormView form, FormControlView control)
     {
         var lang = form.DefaultLanguage;
-        var label = RichContent.Text(control.Label, lang, control.Id) + (control.Required || control.Kind == "heading" ? string.Empty : " (optional)");
-        View input;
+        var label = RichContent.Text(control.Label, lang, control.Id);
+        var hint = RichContent.Text(control.Hint, lang);
+        FormField field;
         switch (control.Kind)
         {
             case "heading":
-                return Ui.SectionTitle(label);
+                return hint is { Length: > 0 } ? new VerticalStackLayout { Spacing = 2, Children = { Ui.SectionTitle(label), Ui.Note(hint) } } : Ui.SectionTitle(label);
             case "comboList":
                 var options = form.Lookups?.GetValueOrDefault(control.Lookup ?? string.Empty) ?? [];
-                var picker = new Picker { Title = label };
+                var picker = new Picker { Title = "Select" };
                 foreach (var option in options)
                 {
                     picker.Items.Add(RichContent.Text(option.Label, lang, option.Code));
                 }
 
-                _fields[control.Id] = (control, () => picker.SelectedIndex >= 0 ? options[picker.SelectedIndex].Code : string.Empty);
-                input = picker;
+                _values[control.Id] = () => picker.SelectedIndex >= 0 ? options[picker.SelectedIndex].Code : string.Empty;
+                field = FormField.Choice(label, picker, "Select an answer.", control.Required, hint);
                 break;
             case "toggle":
-                var toggle = new Switch();
-                _fields[control.Id] = (control, () => toggle.IsToggled ? "yes" : "no");
-                input = new HorizontalStackLayout { Spacing = 8, Children = { toggle, new Label { Text = label, VerticalOptions = LayoutOptions.Center } } };
+                var toggle = new Switch { HorizontalOptions = LayoutOptions.Start };
+                _values[control.Id] = () => toggle.IsToggled ? "yes" : "no";
+                field = new FormField(label, toggle, control.Required, () => control.Required && !toggle.IsToggled ? "Confirm this to continue." : null, hint);
                 break;
             case "textarea":
-                var area = new Editor { Placeholder = label, HeightRequest = 100 };
-                _fields[control.Id] = (control, () => area.Text?.Trim() ?? string.Empty);
-                input = area;
+                var area = new Editor { HeightRequest = 100 };
+                _values[control.Id] = () => area.Text?.Trim() ?? string.Empty;
+                field = new FormField(label, area, control.Required, () => control.Required ? FieldRules.Required(area.Text, "Fill in this field.") : null, hint);
                 break;
             default:
-                var entry = Ui.Field(label + (control.Kind == "datepicker" ? " (yyyy-mm-dd)" : string.Empty));
-                _fields[control.Id] = (control, () => entry.Text?.Trim() ?? string.Empty);
-                input = entry;
+                var isDate = control.Kind == "datepicker";
+                var entry = Ui.Field(isDate ? "yyyy-mm-dd" : string.Empty);
+                _values[control.Id] = () => entry.Text?.Trim() ?? string.Empty;
+                field = FormField.Text(label, entry, v => (control.Required ? FieldRules.Required(v, "Fill in this field.") : null) ?? (isDate ? FieldRules.Date(v) : null), control.Required, hint);
                 break;
         }
 
-        return RichContent.Text(control.Hint, lang) is { Length: > 0 } hint
-            ? new VerticalStackLayout { Spacing = 2, Children = { input, Ui.Note(hint) } }
-            : input;
+        _fields.Add(field);
+        return field;
     }
 
     private static FilePickerFileType FileTypes => new(new Dictionary<DevicePlatform, IEnumerable<string>>

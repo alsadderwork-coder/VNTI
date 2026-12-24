@@ -27,7 +27,11 @@ public sealed class HomeApi(HttpClient http)
 
     public static Uri BaseUrl => AppSettings.HomeBaseUrl;
 
-    public async Task<bool> RestoreAsync() => await SecureStorage.Default.GetAsync(RefreshKey) is not null && await RefreshAsync();
+    /// <summary>
+    /// Restores the saved session at start, under the opening's own screen. False means there is none, or the service ended
+    /// it; a service that cannot be reached throws, and the session is kept for the next try.
+    /// </summary>
+    public async Task<bool> RestoreAsync() => await SecureStorage.Default.GetAsync(RefreshKey) is not null && await RefreshAsync(quiet: true);
 
     public async Task SignInAsync(string email, string password, CancellationToken ct)
     {
@@ -55,7 +59,7 @@ public sealed class HomeApi(HttpClient http)
             {
                 using var _ = await http.PostAsJsonAsync(Url("/auth/v1/logout"), new { refreshToken = refresh });
             }
-            catch (HttpRequestException)
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
             {
                 // Signing out locally does not depend on reaching the home service.
             }
@@ -74,7 +78,7 @@ public sealed class HomeApi(HttpClient http)
 
     /// <summary>ADR-063: the home service's Active/Chip Authentication challenge, asked while the passport is still on the phone.</summary>
     public Task<ChipChallengeView> ChipChallengeAsync(byte[]? dg14, byte[]? dg15, CancellationToken ct) =>
-        SendAsync<ChipChallengeView>(HttpMethod.Post, "/api/traveller/profile/chip/challenge", new { dg14 = dg14 is null ? null : Convert.ToBase64String(dg14), dg15 = dg15 is null ? null : Convert.ToBase64String(dg15) }, ct);
+        SendAsync<ChipChallengeView>(HttpMethod.Post, "/api/traveller/profile/chip/challenge", new { dg14 = dg14 is null ? null : Convert.ToBase64String(dg14), dg15 = dg15 is null ? null : Convert.ToBase64String(dg15) }, ct, quiet: true);
 
     /// <summary>ADR-075: opens one live face capture with the home country's identity provider.</summary>
     public Task<IdentityCaptureView> StartIdentityCaptureAsync(CancellationToken ct) =>
@@ -172,11 +176,12 @@ public sealed class HomeApi(HttpClient http)
 
     private Task<T> GetAsync<T>(string path, CancellationToken ct) => SendAsync<T>(HttpMethod.Get, path, null, ct);
 
-    private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken ct)
+    private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken ct, bool quiet = false)
     {
         for (var attempt = 0; ; attempt++)
         {
             using var request = new HttpRequestMessage(method, Url(path));
+            request.Options.Set(BusyHandler.Quiet, quiet);
             if (body is not null)
             {
                 request.Content = JsonContent.Create(body, options: Json);
@@ -188,7 +193,7 @@ public sealed class HomeApi(HttpClient http)
             }
 
             using var response = await http.SendAsync(request, ct);
-            if (response.StatusCode == HttpStatusCode.Unauthorized && attempt == 0 && await RefreshAsync())
+            if (response.StatusCode == HttpStatusCode.Unauthorized && attempt == 0 && await RefreshAsync(quiet))
             {
                 continue;
             }
@@ -208,7 +213,7 @@ public sealed class HomeApi(HttpClient http)
         }
     }
 
-    private async Task<bool> RefreshAsync()
+    private async Task<bool> RefreshAsync(bool quiet)
     {
         await _refresh.WaitAsync();
         try
@@ -218,7 +223,15 @@ public sealed class HomeApi(HttpClient http)
                 return false;
             }
 
-            using var response = await http.PostAsJsonAsync(Url("/auth/v1/refresh"), new { refreshToken = refresh });
+            using var request = new HttpRequestMessage(HttpMethod.Post, Url("/auth/v1/refresh")) { Content = JsonContent.Create(new { refreshToken = refresh }, options: Json) };
+            request.Options.Set(BusyHandler.Quiet, quiet);
+            using var response = await http.SendAsync(request);
+            if (response.StatusCode >= HttpStatusCode.InternalServerError)
+            {
+                // The service is in trouble, not the session: keep it and say so.
+                await EnsureAsync(response, CancellationToken.None);
+            }
+
             if (!response.IsSuccessStatusCode)
             {
                 End();
@@ -227,10 +240,6 @@ public sealed class HomeApi(HttpClient http)
 
             await StoreTokensAsync(response, CancellationToken.None);
             return true;
-        }
-        catch (HttpRequestException)
-        {
-            return false;
         }
         finally
         {

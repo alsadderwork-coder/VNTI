@@ -33,7 +33,7 @@ public sealed class WalletAppFlowTests(PostgresFixture postgres)
         var keys = new SimulatedAndroidKeyStore(stack.Secrets.Android.TestRootKeyPath, stack.Secrets.Android.TestRootPath);
         var store = new InMemoryCredentialStore();
         var anchors = new StaticTrustAnchors(new Dictionary<string, IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>> { ["http://node-tt"] = stack.CredentialRoots("TT") });
-        var provider = new HomeWalletProvider(phone, new Uri("http://home-tt"));
+        var provider = new HomeWalletProvider(phone, () => new Uri("http://home-tt"));
         var wallet = new WalletClient(phone, keys, store, anchors, TimeProvider.System, new WalletOptions { AllowHttp = true, HomeCountry = () => "TT" }, provider);
 
         // ADR-027: the offer carries both grants; the app uses the authorisation code flow with sign-in at the home service.

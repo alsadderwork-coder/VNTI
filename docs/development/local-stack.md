@@ -178,10 +178,20 @@ The traveller app (`Platform/Mobile/Vnti.Wallet.App`, ADR-027) runs against this
 
    (PowerShell: `$env:VNTI_PUBLIC_HOST="192.168.1.20"` first.) The containers call the nodes' public addresses for payment webhooks, so Docker must be able to reach that address too, which it normally can.
 3. Build and install the app with the phone connected by USB and developer mode on: from Visual Studio (Android target), or `dotnet build Platform/Mobile/Vnti.Wallet.App -t:Run -f net10.0-android`. That needs exactly one workload, `dotnet workload install maui-android`, plus the Android SDK and a JDK (Visual Studio's ".NET Multi-platform App UI development" installs both; otherwise pass `-p:AndroidSdkDirectory=<sdk folder>`). No Tizen, iOS or Windows workload is needed. `scripts/build-mobile.sh` also builds the shared `net10.0` library target, which is opt-in (`VntiSharedTarget=true`).
-4. In the app, open Settings, choose the home country (JM or TT) and set its address to `http://192.168.1.20:5101` for JM or `:5102` for TT, save and restart the app. The defaults (`http://10.0.2.2:5101` and `:5102`) are the Android emulator's address for this computer. A traveller whose nationality is neither JAM nor TTO ticks "the latest member country I visited" on the profile; a JAM national cannot register at the TT home, and the reverse.
+4. In the app, press "Test build · server ... · Change" at the bottom of the first screen and enter this computer's address, for example `192.168.1.20` (no `http://`, no port). The defaults are `10.0.2.2` on the emulator and `localhost` on a phone, for a phone on the cable (next section). After sign-in, Settings can also take a full address for one country.
 5. Register or sign in, add a passport, verify identity (needs the real provider, next section; the app has no simulated selfie), apply, pay in the browser, and add the granted authorisation to the wallet. Verification e-mails and wallet codes arrive in the simulator mailbox (port 5300).
 
 Local settings differ from deployments on purpose: the home services accept software holder keys and devices with an unlocked bootloader, and nodes accept any key storage level. The Android emulator's key attestation is not expected to chain to Google's roots, so use a phone for anything beyond the screens.
+
+### Phone on the USB cable, without a shared network
+
+The phone's `localhost` can be carried to this computer over the cable. With USB debugging on and the phone connected:
+
+```powershell
+foreach ($port in 5101, 5102, 5109, 41101, 5300) { adb -d reverse "tcp:$port" "tcp:$port" }
+```
+
+These are the home services of JM, TT and JO, the Face API and the simulators. A test build uses `localhost` on a phone by itself, so nothing is typed in the app. Repeat the command after the cable was unplugged. For the face check set `VNTI_KYC_PUBLIC_URL="http://localhost:41101"` in the next section. Payment pages and adding to the wallet use the public addresses written with the secrets. Over the cable they need secrets generated without `VNTI_PUBLIC_HOST` and their own ports forwarded too (traveller portals, nodes); that has not been tested.
 
 ## Real identity check on the phone (ADR-075)
 

@@ -36,7 +36,7 @@ public static class MauiProgram
         });
 
         builder.Services.AddSingleton(TimeProvider.System);
-        builder.Services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(30) });
+        builder.Services.AddSingleton(_ => new HttpClient(new BusyHandler(new HttpClientHandler())) { Timeout = TimeSpan.FromSeconds(30) });
 #if ANDROID
         // Hardware-backed, attested keys (ADR-027); NFC chip reading and on-device MRZ recognition.
         builder.Services.AddSingleton<IHolderKeyStore, Droid.AndroidKeystoreHolderKeyStore>();
@@ -57,9 +57,9 @@ public static class MauiProgram
 #else
         builder.Services.AddSingleton(new WalletOptions { HomeCountry = () => AppSettings.HomeCountry });
 #endif
-        builder.Services.AddSingleton<ITrustAnchors>(sp => new HomeTrustAnchors(sp.GetRequiredService<HttpClient>(), AppSettings.HomeBaseUrl));
+        builder.Services.AddSingleton<ITrustAnchors>(sp => new HomeTrustAnchors(sp.GetRequiredService<HttpClient>(), () => AppSettings.HomeBaseUrl));
         // The home country's traveller service is the wallet provider: it attests the app instance and its keys for the issuers (HAIP).
-        builder.Services.AddSingleton<IWalletProvider>(sp => new HomeWalletProvider(sp.GetRequiredService<HttpClient>(), AppSettings.HomeBaseUrl));
+        builder.Services.AddSingleton<IWalletProvider>(sp => new HomeWalletProvider(sp.GetRequiredService<HttpClient>(), () => AppSettings.HomeBaseUrl));
         builder.Services.AddSingleton(sp => new WalletClient(
             sp.GetRequiredService<HttpClient>(),
             sp.GetRequiredService<IHolderKeyStore>(),

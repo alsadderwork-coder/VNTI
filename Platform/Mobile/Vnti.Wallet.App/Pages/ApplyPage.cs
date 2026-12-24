@@ -1,5 +1,6 @@
 using System.Globalization;
 using Vnti.Wallet.App.Services;
+using Vnti.Wallet.Core.Forms;
 
 namespace Vnti.Wallet.App.Pages;
 
@@ -13,6 +14,8 @@ public sealed class ApplyPage : ContentPage
     private readonly HomeApi _home;
     private readonly VerticalStackLayout _products = new() { Spacing = 12 };
     private readonly List<Row> _rows = [];
+    private readonly List<FormField> _homeDocuments = [];
+    private readonly FormField _countries;
     private List<AttachmentView> _uploads = [];
 
     /// <summary>The home country's own approval, when it asks for documents; its files are kept in the profile ('*').</summary>
@@ -27,7 +30,13 @@ public sealed class ApplyPage : ContentPage
         Title = "Apply";
         var consent = new CheckBox();
         var submit = new Button { Text = "Submit applications" };
-        submit.Clicked += async (_, _) => await Ui.RunAsync(this, submit, () => SubmitAsync(consent));
+        _countries = new FormField("Countries", Ui.Note("Select at least one country."), required: true, () => _rows.Any(r => r.Selected.IsChecked) ? null : "Select at least one country.");
+        var text = FormField.Caption("I consent to sending my verified profile, answers, documents and face photos (the photo from my passport and the photo taken in my identity check) to the destinations I selected. When I ask for clearance for a trip, the photo taken for it also goes to that destination. Fingerprints, iris data and biometric templates are not sent. The service of the country where I registered sends them for me and can see which destinations I apply to, what I send, and the status (not the reasons) of my trip clearances.", required: true);
+        text.FontSize = 13;
+        text.WidthRequest = 280;
+        var consentField = new FormField(null, new HorizontalStackLayout { Spacing = 8, Children = { consent, text } }, required: true,
+            () => consent.IsChecked ? null : "Each country receives your profile, answers and documents only with your consent.");
+        submit.Clicked += async (_, _) => await Ui.RunAsync(this, submit, () => SubmitAsync(consentField));
 
         // ADR-028: choosing every destination is one tap; nothing is sent until the traveller submits with consent.
         var selectAll = new Button { Text = "Select all destinations", Style = Ui.Style("LinkButton") };
@@ -42,9 +51,10 @@ public sealed class ApplyPage : ContentPage
         Content = Ui.Page(
             Ui.Hero("Where are you going?", "VNTI pre-clearance", "Choose the member countries. Each decides independently under its own law; a grant from one is not a grant from another."),
             _mode,
+            _countries,
             selectAll,
             _products,
-            Ui.Card(new HorizontalStackLayout { Spacing = 8, Children = { consent, new Label { Text = "I consent to sending my verified profile, answers, documents and face photos (the photo from my passport and the photo taken in my identity check) to the destinations I selected. When I ask for clearance for a trip, the photo taken for it also goes to that destination. Fingerprints, iris data and biometric templates are not sent. The service of the country where I registered sends them for me and can see which destinations I apply to, what I send, and the status (not the reasons) of my trip clearances.", VerticalOptions = LayoutOptions.Center, WidthRequest = 280, FontSize = 13 } } }),
+            Ui.Card(consentField),
             submit);
     }
 
@@ -53,39 +63,17 @@ public sealed class ApplyPage : ContentPage
         base.OnAppearing();
         if (_rows.Count == 0)
         {
-            await Ui.RunAsync(this, null, LoadAsync);
+            await Ui.LoadAsync(this, LoadAsync);
             await Ui.EnterAsync(_products);
         }
     }
 
-    private async Task SubmitAsync(CheckBox consent)
+    private async Task SubmitAsync(FormField consent)
     {
         var chosen = _rows.Where(r => r.Selected.IsChecked).ToList();
-        if (chosen.Count == 0)
+        // ADR-040: the home refuses a submission without the required documents; every gap is shown under its field first.
+        if (!await FormField.CheckAsync([_countries, .. _homeDocuments, .. chosen.SelectMany(r => r.Fields), consent]))
         {
-            await DisplayAlertAsync("Choose a destination", "Select at least one service.", "OK");
-            return;
-        }
-
-        // ADR-040: the home refuses a submission without the required documents; say which first.
-        var missing = chosen.SelectMany(r => (r.Item.Publication.Attachments ?? [])
-            .Where(a => a.Required && !_uploads.Any(u => ((u.Destination == r.Item.Destination && u.ProductCode == r.Item.ProductCode) || u.Destination == "*") && u.RequirementCode == a.Code))
-            .Select(a => RichContent.Text(a.Label, r.Item.Publication.DefaultLanguage, a.Code))).ToList();
-        if (_homeAsking is { } asking)
-        {
-            missing.InsertRange(0, (asking.Publication.Attachments ?? []).Where(a => a.Required && !_uploads.Any(u => u.Destination == "*" && u.RequirementCode == a.Code))
-                .Select(a => RichContent.Text(a.Label, asking.Publication.DefaultLanguage, a.Code)));
-        }
-
-        if (missing.Count > 0)
-        {
-            await DisplayAlertAsync("Documents needed", string.Join("\n", missing.Distinct()), "OK");
-            return;
-        }
-
-        if (!consent.IsChecked)
-        {
-            await DisplayAlertAsync("Consent needed", "Each destination receives your profile, answers and documents only with your consent.", "OK");
             return;
         }
 
@@ -151,6 +139,9 @@ public sealed class ApplyPage : ContentPage
 
     private async Task LoadAsync()
     {
+        // After a failure in the middle, Try again starts from an empty list.
+        _products.Children.Clear();
+        _rows.Clear();
         var catalogue = await _home.CatalogueAsync(CancellationToken.None);
         _uploads = await _home.AttachmentsAsync(CancellationToken.None);
         _open = (await _home.SubmissionsAsync(CancellationToken.None)).FirstOrDefault(x => x.Open);
@@ -169,6 +160,7 @@ public sealed class ApplyPage : ContentPage
 
         // The home country's approval may ask for documents of its own; a country added later goes under that approval.
         _homeAsking = null;
+        _homeDocuments.Clear();
         if (_open is null && await _home.FirstApprovalAsync(CancellationToken.None) is { Kind: "home", Country: { } own, Publication: { Attachments.Count: > 0 } publication } first)
         {
             _homeAsking = new CatalogueItem("*", "*", 0, first.ProductName ?? Countries.Name(own), publication);
@@ -176,7 +168,9 @@ public sealed class ApplyPage : ContentPage
             rows.Children.Add(new Label { Text = $"{Countries.Name(own)}: {_homeAsking.Name}", FontAttributes = FontAttributes.Bold, FontSize = 16 });
             foreach (var requirement in publication.Attachments!)
             {
-                rows.Children.Add(DocumentRow(_homeAsking, requirement));
+                var document = DocumentField(_homeAsking, requirement);
+                _homeDocuments.Add(document);
+                rows.Children.Add(document);
             }
 
             _products.Children.Add(Ui.Card(rows));
@@ -199,38 +193,40 @@ public sealed class ApplyPage : ContentPage
         var lang = p.DefaultLanguage;
         var answers = new Dictionary<string, Func<string>>();
         var details = new VerticalStackLayout { Spacing = 8, IsVisible = false };
+        var fields = new List<FormField>();
         foreach (var q in p.Questions)
         {
-            var label = RichContent.Text(q.Labels, lang, q.Label) + (q.Required ? string.Empty : " (optional)");
+            var label = RichContent.Text(q.Labels, lang, q.Label);
+            var hint = RichContent.Text(q.Hint, lang);
             if (q.Kind == "choice")
             {
                 // ADR-042: the traveller picks a label in their language; the answer is the option's code.
                 var options = p.Lookups?.GetValueOrDefault(q.Lookup ?? string.Empty) ?? [];
-                var picker = new Picker { Title = label };
+                var picker = new Picker { Title = "Select" };
                 foreach (var option in options)
                 {
                     picker.Items.Add(RichContent.Text(option.Label, lang, option.Code));
                 }
 
                 answers[q.Id] = () => picker.SelectedIndex >= 0 ? options[picker.SelectedIndex].Code : string.Empty;
-                details.Children.Add(picker);
+                fields.Add(FormField.Choice(label, picker, "Select an answer.", q.Required, hint));
             }
             else
             {
-                var entry = Ui.Field(label + (q.Kind == "date" ? " (yyyy-mm-dd)" : string.Empty), keyboard: q.Kind == "number" ? Keyboard.Numeric : Keyboard.Default);
+                var entry = Ui.Field(q.Kind == "date" ? "yyyy-mm-dd" : string.Empty, keyboard: q.Kind == "number" ? Keyboard.Numeric : Keyboard.Default);
                 answers[q.Id] = () => entry.Text?.Trim() ?? string.Empty;
-                details.Children.Add(entry);
-            }
-
-            if (RichContent.Text(q.Hint, lang) is { Length: > 0 } hint)
-            {
-                details.Children.Add(Ui.Note(hint));
+                fields.Add(FormField.Text(label, entry, v => (q.Required ? FieldRules.Required(v, "Answer this question.") : null) ?? (q.Kind == "date" ? FieldRules.Date(v) : null), q.Required, hint));
             }
         }
 
         foreach (var requirement in p.Attachments ?? [])
         {
-            details.Children.Add(DocumentRow(item, requirement));
+            fields.Add(DocumentField(item, requirement));
+        }
+
+        foreach (var field in fields)
+        {
+            details.Children.Add(field);
         }
 
         if (p.ExpediteAvailable)
@@ -239,7 +235,11 @@ public sealed class ApplyPage : ContentPage
         }
 
         details.Children.Add(new HorizontalStackLayout { Spacing = 8, Children = { priority, new Label { Text = "Handle this destination first among my applications", VerticalOptions = LayoutOptions.Center } } });
-        selected.CheckedChanged += (_, e) => details.IsVisible = e.Value;
+        selected.CheckedChanged += (_, e) =>
+        {
+            details.IsVisible = e.Value;
+            _countries.Changed();
+        };
 
         var facts = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
         foreach (var fact in ServiceDetailPage.Facts(p))
@@ -251,7 +251,7 @@ public sealed class ApplyPage : ContentPage
         var more = new Button { Text = "Details, fees and documents", Style = Ui.Style("LinkButton") };
         more.Clicked += async (_, _) => await Navigation.PushAsync(new ServiceDetailPage(item, () => selected.IsChecked = true));
 
-        _rows.Add(new Row(item, selected, expedite, priority, answers));
+        _rows.Add(new Row(item, selected, expedite, priority, answers, fields));
         return Ui.Card(
             new HorizontalStackLayout { Spacing = 8, Children = { selected, new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Children = { new Label { Text = Countries.Name(item.Destination), FontAttributes = FontAttributes.Bold, FontSize = 16 }, Ui.Note(item.Name) } } } },
             Ui.Note(RichContent.Text(p.Content?.Summary, p.DefaultLanguage, p.Description)),
@@ -262,49 +262,48 @@ public sealed class ApplyPage : ContentPage
     }
 
     /// <summary>One requested document: its state and buttons to pick a file or take a photo.</summary>
-    private View DocumentRow(CatalogueItem item, AttachmentRequirement requirement)
+    private FormField DocumentField(CatalogueItem item, AttachmentRequirement requirement)
     {
         var lang = item.Publication.DefaultLanguage;
         var state = Ui.Note(StateOf(item, requirement));
         var pick = new Button { Text = "Choose file", Style = Ui.Style("SecondaryButton") };
         var photo = new Button { Text = "Take photo", Style = Ui.Style("SecondaryButton"), IsVisible = MediaPicker.Default.IsCaptureSupported && requirement.Accepted.Contains("image/jpeg") };
+        var field = new FormField(RichContent.Text(requirement.Label, lang, requirement.Code), new VerticalStackLayout
+        {
+            Spacing = 4,
+            Children = { Ui.Note(RichContent.Text(requirement.Hint, lang)), state, new HorizontalStackLayout { Spacing = 8, Children = { pick, photo } } },
+        }, requirement.Required, () => !requirement.Required || Has(item, requirement) ? null : "Attach this document.");
         pick.Clicked += async (_, _) => await Ui.RunAsync(this, pick, async () =>
         {
             var file = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = RichContent.Text(requirement.Label, lang, requirement.Code), FileTypes = FileTypes(requirement) });
             if (file is not null)
             {
-                await UploadAsync(item, requirement, file, state);
+                await UploadAsync(item, requirement, file, state, field);
             }
         });
         photo.Clicked += async (_, _) => await Ui.RunAsync(this, photo, async () =>
         {
             if (await MediaPicker.Default.CapturePhotoAsync() is { } shot)
             {
-                await UploadAsync(item, requirement, shot, state);
+                await UploadAsync(item, requirement, shot, state, field);
             }
         });
 
-        return new VerticalStackLayout
-        {
-            Spacing = 4,
-            Children =
-            {
-                new Label { Text = RichContent.Text(requirement.Label, lang, requirement.Code) + (requirement.Required ? string.Empty : " (optional)"), FontAttributes = FontAttributes.Bold },
-                Ui.Note(RichContent.Text(requirement.Hint, lang)),
-                state,
-                new HorizontalStackLayout { Spacing = 8, Children = { pick, photo } },
-            },
-        };
+        return field;
     }
 
-    private async Task UploadAsync(CatalogueItem item, AttachmentRequirement requirement, FileResult file, Label state)
+    /// <summary>A document counts when it was sent for this country's service, or is kept in the profile ('*').</summary>
+    private bool Has(CatalogueItem item, AttachmentRequirement requirement) =>
+        _uploads.Any(u => ((u.Destination == item.Destination && u.ProductCode == item.ProductCode) || u.Destination == "*") && u.RequirementCode == requirement.Code);
+
+    private async Task UploadAsync(CatalogueItem item, AttachmentRequirement requirement, FileResult file, Label state, FormField field)
     {
         await using var stream = await file.OpenReadAsync();
         using var buffer = new MemoryStream();
         await stream.CopyToAsync(buffer);
         if (buffer.Length > requirement.MaxSizeKb * 1024L)
         {
-            await DisplayAlertAsync("File too large", $"The file must be at most {requirement.MaxSizeKb.ToString(CultureInfo.InvariantCulture)} KB.", "OK");
+            field.Fail($"The file is too large. Send one of at most {requirement.MaxSizeKb.ToString(CultureInfo.InvariantCulture)} KB.");
             return;
         }
 
@@ -312,6 +311,7 @@ public sealed class ApplyPage : ContentPage
         var uploaded = await _home.UploadAttachmentAsync(item.Destination, item.ProductCode, requirement.Code, file.FileName, mediaType, buffer.ToArray(), CancellationToken.None);
         _uploads.RemoveAll(u => u.Destination == uploaded.Destination && u.ProductCode == uploaded.ProductCode && u.RequirementCode == uploaded.RequirementCode);
         _uploads.Add(uploaded);
+        field.Changed();
         state.Text = StateOf(item, requirement);
         state.IsVisible = true;
     }
@@ -346,5 +346,5 @@ public sealed class ApplyPage : ContentPage
         [DevicePlatform.iOS] = requirement.Accepted.Select(m => m switch { "application/pdf" => "com.adobe.pdf", "image/png" => "public.png", _ => "public.jpeg" }),
     });
 
-    private sealed record Row(CatalogueItem Item, CheckBox Selected, Switch Expedite, Switch Priority, Dictionary<string, Func<string>> Answers);
+    private sealed record Row(CatalogueItem Item, CheckBox Selected, Switch Expedite, Switch Priority, Dictionary<string, Func<string>> Answers, List<FormField> Fields);
 }
