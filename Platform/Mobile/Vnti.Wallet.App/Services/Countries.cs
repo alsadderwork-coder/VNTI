@@ -15,6 +15,16 @@ public static class Countries
     public static string Name(string code)
     {
         var alpha2 = code.Length == 3 && Alpha3.TryGetValue(code, out var two) ? two : code;
+#if ANDROID
+        // .NET runs without culture data here (InvariantGlobalization), where RegionInfo knows only the code. Android has the names.
+        if (alpha2.Length != 2 || !alpha2.All(char.IsAsciiLetter))
+        {
+            return code;
+        }
+
+        using var region = new Java.Util.Locale.Builder().SetRegion(alpha2)!.Build();
+        return region?.GetDisplayCountry(Java.Util.Locale.English!) is { Length: > 0 } name ? name : code;
+#else
         try
         {
             return alpha2.Length == 2 ? new RegionInfo(alpha2).DisplayName : code;
@@ -23,5 +33,6 @@ public static class Countries
         {
             return code;
         }
+#endif
     }
 }

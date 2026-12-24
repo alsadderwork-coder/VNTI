@@ -47,6 +47,8 @@ No package was added.
 ## Consequences
 
 - The waiting screen exists on Android only. The iOS app is not delivered (O16); its fallback is the disabled button.
+- The walk on the emulator showed that the app wrote country codes instead of names on Android: the build carries no culture
+  data. Names now come from Android, in English like the rest of the app.
 - The app cannot tell whether a request that timed out was carried out, and says so.
 - The wallet provider and trust anchor addresses are now read at each call, so signing in with another country needs no
   restart.
