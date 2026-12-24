@@ -25,7 +25,7 @@
 
 <div class="grid gap-4">
 	<PageHeader title={t('nav.verifiers')} subtitle={t('ver.description')} icon={ScanLine} />
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 	<Table columns={[t('ver.clientId'), t('case.name'), t('ver.claimSet'), t('staff.active'), t('ver.registered')]}>
 					{#each data.verifiers as v (v.id)}

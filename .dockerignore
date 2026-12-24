@@ -6,4 +6,5 @@
 **/build
 **/TestResults
 Platform/Cloud/secrets
+Platform/Cloud/local
 docs

@@ -48,7 +48,7 @@
 	</CardHeader>
 	<CardContent>
 		<svelte:element this={embedded ? 'div' : 'form'} method={embedded ? undefined : 'POST'} action={embedded ? undefined : `${action}?/personal`} class="grid gap-4 sm:grid-cols-2">
-			{#if form?.section === 'personal' && form.error}<Alert variant="destructive" class="sm:col-span-2">{form.error}</Alert>{/if}
+			{#if form?.section === 'personal' && form.error}<Alert variant="destructive" formError class="sm:col-span-2">{form.error}</Alert>{/if}
 			{#if form?.section === 'personal' && form.saved}<Alert class="sm:col-span-2">{t('profile.saved')}</Alert>{/if}
 			<Label>{t('field.givenNames')}<Input name="givenNames" required value={profile.personal?.givenNames ?? ''} /></Label>
 			<Label>{t('field.surname')}<Input name="surname" required value={profile.personal?.surname ?? ''} /></Label>

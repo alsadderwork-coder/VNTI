@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '@vnti/ui/enhance';
 	import { untrack } from 'svelte';
 	import { Briefcase, FolderOpen, Landmark, Languages, MapPin, ScanFace, Stamp, UserRound } from '@lucide/svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
@@ -22,6 +22,8 @@
 	import EmployerFields from '#lib/profile/EmployerFields.svelte';
 	import ProfileDocuments from '#lib/profile/ProfileDocuments.svelte';
 	import PersonalCard from '#lib/profile/PersonalCard.svelte';
+	import IdentityProblem from '#lib/profile/IdentityProblem.svelte';
+	import OtherDocumentsCard from '#lib/profile/OtherDocumentsCard.svelte';
 	import PassportCard from '#lib/profile/PassportCard.svelte';
 	import { documentTypes } from '#lib/profile/documents.js';
 	import { statusVariant } from '#lib/index.js';
@@ -68,7 +70,9 @@
 	<form method="POST" action="?/save" enctype="multipart/form-data" class="grid gap-4" use:enhance={() => ({ update }) => update({ reset: false })}>
 		<PersonalCard {data} {form} embedded />
 
-		<PassportCard {data} {form} embedded />
+		<PassportCard {data} {form} history />
+
+		<OtherDocumentsCard {data} {form} />
 
 		<Card>
 			<CardHeader icon={Languages}>
@@ -76,7 +80,7 @@
 				<CardDescription>{t('profile.names.lead')}</CardDescription>
 			</CardHeader>
 			<CardContent class="grid gap-3">
-				{#if form?.section === 'names' && form.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+				{#if form?.section === 'names' && form.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 				<input type="hidden" name="names" value={JSON.stringify(names.filter((n) => n.givenNames.trim() || n.surname.trim()))} />
 				{#each names as n, i (i)}
 					<div class="grid items-end gap-3 rounded-lg border p-3 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
@@ -99,7 +103,7 @@
 				<CardDescription>{t('profile.contact.lead')}</CardDescription>
 			</CardHeader>
 			<CardContent class="grid gap-4 sm:grid-cols-2">
-				{#if form?.section === 'contact' && form?.error}<Alert variant="destructive" class="sm:col-span-2">{form.error}</Alert>{/if}
+				{#if form?.section === 'contact' && form?.error}<Alert variant="destructive" formError class="sm:col-span-2">{form.error}</Alert>{/if}
 				<input type="hidden" name="contactHad" value={profile.contact ? '1' : ''} />
 				<Label class="sm:col-span-2">{t('profile.contact.line1')}<Input name="addressLine1" maxlength={120} autocomplete="address-line1" value={profile.contact?.addressLine1 ?? ''} /></Label>
 				<Label class="sm:col-span-2">{t('profile.contact.line2')}<Input name="addressLine2" maxlength={120} autocomplete="address-line2" value={profile.contact?.addressLine2 ?? ''} /></Label>
@@ -119,7 +123,7 @@
 				<CardDescription>{t('profile.employer.lead')}</CardDescription>
 			</CardHeader>
 			<CardContent class="grid gap-4">
-				{#if form?.section === 'employer' && form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+				{#if form?.section === 'employer' && form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 				<EmployerFields employer={data.employer} locale={data.locale} />
 			</CardContent>
 		</Card>
@@ -130,7 +134,7 @@
 			<CardDescription>{t('profile.identity.lead')}</CardDescription>
 		</CardHeader>
 		<CardContent class="grid gap-4">
-			{#if data.identityResult}<Alert variant="destructive">{data.identityResult}</Alert>{:else if data.identityResult === null}<Alert>{t('profile.identity.verified')}</Alert>{/if}
+			{#if data.identityResult}<IdentityProblem text={data.identityResult} registerUrl={data.registerUrl} {t} />{:else if data.identityResult === null}<Alert>{t('profile.identity.verified')}</Alert>{/if}
 			{#if data.identityCapture}
 				<div class="flex flex-wrap items-center justify-between gap-3">
 					<p class="text-sm text-muted-foreground">{t('profile.identity.hosted')}</p>
@@ -139,7 +143,7 @@
 			{:else}
 				<!-- Without a hosted provider (no SIMULATOR_PUBLIC_URL), the capture reference is typed and checked on its own. -->
 				<div class="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-					{#if form?.section === 'identity' && form.error}<Alert variant="destructive" class="col-span-full">{form.error}</Alert>{/if}
+					{#if form?.section === 'identity' && 'error' in form && form.error}<IdentityProblem text={form.error} registerUrl={data.registerUrl} {t} class="col-span-full" />{/if}
 					<Label>{t('profile.identity.faceToken')}<Input name="faceToken" placeholder={t('profile.identity.faceTokenPlaceholder')} /></Label>
 					<Button type="submit" formaction="?/identity" formnovalidate disabled={!activeDocument}>{t('profile.identity.verify')}</Button>
 				</div>
@@ -187,7 +191,7 @@
 			<CardDescription>{t('profile.financial.lead')}</CardDescription>
 		</CardHeader>
 		<CardContent class="grid gap-4">
-			{#if form?.section === 'financial' && form.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+			{#if form?.section === 'financial' && form.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 			<Label>{t('profile.financial.upload')}
 				<Input type="file" name="financialFile" accept="application/pdf,image/jpeg,image/png" />
 			</Label>

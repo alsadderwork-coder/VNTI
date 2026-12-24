@@ -50,7 +50,7 @@
 		{/snippet}
 	</PageHeader>
 	{#if form?.nothing}<Alert>{t('apps.claimNext.none')}</Alert>{/if}
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	<FilterLinks label={t('apps.views')} items={views.map((v) => ({ label: t(`apps.view.${v}`), href: withParam({ view: v === 'all' ? '' : v }), active: (data.filters.view || 'all') === v }))} />
 	<FilterCard submitLabel={t('ui.search')} resetLabel={t('ui.reset')} resetHref="/applications">
 		<input type="hidden" name="view" value={data.filters.view} />

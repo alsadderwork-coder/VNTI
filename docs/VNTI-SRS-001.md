@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.22, Photos for officers, registered passports, action dialog (supersedes 3.21; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.23, Country colours, one passport, waiting screen, identity reasons (supersedes 3.22; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 23 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -59,6 +59,7 @@ security team, government stakeholders, and Claude Code\
 | 3.20 | 22 December 2026 | Ahmad (14:44 UTC: "prepare the android to use real kyc so if it need sdk put it no simulation for this one on android") | Section 6.29, FR-APP-043 to FR-APP-049, AT-121 to AT-124: the Android app checks identity with a real provider SDK; the live face is compared with the passport chip portrait by the home country; no simulated selfie in the app. FR-APP-039 stays for the web portal. ADR-075. Assumptions A403 to A410, open items O50 to O52 |
 | 3.21 | 23 December 2026 | Ahmad (10:00 UTC: Jordan asks for a bank statement, mandatory; 11:40 UTC: hide Add countries when all are in, one action bar on the case page). The single Renew action is a recommendation recorded as assumption A411, open to his no | Section 6.30, FR-APP-050, FR-APP-051, FR-OPS-051, AT-125, AT-126 added; FR-APP-031 amended |
 | 3.22 | 23 December 2026 | Ahmad (11 findings before deployment, 23 December 2026, and his answers of 18:49 UTC) | Section 6.31, FR-APP-052 to FR-APP-058, FR-OPS-052, FR-OPS-053, AT-127 to AT-130 added; FR-OPS-051 amended; ADR-076 |
+| 3.23 | 24 December 2026 | Ahmad (findings of 24 December 2026) | Section 6.32, FR-APP-059 to FR-APP-063, FR-OPS-054, FR-INT-010, AT-131 to AT-135 added; ADR-077 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -2914,6 +2915,48 @@ the officer stays on the case.
   refused; with listed codes the traveller sees their names (FR-OPS-052).
 - **AT-130 (v3.22):** a departure in 8 days is refused and one within 7 days is
   accepted, with the default window (FR-APP-058).
+
+## 6.32 Identity reasons, one passport, waiting screen, country colours (v3.23)
+
+**FR-APP-059 (P0):** A failed identity check MUST tell the traveller which check
+failed and what to do. It MUST NOT say which personal detail differs from the
+issuing country's record.
+
+**FR-APP-060 (P0):** A profile MUST show one passport. Before the identity check
+has passed the traveller MUST be able to correct and remove it. After that a
+change is a new passport and MUST need a new identity check. A passport that
+never passed a check MUST NOT stay reserved for the profile after it was
+replaced or removed. Earlier passports MUST NOT appear in the application.
+
+**FR-APP-061 (P1):** While the system works on an action, the portal MUST show a
+waiting screen above everything else and MUST NOT accept another press or key.
+
+**FR-APP-062 (P1):** An error message MUST disappear when the field is corrected
+or the file is uploaded.
+
+**FR-APP-063 (P1):** The traveller portal MUST wear the colours of its country,
+and a service page the colours of the destination.
+
+**FR-OPS-054 (P1):** The government portal MUST wear the colours of its country,
+taken from the flag unless Country settings name others. Text MUST stay readable
+(WCAG 2 AA contrast) in light and dark mode whatever colour is chosen.
+
+**FR-INT-010 (P1):** An identity provider MAY return a reason code with an
+outcome. The home service MUST store it with the evidence.
+
+- **AT-131 (v3.23):** a passport number that is not on the register fails with
+  the "no passport with this number" sentence; a registered number with another
+  date of birth fails with the "other names or another date of birth" sentence
+  and does not name the field (FR-APP-059).
+- **AT-132 (v3.23):** a number typed with a space passes for the person on the
+  register; a missing given name fails.
+- **AT-133 (v3.23):** a mistyped passport is corrected, removed and added again
+  before the check, and another profile can then add the mistyped number
+  (FR-APP-060).
+- **AT-134 (v3.23):** Escape and a click during a slow save change nothing; a
+  form dialog under the waiting screen stays open with its fields (FR-APP-061).
+- **AT-135 (v3.23):** new colours activated in Country settings appear in the
+  officer portal and in the traveller portal of that country (FR-OPS-054).
 
 # 7. Business workflows
 

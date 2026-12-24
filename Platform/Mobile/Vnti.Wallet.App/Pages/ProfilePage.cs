@@ -34,19 +34,21 @@ public sealed class ProfilePage : ContentPage
         details.Clicked += async (_, _) => await Navigation.PushAsync(new PersonalDetailsPage(_home, profile.Personal));
         _body.Children.Add(details);
 
-        foreach (var document in profile.Documents)
+        // ADR-077: one passport. Replaced and removed ones stay on the server's record, not on this page.
+        var documents = profile.Documents.Where(d => d.Status == "Active").ToList();
+        foreach (var document in documents)
         {
             _body.Children.Add(Ui.Card(
-                Ui.TitleWithChip($"Passport {document.IssuingCountry} {document.NumberMasked}", document.Status, document.Status == "Active" ? "Success" : "Chip"),
+                Ui.TitleWithChip($"Passport {document.IssuingCountry} {document.NumberMasked}", document.Status, "Success"),
                 Ui.Row("Expires", document.ExpiresOn.ToString("d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture), muted: true),
                 Ui.Row("Chip", document.ChipStatus, muted: true)));
         }
 
-        var passport = new Button { Text = profile.Documents.Count == 0 ? "Add passport" : "Add a new passport" };
+        var passport = new Button { Text = documents.Count == 0 ? "Add passport" : "Change passport" };
         passport.Clicked += async (_, _) => await Navigation.PushAsync(new AddPassportPage(_home, _services.GetRequiredService<IMrzScanner>(), profile.Personal));
         _body.Children.Add(passport);
 
-        if (profile.Personal is not null && profile.Documents.Count > 0)
+        if (profile.Personal is not null && documents.Count > 0)
         {
             var verify = new Button { Text = "Verify identity (passport chip and selfie)" };
             verify.Clicked += async (_, _) => await Navigation.PushAsync(new VerifyIdentityPage(_home, _services.GetRequiredService<IPassportChipReader>(), _services.GetRequiredService<IIdentityCapture>(), profile.Personal));

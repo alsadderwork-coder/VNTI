@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { CheckCheck, CirclePause, Globe, KeyRound, Network, Pencil, Plus, RotateCcw, Server, TimerReset } from '@lucide/svelte';
-	import { enhance } from '$app/forms';
+	import { enhance } from '@vnti/ui/enhance';
 	import { page } from '$app/state';
 	import Alert from '@vnti/ui/alert.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
@@ -81,7 +81,7 @@
 	<PageHeader title={t('nav.integrationClients')} subtitle={t('ic.description')} icon={Network}>
 		{#snippet actions()}{#if !data.received}<Button onclick={add}><Plus />{t('ic.new')}</Button>{/if}{/snippet}
 	</PageHeader>
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 	<FilterLinks label={t('ui.filters')} items={[{ label: t('ic.given'), href: '/integration-clients', active: !data.received }, { label: t('ic.received'), href: '/integration-clients?view=received', active: data.received }]} />
 

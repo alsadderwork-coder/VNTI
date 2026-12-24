@@ -1,0 +1,13 @@
+{
+  "people": [
+    {
+      "givenNames": "Sample Synthetic",
+      "surname": "Traveller",
+      "dateOfBirth": "1990-01-31",
+      "sex": "X",
+      "nationalNumber": "SYN0000001",
+      "passportNumber": "T0000001",
+      "passportExpiry": "2034-01-31"
+    }
+  ]
+}

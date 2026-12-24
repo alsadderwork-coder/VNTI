@@ -35,7 +35,7 @@
 
 <div class="grid gap-4">
 	<PageHeader title={t('nav.preclearance')} subtitle={t('pcl.description')} icon={ShieldCheck} />
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if done}<Alert>{t(done)}</Alert>{/if}
 
 	{#if !service || !shown}

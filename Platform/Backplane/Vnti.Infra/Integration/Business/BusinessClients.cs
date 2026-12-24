@@ -156,7 +156,7 @@ public sealed class BusinessIdentityVerificationClient(V1.IdentityVerification.I
             result.ChipStatus,
             result.Evidence.Select(e => new ProviderEvidence(
                 e.Kind, e.Outcome, e.HasConfidence ? BusinessText.Decimal(e.Confidence) : null, e.Reference,
-                e.HasModality ? e.Modality : null, e.HasMethod ? e.Method : null, e.HasQuality ? BusinessText.Decimal(e.Quality) : null)).ToList(),
+                e.HasModality ? e.Modality : null, e.HasMethod ? e.Method : null, e.HasQuality ? BusinessText.Decimal(e.Quality) : null, e.HasReasonCode ? e.ReasonCode : null)).ToList(),
             result.Chip is { } chip ? new ChipReadData(chip.Sod, chip.DataGroups.ToDictionary(g => g.Key, g => g.Value)) : null,
             result.HasPassportPhoto || result.HasLivePhoto
                 ? new IdentityPhotos(result.HasPassportPhoto ? result.PassportPhoto.ToByteArray() : null, result.HasLivePhoto ? result.LivePhoto.ToByteArray() : null)

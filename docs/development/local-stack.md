@@ -207,10 +207,22 @@ Use your own face and passport only, on your own computer. The selfie stays in t
 
 http://localhost:5300/registry/jor is the simulated civil register and passport PKD of Jordan, the simulated member country. Like a person profile in AMAN's simulation, a person added here "really exists" for the simulators:
 
-- Add a person: names, date of birth, sex, national number, passport number and expiry, and a personal photo (JPEG or PNG, up to 2 MB). A JOR passport then passes document authenticity at KYC only when its number, names and date of birth match a person on the register and the register shows it valid; any other JOR passport fails. The face match stays simulated (the face reference triggers below); the photo is the reference image a real civil ID provider would compare against.
+- Add a person: names, date of birth, sex, national number, passport number and expiry, and a personal photo (JPEG or PNG, up to 2 MB). A JOR passport then passes document authenticity at KYC only when its number, names and date of birth match a person on the register and the register shows it valid; any other JOR passport fails. Letter case, spaces, hyphens and apostrophes make no difference, but every given name must be on both sides. The face match stays simulated (the face reference triggers below); the photo is the reference image a real civil ID provider would compare against.
+- See why a check failed: "Last identity checks" lists the last 20 checks with the exact detail that differed. "Add this person" fills the form from the traveller's profile. Choosing "All checks pass" on the SimID page decides the chip and the selfie only, not the register.
+- Keep your people after a reset: see "Your own register entries" below.
 - Upload PKD material: a CSCA certificate (`.cer`, `.crt`, `.pem`, `.der`), a CRL (`.crl`), a CSCA Master List (`.ml`) or an ICAO PKD LDIF download (`.ldif`). Only C=JO CA certificates are kept; a CRL is matched to its CSCA by issuer name. Within a minute every home service imports the new CSCA into its trust store (approved by the pilot seed actors, shown in the government portal under Citizen profiles, Trust store) and takes the newest CRL.
 - The records are kept in the simulators' own database (`vnti_simulation` in the stack's PostgreSQL) and survive restarts; `down -v` removes them. The demo travellers who are Jordanian appear as synthetic records.
 - The page is on only in the local stack (not on a hosted demo), because it is where real data may be entered.
+
+### Your own register entries (ADR-077)
+
+`docker compose down -v` empties the register. To have your own people back every time:
+
+1. Add the people on http://localhost:5300/registry/jor, with the names exactly as in the passport, and check that the identity check passes.
+2. Choose "Save the people added by hand as a seed file" and put the file at `Platform/Cloud/local/civil-register.json`. `Platform/Cloud/local/civil-register.example.json` shows the format with a synthetic person.
+3. Run `docker compose -f Platform/Cloud/docker-compose.yml restart simulators`. The page says how many people the file added. A passport number that is already on the register is left as it is: to change a person, remove them on the page first.
+
+The file holds real personal data in plain text. Git and the Docker build ignore it; do not send it to anyone. PKD certificates are not in it: upload them again after a reset.
 
 ## PKD certificates (ADR-057)
 

@@ -4,6 +4,9 @@
 	"private": true,
 	"type": "module",
 	"description": "Shared UI components for the VNTI portals, following shadcn-svelte's component structure and theme tokens.",
+	"scripts": {
+		"test": "node --test test/*.test.mjs"
+	},
 	"exports": {
 		"./theme.css": "./src/theme.css",
 		"./*.svelte": {
@@ -44,6 +47,18 @@
 		"./branding": {
 			"types": "./src/branding.ts",
 			"default": "./src/branding.ts"
+		},
+		"./busy": {
+			"types": "./src/busy.ts",
+			"default": "./src/busy.ts"
+		},
+		"./enhance": {
+			"types": "./src/enhance.ts",
+			"default": "./src/enhance.ts"
+		},
+		"./flag-colours": {
+			"types": "./src/flag-colours.ts",
+			"default": "./src/flag-colours.ts"
 		},
 		"./content-languages": {
 			"types": "./src/content-languages.ts",

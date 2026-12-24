@@ -64,7 +64,7 @@
 						{:else}
 							<p class="text-muted-foreground">{t('card.issued.noOrders')}</p>
 						{/each}
-						{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+						{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 						{#if form?.reprinted}<Alert>{t('card.issued.reprintRequested')}</Alert>{/if}
 						<form method="POST" action="?/reprint">
 							<Button type="submit" variant="outline" disabled={!issued.canReprint || openOrder !== null}>{t('card.issued.requestReprint')}</Button>

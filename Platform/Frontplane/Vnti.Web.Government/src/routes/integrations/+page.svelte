@@ -23,7 +23,7 @@
 
 <div class="grid gap-4">
 	<PageHeader title={t('int.title')} subtitle={t('int.description')} icon={Plug} />
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 
 	{#each data.adapters as a (a.declaration.id)}

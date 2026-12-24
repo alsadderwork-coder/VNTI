@@ -102,6 +102,11 @@ internal static class BusinessMapping
                 evidence.Method = e.Method;
             }
 
+            if (e.ReasonCode is not null)
+            {
+                evidence.ReasonCode = e.ReasonCode;
+            }
+
             if (e.Quality is { } quality)
             {
                 evidence.Quality = Text(quality);

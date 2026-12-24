@@ -4,7 +4,7 @@ import { message } from '@vnti/bff';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import { members as loadMembers } from '#lib/server/members.js';
 import * as profileActions from '#lib/server/profile-actions.js';
-import { captureUrl, takeIdentityResult } from '#lib/server/capture.js';
+import { captureUrl, registerUrl, takeIdentityResult } from '#lib/server/capture.js';
 import { homeApprovalAsking } from '#lib/profile/documents.js';
 import type { CatalogueItem, DocumentTypeView, Employer, FinancialDocumentView, FirstApprovalPreview, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -44,7 +44,8 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		otherMemberNationalities: members.filter((m) => m.country !== home).map((m) => m.nationality),
 		// Ahmad 22 December 2026: the identity check runs on the provider's hosted page and comes back here.
 		identityCapture: captureUrl(url.origin, '/profile'),
-		identityResult: takeIdentityResult(cookies)
+		identityResult: takeIdentityResult(cookies),
+		registerUrl: registerUrl(profile)
 	};
 };
 
@@ -52,6 +53,7 @@ export const actions: Actions = {
 	save: profileActions.saveProfile,
 	personal: profileActions.savePersonal,
 	document: profileActions.saveDocument,
+	documentRemove: profileActions.removeDocument,
 	nameAdd: profileActions.addName,
 	nameRemove: profileActions.removeName,
 	financialUpload: profileActions.uploadFinancial,

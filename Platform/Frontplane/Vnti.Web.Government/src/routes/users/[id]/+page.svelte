@@ -3,7 +3,7 @@
 	import { selectClass } from '@vnti/ui/select.svelte';
 	import { textareaClass } from '@vnti/ui/textarea.svelte';
 	import Label from '@vnti/ui/label.svelte';
-	import { enhance } from '$app/forms';
+	import { enhance } from '@vnti/ui/enhance';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import { KeyRound, ShieldCheck, ShieldX, Plus, SlidersHorizontal } from '@lucide/svelte';

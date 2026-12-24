@@ -74,7 +74,7 @@
 	</PageHeader>
 
 	{#if data.submitted}<Alert>{t('applications.submitted')}</Alert>{/if}
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if form && 'walletReset' in form}<Alert>{t('applications.walletReset.done')}</Alert>{/if}
 
 	{#if anyGranted}

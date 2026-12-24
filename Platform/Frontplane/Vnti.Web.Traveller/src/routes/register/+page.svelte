@@ -19,7 +19,7 @@
 <!-- ADR-051 decision 1: this portal's country holds the profile. -->
 {#if data.homeCountry}<p class="mb-4 text-sm text-pretty">{t('register.country', { country: country(data.homeCountry) })} <a class="font-medium text-primary underline-offset-4 hover:underline" href="/start">{t('register.chooseCountry')}</a></p>{/if}
 <form method="POST" class="grid gap-4">
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if data.nationality}
 		<input type="hidden" name="nationality" value={data.nationality} />
 		<Label>{t('field.nationality')}<CountrySelect name="nationality-shown" value={data.nationality} options={worldCountryOptions(data.locale)} locked scopeLabel={t('register.nationalityFixed')} /></Label>

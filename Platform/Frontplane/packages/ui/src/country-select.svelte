@@ -4,6 +4,7 @@
 	`locked` shows the value without letting it change (still posted), for a nationality set by the portal.
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { Combobox } from 'bits-ui';
 	import { Check, ChevronsUpDown, Lock } from '@lucide/svelte';
 	import { cn } from './utils.js';
@@ -41,6 +42,12 @@
 	} = $props();
 
 	let search = $state('');
+	let posted = $state<HTMLInputElement>();
+	// The field that posts the value changes without an event of its own; form-ux.ts clears its message on this one.
+	async function chosen() {
+		await tick();
+		posted?.dispatchEvent(new Event('change', { bubbles: true }));
+	}
 	const items = $derived(options.map((o) => ({ value: o.code, label: `${o.label} (${o.code})` })));
 	const filtered = $derived(search === '' ? items : items.filter((i) => i.label.toLowerCase().includes(search.toLowerCase())));
 	const selectedLabel = $derived(items.find((i) => i.value === value)?.label ?? value);
@@ -58,6 +65,7 @@
 			type="single"
 			items={filtered}
 			bind:value={value as never}
+			onValueChange={chosen}
 			{disabled}
 			inputValue={selectedLabel}
 			onOpenChange={(o) => {
@@ -102,6 +110,6 @@
 		</Combobox.Root>
 	{/if}
 	<!-- The value the form posts; a text input so the form checks of ADR-059 see `required`. -->
-	<input class="pointer-events-none absolute inset-x-0 top-0 -z-10 h-9 opacity-0" tabindex="-1" aria-hidden="true" {name} {required} {value} {disabled} />
+	<input bind:this={posted} class="pointer-events-none absolute inset-x-0 top-0 -z-10 h-9 opacity-0" tabindex="-1" aria-hidden="true" {name} {required} {value} {disabled} />
 	{#if hint}<span class="text-xs font-normal text-muted-foreground">{hint}</span>{/if}
 </span>

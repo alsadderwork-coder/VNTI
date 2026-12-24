@@ -36,7 +36,7 @@
 
 <div class="grid gap-4">
 	<PageHeader title={t('nav.notifications')} subtitle={t('notif.description')} icon={Bell} />
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 
 	<Table columns={[t('notif.event'), t('nav.language'), t('notif.channel'), t('prod.version'), t('notif.text'), { label: t('ui.actions'), actions: true }]}>

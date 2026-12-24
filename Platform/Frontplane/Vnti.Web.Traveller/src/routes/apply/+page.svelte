@@ -70,7 +70,7 @@
 	{#if data.profileStatus !== 'Active'}
 		<Alert variant="destructive" title={t('apply.notReady.title')}>{t('apply.notReady.before')} <a class="underline" href="/profile">{t('apply.notReady.link')}</a> {t('apply.notReady.after')}</Alert>
 	{/if}
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if deadlock}
 		<Alert variant="destructive" title={t('apply.inPerson.deadlockTitle')}>{t('apply.inPerson.deadlock')}</Alert>
 	{:else if needsCheck.size}

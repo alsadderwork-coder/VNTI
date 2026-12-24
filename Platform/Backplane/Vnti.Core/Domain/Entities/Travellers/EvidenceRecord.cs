@@ -36,6 +36,9 @@ public class EvidenceRecord
     /// <summary>"home" or "visited" (VettingBases).</summary>
     public virtual string? VettingBasis { get; set; }
 
+    /// <summary>Why the check did not pass (EvidenceReasons); null when it passed or no reason was given.</summary>
+    public virtual string? ReasonCode { get; set; }
+
     protected EvidenceRecord()
     {
     }

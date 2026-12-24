@@ -48,6 +48,13 @@ public class CountryProfileEntry
     /// <summary>ADR-063 (walkthrough item 12): as the hosting country, document types not sent to a destination, "CC:type" comma separated.</summary>
     public virtual string? WithheldDocuments { get; set; }
 
+    /// <summary>The country's own portal colours, #rrggbb; null: its flag colours.</summary>
+    public virtual string? PrimaryColour { get; set; }
+
+    public virtual string? AccentColour { get; set; }
+
+    public virtual string? SidebarColour { get; set; }
+
     protected CountryProfileEntry()
     {
     }

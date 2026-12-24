@@ -4,6 +4,7 @@
 	import Button, { buttonClass } from '@vnti/ui/button.svelte';
 	import AppShell, { crumbsFor, viewTransition, type NavItem } from '@vnti/ui/app-shell.svelte';
 	import Toaster from '@vnti/ui/toaster.svelte';
+	import BusyOverlay from '@vnti/ui/busy-overlay.svelte';
 	import ThemeToggle from '@vnti/ui/theme-toggle.svelte';
 	import { localeNames, locales } from '@vnti/ui/i18n';
 	import { installFormUx } from '@vnti/ui/form-ux';
@@ -66,6 +67,7 @@
 
 <Toaster {dir} {theme} />
 <div id="overlays" class="contents"></div>
+<BusyOverlay {t} />
 {#if data.account}
 	<AppShell
 		brand="VNTI"

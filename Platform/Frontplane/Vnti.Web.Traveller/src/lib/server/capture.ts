@@ -1,4 +1,5 @@
 import type { Cookies } from '@sveltejs/kit';
+import type { ProfileView } from '#lib/types.js';
 
 /**
  * Ahmad 22 December 2026: a step that a real provider hosts looks like the real one. The identity check sends the
@@ -20,6 +21,16 @@ export function captureUrl(origin: string, next: string): string | null {
 /** A capture page that comes straight back to `back` (a trip form keeps the reference and sends it with the trip). */
 export function captureUrlTo(back: string): string | null {
 	return base() ? `${base()}/capture?country=${encodeURIComponent(process.env.HOME_COUNTRY ?? '')}&return=${encodeURIComponent(back)}` : null;
+}
+
+/**
+ * ADR-077: on a test system the issuing country's records are the simulator's civil register, which shows exactly which
+ * detail differed. The address of its list of checks when the last document check failed there, else null.
+ */
+export function registerUrl(profile: ProfileView): string | null {
+	const last = profile.evidence.filter((e) => e.kind === 'DocumentAuthenticity').sort((a, b) => b.observedAt.localeCompare(a.observedAt))[0];
+	const passport = profile.documents.find((d) => d.id === last?.documentId);
+	return base() && last?.reasonCode && last.reasonCode !== 'document-rejected' && passport ? `${base()}/registry/${passport.issuingCountry.toLowerCase()}#checks` : null;
 }
 
 const flash = 'vnti_identity_result';

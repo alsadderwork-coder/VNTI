@@ -6,7 +6,7 @@
 	import { cn } from '@vnti/ui/utils';
 	import Label from '@vnti/ui/label.svelte';
 	import { untrack } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance } from '@vnti/ui/enhance';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import { LayoutList, Save, Send, CheckCheck, Undo2, BookOpenText, Paperclip, Receipt, Repeat, Eye, Plus, Trash2, ChevronUp, ChevronDown, Workflow, Languages, Star, X, ListChecks, FormInput, ExternalLink } from '@lucide/svelte';
@@ -245,7 +245,7 @@
 			{/if}
 		{/snippet}
 	</EditorHeader>
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if version.changeNote}<Alert title={t('des.changeNote')}>{version.changeNote}</Alert>{/if}
 	{#if !editable}<Alert>{t('svc.readonly')}</Alert>{/if}
 
@@ -414,7 +414,7 @@
 			{#each attachments as a, i (i)}
 				<div class="grid gap-3 rounded-xl border p-4">
 					<div class="grid items-end gap-3 sm:flex sm:flex-wrap">
-						<Label>{t('svc.docs.code')}<input class={cn(input, 'sm:w-48 font-mono')} bind:value={a.code} oninput={touch} disabled={!editable} pattern="[a-z][a-z0-9-]*" /></Label>
+						<Label>{t('svc.docs.code')}<input class={cn(input, 'sm:w-48 font-mono')} bind:value={a.code} oninput={touch} disabled={!editable} pattern="[a-z][a-z0-9\-]*" /></Label>
 						<Label>{t('svc.docs.maxSize')}<input class={cn(input, 'sm:w-28')} type="number" min="50" max="5120" bind:value={a.maxSizeKb} oninput={touch} disabled={!editable} /></Label>
 						<label class="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" bind:checked={a.required} onchange={touch} disabled={!editable} />{t('svc.docs.required')}</label>
 						<div class="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2 text-sm">

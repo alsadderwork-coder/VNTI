@@ -21,7 +21,7 @@
 			<Alert>{t('wallet.authorize.cancelled')}</Alert>
 		{:else}
 			<p class="text-sm">{t('wallet.authorize.body', { destination: data.node })}</p>
-			{#if form && 'error' in form && form.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+			{#if form && 'error' in form && form.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 			<form method="POST" action="?/approve" class="grid gap-4">
 				{#if data.granted.length > 0}
 					<fieldset class="grid gap-2">

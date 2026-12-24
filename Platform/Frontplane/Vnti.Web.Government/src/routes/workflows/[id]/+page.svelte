@@ -7,7 +7,7 @@
 	import { cn } from '@vnti/ui/utils';
 	import Label from '@vnti/ui/label.svelte';
 	import { untrack } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance } from '@vnti/ui/enhance';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import { Save, Send, CheckCheck, Undo2, FlaskConical, Braces, Workflow, Play, ShieldCheck, TriangleAlert, Luggage, Flag, Plus, Trash2 } from '@lucide/svelte';

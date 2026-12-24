@@ -31,7 +31,7 @@
 	<PageHeader title={t('nav.profiles.trustStore')} subtitle={t('trust.description')} icon={KeyRound}>
 		{#snippet actions()}<Button onclick={() => (importing = true)}><Plus />{t('trust.import')}</Button>{/snippet}
 	</PageHeader>
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 	{#if data.anchors.length === 0}<EmptyState title={t('trust.none')} icon={KeyRound} />{/if}
 	{#each data.anchors as a (a.id)}

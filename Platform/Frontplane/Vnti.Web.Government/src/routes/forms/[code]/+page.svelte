@@ -12,7 +12,7 @@
 	import ApplicantFormView, { controlsOf, type FormColumn, type FormControl, type FormControlKind, type FormLayout, type FormRow } from '@vnti/ui/applicant-form.svelte';
 	import { COMMON_LANGUAGES, dirOf, languageName, pick, type LocalText } from '@vnti/ui/content-languages';
 	import { untrack } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance } from '@vnti/ui/enhance';
 	import { page } from '$app/state';
 	import { beforeNavigate } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
@@ -277,7 +277,7 @@
 		{#if isNew}
 			<label class="flex flex-col gap-1.5 text-sm font-medium">
 				{t('frm.code')}
-				<input class={cn(inputClass, 'font-mono uppercase')} form="frm-save" name="code" required maxlength="40" pattern={'[A-Za-z][A-Za-z0-9-]{1,39}'} title={t('frm.codeRule')} bind:value={code} placeholder="EMPLOYMENT" aria-invalid={code && !codeOk ? 'true' : undefined} />
+				<input class={cn(inputClass, 'font-mono uppercase')} form="frm-save" name="code" required maxlength="40" pattern={'[A-Za-z][A-Za-z0-9\\-]{1,39}'} title={t('frm.codeRule')} bind:value={code} placeholder="EMPLOYMENT" aria-invalid={code && !codeOk ? 'true' : undefined} />
 				<span class="text-xs font-normal text-muted-foreground">{t('frm.codeRule')}</span>
 			</label>
 		{/if}

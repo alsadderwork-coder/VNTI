@@ -1,5 +1,7 @@
 <script lang="ts">
 	import PageHeader from '@vnti/ui/page-header.svelte';
+	import FlagRibbon from '@vnti/ui/flag-ribbon.svelte';
+	import { brandingStyle } from '@vnti/ui/branding';
 	import Card from '@vnti/ui/card.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Button from '@vnti/ui/button.svelte';
@@ -26,7 +28,8 @@
 	const tx = (v: Record<string, string> | null | undefined) => text(v, lang, main);
 </script>
 
-<div class="grid gap-4">
+<div class="grid gap-4" style={brandingStyle(data.colours, item.destination, data.theme === 'dark' ? 'dark' : 'light')}>
+	<FlagRibbon class="-mb-3 h-1.5 rounded-full" />
 	<PageHeader title={item.name} icon={LayoutList} backHref="/services" backLabel={t('svc.title')}>
 		{#snippet badges()}
 			<Badge variant="outline">{country(item.destination)}</Badge>

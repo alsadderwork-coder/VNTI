@@ -842,11 +842,15 @@ public static class ParticipationTiers
 /// <param name="ChipPassportRequired">ADR-063: only a passport whose chip VNTI verified is accepted.</param>
 /// <param name="ClearanceWindowHours">ADR-063: how many hours before departure trip clearance opens.</param>
 /// <param name="WithheldDocuments">ADR-063 (walkthrough item 12): as the hosting country, document types it does not send to a destination, as "CC:type".</param>
+/// <param name="Colours">Ahmad 24 December 2026: the country's own portal colours, so its traveller pages match its officer portal.</param>
 public sealed record CountryProfileV1(string Country, string Participation, string? NationalityCode, string? FastTrackLanes, DateTimeOffset PublishedAt, IReadOnlyList<string>? LaneRecognition = null,
     bool AcceptsNonMemberNationals = true, string? Currency = null, string? CardIssue = null,
     int ReapplyAfterDays = 0, string? TravellerPortalUrl = null, bool AcceptsPartiallyVerified = true, bool TrustsOtherConfirmations = true,
     int MinimumAge = 18, int MinimumPassportValidityMonths = 6, bool ChipPassportRequired = false, int ClearanceWindowHours = 168,
-    IReadOnlyList<string>? WithheldDocuments = null);
+    IReadOnlyList<string>? WithheldDocuments = null, CountryColoursV1? Colours = null);
+
+/// <summary>The colours a country set in its settings, each #rrggbb or null; the portals use its flag colours for a missing one.</summary>
+public sealed record CountryColoursV1(string? Primary, string? Accent, string? Sidebar);
 
 /// <summary>Home to node: the employer the destination holds for an application changed (null: removed).</summary>
 public sealed record EmployerChangedV1(Guid DraftId, string SubjectId, EmployerV1? Employer, Guid ConsentId, DateTimeOffset OccurredAt);

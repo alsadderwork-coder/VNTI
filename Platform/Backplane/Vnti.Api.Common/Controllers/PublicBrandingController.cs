@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 using Vnti.Api.Common.Filters;
 using Vnti.Api.Common.Mvc;
 using Vnti.Core.Domain.Enums;
+using Vnti.Infra.Services.Catalogue;
 using Vnti.Infra.Services.Settings;
+using Vnti.Infra.Settings;
 
 namespace Vnti.Api.Common.Controllers;
 
@@ -20,6 +22,16 @@ public sealed class PublicBrandingController : ControllerBase
     {
         var (body, version) = await svc.ActiveAsync(ct);
         // OP item 1: the country's time zone too, so the portals show date ranges in its local days.
-        return Results.Ok(new { version, branding = body.Branding is null ? null : body.Branding with { TimeZone = body.CaseHandling?.TimeZone } });
+        var branding = body.Branding is null ? null : body.Branding with { TimeZone = body.CaseHandling?.TimeZone };
+        // The settings are edited at the country's node; its home service has the colours from the node's country profile, so
+        // the traveller portal looks like the officer portal of the same country (Ahmad, 24 December 2026).
+        if (HttpContext.RequestServices.GetService(typeof(HomeSettings)) is HomeSettings home
+            && HttpContext.RequestServices.GetService(typeof(SvcCatalogue)) is SvcCatalogue catalogue
+            && (await catalogue.ProfileAsync(home.Country, ct))?.Colours is { } colours)
+        {
+            branding = (branding ?? new BrandingSettings()) with { Primary = colours.Primary, Accent = colours.Accent, Sidebar = colours.Sidebar };
+        }
+
+        return Results.Ok(new { version, branding });
     }
 }

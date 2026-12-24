@@ -60,6 +60,63 @@ public sealed class RegisteredPassportTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Conflict, (await PassportAsync(first, "JOR", "2036-01-01")).StatusCode);
     }
 
+    /// <summary>
+    /// Ahmad 24 December 2026: one passport. A mistyped one is corrected or removed until the identity check has passed and
+    /// leaves no second passport behind; after that it is only replaced, and the old one stays as history.
+    /// </summary>
+    [Fact]
+    public async Task A_passport_is_corrected_or_removed_until_the_identity_check_and_only_replaced_after()
+    {
+        await using var stack = await PilotStack.StartAsync(postgres);
+        var ct = TestContext.Current.CancellationToken;
+        var sim = stack.Client("simulators");
+        var client = stack.Client("home");
+        PilotStack.UseToken(client, await TravellerFlow.RegisterAndSignInAsync(client, sim, $"one-{Guid.NewGuid():N}@example.test", ct));
+        (await client.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames = "Rana", surname = $"One{Guid.NewGuid():N}"[..12], dateOfBirth = "1991-03-03", nationality = "GBR" }, ct)).EnsureSuccessStatusCode();
+        static string Number(string prefix) => $"{prefix}{Random.Shared.Next(1000000, 9999999)}";
+
+        async Task AddAsync(HttpClient who, string number) =>
+            (await who.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = "GBR", number, expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
+        async Task<List<JsonElement>> DocumentsAsync() =>
+            [.. (await client.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct)).GetProperty("documents").EnumerateArray()];
+        Task<HttpResponseMessage> VerifyAsync() => client.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct);
+
+        // A mistyped number that failed the check is replaced by the right one; the wrong one is gone.
+        var wrong = Number("FAKE");
+        await AddAsync(client, wrong);
+        (await VerifyAsync()).EnsureSuccessStatusCode();
+        var right = Number("OK");
+        await AddAsync(client, $"{right[..2]} {right[2..]}");
+        var passport = Assert.Single(await DocumentsAsync());
+        Assert.Equal((right, "Active"), (passport.GetProperty("number").GetString(), passport.GetProperty("status").GetString()));
+
+        // The number typed by mistake does not block the person who holds that passport.
+        var holder = stack.Client("home");
+        PilotStack.UseToken(holder, await TravellerFlow.RegisterAndSignInAsync(holder, sim, $"holder-{Guid.NewGuid():N}@example.test", ct));
+        await AddAsync(holder, wrong);
+
+        // Removed, then added again. Another traveller cannot remove it.
+        var id = passport.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NotFound, (await holder.DeleteAsync($"/api/traveller/profile/documents/{id}", ct)).StatusCode);
+        (await client.DeleteAsync($"/api/traveller/profile/documents/{id}", ct)).EnsureSuccessStatusCode();
+        Assert.Empty(await DocumentsAsync());
+        Assert.False((await VerifyAsync()).IsSuccessStatusCode);
+        await AddAsync(client, right);
+        (await VerifyAsync()).EnsureSuccessStatusCode();
+        Assert.Equal("Active", (await client.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct)).GetProperty("status").GetString());
+
+        // Verified: it is not removed, only replaced. A mistyped replacement leaves no trace either.
+        id = Assert.Single(await DocumentsAsync()).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/traveller/profile/documents/{id}", ct)).StatusCode);
+        await AddAsync(client, Number("TY"));
+        var renewed = Number("NW");
+        await AddAsync(client, renewed);
+        var after = await DocumentsAsync();
+        Assert.Equal(["Active", "Superseded"], after.Select(d => d.GetProperty("status").GetString()!).Order(StringComparer.Ordinal));
+        Assert.Equal(renewed, after.Single(d => d.GetProperty("status").GetString() == "Active").GetProperty("number").GetString());
+        Assert.Equal(id, after.Single(d => d.GetProperty("status").GetString() == "Superseded").GetProperty("id").GetGuid());
+    }
+
     [Fact]
     public void A_simulated_portrait_is_the_same_person_each_time()
     {

@@ -54,8 +54,9 @@ public sealed record DocumentInput(string DocumentType, string IssuingCountry, s
 /// </param>
 public sealed record DocumentView(Guid Id, string DocumentType, string IssuingCountry, string NumberMasked, DateOnly ExpiresOn, DocumentStatus Status, ChipStatus ChipStatus, DateTimeOffset AddedAt, string? Number = null);
 
+/// <param name="ReasonCode">Why the check did not pass (EvidenceReasons), for the message to the traveller.</param>
 /// <param name="Mismatches">ADR-063 (walkthrough item 6): for a failed document data match, the typed details the document does not show (surname, givenNames, dateOfBirth, nationality).</param>
-public sealed record EvidenceView(Guid Id, Guid? DocumentId, EvidenceKind Kind, EvidenceOutcome Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt, string? Modality = null, IReadOnlyList<string>? Mismatches = null);
+public sealed record EvidenceView(Guid Id, Guid? DocumentId, EvidenceKind Kind, EvidenceOutcome Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt, string? Modality = null, IReadOnlyList<string>? Mismatches = null, string? ReasonCode = null);
 
 public sealed record NameInput(string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme);
 
@@ -100,7 +101,7 @@ public sealed class SvcProfile(
     {
         var traveller = await GetTravellerAsync(accountId, cancellationToken);
         var session = vault.Session;
-        var documents = await session.Query<TravelDocument>().Where(d => d.TravellerId == traveller.Id).OrderByDescending(d => d.AddedAt).ToListAsync(cancellationToken);
+        var documents = await session.Query<TravelDocument>().Where(d => d.TravellerId == traveller.Id && d.Status != DocumentStatus.Cancelled).OrderByDescending(d => d.AddedAt).ToListAsync(cancellationToken);
         var evidence = await session.Query<EvidenceRecord>().Where(e => e.TravellerId == traveller.Id).OrderByDescending(e => e.ObservedAt).Take(50).ToListAsync(cancellationToken);
         return new ProfileView(
             traveller.Id,
@@ -108,7 +109,7 @@ public sealed class SvcProfile(
             ReadPersonal(traveller),
             documents.Select(d => d.Status == DocumentStatus.Active ? ToView(d) with { Number = DecryptNumber(d) } : ToView(d)).ToList(),
             evidence.Select(e => new EvidenceView(e.Id, e.DocumentId, e.Kind, e.Outcome, e.Confidence, e.Provider, e.ObservedAt, e.Modality,
-                e.Kind == EvidenceKind.DocumentDataMatch && e.ProviderReference.Contains(":mismatch:", StringComparison.Ordinal) ? e.ProviderReference[(e.ProviderReference.LastIndexOf(':') + 1)..].Split(',') : null)).ToList(),
+                e.Kind == EvidenceKind.DocumentDataMatch && e.ProviderReference.Contains(":mismatch:", StringComparison.Ordinal) ? e.ProviderReference[(e.ProviderReference.LastIndexOf(':') + 1)..].Split(',') : null, e.ReasonCode)).ToList(),
             await ReadNamesAsync(traveller.Id, cancellationToken),
             traveller.VettingBasis,
             ReadContact(traveller),
@@ -509,7 +510,15 @@ public sealed class SvcProfile(
         }
 
         var session = vault.Session;
-        var lookup = protector.Lookup(input.Number);
+        // Letters and digits only, as in the machine readable zone: a space or hyphen typed in the number is not part of it,
+        // and the issuing country's records would not find the passport with it.
+        var number = new string([.. input.Number.ToUpperInvariant().Where(char.IsLetterOrDigit)]);
+        if (number.Length == 0)
+        {
+            throw ServiceProblemException.Invalid("document", "document type, 3-letter issuing state and number are required");
+        }
+
+        var lookup = protector.Lookup(number);
         var issuing = input.IssuingCountry.ToUpperInvariant();
         var same = await session.Query<TravelDocument>().FirstOrDefaultAsync(d => d.TravellerId == traveller.Id && d.IssuingCountry == issuing && d.DocumentType == type.Code && d.NumberLookup == lookup && d.Status == DocumentStatus.Active, cancellationToken);
         if (same is not null)
@@ -531,13 +540,25 @@ public sealed class SvcProfile(
             throw AlreadyRegistered(type.Code);
         }
 
-        var document = TravelDocument.Create(Guid.CreateVersion7(), traveller.Id, type.Code, issuing, protector.Protect(input.Number.Trim().ToUpperInvariant()), lookup, input.ExpiresOn, now);
+        var document = TravelDocument.Create(Guid.CreateVersion7(), traveller.Id, type.Code, issuing, protector.Protect(number), lookup, input.ExpiresOn, now);
         // A new document replaces the active one of the same type only (FR-ID-006).
         var previous = await session.Query<TravelDocument>().Where(d => d.TravellerId == traveller.Id && d.DocumentType == type.Code && d.Status == DocumentStatus.Active).ToListAsync(cancellationToken);
         foreach (var old in previous)
         {
-            old.Status = DocumentStatus.Superseded;
-            old.SupersededBy = document.Id;
+            // Ahmad 24 December 2026: correcting a mistyped passport is not a renewal. A document nothing relies on yet is
+            // taken off the profile; only one that passed the identity check or carried an application stays as history.
+            if (await ReliedOnAsync(traveller, old, cancellationToken))
+            {
+                old.Status = DocumentStatus.Superseded;
+                old.SupersededBy = document.Id;
+                continue;
+            }
+
+            old.Status = DocumentStatus.Cancelled;
+            foreach (var earlier in await session.Query<TravelDocument>().Where(d => d.TravellerId == traveller.Id && d.SupersededBy == old.Id).ToListAsync(cancellationToken))
+            {
+                earlier.SupersededBy = document.Id;
+            }
         }
 
         // The partial unique index checks active documents at statement time; flush the supersede first.
@@ -570,6 +591,43 @@ public sealed class SvcProfile(
 
         return ToView(document);
     }
+
+    /// <summary>
+    /// Ahmad 24 December 2026: the traveller removes a document, until the identity check has passed for it. After that a
+    /// passport is only replaced, and the new one is verified again (FR-ID-010, 011). The record stays in the vault as
+    /// cancelled because evidence refers to it; it is on no list and blocks no one else's registration.
+    /// </summary>
+    public async Task RemoveDocumentAsync(Guid accountId, Guid documentId, CancellationToken cancellationToken)
+    {
+        var traveller = await GetTravellerAsync(accountId, cancellationToken);
+        var session = vault.Session;
+        // The identity check takes the same lock, so a document is not removed while it is being verified.
+        await session.LockAsync(traveller, LockMode.Upgrade, cancellationToken);
+        await session.RefreshAsync(traveller, cancellationToken);
+        var document = await session.Query<TravelDocument>().SingleOrDefaultAsync(d => d.Id == documentId && d.TravellerId == traveller.Id && d.Status == DocumentStatus.Active, cancellationToken)
+            ?? throw ServiceProblemException.NotFound("document");
+        var passport = document.DocumentType == Core.Services.Identity.DocumentTypes.Passport;
+        if ((passport && !BeforeIdentityCheck(traveller)) || await ReliedOnAsync(traveller, document, cancellationToken))
+        {
+            throw ServiceProblemException.Conflict("document-in-use", passport
+                ? "this passport passed the identity check or is used by an application; add your new passport to replace it"
+                : "this document is used by an application; add the new one to replace it");
+        }
+
+        document.Status = DocumentStatus.Cancelled;
+        traveller.UpdatedAt = timeProvider.GetUtcNow();
+        await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "profile.document-removed", AuditOutcomes.Succeeded, TargetType: nameof(TravelDocument), TargetId: document.Id.ToString()), cancellationToken);
+    }
+
+    private static bool BeforeIdentityCheck(Traveller traveller) => traveller.Status is ProfileStatus.Incomplete or ProfileStatus.CorrectionRequired or ProfileStatus.IdentityPending;
+
+    /// <summary>
+    /// Whether something was decided on this document: it was checked on a profile that is past the identity check, or an
+    /// application carries it. A failed check does not count: it is what the traveller is correcting.
+    /// </summary>
+    private async Task<bool> ReliedOnAsync(Traveller traveller, TravelDocument document, CancellationToken cancellationToken) =>
+        (!BeforeIdentityCheck(traveller) && await DocumentVerifiedAsync(document.Id, cancellationToken))
+        || await vault.Session.Query<DestinationDraft>().AnyAsync(d => d.TravellerId == traveller.Id && d.DocumentId == document.Id, cancellationToken);
 
     /// <summary>
     /// Ahmad 23 December 2026: one passport belongs to one profile of this home country. Another profile holds the number
@@ -731,7 +789,7 @@ public sealed class SvcProfile(
 
             // Continuity is judged by the continuity rules, not as part of the KYC verdict.
             allPassed &= outcome == EvidenceOutcome.Passed || kind is EvidenceKind.InjectionDetection or EvidenceKind.IdentityContinuity;
-            await session.SaveAsync(Evidence(kind, outcome, item.Confidence, item.Reference, item.Modality, item.Method, item.Quality), cancellationToken);
+            await session.SaveAsync(Evidence(kind, outcome, item.Confidence, item.Reference, item.Modality, item.Method, item.Quality, outcome == EvidenceOutcome.Passed ? null : EvidenceReasons.Known(item.ReasonCode)), cancellationToken);
         }
 
         foreach (var extra in additionalCaptures.Where(c => !supported.Contains(c) || !result.Evidence.Any(e => e.Modality == c.Modality)))
@@ -749,12 +807,13 @@ public sealed class SvcProfile(
                 : EvidenceRecord.Create(Guid.CreateVersion7(), traveller.Id, document.Id, EvidenceKind.InjectionDetection, EvidenceOutcome.NotChecked, null, VntiEvidence.HomeProvider, "not-reported-by-provider", now, now.AddDays(365)), cancellationToken);
         }
 
-        EvidenceRecord Evidence(EvidenceKind kind, EvidenceOutcome outcome, decimal? confidence, string reference, string? modality, string? method, decimal? quality)
+        EvidenceRecord Evidence(EvidenceKind kind, EvidenceOutcome outcome, decimal? confidence, string reference, string? modality, string? method, decimal? quality, string? reasonCode = null)
         {
             var record = EvidenceRecord.Create(Guid.CreateVersion7(), traveller.Id, document.Id, kind, outcome, confidence, provider.Id, reference, now, now.AddDays(365));
             record.Modality = modality;
             record.Method = method;
             record.Quality = quality;
+            record.ReasonCode = reasonCode;
             record.ProcessingLocation = provider.ProcessingLocations.FirstOrDefault();
             record.AssuranceLevel = provider.AssuranceFor(kind.ToString());
             record.VettingCountry = home.Country;

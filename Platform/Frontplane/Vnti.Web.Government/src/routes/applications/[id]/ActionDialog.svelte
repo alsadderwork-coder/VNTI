@@ -8,7 +8,7 @@
 </script>
 
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '@vnti/ui/enhance';
 	import { page } from '$app/state';
 	import { Ban, Briefcase, CircleCheck, CircleX, FileQuestion, Undo2 } from '@lucide/svelte';
 	import Alert from '@vnti/ui/alert.svelte';
@@ -101,7 +101,7 @@
 			</div>
 		</fieldset>
 
-		{#if refused}<Alert variant="destructive">{refused}</Alert>{/if}
+		{#if refused}<Alert variant="destructive" formError>{refused}</Alert>{/if}
 
 		{#key action}
 			{#if action}

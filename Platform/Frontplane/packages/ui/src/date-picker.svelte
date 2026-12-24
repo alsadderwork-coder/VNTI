@@ -4,6 +4,7 @@
 	`min` and `max` (yyyy-mm-dd) grey out the days outside them; the server checks the same rules again.
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { Calendar, Popover } from 'bits-ui';
 	import { CalendarDays, ChevronLeft, ChevronRight } from '@lucide/svelte';
 	import { parseDate, type DateValue } from '@internationalized/date';
@@ -53,9 +54,14 @@
 		selected ? new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${selected.toString()}T00:00:00Z`)) : placeholder
 	);
 
-	function choose(next: DateValue | undefined) {
+	let posted = $state<HTMLInputElement>();
+
+	async function choose(next: DateValue | undefined) {
 		value = next ? next.toString() : '';
 		if (next) open = false;
+		// The field that posts the value changes without an event of its own; form-ux.ts clears its message on this one.
+		await tick();
+		posted?.dispatchEvent(new Event('change', { bubbles: true }));
 	}
 </script>
 
@@ -121,6 +127,7 @@
 	</Popover.Root>
 	<!-- The value the form posts. A text input (not hidden) so the form checks of ADR-059 see `required`, `min` and `max`. -->
 	<input
+		bind:this={posted}
 		class="pointer-events-none absolute inset-0 -z-10 opacity-0"
 		tabindex="-1"
 		aria-hidden="true"

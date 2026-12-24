@@ -15,7 +15,7 @@
 <form method="POST" class="grid gap-4">
 	{#if data.verified}<Alert>{t('login.verified')}</Alert>{/if}
 	{#if data.reset}<Alert>{t('reset.done')}</Alert>{/if}
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	<Label>{t('field.email')}<Input name="email" type="email" required autocomplete="email" value={form?.email ?? data.email} /></Label>
 	<Label>{t('field.password')}<Input name="password" type="password" required autocomplete="current-password" /></Label>
 	<Button type="submit" size="lg" class="mt-2 w-full">{t('login.title')}</Button>

@@ -225,6 +225,8 @@ message ProviderEvidence {
   optional string modality = 5;
   optional string method = 6;
   optional string quality = 7;
+  // Why the check did not pass (EvidenceReasons); absent when the provider gives no reason.
+  optional string reason_code = 8;
 }
 
 message ChipReadData {

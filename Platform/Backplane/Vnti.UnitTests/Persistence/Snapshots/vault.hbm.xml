@@ -292,6 +292,9 @@
     <property name="VettingBasis">
       <column name="vetting_basis" unique="false" sql-type="text" />
     </property>
+    <property name="ReasonCode">
+      <column name="reason_code" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="DuplicateReview" table="duplicate_review">
     <id name="Id" column="id" type="Guid">

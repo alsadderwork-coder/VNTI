@@ -430,6 +430,14 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A420 | Expiry correction | Until the identity check is passed the traveller can correct the expiry date by entering the same passport again | Implementation choice |
 | A421 | Trip photos in the lists | Trip clearances lists show a button that opens the photo, because each opening is audited; the case page shows the photos directly | Implementation choice |
 | A422 | Starting list of documents | Twelve document types are created in the lookup of every country; each country edits them in Workflow > Lookups | Recommendation |
+| A423 | Colours per flag | Primary, accent and menu colour of the 19 countries are a design reading of each flag, taken from the flag-icons 7.9 drawings, not from flag laws. A flag whose main colour is red gets another of its colours for buttons (Trinidad and Tobago: black), because red means refuse or delete | Recommendation, ADR-077 |
+| A424 | Blue defaults stored earlier | The settings page used to store its blue defaults on every save; those three exact values now count as "not set" and give way to the flag | Implementation choice |
+| A425 | Reasons shown to the traveller | The traveller learns that the number is unknown or that names or birth date differ, never which field. The simulator's register page shows the field, for testers | Security recommendation, ADR-077 |
+| A426 | Name comparison in the simulated register | Letter case, spaces, hyphens and apostrophes are ignored; a given name missing on one side fails. A real provider applies its own rules | Implementation choice |
+| A427 | Mistyped passport | A passport that never passed an identity check is cancelled when replaced or removed and no longer blocks another profile (narrows A419) | Implementation choice |
+| A428 | Earlier passports | Hidden in the application, read-only on the profile page | Ahmad, 24 December 2026 ("ok") |
+| A429 | Waiting screen timing | Seen after 150 ms, at least 600 ms, page change after 350 ms, a second text after 8 seconds | Implementation choice |
+| A430 | Local seed file | Holds the register's people only. PKD certificates are uploaded again after a reset. People already on the register are left as they are | Implementation choice |
 
 ## Open items that need Ahmad or real environments
 
@@ -488,3 +496,4 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O51 | Read the vendor's presentation attack test report, set the threshold and the policy limits, and decide on injection detection before real travellers | Ahmad and each country |
 | O52 | Passports without a chip in the app (a document reader product with its own licence), and the iOS SDK | Ahmad |
 | O53 | Legal confirmation, per country, that its legal basis and exchange agreements cover receiving and keeping travellers' face photos (ADR-076) | Ahmad and each government |
+| O54 | Official colour values and any national branding rules, per country (ADR-077) | Each government, through Country settings |

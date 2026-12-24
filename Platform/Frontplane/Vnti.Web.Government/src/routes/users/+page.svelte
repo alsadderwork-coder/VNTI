@@ -34,7 +34,7 @@
 	<PageHeader title={t('nav.staff')} subtitle={t('staff.description')} icon={Users}>
 		{#snippet actions()}<Button onclick={() => (inviting = true)}><UserPlus />{t('staff.invite')}</Button>{/snippet}
 	</PageHeader>
-	{#if form?.error}<Alert variant="destructive">{form.error}</Alert>{/if}
+	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 
 	<Table columns={[t('staff.account'), t('common.email'), t('staff.role'), t('mov.state'), { label: t('ui.actions'), actions: true }]}>

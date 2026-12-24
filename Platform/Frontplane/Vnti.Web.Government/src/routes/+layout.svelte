@@ -8,6 +8,8 @@
 	import Toaster from '@vnti/ui/toaster.svelte';
 	import ThemeToggle from '@vnti/ui/theme-toggle.svelte';
 	import { brandingStyle } from '@vnti/ui/branding';
+	import FlagRibbon from '@vnti/ui/flag-ribbon.svelte';
+	import BusyOverlay from '@vnti/ui/busy-overlay.svelte';
 	import { localeNames, locales } from '@vnti/ui/i18n';
 	import { onMount, untrack } from 'svelte';
 	import { installFormUx } from '@vnti/ui/form-ux';
@@ -141,7 +143,10 @@
 {/snippet}
 
 <Toaster {dir} {theme} />
-<div style={brandingStyle(data.branding)} class="contents">
+<div style={brandingStyle(data.branding, data.country, theme)} class="contents">
+	<!-- ADR-077: the country's flag as a thin line over every page, and the waiting screen above everything. -->
+	<FlagRibbon class="pointer-events-none fixed inset-x-0 top-0 z-40 h-[3px]" />
+	<BusyOverlay {t} />
 	<div id="overlays" class="contents"></div>
 	{#if data.account}
 		<AppShell

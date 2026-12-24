@@ -2,7 +2,7 @@
 	import { inputClass } from '@vnti/ui/input.svelte';
 	import { textareaClass } from '@vnti/ui/textarea.svelte';
 	import Label from '@vnti/ui/label.svelte';
-	import { enhance } from '$app/forms';
+	import { enhance } from '@vnti/ui/enhance';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import { ShieldCheck, Plus, Users, LockKeyhole } from '@lucide/svelte';
@@ -72,7 +72,7 @@
 					<form method="POST" action="?/save" use:enhance={() => async ({ update }) => update({ reset: false })} class="grid gap-4">
 						<div class="grid gap-4 sm:grid-cols-2">
 							<Label>{t('roles.code')}
-								<input name="code" class={cn(inputClass, 'font-mono')} required pattern="[a-z][a-z0-9-]{'{'}1,39{'}'}" readonly={!fresh} bind:value={draft.code} />
+								<input name="code" class={cn(inputClass, 'font-mono')} required pattern="[a-z][a-z0-9\-]{'{'}1,39{'}'}" readonly={!fresh} bind:value={draft.code} />
 							</Label>
 							<label class="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" name="active" bind:checked={draft.active} />{t('roles.active')}</label>
 							<Label>{t('roles.name')}<input name="name" class={inputClass} required bind:value={draft.name} /></Label>
