@@ -165,7 +165,7 @@
   "profile.evidence.provider": "المزوّد",
   "profile.evidence.when": "التاريخ",
   "profile.financial.title": "4. الإثبات المالي (اختياري)",
-  "profile.financial.lead": "تطلب بعض الوجهات إثباتاً للقدرة المالية. تبقى الوثيقة في خزنتك، ولا تتلقى الوجهة إلا الأرقام المسموح لمنتجها برؤيتها، وفقط عند التقديم.",
+  "profile.financial.lead": "تطلب بعض الوجهات إثباتًا للملاءة المالية. تستلم هذه الوجهات مستنداتك والأرقام المستخلصة منها فقط عند تقديم الطلب وبموافقتك، ولا تستلمها أي وجهة أخرى.",
   "profile.financial.upload": "حمّل كشف حساب بنكي أو قسيمة راتب أو شهادة راتب (PDF أو JPEG أو PNG، حتى 5 ميغابايت)",
   "profile.financial.uploadButton": "تحميل",
   "profile.financial.source": "المصدر",

@@ -22,6 +22,7 @@ public sealed class TripsPage : LivePage
     private DocumentView? _passport;
     private Guid? _chosen;
     private string? _shown;
+    private (Guid Draft, string Type)? _toPay;
 
     public TripsPage(HomeApi api, IIdentityCapture capture)
     {
@@ -44,8 +45,24 @@ public sealed class TripsPage : LivePage
         Show(await trips, await options);
     }
 
-    protected override async Task LookAgainAsync() =>
+    protected override async Task LookAgainAsync()
+    {
         Show(await _api.TripsAsync(CancellationToken.None, quiet: true), await _api.TripOptionsAsync(CancellationToken.None, quiet: true));
+        // The country was slow to open its payment page: go there when it is ready, as after sending an application.
+        if (_toPay is { } wanted && _options.FirstOrDefault(o => o.DraftId == wanted.Draft)?.EntryRights?.LastOrDefault(r => r.TypeCode == wanted.Type) is { } right && right.Status != "requested")
+        {
+            if (right is { Status: "payment-required", CheckoutUrl: null })
+            {
+                return;
+            }
+
+            _toPay = null;
+            if (right is { Status: "payment-required", CheckoutUrl: { } checkout } && !IsConfirming(right))
+            {
+                await PayAsync(checkout);
+            }
+        }
+    }
 
     private void Show(IReadOnlyList<TripView> trips, IReadOnlyList<TripClearanceOption> options)
     {
@@ -308,6 +325,7 @@ public sealed class TripsPage : LivePage
             }
             else
             {
+                _toPay = (option.DraftId, code);
                 await LoadAgainAsync();
             }
         });
@@ -316,6 +334,7 @@ public sealed class TripsPage : LivePage
 
     private async Task PayAsync(string checkoutUrl)
     {
+        _toPay = null;
         await Payments.PayAsync(this, _api, checkoutUrl);
         await LoadAgainAsync();
     }

@@ -108,17 +108,14 @@ public sealed class ProfilePage : LivePage
 
         if (profile.Photos is { Count: > 0 } photos)
         {
-            rows.Add(Ui.Fact(L.T("profile.photos.title"), L.Join(photos.Select(p => L.T($"profile.photos.{p.Kind}")))));
-            var buttons = new VerticalStackLayout { Spacing = 4 };
+            rows.Add(Ui.SectionTitle(L.T("profile.photos.title")));
+            var pictures = new HorizontalStackLayout { Spacing = 16 };
             foreach (var photo in photos)
             {
-                var name = L.T($"profile.photos.{photo.Kind}");
-                var view = new Button { Text = L.T("ui.viewer.open", ("name", name)), Style = Ui.Style("SecondaryButton") };
-                view.Clicked += async (_, _) => await Ui.RunAsync(this, view, async () => await ViewerPage.OpenAsync(this, name, "image/jpeg", await _api.PhotoAsync(photo.Kind, CancellationToken.None)));
-                buttons.Children.Add(view);
+                pictures.Children.Add(Photo(photo.Kind));
             }
 
-            rows.Add(buttons);
+            rows.Add(pictures);
             rows.Add(Ui.Note(L.T("profile.photos.note")));
         }
 
@@ -139,5 +136,33 @@ public sealed class ProfilePage : LivePage
         }
 
         return Ui.Card([.. rows]);
+    }
+
+    /// <summary>A photo the officers see (ADR-076), small on the page and large when tapped.</summary>
+    private VerticalStackLayout Photo(string kind)
+    {
+        var name = L.T($"profile.photos.{kind}");
+        var picture = new Image { WidthRequest = 112, HeightRequest = 149, Aspect = Aspect.AspectFill };
+        SemanticProperties.SetDescription(picture, name);
+        var open = new Button { Text = name, Style = Ui.Style("LinkButton") };
+        SemanticProperties.SetDescription(open, L.T("ui.viewer.open", ("name", name)));
+        Task OpenAsync() => Ui.RunAsync(this, open, async () => await ViewerPage.OpenAsync(this, name, "image/jpeg", await _api.PhotoAsync(kind, CancellationToken.None)));
+        open.Clicked += async (_, _) => await OpenAsync();
+        _ = ShowAsync();
+        return new VerticalStackLayout { Children = { picture.Tapped(OpenAsync), open } };
+
+        async Task ShowAsync()
+        {
+            try
+            {
+                var bytes = await _api.PhotoAsync(kind, CancellationToken.None, quiet: true);
+                picture.Source = ImageSource.FromStream(() => new MemoryStream(bytes));
+            }
+            catch (Exception e) when (e is HttpRequestException or HomeException or TaskCanceledException)
+            {
+                // The button under it tries again and says what went wrong.
+                picture.IsVisible = false;
+            }
+        }
     }
 }

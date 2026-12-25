@@ -141,7 +141,7 @@ export const en = {
 	'profile.evidence.provider': 'Provider',
 	'profile.evidence.when': 'When',
 	'profile.financial.title': '4. Financial evidence (optional)',
-	'profile.financial.lead': 'Some destinations ask for proof of funds. The document stays in your vault; a destination receives only the figures its product is allowed to see, and only when you apply.',
+	'profile.financial.lead': 'Some destinations ask for proof of funds. They receive your documents and the figures checked from them only when you apply and consent; no other destination receives them.',
 	'profile.financial.upload': "Upload a bank statement, payslip or salary certificate (PDF, JPEG or PNG, up to 5 MB)",
 	'profile.financial.uploadButton': 'Upload',
 	'profile.financial.source': 'Source',

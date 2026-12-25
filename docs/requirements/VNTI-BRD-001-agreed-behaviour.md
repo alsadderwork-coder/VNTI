@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Version | 0.24 (draft, grows page by page) |
+| Version | 0.25 (draft, grows page by page) |
 | Date | 24 December 2026 |
 | Owner | Ahmad (product owner) |
 | Audience | Testers, developers writing end-to-end and integration tests, reviewers |
@@ -244,6 +244,9 @@ The profile is the reusable identity held by the hosting country's home service.
 | BR-PRF-39 | App: the same five steps, applications, payment, trips with entry rights, card, Your data and profile as the web, in English and Arabic | READY TO TEST | SRS v3.25 FR-APP-070, 076, 077 |
 | BR-PRF-40 | App: the colours of the traveller's country, as in the portal, from the moment the nationality is selected; a service page has those of the destination | READY TO TEST | SRS v3.26 FR-APP-078, ADR-080 |
 | BR-PRF-41 | App: Potential countries opens from the first screen without signing in, with the portal's sections, filters, sources and warnings | READY TO TEST | SRS v3.26 FR-APP-079, ADR-080 |
+| BR-PRF-42 | App: notices of the operator show above the first step, as on the portal's home page | READY TO TEST | SRS v3.27 FR-APP-080, ADR-080 |
+| BR-PRF-43 | App: a granted country shows its authorisation number, validity and signed credential; the card shows its type and the codes of the countries that granted; the profile shows the two identity photos | READY TO TEST | SRS v3.27 FR-APP-081 |
+| BR-PRF-44 | App: an entry right whose payment opens late goes to the payment page by itself; a service page shows the fees with expedited processing; Settings changes between light and dark | READY TO TEST | SRS v3.27 FR-APP-082, 083 |
 | BR-PRF-08 | Non-member declaration ("last visited member" / "first visit") | REPLACED by the residence permit question (BR-START-06) on the web and in the app | ADR-061 |
 
 ### 5.3 Page sections and behaviour
@@ -304,6 +307,9 @@ The profile is the reusable identity held by the hosting country's home service.
 | TS-PRF-33 | App | Switch to Arabic on the first screen and in Settings: every page changes and reads right to left | READY TO TEST |
 | TS-PRF-34 | App | Select Jamaica: the top line is green, gold and black, buttons are green. Select Trinidad and Tobago: red, white and black line, black buttons. Sign in: the same colours on every page. Open the service page of another country: its colours, and yours again after going back | READY TO TEST |
 | TS-PRF-35 | App | First screen, Potential countries: open the five sections, filter the countries by region, tier and proposition, open one country and one of its sources; compare with the page in the portal | READY TO TEST |
+| TS-PRF-36 | App | Publish a warning in the operator portal; after the next sync it shows on the app's first screen. Remove it: it is gone at the next start | READY TO TEST |
+| TS-PRF-37 | App | Granted application: number, validity and signed credential show, and the number equals the portal's. Card: country codes. Profile: both photos, large when tapped | READY TO TEST |
+| TS-PRF-38 | App | Settings, Light or dark: every page changes at once and keeps the country's colours; after closing and opening the app the choice stays | READY TO TEST |
 | TS-PRF-09 | INT | Typed surname differs from the chip DG1 surname: verification refused | BUILT IN PR 41 (plan item 6); INT test DocumentDataMatchTests |
 
 ## 6. Destination decision notes (government portal case page; partial, more when the case page is walked through)
@@ -366,3 +372,4 @@ The profile is the reusable identity held by the hosting country's home service.
 | 0.22 | 24 Dec 2026 | BR-PRF-33 to 36, TS-PRF-29 and 30 (SRS v3.24, ADR-078) |
 | 0.23 | 25 Dec 2026 | BR-CORE-08 and 09, BR-AUTH-08 and 09, BR-REG-08, BR-PRF-37 to 39, TS-REG-12, TS-PRF-31 to 33; FR-REG-02, TS-REG-01 and 02, BR-PRF-08 and 10 changed (SRS v3.25, ADR-079) |
 | 0.24 | 25 Dec 2026 | BR-PRF-40 and 41, TS-PRF-34 and 35 (SRS v3.26, ADR-080) |
+| 0.25 | 25 Dec 2026 | BR-PRF-42 to 44, TS-PRF-36 to 38 (SRS v3.27, ADR-080) |

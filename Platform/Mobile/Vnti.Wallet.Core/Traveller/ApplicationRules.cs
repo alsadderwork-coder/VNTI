@@ -1,3 +1,6 @@
+using System.Buffers.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using Vnti.Wallet.Core.Texts;
 
 namespace Vnti.Wallet.Core.Traveller;
@@ -16,6 +19,7 @@ public static class ApplicationRules
 {
     /// <summary>A country whose request ended can be asked again; an expired authorisation is renewed instead (ADR-051).</summary>
     private static readonly HashSet<string> Ended = ["Refused", "NotAccepted", "NotForwarded", "Withdrawn", "Revoked"];
+    private static readonly JsonSerializerOptions Readable = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private static readonly string[] AllTypes = ["application/pdf", "image/jpeg", "image/png"];
 
     /// <summary>
@@ -152,6 +156,30 @@ public static class ApplicationRules
 
         var own = service.Fees.Where(f => f.AppliesWhen == "always" || (expedited && f.AppliesWhen == "expedited")).Sum(f => f.Amount);
         return own > 0 ? own + ((expedited ? service.PlatformFee?.ExpeditedAmount : null) ?? service.PlatformFee?.Amount ?? 0) : 0;
+    }
+
+    /// <summary>
+    /// What the destination's signed authorisation says: its number, and every claim to read. Null when there is none. The
+    /// signature is not checked here: the page only shows it, and verifiers check it with the destination.
+    /// </summary>
+    public static (string Number, string Claims)? Authorisation(string? credentialJws)
+    {
+        if (credentialJws?.Split('.') is not [_, var payload, ..])
+        {
+            return null;
+        }
+
+        try
+        {
+            using var claims = JsonDocument.Parse(Base64Url.DecodeFromChars(payload));
+            var number = claims.RootElement.TryGetProperty("vnti_authz", out var authorisation) && authorisation.ValueKind == JsonValueKind.Object && authorisation.TryGetProperty("number", out var value)
+                ? value.ToString() : string.Empty;
+            return (number, JsonSerializer.Serialize(claims.RootElement, Readable));
+        }
+        catch (Exception e) when (e is FormatException or JsonException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

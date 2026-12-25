@@ -16,6 +16,7 @@ public sealed class NationalityPage : ContentPage
     private readonly Button _login = new() { Text = L.T("app.first.login"), IsEnabled = false };
     private readonly Button _create = new() { Text = L.T("nav.register"), IsEnabled = false, Style = Ui.Style("SecondaryButton") };
     private readonly Border _card;
+    private readonly VerticalStackLayout _notices = new() { Spacing = 8, Margin = new Thickness(16, 20, 16, 0), IsVisible = false };
     private IReadOnlyList<Member> _members = [];
     private NationalityChoice _choice = NationalityChoice.None;
     private bool _filling;
@@ -54,6 +55,7 @@ public sealed class NationalityPage : ContentPage
             {
                 new Grid { Children = { new BrandHeader(), language } },
                 new Label { Text = L.T("auth.lead"), FontSize = 15, TextColor = Colors.White.WithAlpha(0.9f), HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(32, 10, 32, 0) },
+                _notices,
                 _card,
                 OnBrand(L.T("home.how"), () => Navigation.PushAsync(new HowItWorksPage(api))),
                 OnBrand(L.T("nav.services"), () => Navigation.PushAsync(new ServicesPage(api))),
@@ -83,6 +85,26 @@ public sealed class NationalityPage : ContentPage
         if (await MemberDirectory.RefreshAsync(_api))
         {
             Fill(_choice.Nationality ?? AppSettings.LastNationality);
+        }
+
+        await ShowNoticesAsync();
+    }
+
+    /// <summary>The operator's notices above the first step, as on the portal's home page (ADR-073); none without a connection.</summary>
+    private async Task ShowNoticesAsync()
+    {
+        try
+        {
+            foreach (var notice in HowItWorksPage.Notices((await _api.SharedContentAsync(CancellationToken.None, quiet: true))?.Content))
+            {
+                _notices.Children.Add(notice);
+            }
+
+            _notices.IsVisible = _notices.Children.Count > 0;
+        }
+        catch (Exception e) when (e is HttpRequestException or HomeException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            // The first screen works without them.
         }
     }
 

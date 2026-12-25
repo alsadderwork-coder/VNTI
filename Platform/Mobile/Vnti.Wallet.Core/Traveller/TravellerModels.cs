@@ -221,7 +221,8 @@ public sealed record DraftView(
     bool Prepaid = false,
     string? DecisionReason = null,
     Dictionary<string, string>? DecisionReasonLabel = null,
-    string? DecisionNote = null);
+    string? DecisionNote = null,
+    string? CredentialJws = null);
 
 /// <summary>ADR-028: one destination on the combined card; its authorisation stays signed by that destination.</summary>
 public sealed record CardDestination(string Destination, string ProductCode, string? AuthorisationReference, DateTimeOffset? ValidUntil, bool FastTrack, string? FastTrackLanes);

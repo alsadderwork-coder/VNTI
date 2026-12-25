@@ -1,6 +1,6 @@
 namespace Vnti.Wallet.App.Pages;
 
-/// <summary>The language, the country that keeps the profile, a lost phone, and sign out.</summary>
+/// <summary>The language, light or dark, the country that keeps the profile, a lost phone, and sign out.</summary>
 public sealed class SettingsPage : ContentPage
 {
     public SettingsPage(HomeApi api)
@@ -11,12 +11,17 @@ public sealed class SettingsPage : ContentPage
         List<IView> children =
         [
             Ui.Card(Ui.SectionTitle(L.T("nav.language")), Ui.Pressed(language, () => App.Root.ChangeLanguageAsync())),
+            Ui.Card(Ui.Pressed(new Button { Text = L.T("shell.theme"), Style = Ui.Style("SecondaryButton") }, () =>
+            {
+                AppSettings.SwitchTheme();
+                return Task.CompletedTask;
+            })),
             Ui.Card(Ui.SectionTitle(L.T("ui.account")), Ui.Note(L.T("register.country", ("country", Countries.Name(AppSettings.HomeCountry)))), Ui.Pressed(signOut, api.SignOutAsync)),
             Ui.Card(Ui.SectionTitle(L.T("home.how")), Ui.Link(L.T("home.how"), () => Navigation.PushAsync(new HowItWorksPage(api)))),
         ];
         if (Shell.Current is AppShell { Applied: true })
         {
-            children.Insert(2, Ui.Card(Ui.SectionTitle(L.T("applications.walletReset.title")), LostPhone(this, api)));
+            children.Insert(3, Ui.Card(Ui.SectionTitle(L.T("applications.walletReset.title")), LostPhone(this, api)));
         }
 
         children.Add(Ui.Note(L.T("app.version", ("version", $"{AppInfo.Current.VersionString} ({AppInfo.Current.BuildString})"))));

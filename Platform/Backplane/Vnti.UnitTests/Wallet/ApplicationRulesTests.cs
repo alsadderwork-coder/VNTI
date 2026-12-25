@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using Vnti.Wallet.Core.Texts;
 using Vnti.Wallet.Core.Traveller;
 
@@ -135,6 +136,20 @@ public class ApplicationRulesTests
     [InlineData("https://bank.test/3ds", false)]
     public void The_payment_page_closes_on_the_way_back_to_the_portal(string address, bool back) =>
         Assert.Equal(back, PaymentReturn.IsBack(new Uri(address), "https://pay.test/checkout/c1", "https://travel.test"));
+
+    [Fact]
+    public void A_signed_authorisation_shows_its_number_and_claims()
+    {
+        var payload = Base64Url.EncodeToString("""{"iss":"https://tt.test","sub":"Zoë","vnti_authz":{"number":"TT-2026-000123"}}"""u8);
+        var (number, claims) = ApplicationRules.Authorisation($"e30.{payload}.c2ln")!.Value;
+        Assert.Equal("TT-2026-000123", number);
+        Assert.Contains("Zoë", claims, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, ApplicationRules.Authorisation($"e30.{Base64Url.EncodeToString("{}"u8)}.c2ln")!.Value.Number);
+        Assert.Null(ApplicationRules.Authorisation(null));
+        Assert.Null(ApplicationRules.Authorisation("not a credential"));
+        Assert.Null(ApplicationRules.Authorisation("e30.!!!.c2ln"));
+        Assert.Null(ApplicationRules.Authorisation($"e30.{Base64Url.EncodeToString("[]"u8)}.c2ln"));
+    }
 
     [Fact]
     public void The_paid_checkout_is_confirming_until_the_country_says_so()

@@ -42,7 +42,7 @@ public sealed partial class HomeApi
     public Task<byte[]> PassportPageAsync(Guid documentId, CancellationToken ct) => BytesAsync($"/api/traveller/profile/documents/{documentId}/page", ct);
 
     /// <param name="kind">"passport" or "live".</param>
-    public Task<byte[]> PhotoAsync(string kind, CancellationToken ct) => BytesAsync($"/api/traveller/profile/photos/{kind}", ct);
+    public Task<byte[]> PhotoAsync(string kind, CancellationToken ct, bool quiet = false) => BytesAsync($"/api/traveller/profile/photos/{kind}", ct, quiet);
 
     /// <summary>ADR-063: the home service's Active/Chip Authentication challenge, asked while the passport is still on the phone.</summary>
     public Task<ChipChallengeView> ChipChallengeAsync(byte[]? dg14, byte[]? dg15, CancellationToken ct) =>
@@ -95,7 +95,7 @@ public sealed partial class HomeApi
     }
 
     /// <summary>ADR-073: notices, questions and home texts the operator published; null before any.</summary>
-    public Task<SharedContentView?> SharedContentAsync(CancellationToken ct) => PublicAsync<SharedContentView>("/shared-content", ct);
+    public Task<SharedContentView?> SharedContentAsync(CancellationToken ct, bool quiet = false) => PublicAsync<SharedContentView>("/shared-content", ct, quiet);
 
     /// <summary>ADR-037: the destinations' keys for sealed answers.</summary>
     public async Task<AnswerKeys> AnswerKeysAsync(CancellationToken ct) => await PublicAsync<AnswerKeys>("/answer-keys", ct) ?? new AnswerKeys(false, []);

@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.26, Country colours and the Potential countries page in the app (supersedes 3.25; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.27, The app compared with the traveller portal, page by page (supersedes 3.26; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 25 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -63,6 +63,7 @@ security team, government stakeholders, and Claude Code\
 | 3.24 | 24 December 2026 | Ahmad (findings on the Android app, 24 December 2026) | Section 6.33, FR-APP-064 to FR-APP-069, AT-136 to AT-140 added; ADR-078 |
 | 3.25 | 25 December 2026 | Ahmad (05:33 and 05:53 UTC: show password, no menu when signed out, the app follows the web flow, 8-character complex passwords for now, passports without a chip go to the reviewer; 05:59 UTC "Start") | Section 6.34, FR-APP-070 to FR-APP-077, AT-141 to AT-146 added; FR-WLK-009 amended; ADR-079 |
 | 3.26 | 25 December 2026 | Ahmad (08:05 UTC: the country colours and the Potential countries page in the app) | Section 6.35, FR-APP-078, FR-APP-079, AT-147, AT-148 added; ADR-080 |
+| 3.27 | 25 December 2026 | Ahmad (08:17 UTC: go over everything agreed for the traveller portal and make sure the app has it) | Section 6.36, FR-APP-080 to FR-APP-083, AT-149, AT-150 added; ADR-080 decision 6 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -3074,6 +3075,30 @@ signing in, with the portal's data, sections, filters, sources and warnings.
   colours shows after the nationality is selected and after sign-in (FR-APP-078).
 - **AT-148 (v3.26):** on the emulator the page opens from the first screen, lists
   the countries and opens one with its conclusions (FR-APP-079).
+
+## 6.36 The app compared with the traveller portal (v3.27)
+
+**FR-APP-080 (P1):** The app's first screen MUST show the notices the operator
+publishes (FR-OPS-049) above the first step; the "How it works" page also names the
+traveller's three rights over the data.
+
+**FR-APP-081 (P1):** An application with an authorisation MUST show its number,
+validity and signed credential in the app. The card shows its type and the codes of
+the countries that granted. The profile shows the two identity photos themselves.
+
+**FR-APP-082 (P1):** When a destination opens the payment of an entry right late, the
+app MUST go to the payment page as soon as it is ready. A service page MUST show the
+fees with and without expedited processing.
+
+**FR-APP-083 (P2):** Settings MUST let the traveller change between light and dark;
+before that, and when the choice equals the phone's own setting, the app follows the
+phone.
+
+- **AT-149 (v3.27):** a published warning shows on the app's first screen; without
+  one, or without a connection, the screen is unchanged (FR-APP-080).
+- **AT-150 (v3.27):** on the emulator a granted application shows its authorisation
+  number and signed credential, and Settings changes to dark and back (FR-APP-081,
+  FR-APP-083).
 
 # 7. Business workflows
 

@@ -7,6 +7,7 @@ namespace Vnti.Wallet.App.Pages;
 public sealed class HowItWorksPage : ContentPage
 {
     private static readonly string[] Steps = ["nationality", "profile", "apply", "decide"];
+    private static readonly string[] Control = ["p1", "p2", "p3"];
 
     private readonly HomeApi _api;
     private bool _loaded;
@@ -41,7 +42,7 @@ public sealed class HowItWorksPage : ContentPage
     {
         List<IView> children =
         [
-            .. (shared?.Notices ?? []).Select(n => (Title: L.Pick(n.Title), Text: L.Pick(n.Text), n.Level)).Where(n => n.Title.Length > 0).Select(n => Ui.Notice(n.Title, n.Text, n.Level == "warning" ? "Warning" : "Chip")),
+            .. Notices(shared),
             Ui.Hero(Or(shared?.Hero?.Title, "home.title"), L.T("home.eyebrow"), Or(shared?.Hero?.Subtitle, "home.lead")),
             Ui.SectionTitle(L.T("home.how")),
         ];
@@ -59,11 +60,19 @@ public sealed class HowItWorksPage : ContentPage
         }
 
         children.Add(Ui.Card(
+        [
             Ui.SectionTitle(L.T("home.control")),
-            Ui.Note(L.T("home.control.text"))));
+            Ui.Note(L.T("home.control.text")),
+            .. Control.Select(p => new Label { Text = $"• {L.T($"home.control.{p}")}" }),
+        ]));
         children.Add(Ui.Link(L.T("home.services"), () => Navigation.PushAsync(new ServicesPage(_api))));
         Content = Ui.Page([.. children]);
     }
+
+    /// <summary>What the operator wants every traveller to know now (FR-OPS-049), also above the first screen.</summary>
+    internal static IEnumerable<Border> Notices(SharedContent? shared) => (shared?.Notices ?? [])
+        .Select(n => (Title: L.Pick(n.Title), Text: L.Pick(n.Text), n.Level)).Where(n => n.Title.Length > 0)
+        .Select(n => Ui.Notice(n.Title, n.Text, n.Level == "warning" ? "Warning" : "Chip"));
 
     private static string Or(Dictionary<string, string>? published, string key) => L.Pick(published) is { Length: > 0 } text ? text : L.T(key);
 }

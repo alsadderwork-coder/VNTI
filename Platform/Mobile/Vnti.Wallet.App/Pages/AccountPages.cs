@@ -242,7 +242,7 @@ public sealed class ResetPasswordPage : ContentPage
     public ResetPasswordPage(HomeApi api, NationalityChoice choice, string email)
     {
         Title = L.T("reset.title");
-        var code = new Entry { ReturnType = ReturnType.Next, FlowDirection = FlowDirection.LeftToRight };
+        var code = new Entry { ReturnType = ReturnType.Next, MaxLength = 8, TextTransform = TextTransform.Uppercase, IsTextPredictionEnabled = false, FlowDirection = FlowDirection.LeftToRight };
         var password = new PasswordBox(ReturnType.Next);
         var repeat = new PasswordBox(ReturnType.Done);
         var codeField = FormField.Text(L.T("reset.code"), code, required: true);

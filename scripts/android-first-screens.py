@@ -78,12 +78,22 @@ def shot(name):
             print(f"{node.get('bounds'):>24} {node.get('class', '').split('.')[-1]:<14} {'' if node.get('enabled') == 'true' else '(disabled) '}{words}", flush=True)
 
 
-def colours():
-    """The colours on the screen, as #rrggbb. A raw picture is a header (width, height, format, colour space) and RGBA pixels."""
+def flag_line(flag):
+    """Whether one row of the screen has all the colours of a flag. A gradient may round a colour, so each may be off by a little."""
     raw = adb("exec-out", "screencap")
     width, height = int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little")
     pixels = raw[-width * height * 4:]
-    return {f"#{pixels[i:i + 3].hex()}" for i in range(0, len(pixels), 4)}
+    wanted = [bytes.fromhex(colour[1:]) for colour in flag]
+    rows = []
+    for y in range(height):
+        row = {pixels[i:i + 3] for i in range(y * width * 4, (y + 1) * width * 4, 4)}
+        if all(any(max(abs(a - b) for a, b in zip(seen, colour)) <= 4 for seen in row) for colour in wanted):
+            return True
+        rows.append(row)
+    # For the log: what is where the line belongs, and where the page below the phone's bar begins.
+    for y in range(0, min(height, 120), 4):
+        print(f"row {y}: {' '.join(sorted('#' + colour.hex() for colour in rows[y])[:12])}", flush=True)
+    return False
 
 
 def scroll(turn):
@@ -177,8 +187,8 @@ tap(find("Jamaica", 45))
 expect(button("Login").get("enabled") == "true", "Login stays disabled after a nationality is selected.")
 
 # ADR-080: the colours of the country just selected, and the research page, which needs no service.
-FLAG = {"#007749", "#ffb81c", "#000000"}
-expect(FLAG <= colours(), "The line in the colours of Jamaica's flag is not on the screen.")
+FLAG = ("#007749", "#ffb81c", "#000000")
+expect(flag_line(FLAG), "The line in the colours of Jamaica's flag is not on the screen.")
 tap(find("Potential countries"))
 find("Potential member countries", 40)
 shot("1a-potential-countries")
@@ -239,8 +249,10 @@ HomeService.traveller = "granted"
 adb("shell", "am", "force-stop", PACKAGE)
 adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
 find("Your submissions", 60)
-expect(FLAG <= colours(), "The signed-in app does not have the colours of Jamaica's flag.")
+expect(flag_line(FLAG), "The signed-in app does not have the colours of Jamaica's flag.")
 shot("8-applications")
+find("Authorisation JMA", 40)
+find("Signed credential", 40)
 for number, (tab, words) in enumerate([("Apply", "Your application already includes"), ("My trips", "Get clearance"), ("Wallet", "Born"), ("Account", "Your profile")], 9):
     tap(find(tab))
     find(words, 40)
@@ -248,6 +260,11 @@ for number, (tab, words) in enumerate([("Apply", "Your application already inclu
 for page in ("Your data", "Member countries", "Settings"):
     tap(find(page))
     shot(f"13-{page.lower().replace(' ', '-')}")
+tap(find("Light or dark"))
+time.sleep(2)
+shot("13a-dark")
+tap(find("Light or dark"))
+time.sleep(2)
 tap(find("العربية"))
 find("طلباتك", 40)
 shot("14-arabic")

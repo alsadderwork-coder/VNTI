@@ -452,6 +452,7 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A443 | Language of the app | The phone's, when it is English or Arabic, else English; changed on the first screen or in Settings | Implementation choice, ADR-079 |
 | A437 | Demo travellers switch | `VNTI_DEMO_TRAVELLERS`: off on the local stack (creation after start and the sign-in list), on in the hosted demo; existing travellers are not deleted | Off is Ahmad's decision, 25 December 2026; the switch, its name and "on" for the hosted demo are my reading of "list it in the last step to turn it on again" |
 | A444 | Potential countries page on the phone | One section at a time and cards in place of tables; opened from the first screen only, as in the portal | Implementation choice, ADR-080 |
+| A445 | Light and dark in the app | One button in Settings, as on the web; a choice equal to the phone's own setting makes the app follow the phone again | Implementation choice, ADR-080 |
 
 ## Open items that need Ahmad or real environments
 

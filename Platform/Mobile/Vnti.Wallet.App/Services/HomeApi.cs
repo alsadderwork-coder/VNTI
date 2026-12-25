@@ -118,7 +118,7 @@ public sealed partial class HomeApi(HttpClient http)
     private Task<T> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken ct, bool quiet = false) =>
         SendAsync(method, path, body, async content => (await content.ReadFromJsonAsync<T>(Json, ct))!, quiet, ct);
 
-    private Task<byte[]> BytesAsync(string path, CancellationToken ct) => SendAsync(HttpMethod.Get, path, null, content => content.ReadAsByteArrayAsync(ct), quiet: false, ct);
+    private Task<byte[]> BytesAsync(string path, CancellationToken ct, bool quiet = false) => SendAsync(HttpMethod.Get, path, null, content => content.ReadAsByteArrayAsync(ct), quiet, ct);
 
     private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body, Func<HttpContent, Task<T>> read, bool quiet, CancellationToken ct)
     {
