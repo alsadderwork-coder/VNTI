@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.27, The app compared with the traveller portal, page by page (supersedes 3.26; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.28, Operator content and country title in the app, printed card delivery, Google Wallet (supersedes 3.27; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 25 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -64,6 +64,7 @@ security team, government stakeholders, and Claude Code\
 | 3.25 | 25 December 2026 | Ahmad (05:33 and 05:53 UTC: show password, no menu when signed out, the app follows the web flow, 8-character complex passwords for now, passports without a chip go to the reviewer; 05:59 UTC "Start") | Section 6.34, FR-APP-070 to FR-APP-077, AT-141 to AT-146 added; FR-WLK-009 amended; ADR-079 |
 | 3.26 | 25 December 2026 | Ahmad (08:05 UTC: the country colours and the Potential countries page in the app) | Section 6.35, FR-APP-078, FR-APP-079, AT-147, AT-148 added; ADR-080 |
 | 3.27 | 25 December 2026 | Ahmad (08:17 UTC: go over everything agreed for the traveller portal and make sure the app has it) | Section 6.36, FR-APP-080 to FR-APP-083, AT-149, AT-150 added; ADR-080 decision 6 |
+| 3.28 | 25 December 2026 | Ahmad (08:28 and 08:30 UTC) | Section 6.37, FR-APP-084 to FR-APP-088, AT-151 to AT-153 added; ADR-081, ADR-082; automatic printing (ADR-049 decision 8) removed |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -3099,6 +3100,38 @@ phone.
 - **AT-150 (v3.27):** on the emulator a granted application shows its authorisation
   number and signed credential, and Settings changes to dark and back (FR-APP-081,
   FR-APP-083).
+
+## 6.37 Operator content, the country's title, the printed card and Google Wallet (v3.28)
+
+**FR-APP-084 (P1):** The app's first screen MUST show what the operator publishes for
+the portal's home page: notices, title, text, steps and questions. The last content
+stays available without a connection; before any, the built-in words show.
+
+**FR-APP-085 (P1):** From the selection of the nationality, every page of the app MUST
+show the title that country gave its portal, its name and its colours, and come from
+that country's service. The traveller portal shows the same title. Without a title
+both show VNTI.
+
+**FR-APP-086 (P1):** On the web and in the app the traveller MUST be able to order the
+printed card with a delivery address, once the card is issued and every country of the
+application has decided. The profile's address is offered, not changed. A card is never
+printed without an order. The traveller sees the state and address of each order.
+
+**FR-APP-087 (P1):** What a print order holds, the address and passport number included,
+MUST be encrypted at rest.
+
+**FR-APP-088 (P2):** The Android app MUST offer to add the card to Google Wallet when
+the home service is set up for it, after the traveller agrees to what Google receives.
+The pass MUST NOT contain the passport number, birth date or photo.
+
+- **AT-151 (v3.28):** published title, step and question show on the app's first
+  screen; after selecting a country its title shows on the next page (FR-APP-084,
+  FR-APP-085).
+- **AT-152 (v3.28):** after a grant the card exists and nothing is printed; an order
+  without address is refused; with one, the bureau receives it; a second order while
+  one is open is refused (FR-APP-086, FR-APP-087).
+- **AT-153 (v3.28):** without agreement no link is made; the pass shows the card number
+  and not the passport number (FR-APP-088).
 
 # 7. Business workflows
 

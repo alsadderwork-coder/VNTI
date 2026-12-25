@@ -153,7 +153,6 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
     private static void ApplyPreferences(CountryProfileEntry entry, CountryProfileV1 profile)
     {
         entry.AcceptsNonMemberNationals = profile.AcceptsNonMemberNationals;
-        entry.CardIssue = Vnti.Core.Domain.Constants.CardIssueModes.IsKnown(profile.CardIssue) ? profile.CardIssue : null;
         entry.ReapplyAfterDays = Math.Clamp(profile.ReapplyAfterDays, 0, 3650);
         entry.TravellerPortalUrl = Uri.TryCreate(profile.TravellerPortalUrl, UriKind.Absolute, out var portal) && portal.Scheme is "https" or "http" ? portal.GetLeftPart(UriPartial.Authority) : null;
         entry.AcceptsPartiallyVerified = profile.AcceptsPartiallyVerified;
@@ -167,17 +166,23 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
         entry.PrimaryColour = Colour(profile.Colours?.Primary);
         entry.AccentColour = Colour(profile.Colours?.Accent);
         entry.SidebarColour = Colour(profile.Colours?.Sidebar);
+        entry.PortalTitle = PortalTitle(profile.Title?.En);
+        entry.PortalTitleAr = PortalTitle(profile.Title?.Ar);
 
         // The value ends up in a style attribute of the portal: only #rrggbb is kept.
         static string? Colour(string? value) => value is { Length: 7 } && value[0] == '#' && value.Skip(1).All(char.IsAsciiHexDigit) ? value.ToLowerInvariant() : null;
+
+        // The length the country's settings allow; anything else is not a title.
+        static string? PortalTitle(string? value) => value?.Trim() is { Length: > 0 and <= 60 } title && !title.Any(char.IsControl) ? title : null;
     }
 
     internal static CountryProfileV1 ToProfile(CountryProfileEntry e) =>
         new(e.Id, e.Participation, e.NationalityCode, e.FastTrackLanes, e.PublishedAt, e.LaneRecognition.Split(',', StringSplitOptions.RemoveEmptyEntries),
-            e.AcceptsNonMemberNationals, null, e.CardIssue, e.ReapplyAfterDays, e.TravellerPortalUrl,
+            e.AcceptsNonMemberNationals, null, e.ReapplyAfterDays, e.TravellerPortalUrl,
             e.AcceptsPartiallyVerified, e.TrustsOtherConfirmations, e.MinimumAge, e.MinimumPassportValidityMonths, e.ChipPassportRequired, e.ClearanceWindowHours,
             e.WithheldDocuments?.Split(',', StringSplitOptions.RemoveEmptyEntries),
-            (e.PrimaryColour ?? e.AccentColour ?? e.SidebarColour) is null ? null : new CountryColoursV1(e.PrimaryColour, e.AccentColour, e.SidebarColour));
+            (e.PrimaryColour ?? e.AccentColour ?? e.SidebarColour) is null ? null : new CountryColoursV1(e.PrimaryColour, e.AccentColour, e.SidebarColour),
+            (e.PortalTitle ?? e.PortalTitleAr) is null ? null : new CountryTitleV1(e.PortalTitle, e.PortalTitleAr));
 
     /// <summary>A country's published profile, or null when it has not published one.</summary>
     public async Task<CountryProfileV1?> ProfileAsync(string country, CancellationToken cancellationToken) =>

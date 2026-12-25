@@ -46,13 +46,13 @@
 </script>
 
 <div class="grid gap-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
-	<label class="grid gap-1.5 text-sm font-medium">
+	<label class="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
 		{codeLabel}
 		<Select bind:value={country} autocomplete="tel-country-code">
 			{#each countries as c (c.code)}<option value={c.code}>{c.label}</option>{/each}
 		</Select>
 	</label>
-	<label class="grid gap-1.5 text-sm font-medium">
+	<label class="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
 		{numberLabel}
 		<input type="hidden" {name} value={e164} />
 		<Input bind:value={national} type="tel" inputmode="tel" autocomplete="tel-national" dir="ltr" maxlength={20} {required} aria-invalid={!valid} />

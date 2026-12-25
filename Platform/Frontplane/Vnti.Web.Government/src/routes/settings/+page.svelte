@@ -221,12 +221,6 @@
 						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="acceptPartiallyVerified" class="mt-1" checked={appPrefs?.acceptPartiallyVerified ?? true} disabled={!editable} /><span>{t('set.acceptPartiallyVerified')}<span class="block text-muted-foreground">{t('set.acceptPartiallyVerifiedHelp')}</span></span></label>
 						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="trustOtherConfirmations" class="mt-1" checked={appPrefs?.trustOtherConfirmations ?? true} disabled={!editable} /><span>{t('set.trustOtherConfirmations')}<span class="block text-muted-foreground">{t('set.trustOtherConfirmationsHelp')}</span></span></label>
 						<div class="grid gap-4 sm:grid-cols-2">
-							<Label>{t('set.cardIssue')}
-								<select name="cardIssue" class={field} value={appPrefs?.cardIssue ?? 'automatic'} disabled={!editable}>
-									<option value="automatic">{t('set.cardIssue.automatic')}</option>
-									<option value="onRequest">{t('set.cardIssue.onRequest')}</option>
-								</select>
-							</Label>
 							<Label>{t('set.reapplyAfterDays')}<Input name="reapplyAfterDays" type="number" min={0} max={3650} value={appPrefs?.reapplyAfterDays ?? 0} disabled={!editable} />
 								<span class="font-normal text-muted-foreground">{t('set.reapplyAfterDaysHelp')}</span>
 							</Label>

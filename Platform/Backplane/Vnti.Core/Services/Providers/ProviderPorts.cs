@@ -1,3 +1,4 @@
+using Vnti.Core.Services.Messaging;
 using Vnti.Core.Services.Assessments;
 
 namespace Vnti.Core.Services.Providers;
@@ -292,7 +293,8 @@ public sealed record CardPrintRequest(
     string DocumentNumber,
     DateOnly? DocumentExpiresOn,
     DateTimeOffset ValidUntil,
-    IReadOnlyList<CardPrintDestination> Destinations);
+    IReadOnlyList<CardPrintDestination> Destinations,
+    ContactDetailsV1? Delivery = null);
 
 public sealed record CardPrintDestination(string Country, DateTimeOffset ValidUntil);
 

@@ -346,6 +346,8 @@ export interface CardPrintOrderView {
 	detail: string | null;
 	requestedAt: string;
 	updatedAt: string;
+	/** ADR-082: where the card goes. */
+	delivery: { addressLine1: string; city: string; country: string } | null;
 }
 
 /** ADR-035: the traveller's pre-clearance card, issued by the home service. */
@@ -357,7 +359,11 @@ export interface CardView {
 	issuedAt: string;
 	validUntil: string;
 	physicalCards: boolean;
-	canReprint: boolean;
+	/** ADR-082: whether a printed card can be ordered now, and why not. */
+	canOrder: boolean;
+	orderBlocked: 'undecided' | 'open-order' | null;
+	/** ADR-082: offered in the app. */
+	phoneWallet: boolean;
 	printOrders: CardPrintOrderView[];
 }
 

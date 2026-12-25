@@ -3,6 +3,7 @@
 Status: Accepted for implementation (15 December 2026). Ahmad, 12:39 UTC: "also what i would like to add is printing card simulation service, mock the card from APEC card, wallet card and physical card, you can mock the service for now, but it will be from the flow". The design choices below that he did not spell out are overturnable assumptions (hand-over A88 to A95).
 Date: 15 December 2026
 Amends: ADR-028 / A46 ("no physical card for the pilot")
+Amended by: ADR-082 (25 December 2026): nothing prints by itself; the traveller orders the card with a delivery address
 SRS: v2.0
 
 ## Context

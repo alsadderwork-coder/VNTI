@@ -33,8 +33,7 @@ ADR-079 made the app follow the portal, except for two things: the app was blue 
    profile page, automatic payment of an entry right that opens late, fees with expedited processing, light and dark.
    Corrected in both: the text about financial documents still said that destinations receive only figures; since ADR-063
    they receive the files.
-7. **What stays different on purpose**: no Print button for the card, because the app blocks copies of its screens (ADR-028);
-   no list of test users and no test register link; the app reads the passport's chip and takes the selfie itself, where the
+7. **What stays different on purpose** (the card's Print button is gone from the portal too, ADR-082): no list of test users and no test register link; the app reads the passport's chip and takes the selfie itself, where the
    portal opens the provider's page.
 
 ## Consequences

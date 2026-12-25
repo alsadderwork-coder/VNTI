@@ -3,6 +3,7 @@ using Vnti.Api.Common;
 using Vnti.Api.Common.Filters;
 using Vnti.Api.Common.Mvc;
 using Vnti.Core.Domain.Enums;
+using Vnti.Core.Services.Messaging;
 using Vnti.Core.Services.Security;
 using Vnti.Infra.Services.Applications;
 using Vnti.Infra.Services.Cards;
@@ -28,11 +29,17 @@ public sealed class TravellerCardController : ControllerBase
         return Results.Ok(combined with { Card = await cards.ViewAsync(travellerId, ct) });
     }
 
-    [HttpPost("card/reprint")]
+    // ADR-082: a printed card, to the address given with the order.
+    [HttpPost("card/orders")]
     [RequiredPermission(Permissions.ProfileSelf)]
-    public async Task<IResult> Reprint([FromServices] SvcCards cards, CancellationToken ct)
-    {
-        var user = User;
-        return Results.Ok(await cards.ReprintAsync(user.AccountId(), ct));
-    }
+    public async Task<IResult> Order([FromBody] CardOrderBody body, [FromServices] SvcCards cards, CancellationToken ct) =>
+        Results.Ok(await cards.OrderAsync(User.AccountId(), body.Delivery, ct));
+
+    // ADR-082: the link that adds the card to the phone's wallet.
+    [HttpPost("card/phone-wallet")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> PhoneWallet([FromBody] PhoneWalletRequest body, [FromServices] SvcCards cards, CancellationToken ct) =>
+        Results.Ok(await cards.PhoneWalletAsync(User.AccountId(), body, ct));
+
+    public sealed record CardOrderBody(ContactDetailsV1? Delivery);
 }

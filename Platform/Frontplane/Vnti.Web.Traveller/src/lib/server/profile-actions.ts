@@ -178,7 +178,7 @@ export async function saveEmployer({ request, cookies, locals }: Event) {
  * ADR-051 decision 6, ADR-063: address and phone; the phone must be valid for the country code chosen. With one Save
  * for the profile (Ahmad 22 December 2026), empty contact fields keep nothing (and remove what was kept).
  */
-function contactFrom(form: FormData, locale: Locale): { contact: ContactInput | null | undefined } | { error: string } {
+export function contactFrom(form: FormData, locale: Locale): { contact: ContactInput | null | undefined } | { error: string } {
 	const value = (name: string) => text(form, name) || null;
 	const fields = ['addressLine1', 'addressLine2', 'city', 'region', 'postalCode', 'country', 'phone'];
 	if (form.get('remove') === '1' || fields.every((f) => !value(f))) return { contact: form.get('contactHad') === '1' || form.get('remove') === '1' ? null : undefined };

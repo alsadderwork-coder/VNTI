@@ -4,7 +4,7 @@ namespace Vnti.Wallet.App.Pages;
 
 /// <summary>
 /// The app in the colours of the country that keeps the profile, as its portal has them (ADR-077, ADR-080): buttons, links,
-/// the open tab, the page headers and the thin line of the flag. The VNTI mark, the layout and the meaning of red, amber and
+/// the open tab, the page headers, the title the country gave its portal (ADR-081) and the thin line of the flag. The VNTI mark, the layout and the meaning of red, amber and
 /// green stay the same everywhere. Before a country is chosen the app has VNTI's own colours. The styles in App.xaml take
 /// the colours by name, so a page follows when they change.
 /// </summary>
@@ -16,7 +16,10 @@ internal static class CountryLook
 
     private static string? _country;
 
-    /// <summary>From here on the app shows this country's colours; null for VNTI's own.</summary>
+    /// <summary>Whether a country is selected, so pages carry its header.</summary>
+    public static bool HasCountry => _country is not null;
+
+    /// <summary>From here on the app shows this country's colours and title; null for VNTI's own.</summary>
     public static void Use(string? country)
     {
         _country = country;
@@ -29,6 +32,8 @@ internal static class CountryLook
         if (Application.Current is { } app)
         {
             Put(app.Resources, _country);
+            app.Resources["BrandTitle"] = _country is null ? "VNTI" : CountryTitle.Of(ReadTitle(_country), L.Language);
+            app.Resources["BrandCountry"] = Countries.Name(_country);
         }
     }
 
@@ -41,12 +46,8 @@ internal static class CountryLook
         var changed = false;
         foreach (var profile in profiles)
         {
-            var (key, now) = (Key(profile.Country), Write(profile.Colours));
-            if (Preferences.Default.Get(key, string.Empty) != now)
-            {
-                Preferences.Default.Set(key, now);
-                changed = true;
-            }
+            changed |= Keep(Key(profile.Country), Write(profile.Colours));
+            changed |= Keep(TitleKey(profile.Country), profile.Title is { } title ? $"{title.En}\n{title.Ar}" : string.Empty);
         }
 
         if (changed)
@@ -91,6 +92,21 @@ internal static class CountryLook
 
         return new LinearGradientBrush(stops, new Point(0, 0), new Point(1, 0));
     }
+
+    private static bool Keep(string key, string now)
+    {
+        if (Preferences.Default.Get(key, string.Empty) == now)
+        {
+            return false;
+        }
+
+        Preferences.Default.Set(key, now);
+        return true;
+    }
+
+    private static string TitleKey(string country) => $"title_{country}";
+
+    private static CountryTitle? ReadTitle(string country) => Preferences.Default.Get(TitleKey(country), string.Empty).Split('\n') is [var en, var ar] ? new CountryTitle(en, ar) : null;
 
     private static string Key(string country) => $"colours_{country}";
 

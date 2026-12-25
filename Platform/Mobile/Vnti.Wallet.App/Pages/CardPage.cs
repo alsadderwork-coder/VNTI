@@ -64,6 +64,11 @@ public sealed class CardPage : LivePage
             yield return Ui.SectionTitle(L.T("card.issued.title"));
             yield return Face(card, issued);
             yield return Back(card);
+            if (issued.PhoneWallet && card.Destinations.Count > 0 && DeviceInfo.Current.Platform == DevicePlatform.Android)
+            {
+                yield return PhoneWallet();
+            }
+
             foreach (var view in Printed(issued))
             {
                 yield return view;
@@ -140,7 +145,21 @@ public sealed class CardPage : LivePage
         Ui.Note(L.T("card.issued.backNote")),
     ]);
 
-    /// <summary>The printed card, where the country prints one: each order and its state, and a reprint.</summary>
+    /// <summary>ADR-082: says what Google will receive, then opens Google Wallet with the card in the link.</summary>
+    private Button PhoneWallet()
+    {
+        var add = new Button { Text = L.T("app.card.googleWallet"), BackgroundColor = Colors.Black, TextColor = Colors.White, MinimumHeightRequest = 48 };
+        add.Clicked += async (_, _) => await Ui.RunAsync(this, add, async () =>
+        {
+            if (await DisplayAlertAsync(L.T("app.card.googleWallet"), L.T("app.card.googleWalletConsent"), L.T("app.card.googleWalletAgree"), L.T("ui.cancel")))
+            {
+                await Launcher.Default.OpenAsync(new Uri((await _home.PhoneWalletAsync(CancellationToken.None)).Url));
+            }
+        });
+        return add;
+    }
+
+    /// <summary>The printed card, where the country prints one: each order, its state and its address, and a new order once every country has decided.</summary>
     private IEnumerable<IView> Printed(IssuedCard issued)
     {
         if (!issued.PhysicalCards)
@@ -158,16 +177,21 @@ public sealed class CardPage : LivePage
         {
             yield return Ui.Card(
                 Ui.TitleWithChip(L.T(order.Reason == "reprint" ? "card.issued.reprint" : "card.issued.firstIssue", ("version", order.CardVersion)), L.T($"card.print.{order.Status}"), Ui.ToneOf(order.Status)),
-                Ui.Note(order.Detail is { } detail ? $"{L.DateTime(order.UpdatedAt)} · {detail}" : L.DateTime(order.UpdatedAt)));
+                Ui.Note(order.Detail is { } detail ? $"{L.DateTime(order.UpdatedAt)} · {detail}" : L.DateTime(order.UpdatedAt)),
+                Ui.Note(order.Delivery is { } to ? L.T("card.order.to", ("address", L.Join([to.AddressLine1, to.City, Countries.Name(to.Country)]))) : string.Empty));
         }
 
-        var reprint = new Button { Text = L.T("card.issued.requestReprint"), Style = Ui.Style("SecondaryButton"), IsEnabled = issued.CanReprint && issued.PrintOrders.All(o => o.Status is not ("Requested" or "Submitted" or "Printed" or "Dispatched")) };
-        reprint.Clicked += async (_, _) => await Ui.RunAsync(this, reprint, async () =>
+        if (issued.OrderBlocked == "undecided")
         {
-            await _home.ReprintCardAsync(CancellationToken.None);
-            await LoadAgainAsync();
-            Ui.Toast(L.T("card.issued.reprintRequested"));
-        });
-        yield return reprint;
+            yield return Ui.Note(L.T("card.order.undecided"));
+        }
+
+        if (issued.CanOrder)
+        {
+            var order = new Button { Text = L.T("card.order.button") };
+            order.Clicked += async (_, _) => await Ui.RunAsync(this, order, async () =>
+                await Navigation.PushAsync(new CardOrderPage(_home, await _home.ProfileAsync(CancellationToken.None), issued.PrintOrders.Count > 0)));
+            yield return order;
+        }
     }
 }

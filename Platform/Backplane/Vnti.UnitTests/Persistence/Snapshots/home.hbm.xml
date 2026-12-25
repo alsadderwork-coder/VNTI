@@ -299,9 +299,6 @@
     </property>
     <property name="PublishedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="published_at" not-null="true" />
     <property name="AcceptsNonMemberNationals" column="accepts_non_member_nationals" not-null="true" />
-    <property name="CardIssue">
-      <column name="card_issue" unique="false" sql-type="text" />
-    </property>
     <property name="ReapplyAfterDays" column="reapply_after_days" not-null="true" />
     <property name="TravellerPortalUrl">
       <column name="traveller_portal_url" unique="false" sql-type="text" />
@@ -323,6 +320,12 @@
     </property>
     <property name="SidebarColour">
       <column name="sidebar_colour" unique="false" sql-type="text" />
+    </property>
+    <property name="PortalTitle">
+      <column name="portal_title" unique="false" sql-type="text" />
+    </property>
+    <property name="PortalTitleAr">
+      <column name="portal_title_ar" unique="false" sql-type="text" />
     </property>
   </class>
   <class name="StaffRole" table="staff_role">

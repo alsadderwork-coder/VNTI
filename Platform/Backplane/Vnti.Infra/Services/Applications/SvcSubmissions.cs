@@ -1217,8 +1217,7 @@ public sealed class SvcSubmissions(
         // ADR-051: an application completed again after an amendment or renewal adds the new countries to the card.
         if (!wasCompleted && submission.InternalStatus == SubmissionInternalStatus.Completed)
         {
-            var own = await catalogue.ProfileAsync(settings.Country, cancellationToken);
-            await cards.ReleaseAsync(submission, drafts, print: own?.CardIssue != CardIssueModes.OnRequest, cancellationToken);
+            await cards.ReleaseAsync(submission, drafts, cancellationToken);
         }
     }
 
@@ -1232,8 +1231,7 @@ public sealed class SvcSubmissions(
             Refresh(submission, drafts);
             if (!wasCompleted && submission.InternalStatus == SubmissionInternalStatus.Completed)
             {
-                var own = await catalogue.ProfileAsync(settings.Country, cancellationToken);
-                await cards.ReleaseAsync(submission, drafts, print: own?.CardIssue != CardIssueModes.OnRequest, cancellationToken);
+                await cards.ReleaseAsync(submission, drafts, cancellationToken);
             }
         }
     }

@@ -696,7 +696,6 @@
     ],
     "acceptsNonMemberNationals": true,
     "currency": null,
-    "cardIssue": "automatic",
     "reapplyAfterDays": 0,
     "travellerPortalUrl": null,
     "acceptsPartiallyVerified": true,
@@ -706,7 +705,11 @@
     "chipPassportRequired": false,
     "clearanceWindowHours": 168,
     "withheldDocuments": null,
-    "colours": null
+    "colours": null,
+    "title": {
+     "en": "Travel Jamaica",
+     "ar": null
+    }
    },
    {
     "country": "TT",
@@ -719,7 +722,6 @@
     ],
     "acceptsNonMemberNationals": true,
     "currency": null,
-    "cardIssue": "onRequest",
     "reapplyAfterDays": 0,
     "travellerPortalUrl": null,
     "acceptsPartiallyVerified": true,
@@ -980,9 +982,30 @@
    "documentIssuingCountry": "JOR",
    "documentNumberMasked": "******137",
    "documentExpiresOn": "2034-01-01",
-   "destinations": [],
+   "destinations": [
+    {
+     "destination": "JM",
+     "productCode": "JM-PRECLEARANCE",
+     "authorisationReference": "JMA-UQPTYBLW59",
+     "validUntil": "2035-12-25T00:00:00+00:00",
+     "fastTrack": false,
+     "fastTrackLanes": null
+    }
+   ],
    "generatedAt": "2026-12-25T07:13:01.6758335+00:00",
-   "card": null
+   "card": {
+    "cardNumber": "VNTI-JM-ABCD1234",
+    "cardVersion": 1,
+    "homeCountry": "JM",
+    "status": "Active",
+    "issuedAt": "2026-12-25T07:12:40+00:00",
+    "validUntil": "2031-12-25T07:12:40+00:00",
+    "physicalCards": true,
+    "canOrder": true,
+    "orderBlocked": null,
+    "phoneWallet": true,
+    "printOrders": []
+   }
   },
   "/api/traveller/data-requests": [],
   "/api/traveller/disclosures": [

@@ -241,10 +241,17 @@ public sealed record CombinedCard(
     IssuedCard? Card = null);
 
 /// <summary>ADR-035: one printed card order; Status is Requested, Submitted, Printed, Dispatched, Delivered or Failed.</summary>
-public sealed record CardPrintOrder(Guid Id, int CardVersion, string Reason, string Status, string? Detail, DateTimeOffset RequestedAt, DateTimeOffset UpdatedAt);
+public sealed record CardPrintOrder(Guid Id, int CardVersion, string Reason, string Status, string? Detail, DateTimeOffset RequestedAt, DateTimeOffset UpdatedAt, CardDelivery? Delivery = null);
 
+/// <summary>ADR-082: where a printed card goes; the country as an alpha-3 code.</summary>
+public sealed record CardDelivery(string AddressLine1, string City, string Country);
+
+/// <summary>ADR-082: the link that adds the card to the phone's wallet.</summary>
+public sealed record PhoneWalletLink(string Url);
+
+/// <param name="OrderBlocked">ADR-082: why no printed card can be ordered now: <c>undecided</c> or <c>open-order</c>.</param>
 /// <summary>ADR-035: the traveller's pre-clearance card issued by the home service.</summary>
-public sealed record IssuedCard(string CardNumber, int CardVersion, string HomeCountry, string Status, DateTimeOffset IssuedAt, DateTimeOffset ValidUntil, bool PhysicalCards, bool CanReprint, IReadOnlyList<CardPrintOrder> PrintOrders);
+public sealed record IssuedCard(string CardNumber, int CardVersion, string HomeCountry, string Status, DateTimeOffset IssuedAt, DateTimeOffset ValidUntil, bool PhysicalCards, bool CanOrder, IReadOnlyList<CardPrintOrder> PrintOrders, string? OrderBlocked = null, bool PhoneWallet = false);
 
 /// <param name="SealedAnswers">ADR-037: the answers sealed in the app to the destination node's key, in place of <paramref name="Answers"/>.</param>
 public sealed record SubmissionItem(string Destination, string ProductCode, bool Expedited, Dictionary<string, string> Answers, bool Priority = false, string? SealedAnswers = null, bool Primary = false, string? TravelDocument = null);
@@ -322,5 +329,12 @@ public sealed record SubmissionView(
     string? SubStatus = null);
 
 /// <summary>ADR-051: a member country as published to every home: whether it takes applications and hosts citizens of non-members.</summary>
-public sealed record CountryProfileView(string Country, string Participation, string? NationalityCode, bool? AcceptsNonMemberNationals = null, string? FastTrackLanes = null, IReadOnlyList<string>? WithheldDocuments = null, int? ReapplyAfterDays = null, string? TravellerPortalUrl = null, ChosenColours? Colours = null);
+public sealed record CountryProfileView(string Country, string Participation, string? NationalityCode, bool? AcceptsNonMemberNationals = null, string? FastTrackLanes = null, IReadOnlyList<string>? WithheldDocuments = null, int? ReapplyAfterDays = null, string? TravellerPortalUrl = null, ChosenColours? Colours = null, CountryTitle? Title = null);
+
+/// <summary>ADR-081: the title a country gave its portal in its settings.</summary>
+public sealed record CountryTitle(string? En = null, string? Ar = null)
+{
+    /// <summary>The title as the portal's header shows it; VNTI for a language the country left empty.</summary>
+    public static string Of(CountryTitle? title, string language) => (language == "ar" ? title?.Ar : title?.En) is { Length: > 0 } own ? own : "VNTI";
+}
 

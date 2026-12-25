@@ -10,13 +10,14 @@ namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
 /// ADR-035: the destination's workflow asks the traveller's home service for the card after a grant; the home
-/// service issues the card, orders the printed card from its bureau, follows the order and reprints on request.
+/// service issues the card. ADR-082: the traveller orders the printed card with a delivery address once every country has
+/// decided, follows it, orders again, and gets a link that adds the card to the phone's wallet.
 /// Synthetic data only.
 /// </summary>
 public sealed class CardIssuanceTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task Grant_runs_the_card_step_the_home_issues_and_prints_the_card_and_the_traveller_can_ask_for_a_reprint()
+    public async Task Grant_runs_the_card_step_the_home_issues_the_card_and_the_traveller_orders_it_printed_to_an_address()
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
@@ -28,9 +29,13 @@ public sealed class CardIssuanceTests(PostgresFixture postgres)
         var passport = $"CD{Random.Shared.Next(1000000, 9999999)}";
         await TravellerFlow.ActivateProfileAsync(home, "Nadia", $"Card{Guid.NewGuid():N}"[..12], passport, ct);
 
-        // No card before a grant; a reprint has nothing to print.
+        object Order(string? line1) => new { delivery = new { addressLine1 = line1, city = "Kingston", country = "JAM", phone = "+1 876 555 0100" } };
+        Task<HttpResponseMessage> OrderAsync(string? line1 = "12 Hope Road") => home.PostAsJsonAsync("/api/traveller/card/orders", Order(line1), ct);
+        Task<HttpResponseMessage> PhoneWalletAsync(bool consent) => home.PostAsJsonAsync("/api/traveller/card/phone-wallet", new { consentGiven = consent, language = "en" }, ct);
+
+        // No card before a grant, so nothing to print or to add to a phone's wallet.
         Assert.Equal(JsonValueKind.Null, (await home.GetFromJsonAsync<JsonElement>("/api/traveller/card", ct)).GetProperty("card").ValueKind);
-        Assert.Equal(HttpStatusCode.Conflict, (await home.PostAsync("/api/traveller/card/reprint", null, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await OrderAsync()).StatusCode);
 
         // JM's workflow: review (human task), then the card step, then end.
         await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM"], ct);
@@ -41,7 +46,7 @@ public sealed class CardIssuanceTests(PostgresFixture postgres)
         (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/decision", new { outcome = "Grant", reasonCode = "criteria-met", reasonText = (string?)null }, ct)).EnsureSuccessStatusCode();
         await TravellerFlow.WaitForStatusAsync(home, "JM", "Granted", ct);
 
-        // The node recorded the step after the decision; the home issued the card and sent the first print order.
+        // The node recorded the step after the decision; the home issued the card and printed nothing.
         var detail = await PilotStack.WaitForAsync(
             () => officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct),
             d => d.GetProperty("checks").EnumerateArray().Any(c => c.GetProperty("checkKind").GetString() == "cardIssuance"),
@@ -49,23 +54,48 @@ public sealed class CardIssuanceTests(PostgresFixture postgres)
         Assert.Contains(detail.GetProperty("checks").EnumerateArray(), c => c.GetProperty("checkKind").GetString() == "cardIssuance" && c.GetProperty("resultCode").GetString() == "requested");
         var card = (await PilotStack.WaitForAsync(
             () => home.GetFromJsonAsync<JsonElement>("/api/traveller/card", ct),
-            c => c.GetProperty("card").ValueKind == JsonValueKind.Object && c.GetProperty("card").GetProperty("printOrders").GetArrayLength() == 1,
-            "card issued with a print order")).GetProperty("card");
+            c => c.GetProperty("card").ValueKind == JsonValueKind.Object && c.GetProperty("card").GetProperty("canOrder").GetBoolean(),
+            "card issued")).GetProperty("card");
         var number = card.GetProperty("cardNumber").GetString()!;
         Assert.StartsWith("VNTI-JM-", number, StringComparison.Ordinal);
         Assert.Equal(13 + 3, number.Length);
         Assert.Equal(1, card.GetProperty("cardVersion").GetInt32());
         Assert.True(card.GetProperty("physicalCards").GetBoolean());
-        Assert.False(card.GetProperty("canReprint").GetBoolean());
+        Assert.Equal(0, card.GetProperty("printOrders").GetArrayLength());
+        Assert.DoesNotContain(CardPrint.Orders.Values, o => o.Request.CardNumber == number);
+
+        // The phone's wallet: only with consent, and the link carries what the traveller was told.
+        Assert.Equal(HttpStatusCode.BadRequest, (await PhoneWalletAsync(consent: false)).StatusCode);
+        var link = (await (await PhoneWalletAsync(consent: true)).Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("url").GetString()!;
+        var pass = await (await sim.GetAsync(new Uri(link).PathAndQuery, ct)).Content.ReadAsStringAsync(ct);
+        Assert.Contains(number, pass, StringComparison.Ordinal);
+        Assert.DoesNotContain(passport, pass, StringComparison.Ordinal);
+
+        // An order needs an address; with one, the bureau gets it.
+        Assert.Equal(HttpStatusCode.BadRequest, (await OrderAsync(line1: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await OrderAsync()).StatusCode);
+        card = (await home.GetFromJsonAsync<JsonElement>("/api/traveller/card", ct)).GetProperty("card");
+        Assert.False(card.GetProperty("canOrder").GetBoolean());
+        Assert.Equal("open-order", card.GetProperty("orderBlocked").GetString());
         var firstOrder = card.GetProperty("printOrders")[0];
         Assert.Equal("first-issue", firstOrder.GetProperty("reason").GetString());
         Assert.Equal("Submitted", firstOrder.GetProperty("status").GetString());
+        Assert.Equal("12 Hope Road", firstOrder.GetProperty("delivery").GetProperty("addressLine1").GetString());
 
         // The bureau got the card content: the granted destination, the full passport number, no photo or answers.
         var order = CardPrint.Orders.Values.Single(o => o.Request.CardNumber == number);
         Assert.Equal("JM", order.Country);
         Assert.Equal(passport, order.Request.DocumentNumber);
         Assert.Equal(["JM"], order.Request.Destinations.Select(d => d.Country).ToArray());
+        Assert.Equal(new PrintOrderDelivery("12 Hope Road", null, "Kingston", null, null, "JAM", "+1 876 555 0100"), order.Request.Delivery);
+
+        // The passport number and the address are not readable in the database.
+        await using (var connection = new NpgsqlConnection(stack.VaultDatabase))
+        {
+            await connection.OpenAsync(ct);
+            await using var read = new NpgsqlCommand("SELECT content_json FROM card_print_order", connection);
+            Assert.StartsWith("v1:", (string)(await read.ExecuteScalarAsync(ct))!, StringComparison.Ordinal);
+        }
 
         // While one worker is refreshing the order (its transaction is open), the card page still opens with the last known
         // state and the home job still completes; neither waits, and neither fails as a concurrent change.
@@ -87,15 +117,15 @@ public sealed class CardIssuanceTests(PostgresFixture postgres)
         }
 
         // A second print while one is open is refused; the bureau delivers and the home job reads the state.
-        Assert.Equal(HttpStatusCode.Conflict, (await home.PostAsync("/api/traveller/card/reprint", null, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await OrderAsync()).StatusCode);
         (await sim.PostAsync($"/print/v1/orders/{order.OrderId}/complete?status=delivered", null, ct)).EnsureSuccessStatusCode();
         await stack.Home.Services.GetRequiredService<HomeJobsWorker>().RunOnceAsync(ct);
         card = (await home.GetFromJsonAsync<JsonElement>("/api/traveller/card", ct)).GetProperty("card");
         Assert.Equal("Delivered", card.GetProperty("printOrders")[0].GetProperty("status").GetString());
-        Assert.True(card.GetProperty("canReprint").GetBoolean());
+        Assert.True(card.GetProperty("canOrder").GetBoolean());
 
-        // A reprint makes version 2 of the same card number.
-        var reprint = await home.PostAsync("/api/traveller/card/reprint", null, ct);
+        // A second order makes version 2 of the same card number.
+        var reprint = await OrderAsync("14 Hope Road");
         Assert.True(reprint.IsSuccessStatusCode, await reprint.Content.ReadAsStringAsync(ct));
         card = await reprint.Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Equal(number, card.GetProperty("cardNumber").GetString());

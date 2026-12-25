@@ -22,6 +22,7 @@ using Vnti.Infra.Services.Identity;
 using Vnti.Infra.Services.Notifications;
 using Vnti.Infra.Services.Travellers;
 using Vnti.Infra.Services.Trust;
+using Vnti.Infra.Security;
 using Vnti.Infra.Services.Wallet;
 using Vnti.Infra.Settings;
 
@@ -39,15 +40,20 @@ public sealed class CardOptions
     public int ValidityYears { get; set; } = 5;
 }
 
-public sealed record CardPrintOrderView(Guid Id, int CardVersion, string Reason, CardPrintStatus Status, string? Detail, DateTimeOffset RequestedAt, DateTimeOffset UpdatedAt);
+/// <summary>Where a printed card goes, as far as the traveller needs it to recognise the order.</summary>
+public sealed record CardDeliveryView(string AddressLine1, string City, string Country);
 
-public sealed record CardView(string CardNumber, int CardVersion, string HomeCountry, TravellerCardStatus Status, DateTimeOffset IssuedAt, DateTimeOffset ValidUntil, bool PhysicalCards, bool CanReprint, IReadOnlyList<CardPrintOrderView> PrintOrders);
+public sealed record CardPrintOrderView(Guid Id, int CardVersion, string Reason, CardPrintStatus Status, string? Detail, DateTimeOffset RequestedAt, DateTimeOffset UpdatedAt, CardDeliveryView? Delivery);
+
+/// <param name="OrderBlocked">ADR-082: why no printed card can be ordered now: <c>undecided</c> or <c>open-order</c>.</param>
+/// <param name="PhoneWallet">ADR-082: whether this service can put the card in the phone's wallet.</param>
+public sealed record CardView(string CardNumber, int CardVersion, string HomeCountry, TravellerCardStatus Status, DateTimeOffset IssuedAt, DateTimeOffset ValidUntil, bool PhysicalCards, bool CanOrder, string? OrderBlocked, bool PhoneWallet, IReadOnlyList<CardPrintOrderView> PrintOrders);
 
 /// <summary>
 /// The traveller's pre-clearance card (ADR-035), issued by the home service like the ABTC home economy. A
-/// destination's workflow step asks for it after a grant; the wallet card always lists every valid authorisation,
-/// and where the home country prints cards the first request prints one. Later grants show on the wallet card at
-/// once; a reprint (on request) makes the next card version. The card grants nothing: each destination decides on
+/// destination's workflow step asks for it after a grant; the wallet card always lists every valid authorisation.
+/// Where the home country prints cards, the holder orders one with a delivery address once every country has decided
+/// (ADR-082); each further order makes the next card version. The card grants nothing: each destination decides on
 /// its own signed authorisation.
 /// </summary>
 public sealed class SvcCards(
@@ -57,7 +63,8 @@ public sealed class SvcCards(
     HomeSettings home,
     CardOptions options,
     ICardPrintProvider printer,
-    SvcCatalogue catalogue,
+    FieldProtector protector,
+    PhoneWalletPasses phoneWallet,
     TimeProvider timeProvider)
 {
     public const string Actor = "home-cards";
@@ -84,15 +91,14 @@ public sealed class SvcCards(
             return;
         }
 
-        var print = submission is null || await PrintsAutomaticallyAsync(cancellationToken);
-        await IssueForAsync(sender, draft.TravellerId, $"{request.Destination} {request.AuthorisationNumber}", print, new CardPrintDestination(draft.Destination, request.ValidUntil), cancellationToken);
+        await IssueForAsync(sender, draft.TravellerId, $"{request.Destination} {request.AuthorisationNumber}", cancellationToken);
     }
 
     /// <summary>
-    /// ADR-049 decision 8: every country of the submission has decided. The card (wallet, and printed where this home
-    /// country prints automatically) is issued when an approving country asked for it; only approved countries are on it.
+    /// ADR-049 decision 8: every country of the submission has decided. The card is issued when an approving country asked
+    /// for it; only approved countries are on it.
     /// </summary>
-    public async Task ReleaseAsync(Submission submission, IReadOnlyList<DestinationDraft> drafts, bool print, CancellationToken cancellationToken)
+    public async Task ReleaseAsync(Submission submission, IReadOnlyList<DestinationDraft> drafts, CancellationToken cancellationToken)
     {
         submission.CardReleasedAt = timeProvider.GetUtcNow();
         var asked = drafts.Where(d => d.CardRequested && d.Status == DraftStatus.Granted).OrderBy(d => d.Destination, StringComparer.Ordinal).ToList();
@@ -102,13 +108,10 @@ public sealed class SvcCards(
             return;
         }
 
-        await IssueForAsync(Actor, submission.TravellerId, $"submission {submission.Id}: {string.Join(", ", asked.Select(d => d.Destination))}", print, null, cancellationToken);
+        await IssueForAsync(Actor, submission.TravellerId, $"submission {submission.Id}: {string.Join(", ", asked.Select(d => d.Destination))}", cancellationToken);
     }
 
-    private async Task<bool> PrintsAutomaticallyAsync(CancellationToken cancellationToken) =>
-        (await catalogue.ProfileAsync(home.Country, cancellationToken))?.CardIssue != CardIssueModes.OnRequest;
-
-    private async Task IssueForAsync(string actor, Guid travellerId, string reason, bool print, CardPrintDestination? requesting, CancellationToken cancellationToken)
+    private async Task IssueForAsync(string actor, Guid travellerId, string reason, CancellationToken cancellationToken)
     {
         var session = vault.Session;
         var traveller = await session.GetAsync<Traveller>(travellerId, global::NHibernate.LockMode.Upgrade, cancellationToken);
@@ -123,7 +126,7 @@ public sealed class SvcCards(
         var card = await ActiveCardAsync(traveller.Id, cancellationToken);
         if (card is not null && card.DocumentId == document.Id && card.ValidUntil > now)
         {
-            // The wallet card shows the new grant at once; a printed card is not reprinted automatically.
+            // The wallet card shows the new grant at once; a new printed card is the holder's to order.
             await AuditAsync(actor, "card.destination-added", traveller.Id, $"{reason} on card {card.CardNumber}", cancellationToken);
             return;
         }
@@ -138,27 +141,31 @@ public sealed class SvcCards(
         card = TravellerCard.Create(Guid.CreateVersion7(), traveller.Id, document.Id, home.Country, NewCardNumber(), now, validUntil);
         await session.SaveAsync(card, cancellationToken);
         await AuditAsync(actor, "card.issued", traveller.Id, $"card {card.CardNumber} after {reason}", cancellationToken);
-        if (options.Enabled && print)
-        {
-            // The grant notice and this request travel separately; the requesting destination is on the card either way.
-            await PrintAsync(traveller, document, card, "first-issue", cancellationToken, requesting);
-        }
     }
 
-    /// <summary>The traveller asks for a new physical card that shows their current authorisations.</summary>
-    public async Task<CardView> ReprintAsync(Guid accountId, CancellationToken cancellationToken)
+    /// <summary>
+    /// ADR-082: the traveller orders a printed card that shows their current authorisations, to the address given with the
+    /// order. Refused while a country is still deciding: the card would miss it.
+    /// </summary>
+    public async Task<CardView> OrderAsync(Guid accountId, ContactDetailsV1? delivery, CancellationToken cancellationToken)
     {
+        var address = SvcProfile.ValidContact(delivery ?? throw ServiceProblemException.Invalid("delivery", "a delivery address is required"));
         if (!options.Enabled)
         {
             throw ServiceProblemException.Conflict("no-physical-cards", "this home country does not print cards");
         }
 
         var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
-        var card = await ActiveCardAsync(traveller.Id, cancellationToken) ?? throw ServiceProblemException.Conflict("no-card", "you have no card yet; it is issued after your first grant");
+        var card = await ActiveCardAsync(traveller.Id, cancellationToken) ?? throw NoCard();
         var orders = await OrdersAsync(card.Id, cancellationToken);
         if (orders.Any(IsOpen))
         {
             throw ServiceProblemException.Conflict("print-in-progress", "a card is already being printed");
+        }
+
+        if (await UndecidedAsync(traveller.Id, cancellationToken))
+        {
+            throw ServiceProblemException.Conflict("application-undecided", "a printed card can be ordered once every country of your application has decided");
         }
 
         var document = await profiles.ActiveTravelDocumentAsync(traveller.Id, cancellationToken)
@@ -168,9 +175,40 @@ public sealed class SvcCards(
             card.CardVersion++;
         }
 
-        await PrintAsync(traveller, document, card, orders.Count == 0 ? "first-issue" : "reprint", cancellationToken);
-        await AuditAsync($"traveller:{accountId}", "card.reprint-requested", traveller.Id, $"card {card.CardNumber} version {card.CardVersion}", cancellationToken);
+        await PrintAsync(traveller, document, card, orders.Count == 0 ? "first-issue" : "reprint", address, cancellationToken);
+        await AuditAsync($"traveller:{accountId}", "card.print-ordered", traveller.Id, $"card {card.CardNumber} version {card.CardVersion}", cancellationToken);
         return await ViewAsync(traveller.Id, cancellationToken) ?? throw new InvalidOperationException("card vanished");
+    }
+
+    /// <summary>
+    /// ADR-082: a link that offers the card to the phone's wallet. The holder agreed that the wallet's company receives what
+    /// the pass shows: name, card number, countries and dates; never the passport number, the birth date or a photo.
+    /// </summary>
+    public async Task<PhoneWalletLink> PhoneWalletAsync(Guid accountId, PhoneWalletRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!phoneWallet.Available)
+        {
+            throw ServiceProblemException.Conflict("no-phone-wallet", "this service does not offer the card for the phone's wallet");
+        }
+
+        if (!request.ConsentGiven)
+        {
+            throw ServiceProblemException.Invalid("consentGiven", "consent is required to share the card with the wallet's company");
+        }
+
+        var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
+        var card = await ActiveCardAsync(traveller.Id, cancellationToken) ?? throw NoCard();
+        var personal = profiles.ReadPersonal(traveller) ?? throw ServiceProblemException.Conflict("profile-incomplete", "complete your profile first");
+        var destinations = await DestinationsAsync(traveller.Id, cancellationToken);
+        if (destinations.Count == 0)
+        {
+            throw NoCard();
+        }
+
+        var link = phoneWallet.Link(new PhoneWalletCard(card.CardNumber, card.CardVersion, card.HomeCountry, personal.GivenNames, personal.Surname, card.ValidUntil, destinations), request.Language == "ar");
+        await AuditAsync($"traveller:{accountId}", "card.phone-wallet", traveller.Id, $"card {card.CardNumber}: {string.Join(", ", destinations.Select(d => d.Country))}", cancellationToken);
+        return new PhoneWalletLink(link);
     }
 
     public async Task<CardView?> ViewAsync(Guid travellerId, CancellationToken cancellationToken)
@@ -182,8 +220,10 @@ public sealed class SvcCards(
         }
 
         var orders = await OrdersAsync(card.Id, cancellationToken);
-        return new CardView(card.CardNumber, card.CardVersion, card.HomeCountry, card.Status, card.IssuedAt, card.ValidUntil, options.Enabled, options.Enabled && !orders.Any(IsOpen),
-            orders.Select(o => new CardPrintOrderView(o.Id, o.CardVersion, o.Reason, o.Status, o.Detail, o.RequestedAt, o.UpdatedAt)).ToList());
+        var blocked = !options.Enabled ? null : orders.Any(IsOpen) ? "open-order" : await UndecidedAsync(travellerId, cancellationToken) ? "undecided" : null;
+        return new CardView(card.CardNumber, card.CardVersion, card.HomeCountry, card.Status, card.IssuedAt, card.ValidUntil, options.Enabled, options.Enabled && blocked is null, blocked, phoneWallet.Available,
+            orders.Select(o => new CardPrintOrderView(o.Id, o.CardVersion, o.Reason, o.Status, o.Detail, o.RequestedAt, o.UpdatedAt,
+                Content(o).Delivery is { } to ? new CardDeliveryView(to.AddressLine1, to.City, to.Country) : null)).ToList());
     }
 
     /// <summary>
@@ -215,25 +255,14 @@ public sealed class SvcCards(
         return changed;
     }
 
-    private async Task PrintAsync(Traveller traveller, TravelDocument document, TravellerCard card, string reason, CancellationToken cancellationToken, CardPrintDestination? requesting = null)
+    private async Task PrintAsync(Traveller traveller, TravelDocument document, TravellerCard card, string reason, ContactDetailsV1 delivery, CancellationToken cancellationToken)
     {
         var personal = profiles.ReadPersonal(traveller) ?? throw ServiceProblemException.Conflict("profile-incomplete", "complete your profile first");
         var now = timeProvider.GetUtcNow();
-        var held = await HeldSubmissionsAsync(vault.Session, traveller.Id, cancellationToken);
-        var destinations = (await vault.Session.Query<DestinationDraft>()
-            .Where(d => d.TravellerId == traveller.Id && d.Status == DraftStatus.Granted && d.ValidUntil > now)
-            .OrderBy(d => d.Destination)
-            .Select(d => new { d.Destination, d.ValidUntil, d.SubmissionId })
-            .ToListAsync(cancellationToken))
-            .Where(d => !held.Contains(d.SubmissionId))
-            .ToList();
         var content = new CardPrintRequest(card.CardNumber, card.CardVersion, card.HomeCountry, personal.GivenNames, personal.Surname, personal.DateOfBirth, personal.Nationality,
             profiles.DecryptNumber(document), document.ExpiresOn, card.ValidUntil,
-            destinations.Select(d => new CardPrintDestination(d.Destination, d.ValidUntil!.Value))
-                .Concat(requesting is not null && destinations.All(d => d.Destination != requesting.Country) ? [requesting] : [])
-                .OrderBy(d => d.Country, StringComparer.Ordinal)
-                .ToList());
-        var order = CardPrintOrder.Create(Guid.CreateVersion7(), card.Id, traveller.Id, card.CardVersion, reason, JsonSerializer.Serialize(content, Json), now);
+            await DestinationsAsync(traveller.Id, cancellationToken), delivery);
+        var order = CardPrintOrder.Create(Guid.CreateVersion7(), card.Id, traveller.Id, card.CardVersion, reason, protector.Protect(JsonSerializer.Serialize(content, Json)), now);
         await vault.Session.SaveAsync(order, cancellationToken);
         await RefreshAsync(order, cancellationToken);
     }
@@ -245,8 +274,7 @@ public sealed class SvcCards(
         {
             if (order.ProviderReference is null)
             {
-                var request = JsonSerializer.Deserialize<CardPrintRequest>(order.ContentJson, Json)!;
-                order.ProviderReference = await printer.SubmitAsync(request, cancellationToken);
+                order.ProviderReference = await printer.SubmitAsync(Content(order), cancellationToken);
                 order.Status = CardPrintStatus.Submitted;
                 order.Detail = null;
             }
@@ -274,6 +302,32 @@ public sealed class SvcCards(
         await AuditAsync(Actor, "card.print-" + order.Status.ToString().ToLowerInvariant(), order.TravellerId, $"order {order.Id} version {order.CardVersion}", cancellationToken);
         return true;
     }
+
+    /// <summary>What an order prints and where it goes. Orders made before ADR-082 were kept as plain text.</summary>
+    private CardPrintRequest Content(CardPrintOrder order) =>
+        JsonSerializer.Deserialize<CardPrintRequest>(order.ContentJson.StartsWith('{') ? order.ContentJson : protector.Unprotect(order.ContentJson), Json)!;
+
+    /// <summary>The countries on the card now: granted, still valid, and released with their application.</summary>
+    private async Task<List<CardPrintDestination>> DestinationsAsync(Guid travellerId, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var held = await HeldSubmissionsAsync(vault.Session, travellerId, cancellationToken);
+        return (await vault.Session.Query<DestinationDraft>()
+            .Where(d => d.TravellerId == travellerId && d.Status == DraftStatus.Granted && d.ValidUntil > now)
+            .Select(d => new { d.Destination, d.ValidUntil, d.SubmissionId })
+            .ToListAsync(cancellationToken))
+            .Where(d => !held.Contains(d.SubmissionId))
+            .Select(d => new CardPrintDestination(d.Destination, d.ValidUntil!.Value))
+            .OrderBy(d => d.Country, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>Whether a country of an application of this traveller still has to decide or be paid.</summary>
+    private Task<bool> UndecidedAsync(Guid travellerId, CancellationToken cancellationToken) =>
+        vault.Session.Query<Submission>().AnyAsync(s => s.TravellerId == travellerId
+            && (s.InternalStatus == SubmissionInternalStatus.AwaitingPayment || s.InternalStatus == SubmissionInternalStatus.AwaitingFirstApproval || s.InternalStatus == SubmissionInternalStatus.AwaitingDestinations), cancellationToken);
+
+    private static ServiceProblemException NoCard() => ServiceProblemException.Conflict("no-card", "you have no card yet; it is issued after your first grant");
 
     /// <summary>ADR-049: submissions whose countries have not all decided; their grants are not on any card yet.</summary>
     public static async Task<HashSet<Guid>> HeldSubmissionsAsync(global::NHibernate.ISession session, Guid travellerId, CancellationToken cancellationToken) =>

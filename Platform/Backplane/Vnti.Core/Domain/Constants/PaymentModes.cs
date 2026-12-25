@@ -17,12 +17,3 @@ public static class PaymentModes
     /// <summary>ADR-073: the modes a country may choose now (each destination collects its own fee before its review).</summary>
     public static bool IsOffered(string? value) => value is PerCountry;
 }
-
-/// <summary>ADR-049 decision 8: when the home service issues the card after every country decided.</summary>
-public static class CardIssueModes
-{
-    public const string Automatic = "automatic";
-    public const string OnRequest = "onRequest";
-
-    public static bool IsKnown(string? value) => value is Automatic or OnRequest;
-}

@@ -219,6 +219,25 @@ public sealed class BusinessCardPrintClient(V1.CardPrint.CardPrintClient client,
             message.DocumentExpiresOn = BusinessText.Of(expires);
         }
 
+        if (request.Delivery is { } to)
+        {
+            message.Delivery = new V1.CardDelivery { AddressLine1 = to.AddressLine1, City = to.City, Country = to.Country, Phone = to.Phone };
+            if (to.AddressLine2 is { } line2)
+            {
+                message.Delivery.AddressLine2 = line2;
+            }
+
+            if (to.Region is { } region)
+            {
+                message.Delivery.Region = region;
+            }
+
+            if (to.PostalCode is { } postalCode)
+            {
+                message.Delivery.PostalCode = postalCode;
+            }
+        }
+
         message.Destinations.AddRange(request.Destinations.Select(d => new V1.CardPrintDestination { Country = d.Country, ValidUntil = BusinessText.Of(d.ValidUntil) }));
         return (await calls.CallAsync(AdapterIds.CardPrint, options => client.SubmitAsync(message, options), cancellationToken)).Value;
     }

@@ -110,7 +110,8 @@ main home POST /api/traveller/applications/{id:guid}/wallet-code profile.self li
 main home POST /api/traveller/applications/{id:guid}/withdraw profile.self
 main home POST /api/traveller/attachments profile.self
 main home POST /api/traveller/attachments/requirements profile.self
-main home POST /api/traveller/card/reprint profile.self
+main home POST /api/traveller/card/orders profile.self
+main home POST /api/traveller/card/phone-wallet profile.self
 main home POST /api/traveller/data-requests profile.self
 main home POST /api/traveller/entry-rights profile.self
 main home POST /api/traveller/financial/documents profile.self

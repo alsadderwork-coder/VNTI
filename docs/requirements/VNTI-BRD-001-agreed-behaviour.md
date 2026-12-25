@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Version | 0.25 (draft, grows page by page) |
+| Version | 0.26 (draft, grows page by page) |
 | Date | 24 December 2026 |
 | Owner | Ahmad (product owner) |
 | Audience | Testers, developers writing end-to-end and integration tests, reviewers |
@@ -247,6 +247,10 @@ The profile is the reusable identity held by the hosting country's home service.
 | BR-PRF-42 | App: notices of the operator show above the first step, as on the portal's home page | READY TO TEST | SRS v3.27 FR-APP-080, ADR-080 |
 | BR-PRF-43 | App: a granted country shows its authorisation number, validity and signed credential; the card shows its type and the codes of the countries that granted; the profile shows the two identity photos | READY TO TEST | SRS v3.27 FR-APP-081 |
 | BR-PRF-44 | App: an entry right whose payment opens late goes to the payment page by itself; a service page shows the fees with expedited processing; Settings changes between light and dark | READY TO TEST | SRS v3.27 FR-APP-082, 083 |
+| BR-PRF-45 | App: the first screen shows the operator's title, text, notices, steps and questions, as the portal's home page | READY TO TEST | SRS v3.28 FR-APP-084, ADR-081 |
+| BR-PRF-46 | After the nationality, every page of the app shows the title that country set under Country settings, its name and its colours. The traveller portal shows the same title | READY TO TEST | SRS v3.28 FR-APP-085, ADR-081 |
+| BR-PRF-47 | Web and app: "Order printed card" asks for the delivery address (filled in from the profile). Only once the card is issued and every country has decided. No card prints by itself | READY TO TEST | SRS v3.28 FR-APP-086, ADR-082 |
+| BR-PRF-48 | App: "Add to Google Wallet" says what Google receives, then adds the card. Simulated until there is a Google issuer account | READY TO TEST | SRS v3.28 FR-APP-088, ADR-082 |
 | BR-PRF-08 | Non-member declaration ("last visited member" / "first visit") | REPLACED by the residence permit question (BR-START-06) on the web and in the app | ADR-061 |
 
 ### 5.3 Page sections and behaviour
@@ -310,6 +314,10 @@ The profile is the reusable identity held by the hosting country's home service.
 | TS-PRF-36 | App | Publish a warning in the operator portal; after the next sync it shows on the app's first screen. Remove it: it is gone at the next start | READY TO TEST |
 | TS-PRF-37 | App | Granted application: number, validity and signed credential show, and the number equals the portal's. Card: country codes. Profile: both photos, large when tapped | READY TO TEST |
 | TS-PRF-38 | App | Settings, Light or dark: every page changes at once and keeps the country's colours; after closing and opening the app the choice stays | READY TO TEST |
+| TS-PRF-39 | App | Publish a new title, step and question in the operator portal; after the sync they show on the app's first screen, also after a restart without a connection | READY TO TEST |
+| TS-PRF-40 | Web, app | Activate country settings with a title; the traveller portal's header and the app's pages show it after the country's next profile message; Arabic shows the Arabic title | READY TO TEST |
+| TS-PRF-41 | Web, app | One country granted, one still deciding: no order button, the reason shows. All decided: order with an address; http://localhost:5300/print shows it; mark it delivered; order again: version 2 | READY TO TEST |
+| TS-PRF-42 | App | Add to Google Wallet, Cancel: nothing opens. Agree: the simulator's page shows name, card number and countries, not the passport number | READY TO TEST |
 | TS-PRF-09 | INT | Typed surname differs from the chip DG1 surname: verification refused | BUILT IN PR 41 (plan item 6); INT test DocumentDataMatchTests |
 
 ## 6. Destination decision notes (government portal case page; partial, more when the case page is walked through)
@@ -373,3 +381,4 @@ The profile is the reusable identity held by the hosting country's home service.
 | 0.23 | 25 Dec 2026 | BR-CORE-08 and 09, BR-AUTH-08 and 09, BR-REG-08, BR-PRF-37 to 39, TS-REG-12, TS-PRF-31 to 33; FR-REG-02, TS-REG-01 and 02, BR-PRF-08 and 10 changed (SRS v3.25, ADR-079) |
 | 0.24 | 25 Dec 2026 | BR-PRF-40 and 41, TS-PRF-34 and 35 (SRS v3.26, ADR-080) |
 | 0.25 | 25 Dec 2026 | BR-PRF-42 to 44, TS-PRF-36 to 38 (SRS v3.27, ADR-080) |
+| 0.26 | 25 Dec 2026 | BR-PRF-45 to 48, TS-PRF-39 to 42 (SRS v3.28, ADR-081, ADR-082) |

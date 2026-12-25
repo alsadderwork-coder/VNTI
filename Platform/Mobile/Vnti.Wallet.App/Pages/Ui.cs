@@ -296,9 +296,32 @@ internal static class Ui
         return ribbon;
     }
 
+    /// <summary>The selected country's own title over every page, as in the header of its portal (ADR-081).</summary>
+    public static HorizontalStackLayout CountryHeader()
+    {
+        var title = new Label { FontSize = 15, FontAttributes = FontAttributes.Bold }.Themed(Label.TextColorProperty, "OnSurface");
+        title.SetDynamicResource(Label.TextProperty, "BrandTitle");
+        var country = new Label { Style = Caption };
+        country.SetDynamicResource(Label.TextProperty, "BrandCountry");
+        return new HorizontalStackLayout
+        {
+            Spacing = 10,
+            Children =
+            {
+                new Image { Source = "vnti_mark.png", HeightRequest = 32, WidthRequest = 32, VerticalOptions = LayoutOptions.Center },
+                new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Children = { title, country } },
+            },
+        };
+    }
+
     public static VerticalStackLayout Stack(params IView[] children)
     {
         var stack = new VerticalStackLayout { Padding = new Thickness(16, 16, 16, 32), Spacing = 14 };
+        if (CountryLook.HasCountry)
+        {
+            stack.Children.Add(CountryHeader());
+        }
+
         foreach (var child in children)
         {
             stack.Children.Add(child);

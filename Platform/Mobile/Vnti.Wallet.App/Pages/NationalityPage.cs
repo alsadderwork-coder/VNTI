@@ -3,7 +3,8 @@ namespace Vnti.Wallet.App.Pages;
 /// <summary>
 /// The first screen (ADR-051 decision 1, ADR-078): the nationality, which is required, then Login or Create account. A
 /// member's citizen keeps the profile with their own country; anyone else also chooses the member country they are applying
-/// to, among those that take citizens of other countries, and gives their nationality with the account.
+/// to, among those that take citizens of other countries, and gives their nationality with the account. Around it is what the
+/// operator publishes for the portal's home page; from the choice on, every page is in that country's name and colours.
 /// </summary>
 public sealed class NationalityPage : ContentPage
 {
@@ -17,6 +18,9 @@ public sealed class NationalityPage : ContentPage
     private readonly Button _create = new() { Text = L.T("nav.register"), IsEnabled = false, Style = Ui.Style("SecondaryButton") };
     private readonly Border _card;
     private readonly VerticalStackLayout _notices = new() { Spacing = 8, Margin = new Thickness(16, 20, 16, 0), IsVisible = false };
+    private readonly Label _headline = new() { FontSize = 26, FontAttributes = FontAttributes.Bold, TextColor = Colors.White, HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(24, 10, 24, 0) };
+    private readonly Label _lead = new() { FontSize = 15, TextColor = Colors.White.WithAlpha(0.9f), HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(32, 8, 32, 0) };
+    private readonly VerticalStackLayout _sections = new() { Spacing = 14, Margin = new Thickness(16, 20, 16, 0) };
     private IReadOnlyList<Member> _members = [];
     private NationalityChoice _choice = NationalityChoice.None;
     private bool _filling;
@@ -54,20 +58,24 @@ public sealed class NationalityPage : ContentPage
             Children =
             {
                 new Grid { Children = { new BrandHeader(), language } },
-                new Label { Text = L.T("auth.lead"), FontSize = 15, TextColor = Colors.White.WithAlpha(0.9f), HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(32, 10, 32, 0) },
                 _notices,
+                _headline,
                 _card,
-                OnBrand(L.T("home.how"), () => Navigation.PushAsync(new HowItWorksPage(api))),
-                OnBrand(L.T("nav.services"), () => Navigation.PushAsync(new ServicesPage(api))),
-                OnBrand(L.T("pc.menu"), () => Navigation.PushAsync(new PotentialCountriesPage(api))),
+                OnBrand(L.T("nav.services"), () => OpenAsync(new ServicesPage(api))),
+                OnBrand(L.T("pc.menu"), () => OpenAsync(new PotentialCountriesPage(api))),
+                _lead,
+                _sections,
             },
         };
         language.VerticalOptions = LayoutOptions.Start;
 #if DEBUG
         stack.Children.Add(TestServer());
 #endif
+        ShowPublished();
         stack.Children.Add(new BoxView { HeightRequest = 32, Color = Colors.Transparent });
-        Content = new Grid { SafeAreaEdges = SafeAreaEdges.None, Children = { new ScrollView { Content = stack }, Ui.Ribbon() } };
+        // The page goes behind the phone's own bar; the flag line stays below it, where it can be seen.
+        var line = new Grid { SafeAreaEdges = SafeAreaEdges.All, InputTransparent = true, Children = { Ui.Ribbon() } };
+        Content = new Grid { SafeAreaEdges = SafeAreaEdges.None, Children = { new ScrollView { Content = stack }, line } };
         // Someone who signed in on this phone before finds their choice again; a first visit starts with none.
         Fill(AppSettings.LastNationality);
     }
@@ -87,25 +95,41 @@ public sealed class NationalityPage : ContentPage
             Fill(_choice.Nationality ?? AppSettings.LastNationality);
         }
 
-        await ShowNoticesAsync();
+        if (await LandingContent.RefreshAsync(_api))
+        {
+            ShowPublished();
+        }
     }
 
-    /// <summary>The operator's notices above the first step, as on the portal's home page (ADR-073); none without a connection.</summary>
-    private async Task ShowNoticesAsync()
+    /// <summary>The first screen as the operator publishes it, like the portal's home page (ADR-073, ADR-081); the built-in words before any.</summary>
+    private void ShowPublished()
     {
-        try
+        var shared = LandingContent.Current;
+        _headline.Text = HowItWorksPage.Headline(shared);
+        _lead.Text = HowItWorksPage.Lead(shared);
+        _notices.Children.Clear();
+        foreach (var notice in HowItWorksPage.Notices(shared))
         {
-            foreach (var notice in HowItWorksPage.Notices((await _api.SharedContentAsync(CancellationToken.None, quiet: true))?.Content))
-            {
-                _notices.Children.Add(notice);
-            }
+            _notices.Children.Add(notice);
+        }
 
-            _notices.IsVisible = _notices.Children.Count > 0;
-        }
-        catch (Exception e) when (e is HttpRequestException or HomeException or TaskCanceledException or System.Text.Json.JsonException)
+        _notices.IsVisible = _notices.Children.Count > 0;
+        _sections.Children.Clear();
+        foreach (var section in HowItWorksPage.Sections(shared, static text => new Label { Text = text, FontSize = 18, FontAttributes = FontAttributes.Bold, TextColor = Colors.White }))
         {
-            // The first screen works without them.
+            _sections.Children.Add(section);
         }
+    }
+
+    /// <summary>A public page; with a country selected it comes from that country's service, as its portal's pages do.</summary>
+    private Task OpenAsync(Page page)
+    {
+        if (_choice.IsComplete)
+        {
+            Accounts.Use(_choice);
+        }
+
+        return Navigation.PushAsync(page);
     }
 
     private static Button OnBrand(string text, Func<Task> run)

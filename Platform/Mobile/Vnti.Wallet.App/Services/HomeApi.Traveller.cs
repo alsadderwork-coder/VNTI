@@ -141,7 +141,11 @@ public sealed partial class HomeApi
     /// <summary>ADR-028: the combined card; null before the profile is complete.</summary>
     public async Task<CombinedCard?> CardAsync(CancellationToken ct) => await OrNoneAsync(GetAsync<CombinedCard>("/api/traveller/card", ct));
 
-    public Task ReprintCardAsync(CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Post, "/api/traveller/card/reprint", null, ct);
+    /// <summary>ADR-082: a printed card, to this address.</summary>
+    public Task OrderCardAsync(ContactDetails delivery, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Post, "/api/traveller/card/orders", new { delivery }, ct);
+
+    /// <summary>ADR-082: the link that adds the card to the phone's wallet, after the traveller agreed to what it shares.</summary>
+    public Task<PhoneWalletLink> PhoneWalletAsync(CancellationToken ct) => SendAsync<PhoneWalletLink>(HttpMethod.Post, "/api/traveller/card/phone-wallet", new { consentGiven = true, language = L.Language }, ct);
 
     /// <summary>ADR-028: lost or replaced phone; every destination cancels wallet copies and sends a fresh offer.</summary>
     public Task ResetWalletAsync(CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Post, "/api/traveller/wallet/reset", null, ct);

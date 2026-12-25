@@ -134,6 +134,16 @@ def button(text):
     return next((n for n in nodes() if n.get("text") == text and n.get("class") == "android.widget.Button"), None)
 
 
+def reach(text):
+    """The button with these words, scrolled into view."""
+    for turn in range(15):
+        found = button(text)
+        if found is not None:
+            return found
+        scroll(turn)
+    expect(False, f"No button {text!r}.")
+
+
 def inputs():
     return [n for n in nodes() if n.get("class") == "android.widget.EditText"]
 
@@ -179,12 +189,14 @@ def expect(condition, message):
 
 
 find("Please select your nationality")
-expect(button("Login").get("enabled") == "false" and button("Create account").get("enabled") == "false", "Login or Create account can be pressed before a nationality is selected.")
+find("One verified profile")
+expect(reach("Login").get("enabled") == "false" and reach("Create account").get("enabled") == "false", "Login or Create account can be pressed before a nationality is selected.")
 shot("1-nationality")
 
+find("Please select your nationality")
 tap(inputs()[0])
 tap(find("Jamaica", 45))
-expect(button("Login").get("enabled") == "true", "Login stays disabled after a nationality is selected.")
+expect(reach("Login").get("enabled") == "true", "Login stays disabled after a nationality is selected.")
 
 # ADR-080: the colours of the country just selected, and the research page, which needs no service.
 FLAG = ("#007749", "#ffb81c", "#000000")
@@ -200,9 +212,10 @@ adb("shell", "input", "keyevent", "BACK")
 find("Potential member countries", 40)
 adb("shell", "input", "keyevent", "BACK")
 find("Please select your nationality", 40)
-tap(button("Create account"))
+tap(reach("Create account"))
 
 find("Create your account")
+find("Jamaica")
 expect(button("Sign in") is None, "The registration screen has a Sign in button.")
 submit()
 find("Enter your email address.")
@@ -250,6 +263,7 @@ adb("shell", "am", "force-stop", PACKAGE)
 adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
 find("Your submissions", 60)
 expect(flag_line(FLAG), "The signed-in app does not have the colours of Jamaica's flag.")
+find("Travel Jamaica")
 shot("8-applications")
 find("Authorisation JMA", 40)
 find("Signed credential", 40)
@@ -257,6 +271,12 @@ for number, (tab, words) in enumerate([("Apply", "Your application already inclu
     tap(find(tab))
     find(words, 40)
     shot(f"{number}-{tab.lower().replace(' ', '-')}")
+tap(find("Wallet"))
+tap(find("Order printed card", 40))
+find("Delivery address", 40)
+shot("12a-order-card")
+adb("shell", "input", "keyevent", "BACK")
+tap(find("Account"))
 for page in ("Your data", "Member countries", "Settings"):
     tap(find(page))
     shot(f"13-{page.lower().replace(' ', '-')}")

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { IdCard, Printer } from '@lucide/svelte';
+	import { IdCard, Truck } from '@lucide/svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import CardHeader from '@vnti/ui/card-header.svelte';
@@ -10,19 +10,21 @@
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
 	import PassCard from '#lib/ui/PassCard.svelte';
+	import { alpha2Of } from '@vnti/ui/countries';
+	import { countryName } from '@vnti/ui/i18n';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
-	let { data, form }: PageProps = $props();
+	let { data }: PageProps = $props();
 	const { t, country, f } = $derived(i18n(data.locale));
+	const name = $derived(countryName(data.locale));
 	const card = $derived(data.card);
 	const issued = $derived(card?.card ?? null);
-	const openOrder = $derived(issued?.printOrders.find((o) => ['Requested', 'Submitted', 'Printed', 'Dispatched'].includes(o.status)) ?? null);
 </script>
 
 <div class="grid gap-4">
 	<PageHeader title={t('card.title')} subtitle={t('card.lead')} icon={IdCard}>
-		{#snippet actions()}{#if card?.destinations.length}<Button variant="outline" onclick={() => window.print()}><Printer />{t('card.print')}</Button>{/if}{/snippet}
+		{#snippet actions()}{#if issued?.canOrder}<Button href="/card/order"><Truck />{t('card.order.button')}</Button>{/if}{/snippet}
 	</PageHeader>
 
 	{#if !card}
@@ -59,16 +61,13 @@
 							<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
 								<span>{t(o.reason === 'reprint' ? 'card.issued.reprint' : 'card.issued.firstIssue', { version: o.cardVersion })}</span>
 								<span class="text-xs text-muted-foreground">{f.dateTime(o.updatedAt)}{o.detail ? ` · ${o.detail}` : ''}</span>
+								{#if o.delivery}<span class="w-full text-xs text-muted-foreground">{t('card.order.to', { address: `${o.delivery.addressLine1}, ${o.delivery.city}, ${name(alpha2Of(o.delivery.country) ?? o.delivery.country)}` })}</span>{/if}
 								<Badge variant={o.status === 'Failed' ? 'destructive' : o.status === 'Delivered' ? 'success' : 'outline'}>{t(`card.print.${o.status}`)}</Badge>
 							</div>
 						{:else}
 							<p class="text-muted-foreground">{t('card.issued.noOrders')}</p>
 						{/each}
-						{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
-						{#if form?.reprinted}<Alert>{t('card.issued.reprintRequested')}</Alert>{/if}
-						<form method="POST" action="?/reprint">
-							<Button type="submit" variant="outline" disabled={!issued.canReprint || openOrder !== null}>{t('card.issued.requestReprint')}</Button>
-						</form>
+						{#if issued.orderBlocked === 'undecided'}<p class="text-muted-foreground">{t('card.order.undecided')}</p>{/if}
 					{/if}
 				</div>
 			</section>
