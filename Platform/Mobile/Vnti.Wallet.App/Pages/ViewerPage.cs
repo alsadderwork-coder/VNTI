@@ -20,7 +20,7 @@ internal sealed class ViewerPage : ContentPage
             stack.Children.Add(Ui.Notice(null, L.T("app.viewer.unsupported")));
         }
 
-        Content = new Grid { SafeAreaEdges = SafeAreaEdges.All, Children = { new ScrollView { Content = stack } } };
+        Content = new Grid { SafeAreaEdges = SafeAreaEdges.All, Children = { new ScrollView { Content = stack }, Ui.Ribbon() } };
     }
 
     protected override bool OnBackButtonPressed()

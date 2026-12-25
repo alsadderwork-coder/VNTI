@@ -451,6 +451,7 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A442 | Countries per application | Limit raised from 10 to 50, because all members are ticked at first | Implementation choice, ADR-079 |
 | A443 | Language of the app | The phone's, when it is English or Arabic, else English; changed on the first screen or in Settings | Implementation choice, ADR-079 |
 | A437 | Demo travellers switch | `VNTI_DEMO_TRAVELLERS`: off on the local stack (creation after start and the sign-in list), on in the hosted demo; existing travellers are not deleted | Off is Ahmad's decision, 25 December 2026; the switch, its name and "on" for the hosted demo are my reading of "list it in the last step to turn it on again" |
+| A444 | Potential countries page on the phone | One section at a time and cards in place of tables; opened from the first screen only, as in the portal | Implementation choice, ADR-080 |
 
 ## Open items that need Ahmad or real environments
 
@@ -513,6 +514,6 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O55 | The new first screens, opening and waiting screen on a real phone, and with TalkBack; the emulator in CI covers the first screens only | Ahmad |
 | O57 | LAST STEP before deployment: restore the traveller password minimum to 15. Change `TravellerMinimumLength` (`PasswordHasher`), `FieldRules.MinimumPasswordLength` (app), `password.ts` (`Vnti.Web.Traveller/src/lib`) and the texts, then run `npm run app-texts`. Recommended at the same time: drop the composition rule, which NIST SP 800-63B-4 section 3.1.1.2 forbids. Existing shorter passwords keep working until they are changed | Before deployment |
 | O58 | Payment page inside the app with each country's real provider: some refuse to open inside an app, some need the camera or another app for 3-D Secure | Country integration |
-| O59 | Not in the app yet: the country's colours (ADR-077) and the Potential countries page | Next mobile round |
+| O59 | Closed 25 December 2026: the country's colours (ADR-077) and the Potential countries page are in the app (ADR-080) | Closed |
 | O60 | The new app screens on a real phone: the camera and file choice, Arabic, the payment page, large text and TalkBack. CI opens each page on an emulator with recorded answers | Ahmad |
 | O56 | LAST STEP before the demo or deployment: turn the 12 demo travellers on again. Hosted demo: check `VNTI_DEMO_TRAVELLERS=true` in `Platform/Cloud/.env`, then that `https://sim.<domain>/seed` reads "done". A demo from the local stack: start with `VNTI_DEMO_TRAVELLERS=true`. Never on a real deployment | Before the demo |

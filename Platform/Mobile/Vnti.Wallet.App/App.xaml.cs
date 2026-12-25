@@ -15,6 +15,8 @@ public partial class App : Microsoft.Maui.Controls.Application
     public App(IServiceProvider services)
     {
         InitializeComponent();
+        CountryLook.Use(null);
+        RequestedThemeChanged += (_, _) => CountryLook.Refresh();
         _services = services;
         _api = services.GetRequiredService<HomeApi>();
         // Forms scroll above the keyboard (Ui.Page keeps clear of it) instead of being pushed up with their button hidden below it.
@@ -147,6 +149,7 @@ public partial class App : Microsoft.Maui.Controls.Application
         }
 
         Ui.Uncovered();
+        CountryLook.Use(AppSettings.HomeCountry);
         _window.Page = new AppShell(_services, _session.Applied);
         if (Interlocked.Exchange(ref _pendingLink, null) is { } link)
         {

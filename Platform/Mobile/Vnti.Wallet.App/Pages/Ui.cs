@@ -35,6 +35,11 @@ internal static class Ui
         {
             view.SetAppThemeColor(property, light, dark);
         }
+        else if (view is Element element)
+        {
+            // A colour of the country (CountryLook) has one value at a time.
+            element.SetDynamicResource(property, name);
+        }
 
         return view;
     }
@@ -73,7 +78,9 @@ internal static class Ui
             stack.Children.Add(new Label { Text = summary, FontSize = 14, TextColor = Colors.White.WithAlpha(0.9f) });
         }
 
-        return new Border { Background = BrandGradient, StrokeThickness = 0, Padding = new Thickness(20, 22), StrokeShape = new RoundRectangle { CornerRadius = 20 }, Content = stack };
+        var hero = new Border { StrokeThickness = 0, Padding = new Thickness(20, 22), StrokeShape = new RoundRectangle { CornerRadius = 20 }, Content = stack };
+        hero.SetDynamicResource(VisualElement.BackgroundProperty, "Panel");
+        return hero;
     }
 
     /// <summary>A small rounded fact or status label.</summary>
@@ -84,6 +91,8 @@ internal static class Ui
             "Success" => ("SuccessSubtle", "Success"),
             "Warning" => ("WarningSubtle", "Warning"),
             "Danger" => ("WarningSubtle", "Danger"),
+            "Primary" => ("Primary", "OnPrimary"),
+            "Muted" => ("SurfaceVariant", "Muted"),
             _ => ("ChipBackground", "ChipText"),
         };
         return new Border
@@ -276,7 +285,16 @@ internal static class Ui
 
     /// <summary>A scrolling page. The grid keeps it clear of the system bars and of the keyboard.</summary>
     public static View Page(params IView[] children) =>
-        new Grid { SafeAreaEdges = SafeAreaEdges.All, Children = { new ScrollView { Content = Stack(children) } } };
+        new Grid { SafeAreaEdges = SafeAreaEdges.All, Children = { new ScrollView { Content = Stack(children) }, Ribbon() } };
+
+    /// <summary>A thin line in the flag colours of the country, along the top of a page (ADR-077). Decorative.</summary>
+    public static ContentView Ribbon()
+    {
+        var ribbon = new ContentView { HeightRequest = 4, VerticalOptions = LayoutOptions.Start, InputTransparent = true };
+        ribbon.SetDynamicResource(VisualElement.BackgroundProperty, "FlagRibbon");
+        AutomationProperties.SetIsInAccessibleTree(ribbon, false);
+        return ribbon;
+    }
 
     public static VerticalStackLayout Stack(params IView[] children)
     {

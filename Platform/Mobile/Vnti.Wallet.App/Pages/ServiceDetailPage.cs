@@ -13,7 +13,14 @@ public sealed class ServiceDetailPage : ContentPage
     {
         _item = item;
         Title = Countries.Name(item.Destination);
+        CountryLook.Dress(this, item.Destination);
         Show(L.Language);
+    }
+
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        CountryLook.Dress(this, _item.Destination);
     }
 
     private Publication Service => _item.Publication;

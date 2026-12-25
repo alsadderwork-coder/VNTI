@@ -89,6 +89,6 @@ public abstract class LivePage : ContentPage
             await Ui.LoadAsync(this, LoadAgainAsync);
             refresh.IsRefreshing = false;
         };
-        return new Grid { SafeAreaEdges = SafeAreaEdges.All, Children = { refresh } };
+        return new Grid { SafeAreaEdges = SafeAreaEdges.All, Children = { refresh, Ui.Ribbon() } };
     }
 }

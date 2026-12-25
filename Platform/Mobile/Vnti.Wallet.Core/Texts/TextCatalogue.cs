@@ -1,5 +1,3 @@
-using System.Reflection;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Vnti.Wallet.Core.Texts;
@@ -21,14 +19,14 @@ public sealed partial class TextCatalogue
     private TextCatalogue(string language)
     {
         Language = language;
-        _texts = Read<Dictionary<string, string>>($"web.{language}.json");
-        foreach (var (key, text) in Read<Dictionary<string, string>>($"app.{language}.json"))
+        _texts = Embedded.Read<Dictionary<string, string>>($"web.{language}.json");
+        foreach (var (key, text) in Embedded.Read<Dictionary<string, string>>($"app.{language}.json"))
         {
             _texts.Add(key, text);
         }
     }
 
-    public static IReadOnlyList<WorldCountry> World { get; } = [.. Read<List<string[]>>("web.countries.json").Select(c => new WorldCountry(c[0], c[1], c[2]))];
+    public static IReadOnlyList<WorldCountry> World { get; } = [.. Embedded.Read<List<string[]>>("web.countries.json").Select(c => new WorldCountry(c[0], c[1], c[2]))];
 
     public string Language { get; }
 
@@ -75,12 +73,6 @@ public sealed partial class TextCatalogue
     // pulls the numbers and punctuation after it along (as in the portal's i18n.ts).
     private string Isolated(string value) =>
         (IsRightToLeft ? value.Any(char.IsAsciiLetter) : value.Any(c => c is >= '\u0590' and <= '\u06FF')) ? $"\u2068{value}\u2069" : value;
-
-    private static T Read<T>(string name)
-    {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"texts/{name}") ?? throw new InvalidOperationException($"The texts {name} are not in the app.");
-        return JsonSerializer.Deserialize<T>(stream) ?? throw new InvalidOperationException($"The texts {name} are empty.");
-    }
 
     [GeneratedRegex("([a-z])([A-Z])")]
     private static partial Regex WordStart();

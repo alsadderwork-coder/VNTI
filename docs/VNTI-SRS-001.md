@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.25, One flow for the app and the traveller portal, passports without a chip (supersedes 3.24; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.26, Country colours and the Potential countries page in the app (supersedes 3.25; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 25 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -62,6 +62,7 @@ security team, government stakeholders, and Claude Code\
 | 3.23 | 24 December 2026 | Ahmad (findings of 24 December 2026) | Section 6.32, FR-APP-059 to FR-APP-063, FR-OPS-054, FR-INT-010, AT-131 to AT-135 added; ADR-077 |
 | 3.24 | 24 December 2026 | Ahmad (findings on the Android app, 24 December 2026) | Section 6.33, FR-APP-064 to FR-APP-069, AT-136 to AT-140 added; ADR-078 |
 | 3.25 | 25 December 2026 | Ahmad (05:33 and 05:53 UTC: show password, no menu when signed out, the app follows the web flow, 8-character complex passwords for now, passports without a chip go to the reviewer; 05:59 UTC "Start") | Section 6.34, FR-APP-070 to FR-APP-077, AT-141 to AT-146 added; FR-WLK-009 amended; ADR-079 |
+| 3.26 | 25 December 2026 | Ahmad (08:05 UTC: the country colours and the Potential countries page in the app) | Section 6.35, FR-APP-078, FR-APP-079, AT-147, AT-148 added; ADR-080 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -3057,6 +3058,22 @@ left for Arabic, starting in the language of the phone.
   pays, buys an entry right and clears a trip (FR-APP-070, FR-APP-076).
 - **AT-146 (v3.25):** on the emulator a signed-in traveller opens every page of the
   menu and switches to Arabic (FR-APP-071, FR-APP-077).
+
+## 6.35 Country colours and the Potential countries page in the app (v3.26)
+
+**FR-APP-078 (P1):** The app MUST wear the colours of the traveller's country as
+the portal does (FR-APP-063): the country's chosen colours, else its flag's, with
+readable text in light and dark. A service page MUST wear the colours of its
+destination. Without a country the app has VNTI's colours.
+
+**FR-APP-079 (P2):** The app MUST show the Potential countries page without
+signing in, with the portal's data, sections, filters, sources and warnings.
+
+- **AT-147 (v3.26):** for every country, and for chosen colours, the app's colours
+  equal the portal's in light and dark; on the emulator the line in the flag's
+  colours shows after the nationality is selected and after sign-in (FR-APP-078).
+- **AT-148 (v3.26):** on the emulator the page opens from the first screen, lists
+  the countries and opens one with its conclusions (FR-APP-079).
 
 # 7. Business workflows
 
