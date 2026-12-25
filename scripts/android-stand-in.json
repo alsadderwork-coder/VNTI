@@ -1,0 +1,1545 @@
+{
+ "always": {
+  "/api/traveller/profile/employer": {
+   "employer": null
+  },
+  "/api/traveller/submissions/first-approval": {
+   "kind": "primary",
+   "country": "JM",
+   "productCode": null,
+   "productName": null,
+   "publication": null,
+   "needsInPersonCheck": []
+  },
+  "/catalogue": [
+   {
+    "destination": "JM",
+    "productCode": "JM-PRECLEARANCE",
+    "version": 1,
+    "name": "VNTI pre-clearance, multiple entry (synthetic demo)",
+    "publication": {
+     "description": "Synthetic demo: the VNTI pre-clearance for Jamaica, multiple entries while valid. Every application is reviewed by an officer.",
+     "currency": "JMD",
+     "fees": [],
+     "questions": [],
+     "validityDays": 365,
+     "maxStayDays": 90,
+     "expediteAvailable": false,
+     "reconsiderationDays": 30,
+     "financialEvidence": "optional",
+     "financialAssertions": [
+      "documentClass",
+      "method",
+      "period",
+      "balances",
+      "income",
+      "quality"
+     ],
+     "identity": {
+      "nameScripts": [
+       "Arab"
+      ],
+      "nameScriptsRequired": false,
+      "supportingDocuments": null,
+      "supportingDocumentsRequired": false,
+      "employer": true,
+      "employerRequired": false,
+      "address": false,
+      "addressRequired": false
+     },
+     "targets": {
+      "standardHours": 120,
+      "expeditedHours": 24
+     },
+     "firstApproval": "accepted",
+     "benefits": {
+      "fastTrackLanes": true
+     },
+     "travelDocuments": null,
+     "nationalAuthorisation": null,
+     "kind": null,
+     "content": {
+      "summary": {
+       "en": "The VNTI pre-clearance for Jamaica: one approval, multiple entries while it is valid (synthetic demo content). Jamaica decides under its own law; it is not a visa and not a guarantee of entry; the border officer decides on arrival.",
+       "ar": "التصريح المسبق من VNTI إلى Jamaica: موافقة واحدة ودخول متعدد طوال مدة صلاحيته (محتوى تجريبي). تقرر Jamaica وفق قانونها؛ وهو ليس تأشيرة ولا يضمن الدخول؛ يقرر ضابط الحدود عند الوصول."
+      },
+      "eligibility": {
+       "en": {
+        "type": "doc",
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "You need a valid passport with a chip, a verified VNTI profile and a passport valid for at least six months after arrival."
+           }
+          ]
+         }
+        ]
+       },
+       "ar": {
+        "type": "doc",
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "تحتاج إلى جواز سفر ساري مزود بشريحة وملف VNTI موثّق وجواز صالح لستة أشهر على الأقل بعد الوصول."
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "howToApply": {
+       "en": {
+        "type": "doc",
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "Choose Jamaica on the Apply page (you can choose several member countries in one application), answer its questions, attach the documents listed below and pay the fee. You can follow each country's decision under Applications."
+           }
+          ]
+         }
+        ]
+       },
+       "ar": {
+        "type": "doc",
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "اختر Jamaica في صفحة التقديم (يمكنك اختيار عدة دول أعضاء في طلب واحد)، وأجب عن أسئلتها، وأرفق المستندات المذكورة أدناه، وادفع الرسوم. يمكنك متابعة قرار كل دولة في صفحة الطلبات."
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "processing": {
+       "en": {
+        "type": "doc",
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "Most applications are decided within five working days. Expedited processing, where offered, is faster."
+           }
+          ]
+         }
+        ]
+       },
+       "ar": {
+        "type": "doc",
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "يُبت في معظم الطلبات خلال خمسة أيام عمل. المعالجة المستعجلة، حيث تتوفر، أسرع."
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "faq": [
+       {
+        "question": {
+         "en": "Can I enter more than once?",
+         "ar": "هل يمكنني الدخول أكثر من مرة؟"
+        },
+        "answer": {
+         "en": {
+          "type": "doc",
+          "content": [
+           {
+            "type": "paragraph",
+            "content": [
+             {
+              "type": "text",
+              "text": "Yes. The pre-clearance allows multiple entries while it is valid. Each stay is limited as shown on this page, and the border records every entry."
+             }
+            ]
+           }
+          ]
+         },
+         "ar": {
+          "type": "doc",
+          "content": [
+           {
+            "type": "paragraph",
+            "content": [
+             {
+              "type": "text",
+              "text": "نعم. يسمح التصريح المسبق بالدخول عدة مرات طوال مدة صلاحيته. كل إقامة محدودة كما هو مبين في هذه الصفحة، وتسجل الحدود كل دخول."
+             }
+            ]
+           }
+          ]
+         }
+        }
+       },
+       {
+        "question": {
+         "en": "Is the fee refunded if I am refused?",
+         "ar": "هل تُسترد الرسوم في حال الرفض؟"
+        },
+        "answer": {
+         "en": {
+          "type": "doc",
+          "content": [
+           {
+            "type": "paragraph",
+            "content": [
+             {
+              "type": "text",
+              "text": "No. The fee pays for the assessment of the application."
+             }
+            ]
+           }
+          ]
+         },
+         "ar": {
+          "type": "doc",
+          "content": [
+           {
+            "type": "paragraph",
+            "content": [
+             {
+              "type": "text",
+              "text": "لا. تغطي الرسوم تقييم الطلب."
+             }
+            ]
+           }
+          ]
+         }
+        }
+       }
+      ]
+     },
+     "attachments": [
+      {
+       "code": "accommodation",
+       "label": {
+        "en": "Proof of accommodation",
+        "ar": "إثبات السكن"
+       },
+       "hint": {
+        "en": "Hotel booking or an invitation letter (synthetic test files only).",
+        "ar": "حجز فندقي أو خطاب دعوة (ملفات اختبار فقط)."
+       },
+       "required": false,
+       "mediaTypes": [
+        "application/pdf",
+        "image/jpeg",
+        "image/png"
+       ],
+       "maxSizeKb": 2048,
+       "acceptedMediaTypes": [
+        "application/pdf",
+        "image/jpeg",
+        "image/png"
+       ]
+      }
+     ],
+     "maxEntries": null,
+     "platformFee": {
+      "label": "VNTI service fee",
+      "amount": 20,
+      "expeditedAmount": 30,
+      "scheduleVersion": "pilot-1"
+     },
+     "defaultLanguage": null,
+     "lookups": {
+      "purpose": [
+       {
+        "code": "tourism",
+        "label": {
+         "en": "Tourism or holiday",
+         "ar": "سياحة أو عطلة"
+        }
+       },
+       {
+        "code": "business",
+        "label": {
+         "en": "Business meetings",
+         "ar": "اجتماعات عمل"
+        }
+       },
+       {
+        "code": "family",
+        "label": {
+         "en": "Visiting family or friends",
+         "ar": "زيارة الأهل أو الأصدقاء"
+        }
+       },
+       {
+        "code": "conference",
+        "label": {
+         "en": "Conference or event",
+         "ar": "مؤتمر أو فعالية"
+        }
+       },
+       {
+        "code": "medical",
+        "label": {
+         "en": "Medical treatment",
+         "ar": "علاج طبي"
+        }
+       },
+       {
+        "code": "study",
+        "label": {
+         "en": "Short study or training",
+         "ar": "دراسة أو تدريب قصير"
+        }
+       },
+       {
+        "code": "transit",
+        "label": {
+         "en": "Transit",
+         "ar": "عبور"
+        }
+       }
+      ]
+     },
+     "forms": null,
+     "paymentRequired": false,
+     "entryTypes": [
+      {
+       "code": "tourist-30",
+       "label": {
+        "en": "Tourist, single entry, 30 days",
+        "ar": "سياحة، دخول واحد، 30 يوماً"
+       },
+       "nationalities": [
+        "JOR",
+        "SYR"
+       ],
+       "fee": 15500,
+       "entries": 1,
+       "stayDays": 30,
+       "validDays": 30,
+       "description": {
+        "en": "Synthetic demo: Jamaica's eVisa for one entry within 30 days of issue, stay up to 30 days."
+       }
+      },
+      {
+       "code": "business-multi",
+       "label": {
+        "en": "Business, multiple entry, until the pre-clearance ends",
+        "ar": "أعمال، دخول متعدد، حتى انتهاء التصريح المسبق"
+       },
+       "nationalities": [
+        "JOR",
+        "SYR"
+       ],
+       "fee": 39000,
+       "entries": null,
+       "stayDays": 30,
+       "validDays": null,
+       "description": {
+        "en": "Synthetic demo: Jamaica's eVisa for any number of entries until the pre-clearance expires, stay up to 30 days each."
+       }
+      }
+     ],
+     "takesPayment": false,
+     "acceptedTravelDocuments": [
+      "P"
+     ],
+     "isLaneEnrolment": false,
+     "isNationallyLinked": false
+    },
+    "publishedAt": "2026-12-25T07:12:15.442224+00:00"
+   },
+   {
+    "destination": "TT",
+    "productCode": "TT-PRECLEARANCE",
+    "version": 1,
+    "name": "VNTI pre-clearance, multiple entry (synthetic demo)",
+    "publication": {
+     "description": "Synthetic demo: the VNTI pre-clearance for Trinidad and Tobago, multiple entries while valid. Granted automatically when every finding is Satisfied; anything else goes to an officer.",
+     "currency": "TTD",
+     "fees": [],
+     "questions": [],
+     "validityDays": 365,
+     "maxStayDays": 30,
+     "expediteAvailable": false,
+     "reconsiderationDays": 14,
+     "financialEvidence": null,
+     "financialAssertions": null,
+     "identity": {
+      "nameScripts": null,
+      "nameScriptsRequired": false,
+      "supportingDocuments": [
+       "RP"
+      ],
+      "supportingDocumentsRequired": false,
+      "employer": false,
+      "employerRequired": false,
+      "address": false,
+      "addressRequired": false
+     },
+     "targets": {
+      "standardHours": 72,
+      "expeditedHours": null
+     },
+     "firstApproval": "accepted",
+     "benefits": null,
+     "travelDocuments": null,
+     "nationalAuthorisation": null,
+     "kind": null,
+     "content": {
+      "summary": {
+       "en": "The VNTI pre-clearance for Trinidad and Tobago: one approval, multiple entries while it is valid (synthetic demo content). Trinidad and Tobago decides under its own law; it is not a visa and not a guarantee of entry; the border officer decides on arrival.",
+       "ar": "التصريح المسبق من VNTI إلى Trinidad and Tobago: موافقة واحدة ودخول متعدد طوال مدة صلاحيته (محتوى تجريبي). تقرر Trinidad and Tobago وفق قانونها؛ وهو ليس تأشيرة ولا يضمن الدخول؛ يقرر ضابط الحدود عند الوصول."
+      },
+      "eligibility": {
+       "en": {
+        "type": "doc",
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "You need a valid passport with a chip, a verified VNTI profile and a passport valid for at least six months after arrival."
+           }
+          ]
+         }
+        ]
+       },
+       "ar": {
+        "type": "doc",
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "تحتاج إلى جواز سفر ساري مزود بشريحة وملف VNTI موثّق وجواز صالح لستة أشهر على الأقل بعد الوصول."
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "howToApply": {
+       "en": {
+        "type": "doc",
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "Choose Trinidad and Tobago on the Apply page (you can choose several member countries in one application), answer its questions, attach the documents listed below and pay the fee. You can follow each country's decision under Applications."
+           }
+          ]
+         }
+        ]
+       },
+       "ar": {
+        "type": "doc",
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "اختر Trinidad and Tobago في صفحة التقديم (يمكنك اختيار عدة دول أعضاء في طلب واحد)، وأجب عن أسئلتها، وأرفق المستندات المذكورة أدناه، وادفع الرسوم. يمكنك متابعة قرار كل دولة في صفحة الطلبات."
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "processing": {
+       "en": {
+        "type": "doc",
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "Most applications are decided within five working days. Expedited processing, where offered, is faster."
+           }
+          ]
+         }
+        ]
+       },
+       "ar": {
+        "type": "doc",
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "يُبت في معظم الطلبات خلال خمسة أيام عمل. المعالجة المستعجلة، حيث تتوفر، أسرع."
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "faq": [
+       {
+        "question": {
+         "en": "Can I enter more than once?",
+         "ar": "هل يمكنني الدخول أكثر من مرة؟"
+        },
+        "answer": {
+         "en": {
+          "type": "doc",
+          "content": [
+           {
+            "type": "paragraph",
+            "content": [
+             {
+              "type": "text",
+              "text": "Yes. The pre-clearance allows multiple entries while it is valid. Each stay is limited as shown on this page, and the border records every entry."
+             }
+            ]
+           }
+          ]
+         },
+         "ar": {
+          "type": "doc",
+          "content": [
+           {
+            "type": "paragraph",
+            "content": [
+             {
+              "type": "text",
+              "text": "نعم. يسمح التصريح المسبق بالدخول عدة مرات طوال مدة صلاحيته. كل إقامة محدودة كما هو مبين في هذه الصفحة، وتسجل الحدود كل دخول."
+             }
+            ]
+           }
+          ]
+         }
+        }
+       },
+       {
+        "question": {
+         "en": "Is the fee refunded if I am refused?",
+         "ar": "هل تُسترد الرسوم في حال الرفض؟"
+        },
+        "answer": {
+         "en": {
+          "type": "doc",
+          "content": [
+           {
+            "type": "paragraph",
+            "content": [
+             {
+              "type": "text",
+              "text": "No. The fee pays for the assessment of the application."
+             }
+            ]
+           }
+          ]
+         },
+         "ar": {
+          "type": "doc",
+          "content": [
+           {
+            "type": "paragraph",
+            "content": [
+             {
+              "type": "text",
+              "text": "لا. تغطي الرسوم تقييم الطلب."
+             }
+            ]
+           }
+          ]
+         }
+        }
+       }
+      ]
+     },
+     "attachments": [
+      {
+       "code": "return-ticket",
+       "label": {
+        "en": "Return or onward ticket",
+        "ar": "تذكرة العودة أو المتابعة"
+       },
+       "hint": {
+        "en": "PDF of the booking (synthetic test files only).",
+        "ar": "ملف PDF للحجز (ملفات اختبار فقط)."
+       },
+       "required": false,
+       "mediaTypes": [
+        "application/pdf"
+       ],
+       "maxSizeKb": 1024,
+       "acceptedMediaTypes": [
+        "application/pdf"
+       ]
+      }
+     ],
+     "maxEntries": null,
+     "platformFee": {
+      "label": "VNTI service fee",
+      "amount": 15,
+      "expeditedAmount": null,
+      "scheduleVersion": "pilot-1"
+     },
+     "defaultLanguage": null,
+     "lookups": {
+      "purpose": [
+       {
+        "code": "tourism",
+        "label": {
+         "en": "Tourism or holiday",
+         "ar": "سياحة أو عطلة"
+        }
+       },
+       {
+        "code": "business",
+        "label": {
+         "en": "Business meetings",
+         "ar": "اجتماعات عمل"
+        }
+       },
+       {
+        "code": "family",
+        "label": {
+         "en": "Visiting family or friends",
+         "ar": "زيارة الأهل أو الأصدقاء"
+        }
+       },
+       {
+        "code": "conference",
+        "label": {
+         "en": "Conference or event",
+         "ar": "مؤتمر أو فعالية"
+        }
+       },
+       {
+        "code": "medical",
+        "label": {
+         "en": "Medical treatment",
+         "ar": "علاج طبي"
+        }
+       },
+       {
+        "code": "study",
+        "label": {
+         "en": "Short study or training",
+         "ar": "دراسة أو تدريب قصير"
+        }
+       },
+       {
+        "code": "transit",
+        "label": {
+         "en": "Transit",
+         "ar": "عبور"
+        }
+       }
+      ]
+     },
+     "forms": null,
+     "paymentRequired": false,
+     "entryTypes": [
+      {
+       "code": "visitor-90",
+       "label": {
+        "en": "Visitor, single entry, 90 days",
+        "ar": "زائر، دخول واحد، 90 يوماً"
+       },
+       "nationalities": [
+        "JOR",
+        "SYR"
+       ],
+       "fee": 200,
+       "entries": 1,
+       "stayDays": 90,
+       "validDays": 90,
+       "description": {
+        "en": "Synthetic demo: Trinidad and Tobago's entry fee, paid at trip time for one entry within 90 days of issue (moved from the application, Ahmad 22 December 2026)."
+       }
+      }
+     ],
+     "takesPayment": false,
+     "acceptedTravelDocuments": [
+      "P"
+     ],
+     "isLaneEnrolment": false,
+     "isNationallyLinked": false
+    },
+    "publishedAt": "2026-12-25T07:12:18.024901+00:00"
+   }
+  ],
+  "/country-profiles": [
+   {
+    "country": "JM",
+    "participation": "full",
+    "nationalityCode": "JAM",
+    "fastTrackLanes": "Synthetic fast-track lanes at Jamaica international airports (demo only)",
+    "publishedAt": "2026-12-25T07:12:16.527995+00:00",
+    "laneRecognition": [
+     "TT"
+    ],
+    "acceptsNonMemberNationals": true,
+    "currency": null,
+    "cardIssue": "automatic",
+    "reapplyAfterDays": 0,
+    "travellerPortalUrl": null,
+    "acceptsPartiallyVerified": true,
+    "trustsOtherConfirmations": true,
+    "minimumAge": 18,
+    "minimumPassportValidityMonths": 6,
+    "chipPassportRequired": false,
+    "clearanceWindowHours": 168,
+    "withheldDocuments": null,
+    "colours": null
+   },
+   {
+    "country": "TT",
+    "participation": "full",
+    "nationalityCode": "TTO",
+    "fastTrackLanes": "Synthetic fast-track lanes at Trinidad and Tobago international airports (demo only)",
+    "publishedAt": "2026-12-25T07:12:18.352425+00:00",
+    "laneRecognition": [
+     "JM"
+    ],
+    "acceptsNonMemberNationals": true,
+    "currency": null,
+    "cardIssue": "onRequest",
+    "reapplyAfterDays": 0,
+    "travellerPortalUrl": null,
+    "acceptsPartiallyVerified": true,
+    "trustsOtherConfirmations": true,
+    "minimumAge": 18,
+    "minimumPassportValidityMonths": 6,
+    "chipPassportRequired": false,
+    "clearanceWindowHours": 168,
+    "withheldDocuments": null,
+    "colours": null
+   }
+  ]
+ },
+ "flow": {
+  "/api/traveller/attachments": [],
+  "/api/traveller/profile": {
+   "travellerId": "01a2ac0b-2654-7011-974a-3535eb7cfa8d",
+   "status": "IdentityPending",
+   "personal": {
+    "givenNames": "RANA",
+    "surname": "SYNTHETIC",
+    "dateOfBirth": "1991-03-03",
+    "nationality": "JOR",
+    "declaresLatestVisit": null,
+    "firstVisit": null,
+    "residencePermitNumber": null
+   },
+   "documents": [
+    {
+     "id": "01a2ac0b-3660-7e2c-a866-c10c067af3e0",
+     "documentType": "P",
+     "issuingCountry": "JOR",
+     "numberMasked": "******137",
+     "expiresOn": "2034-01-01",
+     "status": "Active",
+     "chipStatus": "NotPresent",
+     "addedAt": "2026-12-25T07:12:25.667658+00:00",
+     "number": "NC4747137",
+     "withoutChip": true,
+     "hasPagePicture": true
+    }
+   ],
+   "evidence": [],
+   "names": [],
+   "vettingBasis": "firstVisit",
+   "contact": null,
+   "residence": null,
+   "registeredNationality": "JOR",
+   "photos": [],
+   "passportCheck": null
+  },
+  "/api/traveller/session": {
+   "id": "01a2ac0b-2647-736f-b28a-4a8813965a99",
+   "email": "demo@example.test",
+   "displayName": "demo@example.test",
+   "applied": false
+  },
+  "/api/traveller/submissions": [],
+  "/api/traveller/document-types": [
+   {
+    "code": "P",
+    "label": "Passport",
+    "travelDocument": true
+   },
+   {
+    "code": "ID",
+    "label": "National identity card",
+    "travelDocument": true
+   },
+   {
+    "code": "RP",
+    "label": "Residence permit",
+    "travelDocument": false
+   }
+  ]
+ },
+ "granted": {
+  "/answer-keys": {
+   "sealedAnswers": false,
+   "keys": [
+    {
+     "country": "JM",
+     "keyId": "UnEPiaaFbIw0dOSZl2j671OEyb0i-9xJlj_rT3dusyc",
+     "jwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "7ViB3GtBGX3gMkyYbzrGYSHAoQDhN4O9IIolLi6AvVo",
+      "y": "vHN7G4n5lumflRVzBW32oGPiso2TWAb85j2skLK-Bqc",
+      "use": "enc",
+      "alg": "ECDH-ES",
+      "kid": "UnEPiaaFbIw0dOSZl2j671OEyb0i-9xJlj_rT3dusyc"
+     },
+     "signedEntry": "eyJhbGciOiJSUzI1NiIsImtpZCI6IjJ4a2F2T2M2TExyem0wUVJwY0UydVRIbWlTci1vZzE1ODUwRzBmZjY3ZkkiLCJ0eXAiOiJ2bnRpLXRydXN0K2p3dCJ9.eyJleHAiOjE4Mjk3MTg3MTMsImlhdCI6MTc5ODE4MjQxMywibmJmIjoxNzk4MTgyNDEzLCJ2bnRpX2F1dGhvcml0eSI6IkpNIiwidm50aV9kZXBsb3ltZW50Ijoibm9kZTpKTSIsInZudGlfa2V5cyI6W3sia3R5IjoiUlNBIiwia2lkIjoiRFlWTGJweG81YXA3S3BQU1Q1XzFJYmNQVjRSdEwzYk5ILXpiaG0tcTd2dyIsIm4iOiI0VFRfNFlxajRlWmxZcEZRQWdIa05fVWRaQXozclBYeTl3VlhGdjlwVDBMUEFTekFfaTFtLXNNbVJnWXpTZE9KV1RtUEFrS1pLamI5QlNlVVFNMWppVThiM1BWWFdZTE90cUVmWmsxaHl5QXI4VVVKeFUybFdwdDhNRERtNDdvbFZ6bUkydXdoNlRZMWlCbG44c0hlWkJKTGNOcUtxOUR1d2JkQ2ptLUJ5Mng0ODJ0VHpxRlloZEVOSjNmVkJDT2dtT2JnaEF4ZUFXNHh1OEMzakdHcWE3a2Y0OXo1WnJDVzJBcmZGdGtXQ0ZUOHRKVW5JOGJMNFE4WHNEN1ZKY0V3M1k1Yl9RRGZrZ0l5MXhRU2Vma0c3aS1uQzI5dEtZUnVfWF8xUHh6UUQwZFBIaEtIRmFOLUh2NV83NGtlZUJjNUdyaGp0azhLakZ1RWp5TlZDUnluVmswb2x6WXNxWWktSWRzM25lY1RWRFA2aGMxXzczWXBoeGMtblVJN1hRZHFLR0daMklXbVRQeEN5dWZ1cUoxSno1cW1kZkhnYUs5ZTNVVUVNTEV5Zy1VTjNTbVJTdHd1cGpzNXRJZkdMa0NEVGhYbk5EX01OOG5xaFZPWnVEbXh2U1g1aWpsVUd1WUpHZ3VfY0g5VkVJRDVRQTNBLXYzTDhIVURTZmZVTWZySiIsImUiOiJBUUFCIiwiYWxnIjoiUlMyNTYiLCJ1c2UiOiJzaWcifSx7Imt0eSI6IkVDIiwia2lkIjoiVW5FUGlhYUZiSXcwZE9TWmwyajY3MU9FeWIwaS05eEpsal9yVDNkdXN5YyIsImNydiI6IlAtMjU2IiwieCI6IjdWaUIzR3RCR1gzZ01reVlienJHWVNIQW9RRGhONE85SUlvbExpNkF2Vm8iLCJ5IjoidkhON0c0bjVsdW1mbFJWekJXMzJvR1Bpc28yVFdBYjg1ajJza0xLLUJxYyIsImFsZyI6IkVDREgtRVMiLCJ1c2UiOiJlbmMifV0sInZudGlfY291bnRyeSI6IkpNIn0.IEvksArpYSS9HkrmCrnN5ymJkCdbGHvNAyQhJj-8kRnpFecHAVXbVbv_HPbVLxFLu0hCUaKuE-HgJ5mF_6s6WpGE04vUA0xSWkFPV63TWqTc1Q1c7pzRWFannUYlkHyRG7uUrMjYET5a2pl41p8FTWxY1teKTgbq6fYZvRd2WmipfVOWEViNUCwBG7wLVzDkQdhGOWhPNWPIBIm6dN1dQlJNzZB1s3F5Pjud8zQFwXbf_68MpEDeuWX0PF5vk4CDzrCdVLfEFeX6_vsKdz9oItAaTYTS6jCFEgIozG6ftsRCLAJEL2yoMCBeq93doIGwAYBZgQOCdoNMfenmuosB09njByDYq5NcTruknyaNfBk0n6y2C46kBhXBsI-RBjdi3A0nR-5VgkOcr8gIXI-R5357dsNrGsrFhvVxZNK6trBiZercK7jO388gbqs4uf7x6EEO-ZEtPjz0zUF9_e5-VStRgv4M9PpH1dlzkWDf8a5BHlwa9GYjcpCuf26q0IJz"
+    },
+    {
+     "country": "TT",
+     "keyId": "aMkKly011_aUY2FE3Ym2f0_hJPF4KKyM7PDcA8BHaUE",
+     "jwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "5XN3QCngO9fyW4k_gNnVUrGUOyTNByvhpY1O0v9MAfE",
+      "y": "4i-Z3P5cXE2sIpCj3Npuq8-Z0kWhwqrq-pFk_hp7sBo",
+      "use": "enc",
+      "alg": "ECDH-ES",
+      "kid": "aMkKly011_aUY2FE3Ym2f0_hJPF4KKyM7PDcA8BHaUE"
+     },
+     "signedEntry": "eyJhbGciOiJSUzI1NiIsImtpZCI6InMtVlZwNVN6N1ROV0MzbE1GT2JoQWM0TmFRVm5oeGxzUE4td0Z3QzdLR28iLCJ0eXAiOiJ2bnRpLXRydXN0K2p3dCJ9.eyJleHAiOjE4Mjk3MTg3MTMsImlhdCI6MTc5ODE4MjQxMywibmJmIjoxNzk4MTgyNDEzLCJ2bnRpX2F1dGhvcml0eSI6IlRUIiwidm50aV9kZXBsb3ltZW50Ijoibm9kZTpUVCIsInZudGlfa2V5cyI6W3sia3R5IjoiUlNBIiwia2lkIjoiNTdCSmZlVG5lZlR2OUtzbjh6RzdPUzBZaDMwM25SdjlRZGtYUzQ2TlhiayIsIm4iOiIxMmdjY3M0Z1FEcmtXN1RyUk1sUW50d0tUanQ2WEppc215dzBqNTd1a2YtYS1Qc1VhSWtNSjlPMXpBRHdaYnI1VEttQ0VoT3NkQTlHYnBhTERiNUJRcFN2SkNGVHJYcW1SeDRyOFQ3VkQ4WkhjR1YtNzNUZFpsajFfVWlBY3dtRmxBVFNrM1JHb0J0eHQ2ektNRHpjREM1RDlfRVdjMVJiOE1JUXJLcE1uT2k4T2hNbElNcmtPNEJaQzJ0Tk1IaXhQT2lmMm50eFlxQy1CY2ExOWJ0bjVweDF5MjJPd1UyRjVJdTRNQTNwTjg4cm9LaV91NzRZRmUwRFA1TkphMndnc3B5cFMtZC1VMUlOOGpUUXo4UGZ3d0tsX3pHWkc5NEpZeWc5MjF5c0Q1d3VrTXdRS0dXSWNFdlNiSjNIcmtZX3cwcUs2QVB5T3k4TldHRklMQ091dVdIVXdpZ3E0TE9QQUVhQzU4X0psS1Nsb0ZxdWtPeURVUkF6c2xBMUQxdUladEJXVXpFY3dvazRqQ2E5MVNyTkR5ZV8yYlljRG5oaWFVbkZtbjhRVldsT1lpOG80QXNYTWdKYzczZXJUSUlENzA1bWduUWM5bVVnT0hISEZEY1RkbjI3cFRfZjltN0ZuTlVHLVg2X3h6ZmR4TzFLQXBYay1LUHBNemt5VFhpWCIsImUiOiJBUUFCIiwiYWxnIjoiUlMyNTYiLCJ1c2UiOiJzaWcifSx7Imt0eSI6IkVDIiwia2lkIjoiYU1rS2x5MDExX2FVWTJGRTNZbTJmMF9oSlBGNEtLeU03UERjQThCSGFVRSIsImNydiI6IlAtMjU2IiwieCI6IjVYTjNRQ25nTzlmeVc0a19nTm5WVXJHVU95VE5CeXZocFkxTzB2OU1BZkUiLCJ5IjoiNGktWjNQNWNYRTJzSXBDajNOcHVxOC1aMGtXaHdxcnEtcEZrX2hwN3NCbyIsImFsZyI6IkVDREgtRVMiLCJ1c2UiOiJlbmMifV0sInZudGlfY291bnRyeSI6IlRUIn0.Q0jDyE6ZnTpf9sxOEFjsiuu3AJcikmevVGeBW98VoYpmjE0pM5-lx9UYh2fjhUvqKPfF3YFlqM0HKCHIhhEDhRcnl8Q2Q9hC_ls2rh04CjB5K-Wn4Tw8mcz68gkAFWxQWQd1eqXFeZTB6eXe-ccMJhBZRPLBWZ0u8bFMHygLBjsAm6wsSRWH04I06sdJ_ZMuo3RQ6SgcIKMx2rkKU5BrulKSk-kRaCnFokhSdpJ8TowpYLgSB5rmlnXKCuLATVsvPpocqSiEZ3WPBI4FL_fwSEDCGFXi1fB9X4qEDPMyq81JDlHcs9gOcZNZOTTMC4b2VLLv3EkBwEcOUy_F7K9dNzf-909L5sJtXdegMVj-HxVfbE3Y_fHnr-irom0SMimNAoSPTUOdlau0IH-qhWGTI7jELVxOyF0YFpiaY-f8CEt8VEX-9FGndyW5yRxoDqyB8_COzW7_jE9FkUdfgo1aTPEMbIAIF0yHjBe5zunF7BgtdAh3yHM-0srFHJZS8VqL"
+    }
+   ]
+  },
+  "/api/traveller/applications": [
+   {
+    "id": "01a2ac0b-5483-75c5-b91e-5bba51badf93",
+    "submissionId": "01a2ac0b-5477-7544-afa6-6c6bcca36e47",
+    "destination": "JM",
+    "productCode": "JM-PRECLEARANCE",
+    "productVersion": 1,
+    "expedited": false,
+    "status": "Granted",
+    "applicationNumber": "JM-2026-7DBVVZC2",
+    "nextAction": "Your authorisation is ready",
+    "quote": {
+     "currency": "JMD",
+     "lines": [
+      {
+       "code": "application",
+       "label": "Application fee",
+       "amount": 300,
+       "recipient": "government",
+       "exempted": false,
+       "accountCode": "JM-GOV-APP-01",
+       "taxRatePercent": null
+      },
+      {
+       "code": "vnti-service-fee",
+       "label": "VNTI service fee",
+       "amount": 20,
+       "recipient": "platform",
+       "exempted": false,
+       "accountCode": "VNTI-PLT-JM",
+       "taxRatePercent": 15
+      }
+     ],
+     "total": 320
+    },
+    "checkoutUrl": null,
+    "informationRequest": null,
+    "credentialJws": "eyJhbGciOiJSUzI1NiIsImtpZCI6IkV4eEtLYmlXQ3VkM09CTGVFZDVZRnN0WDZsRjd5TkdrZXc4NnRlUnZqb2MiLCJ0eXAiOiJ2bnRpLWF1dGh6K2p3dCJ9.eyJpc3MiOiJodHRwczovL25vZGUtam0udm50aS50ZXN0IiwiZXhwIjoxODI5NzE4NzU2LCJpYXQiOjE3OTgxODI3NTYsIm5iZiI6MTc5ODE4Mjc1Niwic3ViIjoic3ViLTBlY2I2ZGE2YzdlZGIwNzRjNWI2OWU2YzVhOWNhZmI2IiwianRpIjoiMDFhMmFjMGI2MWIzNzQzNWE0YzVkZDNkYmQzYWY2NDAiLCJ2bnRpX2F1dGh6Ijp7Im51bWJlciI6IkpNQS1VUVBUWUJMVzU5IiwiZGVzdGluYXRpb24iOiJKTSIsInByb2R1Y3QiOiJKTS1QUkVDTEVBUkFOQ0UiLCJmYXN0VHJhY2siOmZhbHNlLCJ2aXNhRWZmZWN0Ijp0cnVlLCJkb2N1bWVudFR5cGUiOiJQIiwiaG9sZGVyIjoiUkFOQSBTWU5USEVUSUNBREVBRCIsImRvY3VtZW50Ijp7Imlzc3VpbmdDb3VudHJ5IjoiSk9SIiwibnVtYmVyIjoiTkM0NzQ3MTM3In19fQ.pDeYNfpBFl3lqidSOjaEdYccINlaTp0lz9fPJrX2d2pYSoRrsqBi9Y2KHbEArh1UA5BmJvcmaeGB59S9F-iIq54ZX_BEXcOhN4lgHxCpKeWUNXYybwfjoq1aERIsduNunOCNnjiLbYhco0AYKBtP0zpGg75_7ZdHLLILtqHSoI0LOOI8WxjOl2564B5SZ5nmNmBgpiQVUM0aaYQ4QIx6X896Kex6l9f8Yqum9aQLEDIn40yfzpxG8cnpLM4u_ftxw_8KQgljV5jDXVX1TG0Yy4UzMURSHsP6-Xd5cwuFKDV6hxurLeykR6cuuu-3-zYNoZByo6E-DB349MAWvTvycyYWZTsPAW8luXpSQX4fm4tMfIj_OapMQCmPawOYFVVKSOklaU2NMBDeE98qJB88MetWYj76XLXFFfhlmR8QYiGv7dwaQJkNMND61R2_X_IM_qHxyLtboM1AiN7j5QGuEV-ce7PKt23i4n-Dq7d_HGQ6RCWqhe6oq4kjVS-nVwn5",
+    "validUntil": "2035-12-25T07:12:36.78783+00:00",
+    "createdAt": "2026-12-25T07:12:32.990625+00:00",
+    "updatedAt": "2026-12-25T07:12:37.06823+00:00",
+    "walletOffer": null,
+    "priority": false,
+    "renewsDraftId": null,
+    "identityCheckUrl": null,
+    "role": "Primary",
+    "prepaid": false,
+    "decisionReason": "criteria-met",
+    "decisionReasonLabel": {
+     "en": "All requirements are met",
+     "ar": "استُوفيت جميع المتطلبات"
+    },
+    "decisionNote": null
+   },
+   {
+    "id": "01a2ac0b-54d4-767a-8303-99f528cc0ebf",
+    "submissionId": "01a2ac0b-5477-7544-afa6-6c6bcca36e47",
+    "destination": "TT",
+    "productCode": "TT-PRECLEARANCE",
+    "productVersion": 1,
+    "expedited": false,
+    "status": "InAssessment",
+    "applicationNumber": "TT-2026-H9463E7R",
+    "nextAction": null,
+    "quote": {
+     "currency": "TTD",
+     "lines": [],
+     "total": 0
+    },
+    "checkoutUrl": null,
+    "informationRequest": null,
+    "credentialJws": null,
+    "validUntil": null,
+    "createdAt": "2026-12-25T07:12:32.990625+00:00",
+    "updatedAt": "2026-12-25T07:12:37.774533+00:00",
+    "walletOffer": null,
+    "priority": false,
+    "renewsDraftId": null,
+    "identityCheckUrl": null,
+    "role": "Destination",
+    "prepaid": false,
+    "decisionReason": null,
+    "decisionReasonLabel": null,
+    "decisionNote": null
+   }
+  ],
+  "/api/traveller/attachments": [
+   {
+    "id": "01a2ac0b-3b7c-718a-ad30-25eaf415e6c6",
+    "destination": "*",
+    "productCode": "*",
+    "requirementCode": "accommodation",
+    "fileName": "picture.png",
+    "mediaType": "image/png",
+    "sizeBytes": 4388,
+    "draftId": null,
+    "uploadedAt": "2026-12-25T07:12:27.004321+00:00",
+    "sentAt": null,
+    "scanVerdict": "notScanned"
+   },
+   {
+    "id": "01a2ac0b-3d8b-793d-9a37-d88e8696157e",
+    "destination": "*",
+    "productCode": "*",
+    "requirementCode": "return-ticket",
+    "fileName": "ticket.pdf",
+    "mediaType": "application/pdf",
+    "sizeBytes": 44,
+    "draftId": null,
+    "uploadedAt": "2026-12-25T07:12:27.53171+00:00",
+    "sentAt": null,
+    "scanVerdict": "notScanned"
+   }
+  ],
+  "/api/traveller/attachments?sent=true": [
+   {
+    "id": "01a2ac0b-549f-7b28-97be-0973471b95a3",
+    "destination": "JM",
+    "productCode": "JM-PRECLEARANCE",
+    "requirementCode": "accommodation",
+    "fileName": "picture.png",
+    "mediaType": "image/png",
+    "sizeBytes": 4388,
+    "draftId": "01a2ac0b-5483-75c5-b91e-5bba51badf93",
+    "uploadedAt": "2026-12-25T07:12:33.431548+00:00",
+    "sentAt": "2026-12-25T07:12:33.431548+00:00",
+    "scanVerdict": "notScanned"
+   },
+   {
+    "id": "01a2ac0b-54d7-757e-aa2d-8e983885efe8",
+    "destination": "TT",
+    "productCode": "TT-PRECLEARANCE",
+    "requirementCode": "return-ticket",
+    "fileName": "ticket.pdf",
+    "mediaType": "application/pdf",
+    "sizeBytes": 44,
+    "draftId": "01a2ac0b-54d4-767a-8303-99f528cc0ebf",
+    "uploadedAt": "2026-12-25T07:12:33.493977+00:00",
+    "sentAt": "2026-12-25T07:12:33.493977+00:00",
+    "scanVerdict": "notScanned"
+   }
+  ],
+  "/api/traveller/card": {
+   "givenNames": "RANA",
+   "surname": "SYNTHETIC",
+   "dateOfBirth": "1991-03-03",
+   "nationality": "JOR",
+   "documentIssuingCountry": "JOR",
+   "documentNumberMasked": "******137",
+   "documentExpiresOn": "2034-01-01",
+   "destinations": [],
+   "generatedAt": "2026-12-25T07:13:01.6758335+00:00",
+   "card": null
+  },
+  "/api/traveller/data-requests": [],
+  "/api/traveller/disclosures": [
+   {
+    "at": "2026-12-25T07:12:32.990625+00:00",
+    "recipientKind": "Destination",
+    "recipient": "JM",
+    "destination": "JM",
+    "purpose": "application-processing",
+    "fields": [
+     "givenNames",
+     "surname",
+     "dateOfBirth",
+     "nationality",
+     "document.type",
+     "document.issuingCountry",
+     "document.number",
+     "document.expiresOn",
+     "document.chipStatus",
+     "evidence.summary",
+     "answers",
+     "applicant.photos",
+     "firstApproval",
+     "attachments"
+    ],
+    "legalBasis": "your consent",
+    "note": null
+   },
+   {
+    "at": "2026-12-25T07:12:32.990625+00:00",
+    "recipientKind": "Destination",
+    "recipient": "TT",
+    "destination": "TT",
+    "purpose": "application-processing",
+    "fields": [
+     "givenNames",
+     "surname",
+     "dateOfBirth",
+     "nationality",
+     "document.type",
+     "document.issuingCountry",
+     "document.number",
+     "document.expiresOn",
+     "document.chipStatus",
+     "evidence.summary",
+     "answers",
+     "applicant.photos",
+     "firstApproval",
+     "attachments"
+    ],
+    "legalBasis": "your consent",
+    "note": null
+   }
+  ],
+  "/api/traveller/document-types": [
+   {
+    "code": "P",
+    "label": "Passport",
+    "travelDocument": true
+   },
+   {
+    "code": "ID",
+    "label": "National identity card",
+    "travelDocument": true
+   },
+   {
+    "code": "RP",
+    "label": "Residence permit",
+    "travelDocument": false
+   }
+  ],
+  "/api/traveller/financial": [],
+  "/api/traveller/profile": {
+   "travellerId": "01a2ac0b-2654-7011-974a-3535eb7cfa8d",
+   "status": "Active",
+   "personal": {
+    "givenNames": "RANA",
+    "surname": "SYNTHETIC",
+    "dateOfBirth": "1991-03-03",
+    "nationality": "JOR",
+    "declaresLatestVisit": null,
+    "firstVisit": null,
+    "residencePermitNumber": null
+   },
+   "documents": [
+    {
+     "id": "01a2ac0b-3660-7e2c-a866-c10c067af3e0",
+     "documentType": "P",
+     "issuingCountry": "JOR",
+     "numberMasked": "******137",
+     "expiresOn": "2034-01-01",
+     "status": "Active",
+     "chipStatus": "NotPresent",
+     "addedAt": "2026-12-25T07:12:25.667658+00:00",
+     "number": "NC4747137",
+     "withoutChip": true,
+     "hasPagePicture": true
+    }
+   ],
+   "evidence": [
+    {
+     "id": "01a2ac0b-a330-7ba7-9766-9437d2a53af0",
+     "documentId": "01a2ac0b-3660-7e2c-a866-c10c067af3e0",
+     "kind": "FaceMatch",
+     "outcome": "Passed",
+     "confidence": 0.97,
+     "provider": "sim-kyc-global",
+     "observedAt": "2026-12-25T07:12:53.552444+00:00",
+     "modality": null,
+     "mismatches": null,
+     "reasonCode": null
+    },
+    {
+     "id": "01a2ac0b-a330-70ab-a56e-5af183329060",
+     "documentId": "01a2ac0b-3660-7e2c-a866-c10c067af3e0",
+     "kind": "Liveness",
+     "outcome": "Passed",
+     "confidence": 0.99,
+     "provider": "sim-kyc-global",
+     "observedAt": "2026-12-25T07:12:53.552444+00:00",
+     "modality": null,
+     "mismatches": null,
+     "reasonCode": null
+    },
+    {
+     "id": "01a2ac0b-5044-7b93-8bc8-b2b324cce71f",
+     "documentId": "01a2ac0b-3660-7e2c-a866-c10c067af3e0",
+     "kind": "DocumentAuthenticity",
+     "outcome": "Passed",
+     "confidence": null,
+     "provider": "vnti-home",
+     "observedAt": "2026-12-25T07:12:32.323563+00:00",
+     "modality": null,
+     "mismatches": null,
+     "reasonCode": null
+    },
+    {
+     "id": "01a2ac0b-4dd9-7127-92f4-45ff85f2cb13",
+     "documentId": "01a2ac0b-3660-7e2c-a866-c10c067af3e0",
+     "kind": "Liveness",
+     "outcome": "Passed",
+     "confidence": 0.99,
+     "provider": "sim-kyc-global",
+     "observedAt": "2026-12-25T07:12:31.705075+00:00",
+     "modality": "face",
+     "mismatches": null,
+     "reasonCode": null
+    },
+    {
+     "id": "01a2ac0b-4dd9-73a2-b290-2de9b66c18a9",
+     "documentId": "01a2ac0b-3660-7e2c-a866-c10c067af3e0",
+     "kind": "DocumentAuthenticity",
+     "outcome": "Passed",
+     "confidence": 0.98,
+     "provider": "sim-kyc-global",
+     "observedAt": "2026-12-25T07:12:31.705075+00:00",
+     "modality": null,
+     "mismatches": null,
+     "reasonCode": null
+    },
+    {
+     "id": "01a2ac0b-4dd9-77a2-a9b1-09ed83c83b7d",
+     "documentId": "01a2ac0b-3660-7e2c-a866-c10c067af3e0",
+     "kind": "FaceMatch",
+     "outcome": "Passed",
+     "confidence": 0.97,
+     "provider": "sim-kyc-global",
+     "observedAt": "2026-12-25T07:12:31.705075+00:00",
+     "modality": "face",
+     "mismatches": null,
+     "reasonCode": null
+    },
+    {
+     "id": "01a2ac0b-4dd9-730a-8147-42ce380099a6",
+     "documentId": "01a2ac0b-3660-7e2c-a866-c10c067af3e0",
+     "kind": "InjectionDetection",
+     "outcome": "Passed",
+     "confidence": 0.02,
+     "provider": "sim-kyc-global",
+     "observedAt": "2026-12-25T07:12:31.705075+00:00",
+     "modality": null,
+     "mismatches": null,
+     "reasonCode": null
+    },
+    {
+     "id": "01a2ac0b-4dd9-7a34-8437-4ee467df4e7e",
+     "documentId": "01a2ac0b-3660-7e2c-a866-c10c067af3e0",
+     "kind": "ChipPassiveAuthentication",
+     "outcome": "NotChecked",
+     "confidence": null,
+     "provider": "vnti-home",
+     "observedAt": "2026-12-25T07:12:31.705075+00:00",
+     "modality": null,
+     "mismatches": null,
+     "reasonCode": null
+    },
+    {
+     "id": "01a2ac0b-4ddd-7a77-9bd3-772b207b9cac",
+     "documentId": null,
+     "kind": "Deduplication",
+     "outcome": "Passed",
+     "confidence": null,
+     "provider": "vnti-home",
+     "observedAt": "2026-12-25T07:12:31.705075+00:00",
+     "modality": null,
+     "mismatches": null,
+     "reasonCode": null
+    },
+    {
+     "id": "01a2ac0b-4297-72c8-9021-28f8494bedab",
+     "documentId": "01a2ac0b-3660-7e2c-a866-c10c067af3e0",
+     "kind": "InjectionDetection",
+     "outcome": "Passed",
+     "confidence": 0.02,
+     "provider": "sim-kyc-global",
+     "observedAt": "2026-12-25T07:12:28.816155+00:00",
+     "modality": null,
+     "mismatches": null,
+     "reasonCode": null
+    },
+    {
+     "id": "01a2ac0b-429e-7df2-b295-f8c5997ef7e3",
+     "documentId": "01a2ac0b-3660-7e2c-a866-c10c067af3e0",
+     "kind": "ChipPassiveAuthentication",
+     "outcome": "NotChecked",
+     "confidence": null,
+     "provider": "vnti-home",
+     "observedAt": "2026-12-25T07:12:28.816155+00:00",
+     "modality": null,
+     "mismatches": null,
+     "reasonCode": null
+    },
+    {
+     "id": "01a2ac0b-42ab-7c3f-890d-99d883e27db8",
+     "documentId": null,
+     "kind": "Deduplication",
+     "outcome": "Passed",
+     "confidence": null,
+     "provider": "vnti-home",
+     "observedAt": "2026-12-25T07:12:28.816155+00:00",
+     "modality": null,
+     "mismatches": null,
+     "reasonCode": null
+    },
+    {
+     "id": "01a2ac0b-4297-7ae8-9ba0-a613c617da40",
+     "documentId": "01a2ac0b-3660-7e2c-a866-c10c067af3e0",
+     "kind": "FaceMatch",
+     "outcome": "Passed",
+     "confidence": 0.97,
+     "provider": "sim-kyc-global",
+     "observedAt": "2026-12-25T07:12:28.816155+00:00",
+     "modality": "face",
+     "mismatches": null,
+     "reasonCode": null
+    },
+    {
+     "id": "01a2ac0b-4291-788d-b092-286da0627198",
+     "documentId": "01a2ac0b-3660-7e2c-a866-c10c067af3e0",
+     "kind": "DocumentAuthenticity",
+     "outcome": "Passed",
+     "confidence": 0.98,
+     "provider": "sim-kyc-global",
+     "observedAt": "2026-12-25T07:12:28.816155+00:00",
+     "modality": null,
+     "mismatches": null,
+     "reasonCode": null
+    },
+    {
+     "id": "01a2ac0b-4297-7dc4-914f-4d7c2139e76f",
+     "documentId": "01a2ac0b-3660-7e2c-a866-c10c067af3e0",
+     "kind": "Liveness",
+     "outcome": "Passed",
+     "confidence": 0.99,
+     "provider": "sim-kyc-global",
+     "observedAt": "2026-12-25T07:12:28.816155+00:00",
+     "modality": "face",
+     "mismatches": null,
+     "reasonCode": null
+    }
+   ],
+   "names": [],
+   "vettingBasis": "firstVisit",
+   "contact": null,
+   "residence": null,
+   "registeredNationality": "JOR",
+   "photos": [
+    {
+     "kind": "passport",
+     "takenAt": "2026-12-25T07:12:31.723016+00:00"
+    },
+    {
+     "kind": "live",
+     "takenAt": "2026-12-25T07:12:31.729359+00:00"
+    }
+   ],
+   "passportCheck": {
+    "status": "Accepted",
+    "sentAt": "2026-12-25T07:12:31.705075+00:00",
+    "decidedAt": "2026-12-25T07:12:32.323563+00:00",
+    "note": null
+   }
+  },
+  "/api/traveller/session": {
+   "id": "01a2ac0b-2647-736f-b28a-4a8813965a99",
+   "email": "demo@example.test",
+   "displayName": "demo@example.test",
+   "applied": true
+  },
+  "/api/traveller/submissions": [
+   {
+    "id": "01a2ac0b-5477-7544-afa6-6c6bcca36e47",
+    "firstApproval": "Primary",
+    "firstApprover": "JM",
+    "paymentMode": "perCountry",
+    "status": "InProgress",
+    "completedAt": null,
+    "cardReleasedAt": null,
+    "createdAt": "2026-12-25T07:12:32.990625+00:00",
+    "applications": [
+     {
+      "id": "01a2ac0b-5483-75c5-b91e-5bba51badf93",
+      "submissionId": "01a2ac0b-5477-7544-afa6-6c6bcca36e47",
+      "destination": "JM",
+      "productCode": "JM-PRECLEARANCE",
+      "productVersion": 1,
+      "expedited": false,
+      "status": "Granted",
+      "applicationNumber": "JM-2026-7DBVVZC2",
+      "nextAction": "Your authorisation is ready",
+      "quote": {
+       "currency": "JMD",
+       "lines": [
+        {
+         "code": "application",
+         "label": "Application fee",
+         "amount": 300,
+         "recipient": "government",
+         "exempted": false,
+         "accountCode": "JM-GOV-APP-01",
+         "taxRatePercent": null
+        },
+        {
+         "code": "vnti-service-fee",
+         "label": "VNTI service fee",
+         "amount": 20,
+         "recipient": "platform",
+         "exempted": false,
+         "accountCode": "VNTI-PLT-JM",
+         "taxRatePercent": 15
+        }
+       ],
+       "total": 320
+      },
+      "checkoutUrl": null,
+      "informationRequest": null,
+      "credentialJws": "eyJhbGciOiJSUzI1NiIsImtpZCI6IkV4eEtLYmlXQ3VkM09CTGVFZDVZRnN0WDZsRjd5TkdrZXc4NnRlUnZqb2MiLCJ0eXAiOiJ2bnRpLWF1dGh6K2p3dCJ9.eyJpc3MiOiJodHRwczovL25vZGUtam0udm50aS50ZXN0IiwiZXhwIjoxODI5NzE4NzU2LCJpYXQiOjE3OTgxODI3NTYsIm5iZiI6MTc5ODE4Mjc1Niwic3ViIjoic3ViLTBlY2I2ZGE2YzdlZGIwNzRjNWI2OWU2YzVhOWNhZmI2IiwianRpIjoiMDFhMmFjMGI2MWIzNzQzNWE0YzVkZDNkYmQzYWY2NDAiLCJ2bnRpX2F1dGh6Ijp7Im51bWJlciI6IkpNQS1VUVBUWUJMVzU5IiwiZGVzdGluYXRpb24iOiJKTSIsInByb2R1Y3QiOiJKTS1QUkVDTEVBUkFOQ0UiLCJmYXN0VHJhY2siOmZhbHNlLCJ2aXNhRWZmZWN0Ijp0cnVlLCJkb2N1bWVudFR5cGUiOiJQIiwiaG9sZGVyIjoiUkFOQSBTWU5USEVUSUNBREVBRCIsImRvY3VtZW50Ijp7Imlzc3VpbmdDb3VudHJ5IjoiSk9SIiwibnVtYmVyIjoiTkM0NzQ3MTM3In19fQ.pDeYNfpBFl3lqidSOjaEdYccINlaTp0lz9fPJrX2d2pYSoRrsqBi9Y2KHbEArh1UA5BmJvcmaeGB59S9F-iIq54ZX_BEXcOhN4lgHxCpKeWUNXYybwfjoq1aERIsduNunOCNnjiLbYhco0AYKBtP0zpGg75_7ZdHLLILtqHSoI0LOOI8WxjOl2564B5SZ5nmNmBgpiQVUM0aaYQ4QIx6X896Kex6l9f8Yqum9aQLEDIn40yfzpxG8cnpLM4u_ftxw_8KQgljV5jDXVX1TG0Yy4UzMURSHsP6-Xd5cwuFKDV6hxurLeykR6cuuu-3-zYNoZByo6E-DB349MAWvTvycyYWZTsPAW8luXpSQX4fm4tMfIj_OapMQCmPawOYFVVKSOklaU2NMBDeE98qJB88MetWYj76XLXFFfhlmR8QYiGv7dwaQJkNMND61R2_X_IM_qHxyLtboM1AiN7j5QGuEV-ce7PKt23i4n-Dq7d_HGQ6RCWqhe6oq4kjVS-nVwn5",
+      "validUntil": "2035-12-25T07:12:36.78783+00:00",
+      "createdAt": "2026-12-25T07:12:32.990625+00:00",
+      "updatedAt": "2026-12-25T07:12:37.06823+00:00",
+      "walletOffer": null,
+      "priority": false,
+      "renewsDraftId": null,
+      "identityCheckUrl": null,
+      "role": "Primary",
+      "prepaid": false,
+      "decisionReason": "criteria-met",
+      "decisionReasonLabel": {
+       "en": "All requirements are met",
+       "ar": "استُوفيت جميع المتطلبات"
+      },
+      "decisionNote": null
+     },
+     {
+      "id": "01a2ac0b-54d4-767a-8303-99f528cc0ebf",
+      "submissionId": "01a2ac0b-5477-7544-afa6-6c6bcca36e47",
+      "destination": "TT",
+      "productCode": "TT-PRECLEARANCE",
+      "productVersion": 1,
+      "expedited": false,
+      "status": "InAssessment",
+      "applicationNumber": "TT-2026-H9463E7R",
+      "nextAction": null,
+      "quote": {
+       "currency": "TTD",
+       "lines": [],
+       "total": 0
+      },
+      "checkoutUrl": null,
+      "informationRequest": null,
+      "credentialJws": null,
+      "validUntil": null,
+      "createdAt": "2026-12-25T07:12:32.990625+00:00",
+      "updatedAt": "2026-12-25T07:12:37.774533+00:00",
+      "walletOffer": null,
+      "priority": false,
+      "renewsDraftId": null,
+      "identityCheckUrl": null,
+      "role": "Destination",
+      "prepaid": false,
+      "decisionReason": null,
+      "decisionReasonLabel": null,
+      "decisionNote": null
+     }
+    ],
+    "open": true,
+    "approvedUntil": "2035-12-25T07:12:36.78783+00:00",
+    "main": "InProgress",
+    "subStatus": "PartiallyApproved"
+   }
+  ],
+  "/api/traveller/trips": [
+   {
+    "id": "01a2ac0b-a336-7843-bd3d-b706aa08b986",
+    "draftId": "01a2ac0b-5483-75c5-b91e-5bba51badf93",
+    "destination": "JM",
+    "applicationNumber": "JM-2026-7DBVVZC2",
+    "mode": "air",
+    "carrier": null,
+    "serviceNumber": "BW 101",
+    "arrivalDate": "2026-12-25",
+    "bookingReference": null,
+    "status": "clear",
+    "reasons": [],
+    "checkedAt": "2026-12-25T07:12:53.950382+00:00",
+    "createdAt": "2026-12-25T07:12:53.519826+00:00",
+    "departureAt": "2026-12-25T12:12:53.40615+00:00",
+    "purpose": "business",
+    "stayDays": 7,
+    "identityRechecked": true
+   }
+  ],
+  "/api/traveller/trips/options": [
+   {
+    "draftId": "01a2ac0b-5483-75c5-b91e-5bba51badf93",
+    "destination": "JM",
+    "applicationNumber": "JM-2026-7DBVVZC2",
+    "windowHours": 168,
+    "maxStayDays": 90,
+    "purposes": [
+     {
+      "code": "tourism",
+      "label": {
+       "en": "Tourism or holiday",
+       "ar": "سياحة أو عطلة"
+      }
+     },
+     {
+      "code": "business",
+      "label": {
+       "en": "Business meetings",
+       "ar": "اجتماعات عمل"
+      }
+     },
+     {
+      "code": "family",
+      "label": {
+       "en": "Visiting family or friends",
+       "ar": "زيارة الأهل أو الأصدقاء"
+      }
+     },
+     {
+      "code": "conference",
+      "label": {
+       "en": "Conference or event",
+       "ar": "مؤتمر أو فعالية"
+      }
+     },
+     {
+      "code": "medical",
+      "label": {
+       "en": "Medical treatment",
+       "ar": "علاج طبي"
+      }
+     },
+     {
+      "code": "study",
+      "label": {
+       "en": "Short study or training",
+       "ar": "دراسة أو تدريب قصير"
+      }
+     },
+     {
+      "code": "transit",
+      "label": {
+       "en": "Transit",
+       "ar": "عبور"
+      }
+     }
+    ],
+    "entryTypes": [
+     {
+      "code": "tourist-30",
+      "label": {
+       "en": "Tourist, single entry, 30 days",
+       "ar": "سياحة، دخول واحد، 30 يوماً"
+      },
+      "description": {
+       "en": "Synthetic demo: Jamaica's eVisa for one entry within 30 days of issue, stay up to 30 days."
+      },
+      "fee": 15500,
+      "currency": "JMD",
+      "entries": 1,
+      "stayDays": 30,
+      "validDays": 30
+     },
+     {
+      "code": "business-multi",
+      "label": {
+       "en": "Business, multiple entry, until the pre-clearance ends",
+       "ar": "أعمال، دخول متعدد، حتى انتهاء التصريح المسبق"
+      },
+      "description": {
+       "en": "Synthetic demo: Jamaica's eVisa for any number of entries until the pre-clearance expires, stay up to 30 days each."
+      },
+      "fee": 39000,
+      "currency": "JMD",
+      "entries": null,
+      "stayDays": 30,
+      "validDays": null
+     }
+    ],
+    "entryRights": [
+     {
+      "id": "01a2ac0b-7e60-7b2f-8a16-378fc7834934",
+      "draftId": "01a2ac0b-5483-75c5-b91e-5bba51badf93",
+      "destination": "JM",
+      "typeCode": "tourist-30",
+      "status": "issued",
+      "number": "JM-EV-01A2AC0B",
+      "quote": {
+       "currency": "JMD",
+       "lines": [
+        {
+         "code": "entry-tourist-30",
+         "label": "Tourist, single entry, 30 days",
+         "amount": 15500,
+         "recipient": "government",
+         "exempted": false,
+         "accountCode": null,
+         "taxRatePercent": null
+        }
+       ],
+       "total": 15500
+      },
+      "checkoutUrl": null,
+      "evisaReference": "NAT-JM-JM-EV-01A2AC0B",
+      "entriesAllowed": 1,
+      "entriesUsed": 0,
+      "stayDays": 30,
+      "validUntil": "2035-01-24T07:12:45.340973+00:00",
+      "reason": null,
+      "createdAt": "2026-12-25T07:12:44.12841+00:00"
+     }
+    ],
+    "entryRightReady": true
+   }
+  ]
+ }
+}

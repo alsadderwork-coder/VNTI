@@ -190,9 +190,14 @@ public sealed class SvcDocumentReview(UnitOfWork vault, SvcAudit vaultAudit, Svc
         {
             await session.SaveAsync(OfficerCheck(document, home.Country, traveller.VettingBasis, now), cancellationToken);
         }
-        else if (status == DocumentReviewStatus.Refused)
+        else
         {
-            document.Status = DocumentStatus.Cancelled;
+            // The picture was not usable: it is not kept, and the traveller's application goes back to the passport step.
+            if (status == DocumentReviewStatus.Refused)
+            {
+                document.Status = DocumentStatus.Cancelled;
+            }
+
             await photos.RemovePageAsync(traveller.Id, document.Id, cancellationToken);
         }
 

@@ -75,6 +75,9 @@ public sealed class PassportWithoutChipTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Conflict, (await DecideAsync(@case, "accept", null)).StatusCode);
         var asked = await ProfileAsync();
         Assert.Equal(("CorrectionRequired", "PictureRequested", "The number is not readable."), (asked.GetProperty("status").GetString(), asked.GetProperty("passportCheck").GetProperty("status").GetString(), asked.GetProperty("passportCheck").GetProperty("note").GetString()));
+        // The unusable picture is not kept, so the passport step is open again and the check needs a new one.
+        Assert.False(asked.GetProperty("documents").EnumerateArray().Single(d => d.GetProperty("id").GetGuid() == passport).GetProperty("hasPagePicture").GetBoolean());
+        Assert.Equal(HttpStatusCode.BadRequest, (await VerifyAsync()).StatusCode);
         await PilotStack.WaitForAsync(() => sim.GetStringAsync($"/notifications/v1/messages?to={Uri.EscapeDataString(email)}", ct), m => m.Contains("The number is not readable.", StringComparison.Ordinal), "e-mail with the officer's note");
 
         // Accepted: active, and the evidence says an officer checked it, not a chip.

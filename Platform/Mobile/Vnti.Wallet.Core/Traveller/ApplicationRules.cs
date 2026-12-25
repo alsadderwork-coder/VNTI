@@ -118,7 +118,7 @@ public static class ApplicationRules
             return [];
         }
 
-        var lines = profile.Evidence
+        List<string> lines = [.. profile.Evidence
             .GroupBy(e => e.Kind)
             .Select(g => g.MaxBy(e => e.ObservedAt)!)
             .Where(e => e.Outcome is not ("Passed" or "NotChecked"))
@@ -126,8 +126,9 @@ public static class ApplicationRules
             {
                 string[] keys = [$"profile.identity.why.{e.Kind}.{e.ReasonCode}", $"profile.identity.why.{e.Kind}", "profile.identity.why.other"];
                 return $"{texts.Status(e.Kind)}: {texts.T(keys.First(k => texts.Has(k)))}";
-            });
-        return [texts.T("profile.identity.failed"), .. lines];
+            })];
+        // No failed check: an officer asked for another picture or refused the passport, which the passport part explains.
+        return lines.Count == 0 ? [] : [texts.T("profile.identity.failed"), .. lines];
     }
 
     /// <summary>The country lines that can be renewed: from 90 days before the expiry, or after it, and never twice.</summary>

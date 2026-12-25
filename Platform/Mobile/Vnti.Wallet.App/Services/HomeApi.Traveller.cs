@@ -31,7 +31,7 @@ public sealed partial class HomeApi
 
     public Task<List<DocumentTypeView>> DocumentTypesAsync(CancellationToken ct) => GetAsync<List<DocumentTypeView>>("/api/traveller/document-types", ct);
 
-    public Task<ProfileView> SaveDocumentAsync(DocumentInput document, CancellationToken ct) => SendAsync<ProfileView>(HttpMethod.Post, "/api/traveller/profile/documents", document, ct);
+    public Task<DocumentView> SaveDocumentAsync(DocumentInput document, CancellationToken ct) => SendAsync<DocumentView>(HttpMethod.Post, "/api/traveller/profile/documents", document, ct);
 
     public Task RemoveDocumentAsync(Guid id, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Delete, $"/api/traveller/profile/documents/{id}", null, ct);
 

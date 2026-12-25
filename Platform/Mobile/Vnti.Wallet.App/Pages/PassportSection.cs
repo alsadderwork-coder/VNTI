@@ -65,7 +65,7 @@ internal sealed class PassportSection : ContentView
             var typed = new DocumentInput("P", _issuer!.Value!, FieldRules.DocumentNumber(_number!.Text), _expiry!.Value!.Value, _chip!.Value == "no");
             if (passport is null || passport.Number != typed.Number || passport.IssuingCountry != typed.IssuingCountry || passport.ExpiresOn != typed.ExpiresOn || passport.WithoutChip != typed.WithoutChip)
             {
-                passport = ApplicationRules.Passport(await _api.SaveDocumentAsync(typed, CancellationToken.None));
+                passport = await _api.SaveDocumentAsync(typed, CancellationToken.None);
                 ChipPortrait.Forget();
                 PrintedMrz.Forget();
             }

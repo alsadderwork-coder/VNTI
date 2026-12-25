@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
-"""Walks the wallet app's first screens on a running emulator (called by android-emulator-smoke.sh, SRS AT-136 to AT-139).
+"""Walks the wallet app on a running emulator (called by android-emulator-smoke.sh, SRS AT-136 to AT-139 and AT-146).
 
-No VNTI service runs there. A stand-in on the home service's port (5101, Jamaica) keeps the request waiting and then
-hangs up: first the waiting screen, then the error page. Usage: android-first-screens.py <output-dir>
+No VNTI service runs there. A stand-in on the home service's port (5101, Jamaica) first keeps the request waiting and hangs
+up: the waiting screen, then the error page. Then it answers with android-stand-in.json, the recorded answers of a test
+service with synthetic data, for a traveller in the guided application and for one with a granted country.
+Usage: android-first-screens.py <output-dir> <package>
 """
+import json
+import os
 import re
-import socket
 import subprocess
 import sys
 import threading
 import time
 import xml.etree.ElementTree as ET
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-OUT = sys.argv[1]
+OUT, PACKAGE = sys.argv[1:3]
 HOLD = 20
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "android-stand-in.json"), encoding="utf-8") as recorded:
+    ANSWERS = json.load(recorded)
 
 
 def adb(*args):
@@ -30,15 +36,35 @@ def nodes():
     raise SystemExit("The screen could not be read.")
 
 
-def slow_service():
-    server = socket.create_server(("0.0.0.0", 5101))
+class HomeService(BaseHTTPRequestHandler):
+    """The stand-in: it hangs up until a traveller of the recorded answers is chosen."""
 
-    def hold(connection):
-        time.sleep(HOLD)
-        connection.close()
+    traveller = None
 
-    while True:
-        threading.Thread(target=hold, args=(server.accept()[0],), daemon=True).start()
+    def do_GET(self):
+        known = {**ANSWERS["always"], **ANSWERS.get(self.traveller, {})}
+        self.answer(200, known[self.path]) if self.path in known else self.answer(404, {"title": "not recorded"})
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        if self.traveller is None:
+            time.sleep(HOLD)
+            self.close_connection = True
+            return
+        self.answer(200, {"accessToken": "synthetic", "refreshToken": "synthetic"})
+
+    do_PUT = do_POST
+
+    def answer(self, status, body):
+        content = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
+
+    def log_message(self, form, *args):
+        print("service:", form % args, flush=True)
 
 
 def shot(name):
@@ -86,6 +112,17 @@ def close_keyboard():
         time.sleep(1)
 
 
+def submit():
+    """The form's own button: the title of the page can have the same words."""
+    close_keyboard()
+    for _ in range(4):
+        if found := button("Create account"):
+            return tap(found)
+        adb("shell", "input", "swipe", "500", "1500", "500", "700")
+        time.sleep(1)
+    expect(False, "The form has no button.")
+
+
 def expect(condition, message):
     if not condition:
         shot("failed")
@@ -103,8 +140,8 @@ tap(button("Create account"))
 
 find("Create your account")
 expect(button("Sign in") is None, "The registration screen has a Sign in button.")
-tap(find("Send me a code"))
-find("Enter your name.")
+submit()
+find("Enter your email address.")
 shot("2-required-fields")
 
 for index, value in enumerate(["Demo", "demo@example.test", "Synthetic-1", "Synthetic-1"]):
@@ -113,12 +150,12 @@ for index, value in enumerate(["Demo", "demo@example.test", "Synthetic-1", "Synt
     if index == 0:
         shot("3-keyboard")
     close_keyboard()
-expect(not any(n.get("text") == "Enter your name." for n in nodes()), "An error stays after its field was corrected.")
+expect(not any(n.get("text") == "Enter your email address." for n in nodes()), "An error stays after its field was corrected.")
+expect(button("Show password") is not None, "The password cannot be shown.")
 shot("4-filled")
 
-threading.Thread(target=slow_service, daemon=True).start()
-time.sleep(1)
-tap(find("Send me a code"))
+threading.Thread(target=ThreadingHTTPServer(("0.0.0.0", 5101), HomeService).serve_forever, daemon=True).start()
+submit()
 find("One moment, please", 8)
 adb("shell", "input", "keyevent", "BACK")
 time.sleep(1)
@@ -128,4 +165,33 @@ find("No connection", 60)
 shot("6-error-page")
 tap(find("Back to the page"))
 find("demo@example.test")
-print("First screens passed.")
+
+# Signed in, before the first application: the five steps, and only the pages that work already.
+HomeService.traveller = "flow"
+adb("shell", "input", "keyevent", "BACK")
+tap(find("Login"))
+find("Sign in")
+for index, value in enumerate(["demo@example.test", "Synthetic-1"]):
+    tap(inputs()[index])
+    adb("shell", "input", "text", value)
+    close_keyboard()
+tap(button("Sign in"))
+find("Choose the countries", 40)
+expect(not any(n.get("text") == "My trips" for n in nodes()), "Trips is in the menu before the first application.")
+shot("7-guided-application")
+
+# The same phone after a country granted: every page of the menu opens.
+HomeService.traveller = "granted"
+adb("shell", "am", "force-stop", PACKAGE)
+adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
+find("Your submissions", 60)
+shot("8-applications")
+for number, (tab, words) in enumerate([("Apply", "Your application already includes"), ("My trips", "Get clearance"), ("Wallet", "Born"), ("Account", "Your profile")], 9):
+    tap(find(tab))
+    find(words, 40)
+    shot(f"{number}-{tab.lower().replace(' ', '-')}")
+tap(find("Settings"))
+tap(find("العربية"))
+find("طلباتك", 40)
+shot("13-arabic")
+print("The walk passed.")
