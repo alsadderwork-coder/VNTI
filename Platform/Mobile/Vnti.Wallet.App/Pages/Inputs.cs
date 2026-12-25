@@ -70,7 +70,11 @@ internal sealed class ChoiceBox : Border
 
     public string? Chosen => _options.FirstOrDefault(o => o.Value == Value)?.Text;
 
-    public void Name(string title) => _title = title;
+    public void Name(string title)
+    {
+        _title = title;
+        Show();
+    }
 
     /// <summary>Replaces the options; a value that is not among them is kept out.</summary>
     public void Use(IReadOnlyList<Choice> options, string? value)

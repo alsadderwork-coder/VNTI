@@ -147,7 +147,8 @@ def submit():
     """The form's own button: the title of the page can have the same words."""
     close_keyboard()
     for turn in range(10):
-        if found := button("Create account"):
+        found = button("Create account")
+        if found is not None:
             return tap(found)
         scroll(turn)
     expect(False, "The form has no button.")
