@@ -467,6 +467,7 @@ public static class DependencyRegister
         });
         services.AddScoped(sp => Vault<SvcAttachments>(sp));
         services.AddSingleton(configuration.GetSection(CardOptions.Section).Get<CardOptions>() ?? new CardOptions());
+        services.AddSingleton(sp => new PhoneWalletPasses(configuration.GetSection(PhoneWalletOptions.Section).Get<PhoneWalletOptions>() ?? new PhoneWalletOptions(), sp.GetRequiredService<TimeProvider>()));
         services.AddScoped(sp => Vault<SvcCards>(sp));
         services.AddScoped(sp => Vault<SvcTravellerEntryRights>(sp));
         services.AddScoped(sp => Vault<SvcTrips>(sp));

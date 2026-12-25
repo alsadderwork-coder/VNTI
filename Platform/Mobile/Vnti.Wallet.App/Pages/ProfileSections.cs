@@ -66,10 +66,9 @@ internal sealed class NamesSection : ContentView
     private sealed record Row(ChoiceBox Script, ChoiceBox Purpose, Entry Given, Entry Surname);
 }
 
-/// <summary>Address and phone (ADR-051 decision 6), sent only to a country whose service asks for them.</summary>
-internal sealed class ContactSection : ContentView
+/// <summary>The fields of an address and a phone number, as in the profile. For a delivery the ones a parcel needs are required.</summary>
+internal sealed class AddressFields
 {
-    private readonly bool _had;
     private readonly Entry _line1;
     private readonly Entry _line2;
     private readonly Entry _city;
@@ -78,44 +77,63 @@ internal sealed class ContactSection : ContentView
     private readonly ChoiceBox _country;
     private readonly PhoneBox _phone;
 
-    public ContactSection(ProfileView profile)
+    public AddressFields(ProfileView profile, bool required)
     {
         var c = profile.Contact;
-        _had = c is not null;
         _line1 = new Entry { Text = c?.AddressLine1, MaxLength = 120 };
         _line2 = new Entry { Text = c?.AddressLine2, MaxLength = 120 };
         _city = new Entry { Text = c?.City, MaxLength = 80 };
         _region = new Entry { Text = c?.Region, MaxLength = 80 };
         _postal = new Entry { Text = c?.PostalCode, MaxLength = 20, FlowDirection = FlowDirection.LeftToRight };
-        _country = new ChoiceBox(Countries.World(), c?.Country, optional: true);
+        _country = new ChoiceBox(Countries.World(), c?.Country, optional: !required);
         _phone = new PhoneBox(c?.Phone, Countries.Find(c?.Country ?? ApplicationRules.Nationality(profile))?.Alpha2 ?? AppSettings.HomeCountry);
-        Phone = new FormField(L.T("profile.contact.phone"), _phone, required: false, _phone.Check);
-        Content = Ui.Card(
-            Ui.SectionTitle(L.T("profile.contact.title")),
-            Ui.Note(L.T("profile.contact.lead")),
-            FormField.Text(L.T("profile.contact.line1"), _line1, required: false),
+        Phone = new FormField(L.T("profile.contact.phone"), _phone, required, () => _phone.Check() ?? (required && _phone.E164 is null ? L.T("app.rule.required") : null));
+        All =
+        [
+            FormField.Text(L.T("profile.contact.line1"), _line1, required),
             FormField.Text(L.T("profile.contact.line2"), _line2, required: false),
-            FormField.Text(L.T("profile.contact.city"), _city, required: false),
+            FormField.Text(L.T("profile.contact.city"), _city, required),
             FormField.Text(L.T("profile.contact.region"), _region, required: false),
             FormField.Text(L.T("profile.contact.postalCode"), _postal, required: false),
-            FormField.Choice(L.T("profile.contact.country"), _country, required: false),
-            Phone);
+            FormField.Choice(L.T("profile.contact.country"), _country, required),
+            Phone,
+        ];
     }
 
     public FormField Phone { get; }
 
+    public FormField[] All { get; }
+
+    public ContactDetails Value => new(Text(_line1), Text(_line2), Text(_city), Text(_region), Text(_postal), _country.Value, _phone.E164);
+
+    private static string? Text(Entry entry) => string.IsNullOrWhiteSpace(entry.Text) ? null : entry.Text.Trim();
+}
+
+/// <summary>Address and phone (ADR-051 decision 6), sent only to a country whose service asks for them.</summary>
+internal sealed class ContactSection : ContentView
+{
+    private readonly bool _had;
+    private readonly AddressFields _fields;
+
+    public ContactSection(ProfileView profile)
+    {
+        _had = profile.Contact is not null;
+        _fields = new AddressFields(profile, required: false);
+        Content = Ui.Card([Ui.SectionTitle(L.T("profile.contact.title")), Ui.Note(L.T("profile.contact.lead")), .. _fields.All]);
+    }
+
+    public FormField Phone => _fields.Phone;
+
     /// <summary>Saves what is filled in; all fields empty removes what was kept.</summary>
     public async Task SaveAsync(HomeApi api)
     {
-        var contact = new ContactDetails(Value(_line1), Value(_line2), Value(_city), Value(_region), Value(_postal), _country.Value, _phone.E164);
+        var contact = _fields.Value;
         var empty = contact == new ContactDetails(null, null, null, null, null, null, null);
         if (!empty || _had)
         {
             await api.SaveContactAsync(empty ? null : contact, CancellationToken.None);
         }
     }
-
-    private static string? Value(Entry entry) => string.IsNullOrWhiteSpace(entry.Text) ? null : entry.Text.Trim();
 }
 
 /// <summary>A bank statement, payslip or salary certificate, with what was read from it. Changes are saved with the page.</summary>

@@ -10,6 +10,7 @@ public static class AppSettings
 {
     private const string HomeCountryKey = "home_country";
     private const string NationalityKey = "nationality";
+    private const string ThemeKey = "theme";
 #if DEBUG
     private const string TestHostKey = "test_host";
 #endif
@@ -75,6 +76,18 @@ public static class AppSettings
                 Preferences.Default.Set(NationalityKey, value);
             }
         }
+    }
+
+    /// <summary>Light or dark as chosen in Settings; the phone's own setting before that.</summary>
+    public static AppTheme Theme => Preferences.Default.Get(ThemeKey, string.Empty) switch { "light" => AppTheme.Light, "dark" => AppTheme.Dark, _ => AppTheme.Unspecified };
+
+    /// <summary>The other one of light and dark; back at the phone's own setting, the app follows the phone again.</summary>
+    public static void SwitchTheme()
+    {
+        var app = Application.Current!;
+        var next = app.RequestedTheme == AppTheme.Dark ? AppTheme.Light : AppTheme.Dark;
+        Preferences.Default.Set(ThemeKey, next == app.PlatformAppTheme ? string.Empty : next == AppTheme.Dark ? "dark" : "light");
+        app.UserAppTheme = Theme;
     }
 
 #if DEBUG

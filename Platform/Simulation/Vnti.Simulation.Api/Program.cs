@@ -473,6 +473,7 @@ app.MapGet("/residence/{country}", (string country) => ResidencePermits.List(cou
 app.MapPost("/residence/{country}", async (string country, HttpRequest http) => ResidencePermits.Add(country, await http.ReadFormAsync()));
 app.MapPost("/residence/{country}/revoke", async (string country, HttpRequest http) => ResidencePermits.Revoke(country, (await http.ReadFormAsync())["number"].ToString()));
 app.MapGet("/print", () => CardPrint.List());
+app.MapGet("/google-wallet/save/{token}", (string token) => GoogleWallet.Save(token));
 app.MapGet("/print/{id}", (string id) => CardPrint.Page(id));
 app.MapPost("/print/{id}", async (string id, HttpRequest http) =>
 {

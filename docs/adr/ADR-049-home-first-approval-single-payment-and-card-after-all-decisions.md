@@ -1,5 +1,6 @@
 # ADR-049: Home country approves first, merged documents, single or per-country payment, risk rules, workflow per nationality, card after every decision
 
+Amended by: ADR-082 (25 December 2026): decision 8 no longer has the preference `cardIssue`; the traveller orders the printed card
 Status: Accepted for implementation (Ahmad, 17 December 2026, 08:39 UTC; decision card 08:43 UTC "First approving country collects")
 Date: 17 December 2026
 Deciders: Ahmad (product owner and architect)

@@ -18,7 +18,11 @@ public sealed record PrintOrderRequest(
     string DocumentNumber,
     DateOnly? DocumentExpiresOn,
     DateTimeOffset ValidUntil,
-    IReadOnlyList<PrintOrderDestination> Destinations);
+    IReadOnlyList<PrintOrderDestination> Destinations,
+    PrintOrderDelivery? Delivery = null);
+
+/// <summary>ADR-082: where the traveller wants the card sent.</summary>
+public sealed record PrintOrderDelivery(string AddressLine1, string? AddressLine2, string City, string? Region, string? PostalCode, string Country, string Phone);
 
 public sealed record PrintOrderDestination(string Country, DateTimeOffset ValidUntil);
 
@@ -110,6 +114,7 @@ public static class CardPrint
         return Results.Content(Html.Page($"Card order {order.OrderId}", $"""
             {CardCss}
             <p>Home {E(order.Country)}, card {E(r.CardNumber)} version {r.CardVersion}. Status: <strong>{E(order.Status)}</strong>{detail}.</p>
+            <p>Deliver to: <strong>{E(Address(r.Delivery))}</strong></p>
             <div class="cards">
               <div class="card front">
                 <h3>VNTI PRE-CLEARANCE CARD &middot; {E(r.HomeCountry)}</h3>
@@ -153,6 +158,10 @@ public static class CardPrint
           .back table { font-size: 7pt; } .back td, .back th { padding: .5mm 1mm; }
         </style>
         """;
+
+    private static string Address(PrintOrderDelivery? d) => d is null
+        ? "no address in the order"
+        : string.Join(", ", new[] { d.AddressLine1, d.AddressLine2, d.City, d.Region, d.PostalCode, d.Country, d.Phone }.Where(p => !string.IsNullOrEmpty(p)));
 
     private static string E(string value) => WebUtility.HtmlEncode(value);
 }

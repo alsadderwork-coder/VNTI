@@ -64,6 +64,11 @@ public sealed class CardPage : LivePage
             yield return Ui.SectionTitle(L.T("card.issued.title"));
             yield return Face(card, issued);
             yield return Back(card);
+            if (issued.PhoneWallet && card.Destinations.Count > 0 && DeviceInfo.Current.Platform == DevicePlatform.Android)
+            {
+                yield return PhoneWallet();
+            }
+
             foreach (var view in Printed(issued))
             {
                 yield return view;
@@ -97,7 +102,8 @@ public sealed class CardPage : LivePage
     /// <summary>The front: VNTI design on the card background (ADR-035, no APEC artwork). A card always reads from the left.</summary>
     private static Border Face(CombinedCard card, IssuedCard issued)
     {
-        var face = new Grid { HeightRequest = 210, FlowDirection = FlowDirection.LeftToRight };
+        // Six countries fit on one line; each further line makes the card a little taller.
+        var face = new Grid { HeightRequest = 214 + (28 * ((card.Destinations.Count - 1) / 6)), FlowDirection = FlowDirection.LeftToRight };
         face.Add(new Image { Source = "card_background.png", Aspect = Aspect.AspectFill });
         face.Add(new VerticalStackLayout
         {
@@ -106,12 +112,30 @@ public sealed class CardPage : LivePage
             Children =
             {
                 new HorizontalStackLayout { Spacing = 10, Children = { new Image { Source = "vnti_mark.png", HeightRequest = 28, WidthRequest = 28 }, new Label { Text = $"{L.T("card.issued.name")} · {issued.HomeCountry}", TextColor = Colors.White, FontAttributes = FontAttributes.Bold, FontSize = 12, VerticalOptions = LayoutOptions.Center } } },
-                new Label { Text = $"{card.Surname}, {card.GivenNames}", TextColor = Colors.White, FontSize = 20, FontAttributes = FontAttributes.Bold, Margin = new Thickness(0, 18, 0, 0) },
+                new Label { Text = $"{L.T("pass.title")} · {L.T("pass.subtitle")}", TextColor = Colors.White.WithAlpha(0.85f), FontSize = 13 },
+                Ui.Chips(card.Destinations.Select(d => Country(d.Destination))),
+                new Label { Text = $"{card.Surname}, {card.GivenNames}", TextColor = Colors.White, FontSize = 20, FontAttributes = FontAttributes.Bold },
                 new Label { Text = issued.CardNumber, TextColor = Colors.White, FontFamily = "monospace", FontSize = 18, CharacterSpacing = 2 },
                 new Label { Text = L.T("card.until", ("when", L.Date(issued.ValidUntil))), TextColor = Colors.White.WithAlpha(0.85f), FontSize = 13 },
             },
         });
         return new Border { StrokeThickness = 0, StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 18 }, Content = face, Shadow = new Shadow { Brush = Colors.Black, Opacity = 0.18f, Radius = 18, Offset = new Point(0, 8) } };
+    }
+
+    /// <summary>One country that granted, by its code, as on the portal's card.</summary>
+    private static Border Country(string code)
+    {
+        var tag = new Border
+        {
+            StrokeThickness = 0,
+            Padding = new Thickness(8, 3),
+            Margin = new Thickness(0, 0, 6, 4),
+            BackgroundColor = Colors.White.WithAlpha(0.16f),
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 999 },
+            Content = new Label { Text = code, TextColor = Colors.White, FontAttributes = FontAttributes.Bold, FontSize = 12 },
+        };
+        SemanticProperties.SetDescription(tag, Countries.Name(code));
+        return tag;
     }
 
     private static Border Back(CombinedCard card) => Ui.Card(
@@ -121,7 +145,31 @@ public sealed class CardPage : LivePage
         Ui.Note(L.T("card.issued.backNote")),
     ]);
 
-    /// <summary>The printed card, where the country prints one: each order and its state, and a reprint.</summary>
+    /// <summary>ADR-082: says what Google will receive, then opens Google Wallet with the card in the link.</summary>
+    private ImageButton PhoneWallet()
+    {
+        // Google's own artwork, unchanged, at its own size with the clear space its brand rules ask for.
+        var add = new ImageButton
+        {
+            Source = L.Language == "ar" ? "google_wallet_ar.png" : "google_wallet_en.png",
+            HeightRequest = 50,
+            Margin = 8,
+            BackgroundColor = Colors.Transparent,
+            Aspect = Aspect.AspectFit,
+            HorizontalOptions = LayoutOptions.Center,
+        };
+        SemanticProperties.SetDescription(add, L.T("app.card.googleWallet"));
+        add.Clicked += async (_, _) => await Ui.RunAsync(this, add, async () =>
+        {
+            if (await DisplayAlertAsync(L.T("app.card.googleWallet"), L.T("app.card.googleWalletConsent"), L.T("app.card.googleWalletAgree"), L.T("ui.cancel")))
+            {
+                await Launcher.Default.OpenAsync(new Uri((await _home.PhoneWalletAsync(CancellationToken.None)).Url));
+            }
+        });
+        return add;
+    }
+
+    /// <summary>The printed card, where the country prints one: each order, its state and its address, and a new order once every country has decided.</summary>
     private IEnumerable<IView> Printed(IssuedCard issued)
     {
         if (!issued.PhysicalCards)
@@ -139,16 +187,21 @@ public sealed class CardPage : LivePage
         {
             yield return Ui.Card(
                 Ui.TitleWithChip(L.T(order.Reason == "reprint" ? "card.issued.reprint" : "card.issued.firstIssue", ("version", order.CardVersion)), L.T($"card.print.{order.Status}"), Ui.ToneOf(order.Status)),
-                Ui.Note(order.Detail is { } detail ? $"{L.DateTime(order.UpdatedAt)} · {detail}" : L.DateTime(order.UpdatedAt)));
+                Ui.Note(order.Detail is { } detail ? $"{L.DateTime(order.UpdatedAt)} · {detail}" : L.DateTime(order.UpdatedAt)),
+                Ui.Note(order.Delivery is { } to ? L.T("card.order.to", ("address", L.Join([to.AddressLine1, to.City, Countries.Name(to.Country)]))) : string.Empty));
         }
 
-        var reprint = new Button { Text = L.T("card.issued.requestReprint"), Style = Ui.Style("SecondaryButton"), IsEnabled = issued.CanReprint && issued.PrintOrders.All(o => o.Status is not ("Requested" or "Submitted" or "Printed" or "Dispatched")) };
-        reprint.Clicked += async (_, _) => await Ui.RunAsync(this, reprint, async () =>
+        if (issued.OrderBlocked == "undecided")
         {
-            await _home.ReprintCardAsync(CancellationToken.None);
-            await LoadAgainAsync();
-            Ui.Toast(L.T("card.issued.reprintRequested"));
-        });
-        yield return reprint;
+            yield return Ui.Note(L.T("card.order.undecided"));
+        }
+
+        if (issued.CanOrder)
+        {
+            var order = new Button { Text = L.T("card.order.button") };
+            order.Clicked += async (_, _) => await Ui.RunAsync(this, order, async () =>
+                await Navigation.PushAsync(new CardOrderPage(_home, await _home.ProfileAsync(CancellationToken.None), issued.PrintOrders.Count > 0)));
+            yield return order;
+        }
     }
 }

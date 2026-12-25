@@ -89,6 +89,13 @@ public sealed class AccessAndAuthoringTests(PostgresFixture postgres)
         var branding = await anonymous.GetFromJsonAsync<JsonElement>("/settings/v1/branding", ct);
         Assert.Equal("Jamaica pre-clearance", branding.GetProperty("branding").GetProperty("title").GetString());
 
+        // ADR-081: the country's traveller service gets the title with the country profile, for its portal and for the app.
+        var home = stack.Client("home");
+        await PilotStack.WaitForAsync(() => home.GetFromJsonAsync<JsonElement>("/settings/v1/branding", ct),
+            b => b.GetProperty("branding") is { ValueKind: JsonValueKind.Object } b2 && b2.GetProperty("title").GetString() == "Jamaica pre-clearance", "title at the home service");
+        var profiles = await home.GetFromJsonAsync<JsonElement>("/country-profiles", ct);
+        Assert.Equal("Jamaica pre-clearance", profiles.EnumerateArray().Single(p => p.GetProperty("country").GetString() == "JM").GetProperty("title").GetProperty("en").GetString());
+
         // An integration client: secret shown once, no token until a second administrator approves it.
         var created = await admin.PostAsJsonAsync("/api/countries/JM/integration-clients", new { name = "Airline portal", description = "Synthetic carrier", scopes = ReadScope, networks = ClientNetwork }, ct);
         Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync(ct));

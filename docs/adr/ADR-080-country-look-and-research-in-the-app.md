@@ -1,7 +1,8 @@
 # ADR-080: The app wears the country's colours and shows the Potential countries page
 
 - Status: Accepted for implementation (Ahmad, 25 December 2026, 08:05 UTC: "make it in the app : the country colours and the
-  Potential countries page")
+  Potential countries page"; 08:17 UTC: "go over all the things we agreed on the traveller web portal, and make sure its applied
+  on the traveller mobile app")
 - Date: 25 December 2026
 - Amends: ADR-079 (closes O59)
 - Keeps: ADR-077 (colours from the flag, chosen colours overrule), ADR-046 and ADR-048 (VNTI layout and mark)
@@ -27,6 +28,13 @@ ADR-079 made the app follow the portal, except for two things: the app was blue 
    generated from the portal's (`web.research.json`).
 5. **Laid out for a phone**: five section buttons with one section at a time, and cards in place of the wide tables. The data,
    texts, filters, order, sources and warnings are the portal's.
+6. **The rest of the portal, compared page by page** (SRS 3.27 section 6.36). Added to the app: operator notices on the first
+   screen, the authorisation number and signed credential, the card's type and country codes, the identity photos on the
+   profile page, automatic payment of an entry right that opens late, fees with expedited processing, light and dark.
+   Corrected in both: the text about financial documents still said that destinations receive only figures; since ADR-063
+   they receive the files.
+7. **What stays different on purpose** (the card's Print button is gone from the portal too, ADR-082): no list of test users and no test register link; the app reads the passport's chip and takes the selfie itself, where the
+   portal opens the provider's page.
 
 ## Consequences
 

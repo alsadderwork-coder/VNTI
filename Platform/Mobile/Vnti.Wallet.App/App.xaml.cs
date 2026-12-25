@@ -15,6 +15,7 @@ public partial class App : Microsoft.Maui.Controls.Application
     public App(IServiceProvider services)
     {
         InitializeComponent();
+        UserAppTheme = AppSettings.Theme;
         CountryLook.Use(null);
         RequestedThemeChanged += (_, _) => CountryLook.Refresh();
         _services = services;

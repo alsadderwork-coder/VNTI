@@ -47,6 +47,7 @@
     <MauiImage Update="Resources\Images\empty_state.svg" BaseSize="240,160" />
     <MauiImage Update="Resources\Images\vnti_mark.svg" BaseSize="96,96" />
     <MauiImage Update="Resources\Images\tab_*.svg" BaseSize="24,24" />
+    <!-- Google's official "Add to Google Wallet" buttons (developers.google.com/wallet/generic/resources/brand-guidelines); do not change them. -->
     <!-- O13: country roots built into the app; public keys only. -->
     <MauiAsset Include="$(VntiPinnedRoots)" LogicalName="pinned-roots.json" />
   </ItemGroup>

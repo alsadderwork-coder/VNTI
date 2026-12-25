@@ -1,3 +1,4 @@
+using Vnti.Core.Services.Messaging;
 using System.Globalization;
 using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Assessments;
@@ -186,5 +187,6 @@ internal static class BusinessMapping
     public static CardPrintRequest FromMessage(V1.CardPrintRequest m) => new(
         m.CardNumber, m.CardVersion, m.HomeCountry, m.GivenNames, m.Surname, Date(m.DateOfBirth), m.Nationality, m.DocumentNumber,
         m.HasDocumentExpiresOn ? Date(m.DocumentExpiresOn) : null, Instant(m.ValidUntil),
-        m.Destinations.Select(d => new CardPrintDestination(d.Country, Instant(d.ValidUntil))).ToList());
+        m.Destinations.Select(d => new CardPrintDestination(d.Country, Instant(d.ValidUntil))).ToList(),
+        m.Delivery is { } to ? new ContactDetailsV1(to.AddressLine1, to.HasAddressLine2 ? to.AddressLine2 : null, to.City, to.HasRegion ? to.Region : null, to.HasPostalCode ? to.PostalCode : null, to.Country, to.Phone) : null);
 }

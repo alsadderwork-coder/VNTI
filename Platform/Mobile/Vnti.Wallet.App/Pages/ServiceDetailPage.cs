@@ -117,9 +117,15 @@ public sealed class ServiceDetailPage : ContentPage
     private Border Fees(Func<Dictionary<string, string>?, string, string> words)
     {
         var p = Service;
+        var expedited = new CheckBox();
         List<IView> rows = [Ui.SectionTitle(L.T("svc.fees", ("currency", p.Currency)))];
         if (ApplicationRules.IndicativeTotal(p, expedited: true) > 0)
         {
+            if (p.ExpediteAvailable)
+            {
+                rows.Add(Ui.Tick(expedited, L.T("apply.expedite")));
+            }
+
             foreach (var fee in p.Fees)
             {
                 var extra = fee.AppliesWhen == "expedited";
@@ -131,10 +137,10 @@ public sealed class ServiceDetailPage : ContentPage
 
             if (p.PlatformFee is { } platform)
             {
-                rows.Add(Ui.Row(platform.Label, L.Money(platform.Amount, p.Currency)));
+                rows.Add(Following(platform.Label, false, fast => (fast ? platform.ExpeditedAmount : null) ?? platform.Amount));
             }
 
-            rows.Add(Ui.Row(L.T("apply.total"), L.Money(ApplicationRules.IndicativeTotal(p), p.Currency), bold: true));
+            rows.Add(Following(L.T("apply.total"), true, fast => ApplicationRules.IndicativeTotal(p, fast)));
         }
         else
         {
@@ -143,6 +149,16 @@ public sealed class ServiceDetailPage : ContentPage
 
         rows.Add(Ui.Note(L.T("svc.feeNote")));
         return Ui.Card([.. rows]);
+
+        // An amount that follows the expedited tick.
+        ContentView Following(string label, bool bold, Func<bool, decimal> amount)
+        {
+            var line = new ContentView();
+            void Show() => line.Content = Ui.Row(label, L.Money(amount(expedited.IsChecked), p.Currency), bold);
+            expedited.CheckedChanged += (_, _) => Show();
+            Show();
+            return line;
+        }
     }
 
     private Button Apply() => Shell.Current is AppShell shell

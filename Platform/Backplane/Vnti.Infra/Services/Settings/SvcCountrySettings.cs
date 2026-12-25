@@ -202,7 +202,7 @@ public sealed record EvidenceSettings(decimal? MinFaceMatchConfidence = null);
 
 /// <summary>
 /// ADR-049: how this country takes submissions. Whether it may be the primary (first approving) country for citizens
-/// of countries that are not members, and when the home service issues the card. The payment mode and the exchange
+/// of countries that are not members. The payment mode and the exchange
 /// rates for collecting other countries' fees were removed (Ahmad, 22 December 2026): each country collects its own fee.
 /// ADR-051 decision 3: how many days after a refusal the country may be asked again in an amendment.
 /// </summary>
@@ -215,7 +215,6 @@ public sealed record EvidenceSettings(decimal? MinFaceMatchConfidence = null);
 /// <param name="TravellerNoteFreeText">ADR-063 (walkthrough item 13): an officer may add free text to the note the traveller sees.</param>
 public sealed record ApplicationPreferences(
     bool AcceptNonMemberNationals = true,
-    string CardIssue = CardIssueModes.Automatic,
     int ReapplyAfterDays = 0,
     bool AcceptPartiallyVerified = true,
     bool TrustOtherConfirmations = true,
@@ -514,11 +513,6 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
         }
 
         var a = body.Applications ?? new ApplicationPreferences();
-        if (!CardIssueModes.IsKnown(a.CardIssue))
-        {
-            problems.Add("card issue is automatic or onRequest");
-        }
-
         if (a.ReapplyAfterDays is < 0 or > 3650)
         {
             problems.Add("waiting period after a refusal is 0 to 3650 days");

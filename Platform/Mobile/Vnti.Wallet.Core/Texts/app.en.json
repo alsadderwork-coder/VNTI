@@ -116,5 +116,8 @@
   "app.claim.document_number": "passport number",
   "app.claim.document_issuing_country": "passport country",
   "app.claim.authorisation_number": "authorisation number",
-  "app.claim.document_type": "document type"
+  "app.claim.document_type": "document type",
+  "app.card.googleWallet": "Add to Google Wallet",
+  "app.card.googleWalletConsent": "Google receives your name, card number, the countries on your card and their end dates. It does not receive your passport number, birth date or photo. The copy in Google Wallet does not change by itself: this app always has the current status.",
+  "app.card.googleWalletAgree": "Agree and continue"
 }

@@ -155,6 +155,7 @@ public sealed class PilotStack : IAsyncDisposable
                 builder.UseSetting("Home:CountryStaff:Audience", $"vnti-node-{lower}");
                 builder.UseSetting("Home:CountryStaff:JwksUrl", $"http://node-{lower}/.well-known/jwks.json");
                 builder.UseSetting("Programme:PhysicalCard:Enabled", "true");
+                builder.UseSetting("PhoneWallet:SimulatorUrl", "http://simulators/");
                 builder.UseSetting("ConnectionStrings:Home", homeDbs[home.Country]);
                 builder.UseSetting("ConnectionStrings:Vault", vaultDbs[home.Country]);
                 builder.UseSetting("Tokens:SigningKeyPemPath", home.TokenKeyPath);

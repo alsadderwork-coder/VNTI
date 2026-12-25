@@ -37,6 +37,7 @@ public sealed class CredentialsPage : ContentPage
                 Spacing = 16,
                 Children =
                 {
+                    Ui.CountryHeader(),
                     Ui.Note(L.T("app.wallet.lead")),
                     _list,
                     scan,

@@ -262,13 +262,15 @@ public sealed class ApplicationsPage : LivePage
             }));
         }
 
-        if (d is { Status: "Granted", ValidUntil: { } valid })
+        if (ApplicationRules.Authorisation(d.CredentialJws) is { } authorisation)
         {
-            rows.Add(Ui.Notice(null, L.T("applications.validUntil", ("when", L.Date(valid))), "Success"));
+            rows.Add(Ui.Notice(L.T("applications.authorisation", ("number", authorisation.Number)), d.ValidUntil is { } valid ? L.T("applications.validUntil", ("when", L.Date(valid))) : null, "Success"));
+            rows.Add(Ui.Opening(L.T("applications.credential"), new Label { Text = authorisation.Claims, FontFamily = "monospace", FontSize = 12, FlowDirection = FlowDirection.LeftToRight }));
         }
 
         if (d.WalletOffer is { } offer)
         {
+            rows.Add(Ui.Note(L.T("applications.wallet.body")));
             rows.Add(Act("applications.wallet.title", "SecondaryButton", () => _router.AddFromOfferAsync(offer, this)));
             rows.Add(Act("applications.wallet.emailCode", "LinkButton", async () =>
             {

@@ -335,6 +335,18 @@ message CardPrintRequest {
   optional string document_expires_on = 9;
   string valid_until = 10;
   repeated CardPrintDestination destinations = 11;
+  // ADR-082: where the bureau sends the card.
+  optional CardDelivery delivery = 12;
+}
+
+message CardDelivery {
+  string address_line1 = 1;
+  optional string address_line2 = 2;
+  string city = 3;
+  optional string region = 4;
+  optional string postal_code = 5;
+  string country = 6;
+  string phone = 7;
 }
 
 message CardPrintState {

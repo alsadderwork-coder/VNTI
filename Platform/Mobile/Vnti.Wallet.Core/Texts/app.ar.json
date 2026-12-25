@@ -116,5 +116,8 @@
   "app.claim.document_number": "رقم الجواز",
   "app.claim.document_issuing_country": "دولة إصدار الجواز",
   "app.claim.authorisation_number": "رقم التصريح",
-  "app.claim.document_type": "نوع الوثيقة"
+  "app.claim.document_type": "نوع الوثيقة",
+  "app.card.googleWallet": "الإضافة إلى محفظة Google",
+  "app.card.googleWalletConsent": "تتلقى Google اسمك ورقم بطاقتك والدول الموجودة على بطاقتك وتواريخ انتهائها. ولا تتلقى رقم جواز سفرك أو تاريخ ميلادك أو صورتك. النسخة في محفظة Google لا تتغير تلقائياً، والحالة الحالية موجودة دائماً في هذا التطبيق.",
+  "app.card.googleWalletAgree": "أوافق وأتابع"
 }

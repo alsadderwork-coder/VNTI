@@ -12,7 +12,7 @@ import type { RiskMatrix } from '#lib/settings/RiskMatrixEditor.svelte';
 import type { Actions, PageServerLoad } from './$types';
 
 export type Branding = { title?: string | null; titleAr?: string | null; slogan?: string | null; sloganAr?: string | null; primary?: string | null; accent?: string | null; sidebar?: string | null; loginBackdrop?: string | null; logo?: string | null };
-export type Applications = { acceptNonMemberNationals: boolean; cardIssue: 'automatic' | 'onRequest'; reapplyAfterDays?: number; acceptPartiallyVerified?: boolean; trustOtherConfirmations?: boolean; minimumAge?: number; minimumPassportValidityMonths?: number; chipPassportRequired?: boolean; clearanceWindowHours?: number; travellerNoteFreeText?: boolean; withheldDocuments?: { destination: string; documentType: string }[] | null };
+export type Applications = { acceptNonMemberNationals: boolean; reapplyAfterDays?: number; acceptPartiallyVerified?: boolean; trustOtherConfirmations?: boolean; minimumAge?: number; minimumPassportValidityMonths?: number; chipPassportRequired?: boolean; clearanceWindowHours?: number; travellerNoteFreeText?: boolean; withheldDocuments?: { destination: string; documentType: string }[] | null };
 export type SettingsBody = {
 	branding?: Branding | null;
 	caseHandling?: {
@@ -99,7 +99,6 @@ function body(f: FormData): SettingsBody {
 		evidence: { minFaceMatchConfidence: num(f.get('minFaceMatchConfidence')) },
 		applications: {
 			acceptNonMemberNationals: f.get('acceptNonMemberNationals') === 'on',
-			cardIssue: f.get('cardIssue') === 'onRequest' ? 'onRequest' : 'automatic',
 			// ADR-051 decision 3: days after a refusal before this country can be asked again in an amendment.
 			reapplyAfterDays: num(f.get('reapplyAfterDays')) ?? 0,
 			acceptPartiallyVerified: f.get('acceptPartiallyVerified') === 'on',

@@ -150,6 +150,8 @@ public static class EnvFiles
                 .AppendLine("Providers__SimulatorBaseUrl=http://simulators:8080/")
                 .AppendLine($"Home__TravellerPortalUrl={urls.Portal(home.Country)}")
                 .AppendLine("Programme__PhysicalCard__Enabled=true")
+                // ADR-082: no Google issuer account here, so Add to Google Wallet opens the simulator's page.
+                .AppendLine($"PhoneWallet__SimulatorUrl={urls.Simulator}")
                 .AppendLine($"Seed__Accounts__0__Email=reviewer@home-{lower}.vnti.test")
                 .AppendLine($"Seed__Accounts__0__Password={home.ReviewerPassword}")
                 .AppendLine("Seed__Accounts__0__Role=platform-reviewer")

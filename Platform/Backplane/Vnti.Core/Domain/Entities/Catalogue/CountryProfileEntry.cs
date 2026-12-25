@@ -18,9 +18,6 @@ public class CountryProfileEntry
     /// <summary>ADR-049: may be the primary (first approving) country for citizens of non-members.</summary>
     public virtual bool AcceptsNonMemberNationals { get; set; }
 
-    /// <summary>ADR-049: automatic or onRequest.</summary>
-    public virtual string? CardIssue { get; set; }
-
     /// <summary>ADR-051 decision 3: days after a refusal before the country can be asked again.</summary>
     public virtual int ReapplyAfterDays { get; set; }
 
@@ -54,6 +51,11 @@ public class CountryProfileEntry
     public virtual string? AccentColour { get; set; }
 
     public virtual string? SidebarColour { get; set; }
+
+    /// <summary>ADR-081: the title the country gave its portal; null: VNTI.</summary>
+    public virtual string? PortalTitle { get; set; }
+
+    public virtual string? PortalTitleAr { get; set; }
 
     protected CountryProfileEntry()
     {

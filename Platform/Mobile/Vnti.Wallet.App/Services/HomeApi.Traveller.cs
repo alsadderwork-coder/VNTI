@@ -42,7 +42,7 @@ public sealed partial class HomeApi
     public Task<byte[]> PassportPageAsync(Guid documentId, CancellationToken ct) => BytesAsync($"/api/traveller/profile/documents/{documentId}/page", ct);
 
     /// <param name="kind">"passport" or "live".</param>
-    public Task<byte[]> PhotoAsync(string kind, CancellationToken ct) => BytesAsync($"/api/traveller/profile/photos/{kind}", ct);
+    public Task<byte[]> PhotoAsync(string kind, CancellationToken ct, bool quiet = false) => BytesAsync($"/api/traveller/profile/photos/{kind}", ct, quiet);
 
     /// <summary>ADR-063: the home service's Active/Chip Authentication challenge, asked while the passport is still on the phone.</summary>
     public Task<ChipChallengeView> ChipChallengeAsync(byte[]? dg14, byte[]? dg15, CancellationToken ct) =>
@@ -95,7 +95,7 @@ public sealed partial class HomeApi
     }
 
     /// <summary>ADR-073: notices, questions and home texts the operator published; null before any.</summary>
-    public Task<SharedContentView?> SharedContentAsync(CancellationToken ct) => PublicAsync<SharedContentView>("/shared-content", ct);
+    public Task<SharedContentView?> SharedContentAsync(CancellationToken ct, bool quiet = false) => PublicAsync<SharedContentView>("/shared-content", ct, quiet);
 
     /// <summary>ADR-037: the destinations' keys for sealed answers.</summary>
     public async Task<AnswerKeys> AnswerKeysAsync(CancellationToken ct) => await PublicAsync<AnswerKeys>("/answer-keys", ct) ?? new AnswerKeys(false, []);
@@ -141,7 +141,11 @@ public sealed partial class HomeApi
     /// <summary>ADR-028: the combined card; null before the profile is complete.</summary>
     public async Task<CombinedCard?> CardAsync(CancellationToken ct) => await OrNoneAsync(GetAsync<CombinedCard>("/api/traveller/card", ct));
 
-    public Task ReprintCardAsync(CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Post, "/api/traveller/card/reprint", null, ct);
+    /// <summary>ADR-082: a printed card, to this address.</summary>
+    public Task OrderCardAsync(ContactDetails delivery, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Post, "/api/traveller/card/orders", new { delivery }, ct);
+
+    /// <summary>ADR-082: the link that adds the card to the phone's wallet, after the traveller agreed to what it shares.</summary>
+    public Task<PhoneWalletLink> PhoneWalletAsync(CancellationToken ct) => SendAsync<PhoneWalletLink>(HttpMethod.Post, "/api/traveller/card/phone-wallet", new { consentGiven = true, language = L.Language }, ct);
 
     /// <summary>ADR-028: lost or replaced phone; every destination cancels wallet copies and sends a fresh offer.</summary>
     public Task ResetWalletAsync(CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Post, "/api/traveller/wallet/reset", null, ct);
