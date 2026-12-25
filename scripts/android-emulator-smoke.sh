@@ -17,9 +17,23 @@ adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
 sleep 25
 adb exec-out screencap -p > "$out/first-screen.png"
 adb logcat -d > "$out/logcat.txt"
+# Kept while the walk runs, so that there is something to read when the emulator dies on the way.
+adb logcat > "$out/logcat-walk.txt" &
+logging=$!
+(while sleep 5; do echo "$(date -u +%T) emulator $(ps -o rss=,pcpu= -p "$(pgrep -d, -f qemu-system)" | xargs) app $(timeout 5 adb shell "ps -o RSS,PCPU -p \$(pidof $package)" 2> /dev/null | tail -1 | xargs) free $(free -m | awk '/^Mem/ {print $7}')"; done) > "$out/load.txt" &
+measuring=$!
 walked=0
 python3 "$(dirname "$0")/android-first-screens.py" "$out" "$package" || walked=$?
-adb logcat -d > "$out/logcat.txt"
+kill "$logging" "$measuring" 2> /dev/null || true
+# When the emulator itself has died, adb waits for it until the job's limit.
+if ! timeout 30 adb get-state > /dev/null; then
+  echo "The emulator stopped during the walk. Load (KB, %), the last lines of the app and the emulator, the kernel:" >&2
+  tail -15 "$out/load.txt" >&2
+  tail -60 "$out/logcat-walk.txt" | cut -c1-240 >&2
+  sudo dmesg | tail -8 >&2
+  exit 1
+fi
+timeout 60 adb logcat -d > "$out/logcat.txt"
 if ! adb shell pidof "$package" > /dev/null; then
   echo "The app is not running any more." >&2
   grep -n -A20 "FATAL EXCEPTION" "$out/logcat.txt" >&2 || true

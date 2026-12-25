@@ -111,6 +111,11 @@ jobs:
           arch: x86_64
           disable-animations: true
           disk-size: 3G
+          cores: 4
+          ram-size: 4096M
+          # Not the action's own -gpu swiftshader_indirect: with it the emulator stood still when the page of the card
+          # was left, in every run, and the pages after it were never reached.
+          emulator-options: -no-window -gpu lavapipe -no-snapshot -noaudio -no-boot-anim
           script: scripts/android-emulator-smoke.sh Platform/Mobile/Vnti.Wallet.App/bin/Debug/net10.0-android/tech.dalil.vnti.wallet-Signed.apk tech.dalil.vnti.wallet android-smoke
       - uses: actions/upload-artifact@v7
         if: always()
