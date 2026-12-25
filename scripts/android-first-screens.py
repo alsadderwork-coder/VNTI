@@ -272,6 +272,8 @@ for number, (tab, words) in enumerate([("Apply", "Your application already inclu
     find(words, 40)
     shot(f"{number}-{tab.lower().replace(' ', '-')}")
 tap(find("Wallet"))
+find("Add to Google Wallet", 40)
+shot("12-google-wallet")
 tap(find("Order printed card", 40))
 find("Delivery address", 40)
 shot("12a-order-card")
