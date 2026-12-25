@@ -45,17 +45,20 @@ public sealed class ChipVerificationTests(PostgresFixture postgres)
         Assert.Equal("Verified", await ChipStatusAsync(stack, "CHIPOK0001", ct));
         Assert.Equal("Failed", await ChipStatusAsync(stack, "BADCHIP001", ct));
         Assert.Equal("Failed", await ChipStatusAsync(stack, "REVOKED001", ct));
-        Assert.Equal("Unverifiable", await ChipStatusAsync(stack, "FOREIGN001", ct));
+        Assert.Equal("Unverifiable", await ChipStatusAsync(stack, "FOREIGN001", ct, "not-checkable"));
         Assert.Equal("NotPresent", await ChipStatusAsync(stack, "NOCHIP0001", ct));
     }
 
-    private static async Task<string> ChipStatusAsync(PilotStack stack, string passport, CancellationToken ct)
+    private static async Task<string> ChipStatusAsync(PilotStack stack, string passport, CancellationToken ct, string? reason = null)
     {
         var home = stack.Client("home");
         var sim = stack.Client("simulators");
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"chip-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(home, "Chip", $"Holder{Guid.NewGuid():N}"[..12], passport, ct);
         var profile = await home.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct);
+        Assert.All(
+            profile.GetProperty("evidence").EnumerateArray().Where(e => e.GetProperty("kind").GetString() == "ChipPassiveAuthentication"),
+            e => Assert.Equal(reason, e.GetProperty("reasonCode").GetString()));
         return profile.GetProperty("documents")[0].GetProperty("chipStatus").GetString()!;
     }
 }

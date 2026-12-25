@@ -25,7 +25,8 @@ public sealed record PassiveAuthenticationResult(
     string Reason,
     string? CscaThumbprint = null,
     string? DocumentSignerSerial = null,
-    IReadOnlyList<int>? DataGroupsVerified = null);
+    IReadOnlyList<int>? DataGroupsVerified = null,
+    bool NumberDiffers = false);
 
 /// <summary>
 /// ePassport Passive Authentication performed by VNTI itself (FR-ID-015; ICAO Doc 9303 Part 11,
@@ -171,7 +172,7 @@ public static class PassiveAuthenticator
 
             if (!string.Equals(chipNumber, expectedDocumentNumber.Trim().ToUpperInvariant(), StringComparison.Ordinal))
             {
-                return Fail("the chip's document number does not match the declared document", cscaThumbprint, dsSerial);
+                return Fail("the chip's document number does not match the declared document", cscaThumbprint, dsSerial) with { NumberDiffers = true };
             }
         }
 

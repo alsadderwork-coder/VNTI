@@ -458,6 +458,8 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A448 | "Add to wallet" | Read as Google Wallet on Android. The app's own wallet with the signed credentials stays | ADR-082 decision 5 | Another wallet |
 | A449 | Contents of the Google pass | Name, card number, countries with end dates, a note; no barcode, because nothing at a border reads it | ADR-082 decision 5 | Add fields after each government agrees |
 | A450 | Printed card price | An order is free; no fee was asked for | ADR-082 | A fee per order through the country's own payment integration |
+| A451 | Time to read a chip | 30 seconds to find it, then 60 to read it. A real passport took about 11 seconds on a Galaxy S25 Ultra | SRS 6.38 | Two values in `ChipSection` |
+| A452 | Where the Jordanian chip is | In the front of the booklet, not in the page with the photo (Ahmad, 25 December 2026). Other passports get the general advice | SRS 6.38 | A text `app.chip.where.<country>` per country |
 
 ## Open items that need Ahmad or real environments
 

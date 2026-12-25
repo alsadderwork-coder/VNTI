@@ -361,7 +361,9 @@ export async function checkIdentity(cookies: Cookies, locale: Locale, faceToken:
 		const seen = latest.get(e.kind);
 		if (!seen || e.observedAt > seen.observedAt) latest.set(e.kind, e);
 	}
-	const failed = [...latest.values()].filter((e) => e.outcome !== 'Passed' && e.outcome !== 'NotChecked');
+	const all = [...latest.values()].filter((e) => e.outcome !== 'Passed' && e.outcome !== 'NotChecked');
+	// The home service's own verdict on the document repeats the chip's: one problem, one line, and not about the country.
+	const failed = all.filter((e) => !(e.kind === 'DocumentAuthenticity' && e.provider === 'vnti-home' && all.some((o) => o.kind === 'ChipPassiveAuthentication' || o.kind === 'ChipAuthenticity')));
 	if (failed.length === 0) return t('profile.identity.failed');
 	const why = (e: (typeof failed)[number]) => {
 		const keys = [e.reasonCode && `profile.identity.why.${e.kind}.${e.reasonCode}`, `profile.identity.why.${e.kind}`, 'profile.identity.why.other'];

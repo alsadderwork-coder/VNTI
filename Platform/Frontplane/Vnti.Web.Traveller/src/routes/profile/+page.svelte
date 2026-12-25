@@ -32,6 +32,10 @@
 
 	let { data, form }: PageProps = $props();
 	const profile = $derived(data.profile);
+	// Only what the newest check found: an older difference may be corrected by now.
+	const lastMatch = $derived(
+		profile.evidence.filter((e) => e.kind === 'DocumentDataMatch').sort((x, y) => Date.parse(y.observedAt) - Date.parse(x.observedAt)).slice(0, 1)
+	);
 	const { t, f, status } = $derived(i18n(data.locale));
 	const canVerify = $derived(passportReady(profile) && !underReview(profile));
 	const scripts = ['Arab', 'Latn', 'Cyrl', 'Grek', 'Hebr', 'Deva', 'Thai', 'Hani'];
@@ -166,7 +170,7 @@
 					<p class="text-xs text-muted-foreground">{t('profile.photos.note')}</p>
 				</div>
 			{/if}
-			{#each profile.evidence.filter((e) => e.kind === 'DocumentDataMatch' && e.mismatches?.length) as e (e.id)}
+			{#each profile.status === 'CorrectionRequired' ? lastMatch.filter((e) => e.mismatches?.length) : [] as e (e.id)}
 				<Alert variant="destructive">{t('profile.identity.mismatch', { fields: (e.mismatches ?? []).map((m) => t(`profile.identity.field.${m}` as never)).join(data.locale === 'ar' ? '، ' : ', ') })}</Alert>
 			{/each}
 			{#if profile.evidence.length}

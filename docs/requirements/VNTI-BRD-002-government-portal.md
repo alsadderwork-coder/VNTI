@@ -17,7 +17,7 @@ Plan references "OP item N" point to plans/officer-portal-planned-changes.md (se
 | BR-GOV-04 | Every search/list page has a From/To date range: From not after To, neither after today, both required once one is given; errors under the field; same checks on the server (HTTP 400); default last 30 days; maximum span 1 year; dates are the country's local day | BUILT in PR 42 (OP item 1) | |
 | BR-APP-01 | The Applications queue lists every application sent to this country, 50 per page, in fixed queue order: earliest decision due, then traveller priority, then expedited, then oldest | BUILT | SvcCaseReview.cs |
 | BR-APP-02 | Search by application number (exact), passport number (exact, via protected document lookup) and name (exact normalised full name or surname, via a protected name lookup; no partial or fuzzy search); filters nationality, risk, status, overdue only, expedited/priority, date range. Every search is audited (who searched what) | BUILT in PR 42 (OP item 2) | |
-| BR-APP-03 | Quick views My cases / Unclaimed / All; "Claim next" assigns the top case in queue order to the officer | BUILT in PR 42 (OP item 3) | |
+| BR-APP-03 | Quick views My cases / Unclaimed / All; "Claim next" assigns the top case in queue order to the officer; the button shows only while there is a case to take (SRS v3.29) | BUILT in PR 42 (OP item 3) | |
 | BR-APP-04 | List columns: no Product column (shown on the case page); Risk column shows Low/Medium/High from likelihood x severity | BUILT in PR 42 (OP item 4) | |
 | BR-APP-05 | Received, Decision due, Risk and Status sortable on the server (allow-listed columns); default order as BR-APP-01 | BUILT in PR 42 (OP item 5) | |
 | BR-APP-06 | A case is claimed (locked to one officer) before it is decided; the API refuses a decision on an unclaimed task. Today: claim exists (only the claimant can decide or release) but is optional | BUILT in PR 42 (OP item 6) | SvcCaseReview.cs |
@@ -276,3 +276,4 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | 0.26 | 23 Dec 2026 | BR-CASE-11 to 13 (SRS v3.22, ADR-076) |
 | 0.27 | 24 Dec 2026 | BR-GOV-06 country colours (SRS v3.23, ADR-077) |
 | 0.28 | 25 Dec 2026 | Section 6A passports without a chip (SRS v3.25, ADR-079) |
+| 0.29 | 25 Dec 2026 | BR-APP-03: "Claim next" only while there is a case (SRS v3.29) |

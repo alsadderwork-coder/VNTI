@@ -55,7 +55,9 @@ public sealed class PassiveAuthenticatorTests : IDisposable
     public void Chip_of_another_document_fails()
     {
         var (sod, groups) = Chip("AB123456");
-        Assert.Equal(PassiveAuthenticationOutcome.Failed, PassiveAuthenticator.Verify(sod, groups, [Material(Crl())], Now, "ZZ999999").Outcome);
+        var result = PassiveAuthenticator.Verify(sod, groups, [Material(Crl())], Now, "ZZ999999");
+        Assert.Equal(PassiveAuthenticationOutcome.Failed, result.Outcome);
+        Assert.True(result.NumberDiffers);
     }
 
     [Fact]

@@ -334,12 +334,14 @@ public sealed class SvcProfile(
                 PassiveAuthenticationOutcome.Failed => EvidenceOutcome.Failed,
                 _ => EvidenceOutcome.Inconclusive,
             },
-            $"csca:{pa.CscaThumbprint ?? "none"};ds:{pa.DocumentSignerSerial ?? "none"}");
+            $"csca:{pa.CscaThumbprint ?? "none"};ds:{pa.DocumentSignerSerial ?? "none"}",
+            pa.NumberDiffers ? EvidenceReasons.ChipNumberDiffers : pa.Outcome == PassiveAuthenticationOutcome.Inconclusive ? EvidenceReasons.ChipNotCheckable : null);
 
-        EvidenceRecord Record(EvidenceOutcome outcome, string reference)
+        EvidenceRecord Record(EvidenceOutcome outcome, string reference, string? reasonCode = null)
         {
             var record = EvidenceRecord.Create(Guid.CreateVersion7(), travellerId, document.Id, EvidenceKind.ChipPassiveAuthentication, outcome, null, VntiEvidence.HomeProvider, reference, now, now.AddDays(365));
             record.Method = "passive-authentication (ICAO Doc 9303 Part 11)";
+            record.ReasonCode = reasonCode;
             record.ProcessingLocation = VntiEvidence.HomeProvider;
             return record;
         }

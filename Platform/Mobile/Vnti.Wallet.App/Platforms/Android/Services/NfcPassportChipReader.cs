@@ -7,11 +7,13 @@ namespace Vnti.Wallet.App.Droid;
 
 /// <summary>
 /// NFC reader mode on the current activity: the first ISO-DEP tag is the passport. Reading runs on the NFC
-/// callback thread, which may block; the activity's reader mode is turned off when done or cancelled.
+/// callback thread, which may block; the activity's reader mode is turned off when done or cancelled. The mode is one per
+/// activity: a new read ends the one before it, and an ended read never turns off the mode of a newer one.
 /// </summary>
 public sealed class NfcPassportChipReader : IPassportChipReader
 {
     private const int TimeoutMilliseconds = 10_000;
+    private TaskCompletionSource<ChipReadOutcome>? _current;
 
     public string? Unavailable
     {
@@ -24,11 +26,16 @@ public sealed class NfcPassportChipReader : IPassportChipReader
         }
     }
 
+    public Action? TurnOn => NfcAdapter.GetDefaultAdapter(Platform.AppContext) is { IsEnabled: false }
+        ? static () => Platform.CurrentActivity?.StartActivity(new global::Android.Content.Intent(global::Android.Provider.Settings.ActionNfcSettings))
+        : null;
+
     public async Task<ChipReadOutcome> ReadAsync(MrzKey key, IProgress<ChipReadProgress> progress, Func<ChipReadResult, CancellationToken, Task<ChipChallengeView?>>? challenge, CancellationToken ct)
     {
         var activity = Platform.CurrentActivity ?? throw new InvalidOperationException("no foreground activity");
         var adapter = NfcAdapter.GetDefaultAdapter(activity) ?? throw new ChipException(L.T("app.chip.noNfc"));
         var completion = new TaskCompletionSource<ChipReadOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Interlocked.Exchange(ref _current, completion)?.TrySetCanceled(CancellationToken.None);
         var callback = new Callback(key, progress, challenge, completion, ct);
         var extras = new Bundle();
         extras.PutInt(NfcAdapter.ExtraReaderPresenceCheckDelay, 1000);
@@ -40,7 +47,10 @@ public sealed class NfcPassportChipReader : IPassportChipReader
         }
         finally
         {
-            adapter.DisableReaderMode(activity);
+            if (Interlocked.CompareExchange(ref _current, null, completion) == completion)
+            {
+                adapter.DisableReaderMode(activity);
+            }
         }
     }
 
@@ -71,11 +81,12 @@ public sealed class NfcPassportChipReader : IPassportChipReader
                 // The home service's challenge is fetched while the passport stays on the phone (ADR-063).
                 completion.TrySetResult(ChipReadOutcome.RunAsync(reader, key, progress, challenge, ct).GetAwaiter().GetResult());
             }
-            catch (TagLostException)
+            catch (Java.IO.IOException)
             {
+                // Also a TagLostException: the chip answered and then did not.
                 completion.TrySetException(new ChipException(L.T("app.chip.moved")));
             }
-            catch (Exception e) when (e is ChipException or Java.IO.IOException or System.OperationCanceledException or HttpRequestException or HomeException)
+            catch (Exception e) when (e is ChipException or System.OperationCanceledException or HttpRequestException or HomeException)
             {
                 completion.TrySetException(e);
             }

@@ -184,4 +184,25 @@ public sealed class MrtdTests
     private static string ParityFree(string hex) => ParityFree(Convert.FromHexString(hex));
 
     private static string ParityFree(byte[] key) => Convert.ToHexString(key.Select(b => (byte)(b & 0xFE)).ToArray());
+
+    [Fact]
+    public async Task The_progress_of_a_read_only_grows_and_names_what_the_phone_does()
+    {
+        var steps = new Steps();
+        var (key, lds) = SyntheticLds(faceBytes: 40_000);
+        await new PassportReader(new SimulatedPassportChip(key, lds)).ReadAsync(key, new ChipReadOptions(), steps, TestContext.Current.CancellationToken);
+        Assert.Equal(ChipReadPhase.Open, steps.Seen[0].Phase);
+        Assert.Contains(steps.Seen, p => p.Phase == ChipReadPhase.Read);
+        steps.Seen.Add(new(ChipReadProgress.Authenticity, 0, 0));
+        Assert.Equal(ChipReadPhase.Check, steps.Seen[^1].Phase);
+        Assert.Equal(steps.Seen.Select(p => p.Share).Order(), steps.Seen.Select(p => p.Share));
+        Assert.All(steps.Seen, p => Assert.InRange(p.Share, 0, 1));
+    }
+
+    private sealed class Steps : IProgress<ChipReadProgress>
+    {
+        public List<ChipReadProgress> Seen { get; } = [];
+
+        public void Report(ChipReadProgress value) => Seen.Add(value);
+    }
 }

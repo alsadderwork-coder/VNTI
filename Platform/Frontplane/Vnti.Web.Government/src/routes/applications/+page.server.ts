@@ -5,6 +5,7 @@ import { onSessionEnd } from '#lib/server/guard.js';
 import { listRange, rangeRefusal } from '#lib/server/range.js';
 import { rememberQueue } from '#lib/server/queue.js';
 import { requireCaseworker } from '#lib/server/supervisor.js';
+import { P, can } from '#lib/permissions.js';
 import type { CaseSummary } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -18,13 +19,15 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	const size = 50;
 	const filters = Object.fromEntries(passThrough.map((k) => [k, url.searchParams.get(k) ?? '']));
 	const { range, valid, from, to } = await listRange(url);
-	const empty = { cases: [] as CaseSummary[], filters, range, paging: { page: pageNumber, size, total: 0 } };
+	// The button shows only while there is a case to take; without an answer it stays, and says so when nothing waits.
+	const claimable = can(locals.account, P.applicationsDecide) && (await api.call<{ available: boolean }>(cookies, countryPath('/applications/claim-next')).then((r) => r.available).catch(() => true));
+	const empty = { claimable, cases: [] as CaseSummary[], filters, range, paging: { page: pageNumber, size, total: 0 } };
 	if (!valid) return empty;
 	const query = new URLSearchParams({ page: String(pageNumber), size: String(size), from, to });
 	for (const k of passThrough) if (filters[k]) query.set(k, filters[k]);
 	try {
 		const { items: cases, total } = await api.paged<CaseSummary>(cookies, countryPath(`/applications?${query}`));
-		return { cases, filters, range, paging: { page: pageNumber, size, total } };
+		return { claimable, cases, filters, range, paging: { page: pageNumber, size, total } };
 	} catch (e) {
 		const refused = rangeRefusal(e);
 		if (refused) return { ...empty, range: { ...range, errors: refused } };

@@ -210,6 +210,14 @@ public sealed partial class SvcCaseReview
         await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "review-task.claimed", AuditOutcomes.Succeeded, TargetType: nameof(ReviewTask), TargetId: task.Id.ToString()), cancellationToken);
     }
 
+    /// <summary>Whether "Claim next" has a case to give this person; the queue shows the button only then (Ahmad, 25 December 2026).</summary>
+    public async Task<bool> CanClaimNextAsync(string actor, string role, CancellationToken cancellationToken)
+    {
+        var held = await HeldRolesAsync(actor, role, cancellationToken);
+        var any = held.Contains(Roles.Supervisor) || held.Contains(Roles.TechnicalAdmin);
+        return await unitOfWork.Session.Query<ReviewTask>().AnyAsync(t => t.Status == ReviewTaskStatus.Open && (any || held.Contains(t.RequiredRole)), cancellationToken);
+    }
+
     /// <summary>
     /// OP item 3: "Claim next" assigns the first unclaimed case in queue order whose task the person may take; no picking.
     /// Two officers pressing at once never get the same case: the row is locked and a locked row is skipped.

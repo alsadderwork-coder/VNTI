@@ -8,6 +8,9 @@ public interface IPassportChipReader
     /// <summary>Null when the chip can be read; otherwise why not, for the traveller.</summary>
     string? Unavailable { get; }
 
+    /// <summary>Opens the phone's NFC setting; null when that would not help.</summary>
+    Action? TurnOn { get; }
+
     /// <summary>
     /// Waits for the passport to be held to the phone, then reads EF.COM, DG1, EF.SOD, DG2, DG14 and DG15. When the chip
     /// has DG14 or DG15, <paramref name="challenge"/> fetches the home service's challenge and the reader relays it in the
@@ -28,7 +31,7 @@ public sealed record ChipReadOutcome(ChipReadResult Read, string? Token, ChipAut
             return new(read, null, null);
         }
 
-        progress.Report(new("authenticity", 0, 0));
+        progress.Report(new(ChipReadProgress.Authenticity, 0, 0));
         var ca = view.ChipAuthentication is { } c ? new ChipAuthenticationChallenge(c.Protocol, c.KeyId, Convert.FromBase64String(c.EphemeralPublicKey), Convert.FromBase64String(c.Command)) : null;
         var answer = await reader.AuthenticateAsync(view.ActiveAuthenticationChallenge is { } a ? Convert.FromBase64String(a) : null, ca, ct);
         return new(read, view.Token, answer);
@@ -54,6 +57,8 @@ public sealed record ScannedMrz(MrzData Data, string Text);
 public sealed class UnsupportedChipReader : IPassportChipReader
 {
     public string? Unavailable => L.T("app.chip.noNfc");
+
+    public Action? TurnOn => null;
 
     public Task<ChipReadOutcome> ReadAsync(MrzKey key, IProgress<ChipReadProgress> progress, Func<ChipReadResult, CancellationToken, Task<ChipChallengeView?>>? challenge, CancellationToken ct) =>
         throw new PlatformNotSupportedException(Unavailable);

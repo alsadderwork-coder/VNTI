@@ -103,6 +103,23 @@ public class ApplicationRulesTests
         Assert.Empty(ApplicationRules.IdentityProblem(profile with { Status = "DocumentReview" }, texts));
     }
 
+    [Theory]
+    [InlineData("number-differs")]
+    [InlineData("not-checkable")]
+    [InlineData(null)]
+    public void A_chip_that_did_not_pass_is_named_once_and_not_as_a_wrong_number_or_country(string? reason)
+    {
+        var texts = TextCatalogue.For("en");
+        var document = Check("DocumentAuthenticity", "Failed", Now) with { Provider = "vnti-home" };
+        var profile = Profile("CorrectionRequired") with { Evidence = [Check("ChipPassiveAuthentication", "Failed", Now) with { ReasonCode = reason }, document] };
+        var lines = ApplicationRules.IdentityProblem(profile, texts);
+        Assert.Equal(2, lines.Count);
+        Assert.Contains(texts.T($"profile.identity.why.ChipPassiveAuthentication{(reason is null ? null : $".{reason}")}"), lines[1], StringComparison.Ordinal);
+
+        // The issuing country's register is another check, and keeps its own line.
+        Assert.Equal(3, ApplicationRules.IdentityProblem(profile with { Evidence = [profile.Evidence[0], document with { Provider = "issuer" }] }, texts).Count);
+    }
+
     [Fact]
     public void A_country_is_renewed_once_from_90_days_before_the_end()
     {
