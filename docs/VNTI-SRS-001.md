@@ -1,8 +1,8 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.23, Country colours, one passport, waiting screen, identity reasons (supersedes 3.22; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
-**Date:** 23 December 2026\
+**Version:** 3.24, First screens, field errors, error page and waiting screen of the app (supersedes 3.23; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Date:** 24 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
 security team, government stakeholders, and Claude Code\
@@ -60,6 +60,7 @@ security team, government stakeholders, and Claude Code\
 | 3.21 | 23 December 2026 | Ahmad (10:00 UTC: Jordan asks for a bank statement, mandatory; 11:40 UTC: hide Add countries when all are in, one action bar on the case page). The single Renew action is a recommendation recorded as assumption A411, open to his no | Section 6.30, FR-APP-050, FR-APP-051, FR-OPS-051, AT-125, AT-126 added; FR-APP-031 amended |
 | 3.22 | 23 December 2026 | Ahmad (11 findings before deployment, 23 December 2026, and his answers of 18:49 UTC) | Section 6.31, FR-APP-052 to FR-APP-058, FR-OPS-052, FR-OPS-053, AT-127 to AT-130 added; FR-OPS-051 amended; ADR-076 |
 | 3.23 | 24 December 2026 | Ahmad (findings of 24 December 2026) | Section 6.32, FR-APP-059 to FR-APP-063, FR-OPS-054, FR-INT-010, AT-131 to AT-135 added; ADR-077 |
+| 3.24 | 24 December 2026 | Ahmad (findings on the Android app, 24 December 2026) | Section 6.33, FR-APP-064 to FR-APP-069, AT-136 to AT-140 added; ADR-078 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -2957,6 +2958,47 @@ outcome. The home service MUST store it with the evidence.
   form dialog under the waiting screen stays open with its fields (FR-APP-061).
 - **AT-135 (v3.23):** new colours activated in Country settings appear in the
   officer portal and in the traveller portal of that country (FR-OPS-054).
+
+## 6.33 The app's first screens, errors, waiting screen and opening (v3.24)
+
+**FR-APP-064 (P0):** The app MUST open with "Please select your nationality".
+Login and Create account MUST stay disabled until a nationality is selected, and
+for a country that is not a member until the member country applied to is
+selected. Each MUST open its own screen. Create account MUST offer only "Send me
+a code", not a sign-in.
+
+**FR-APP-065 (P1):** While the app waits for a service, it MUST show the waiting
+screen with the VNTI mark above everything else and MUST NOT accept a press or
+the Back key. It MUST NOT cover the passport chip reading or the face check.
+
+**FR-APP-066 (P0):** Required fields MUST carry a red star. A missing or wrong
+value MUST be named under its field, all at once, and the message MUST disappear
+when the field is corrected.
+
+**FR-APP-067 (P0):** A screen that cannot load MUST show the reason and "Try
+again". When an action cannot reach the service, the app MUST say so, MUST keep
+what the traveller entered, and MUST NOT repeat the action by itself. A timeout
+MUST NOT end without a message.
+
+**FR-APP-068 (P2):** The app MUST open with the animated VNTI mark on a cold
+start and MUST stand still when the phone's animations are off.
+
+**FR-APP-069 (P1):** Opening the app without a connection MUST NOT sign the
+traveller out.
+
+- **AT-136 (v3.24):** Login and Create account are disabled on a first start and
+  enabled after a member nationality is selected; "Another country" enables them
+  only after the second choice (FR-APP-064).
+- **AT-137 (v3.24):** "Send me a code" on an empty form names every missing field
+  under it and sends nothing; correcting a field removes its message; the screen
+  has no Sign in button (FR-APP-064, FR-APP-066).
+- **AT-138 (v3.24):** with the service stopped, "Send me a code" shows the error
+  page, and the way back shows the values as typed (FR-APP-067).
+- **AT-139 (v3.24):** during a slow request a press and the Back key change
+  nothing (FR-APP-065).
+- **AT-140 (v3.24):** a signed-in traveller opens the app in flight mode, sees the
+  error page, turns the connection on, presses Try again and is still signed in
+  (FR-APP-069).
 
 # 7. Business workflows
 

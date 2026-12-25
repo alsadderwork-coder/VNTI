@@ -35,7 +35,7 @@ public sealed class CardPage : ContentPage
         var refresh = new RefreshView { Content = new ScrollView { Content = new VerticalStackLayout { Padding = 20, Spacing = 12, Children = { _content, _refreshed } } } };
         refresh.Refreshing += async (_, _) =>
         {
-            await Ui.RunAsync(this, null, LoadAsync);
+            await Ui.LoadAsync(this, LoadAsync);
             refresh.IsRefreshing = false;
         };
         var grid = new Grid();
@@ -51,7 +51,7 @@ public sealed class CardPage : ContentPage
         _timer.Interval = TimeSpan.FromMilliseconds(50);
         _timer.Tick += (_, _) => Animate();
         _timer.Start();
-        await Ui.RunAsync(this, null, LoadAsync);
+        await Ui.LoadAsync(this, LoadAsync);
     }
 
     protected override void OnDisappearing()

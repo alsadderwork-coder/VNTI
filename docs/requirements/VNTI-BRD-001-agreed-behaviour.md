@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Version | 0.21 (draft, grows page by page) |
+| Version | 0.22 (draft, grows page by page) |
 | Date | 24 December 2026 |
 | Owner | Ahmad (product owner) |
 | Audience | Testers, developers writing end-to-end and integration tests, reviewers |
@@ -228,6 +228,10 @@ The profile is the reusable identity held by the hosting country's home service.
 | BR-PRF-30 | A waiting screen with the VNTI mark covers the page while the system works; no press or key gets through | READY TO TEST | SRS v3.23 FR-APP-061 |
 | BR-PRF-31 | An error label disappears when its field is corrected or its file uploaded | READY TO TEST | SRS v3.23 FR-APP-062 |
 | BR-PRF-32 | The portal wears its country's colours; a service page those of the destination | READY TO TEST | SRS v3.23 FR-APP-063 |
+| BR-PRF-33 | App: the first screen asks for the nationality; Login and Create account open only after it is selected; Create account has only "Send me a code" | READY TO TEST | SRS v3.24 FR-APP-064 |
+| BR-PRF-34 | App: required fields have a red star and their error below; it goes when the field is corrected | READY TO TEST | SRS v3.24 FR-APP-066 |
+| BR-PRF-35 | App: a screen that cannot load shows the reason and Try again; typed values stay; being offline does not sign out | READY TO TEST | SRS v3.24 FR-APP-067, FR-APP-069 |
+| BR-PRF-36 | App: a waiting screen covers the app during a request; animated opening on start | READY TO TEST | SRS v3.24 FR-APP-065, FR-APP-068 |
 | BR-PRF-08 | Non-member declaration ("last visited member" / "first visit") | BUILT, TO BE REPLACED by the residency rule (PR B) | ADR-030, ADR-034 |
 
 ### 5.3 Page sections and behaviour
@@ -281,6 +285,8 @@ The profile is the reusable identity held by the hosting country's home service.
 | TS-PRF-26 | E2E | JO portal, passport number not on http://localhost:5300/registry/jor: the message says the country has no passport with this number. Add the person there with another birth date: the message says other names or another date of birth. Correct the entry: the check passes | READY TO TEST |
 | TS-PRF-27 | E2E | Before the check: change the number, save, reopen, remove the passport, add it again. After the check: only "Change passport" is offered | READY TO TEST |
 | TS-PRF-28 | E2E | During a slow save press Escape and click: nothing happens, typed values stay | READY TO TEST |
+| TS-PRF-29 | App | First start: both buttons disabled; select a nationality; Create account; "Send me a code" on the empty form shows an error under each field | READY TO TEST |
+| TS-PRF-30 | App | Stop the home service, send a form: error page, back, the values are still there. Open the app in flight mode while signed in: error page, then Try again with a connection | READY TO TEST |
 | TS-PRF-09 | INT | Typed surname differs from the chip DG1 surname: verification refused | BUILT IN PR 41 (plan item 6); INT test DocumentDataMatchTests |
 
 ## 6. Destination decision notes (government portal case page; partial, more when the case page is walked through)
@@ -340,3 +346,4 @@ The profile is the reusable identity held by the hosting country's home service.
 | 0.19 | 19 Dec 2026 | Section 6A information request answers with documents and form, web and app (O37, O40) |
 | 0.20 | 23 Dec 2026 | BR-PRF-24 to 27, password confirmation at registration (SRS v3.22) |
 | 0.21 | 24 Dec 2026 | BR-PRF-28 to 32, TS-PRF-26 to 28 (SRS v3.23, ADR-077) |
+| 0.22 | 24 Dec 2026 | BR-PRF-33 to 36, TS-PRF-29 and 30 (SRS v3.24, ADR-078) |

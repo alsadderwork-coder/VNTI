@@ -75,7 +75,9 @@ public sealed class ObjectStorageTests(PostgresFixture postgres, RustFsFixture r
             var stored = await ReadAsync(s3, $"t{run}-node-jm", row.Key!, ct);
             Assert.DoesNotContain(plain, stored, StringComparison.Ordinal);
             Assert.DoesNotContain(Convert.ToBase64String(ServiceContentTests.Ticket), stored, StringComparison.Ordinal);
-            Assert.DoesNotContain("PNG", stored, StringComparison.Ordinal);
+            // The photos are PNG files: neither the file signature nor its base64 form. The letters "PNG" alone occur by chance in encrypted base64 text.
+            Assert.DoesNotContain("PNG\r\n", stored, StringComparison.Ordinal);
+            Assert.DoesNotContain("iVBORw0KGgo", stored, StringComparison.Ordinal);
             await Assert.ThrowsAnyAsync<AmazonS3Exception>(() => s3.GetObjectAsync($"t{run}-home-jm", row.Key, ct));
         }
 

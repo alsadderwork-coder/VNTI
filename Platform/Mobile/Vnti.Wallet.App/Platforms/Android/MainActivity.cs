@@ -23,6 +23,13 @@ public class MainActivity : MauiAppCompatActivity
         base.OnCreate(savedInstanceState);
 
         // ADR-028: no screenshots, screen recording or recent-apps thumbnails of any screen (card, credentials, passport data).
+#if DEBUG
+        // A test build on an emulator holds synthetic data only; CI takes pictures of its screens there (ADR-078).
+        if (DeviceInfo.Current.DeviceType == DeviceType.Virtual)
+        {
+            return;
+        }
+#endif
         Window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
     }
 }

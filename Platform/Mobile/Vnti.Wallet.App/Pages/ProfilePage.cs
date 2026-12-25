@@ -1,4 +1,5 @@
 using Vnti.Wallet.App.Services;
+using Vnti.Wallet.Core.Forms;
 
 namespace Vnti.Wallet.App.Pages;
 
@@ -20,7 +21,7 @@ public sealed class ProfilePage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        await Ui.RunAsync(this, null, RefreshAsync);
+        await Ui.LoadAsync(this, RefreshAsync);
     }
 
     private async Task RefreshAsync()
@@ -85,10 +86,17 @@ public sealed class PersonalDetailsPage : ContentPage
     public PersonalDetailsPage(HomeApi home, PersonalDetails? current)
     {
         Title = "Personal details";
-        var given = Ui.Field("Given names (as in the passport)", current?.GivenNames);
-        var surname = Ui.Field("Surname (as in the passport)", current?.Surname);
+        var given = new Entry { Text = current?.GivenNames };
+        var surname = new Entry { Text = current?.Surname };
         var birth = new DatePicker { Date = current?.DateOfBirth.ToDateTime(TimeOnly.MinValue) ?? new DateTime(1990, 1, 1), MaximumDate = DateTime.Today };
-        var nationality = Ui.Field("Nationality (3 letters, e.g. JOR)", current?.Nationality);
+        var nationality = new Entry { Text = current?.Nationality, MaxLength = 3, Placeholder = "JOR" };
+        FormField[] fields =
+        [
+            FormField.Text("Given names", given, v => FieldRules.Required(v, "Enter your given names."), hint: "All given names, as printed in the passport."),
+            FormField.Text("Surname", surname, v => FieldRules.Required(v, "Enter your surname."), hint: "As printed in the passport."),
+            new FormField("Date of birth", birth, required: true, () => birth.Date is null ? "Select your date of birth." : null),
+            FormField.Text("Nationality", nationality, v => FieldRules.CountryCode(v, "Enter your nationality."), hint: "The 3 letters printed in the passport."),
+        ];
         var visited = new CheckBox();
         var visitedRow = new HorizontalStackLayout { Spacing = 8, Children = { visited, new Label { Text = $"My country is not a member; {AppSettings.HomeCountry} is the member country I visited last.", VerticalOptions = LayoutOptions.Center } } };
         // ADR-034: never visited a member; destinations verify the traveller themselves.
@@ -99,9 +107,14 @@ public sealed class PersonalDetailsPage : ContentPage
         var save = new Button { Text = "Save" };
         save.Clicked += async (_, _) => await Ui.RunAsync(this, save, async () =>
         {
+            if (!await FormField.CheckAsync(fields))
+            {
+                return;
+            }
+
             await home.SavePersonalAsync(new PersonalDetails(given.Text?.Trim() ?? string.Empty, surname.Text?.Trim() ?? string.Empty, DateOnly.FromDateTime(birth.Date ?? DateTime.Today), nationality.Text?.Trim().ToUpperInvariant() ?? string.Empty, visited.IsChecked, first.IsChecked), CancellationToken.None);
             await Navigation.PopAsync();
         });
-        Content = Ui.Page(given, surname, new Label { Text = "Date of birth" }, birth, nationality, visitedRow, firstRow, save);
+        Content = Ui.Page([.. fields, visitedRow, firstRow, save]);
     }
 }

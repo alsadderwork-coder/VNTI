@@ -19,7 +19,7 @@ public sealed class ApplicationsPage : ContentPage
         var refresh = new RefreshView { Content = new ScrollView { Content = new VerticalStackLayout { Padding = 20, Spacing = 16, Children = { Ui.Heading("Your application"), Ui.Note("You have one application. Add countries to it or renew it; a new application is possible only after it is refused."), _summary, _list } } } };
         refresh.Refreshing += async (_, _) =>
         {
-            await Ui.RunAsync(this, null, RefreshAsync);
+            await Ui.LoadAsync(this, RefreshAsync);
             refresh.IsRefreshing = false;
         };
         Content = refresh;
@@ -28,7 +28,7 @@ public sealed class ApplicationsPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        await Ui.RunAsync(this, null, RefreshAsync);
+        await Ui.LoadAsync(this, RefreshAsync);
     }
 
     private async Task RefreshAsync()
@@ -253,6 +253,6 @@ public sealed class ApplicationPage : ContentPage
             stack.Children.Add(withdraw);
         }
 
-        Content = new ScrollView { Content = stack };
+        Content = new Grid { SafeAreaEdges = SafeAreaEdges.All, Children = { new ScrollView { Content = stack } } };
     }
 }

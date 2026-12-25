@@ -1,5 +1,6 @@
 using Vnti.Mrtd;
 using Vnti.Wallet.App.Services;
+using Vnti.Wallet.Core.Forms;
 
 namespace Vnti.Wallet.App.Pages;
 
@@ -17,9 +18,15 @@ public sealed class VerifyIdentityPage : ContentPage
     public VerifyIdentityPage(HomeApi home, IPassportChipReader reader, IIdentityCapture capture, PersonalDetails personal)
     {
         Title = "Verify identity";
-        var number = Ui.Field("Passport number");
+        var number = new Entry();
         var birth = new DatePicker { Date = personal.DateOfBirth.ToDateTime(TimeOnly.MinValue) };
         var expiry = new DatePicker { Date = DateTime.Today.AddYears(5) };
+        FormField[] fields =
+        [
+            FormField.Text("Passport number", number, v => FieldRules.Required(v, "Enter the passport number.")),
+            new FormField("Date of birth", birth, required: true, () => birth.Date is null ? "Select your date of birth." : null),
+            new FormField("Date of expiry", expiry, required: true, () => expiry.Date is null ? "Select the date of expiry." : null),
+        ];
         var chipStatus = Ui.Note(reader.Unavailable ?? "Hold the passport closed, flat against the back of the phone, after you tap Read chip.");
         var photo = new Image { HeightRequest = 160, IsVisible = false, Aspect = Aspect.AspectFit };
         var read = new Button { Text = "Read chip", IsEnabled = reader.Unavailable is null };
@@ -38,6 +45,11 @@ public sealed class VerifyIdentityPage : ContentPage
 
         read.Clicked += async (_, _) => await Ui.RunAsync(this, read, async () =>
         {
+            if (!await FormField.CheckAsync(fields))
+            {
+                return;
+            }
+
             var key = ChipKeys.For(number.Text?.Trim().ToUpperInvariant() ?? string.Empty, DateOnly.FromDateTime(birth.Date ?? DateTime.Today), DateOnly.FromDateTime(expiry.Date ?? DateTime.Today));
             chipStatus.Text = "Waiting for the passport…";
             var progress = new Progress<ChipReadProgress>(p => chipStatus.Text = p.BytesTotal > 0 ? $"Reading {p.Step}: {p.BytesRead * 100 / p.BytesTotal}%" : "Opening the chip…");
@@ -106,12 +118,9 @@ public sealed class VerifyIdentityPage : ContentPage
         });
 
         Content = Ui.Page(
+        [
             Ui.Heading("1. Passport chip"),
-            number,
-            new Label { Text = "Date of birth" },
-            birth,
-            new Label { Text = "Date of expiry" },
-            expiry,
+            .. fields,
             read,
             chipStatus,
             photo,
@@ -121,7 +130,8 @@ public sealed class VerifyIdentityPage : ContentPage
             faceStatus,
             Ui.Heading("3. Submit"),
             Ui.Note("Sent to VNTI: the chip's security object, data group 1 (the printed data), the photo in the chip, the chip's public keys and its answers to VNTI's copy check, and the reference of the face check. Your country's identity provider compares the photo with your live face and then deletes the session. VNTI does not keep the photo; this phone keeps it encrypted for your trip clearances."),
-            submit);
+            submit,
+        ]);
     }
 
     private static string? Outcome(ProfileView profile, string kind) =>

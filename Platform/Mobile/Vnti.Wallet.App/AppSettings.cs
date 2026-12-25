@@ -2,38 +2,42 @@ namespace Vnti.Wallet.App;
 
 /// <summary>
 /// Where the app finds the platform (ADR-031): the traveller's own home country's traveller service. A national of a
-/// non-member country picks the member country they visited last. Debug builds default to the local pilot stack through
-/// the Android emulator's address for the development machine (10.0.2.2); a phone on the same network needs the
-/// machine's LAN address, set on the app's settings screen. Release builds use each member's published address.
+/// non-member country picks the member country they apply to. Debug builds use the local pilot stack: through the Android
+/// emulator's address for the development machine (10.0.2.2), or through localhost on a real phone, which `adb reverse`
+/// carries over the cable; the first screen changes it. Release builds use each member's published address.
 /// </summary>
 public static class AppSettings
 {
     private const string HomeCountryKey = "home_country";
     private const string HomeUrlKey = "home_url";
+    private const string NationalityKey = "nationality";
+#if DEBUG
+    private const string TestHostKey = "test_host";
+#endif
 
     /// <summary>The member countries the app offers, with their traveller service addresses for this build.</summary>
-    public static IReadOnlyList<(string Country, string Name, Uri DefaultUrl)> Members { get; } =
+    public static IReadOnlyList<(string Country, string Name, Uri DefaultUrl)> Members =>
     [
 #if DEBUG
-        ("JM", "Jamaica (synthetic pilot)", new Uri("http://10.0.2.2:5101")),
-        ("TT", "Trinidad and Tobago (synthetic pilot)", new Uri("http://10.0.2.2:5102")),
-        ("BB", "Barbados (synthetic pilot)", new Uri("http://10.0.2.2:5103")),
-        ("GY", "Guyana (synthetic pilot)", new Uri("http://10.0.2.2:5104")),
-        ("BS", "Bahamas (synthetic pilot)", new Uri("http://10.0.2.2:5105")),
-        ("HT", "Haiti (synthetic pilot)", new Uri("http://10.0.2.2:5106")),
-        ("SR", "Suriname (synthetic pilot)", new Uri("http://10.0.2.2:5107")),
-        ("BZ", "Belize (synthetic pilot)", new Uri("http://10.0.2.2:5108")),
-        ("JO", "Jordan (synthetic pilot)", new Uri("http://10.0.2.2:5109")),
-        ("KE", "Kenya (synthetic pilot)", new Uri("http://10.0.2.2:5121")),
-        ("RW", "Rwanda (synthetic pilot)", new Uri("http://10.0.2.2:5122")),
-        ("UG", "Uganda (synthetic pilot)", new Uri("http://10.0.2.2:5123")),
-        ("GH", "Ghana (synthetic pilot)", new Uri("http://10.0.2.2:5124")),
-        ("NG", "Nigeria (synthetic pilot)", new Uri("http://10.0.2.2:5125")),
-        ("SN", "Senegal (synthetic pilot)", new Uri("http://10.0.2.2:5126")),
-        ("CI", "Côte d'Ivoire (synthetic pilot)", new Uri("http://10.0.2.2:5127")),
-        ("AO", "Angola (synthetic pilot)", new Uri("http://10.0.2.2:5128")),
-        ("ZM", "Zambia (synthetic pilot)", new Uri("http://10.0.2.2:5129")),
-        ("ZA", "South Africa (synthetic pilot)", new Uri("http://10.0.2.2:5130")),
+        ("JM", "Jamaica (synthetic pilot)", Local(5101)),
+        ("TT", "Trinidad and Tobago (synthetic pilot)", Local(5102)),
+        ("BB", "Barbados (synthetic pilot)", Local(5103)),
+        ("GY", "Guyana (synthetic pilot)", Local(5104)),
+        ("BS", "Bahamas (synthetic pilot)", Local(5105)),
+        ("HT", "Haiti (synthetic pilot)", Local(5106)),
+        ("SR", "Suriname (synthetic pilot)", Local(5107)),
+        ("BZ", "Belize (synthetic pilot)", Local(5108)),
+        ("JO", "Jordan (synthetic pilot)", Local(5109)),
+        ("KE", "Kenya (synthetic pilot)", Local(5121)),
+        ("RW", "Rwanda (synthetic pilot)", Local(5122)),
+        ("UG", "Uganda (synthetic pilot)", Local(5123)),
+        ("GH", "Ghana (synthetic pilot)", Local(5124)),
+        ("NG", "Nigeria (synthetic pilot)", Local(5125)),
+        ("SN", "Senegal (synthetic pilot)", Local(5126)),
+        ("CI", "Côte d'Ivoire (synthetic pilot)", Local(5127)),
+        ("AO", "Angola (synthetic pilot)", Local(5128)),
+        ("ZM", "Zambia (synthetic pilot)", Local(5129)),
+        ("ZA", "South Africa (synthetic pilot)", Local(5130)),
 #else
         ("JM", "Jamaica", new Uri("https://home-jm.vnti.example")),
         ("TT", "Trinidad and Tobago", new Uri("https://home-tt.vnti.example")),
@@ -57,12 +61,64 @@ public static class AppSettings
 #endif
     ];
 
+    /// <summary>The nationality of the last sign-in on this phone (a member's code or "OTHER"); null before the first one.</summary>
+    public static string? LastNationality
+    {
+        get => Preferences.Default.Get<string?>(NationalityKey, null);
+        set
+        {
+            if (value is null)
+            {
+                Preferences.Default.Remove(NationalityKey);
+            }
+            else
+            {
+                Preferences.Default.Set(NationalityKey, value);
+            }
+        }
+    }
+
+#if DEBUG
+    /// <summary>The computer that runs the local stack. Setting it also drops an address typed on the settings screen.</summary>
+    public static string TestHost
+    {
+        get => Preferences.Default.Get(TestHostKey, DeviceInfo.Current.DeviceType == DeviceType.Virtual ? "10.0.2.2" : "localhost");
+        set
+        {
+            Preferences.Default.Remove(HomeUrlKey);
+            if (string.IsNullOrEmpty(value))
+            {
+                Preferences.Default.Remove(TestHostKey);
+            }
+            else
+            {
+                Preferences.Default.Set(TestHostKey, value);
+            }
+        }
+    }
+
+    private static Uri Local(int port) => new UriBuilder(Uri.UriSchemeHttp, TestHost, port).Uri;
+#endif
+
     public static string HomeCountry => Preferences.Default.Get(HomeCountryKey, Members[0].Country);
 
     /// <summary>The home service address: the one set on the settings screen, else the build's address for the home country.</summary>
     public static Uri HomeBaseUrl => Preferences.Default.Get<string?>(HomeUrlKey, null) is { } saved
         ? new Uri(saved)
         : Members.FirstOrDefault(m => m.Country == HomeCountry).DefaultUrl ?? Members[0].DefaultUrl;
+
+    /// <summary>Makes a country the home; an address typed for that same country on the settings screen stays.</summary>
+    public static void UseHome(string country)
+    {
+        if (country != HomeCountry)
+        {
+            SetHome(country, null);
+        }
+        else
+        {
+            Preferences.Default.Set(HomeCountryKey, country);
+        }
+    }
 
     public static void SetHome(string country, Uri? url)
     {

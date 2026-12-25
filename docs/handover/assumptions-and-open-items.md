@@ -438,6 +438,12 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A428 | Earlier passports | Hidden in the application, read-only on the profile page | Ahmad, 24 December 2026 ("ok") |
 | A429 | Waiting screen timing | Seen after 150 ms, at least 600 ms, page change after 350 ms, a second text after 8 seconds | Implementation choice |
 | A430 | Local seed file | Holds the register's people only. PKD certificates are uploaded again after a reset. People already on the register are left as they are | Implementation choice |
+| A431 | Nationality in the app | Nothing is preselected on a first use; the choice of the last successful sign-in on that phone is offered again | Listed to Ahmad, no objection |
+| A432 | Another country in the app | The member country applied to is a second required choice, with none preselected (narrows A223) | Listed to Ahmad, no objection |
+| A433 | Chip reading and face check | No waiting screen there: both have their own instructions and must stay visible | Listed to Ahmad, no objection |
+| A434 | No automatic repeat | After a lost connection the traveller returns to the form and decides; after a timeout the app says the step may have arrived | Implementation choice, ADR-078 |
+| A435 | Service refusals | A refusal the traveller can act on stays on the form or in a message; the error page is for services that cannot be reached or fail | Implementation choice |
+| A436 | Screenshots on the emulator | A test build on an emulator allows screenshots so CI can show the screens; phones and release builds do not | Implementation choice, ADR-078 |
 
 ## Open items that need Ahmad or real environments
 
@@ -497,3 +503,4 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O52 | Passports without a chip in the app (a document reader product with its own licence), and the iOS SDK | Ahmad |
 | O53 | Legal confirmation, per country, that its legal basis and exchange agreements cover receiving and keeping travellers' face photos (ADR-076) | Ahmad and each government |
 | O54 | Official colour values and any national branding rules, per country (ADR-077) | Each government, through Country settings |
+| O55 | The new first screens, opening and waiting screen on a real phone, and with TalkBack; the emulator in CI covers the first screens only | Ahmad |

@@ -1,4 +1,5 @@
 using Vnti.Wallet.App.Services;
+using Vnti.Wallet.Core.Forms;
 
 namespace Vnti.Wallet.App.Pages;
 
@@ -37,17 +38,18 @@ public sealed class TripsPage : ContentPage
     private readonly HomeApi _home;
     private readonly IIdentityCapture _capture;
     private readonly VerticalStackLayout _list = new() { Spacing = 12 };
-    private readonly Picker _application = new() { Title = "Authorisation" };
-    private readonly Picker _purpose = new() { Title = "Purpose of travel" };
+    private readonly Picker _application = new() { Title = "Select" };
+    private readonly Picker _purpose = new() { Title = "Select" };
     private readonly DatePicker _departureDate = new() { MinimumDate = DateTime.Today, MaximumDate = DateTime.Today.AddDays(7), Date = DateTime.Today };
     private readonly TimePicker _departureTime = new() { Time = new TimeSpan(Math.Min(DateTime.Now.Hour + 1, 23), 0, 0) };
-    private readonly Entry _stay = Ui.Field("Length of stay (days)");
+    private readonly Entry _stay = new();
     private readonly Label _window = Ui.Note(string.Empty);
-    private readonly Picker _mode = new() { Title = "Travelling by", ItemsSource = new List<string> { "Air", "Sea", "Land" }, SelectedIndex = 0 };
+    private readonly Picker _mode = new() { Title = "Select", ItemsSource = new List<string> { "Air", "Sea", "Land" }, SelectedIndex = 0 };
     private readonly DatePicker _arrival = new() { MinimumDate = DateTime.Today, MaximumDate = DateTime.Today.AddDays(365), Date = DateTime.Today.AddDays(7) };
-    private readonly Entry _carrier = Ui.Field("Airline or operator (optional)");
-    private readonly Entry _service = Ui.Field("Flight or sailing number (optional)");
-    private readonly Entry _booking = Ui.Field("Booking reference (optional, stays with your home service)");
+    private readonly Entry _carrier = new();
+    private readonly Entry _service = new();
+    private readonly Entry _booking = new();
+    private readonly FormField[] _fields;
     private List<TripClearanceOption> _granted = [];
 
     public TripsPage(HomeApi home, IIdentityCapture capture)
@@ -59,23 +61,25 @@ public sealed class TripsPage : ContentPage
         _application.SelectedIndexChanged += (_, _) => ShowOption();
         var add = new Button { Text = "Take a selfie and get clearance" };
         add.Clicked += async (_, _) => await Ui.RunAsync(this, add, AddAsync);
+        _fields =
+        [
+            new FormField("Authorisation", new VerticalStackLayout { Children = { _application, _window } }, required: true, () => _application.SelectedIndex < 0 || _application.SelectedIndex >= _granted.Count ? "You need a granted pre-clearance before you can ask for trip clearance." : null),
+            FormField.Choice("Purpose of travel", _purpose, "Select the purpose of travel."),
+            FormField.Choice("Travelling by", _mode, "Select how you travel."),
+            new FormField("Departure (your local time)", new VerticalStackLayout { Children = { _departureDate, _departureTime } }, required: true, () => _departureDate.Date is null || _departureTime.Time is null ? "Select the date and time of departure." : null),
+            new FormField("Arrival date", _arrival, required: true, () => _arrival.Date is null ? "Select the arrival date." : null),
+            FormField.Text("Length of stay (days)", _stay, v => FieldRules.WholeNumber(v, 1, "Enter the length of stay in days.")),
+            FormField.Text("Airline or operator", _carrier, required: false),
+            FormField.Text("Flight or sailing number", _service, required: false),
+            FormField.Text("Booking reference", _booking, required: false, hint: "Stays with your home service."),
+        ];
         var form = Ui.Card(
+        [
             Ui.SectionTitle("Get clearance"),
-            _application,
-            _window,
-            _purpose,
-            _mode,
-            new Label { Text = "Departure (your local time)" },
-            _departureDate,
-            _departureTime,
-            new Label { Text = "Arrival date" },
-            _arrival,
-            _stay,
-            _carrier,
-            _service,
-            _booking,
+            .. _fields,
             add,
-            Ui.Note("Your home country's identity provider checks the new selfie and compares it with the photo from your passport chip. If it matches, the selfie goes to the destination with your trip; if not, nothing is sent. If the destination does not answer before you travel, you are processed at the border as usual. The answer is not a guarantee of entry."));
+            Ui.Note("Your home country's identity provider checks the new selfie and compares it with the photo from your passport chip. If it matches, the selfie goes to the destination with your trip; if not, nothing is sent. If the destination does not answer before you travel, you are processed at the border as usual. The answer is not a guarantee of entry."),
+        ]);
         var refresh = new RefreshView
         {
             Content = new ScrollView
@@ -90,16 +94,16 @@ public sealed class TripsPage : ContentPage
         };
         refresh.Refreshing += async (_, _) =>
         {
-            await Ui.RunAsync(this, null, RefreshAsync);
+            await Ui.LoadAsync(this, RefreshAsync);
             refresh.IsRefreshing = false;
         };
-        Content = refresh;
+        Content = new Grid { SafeAreaEdges = SafeAreaEdges.All, Children = { refresh } };
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        await Ui.RunAsync(this, null, RefreshAsync);
+        await Ui.LoadAsync(this, RefreshAsync);
     }
 
     private async Task RefreshAsync()
@@ -145,18 +149,13 @@ public sealed class TripsPage : ContentPage
 
     private async Task AddAsync()
     {
-        if (_application.SelectedIndex < 0 || _application.SelectedIndex >= _granted.Count)
+        if (!await FormField.CheckAsync(_fields))
         {
-            await DisplayAlertAsync("My trips", "You need a granted pre-clearance before you can ask for trip clearance.", "OK");
             return;
         }
 
         var option = _granted[_application.SelectedIndex];
-        if (_purpose.SelectedIndex < 0 || _purpose.SelectedIndex >= option.Purposes.Count || !int.TryParse(_stay.Text, out var stay) || stay < 1)
-        {
-            await DisplayAlertAsync("My trips", "Choose the purpose of travel and enter the length of stay in days.", "OK");
-            return;
-        }
+        var stay = int.Parse(_stay.Text.Trim(), System.Globalization.CultureInfo.InvariantCulture);
 
         if (_capture.Unavailable is { } reason)
         {
