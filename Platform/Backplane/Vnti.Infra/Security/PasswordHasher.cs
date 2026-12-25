@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Vnti.Core.Domain.Enums;
 
 namespace Vnti.Infra.Security;
 
@@ -39,9 +40,26 @@ public sealed class PasswordHasher(int iterations)
         return CryptographicOperations.FixedTimeEquals(actual, expected);
     }
 
-    /// <summary>Password policy for new passwords: length over composition rules. 15 characters because sign-in is single-factor while MFA is deferred (NIST SP 800-63B-4).</summary>
-    public static string? CheckPolicy(string? password) =>
-        password is null || password.Length < 15 ? "password must be at least 15 characters"
-        : password.Length > 128 ? "password must be at most 128 characters"
-        : null;
+    /// <summary>Staff passwords: length over composition rules, 15 characters because sign-in is single-factor while MFA is deferred (NIST SP 800-63B-4).</summary>
+    public const int StaffMinimumLength = 15;
+
+    /// <summary>
+    /// ADR-079: travellers may use 8 characters with an upper case letter, a lower case letter, a number and a symbol.
+    /// Temporary, decided by the product owner: the last step before deployment sets 15 again and drops the four kinds.
+    /// </summary>
+    public const int TravellerMinimumLength = 8;
+    public const int MaximumLength = 128;
+
+    /// <summary>What is wrong with a new password for this kind of account, or null.</summary>
+    public static string? CheckPolicy(string? password, AccountKind kind)
+    {
+        var minimum = kind == AccountKind.Traveller ? TravellerMinimumLength : StaffMinimumLength;
+        return password is null || password.Length < minimum ? $"password must be at least {minimum.ToString(CultureInfo.InvariantCulture)} characters"
+            : password.Length > MaximumLength ? "password must be at most 128 characters"
+            : kind == AccountKind.Traveller && !HasFourKinds(password) ? "password must have an upper case letter, a lower case letter, a number and a symbol"
+            : null;
+    }
+
+    private static bool HasFourKinds(string password) =>
+        password.Any(char.IsUpper) && password.Any(char.IsLower) && password.Any(char.IsDigit) && password.Any(c => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c));
 }

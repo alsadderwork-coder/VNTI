@@ -11,7 +11,7 @@ import type { Actions, PageServerLoad } from './$types';
 // ADR-041, ADR-063 (walkthrough item 14): "Get clearance" for a trip under a granted pre-clearance. The destination
 // answers with its pre-travel check. No mailbox access.
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
-	requireAccount(locals);
+	requireAccount(locals, url);
 	// Ahmad 22 December 2026: the trip's identity re-check runs on the provider's hosted capture page, which comes back
 	// here with ?capture=<reference> (and the authorisation the traveller chose); the reference goes with the trip.
 	const capture = url.searchParams.get('capture')?.trim() || null;
@@ -44,8 +44,8 @@ function departureAt(data: FormData): string | null {
 }
 
 export const actions: Actions = {
-	add: async ({ locals, cookies, request }) => {
-		requireAccount(locals);
+	add: async ({ locals, cookies, request, url }) => {
+		requireAccount(locals, url);
 		const data = await request.formData();
 		const stay = Number(text(data, 'stayDays'));
 		try {
@@ -71,15 +71,15 @@ export const actions: Actions = {
 	},
 	// Ahmad 22 December 2026: go to the provider's hosted capture page; it comes back to this page for the same authorisation.
 	identity: async ({ locals, request, url }) => {
-		requireAccount(locals);
+		requireAccount(locals, url);
 		const draftId = text(await request.formData(), 'draftId') ?? '';
 		const target = captureUrlTo(`${url.origin}/trips?draft=${encodeURIComponent(draftId)}`);
 		if (!target) return fail(400, { error: 'The identity provider is not configured.' });
 		leaveTo(target);
 	},
 	// ADR-074: ask the destination for an entry right of one type; it answers with a payment link (or issues a free one).
-	entryRight: async ({ locals, cookies, request }) => {
-		requireAccount(locals);
+	entryRight: async ({ locals, cookies, request, url }) => {
+		requireAccount(locals, url);
 		const data = await request.formData();
 		const draftId = text(data, 'draftId') ?? '';
 		const typeCode = text(data, 'typeCode') ?? '';
@@ -93,8 +93,8 @@ export const actions: Actions = {
 		if (checkout) leaveTo(checkout);
 		return { entryRequested: true };
 	},
-	remove: async ({ locals, cookies, request }) => {
-		requireAccount(locals);
+	remove: async ({ locals, cookies, request, url }) => {
+		requireAccount(locals, url);
 		const id = String((await request.formData()).get('id') ?? '');
 		try {
 			await api.call(cookies, `/api/traveller/trips/${encodeURIComponent(id)}`, { method: 'DELETE' });

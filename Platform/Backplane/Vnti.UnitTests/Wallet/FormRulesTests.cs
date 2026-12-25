@@ -1,3 +1,4 @@
+using Vnti.Core.Domain.Enums;
 using Vnti.Infra.Security;
 using Vnti.Wallet.Core.Forms;
 
@@ -23,15 +24,39 @@ public class FormRulesTests
         Assert.Equal(accepted, FieldRules.Email(value) is null);
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(14)]
-    [InlineData(15)]
-    [InlineData(128)]
-    [InlineData(129)]
-    public void The_password_rule_is_the_home_services_rule(int length)
+    [InlineData("", false)]
+    [InlineData("Abcde1!", false)]
+    [InlineData("Abcdef1!", true)]
+    [InlineData("abcdef1!", false)]
+    [InlineData("ABCDEF1!", false)]
+    [InlineData("Abcdefg!", false)]
+    [InlineData("Abcdefg1", false)]
+    [InlineData("Abcdef 1", false)]
+    [InlineData("a long sentence without the four kinds", false)]
+    public void The_password_rule_is_the_home_services_rule_for_travellers(string password, bool accepted)
     {
-        var password = new string('x', length);
-        Assert.Equal(PasswordHasher.CheckPolicy(password) is null, FieldRules.NewPassword(password) is null);
+        Assert.Equal(accepted, PasswordHasher.CheckPolicy(password, AccountKind.Traveller) is null);
+        Assert.Equal(accepted, FieldRules.NewPassword(password) is null);
+    }
+
+    [Fact]
+    public void A_password_has_at_most_128_characters()
+    {
+        var longest = "Aa1!" + new string('x', 124);
+        Assert.Null(FieldRules.NewPassword(longest));
+        Assert.Null(PasswordHasher.CheckPolicy(longest, AccountKind.Traveller));
+        Assert.NotNull(FieldRules.NewPassword(longest + "x"));
+        Assert.NotNull(PasswordHasher.CheckPolicy(longest + "x", AccountKind.Traveller));
+    }
+
+    [Theory]
+    [InlineData(AccountKind.Officer)]
+    [InlineData(AccountKind.Platform)]
+    public void Staff_passwords_keep_15_characters_and_need_no_kinds(AccountKind kind)
+    {
+        Assert.NotNull(PasswordHasher.CheckPolicy("Abcdef1!", kind));
+        Assert.NotNull(PasswordHasher.CheckPolicy(new string('x', 14), kind));
+        Assert.Null(PasswordHasher.CheckPolicy(new string('x', 15), kind));
     }
 
     [Fact]

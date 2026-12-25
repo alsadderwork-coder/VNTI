@@ -29,7 +29,12 @@
 	let theme = $state<'light' | 'dark'>(untrack(() => (data.theme === 'dark' ? 'dark' : 'light')));
 	const brand = $derived((data.locale === 'ar' ? data.branding?.titleAr : data.branding?.title) || 'VNTI');
 	const next = $derived(page.url.pathname + page.url.search);
-	const items: NavItem[] = $derived([
+	const before: NavItem[] = $derived([
+		{ href: '/application', label: t('nav.application'), icon: SquarePen },
+		{ href: '/services', label: t('nav.services'), icon: LayoutList },
+		{ href: '/data', label: t('nav.data'), icon: Database }
+	]);
+	const after: NavItem[] = $derived([
 		{ href: '/profile', label: t('nav.profile'), icon: UserRound },
 		{ href: '/services', label: t('nav.services'), icon: LayoutList },
 		{ href: '/apply', label: t('nav.apply'), icon: SquarePen },
@@ -38,9 +43,10 @@
 		{ href: '/card', label: t('nav.card'), icon: IdCard },
 		{ href: '/data', label: t('nav.data'), icon: Database }
 	]);
+	const items = $derived(data.applied ? after : before);
 	const path = $derived(page.url.pathname.replace(/\/$/, ''));
 	// ADR-054: the pages a traveller uses most sit in the phone tab bar; the rest are in the account menu.
-	const tabs = ['/applications', '/apply', '/trips', '/card', '/profile'];
+	const tabs = $derived(data.applied ? ['/applications', '/apply', '/trips', '/card', '/profile'] : before.map((i) => i.href));
 
 	onNavigate((navigation) => viewTransition(navigation.complete));
 

@@ -34,7 +34,7 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
 
     public async Task<UserAccount> CreateAsync(AccountKind kind, string email, string password, string role, string displayName, string? countryCode, bool emailVerified, CancellationToken cancellationToken)
     {
-        if (PasswordHasher.CheckPolicy(password) is { } policyProblem)
+        if (PasswordHasher.CheckPolicy(password, kind) is { } policyProblem)
         {
             throw ServiceProblemException.Invalid("weak-password", policyProblem);
         }
@@ -81,7 +81,8 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
         if (account.LockedUntil is { } lockedUntil && lockedUntil > now)
         {
             await AuditSignInAsync(account, normalised, "account locked", cancellationToken);
-            return Failed("account temporarily locked after repeated failures");
+            // BR-AUTH-03: a traveller gets the one general answer, or the message would tell that the address has an account.
+            return Failed(expectedKind == AccountKind.Traveller ? GenericFailure : "account temporarily locked after repeated failures");
         }
 
         if (!PasswordHasher.Verify(password ?? string.Empty, account.PasswordHash))
@@ -206,7 +207,7 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
     /// </summary>
     public async Task<bool> ResetPasswordAsync(string email, AccountKind kind, string code, string newPassword, CancellationToken cancellationToken)
     {
-        if (PasswordHasher.CheckPolicy(newPassword) is { } policyProblem)
+        if (PasswordHasher.CheckPolicy(newPassword, kind) is { } policyProblem)
         {
             throw ServiceProblemException.Invalid("weak-password", policyProblem);
         }

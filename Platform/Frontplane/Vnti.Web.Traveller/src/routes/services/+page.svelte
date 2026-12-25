@@ -34,7 +34,7 @@
 								</p>
 							</div>
 							<div class="flex items-center justify-between gap-3.5 font-semibold whitespace-nowrap">
-								{t('svc.from', { amount: f.money(indicativeTotal(item, false), item.publication.currency) })}
+								{#if indicativeTotal(item, false) > 0}{t('svc.from', { amount: f.money(indicativeTotal(item, false), item.publication.currency) })}{:else}<span class="text-sm font-medium text-muted-foreground">{t('svc.noFee')}</span>{/if}
 								<ArrowUpRight class="size-5.5 shrink-0 text-primary rtl:-scale-x-100" />
 							</div>
 						</a>

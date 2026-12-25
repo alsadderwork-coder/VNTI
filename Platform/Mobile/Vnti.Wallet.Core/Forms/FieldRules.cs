@@ -9,8 +9,8 @@ namespace Vnti.Wallet.Core.Forms;
 /// </summary>
 public static class FieldRules
 {
-    /// <summary>The home service's password length limits (PasswordHasher.CheckPolicy).</summary>
-    public const int MinimumPasswordLength = 15;
+    /// <summary>The home service's rule for travellers (PasswordHasher.CheckPolicy, ADR-079); the minimum goes back to 15 before deployment.</summary>
+    public const int MinimumPasswordLength = 8;
     public const int MaximumPasswordLength = 128;
 
     public static string? Required(string? value, string message) => string.IsNullOrWhiteSpace(value) ? message : null;
@@ -34,6 +34,8 @@ public static class FieldRules
         null or "" => "Choose a password.",
         { Length: < MinimumPasswordLength } => $"Use at least {MinimumPasswordLength.ToString(CultureInfo.InvariantCulture)} characters.",
         { Length: > MaximumPasswordLength } => $"Use at most {MaximumPasswordLength.ToString(CultureInfo.InvariantCulture)} characters.",
+        _ when !value.Any(char.IsUpper) || !value.Any(char.IsLower) || !value.Any(char.IsDigit) || value.All(c => char.IsLetterOrDigit(c) || char.IsWhiteSpace(c)) =>
+            "Use at least one upper case letter, one lower case letter, one number and one symbol.",
         _ => null,
     };
 

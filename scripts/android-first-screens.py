@@ -107,7 +107,7 @@ tap(find("Send me a code"))
 find("Enter your name.")
 shot("2-required-fields")
 
-for index, value in enumerate(["Demo", "demo@example.test", "synthetic-password-1", "synthetic-password-1"]):
+for index, value in enumerate(["Demo", "demo@example.test", "Synthetic-1", "Synthetic-1"]):
     tap(inputs()[index])
     adb("shell", "input", "text", value)
     if index == 0:

@@ -30,8 +30,8 @@ export interface DisclosureLogEntry {
 	note: string | null;
 }
 
-export const load: PageServerLoad = async ({ locals, cookies }) => {
-	requireAccount(locals);
+export const load: PageServerLoad = async ({ locals, cookies, url }) => {
+	requireAccount(locals, url);
 	const [requests, profile, disclosures] = await Promise.all([
 		api.call<DataRequestView[]>(cookies, '/api/traveller/data-requests').catch(onSessionEnd),
 		api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd),

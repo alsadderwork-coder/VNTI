@@ -75,6 +75,9 @@ public sealed record FirstApprovalPreview(string Kind, string? Country, string? 
 public sealed record SubmissionView(Guid Id, FirstApprovalKind FirstApproval, string FirstApprover, string PaymentMode, SubmissionExternalStatus Status, DateTimeOffset? CompletedAt, DateTimeOffset? CardReleasedAt, DateTimeOffset CreatedAt, IReadOnlyList<DraftView> Applications, bool Open = false, DateTimeOffset? ApprovedUntil = null,
     SubmissionMainStatus Main = SubmissionMainStatus.InProgress, SubmissionSubStatus SubStatus = SubmissionSubStatus.UnderReview);
 
+/// <param name="Applied">ADR-063: the traveller has sent an application, so the pages after the guided flow open.</param>
+public sealed record TravellerSessionView(Guid Id, string Email, string DisplayName, bool Applied);
+
 /// <summary>One valid destination on the combined card (ADR-028): each signed by its own destination.</summary>
 public sealed record CardDestination(string Destination, string ProductCode, string? AuthorisationReference, DateTimeOffset? ValidUntil, bool FastTrack, string? FastTrackLanes, string? CredentialJws);
 
@@ -124,7 +127,8 @@ public sealed class SvcSubmissions(
         "document.chipStatus", "evidence.summary", "answers", FacePhotos.DisclosedField,
     ];
 
-    public const int MaxDestinationsPerSubmission = 10;
+    // ADR-074 ticks every member country; the platform has 19 today.
+    public const int MaxDestinationsPerSubmission = 50;
 
     public Task<IReadOnlyList<DraftView>> SubmitAsync(Guid accountId, SubmissionInput input, CancellationToken cancellationToken) =>
         SubmitAsync(accountId, input, renewing: null, cancellationToken);
@@ -923,6 +927,19 @@ public sealed class SvcSubmissions(
         var drafts = await vault.Session.Query<DestinationDraft>().Where(d => d.TravellerId == traveller.Id).OrderByDescending(d => d.CreatedAt).ToListAsync(cancellationToken);
         var submissions = (await vault.Session.Query<Submission>().Where(s => s.TravellerId == traveller.Id).ToListAsync(cancellationToken)).ToDictionary(s => s.Id);
         return drafts.Select(d => ToView(d, submissions.GetValueOrDefault(d.SubmissionId))).ToList();
+    }
+
+    /// <summary>ADR-079: who is signed in, or null when the account no longer exists or was switched off.</summary>
+    public async Task<TravellerSessionView?> SessionAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        var account = await vault.Session.GetAsync<UserAccount>(accountId, cancellationToken);
+        if (account is not { Active: true, Kind: AccountKind.Traveller })
+        {
+            return null;
+        }
+
+        var applied = await vault.Session.Query<Submission>().AnyAsync(s => vault.Session.Query<Traveller>().Any(t => t.AccountId == accountId && t.Id == s.TravellerId), cancellationToken);
+        return new TravellerSessionView(account.Id, account.Email, account.DisplayName, applied);
     }
 
     /// <summary>ADR-049: the traveller's submissions, each with its external status and its applications.</summary>

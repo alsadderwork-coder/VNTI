@@ -17,6 +17,15 @@ namespace Vnti.Api.Main.Controllers.TravellerArea;
 [VntiDeployment(VntiHost.Main, StoreKind.Home)]
 public sealed class TravellerProfileController : ControllerBase
 {
+    /// <summary>
+    /// ADR-079: whether the session still holds (401 when the account is gone or switched off), and whether the traveller
+    /// has sent an application. The portal and the app show their menu from this, not from what the device remembers.
+    /// </summary>
+    [HttpGet("session")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> Session([FromServices] SvcSubmissions svc, CancellationToken ct) =>
+        await svc.SessionAsync(User.AccountId(), ct) is { } session ? Results.Ok(session) : Results.Unauthorized();
+
     [HttpGet("profile")]
     [RequiredPermission(Permissions.ProfileSelf)]
     public async Task<IResult> Get([FromServices] SvcProfile svc, CancellationToken ct)

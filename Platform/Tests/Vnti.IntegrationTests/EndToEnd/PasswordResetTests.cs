@@ -11,7 +11,7 @@ namespace Vnti.IntegrationTests.EndToEnd;
 /// </summary>
 public sealed class PasswordResetTests(PostgresFixture postgres)
 {
-    private const string NewPassword = "synthetic-reset-password-42";
+    private const string NewPassword = "Synthetic-reset-password-42";
 
     private static async Task<string> ResetCodeAsync(HttpClient sim, string email, CancellationToken ct)
     {

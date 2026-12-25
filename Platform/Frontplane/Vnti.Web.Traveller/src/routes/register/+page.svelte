@@ -1,11 +1,13 @@
 <script lang="ts">
 	import Input from '@vnti/ui/input.svelte';
+	import PasswordInput from '@vnti/ui/password-input.svelte';
 	import Label from '@vnti/ui/label.svelte';
 	import Button from '@vnti/ui/button.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
 	import CountrySelect from '@vnti/ui/country-select.svelte';
 	import { worldCountryOptions } from '@vnti/ui/countries';
 	import { i18n } from '#lib/i18n.js';
+	import { passwordRule } from '#lib/password.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -28,7 +30,7 @@
 	{/if}
 	<Label>{t('field.name')}<Input name="displayName" autocomplete="name" value={form?.displayName ?? ''} /></Label>
 	<Label>{t('field.email')}<Input name="email" type="email" required autocomplete="email" value={form?.email ?? ''} /></Label>
-	<Label>{t('field.password')}<Input name="password" type="password" required minlength={15} autocomplete="new-password" /></Label>
-	<Label>{t('register.passwordConfirm')}<Input name="passwordConfirm" type="password" required minlength={15} autocomplete="new-password" /></Label>
+	<Label>{t('field.password')}<PasswordInput {t} name="password" required {...passwordRule(t)} autocomplete="new-password" /></Label>
+	<Label>{t('register.passwordConfirm')}<PasswordInput {t} name="passwordConfirm" required {...passwordRule(t)} autocomplete="new-password" /></Label>
 	<Button type="submit">{t('nav.register')}</Button>
 </form>

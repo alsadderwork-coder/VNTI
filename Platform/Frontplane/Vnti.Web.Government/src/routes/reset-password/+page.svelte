@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Input from '@vnti/ui/input.svelte';
+	import PasswordInput from '@vnti/ui/password-input.svelte';
 	import Label from '@vnti/ui/label.svelte';
 	import Button from '@vnti/ui/button.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
@@ -19,8 +20,8 @@
 	{#if page.url.searchParams.get('sent')}<Alert>{t('reset.sent')}</Alert>{/if}
 	<Label>{t('common.email')}<Input name="email" type="email" required autocomplete="username" value={email} /></Label>
 	<Label>{t('reset.code')}<Input name="code" required maxlength={8} autocomplete="one-time-code" class="font-mono uppercase" /></Label>
-	<Label>{t('invite.newPassword')}<Input name="password" type="password" required minlength={15} autocomplete="new-password" /></Label>
-	<Label>{t('invite.repeat')}<Input name="confirm" type="password" required minlength={15} autocomplete="new-password" /></Label>
+	<Label>{t('invite.newPassword')}<PasswordInput {t} name="password" required minlength={15} autocomplete="new-password" /></Label>
+	<Label>{t('invite.repeat')}<PasswordInput {t} name="confirm" required minlength={15} autocomplete="new-password" /></Label>
 	<Button type="submit">{t('reset.submit')}</Button>
 	<a class="text-center text-sm text-primary hover:underline" href={`/forgot-password?email=${encodeURIComponent(email)}`}>{t('reset.again')}</a>
 </form>

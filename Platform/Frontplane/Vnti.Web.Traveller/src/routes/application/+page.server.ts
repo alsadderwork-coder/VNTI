@@ -38,7 +38,7 @@ async function context(cookies: Parameters<typeof api.call>[0]) {
 }
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
-	requireAccount(locals);
+	requireAccount(locals, url);
 	const c = await context(cookies);
 	// ADR-051 decision 2: one application at a time; while it is open, countries are added on the apply page.
 	if (c.submissions.some((s) => s.open)) redirect(303, '/applications');

@@ -7,8 +7,8 @@ import type { Actions, PageServerLoad } from './$types';
 
 // ADR-028: one view of every valid authorisation. Each one stays signed by its own destination.
 // ADR-035: the home service's card (number, validity, printed card orders) is part of the same view.
-export const load: PageServerLoad = async ({ locals, cookies }) => {
-	requireAccount(locals);
+export const load: PageServerLoad = async ({ locals, cookies, url }) => {
+	requireAccount(locals, url);
 	try {
 		return { card: await api.call<CombinedCard>(cookies, '/api/traveller/card') };
 	} catch (error) {
@@ -19,8 +19,8 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 };
 
 export const actions: Actions = {
-	reprint: async ({ locals, cookies }) => {
-		requireAccount(locals);
+	reprint: async ({ locals, cookies, url }) => {
+		requireAccount(locals, url);
 		try {
 			await api.call(cookies, '/api/traveller/card/reprint', { method: 'POST' });
 			return { reprinted: true };

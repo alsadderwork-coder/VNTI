@@ -12,7 +12,7 @@ const sources: Record<string, { id: RegExp; path: (id: string) => string }> = {
 };
 
 export const GET: RequestHandler = async ({ locals, cookies, params, url }) => {
-	requireAccount(locals);
+	requireAccount(locals, url);
 	const source = sources[params.kind];
 	if (!source?.id.test(params.id)) error(404, 'Not found');
 	try {
