@@ -106,6 +106,18 @@ public static class DevSetupCommand
                 Console.WriteLine("Added the operator service (ADR-073). Run docker compose up -d so the migrator creates its database and the home services read the content key.");
             }
 
+            // ADR-082 came after this layout: the simulated Google Wallet, at the simulators' own public address.
+            const string simulatorAddress = "Simulator__PublicBaseUrl=";
+            var simulator = File.ReadLines(Path.Combine(output, "simulators.env")).FirstOrDefault(l => l.StartsWith(simulatorAddress, StringComparison.Ordinal))?[simulatorAddress.Length..];
+            foreach (var homeEnv in Directory.GetFiles(output, "home-*.env").Where(f => simulator is not null && !f.EndsWith("-integration.env", StringComparison.Ordinal)))
+            {
+                if (!File.ReadAllText(homeEnv).Contains("PhoneWallet__", StringComparison.Ordinal))
+                {
+                    File.AppendAllText(homeEnv, $"PhoneWallet__SimulatorUrl={simulator}\n");
+                    Console.WriteLine($"Added the simulated Google Wallet to {Path.GetFileName(homeEnv)} (ADR-082). Recreate the home containers so they read it.");
+                }
+            }
+
             Console.WriteLine($"Secrets already exist in {output}. Use --force to regenerate (then reset the local databases).");
             DemoData.Write(output);
             return 0;
