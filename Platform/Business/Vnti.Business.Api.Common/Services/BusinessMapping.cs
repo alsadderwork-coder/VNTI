@@ -79,7 +79,8 @@ internal static class BusinessMapping
         m.TravellerRef, m.DocumentType, m.IssuingCountry, m.DocumentNumber, m.GivenNames, m.Surname, Date(m.DateOfBirth), m.FaceToken,
         m.AdditionalCaptures.Count > 0 ? m.AdditionalCaptures.Select(c => new BiometricCapture(c.Modality, c.Token)).ToList() : null,
         m.PreviousDocument is { } previous ? new PreviousDocument(previous.DocumentType, previous.IssuingCountry, previous.DocumentNumber) : null,
-        m.HasReferencePortrait ? m.ReferencePortrait.ToByteArray() : null);
+        m.HasReferencePortrait ? m.ReferencePortrait.ToByteArray() : null,
+        m.PrintedPortrait);
 
     public static V1.IdentityVerificationResult ToMessage(IdentityVerificationResult r)
     {

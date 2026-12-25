@@ -1,3 +1,4 @@
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Messaging;
 using Vnti.Core.Services.Notifications;
 using Vnti.Infra.Integration;
@@ -37,6 +38,21 @@ public static class TravellerNotices
         "ar" => ("إعادة تعيين كلمة مرور VNTI", $"طلب أحدهم إعادة تعيين كلمة مرور حسابك. رمزك هو {code}. تنتهي صلاحيته خلال {minutes} دقيقة ويُستخدم مرة واحدة. إن لم تكن أنت، تجاهل هذه الرسالة؛ تبقى كلمة مرورك كما هي."),
         _ => ("Reset your VNTI password", $"Someone asked to reset the password of your account. Your code is {code}. It expires in {minutes} minutes and works once. If it was not you, ignore this message; your password stays as it is."),
     };
+
+    /// <summary>ADR-079: the officer's decision on a passport without a chip. The note is the officer's own text.</summary>
+    public static (string Subject, string Body) PassportCheck(string language, DocumentReviewStatus status, string? note)
+    {
+        var (subject, body) = (Normalise(language), status) switch
+        {
+            ("ar", DocumentReviewStatus.Accepted) => ("تم قبول جواز سفرك", "تحقق موظف من صورة جواز سفرك. اكتمل التحقق من هويتك ويمكنك متابعة طلبك."),
+            ("ar", DocumentReviewStatus.PictureRequested) => ("نحتاج صورة جديدة لجواز سفرك", "لم يتمكن الموظف من استخدام صورة جواز سفرك. أضف صورة جديدة وأعد التحقق من الهوية."),
+            ("ar", _) => ("لم يُقبل جواز سفرك", "لم يقبل الموظف هذا الجواز. أضف جواز سفر آخر أو تواصل مع الدعم."),
+            (_, DocumentReviewStatus.Accepted) => ("Your passport was accepted", "An officer checked the picture of your passport. Your identity check is complete and you can continue your application."),
+            (_, DocumentReviewStatus.PictureRequested) => ("We need a new picture of your passport", "The officer could not use the picture of your passport. Add a new one and repeat the identity check."),
+            _ => ("Your passport was not accepted", "The officer did not accept this passport. Add another passport or contact support."),
+        };
+        return (subject, note is null ? body : $"{body}\n\n{note}");
+    }
 
     public static (string Subject, string Body) WalletCode(string language, string code, string reference) => Normalise(language) switch
     {

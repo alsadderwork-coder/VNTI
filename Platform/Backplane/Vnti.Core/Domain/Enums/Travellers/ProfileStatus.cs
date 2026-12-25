@@ -13,4 +13,7 @@ public enum ProfileStatus
 
     /// <summary>A new passport or a name or nationality change awaits a platform reviewer (FR-ID-011).</summary>
     ContinuityReview,
+
+    /// <summary>A passport without a chip passed the other checks and awaits an officer of this country (ADR-079).</summary>
+    DocumentReview,
 }

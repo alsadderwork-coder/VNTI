@@ -25,7 +25,7 @@
 	import IdentityProblem from '#lib/profile/IdentityProblem.svelte';
 	import OtherDocumentsCard from '#lib/profile/OtherDocumentsCard.svelte';
 	import PassportCard from '#lib/profile/PassportCard.svelte';
-	import { documentTypes } from '#lib/profile/documents.js';
+	import { documentTypes, passportReady, underReview } from '#lib/profile/documents.js';
 	import { statusVariant } from '#lib/index.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
@@ -33,7 +33,7 @@
 	let { data, form }: PageProps = $props();
 	const profile = $derived(data.profile);
 	const { t, f, status } = $derived(i18n(data.locale));
-	const activeDocument = $derived(profile.documents.find((d) => d.status === 'Active' && d.documentType === 'P'));
+	const canVerify = $derived(passportReady(profile) && !underReview(profile));
 	const scripts = ['Arab', 'Latn', 'Cyrl', 'Grek', 'Hebr', 'Deva', 'Thai', 'Hani'];
 	// ADR-063 (walkthrough item 15): every country field is a drop-down; dates use the calendar; nothing derivable is asked.
 	const world = $derived(worldCountryOptions(data.locale));
@@ -62,8 +62,8 @@
 		{#snippet badges()}<Badge variant={statusVariant(profile.status) as never}>{status(profile.status)}</Badge>{/snippet}
 	</PageHeader>
 
-	{#if profile.status === 'DuplicateReview' || profile.status === 'ContinuityReview'}
-		<Alert title={t('profile.underReview.title')}>{t('profile.underReview.body')}</Alert>
+	{#if underReview(profile)}
+		<Alert title={t('profile.underReview.title')}>{t(profile.status === 'DocumentReview' ? 'profile.underReview.document' : 'profile.underReview.body')}</Alert>
 	{/if}
 
 	<!-- Ahmad 22 December 2026: one form and one action row, at the bottom, for the whole page. -->
@@ -134,18 +134,18 @@
 			<CardDescription>{t('profile.identity.lead')}</CardDescription>
 		</CardHeader>
 		<CardContent class="grid gap-4">
-			{#if data.identityResult}<IdentityProblem text={data.identityResult} registerUrl={data.registerUrl} {t} />{:else if data.identityResult === null}<Alert>{t('profile.identity.verified')}</Alert>{/if}
+			{#if data.identityResult}<IdentityProblem text={data.identityResult} registerUrl={data.registerUrl} {t} />{:else if data.identityResult === null && profile.status === 'Active'}<Alert>{t('profile.identity.verified')}</Alert>{/if}
 			{#if data.identityCapture}
 				<div class="flex flex-wrap items-center justify-between gap-3">
 					<p class="text-sm text-muted-foreground">{t('profile.identity.hosted')}</p>
-					{#if activeDocument}<Button href={data.identityCapture}>{t('profile.identity.verify')}</Button>{:else}<Button disabled>{t('profile.identity.verify')}</Button>{/if}
+					{#if canVerify}<Button href={data.identityCapture}>{t('profile.identity.verify')}</Button>{:else}<Button disabled>{t('profile.identity.verify')}</Button>{/if}
 				</div>
 			{:else}
 				<!-- Without a hosted provider (no SIMULATOR_PUBLIC_URL), the capture reference is typed and checked on its own. -->
 				<div class="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
 					{#if form?.section === 'identity' && 'error' in form && form.error}<IdentityProblem text={form.error} registerUrl={data.registerUrl} {t} class="col-span-full" />{/if}
 					<Label>{t('profile.identity.faceToken')}<Input name="faceToken" placeholder={t('profile.identity.faceTokenPlaceholder')} /></Label>
-					<Button type="submit" formaction="?/identity" formnovalidate disabled={!activeDocument}>{t('profile.identity.verify')}</Button>
+					<Button type="submit" formaction="?/identity" formnovalidate disabled={!canVerify}>{t('profile.identity.verify')}</Button>
 				</div>
 				<p class="text-xs text-muted-foreground">{t('profile.identity.testTokens')}</p>
 			{/if}

@@ -4,6 +4,7 @@ using Vnti.Api.Common.Filters;
 using Vnti.Api.Common.Mvc;
 using Vnti.Api.Main.Models.Home;
 using Vnti.Core.Domain.Enums;
+using Vnti.Core.Services.Identity;
 using Vnti.Core.Services.Security;
 using Vnti.Infra.Services.Applications;
 using Vnti.Infra.Services.Identity;
@@ -81,6 +82,24 @@ public sealed class TravellerProfileController : ControllerBase
     {
         await svc.RemoveDocumentAsync(User.AccountId(), id, ct);
         return Results.NoContent();
+    }
+
+    // ADR-079: the picture of the page of a passport without a chip. Only its owner and this country's officers open it.
+    [HttpPost("profile/documents/{id:guid}/page")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> AddPassportPage([FromRoute] Guid id, [FromBody] PassportPageInput input, [FromServices] SvcDocumentReview svc, CancellationToken ct)
+    {
+        await svc.AddPageAsync(User.AccountId(), id, input, ct);
+        return Results.NoContent();
+    }
+
+    [HttpGet("profile/documents/{id:guid}/page")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> PassportPage([FromRoute] Guid id, [FromServices] SvcProfile profiles, [FromServices] SvcFacePhotos photos, CancellationToken ct)
+    {
+        var traveller = await profiles.GetTravellerAsync(User.AccountId(), ct);
+        var (mediaType, content) = await photos.OpenAsync(traveller.Id, FacePhotos.Page(id), User.Subject(), purpose: null, ct);
+        return Results.File(content, mediaType);
     }
 
     [HttpGet("profile/continuity")]

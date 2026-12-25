@@ -9,7 +9,7 @@ import { clearFlow, HOME, readFlow, steps, writeFlow, type Step } from '#lib/ser
 import * as profileActions from '#lib/server/profile-actions.js';
 import { applicationCheckout } from '#lib/server/checkout.js';
 import { leaveTo } from '#lib/server/leave.js';
-import { homeApprovalAsking } from '#lib/profile/documents.js';
+import { homeApprovalAsking, passportReady } from '#lib/profile/documents.js';
 import { controlsOf, formFor } from '@vnti/ui/applicant-form.svelte';
 import { i18n } from '#lib/i18n.js';
 import type { CatalogueItem, CountryProfile, DocumentTypeView, Employer, FirstApprovalPreview, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
@@ -45,7 +45,6 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	const flow = readFlow(cookies);
 	const offered = offeredServices(c.catalogue, c.countries, c.firstApproval);
 	const chosen = offered.filter((i) => flow.countries.includes(i.destination));
-	const passport = c.profile.documents.find((d) => d.status === 'Active' && d.documentType === 'P');
 	const profileDocs = c.uploads.filter((u) => u.destination === '*');
 	// ADR-063 (walkthrough item 12): the hosting country may withhold a document type from a destination; such a type is
 	// not asked for, and the review step warns before payment that the destination decides without it.
@@ -63,7 +62,7 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		return required.some((id) => !answers[id]);
 	});
 	const done: Record<Step, boolean> = {
-		details: !!c.profile.personal && !!passport,
+		details: !!c.profile.personal && passportReady(c.profile),
 		countries: chosen.length > 0,
 		requirements: chosen.length > 0 && missingDocs.length === 0 && !employerMissing && !answersMissing,
 		identity: c.profile.status === 'Active',

@@ -16,6 +16,9 @@ export interface DocumentView {
 	status: string;
 	chipStatus: string;
 	addedAt: string;
+	/** ADR-079: the traveller said this passport has no chip; an officer checks a picture of its page. */
+	withoutChip?: boolean;
+	hasPagePicture?: boolean;
 }
 
 export interface EvidenceView {
@@ -46,6 +49,8 @@ export interface ProfileView {
 	contact?: ContactDetails | null;
 	/** ADR-076: the passport photo and the selfie of the identity check, as the officers see them. */
 	photos?: { kind: 'passport' | 'live'; takenAt: string }[] | null;
+	/** ADR-079: the officer's check of a passport without a chip, with the note to the traveller. */
+	passportCheck?: { status: 'Open' | 'Accepted' | 'PictureRequested' | 'Refused'; sentAt: string; decidedAt: string | null; note: string | null } | null;
 	/** ADR-061: the residence permit this country's register confirmed (number masked). */
 	residence?: { country: string; permitNumberMasked: string; validUntil: string } | null;
 }

@@ -16,28 +16,42 @@ public static class FacePhotos
     private const string Prefix = "face:";
     private const string TripPrefix = "face:trip:";
 
+    private const string PagePrefix = "face:page:";
+
     /// <summary>The disclosed-field name under which the consent records the photos.</summary>
     public const string DisclosedField = "applicant.photos";
 
     /// <summary>One photo. Passport photos are usually 15 to 60 KB and a cropped selfie about the same.</summary>
     public const int MaxBytes = 1024 * 1024;
 
+    /// <summary>One picture of a passport page (ADR-079). It also travels to the face check in one internal message of at most 4 MB.</summary>
+    public const int MaxPageBytes = 3 * 1024 * 1024;
+
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     /// <summary>The code of a trip's selfie; <paramref name="tripId"/> is the trip at home, or the trip check at the destination.</summary>
     public static string Trip(Guid tripId) => $"{TripPrefix}{tripId:N}";
 
+    /// <summary>
+    /// ADR-079: the picture of the page of a passport without a chip, for the officers of the home country only. It has a
+    /// code of this family so that no list, package or upload treats it as a document of the traveller.
+    /// </summary>
+    public static string Page(Guid documentId) => $"{PagePrefix}{documentId:N}";
+
+    /// <summary>The passport a page picture shows; null for the other photos.</summary>
+    public static Guid? PageOf(string code) => code.StartsWith(PagePrefix, StringComparison.Ordinal) && Guid.TryParseExact(code[PagePrefix.Length..], "N", out var id) ? id : null;
+
     public static bool IsPhoto(string code) => code.StartsWith(Prefix, StringComparison.Ordinal);
 
     /// <summary>What an officer's page calls the photo: passport, live or trip.</summary>
-    public static string KindOf(string code) => code switch { Passport => "passport", Live => "live", _ => "trip" };
+    public static string KindOf(string code) => code switch { Passport => "passport", Live => "live", _ when PageOf(code) is not null => "page", _ => "trip" };
 
     /// <summary>The trip a trip selfie belongs to; null for the other photos.</summary>
     public static Guid? TripOf(string code) => code.StartsWith(TripPrefix, StringComparison.Ordinal) && Guid.TryParseExact(code[TripPrefix.Length..], "N", out var id) ? id : null;
 
     /// <summary>The format by content. Null for one a browser does not show (JPEG 2000 from some chips) or a file over the limit.</summary>
-    public static string? MediaTypeOf(ReadOnlySpan<byte> image) =>
-        image.Length is 0 or > MaxBytes ? null
+    public static string? MediaTypeOf(ReadOnlySpan<byte> image, int maxBytes = MaxBytes) =>
+        image.Length == 0 || image.Length > maxBytes ? null
         : image.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]) ? "image/jpeg"
         : image.StartsWith(Png) ? "image/png"
         : null;

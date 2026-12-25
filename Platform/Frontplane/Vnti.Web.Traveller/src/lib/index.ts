@@ -11,6 +11,7 @@ export const statusVariant = (status: string) =>
 		Active: 'success',
 		DuplicateReview: 'warning',
 		ContinuityReview: 'warning',
+		DocumentReview: 'warning',
 		CorrectionRequired: 'destructive',
 		Suspended: 'warning',
 		NotForwarded: 'destructive',

@@ -58,7 +58,7 @@ public sealed record ContinuityOutcome(ContinuityStatus Status, PersonalDetails?
 /// with a chip that passed Passive Authentication. Otherwise a reviewer decides and the profile is on hold. A case
 /// is never merged with another profile here: other matches are shown to the reviewer.
 /// </summary>
-public sealed class SvcIdentityContinuity(UnitOfWork vault, SvcAudit vaultAudit, FieldProtector protector, TimeProvider timeProvider)
+public sealed class SvcIdentityContinuity(UnitOfWork vault, SvcAudit vaultAudit, FieldProtector protector, HomeSettings home, TimeProvider timeProvider)
 {
     private const string Purpose = "identity-continuity";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -144,13 +144,20 @@ public sealed class SvcIdentityContinuity(UnitOfWork vault, SvcAudit vaultAudit,
             $"chip: {document.ChipStatus}",
             $"change: {@case.Change}",
         };
+        // ADR-079: nothing proves a passport without a chip but an officer looking at it.
         var automatic = kycPassed
+            && !document.WithoutChip
             && sameHolder == true
             && others.Count == 0
             && (@case.Change == ContinuityChange.Renewal || (@case.Change is ContinuityChange.Name or ContinuityChange.Nationality && document.ChipStatus == ChipStatus.Verified));
         if (!automatic && @case.Change is ContinuityChange.Name or ContinuityChange.Nationality && document.ChipStatus != ChipStatus.Verified)
         {
             findings.Add("a single change resolves automatically only with a chip that passed Passive Authentication");
+        }
+
+        if (document.WithoutChip)
+        {
+            findings.Add("the new passport has no chip: compare the picture of its page with the details");
         }
 
         if (@case.Change == ContinuityChange.NameAndNationality)
@@ -233,6 +240,10 @@ public sealed class SvcIdentityContinuity(UnitOfWork vault, SvcAudit vaultAudit,
         {
             Apply(@case, traveller, currentOf(traveller));
             traveller.Status = ProfileStatus.Active;
+            if (await session.GetAsync<TravelDocument>(@case.DocumentId, cancellationToken) is { WithoutChip: true } document)
+            {
+                await session.SaveAsync(SvcDocumentReview.OfficerCheck(document, home.Country, traveller.VettingBasis, now), cancellationToken);
+            }
         }
         else
         {

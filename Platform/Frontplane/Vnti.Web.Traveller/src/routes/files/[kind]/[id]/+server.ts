@@ -4,11 +4,12 @@ import { api } from '#lib/server/api.js';
 import { requireAccount } from '#lib/server/guard.js';
 import type { RequestHandler } from './$types';
 
-/** The traveller's own files, for the document viewer: uploads, financial documents and the two identity photos (ADR-076). */
+/** The traveller's own files, for the document viewer: uploads, financial documents the two identity photos (ADR-076) and the picture of a passport page (ADR-079). */
 const sources: Record<string, { id: RegExp; path: (id: string) => string }> = {
 	attachments: { id: /^[0-9a-f-]{36}$/i, path: (id) => `/api/traveller/attachments/${id}/content` },
 	financial: { id: /^[0-9a-f-]{36}$/i, path: (id) => `/api/traveller/financial/${id}/content` },
-	photos: { id: /^(passport|live)$/, path: (id) => `/api/traveller/profile/photos/${id}` }
+	photos: { id: /^(passport|live)$/, path: (id) => `/api/traveller/profile/photos/${id}` },
+	'passport-page': { id: /^[0-9a-f-]{36}$/i, path: (id) => `/api/traveller/profile/documents/${id}/page` }
 };
 
 export const GET: RequestHandler = async ({ locals, cookies, params, url }) => {

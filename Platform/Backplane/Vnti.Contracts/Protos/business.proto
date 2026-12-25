@@ -215,6 +215,8 @@ message IdentityVerificationRequest {
   optional PreviousDocument previous_document = 11;
   // ADR-075: the portrait from the passport chip (DG2), verified by the home service; only with a real provider's capture.
   optional bytes reference_portrait = 12;
+  // ADR-079: reference_portrait is a picture of the printed passport page, not the chip portrait.
+  bool printed_portrait = 13;
 }
 
 message ProviderEvidence {

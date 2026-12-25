@@ -3,7 +3,7 @@ import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
 import { message } from '@vnti/bff';
 import { api } from '#lib/server/api.js';
 import { i18n } from '#lib/i18n.js';
-import { beforeIdentityCheck } from '#lib/profile/documents.js';
+import { beforeIdentityCheck, MAX_PAGE_BYTES, underReview } from '#lib/profile/documents.js';
 import { isOccupationGroup } from '#lib/profile/occupations.js';
 import { isEmploymentStatus, namesCompany, needsRole } from '#lib/profile/employment.js';
 import type { Locale } from '@vnti/ui/i18n';
@@ -35,7 +35,9 @@ const documentFrom = (form: FormData) => ({
 	issuingCountry: text(form, 'issuingCountry').toUpperCase(),
 	// As the home service keeps it: a space or hyphen typed in the number is not part of it.
 	number: text(form, 'number').toUpperCase().replace(/[^\p{L}\p{N}]/gu, ''),
-	expiresOn: text(form, 'expiresOn')
+	expiresOn: text(form, 'expiresOn'),
+	// ADR-079: a passport without a chip is accepted by an officer who sees a picture of its page.
+	withoutChip: text(form, 'chip') === 'no'
 });
 
 /**
@@ -57,13 +59,37 @@ async function putPersonal(cookies: Cookies, form: FormData) {
  * Saves the passport fields that stand in one form with the rest. They show the passport in use, so they are sent only
  * when one was changed; empty fields keep what is there.
  */
-async function putDocument(cookies: Cookies, form: FormData) {
+async function putDocument(cookies: Cookies, form: FormData, locale: Locale) {
 	const typed = documentFrom(form);
-	if (!typed.number) return;
+	if (typed.number) await putTyped(cookies, form, typed, locale);
+	await putPassportPage(cookies, form, locale);
+}
+
+async function putTyped(cookies: Cookies, form: FormData, typed: ReturnType<typeof documentFrom>, locale: Locale) {
+	if (typed.documentType === 'P' && !text(form, 'chip')) throw new Error(i18n(locale).t('profile.passport.chipRequired'));
 	const profile = await api.call<ProfileView>(cookies, '/api/traveller/profile');
 	const now = profile.documents.find((d) => d.status === 'Active' && d.documentType === typed.documentType);
-	if (now && now.number === typed.number && now.issuingCountry === typed.issuingCountry && now.expiresOn === typed.expiresOn) return;
+	if (now && now.number === typed.number && now.issuingCountry === typed.issuingCountry && now.expiresOn === typed.expiresOn && !!now.withoutChip === typed.withoutChip) return;
 	await api.call(cookies, '/api/traveller/profile/documents', { method: 'POST', body: JSON.stringify(typed) });
+}
+
+/** ADR-079: sends the picture of the passport page when one was chosen; a passport without a chip needs it. */
+async function putPassportPage(cookies: Cookies, form: FormData, locale: Locale) {
+	const { t } = i18n(locale);
+	const file = form.get('passportPage');
+	const chosen = file instanceof File && file.size > 0 ? file : null;
+	if (!chosen && text(form, 'chip') !== 'no') return;
+	const profile = await api.call<ProfileView>(cookies, '/api/traveller/profile');
+	const passport = profile.documents.find((d) => d.status === 'Active' && d.documentType === 'P');
+	if (!passport?.withoutChip) return;
+	if (!chosen) {
+		if (passport.hasPagePicture) return;
+		throw new Error(t('profile.passport.pageRequired'));
+	}
+	if (!['image/jpeg', 'image/png'].includes(chosen.type)) throw new Error(t('profile.passport.pageType'));
+	if (chosen.size > MAX_PAGE_BYTES) throw new Error(t('profile.passport.pageSize'));
+	const contentBase64 = Buffer.from(await chosen.arrayBuffer()).toString('base64');
+	await api.call(cookies, `/api/traveller/profile/documents/${passport.id}/page`, { method: 'POST', body: JSON.stringify({ mediaType: chosen.type, contentBase64 }) });
 }
 
 export async function savePersonal({ request, cookies }: Event) {
@@ -194,7 +220,7 @@ export async function saveProfile({ request, cookies, locals }: Event) {
 	};
 	const failed =
 		(await step('personal', () => putPersonal(cookies, form))) ??
-		(await step('document', () => putDocument(cookies, form))) ??
+		(await step('document', () => putDocument(cookies, form, locals.locale))) ??
 		(contact.contact !== undefined ? await step('contact', () => api.call(cookies, '/api/traveller/profile/contact', { method: 'PUT', body: JSON.stringify({ contact: contact.contact }) })) : null);
 	if (failed) return failed;
 	// Ahmad 22 December 2026: names and financial files are saved with the rest of the profile.
@@ -256,7 +282,7 @@ async function saveFinancialFrom(form: FormData, cookies: Cookies, locale: Local
 }
 
 /** The guided application's first step (ADR-063 item 18): personal details and passport, saved together. */
-export async function saveDetails({ request, cookies }: Event) {
+export async function saveDetails({ request, cookies, locals }: Event) {
 	const form = await request.formData();
 	try {
 		await putPersonal(cookies, form);
@@ -264,7 +290,7 @@ export async function saveDetails({ request, cookies }: Event) {
 		return fail(400, { section: 'personal', error: message(error) });
 	}
 	try {
-		await putDocument(cookies, form);
+		await putDocument(cookies, form, locals.locale);
 	} catch (error) {
 		return fail(400, { section: 'document', error: message(error) });
 	}
@@ -328,7 +354,7 @@ export async function checkIdentity(cookies: Cookies, locale: Locale, faceToken:
 	} catch (error) {
 		return message(error);
 	}
-	if (profile.status === 'Active' || profile.status === 'DuplicateReview' || profile.status === 'ContinuityReview') return null;
+	if (profile.status === 'Active' || underReview(profile)) return null;
 	const { t, status } = i18n(locale);
 	const latest = new Map<string, ProfileView['evidence'][number]>();
 	for (const e of profile.evidence) {

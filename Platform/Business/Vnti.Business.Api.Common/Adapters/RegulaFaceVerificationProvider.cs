@@ -44,6 +44,7 @@ public sealed record RegulaFaceOptions(Uri? BaseUrl, decimal MatchThreshold)
 public sealed class RegulaFaceVerificationProvider(HttpClient http, decimal matchThreshold, ILogger<RegulaFaceVerificationProvider> logger) : IIdentityVerificationProvider
 {
     // Regula image source types: https://docs.regulaforensics.com/develop/face-sdk/web-service/development/enums/image-source/
+    private const int DocumentPrinted = 1;
     private const int DocumentRfid = 2;
     private const int Live = 3;
     private const int Confirmed = 0;
@@ -65,14 +66,14 @@ public sealed class RegulaFaceVerificationProvider(HttpClient http, decimal matc
         ArgumentNullException.ThrowIfNull(request);
         if (!FaceCaptureToken.TryParse(request.FaceToken, out var capture) || request.ReferencePortrait is not { Length: > 0 } portrait)
         {
-            throw new ArgumentException("A real face capture and the chip portrait are required.", nameof(request));
+            throw new ArgumentException("A real face capture and a passport portrait are required.", nameof(request));
         }
 
         try
         {
             var liveness = await LivenessAsync(capture, cancellationToken);
             var (match, photos) = liveness.Outcome == "Passed"
-                ? await MatchAsync(capture, portrait, cancellationToken)
+                ? await MatchAsync(capture, portrait, request.PrintedPortrait, cancellationToken)
                 : (new ProviderEvidence("FaceMatch", "NotChecked", null, capture.TransactionId, BiometricModalities.Face, "not compared: the liveness check did not pass"), null);
             await DeleteAsync(capture, cancellationToken);
             return new IdentityVerificationResult(providerId, "NotSupported", [liveness, match], Photos: photos);
@@ -112,13 +113,13 @@ public sealed class RegulaFaceVerificationProvider(HttpClient http, decimal matc
         ProviderEvidence Liveness(string outcome, string method) => new("Liveness", outcome, null, capture.TransactionId, BiometricModalities.Face, method);
     }
 
-    private async Task<(ProviderEvidence Match, IdentityPhotos? Photos)> MatchAsync(FaceCaptureToken capture, byte[] portrait, CancellationToken cancellationToken)
+    private async Task<(ProviderEvidence Match, IdentityPhotos? Photos)> MatchAsync(FaceCaptureToken capture, byte[] portrait, bool printed, CancellationToken cancellationToken)
     {
         var body = new
         {
             images = new object[]
             {
-                new { index = 0, type = DocumentRfid, data = Convert.ToBase64String(portrait) },
+                new { index = 0, type = printed ? DocumentPrinted : DocumentRfid, data = Convert.ToBase64String(portrait) },
                 new { index = 1, type = Live, livenessTransactionId = capture.TransactionId },
             },
             outputImageParams = new { crop = new { type = AlignThreeByFour, size = new[] { 300, 400 } } },
@@ -142,7 +143,7 @@ public sealed class RegulaFaceVerificationProvider(HttpClient http, decimal matc
         }
 
         var confidence = Math.Round((decimal)similarity, 4, MidpointRounding.ToZero);
-        return (Match(confidence >= matchThreshold ? "Passed" : "Failed", confidence, FormattableString.Invariant($"live face compared with the chip portrait (DG2), threshold {matchThreshold}")),
+        return (Match(confidence >= matchThreshold ? "Passed" : "Failed", confidence, FormattableString.Invariant($"live face compared with {(printed ? "the photo on the picture of the passport page" : "the chip portrait (DG2)")}, threshold {matchThreshold}")),
             new IdentityPhotos(Crop(0), Crop(1)));
 
         // A missing or unreadable crop leaves the photo out; the comparison stands.

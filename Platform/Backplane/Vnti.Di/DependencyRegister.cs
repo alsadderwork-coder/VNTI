@@ -409,6 +409,7 @@ public static class DependencyRegister
         services.AddScoped(sp => Vault<SvcFacePhotos>(sp));
         services.AddScoped(sp => Vault<SvcProfile>(sp));
         services.AddScoped(sp => Vault<SvcDuplicateReview>(sp));
+        services.AddScoped(sp => Vault<SvcDocumentReview>(sp));
         services.AddSingleton<CatalogueCache>();
         services.AddScoped<SvcCatalogue>();
         // ADR-073: the operator's shared traveller home page content, pulled and checked against the pinned key.

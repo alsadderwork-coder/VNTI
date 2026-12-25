@@ -30,6 +30,8 @@ main home GET /api/platform/audit/head audit.read
 main home GET /api/platform/audit/verify audit.read
 main home GET /api/platform/continuity dedup.review
 main home GET /api/platform/data-requests data-requests.decide
+main home GET /api/platform/document-reviews dedup.review
+main home GET /api/platform/documents/{documentId:guid}/page dedup.review
 main home GET /api/platform/duplicates dedup.review
 main home GET /api/platform/integrations platform.staff
 main home GET /api/platform/integrations/health platform.staff
@@ -59,6 +61,7 @@ main home GET /api/traveller/financial profile.self
 main home GET /api/traveller/financial/{id:guid}/content profile.self
 main home GET /api/traveller/profile profile.self
 main home GET /api/traveller/profile/continuity profile.self
+main home GET /api/traveller/profile/documents/{id:guid}/page profile.self
 main home GET /api/traveller/profile/employer profile.self
 main home GET /api/traveller/profile/photos/{kind} profile.self
 main home GET /api/traveller/session profile.self
@@ -75,6 +78,7 @@ main home GET /shared-content anonymous
 main home GET /wallet/trust-anchors anonymous
 main home POST /api/platform/continuity/{id:guid}/decide dedup.review
 main home POST /api/platform/data-requests/{id:guid}/decide data-requests.decide
+main home POST /api/platform/document-reviews/{id:guid}/decide dedup.review
 main home POST /api/platform/duplicates/{id:guid}/resolve dedup.review
 main home POST /api/platform/pkd/sources trust-store.sync
 main home POST /api/platform/pkd/sources/{id:guid}/delete trust-store.sync
@@ -115,6 +119,7 @@ main home POST /api/traveller/profile/chip/challenge profile.self
 main home POST /api/traveller/profile/continuity profile.self
 main home POST /api/traveller/profile/continuity/withdraw profile.self
 main home POST /api/traveller/profile/documents profile.self
+main home POST /api/traveller/profile/documents/{id:guid}/page profile.self
 main home POST /api/traveller/profile/identity-capture profile.self
 main home POST /api/traveller/profile/verify-identity profile.self
 main home POST /api/traveller/submissions profile.self

@@ -36,7 +36,7 @@
 		History,
 		ShieldCheck,
 		Network,
-		Settings2, LayoutList, FormInput, LogOut, Copy, IdCard, Inbox, KeyRound, FileSearch, Cable, Gauge, CloudDownload, Blocks, ListTree } from '@lucide/svelte';
+		Settings2, LayoutList, FormInput, LogOut, BookUser, Copy, IdCard, Inbox, KeyRound, FileSearch, Cable, Gauge, CloudDownload, Blocks, ListTree } from '@lucide/svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -85,6 +85,7 @@
 		const profiles = t('nav.group.profiles');
 		const addHome = (permission: string, item: NavItem) => add(permission, item);
 		addHome(HP.duplicates, { href: '/profiles/duplicates', label: t('nav.profiles.duplicates'), icon: Copy, group: profiles });
+		addHome(HP.duplicates, { href: '/profiles/passports', label: t('nav.profiles.passports'), icon: BookUser, group: profiles });
 		addHome(HP.duplicates, { href: '/profiles/continuity', label: t('nav.profiles.continuity'), icon: IdCard, group: profiles });
 		addHome(HP.dataRequests, { href: '/profiles/data-requests', label: t('nav.profiles.dataRequests'), icon: Inbox, group: profiles });
 		addHome(HP.trustStore, { href: '/profiles/trust-store', label: t('nav.profiles.trustStore'), icon: KeyRound, group: profiles });

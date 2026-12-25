@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -31,6 +32,29 @@ public sealed class RegulaFaceTests
         })) { BaseAddress = new Uri("http://face-api/") };
         var result = await new RegulaFaceVerificationProvider(http, 0.75m, NullLogger<RegulaFaceVerificationProvider>.Instance).VerifyAsync("regula-face", Request(), TestContext.Current.CancellationToken);
         return (result, calls);
+    }
+
+    /// <summary>ADR-079: 1 is a printed document page and 2 the chip, in the vendor's image source list; the comparison depends on it.</summary>
+    [Theory]
+    [InlineData(false, 2, "chip portrait")]
+    [InlineData(true, 1, "passport page")]
+    public async Task The_provider_is_told_whether_the_portrait_is_printed(bool printed, int type, string method)
+    {
+        JsonElement sent = default;
+        using var http = new HttpClient(new Stub(r =>
+        {
+            if (r.Method == HttpMethod.Post)
+            {
+                using var body = JsonDocument.Parse(r.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+                sent = body.RootElement.Clone();
+            }
+
+            return r.Method == HttpMethod.Delete ? new(HttpStatusCode.NoContent)
+                : new(HttpStatusCode.OK) { Content = new StringContent(r.Method == HttpMethod.Get ? Liveness : Match("0.9"), Encoding.UTF8, "application/json") };
+        })) { BaseAddress = new Uri("http://face-api/") };
+        var result = await new RegulaFaceVerificationProvider(http, 0.75m, NullLogger<RegulaFaceVerificationProvider>.Instance).VerifyAsync("regula-face", Request() with { PrintedPortrait = printed }, TestContext.Current.CancellationToken);
+        Assert.Equal(type, sent.GetProperty("images")[0].GetProperty("type").GetInt32());
+        Assert.Contains(method, result.Evidence.Single(e => e.Kind == "FaceMatch").Method, StringComparison.Ordinal);
     }
 
     private static string Match(string similarity, int code = 0) => $$"""{"code":{{code}},"results":[{"firstIndex":0,"secondIndex":1,"similarity":{{similarity}}}]}""";
