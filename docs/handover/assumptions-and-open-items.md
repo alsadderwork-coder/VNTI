@@ -444,6 +444,7 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A434 | No automatic repeat | After a lost connection the traveller returns to the form and decides; after a timeout the app says the step may have arrived | Implementation choice, ADR-078 |
 | A435 | Service refusals | A refusal the traveller can act on stays on the form or in a message; the error page is for services that cannot be reached or fail | Implementation choice |
 | A436 | Screenshots on the emulator | A test build on an emulator allows screenshots so CI can show the screens; phones and release builds do not | Implementation choice, ADR-078 |
+| A437 | Demo travellers switch | `VNTI_DEMO_TRAVELLERS`: off on the local stack (creation after start and the sign-in list), on in the hosted demo; existing travellers are not deleted | Off is Ahmad's decision, 25 December 2026; the switch, its name and "on" for the hosted demo are my reading of "list it in the last step to turn it on again" |
 
 ## Open items that need Ahmad or real environments
 
@@ -504,3 +505,4 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O53 | Legal confirmation, per country, that its legal basis and exchange agreements cover receiving and keeping travellers' face photos (ADR-076) | Ahmad and each government |
 | O54 | Official colour values and any national branding rules, per country (ADR-077) | Each government, through Country settings |
 | O55 | The new first screens, opening and waiting screen on a real phone, and with TalkBack; the emulator in CI covers the first screens only | Ahmad |
+| O56 | LAST STEP before the demo or deployment: turn the 12 demo travellers on again. Hosted demo: check `VNTI_DEMO_TRAVELLERS=true` in `Platform/Cloud/.env`, then that `https://sim.<domain>/seed` reads "done". A demo from the local stack: start with `VNTI_DEMO_TRAVELLERS=true`. Never on a real deployment | Before the demo |

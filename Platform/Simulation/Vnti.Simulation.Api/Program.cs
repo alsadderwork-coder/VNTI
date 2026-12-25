@@ -113,8 +113,10 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 // Demo data: status, and a manual re-run (idempotent: existing demo travellers are skipped).
 app.MapGet("/seed", (DemoSeeder seeder, DemoSeedOptions seed) => Results.Content(Html.Page("Demo data", $"""
     <p>Status: {WebUtility.HtmlEncode(seeder.LastRunStatus)}</p>
-    <p>{(seed.Enabled ? $"{seed.Travellers} synthetic travellers (demo01@travellers.vnti.test and on) are created through the home's public APIs at start-up. Their sign-in details are on the traveller portal's sign-in page." : "Demo data is off (Simulator__Seed__Enabled).")}</p>
-    <form method="post" action="/seed/v1/demo"><button>Run again</button></form>
+    <p>{(!seed.Enabled ? "Demo data is off (Simulator__Seed__Enabled)."
+        : seed.AtStartup ? $"{seed.Travellers} synthetic travellers (demo01@travellers.vnti.test and on) are created through the home's public APIs at start-up. Their sign-in details are on the traveller portal's sign-in page."
+        : $"The {seed.Travellers} synthetic travellers (demo01@travellers.vnti.test and on) are not created at start-up on this stack (VNTI_DEMO_TRAVELLERS). The button creates them now, which takes a few minutes; their password is in secrets/credentials.txt.")}</p>
+    <form method="post" action="/seed/v1/demo"><button>{(seed.AtStartup ? "Run again" : "Create them now")}</button></form>
     """), "text/html"));
 app.MapPost("/seed/v1/demo", async (DemoSeeder seeder, DemoSeedOptions seed, CancellationToken ct) =>
 {

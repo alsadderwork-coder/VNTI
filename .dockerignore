@@ -8,3 +8,5 @@
 Platform/Cloud/secrets
 Platform/Cloud/local
 docs
+# Tests are not part of an image: a test change does not build it again.
+Platform/Backplane/Vnti.UnitTests

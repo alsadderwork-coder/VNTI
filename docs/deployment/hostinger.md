@@ -62,6 +62,7 @@ The proxy (Caddy) obtains a Let's Encrypt certificate for each name the first ti
    cp hosted.env.example .env
    nano .env        # VNTI_DOMAIN, VNTI_ACME_EMAIL, VNTI_COUNTRIES
    ```
+   Leave `VNTI_DEMO_TRAVELLERS=true` in `.env`: the 12 demo travellers are off on the local stack and the demo needs them (hand-over O56).
 5. **Start.** The first build takes a while.
    ```sh
    docker compose -f docker-compose.yml -f docker-compose.hosted.yml up -d --build
@@ -74,7 +75,7 @@ The proxy (Caddy) obtains a Let's Encrypt certificate for each name the first ti
    docker run --rm --network host -v /opt/vnti:/w -w /w \
      -e VNTI_SMOKE_DOMAIN=<your domain> -e VNTI_COUNTRIES=JM,TT,BB,JO node:22 node Platform/Cloud/ops/smoke.mjs
    ```
-   It ends with "All checks passed". The first run may wait while certificates are issued.
+   It ends with "All checks passed". The first run may wait while certificates are issued. Then open `https://sim.<domain>/seed`: after a few minutes it reads "done: 12 new demo traveller(s)".
 7. **Sign in.** The demo accounts are in `secrets/credentials.txt` and `secrets/test-users-*.json`; treat them like passwords. Travellers register themselves, and their codes arrive in the simulator mailbox (`https://sim.<domain>/mailbox`).
 
 ## Protect the demo
