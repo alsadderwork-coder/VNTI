@@ -74,6 +74,9 @@ public static class MauiProgram
         builder.Services.AddTransient<PresentPage>();
         builder.Services.AddTransient<ProfilePage>();
         builder.Services.AddTransient<ApplyPage>();
+        builder.Services.AddTransient<ApplicationFlowPage>();
+        builder.Services.AddTransient<ServicesPage>();
+        builder.Services.AddTransient<DataPage>();
         builder.Services.AddTransient<ApplicationsPage>();
         builder.Services.AddTransient<TripsPage>();
         builder.Services.AddTransient<CardPage>();

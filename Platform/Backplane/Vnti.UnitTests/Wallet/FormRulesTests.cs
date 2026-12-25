@@ -1,11 +1,15 @@
+using Vnti.Core.Domain.Enums;
 using Vnti.Infra.Security;
 using Vnti.Wallet.Core.Forms;
+using Vnti.Wallet.Core.Texts;
 
 namespace Vnti.UnitTests.Wallet;
 
 /// <summary>What the app checks before it calls a service (FR-APP-064, FR-APP-066).</summary>
 public class FormRulesTests
 {
+    private static readonly FieldRules Rules = new(TextCatalogue.For("en"));
+
     [Theory]
     [InlineData("name@example.com", true)]
     [InlineData("  name@example.com ", true)]
@@ -20,37 +24,51 @@ public class FormRulesTests
     [InlineData("na me@example.com", false)]
     [InlineData("a@b@example.com", false)]
     public void An_email_needs_a_name_and_a_domain(string? value, bool accepted) =>
-        Assert.Equal(accepted, FieldRules.Email(value) is null);
+        Assert.Equal(accepted, Rules.Email(value) is null);
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(14)]
-    [InlineData(15)]
-    [InlineData(128)]
-    [InlineData(129)]
-    public void The_password_rule_is_the_home_services_rule(int length)
+    [InlineData("", false)]
+    [InlineData("Abcde1!", false)]
+    [InlineData("Abcdef1!", true)]
+    [InlineData("abcdef1!", false)]
+    [InlineData("ABCDEF1!", false)]
+    [InlineData("Abcdefg!", false)]
+    [InlineData("Abcdefg1", false)]
+    [InlineData("Abcdef 1", false)]
+    [InlineData("a long sentence without the four kinds", false)]
+    public void The_password_rule_is_the_home_services_rule_for_travellers(string password, bool accepted)
     {
-        var password = new string('x', length);
-        Assert.Equal(PasswordHasher.CheckPolicy(password) is null, FieldRules.NewPassword(password) is null);
+        Assert.Equal(accepted, PasswordHasher.CheckPolicy(password, AccountKind.Traveller) is null);
+        Assert.Equal(accepted, Rules.NewPassword(password) is null);
+    }
+
+    [Fact]
+    public void A_password_has_at_most_128_characters()
+    {
+        var longest = "Aa1!" + new string('x', 124);
+        Assert.Null(Rules.NewPassword(longest));
+        Assert.Null(PasswordHasher.CheckPolicy(longest, AccountKind.Traveller));
+        Assert.NotNull(Rules.NewPassword(longest + "x"));
+        Assert.NotNull(PasswordHasher.CheckPolicy(longest + "x", AccountKind.Traveller));
+    }
+
+    [Theory]
+    [InlineData(AccountKind.Officer)]
+    [InlineData(AccountKind.Platform)]
+    public void Staff_passwords_keep_15_characters_and_need_no_kinds(AccountKind kind)
+    {
+        Assert.NotNull(PasswordHasher.CheckPolicy("Abcdef1!", kind));
+        Assert.NotNull(PasswordHasher.CheckPolicy(new string('x', 14), kind));
+        Assert.Null(PasswordHasher.CheckPolicy(new string('x', 15), kind));
     }
 
     [Fact]
     public void The_confirmation_must_equal_the_password()
     {
-        Assert.Null(FieldRules.Confirmation("same", "same"));
-        Assert.NotNull(FieldRules.Confirmation("Same", "same"));
-        Assert.NotNull(FieldRules.Confirmation("", "same"));
+        Assert.Null(Rules.Confirmation("same", "same"));
+        Assert.NotNull(Rules.Confirmation("Same", "same"));
+        Assert.NotNull(Rules.Confirmation("", "same"));
     }
-
-    [Theory]
-    [InlineData("JOR", true)]
-    [InlineData("jor", true)]
-    [InlineData("D", false)]
-    [InlineData("JO", false)]
-    [InlineData("J1R", false)]
-    [InlineData("", false)]
-    public void A_country_code_is_as_printed_in_the_passport(string value, bool accepted) =>
-        Assert.Equal(accepted, FieldRules.CountryCode(value, "Enter the country.") is null);
 
     [Theory]
     [InlineData("1", true)]
@@ -58,17 +76,28 @@ public class FormRulesTests
     [InlineData("0", false)]
     [InlineData("-3", false)]
     [InlineData("2.5", false)]
+    [InlineData("91", false)]
     [InlineData("", false)]
     public void A_stay_is_a_whole_number_of_days(string value, bool accepted) =>
-        Assert.Equal(accepted, FieldRules.WholeNumber(value, 1, "Enter the length of stay.") is null);
+        Assert.Equal(accepted, Rules.WholeNumber(value, 1, 90) is null);
 
     [Theory]
-    [InlineData("2027-03-25", true)]
-    [InlineData("", true)]
-    [InlineData("25-03-2027", false)]
-    [InlineData("2027-02-30", false)]
-    public void A_typed_date_is_year_month_day(string value, bool accepted) =>
-        Assert.Equal(accepted, FieldRules.Date(value) is null);
+    [InlineData("AB12", true)]
+    [InlineData(" AB12 ", true)]
+    [InlineData("AB1", false)]
+    [InlineData("", false)]
+    public void A_permit_number_has_4_to_30_characters(string value, bool accepted) =>
+        Assert.Equal(accepted, Rules.PermitNumber(value) is null);
+
+    [Theory]
+    [InlineData("ab 123-45", "AB12345")]
+    [InlineData(null, "")]
+    public void A_passport_number_has_letters_and_digits_only(string? typed, string kept) =>
+        Assert.Equal(kept, FieldRules.DocumentNumber(typed));
+
+    [Fact]
+    public void A_rule_speaks_the_readers_language() =>
+        Assert.Equal(TextCatalogue.For("ar").T("app.rule.required"), new FieldRules(TextCatalogue.For("ar")).Filled(""));
 
     [Fact]
     public void Nothing_continues_before_a_nationality_is_chosen()

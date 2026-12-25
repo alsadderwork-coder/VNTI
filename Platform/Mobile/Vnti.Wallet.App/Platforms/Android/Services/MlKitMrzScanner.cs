@@ -9,41 +9,34 @@ using Xamarin.Google.MLKit.Vision.Text.Latin;
 namespace Vnti.Wallet.App.Droid;
 
 /// <summary>
-/// MRZ from a photo of the data page with Google ML Kit text recognition (bundled Latin model, on device: the
-/// photo is not uploaded). A camera photo is deleted after recognition; a gallery picture stays where it was
-/// (the app does not delete it). The traveller checks the fields before use.
+/// MRZ from a picture of the data page with Google ML Kit text recognition (bundled Latin model, on the device). The
+/// traveller checks the fields it fills.
 /// </summary>
 public sealed class MlKitMrzScanner : IMrzScanner
 {
     public bool IsAvailable => true;
 
-    public async Task<ScannedMrz?> ScanAsync(bool fromGallery, CancellationToken ct)
+    public async Task<ScannedMrz?> ReadAsync(byte[] picture, CancellationToken ct)
     {
-        var photo = fromGallery
-            ? (await MediaPicker.Default.PickPhotosAsync(new MediaPickerOptions { Title = "Picture of the passport data page" })).FirstOrDefault()
-            : await MediaPicker.Default.CapturePhotoAsync(new MediaPickerOptions { Title = "Photo of the passport data page" });
-        if (photo is null)
+        // The picture was already turned upright when it was chosen (PickedFiles).
+        using var bitmap = await global::Android.Graphics.BitmapFactory.DecodeByteArrayAsync(picture, 0, picture.Length);
+        if (bitmap is null)
         {
             return null;
         }
 
+        using var recognizer = TextRecognition.GetClient(TextRecognizerOptions.DefaultOptions);
+        var listener = new Listener();
+        recognizer.Process(InputImage.FromBitmap(bitmap, 0)).AddOnSuccessListener(listener).AddOnFailureListener(listener);
         try
         {
-            var image = InputImage.FromFilePath(Platform.AppContext, global::Android.Net.Uri.FromFile(new Java.IO.File(photo.FullPath))!);
-            using var recognizer = TextRecognition.GetClient(TextRecognizerOptions.DefaultOptions);
-            var listener = new Listener();
-            recognizer.Process(image).AddOnSuccessListener(listener).AddOnFailureListener(listener);
             var text = await listener.Task.WaitAsync(ct);
-            var lines = text.TextBlocks.SelectMany(b => b.Lines).Select(l => l.Text ?? string.Empty);
-            return MrzText.FindScanned(lines, DateOnly.FromDateTime(DateTime.UtcNow));
+            return MrzText.FindScanned(text.TextBlocks.SelectMany(b => b.Lines).Select(l => l.Text ?? string.Empty), DateOnly.FromDateTime(DateTime.UtcNow));
         }
-        finally
+        catch (Java.Lang.Exception)
         {
-            // Only the camera photo is the app's own; a gallery picture is left where the traveller keeps it.
-            if (!fromGallery)
-            {
-                File.Delete(photo.FullPath);
-            }
+            // Not readable: the traveller types the details.
+            return null;
         }
     }
 

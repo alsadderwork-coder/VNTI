@@ -46,6 +46,25 @@ public sealed class SvcFacePhotos(UnitOfWork vault, SvcAudit vaultAudit, FieldPr
     public async Task<AttachmentV1?> KeepForTripAsync(Guid travellerId, Guid tripId, byte[]? live, CancellationToken cancellationToken) =>
         await SaveAsync(travellerId, FacePhotos.Trip(tripId), live, cancellationToken) ? ToMessage(await FindAsync(travellerId, FacePhotos.Trip(tripId), cancellationToken), live!) : null;
 
+    /// <summary>ADR-079: keeps the picture of the page of a passport without a chip. False when it is not a JPEG or PNG within the limit.</summary>
+    public Task<bool> KeepPageAsync(Guid travellerId, Guid documentId, byte[] image, CancellationToken cancellationToken) =>
+        SaveAsync(travellerId, FacePhotos.Page(documentId), image, cancellationToken);
+
+    public async Task<byte[]?> PageAsync(Guid travellerId, Guid documentId, CancellationToken cancellationToken) =>
+        await FindAsync(travellerId, FacePhotos.Page(documentId), cancellationToken) is { } row ? await ContentAsync(row, cancellationToken) : null;
+
+    /// <summary>A replaced or removed passport takes its page picture with it.</summary>
+    public Task RemovePageAsync(Guid travellerId, Guid documentId, CancellationToken cancellationToken) =>
+        SaveAsync(travellerId, FacePhotos.Page(documentId), null, cancellationToken);
+
+    /// <summary>The passports of the travellers that have a page picture.</summary>
+    public async Task<HashSet<Guid>> PagesAsync(IReadOnlyCollection<Guid> travellerIds, CancellationToken cancellationToken)
+    {
+        var pages = FacePhotos.Page(Guid.Empty)[..^32];
+        var codes = await vault.Session.Query<TravellerAttachment>().Where(a => travellerIds.Contains(a.TravellerId) && a.RequirementCode.StartsWith(pages)).Select(a => a.RequirementCode).ToListAsync(cancellationToken);
+        return [.. codes.Select(FacePhotos.PageOf).OfType<Guid>()];
+    }
+
     /// <summary>The photos an application carries, as they are now.</summary>
     public async Task<IReadOnlyList<AttachmentV1>?> ForPackageAsync(Guid travellerId, CancellationToken cancellationToken)
     {
@@ -122,7 +141,7 @@ public sealed class SvcFacePhotos(UnitOfWork vault, SvcAudit vaultAudit, FieldPr
             await session.DeleteAsync(old, cancellationToken);
         }
 
-        if (image is null || FacePhotos.MediaTypeOf(image) is not { } mediaType)
+        if (image is null || FacePhotos.MediaTypeOf(image, FacePhotos.PageOf(code) is null ? FacePhotos.MaxBytes : FacePhotos.MaxPageBytes) is not { } mediaType)
         {
             return false;
         }

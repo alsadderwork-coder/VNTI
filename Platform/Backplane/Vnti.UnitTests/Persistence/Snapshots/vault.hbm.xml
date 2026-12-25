@@ -212,6 +212,7 @@
     <property name="ChipStatus" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.ChipStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
       <column name="chip_status" not-null="true" unique="false" sql-type="text" />
     </property>
+    <property name="WithoutChip" column="without_chip" not-null="true" />
     <property name="SupersededBy" column="superseded_by" />
     <property name="AddedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="added_at" not-null="true" />
     <property name="ChipSod">
@@ -321,6 +322,25 @@
     </property>
     <property name="Reason">
       <column name="reason" unique="false" sql-type="text" />
+    </property>
+    <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
+    <property name="ResolvedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="resolved_at" />
+  </class>
+  <class name="DocumentReview" table="document_review">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <version name="Version" column="version" />
+    <property name="TravellerId" column="traveller_id" not-null="true" />
+    <property name="DocumentId" column="document_id" not-null="true" />
+    <property name="Status" type="NHibernate.Type.EnumStringType`1[[Vnti.Core.Domain.Enums.DocumentReviewStatus, Vnti.Core, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4">
+      <column name="status" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ReviewedBy">
+      <column name="reviewed_by" unique="false" sql-type="text" />
+    </property>
+    <property name="Note">
+      <column name="note" unique="false" sql-type="text" />
     </property>
     <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="ResolvedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="resolved_at" />

@@ -1,4 +1,3 @@
-using Vnti.Wallet.App.Services;
 using Vnti.Wallet.Core;
 
 namespace Vnti.Wallet.App.Pages;
@@ -10,15 +9,15 @@ public sealed class CredentialsPage : ContentPage
     private readonly ICredentialStore _store;
     private readonly DeepLinkRouter _router;
     private readonly VerticalStackLayout _list = new() { Spacing = 12 };
-    private readonly Entry _link = new() { Placeholder = "Paste an offer or request link" };
+    private readonly Entry _link = new() { Placeholder = L.T("app.wallet.linkHint"), FlowDirection = FlowDirection.LeftToRight };
 
     public CredentialsPage(WalletClient wallet, ICredentialStore store, DeepLinkRouter router, IServiceProvider services)
     {
         _wallet = wallet;
         _store = store;
         _router = router;
-        Title = "Authorisations";
-        var open = new Button { Text = "Open link" };
+        Title = L.T("app.nav.credentials");
+        var open = new Button { Text = L.T("app.wallet.openLink") };
         open.Clicked += async (_, _) =>
         {
             if (!string.IsNullOrWhiteSpace(_link.Text))
@@ -27,7 +26,7 @@ public sealed class CredentialsPage : ContentPage
                 _link.Text = string.Empty;
             }
         };
-        var scan = new Button { Text = "Scan QR code" };
+        var scan = new Button { Text = L.T("app.wallet.scan") };
         scan.Clicked += async (_, _) => await Navigation.PushAsync(services.GetRequiredService<ScanPage>());
         _router.CredentialsChanged += async (_, _) => await RefreshAsync();
         Content = new ScrollView
@@ -38,18 +37,16 @@ public sealed class CredentialsPage : ContentPage
                 Spacing = 16,
                 Children =
                 {
-                    new Label { Text = "Destination authorisations you hold. Each one is shown to a verifier only when you approve it.", Style = Caption },
+                    Ui.Note(L.T("app.wallet.lead")),
                     _list,
                     scan,
-                    new BoxView { HeightRequest = 1, Color = Colors.LightGray },
+                    new BoxView { HeightRequest = 1 }.Themed(BoxView.ColorProperty, "Outline"),
                     _link,
                     open,
                 },
             },
         };
     }
-
-    private static Style? Caption => Application.Current?.Resources.TryGetValue("Caption", out var style) == true ? style as Style : null;
 
     protected override async void OnAppearing()
     {
@@ -63,37 +60,26 @@ public sealed class CredentialsPage : ContentPage
         _list.Children.Clear();
         if (credentials.Count == 0)
         {
-            _list.Children.Add(new Label { Text = "No authorisations yet. Open a granted application and tap Add to wallet, or scan the offer's QR code." });
+            _list.Children.Add(new Label { Text = L.T("app.wallet.none") });
             return;
         }
 
         foreach (var credential in credentials)
         {
-            var remove = new Button { Text = "Remove", BackgroundColor = Colors.Transparent, TextColor = Colors.DarkRed, HorizontalOptions = LayoutOptions.End };
+            var remove = new Button { Text = L.T("trips.remove"), Style = Ui.Style("DangerButton"), HorizontalOptions = LayoutOptions.End };
             remove.Clicked += async (_, _) =>
             {
-                if (await DisplayAlertAsync("Remove authorisation", "The credential and its key are deleted from this device. The authorisation itself stays valid; ask the destination for a new offer to add it again.", "Remove", "Cancel"))
+                if (await DisplayAlertAsync(L.T("app.wallet.remove"), L.T("app.wallet.removeBody"), L.T("trips.remove"), L.T("ui.cancel")))
                 {
                     await _wallet.RemoveAsync(credential, CancellationToken.None);
                     await RefreshAsync();
                 }
             };
-            _list.Children.Add(new Border
-            {
-                Padding = 14,
-                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 },
-                Content = new VerticalStackLayout
-                {
-                    Spacing = 4,
-                    Children =
-                    {
-                        new Label { Text = new Uri(credential.Issuer).Host, FontAttributes = FontAttributes.Bold, FontSize = 17 },
-                        new Label { Text = credential.ValidUntil is { } until ? $"Valid until {until.LocalDateTime:d MMM yyyy}" : "No expiry date", Style = Caption },
-                        new Label { Text = $"Can disclose: {string.Join(", ", credential.DisclosableClaims)}", Style = Caption },
-                        remove,
-                    },
-                },
-            });
+            _list.Children.Add(Ui.Card(
+                Ui.SectionTitle(new Uri(credential.Issuer).Host),
+                Ui.Note(credential.ValidUntil is { } until ? L.T("applications.validUntil", ("when", L.Date(until))) : L.T("app.wallet.noExpiry")),
+                Ui.Note(L.T("app.wallet.claims", ("list", L.Join(credential.DisclosableClaims.Select(PresentPage.NameOf))))),
+                remove));
         }
     }
 }

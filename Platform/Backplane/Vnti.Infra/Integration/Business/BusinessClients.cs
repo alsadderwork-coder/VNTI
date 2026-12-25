@@ -148,6 +148,7 @@ public sealed class BusinessIdentityVerificationClient(V1.IdentityVerification.I
         if (request.ReferencePortrait is { } portrait)
         {
             message.ReferencePortrait = ByteString.CopyFrom(portrait);
+            message.PrintedPortrait = request.PrintedPortrait;
         }
 
         var result = await calls.CallAsync(AdapterIds.Kyc, options => client.VerifyAsync(message, options), cancellationToken);

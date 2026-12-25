@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Input from '@vnti/ui/input.svelte';
+	import PasswordInput from '@vnti/ui/password-input.svelte';
 	import Label from '@vnti/ui/label.svelte';
 	import Button, { buttonClass } from '@vnti/ui/button.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
@@ -35,7 +36,7 @@
 		{#if page.url.searchParams.get('accepted')}<Alert>{t('login.accepted')}</Alert>{/if}
 		{#if page.url.searchParams.get('reset')}<Alert>{t('reset.done')}</Alert>{/if}
 		<Label>{t('common.email')}<Input name="email" type="email" required autocomplete="username" value={form?.email ?? ''} /></Label>
-		<Label>{t('common.password')}<Input name="password" type="password" required autocomplete="current-password" /></Label>
+		<Label>{t('common.password')}<PasswordInput {t} name="password" required autocomplete="current-password" /></Label>
 		<Button type="submit" size="lg" class="mt-2 w-full">{t('common.signIn')}</Button>
 		<div class="flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm">
 			<a class="text-primary hover:underline" href="/forgot-password">{t('reset.forgotLink')}</a>

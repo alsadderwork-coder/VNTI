@@ -26,7 +26,7 @@ namespace Vnti.IntegrationTests.EndToEnd;
 /// </summary>
 public sealed class PilotStack : IAsyncDisposable
 {
-    public const string Password = "synthetic-pilot-password-1";
+    public const string Password = "Synthetic-pilot-password-1";
 
     /// <summary>Names the address a test call comes from; without it every call comes from this computer.</summary>
     public const string TestAddressHeader = "X-Test-Remote-Address";

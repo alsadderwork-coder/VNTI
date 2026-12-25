@@ -8,4 +8,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Backplane\Vnti.Contracts\Vnti.Contracts.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- ADR-079: the words of the app. web.*.json are written by the traveller portal (npm run app-texts); do not edit them here. -->
+    <EmbeddedResource Include="Texts\*.json" WithCulture="false" LogicalName="texts/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

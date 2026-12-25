@@ -1,120 +1,143 @@
-using Vnti.Wallet.App.Services;
-using Vnti.Wallet.Core.Forms;
+using System.Globalization;
 
 namespace Vnti.Wallet.App.Pages;
 
-/// <summary>The traveller's profile: personal details, passports with their chip status, and identity evidence outcomes.</summary>
-public sealed class ProfilePage : ContentPage
+/// <summary>
+/// The traveller's profile, the same sections, fields and rules as the portal's (ADR-079), with one Save for the page.
+/// Uploads by document type, other identity documents and the identity check act at once, as there.
+/// </summary>
+public sealed class ProfilePage : LivePage
 {
-    private readonly HomeApi _home;
-    private readonly IServiceProvider _services;
+    private readonly HomeApi _api;
+    private readonly IPassportChipReader _reader;
+    private readonly IIdentityCapture _capture;
+    private readonly IMrzScanner _scanner;
     private readonly VerticalStackLayout _body = new() { Spacing = 14 };
 
-    public ProfilePage(HomeApi home, IServiceProvider services)
+    public ProfilePage(HomeApi api, IPassportChipReader reader, IIdentityCapture capture, IMrzScanner scanner)
     {
-        _home = home;
-        _services = services;
-        Title = "Profile";
-        Content = new ScrollView { Content = new VerticalStackLayout { Padding = 20, Children = { _body } } };
+        _api = api;
+        _reader = reader;
+        _capture = capture;
+        _scanner = scanner;
+        Title = L.T("nav.profile");
+        Content = Ui.Page(_body);
     }
 
-    protected override async void OnAppearing()
+    protected override async Task LoadAsync()
     {
-        base.OnAppearing();
-        await Ui.LoadAsync(this, RefreshAsync);
-    }
+        var ct = CancellationToken.None;
+        var profiles = _api.ProfileAsync(ct);
+        var financial = _api.FinancialAsync(ct);
+        var types = _api.DocumentTypesAsync(ct);
+        var employers = _api.EmployerAsync(ct);
+        var uploads = _api.AttachmentsAsync(ct);
+        var catalogue = _api.CatalogueAsync(ct);
+        var countries = _api.CountryProfilesAsync(ct);
+        var submissions = _api.SubmissionsAsync(ct);
+        var first = _api.FirstApprovalAsync(ct);
+        await Task.WhenAll(profiles, financial, types, employers, uploads, catalogue, countries, submissions, first);
+        MemberDirectory.Take(await countries);
 
-    private async Task RefreshAsync()
-    {
-        var profile = await _home.ProfileAsync(CancellationToken.None);
-        _body.Children.Clear();
-        _body.Children.Add(Ui.Hero(profile.Personal is { } p ? $"{p.GivenNames} {p.Surname}" : "Your profile", "VNTI profile", Describe(profile.Status)));
-        _body.Children.Add(Ui.TitleWithChip("Status", profile.Status, Ui.ToneOf(profile.Status)));
+        var profile = await profiles;
+        var employer = await employers;
+        // ADR-063: the countries of the open application decide which document types are required.
+        var chosen = (await submissions).FirstOrDefault(s => s.Open)?.Applications.Select(a => a.Destination).ToHashSet() ?? [];
+        var needs = ApplicationRules.Documents([.. ApplicationRules.HomeAsking(await first), .. await catalogue], chosen, ApplicationRules.WithheldBy(await countries, AppSettings.HomeCountry));
 
-        var details = new Button { Text = profile.Personal is null ? "Add personal details" : "Edit personal details", Style = profile.Personal is null ? null : Ui.Style("SecondaryButton") };
-        details.Clicked += async (_, _) => await Navigation.PushAsync(new PersonalDetailsPage(_home, profile.Personal));
-        _body.Children.Add(details);
-
-        // ADR-077: one passport. Replaced and removed ones stay on the server's record, not on this page.
-        var documents = profile.Documents.Where(d => d.Status == "Active").ToList();
-        foreach (var document in documents)
-        {
-            _body.Children.Add(Ui.Card(
-                Ui.TitleWithChip($"Passport {document.IssuingCountry} {document.NumberMasked}", document.Status, "Success"),
-                Ui.Row("Expires", document.ExpiresOn.ToString("d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture), muted: true),
-                Ui.Row("Chip", document.ChipStatus, muted: true)));
-        }
-
-        var passport = new Button { Text = documents.Count == 0 ? "Add passport" : "Change passport" };
-        passport.Clicked += async (_, _) => await Navigation.PushAsync(new AddPassportPage(_home, _services.GetRequiredService<IMrzScanner>(), profile.Personal));
-        _body.Children.Add(passport);
-
-        if (profile.Personal is not null && documents.Count > 0)
-        {
-            var verify = new Button { Text = "Verify identity (passport chip and selfie)" };
-            verify.Clicked += async (_, _) => await Navigation.PushAsync(new VerifyIdentityPage(_home, _services.GetRequiredService<IPassportChipReader>(), _services.GetRequiredService<IIdentityCapture>(), profile.Personal));
-            _body.Children.Add(verify);
-        }
-
-        if (profile.Evidence.Count > 0)
-        {
-            var checks = new List<IView> { Ui.SectionTitle("Checks") };
-            foreach (var group in profile.Evidence.GroupBy(e => e.Kind))
-            {
-                var latest = group.OrderByDescending(e => e.ObservedAt).First();
-                checks.Add(Ui.Row(latest.Kind, latest.Outcome, muted: latest.Outcome != "Passed"));
-            }
-
-            _body.Children.Add(Ui.Card([.. checks]));
-        }
-    }
-
-    private static string Describe(string status) => status switch
-    {
-        "Active" => "verified, you can apply",
-        "Incomplete" => "add your details and passport",
-        "IdentityPending" => "verify your identity",
-        "CorrectionRequired" => "a check did not pass; correct and verify again",
-        "DuplicateReview" or "ContinuityReview" => "under review by the platform",
-        "Suspended" => "suspended",
-        _ => status,
-    };
-}
-
-public sealed class PersonalDetailsPage : ContentPage
-{
-    public PersonalDetailsPage(HomeApi home, PersonalDetails? current)
-    {
-        Title = "Personal details";
-        var given = new Entry { Text = current?.GivenNames };
-        var surname = new Entry { Text = current?.Surname };
-        var birth = new DatePicker { Date = current?.DateOfBirth.ToDateTime(TimeOnly.MinValue) ?? new DateTime(1990, 1, 1), MaximumDate = DateTime.Today };
-        var nationality = new Entry { Text = current?.Nationality, MaxLength = 3, Placeholder = "JOR" };
-        FormField[] fields =
-        [
-            FormField.Text("Given names", given, v => FieldRules.Required(v, "Enter your given names."), hint: "All given names, as printed in the passport."),
-            FormField.Text("Surname", surname, v => FieldRules.Required(v, "Enter your surname."), hint: "As printed in the passport."),
-            new FormField("Date of birth", birth, required: true, () => birth.Date is null ? "Select your date of birth." : null),
-            FormField.Text("Nationality", nationality, v => FieldRules.CountryCode(v, "Enter your nationality."), hint: "The 3 letters printed in the passport."),
-        ];
-        var visited = new CheckBox();
-        var visitedRow = new HorizontalStackLayout { Spacing = 8, Children = { visited, new Label { Text = $"My country is not a member; {AppSettings.HomeCountry} is the member country I visited last.", VerticalOptions = LayoutOptions.Center } } };
-        // ADR-034: never visited a member; destinations verify the traveller themselves.
-        var first = new CheckBox();
-        var firstRow = new HorizontalStackLayout { Spacing = 8, Children = { first, new Label { Text = $"My country is not a member and I have never visited one; {AppSettings.HomeCountry} is the first I will visit.", VerticalOptions = LayoutOptions.Center } } };
-        visited.CheckedChanged += (_, e) => { if (e.Value) { first.IsChecked = false; } };
-        first.CheckedChanged += (_, e) => { if (e.Value) { visited.IsChecked = false; } };
-        var save = new Button { Text = "Save" };
+        var personal = new PersonalSection(profile);
+        var passport = new PassportSection(this, _api, _scanner, profile, personal, LoadAgainAsync, history: true);
+        var names = new NamesSection(this, profile.Names ?? []);
+        var contact = new ContactSection(profile);
+        var work = new EmployerSection(employer, employer is not null, L.T("profile.employer.lead"));
+        var funds = new FinancialSection(this, _api, await financial);
+        var save = new Button { Text = L.T("profile.save") };
         save.Clicked += async (_, _) => await Ui.RunAsync(this, save, async () =>
         {
-            if (!await FormField.CheckAsync(fields))
+            if (!await FormField.CheckAsync([.. personal.Fields, .. passport.Fields, contact.Phone, .. work.Fields]))
             {
                 return;
             }
 
-            await home.SavePersonalAsync(new PersonalDetails(given.Text?.Trim() ?? string.Empty, surname.Text?.Trim() ?? string.Empty, DateOnly.FromDateTime(birth.Date ?? DateTime.Today), nationality.Text?.Trim().ToUpperInvariant() ?? string.Empty, visited.IsChecked, first.IsChecked), CancellationToken.None);
-            await Navigation.PopAsync();
+            await personal.SaveAsync(_api);
+            await passport.SaveAsync();
+            await contact.SaveAsync(_api);
+            await _api.SaveNamesAsync(names.Names, CancellationToken.None);
+            await funds.SaveAsync(_api);
+            var informed = await work.SaveAsync(_api);
+            await LoadAgainAsync();
+            Ui.Toast(informed.Count == 0 ? L.T("profile.saved") : $"{L.T("profile.saved")} {L.T("profile.employer.informed", ("destinations", L.Join(informed.Select(Countries.Name))))}");
         });
-        Content = Ui.Page([.. fields, visitedRow, firstRow, save]);
+
+        _body.Children.Clear();
+        IView[] sections =
+        [
+            Ui.TitleWithChip(L.T("profile.title"), L.Status(profile.Status), Ui.ToneOf(profile.Status)),
+            Ui.Note(L.T("profile.lead")),
+            personal,
+            passport,
+            new OtherDocumentsSection(this, _api, profile, await types, LoadAgainAsync),
+            names,
+            contact,
+            work,
+            Identity(profile),
+            funds,
+            new DocumentsSection(this, _api, needs, await uploads, L.T("profile.files.title"), L.T("profile.files.lead"), L.T("profile.files.none")),
+            save,
+        ];
+        foreach (var section in sections)
+        {
+            _body.Children.Add(section);
+        }
+    }
+
+    private Border Identity(ProfileView profile)
+    {
+        List<IView> rows = [Ui.SectionTitle(L.T("profile.identity.title")), Ui.Note(L.T("app.identity.lead")), .. IdentitySection.News(profile)];
+        if (profile.Status == "Active")
+        {
+            rows.Add(Ui.Notice(null, L.T("profile.identity.verified"), "Success"));
+        }
+
+        if (IdentitySection.CanVerify(profile))
+        {
+            var check = new IdentitySection(this, _api, _reader, _capture, profile, LoadAgainAsync);
+            // Verified already: a second check stays possible, but does not ask for attention.
+            rows.Add(profile.Status == "Active" ? Ui.Opening(L.T("app.identity.again"), check) : check);
+        }
+
+        if (profile.Photos is { Count: > 0 } photos)
+        {
+            rows.Add(Ui.Fact(L.T("profile.photos.title"), L.Join(photos.Select(p => L.T($"profile.photos.{p.Kind}")))));
+            var buttons = new VerticalStackLayout { Spacing = 4 };
+            foreach (var photo in photos)
+            {
+                var name = L.T($"profile.photos.{photo.Kind}");
+                var view = new Button { Text = L.T("ui.viewer.open", ("name", name)), Style = Ui.Style("SecondaryButton") };
+                view.Clicked += async (_, _) => await Ui.RunAsync(this, view, async () => await ViewerPage.OpenAsync(this, name, "image/jpeg", await _api.PhotoAsync(photo.Kind, CancellationToken.None)));
+                buttons.Children.Add(view);
+            }
+
+            rows.Add(buttons);
+            rows.Add(Ui.Note(L.T("profile.photos.note")));
+        }
+
+        if (profile.Evidence.Count > 0)
+        {
+            var list = new VerticalStackLayout { Spacing = 10 };
+            foreach (var e in profile.Evidence.OrderByDescending(e => e.ObservedAt))
+            {
+                var confidence = e.Confidence is { } value ? $" · {L.T("profile.evidence.confidence")}: {value.ToString(CultureInfo.InvariantCulture)}" : string.Empty;
+                list.Children.Add(new VerticalStackLayout
+                {
+                    Spacing = 2,
+                    Children = { Ui.TitleWithChip(L.Status(e.Kind), L.Status(e.Outcome), Ui.ToneOf(e.Outcome)), Ui.Note($"{e.Provider} · {L.DateTime(e.ObservedAt)}{confidence}") },
+                });
+            }
+
+            rows.Add(Ui.Opening(L.T("profile.evidence.kind"), list));
+        }
+
+        return Ui.Card([.. rows]);
     }
 }

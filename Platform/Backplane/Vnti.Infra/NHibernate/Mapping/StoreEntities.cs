@@ -25,7 +25,7 @@ public static class StoreEntities
     /// <summary>Vault store: traveller accounts, profiles, documents, evidence, consent and drafts.</summary>
     private static readonly Type[] Vault =
     [
-        .. Common, typeof(Traveller), typeof(TravelDocument), typeof(TravellerName), typeof(EvidenceRecord), typeof(DuplicateReview),
+        .. Common, typeof(Traveller), typeof(TravelDocument), typeof(TravellerName), typeof(EvidenceRecord), typeof(DuplicateReview), typeof(DocumentReview),
         typeof(SubjectMapping), typeof(ConsentRecord), typeof(DestinationDraft), typeof(DataSubjectRequest), typeof(IdentityContinuityCase), typeof(DataAccessRoute), typeof(FinancialDocument), typeof(DisclosureRecord), typeof(TravellerCard), typeof(CardPrintOrder),
         typeof(TravellerAttachment), typeof(TravellerTrip), typeof(TravellerEntryRight), typeof(Submission), typeof(InPersonConfirmation),
     ];

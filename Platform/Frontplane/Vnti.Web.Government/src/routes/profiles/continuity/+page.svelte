@@ -11,6 +11,7 @@
 	import DecideForm from '#lib/profiles/DecideForm.svelte';
 	import ProfilePhotos from '#lib/profiles/ProfilePhotos.svelte';
 	import OpenToggle from '#lib/profiles/OpenToggle.svelte';
+	import PassportPagePicture from '#lib/profiles/PassportPagePicture.svelte';
 	import PersonTable from '#lib/profiles/PersonTable.svelte';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
@@ -40,6 +41,7 @@
 				{#if c.document}
 					<p class="text-sm text-muted-foreground" dir="auto">{t('prof.cont.document', { type: c.document.documentType, country: c.document.issuingCountry, number: c.document.numberMasked, expires: c.document.expiresOn, chip: c.document.chipStatus })}</p>
 				{/if}
+				{#if c.document?.withoutChip && c.status === 'Review'}<PassportPagePicture documentId={c.document.id} />{/if}
 				{#if c.findings.length}
 					<ul class="list-disc ps-5 text-sm">{#each c.findings as finding (finding)}<li>{finding}</li>{/each}</ul>
 				{/if}

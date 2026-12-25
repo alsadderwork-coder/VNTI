@@ -252,6 +252,11 @@ public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProf
                 await documents.RemoveAsync(attachment, cancellationToken);
             }
 
+            foreach (var check in await session.Query<DocumentReview>().Where(r => r.TravellerId == traveller.Id && r.Note != null).ToListAsync(cancellationToken))
+            {
+                check.Note = null;
+            }
+
             foreach (var other in await session.Query<DataSubjectRequest>().Where(r => r.TravellerId == traveller.Id).ToListAsync(cancellationToken))
             {
                 other.BeforeProtected = null;

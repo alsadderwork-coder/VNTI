@@ -145,6 +145,17 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | BR-HA-01 | There is no separate home-country "good standing" attestation; the home/primary country's first approval of the application is the evidence destinations receive ("approved by X on date Y"), and each destination's service says whether it requires it, uses it if present or ignores it | BUILT in PR 42 (OP item 25) | ADR-028, ADR-049 |
 | BR-HA-02 | The old attestation tables, the stay-compliance discrepancies and the stay extension column are dropped with their rows (demo data only) | BUILT in PR 43 (O39) | FR-OPS-022 |
 
+## 6A. Passports without a chip (`/profiles/passports`, Citizen profiles)
+
+| ID | Rule | Status | Source |
+|---|---|---|---|
+| BR-NCP-01 | The page lists the travellers of this country's profiles whose passport has no chip and who passed the live face check. Staff with the profile review permission see it | READY TO TEST | SRS v3.25 FR-APP-074 |
+| BR-NCP-02 | The officer sees the picture of the page, the live photo, the typed details, each automatic check and "No chip read". Opening the picture is audited | READY TO TEST | FR-APP-075 |
+| BR-NCP-03 | Three decisions: accept, ask for a new picture, refuse this passport. The last two need a note, which the traveller reads on the passport step and by e-mail | READY TO TEST | FR-APP-074 |
+| BR-NCP-04 | A picture that is not accepted is deleted; a refused passport cannot be used again without a new entry | READY TO TEST | FR-APP-075 |
+| BR-NCP-05 | A profile that also waits for duplicate review is decided there first | READY TO TEST | ADR-079 |
+| TS-NCP-01 | Ask for a new picture without a note: refused under the field. With a note: the case leaves the list; it comes back after the new picture | READY TO TEST; INT test PassportWithoutChipTests | |
+
 ## 7. Workflow, layer 1: facts
 
 | ID | Rule | Status | Source |
@@ -264,3 +275,4 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | 0.25 | 22 Dec 2026 | BR-PAY-09, TS-PAY-07: no application fee on a pre-clearance service (SRS v3.19, FR-APP-042) |
 | 0.26 | 23 Dec 2026 | BR-CASE-11 to 13 (SRS v3.22, ADR-076) |
 | 0.27 | 24 Dec 2026 | BR-GOV-06 country colours (SRS v3.23, ADR-077) |
+| 0.28 | 25 Dec 2026 | Section 6A passports without a chip (SRS v3.25, ADR-079) |

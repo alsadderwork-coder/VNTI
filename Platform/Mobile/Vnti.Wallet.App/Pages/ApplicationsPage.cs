@@ -1,258 +1,321 @@
-using System.Globalization;
-using Vnti.Wallet.App.Services;
+using System.Text.Json;
 
 namespace Vnti.Wallet.App.Pages;
 
-/// <summary>The traveller's applications, one per destination, with the action each one waits for.</summary>
-public sealed class ApplicationsPage : ContentPage
+/// <summary>
+/// The traveller's application and its country lines (ADR-049, ADR-051), the same content and actions as the portal's page.
+/// It looks again every five seconds while a country works on it or a payment is being confirmed.
+/// </summary>
+public sealed class ApplicationsPage : LivePage
 {
-    private readonly HomeApi _home;
+    /// <summary>Nothing more can happen to these, so they cannot be withdrawn.</summary>
+    private static readonly HashSet<string> Terminal = ["Granted", "Suspended", "Refused", "Withdrawn", "Revoked", "NotAccepted"];
+    private static readonly HashSet<string> Pending = ["Submitting", "Submitted", "InAssessment", "UnderReconsideration", "WaitingForApproval"];
+
+    private readonly HomeApi _api;
     private readonly DeepLinkRouter _router;
-    private readonly VerticalStackLayout _list = new() { Spacing = 12 };
-    private readonly VerticalStackLayout _summary = new() { Spacing = 12 };
+    private readonly VerticalStackLayout _body = new() { Spacing = 14 };
+    private IReadOnlyList<CatalogueItem> _catalogue = [];
+    private List<AttachmentView> _sent = [];
+    private bool _canAdd;
+    private bool _showSent;
+    private string? _shown;
 
-    public ApplicationsPage(HomeApi home, DeepLinkRouter router)
+    public ApplicationsPage(HomeApi api, DeepLinkRouter router)
     {
-        _home = home;
+        _api = api;
         _router = router;
-        Title = "Applications";
-        var refresh = new RefreshView { Content = new ScrollView { Content = new VerticalStackLayout { Padding = 20, Spacing = 16, Children = { Ui.Heading("Your application"), Ui.Note("You have one application. Add countries to it or renew it; a new application is possible only after it is refused."), _summary, _list } } } };
-        refresh.Refreshing += async (_, _) =>
-        {
-            await Ui.LoadAsync(this, RefreshAsync);
-            refresh.IsRefreshing = false;
-        };
-        Content = refresh;
+        Title = L.T("nav.applications");
+        Content = Pulled(_body);
     }
 
-    protected override async void OnAppearing()
+    protected override async Task LoadAsync()
     {
-        base.OnAppearing();
-        await Ui.LoadAsync(this, RefreshAsync);
+        var ct = CancellationToken.None;
+        var drafts = _api.ApplicationsAsync(ct);
+        var submissions = _api.SubmissionsAsync(ct);
+        var catalogue = _api.CatalogueAsync(ct);
+        var countries = _api.CountryProfilesAsync(ct);
+        var first = _api.FirstApprovalAsync(ct);
+        var sent = _api.SentAttachmentsAsync(ct);
+        await Task.WhenAll(drafts, submissions, catalogue, countries, first, sent);
+        _catalogue = await catalogue;
+        _sent = await sent;
+        var open = (await submissions).FirstOrDefault(s => s.Open);
+        _canAdd = open is not null && ApplicationRules.Offered(_catalogue, await countries, await first, ApplicationRules.Included(open)).Count > 0;
+        _shown = null;
+        _showSent = Payments.JustSent;
+        Show(await drafts, await submissions);
+        await PayWhenDueAsync(await drafts);
     }
 
-    private async Task RefreshAsync()
+    protected override async Task LookAgainAsync()
     {
-        var drafts = await _home.ApplicationsAsync(CancellationToken.None);
-        var submissions = await _home.SubmissionsAsync(CancellationToken.None);
-        _summary.Children.Clear();
-        if (submissions.FirstOrDefault(x => x.Open) is { } current)
-        {
-            // Nothing to add once every country is in the application; an expired one is renewed instead.
-            string[] ended = ["Refused", "NotAccepted", "NotForwarded", "Withdrawn", "Revoked"];
-            var included = current.Applications.Where(a => a.Role != "HomeApproval" && !ended.Contains(a.Status)).Select(a => a.Destination).ToHashSet();
-            var catalogue = await _home.CatalogueAsync(CancellationToken.None);
-            _summary.Children.Add(Summary(current, catalogue.Any(c => !included.Contains(c.Destination))));
-        }
-
-        _list.Children.Clear();
-        if (drafts.Count == 0)
-        {
-            var browse = new Button { Text = "Browse services" };
-            browse.Clicked += async (_, _) => await Shell.Current.GoToAsync("//services");
-            _list.Children.Add(Ui.Empty("No applications yet. Verify your identity, then choose a service.", browse));
-        }
-
-        foreach (var draft in drafts.OrderByDescending(d => d.UpdatedAt))
-        {
-            var open = new Button { Text = "Open", Style = Ui.Style("SecondaryButton"), HorizontalOptions = LayoutOptions.End };
-            open.Clicked += async (_, _) => await Navigation.PushAsync(new ApplicationPage(_home, _router, draft));
-            _list.Children.Add(Ui.Card(
-                Ui.TitleWithChip(HeadingOf(draft), Label(draft.Status), Ui.ToneOf(draft.Status)),
-                new Label { Text = Describe(draft) },
-                Ui.Note($"{draft.ProductCode} · {(draft.ApplicationNumber is { } n ? $"Application {n}" : $"Created {draft.CreatedAt.LocalDateTime.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}")}"),
-                open));
-        }
-
-        await Ui.EnterAsync(_list);
+        var drafts = await _api.ApplicationsAsync(CancellationToken.None, quiet: true);
+        Show(drafts, await _api.SubmissionsAsync(CancellationToken.None, quiet: true));
+        await PayWhenDueAsync(drafts);
     }
 
     /// <summary>
-    /// ADR-051: the open application: who decides first, each country's line in order, and the two actions on the
-    /// application as a whole, adding countries (only they decide) and renewing the countries whose approval is about to expire or has expired.
+    /// Just sent, and the fee was not ready in time to go straight to the payment page: go there when it is. A fee already
+    /// due when the page opened stays a button.
     /// </summary>
-    private Border Summary(SubmissionView sub, bool canAdd)
+    private async Task PayWhenDueAsync(IReadOnlyList<DraftView> drafts)
     {
-        var first = sub.FirstApproval == "Home" ? $"First approval: {Countries.Name(sub.FirstApprover)} (your home country)" : $"First approval: {Countries.Name(sub.FirstApprover)} (your primary country)";
-        var lines = new VerticalStackLayout { Spacing = 6 };
-        foreach (var line in sub.Applications.OrderBy(a => a.Role == "HomeApproval" ? 0 : 1).ThenBy(a => a.Destination))
+        if (Payments.JustSent && Payments.CheckoutDue(drafts) is { } checkout)
         {
-            lines.Children.Add(Ui.TitleWithChip(HeadingOf(line), Label(line.Status), Ui.ToneOf(line.Status)));
+            Payments.JustSent = false;
+            await PayAsync(checkout);
         }
-
-        var add = new Button { Text = "Add countries" };
-        add.Clicked += async (_, _) => await Shell.Current.GoToAsync("//services/apply");
-        List<IView> children =
-        [
-            Ui.SectionTitle(first),
-            Ui.Note(sub.PaymentMode == "single" ? $"Paid once, to {Countries.Name(sub.FirstApprover)}" : "Each country is paid separately"),
-            lines,
-            Ui.Note(sub.CardReleasedAt is null ? "Your card is issued once every country has decided." : "Your card shows the countries that approved."),
-            Ui.Note(sub.ApprovedUntil is { } until ? $"Approved by {Countries.Name(sub.FirstApprover)} until {until.LocalDateTime.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}" : string.Empty),
-        ];
-        if (canAdd)
+        else if (!drafts.Any(d => Pending.Contains(d.Status)))
         {
-            children.Add(add);
+            Payments.JustSent = false;
         }
-
-        // Offered from the day the expiry reminder goes out (90 days before), or after expiry; never twice for one country.
-        var renewed = sub.Applications.Select(a => a.RenewsDraftId).OfType<Guid>().ToHashSet();
-        var renewable = sub.Applications.Where(a => a.Role != "HomeApproval" && !renewed.Contains(a.Id)
-            && (a.Status == "Expired" || (a.Status == "Granted" && a.ValidUntil is { } until && until <= DateTimeOffset.Now.AddDays(90)))).ToList();
-        if (renewable.Count > 0)
-        {
-            var renew = new Button { Text = "Renew", Style = Ui.Style("SecondaryButton") };
-            renew.Clicked += async (_, _) => await Ui.RunAsync(this, renew, async () =>
-            {
-                var countries = string.Join(", ", renewable.Select(a => Countries.Name(a.Destination)));
-                if (await DisplayAlertAsync("Renew", $"{countries} receive the application again with the same answers and decide again. Your consent covers sending your verified profile, answers and documents. Fees apply as published.", "Renew", "Cancel"))
-                {
-                    await _home.RenewApplicationAsync(sub.Id, renewable.Select(a => a.Id).ToList(), CancellationToken.None);
-                    await RefreshAsync();
-                }
-            });
-            children.Add(renew);
-        }
-
-        var card = Ui.Card([.. children]);
-        return card;
     }
 
-    /// <summary>ADR-049: the home country's own approval is shown as such, not as a destination.</summary>
-    internal static string HeadingOf(DraftView draft) => draft.Role == "HomeApproval" ? $"Home approval ({Countries.Name(draft.Destination)})" : Countries.Name(draft.Destination);
-
-    internal static string Label(string status) => status switch
+    private async Task PayAsync(string checkoutUrl)
     {
-        "WaitingForApproval" => "Waiting",
-        "NotForwarded" => "Not sent",
-        "PaymentRequired" => "Pay",
-        "InAssessment" => "Assessing",
-        "InformationRequested" => "Action",
-        "UnderReconsideration" => "Reconsidering",
-        "RequiresRelink" => "Relink",
-        "NotAccepted" => "Not accepted",
-        _ => status,
-    };
+        await Payments.PayAsync(this, _api, checkoutUrl);
+        await LoadAgainAsync();
+    }
 
-    internal static string Describe(DraftView draft) => draft.Status switch
+    private static bool IsConfirming(DraftView d) => d.Status == "PaymentRequired" && Payments.IsConfirming(d.CheckoutUrl);
+
+    private void Show(IReadOnlyList<DraftView> drafts, IReadOnlyList<SubmissionView> submissions)
     {
-        "PaymentRequired" => "Payment required",
-        "InAssessment" => "Being assessed by the destination",
-        "InformationRequested" => "The destination asks for information",
-        "Granted" => draft.ValidUntil is { } until ? $"Granted, valid until {until.LocalDateTime:d MMM yyyy}" : "Granted",
-        "Refused" => "Refused",
-        "Suspended" => "Suspended by the destination; it is not valid for travel until the destination lifts the suspension",
-        "Revoked" => "Revoked by the destination",
-        "UnderReconsideration" => "Under reconsideration",
-        "RequiresRelink" => "Link your new passport to keep this authorisation",
-        "WaitingForApproval" or "NotForwarded" => draft.NextAction ?? (draft.Status == "NotForwarded" ? "Not sent" : "Waiting for the first country to approve"),
-        _ => draft.Status,
-    };
-}
+        Watch(drafts.Any(d => Pending.Contains(d.Status) || IsConfirming(d)));
+        // Drawn again only when something changed, so an open part of the page stays open.
+        var state = JsonSerializer.Serialize(new { drafts, submissions, confirming = drafts.Where(IsConfirming).Select(d => d.Id) });
+        if (state == _shown)
+        {
+            return;
+        }
 
-/// <summary>One application: pay, answer an information request, withdraw, ask for reconsideration, or add the grant to the wallet.</summary>
-public sealed class ApplicationPage : ContentPage
-{
-    public ApplicationPage(HomeApi home, DeepLinkRouter router, DraftView draft)
+        _shown = state;
+        List<IView> views = [Ui.Hero(L.T("applications.title"), null, L.T("applications.lead"))];
+        if (_showSent)
+        {
+            views.Add(Ui.Notice(null, L.T("applications.submitted"), "Success"));
+        }
+
+        if (submissions.All(s => !s.Open) || _canAdd)
+        {
+            views.Add(Ui.Pressed(new Button { Text = L.T(_canAdd ? "applications.addCountries" : "applications.new") }, () => Shell.Current.GoToAsync(AppShell.Apply)));
+        }
+
+        if (drafts.Any(d => d.Status == "Granted"))
+        {
+            views.Add(Ui.Card(
+                Ui.Pressed(new Button { Text = L.T("applications.card"), Style = Ui.Style("SecondaryButton") }, () => Shell.Current.GoToAsync(AppShell.Card)),
+                Ui.Opening(L.T("applications.walletReset.title"), SettingsPage.LostPhone(this, _api))));
+        }
+
+        if (submissions.Count > 0)
+        {
+            views.Add(Ui.SectionTitle(L.T("applications.submissions")));
+            views.Add(Ui.Note(L.T("applications.oneRule")));
+            views.AddRange(submissions.Select(Submission));
+        }
+
+        views.AddRange(drafts.Select(Application));
+        if (drafts.Count == 0)
+        {
+            views.Add(Ui.Empty(L.T("applications.none")));
+        }
+
+        _body.Children.Clear();
+        foreach (var view in views)
+        {
+            _body.Children.Add(view);
+        }
+    }
+
+    /// <summary>The application as a whole: who decides first, each country's line in order, and its renewal.</summary>
+    private Border Submission(SubmissionView sub)
     {
-        Title = ApplicationsPage.HeadingOf(draft);
-        var stack = new VerticalStackLayout { Spacing = 12, Padding = 20 };
-        stack.Children.Add(Ui.Hero(ApplicationsPage.HeadingOf(draft), draft.ProductCode, draft.ApplicationNumber is { } number ? $"Application {number}" : null));
-        stack.Children.Add(Ui.TitleWithChip(ApplicationsPage.Describe(draft), ApplicationsPage.Label(draft.Status), Ui.ToneOf(draft.Status)));
-        if (draft.Priority || draft.RenewsDraftId is not null)
+        var confirming = sub.Applications.Any(IsConfirming);
+        var chips = sub is { Main: { } main, SubStatus: { } detail }
+            ? Ui.Chips(Ui.Chip(L.T($"status.main.{main}")), Ui.Chip(confirming ? L.T("pay.confirming") : L.T($"status.sub.{detail}"), Ui.ToneOf(detail)))
+            : Ui.Chips(Ui.Chip(L.Status(sub.Status), Ui.ToneOf(sub.Status)));
+        var firstName = Countries.Name(sub.FirstApprover);
+        List<IView> rows =
+        [
+            chips,
+            new Label { Text = L.T(sub.FirstApproval == "Home" ? "applications.sub.home" : "applications.sub.primary", ("country", firstName)), FontAttributes = FontAttributes.Bold },
+            Ui.Note(sub.PaymentMode == "single" ? L.T("applications.sub.single", ("country", firstName)) : string.Empty),
+            Ui.Note(L.DateTime(sub.CreatedAt)),
+            .. sub.Applications.OrderBy(a => a.Role == "HomeApproval" ? 0 : 1)
+                .Select(a => Ui.TitleWithChip(a.Role == "HomeApproval" ? L.T("applications.homeApproval") : Countries.Name(a.Destination), StatusOf(a), Ui.ToneOf(a.Status))),
+            Ui.Note(L.T(sub.CardReleasedAt is null ? "applications.sub.cardWaiting" : "applications.sub.card")),
+            Ui.Note(sub.ApprovedUntil is { } until ? L.T("applications.sub.approvedUntil", ("country", firstName), ("when", L.Date(until))) : string.Empty),
+        ];
+        if (sub.Open && ApplicationRules.Renewable(sub, DateTimeOffset.UtcNow) is { Count: > 0 } renewable)
         {
-            stack.Children.Add(Ui.Note(string.Join(" · ", new[] { draft.Priority ? "Priority among your applications" : null, draft.RenewsDraftId is not null ? "Renewal" : null }.OfType<string>())));
+            rows.Add(Renewal(sub, renewable));
         }
 
-        if (draft.NextAction is { } next)
+        return Ui.Card([.. rows]);
+    }
+
+    /// <summary>ADR-051 decision 4: the ticked countries decide again on the same answers.</summary>
+    private VerticalStackLayout Renewal(SubmissionView sub, IReadOnlyList<DraftView> renewable)
+    {
+        var boxes = renewable.ToDictionary(a => a.Id, _ => new CheckBox { IsChecked = true });
+        var consent = ApplicationFlowPage.Consent();
+        var choice = new FormField(null, Ui.Lines(renewable.Select(a => Ui.Tick(boxes[a.Id],
+            $"{Countries.Name(a.Destination)} · {(a.Status == "Expired" ? L.Status(a.Status) : L.T("applications.renew.until", ("when", a.ValidUntil is { } until ? L.Date(until) : string.Empty)))}"))),
+            required: true, () => boxes.Values.Any(b => b.IsChecked) ? null : L.T("apply.chooseOne"));
+        var renew = new Button { Text = L.T("applications.renew.button"), Style = Ui.Style("SecondaryButton") };
+        renew.Clicked += async (_, _) => await Ui.RunAsync(this, renew, async () =>
         {
-            stack.Children.Add(Ui.Note(next));
+            if (await FormField.CheckAsync(choice, consent))
+            {
+                await _api.RenewApplicationAsync(sub.Id, [.. boxes.Where(b => b.Value.IsChecked).Select(b => b.Key)], CancellationToken.None);
+                await LoadAgainAsync();
+            }
+        });
+        return Ui.Opening(L.T("applications.renew.button"), new VerticalStackLayout { Spacing = 10, Children = { Ui.Note(L.T("applications.renew.lead")), choice, consent, renew } });
+    }
+
+    private static string StatusOf(DraftView d) => IsConfirming(d) ? L.T("pay.confirming") : L.Status(d.Status);
+
+    /// <summary>One country's application, with the action it waits for.</summary>
+    private Border Application(DraftView d)
+    {
+        var name = Countries.Name(d.Destination);
+        var confirming = IsConfirming(d);
+        string[] facts =
+        [
+            d.ApplicationNumber ?? L.T("applications.numberPending"),
+            .. d.Expedited ? [L.T("applications.expedited")] : Array.Empty<string>(),
+            .. d.Priority ? [L.T("applications.priority")] : Array.Empty<string>(),
+            .. d.RenewsDraftId is not null ? [L.T("applications.renewal")] : Array.Empty<string>(),
+            L.T("applications.updated", ("when", L.DateTime(d.UpdatedAt))),
+        ];
+        List<IView> rows =
+        [
+            Ui.TitleWithChip(d.Role == "HomeApproval" ? $"{L.T("applications.homeApproval")} ({name})" : name, StatusOf(d), Ui.ToneOf(d.Status)),
+            Ui.Note($"{d.ProductCode} v{d.ProductVersion}"),
+            Ui.Note(string.Join(" · ", facts)),
+        ];
+        if (d.NextAction is { } next && !confirming)
+        {
+            rows.Add(new Label { Text = next, FontSize = 14 });
         }
 
-        // ADR-063 (walkthrough item 13): the destination's reason and its note to the traveller.
-        if (draft.DecisionReasonLabel is { Count: > 0 } label)
+        if (d.DecisionReasonLabel is not null || d.DecisionNote is not null)
         {
-            var language = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-            stack.Children.Add(Ui.Note($"Reason: {(label.TryGetValue(language, out var text) ? text : label.GetValueOrDefault("en") ?? draft.DecisionReason)}"));
+            // ADR-063 (walkthrough item 13): the destination's reason and its note to the traveller.
+            rows.Add(Ui.Notice(d.DecisionReasonLabel is { } reason ? $"{L.T("applications.decisionReason")} {L.Pick(reason, fallback: d.DecisionReason)}" : null, d.DecisionNote is { } note ? L.T("applications.decisionNote", ("note", note)) : null));
         }
 
-        if (draft.DecisionNote is { } note)
+        if (d.Quote is { } quote)
         {
-            stack.Children.Add(Ui.Note($"Note from the destination: {note}"));
+            rows.AddRange(quote.Lines.Select(l => Ui.Row(l.Exempted ? $"{l.Label} ({L.T("quote.exempt")})" : l.Label, L.Money(l.Amount, quote.Currency), muted: l.Exempted)));
+            rows.Add(Ui.Row(L.T("applications.total"), L.Money(quote.Total, quote.Currency), bold: true));
         }
 
-        if (draft.Quote is { } quote)
+        if (_sent.Where(s => s.DraftId == d.Id).ToList() is { Count: > 0 } sent)
         {
-            var fees = new List<IView> { Ui.SectionTitle("Fees") };
-            fees.AddRange(quote.Lines.Select(line => (IView)Ui.Row(line.Exempted ? $"{line.Label} (exempted)" : line.Label, $"{line.Amount.ToString("0.00", CultureInfo.InvariantCulture)} {quote.Currency}", muted: line.Exempted)));
-            fees.Add(Ui.Row("Total", $"{quote.Total.ToString("0.00", CultureInfo.InvariantCulture)} {quote.Currency}", bold: true));
-            stack.Children.Add(Ui.Card([.. fees]));
+            rows.Add(Ui.Opening(L.T("applications.documents"), Ui.Lines(sent.Select(s => Ui.Note(s.SentAt is { } at ? $"{s.FileName} · {L.DateTime(at)}" : s.FileName)))));
         }
 
-        if (draft.IdentityCheckUrl is { } identityCheck)
+        if (d.IdentityCheckUrl is { } check)
         {
             // ADR-034: the destination verifies the traveller in its own provider's session.
-            var verify = new Button { Text = $"Verify my identity for {draft.Destination}" };
-            verify.Clicked += async (_, _) => await Ui.RunAsync(this, verify, () => Browser.Default.OpenAsync(new Uri(identityCheck), BrowserLaunchMode.SystemPreferred));
-            stack.Children.Add(verify);
-        }
-
-        if (draft.Status == "PaymentRequired" && draft.CheckoutUrl is { } checkout)
-        {
-            var pay = new Button { Text = "Pay" };
-            pay.Clicked += async (_, _) => await Ui.RunAsync(this, pay, () => Browser.Default.OpenAsync(new Uri(checkout), BrowserLaunchMode.SystemPreferred));
-            stack.Children.Add(pay);
-            stack.Children.Add(Ui.Note("Payment opens the payment provider's page. Come back and pull down on Applications to refresh."));
-        }
-
-        if (draft.InformationRequest is { } rfi)
-        {
-            stack.Children.Add(new InformationReplyView(this, home, draft, rfi, () => Navigation.PopAsync()));
-        }
-
-        if (draft.WalletOffer is { } offer)
-        {
-            var add = new Button { Text = "Add to wallet" };
-            add.Clicked += async (_, _) => await Ui.RunAsync(this, add, () => router.AddFromOfferAsync(offer, this));
-            var code = new Button { Text = "E-mail me a code for another device", Style = Ui.Style("LinkButton") };
-            code.Clicked += async (_, _) => await Ui.RunAsync(this, code, async () =>
+            rows.Add(new Label { Text = L.T("applications.identityCheck", ("destination", name)), FontSize = 14 });
+            rows.Add(Act("applications.identityCheck.open", null, async () =>
             {
-                await home.EmailWalletCodeAsync(draft.Id, CancellationToken.None);
-                await DisplayAlertAsync("Code sent", "Enter the e-mailed code in the wallet that scans this offer.", "OK");
-            });
-            stack.Children.Add(add);
-            stack.Children.Add(code);
+                await ProviderPage.CheckIdentityAsync(this, check);
+                await LoadAgainAsync();
+            }));
         }
 
-        if (draft.Status == "Refused")
+        if (confirming)
         {
-            var reconsider = new Button { Text = "Ask for reconsideration", Style = Ui.Style("SecondaryButton") };
-            reconsider.Clicked += async (_, _) => await Ui.RunAsync(this, reconsider, async () =>
+            rows.Add(new Label { Text = L.T("pay.confirmingLong"), FontSize = 14 });
+        }
+        else if (d is { Status: "PaymentRequired", CheckoutUrl: { } checkout })
+        {
+            var pay = Act("applications.pay", null, () => PayAsync(checkout));
+            pay.Text = L.T("applications.pay", ("amount", d.Quote is { } q ? L.Money(q.Total, q.Currency) : string.Empty)).Trim();
+            rows.Add(pay);
+        }
+
+        if (d is { Status: "InformationRequested", InformationRequest: { } request })
+        {
+            rows.Add(new InformationReplyView(this, _api, d, request, LoadAgainAsync));
+        }
+
+        if (d.Status == "Refused" && _catalogue.FirstOrDefault(c => c.Destination == d.Destination && c.ProductCode == d.ProductCode)?.Publication.ReconsiderationDays is { } days)
+        {
+            rows.Add(Reconsideration(d, name, days));
+        }
+
+        if (d.Status == "RequiresRelink")
+        {
+            rows.Add(Ui.Notice(L.T("applications.relink.title"), L.T("applications.relink.body"), "Warning"));
+            rows.Add(Act("applications.relink.button", null, async () =>
             {
-                var grounds = await DisplayPromptAsync("Reconsideration", "Why should the destination reconsider?", "Send", "Cancel", maxLength: 2000);
-                if (!string.IsNullOrWhiteSpace(grounds))
+                await _api.RelinkAsync(d.Id, CancellationToken.None);
+                await LoadAgainAsync();
+            }));
+        }
+
+        if (d is { Status: "Granted", ValidUntil: { } valid })
+        {
+            rows.Add(Ui.Notice(null, L.T("applications.validUntil", ("when", L.Date(valid))), "Success"));
+        }
+
+        if (d.WalletOffer is { } offer)
+        {
+            rows.Add(Act("applications.wallet.title", "SecondaryButton", () => _router.AddFromOfferAsync(offer, this)));
+            rows.Add(Act("applications.wallet.emailCode", "LinkButton", async () =>
+            {
+                await _api.EmailWalletCodeAsync(d.Id, CancellationToken.None);
+                Ui.Toast(L.T("applications.wallet.codeSent"));
+            }));
+        }
+
+        if (!Terminal.Contains(d.Status) && d.Status is not "Submitting")
+        {
+            rows.Add(Act("applications.withdraw", "DangerButton", async () =>
+            {
+                if (await DisplayAlertAsync(L.T("applications.withdraw"), L.T("app.withdraw.body", ("country", name)), L.T("applications.withdraw"), L.T("ui.cancel")))
                 {
-                    await home.ReconsiderAsync(draft.Id, grounds.Trim(), CancellationToken.None);
-                    await Navigation.PopAsync();
+                    await _api.WithdrawAsync(d.Id, CancellationToken.None);
+                    await LoadAgainAsync();
                 }
-            });
-            stack.Children.Add(reconsider);
+            }));
         }
 
-        if (draft.Status is "PaymentRequired" or "InAssessment" or "InformationRequested" or "Submitted")
+        return Ui.Card([.. rows]);
+    }
+
+    private VerticalStackLayout Reconsideration(DraftView d, string name, int days)
+    {
+        var grounds = new Editor { HeightRequest = 120, MaxLength = 4000 };
+        var field = new FormField(L.T("applications.grounds"), grounds, required: true, () => L.Rules.Filled(grounds.Text));
+        var send = Act("applications.requestReconsideration", "SecondaryButton", async () =>
         {
-            var withdraw = new Button { Text = "Withdraw application", Style = Ui.Style("DangerButton") };
-            withdraw.Clicked += async (_, _) => await Ui.RunAsync(this, withdraw, async () =>
+            if (await FormField.CheckAsync(field))
             {
-                if (await DisplayAlertAsync("Withdraw", "The destination stops assessing this application. Fees already paid follow the destination's rules.", "Withdraw", "Keep"))
-                {
-                    await home.WithdrawAsync(draft.Id, CancellationToken.None);
-                    await Navigation.PopAsync();
-                }
-            });
-            stack.Children.Add(withdraw);
+                await _api.ReconsiderAsync(d.Id, grounds.Text.Trim(), CancellationToken.None);
+                await LoadAgainAsync();
+            }
+        });
+        return Ui.Opening(L.T("applications.reconsider", ("destination", name), ("days", days)), new VerticalStackLayout { Spacing = 10, Children = { field, send } });
+    }
+
+    private Button Act(string text, string? style, Func<Task> run)
+    {
+        var button = new Button { Text = L.T(text) };
+        if (style is not null)
+        {
+            button.Style = Ui.Style(style);
         }
 
-        Content = new Grid { SafeAreaEdges = SafeAreaEdges.All, Children = { new ScrollView { Content = stack } } };
+        button.Clicked += async (_, _) => await Ui.RunAsync(this, button, run);
+        return button;
     }
 }

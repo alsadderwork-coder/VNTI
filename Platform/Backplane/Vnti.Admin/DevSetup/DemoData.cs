@@ -61,7 +61,7 @@ public static class DemoData
         var simulators = ReadEnv(simulatorsEnv);
         if (!simulators.TryGetValue("Simulator__Seed__TravellerPassword", out var travellerPassword))
         {
-            travellerPassword = DevSecrets.Password();
+            travellerPassword = DevSecrets.TravellerPassword();
             var lines = new StringBuilder()
                 .AppendLine("Simulator__Seed__Enabled=true")
                 .AppendLine($"Simulator__Seed__Travellers={Travellers}")

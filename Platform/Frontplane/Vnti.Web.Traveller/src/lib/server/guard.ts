@@ -1,9 +1,10 @@
 import { redirect } from '@sveltejs/kit';
 import { ApiError } from '@vnti/bff';
 
-/** Sends a signed-out visitor to the sign-in page. */
-export function requireAccount(locals: App.Locals) {
-	if (!locals.account) redirect(303, '/login');
+/** Sends a signed-out visitor to the sign-in page, and from there back to this page (same-origin path only). */
+export function requireAccount(locals: App.Locals, url: URL) {
+	// A form action ("?/name") is not a page to come back to.
+	if (!locals.account) redirect(303, `/login?next=${encodeURIComponent(url.pathname + (url.search.startsWith('?/') ? '' : url.search))}`);
 	return locals.account;
 }
 
@@ -11,12 +12,6 @@ export function requireAccount(locals: App.Locals) {
 export function onSessionEnd(error: unknown): never {
 	if (error instanceof ApiError && error.status === 401) redirect(303, '/login');
 	throw error;
-}
-
-/** Like requireAccount, but returns to this page after sign-in (same-origin path only). */
-export function requireAccountFor(locals: App.Locals, url: URL) {
-	if (!locals.account) redirect(303, `/login?next=${encodeURIComponent(url.pathname + url.search)}`);
-	return locals.account;
 }
 
 /** A post-sign-in destination: a path on this site, never another origin. */

@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Version | 0.22 (draft, grows page by page) |
+| Version | 0.23 (draft, grows page by page) |
 | Date | 24 December 2026 |
 | Owner | Ahmad (product owner) |
 | Audience | Testers, developers writing end-to-end and integration tests, reviewers |
@@ -41,6 +41,8 @@ Core agreed principles (tests must never contradict these):
 - **BR-CORE-06** Two levels: a pre-clearance (once, 365 days, multiple entry; no purpose, trip dates, stay length or funds questions: all asked at Get clearance) and a per-trip "Get clearance" inside a per-country window before departure (identity re-check, trip form, destination trip workflow with optional auto-grant; no answer in time never becomes a refusal). BUILT IN PR 41 (plan item 14), agreed 18 Dec 10:39Z.
 - **BR-CORE-07** A member country's citizen never selects their own country as a destination: it approves first automatically (home approval). A non-member's hosting country is always included and decides first. BUILT for the decision order; the own country is no longer offered: BUILT IN PR 41 (plan item 16).
 - **BR-CORE-04** Production: the government portal is reachable only from the country's internal network or VPN; only the traveller portal and integration hosts are public. AGREED by the product owner 18 Dec 07:49Z. BUILT IN PR 41 (plan item 4): the Helm chart publishes the government portal only through an internal ingress class or Gateway (`internalIngress`); local clusters and the hosted demo stay public (assumption A278).
+- **BR-CORE-08** The mobile app and the traveller web portal have the same flow, fields and checks. A change to one is made in the other in the same pull request, or the pull request says why not. AGREED by the product owner 25 Dec 05:53Z. READY TO TEST (ADR-079).
+- **BR-CORE-09** One application fee, paid to the country that holds the profile. All member countries are ticked at first and the traveller may untick; other countries charge nothing for the application. A country that needs an entry right for the nationality sells it when the traveller plans a trip. BUILT (ADR-074).
 
 ## 2. Sign-in (traveller and government portals)
 
@@ -55,6 +57,8 @@ Core agreed principles (tests must never contradict these):
 | BR-AUTH-05 | Staff sign-in obeys the staff member's access rules (allowed networks, access period) | BUILT | ADR-055 |
 | BR-AUTH-06 | A user who forgot the password can reset it without an administrator | BUILT IN PR 41 (plan item 1) | |
 | BR-AUTH-07 | MFA at sign-in | NOT PLANNED YET (open item) | FR-ID-002 |
+| BR-AUTH-08 | Every password field can show the password | READY TO TEST | SRS v3.25 FR-APP-072 |
+| BR-AUTH-09 | Signed out, only the public pages are in the menu. Before the first application: the guided application, member countries, Your data, language and sign out. The service decides this, not the browser or the phone | READY TO TEST | SRS v3.25 FR-APP-071 |
 
 ### 2.2 Functional behaviour
 
@@ -145,13 +149,14 @@ Core agreed principles (tests must never contradict these):
 | BR-REG-07 | Every destination matches each incoming application against its own past applications and decisions (same document or identity, whichever home sent it) and shows prior refusals to the officer | BUILT IN PR 41 (plan item 5) | |
 | BR-REG-04 | Nationality is asked and checked here, before the account exists | BUILT IN PR 41 (plan item 2) | |
 | BR-REG-05 | Registration does not reveal whether an email already has an account | PROPOSED (awaiting product owner) | BR-AUTH-03 |
+| BR-REG-08 | Travellers: 8 to 128 characters with upper case, lower case, a number and a symbol. TEMPORARY: 15 again before deployment (O57). Staff: 15 to 128 | READY TO TEST | Product owner 25 Dec, FR-APP-073 |
 
 ### 4.2 Functional behaviour
 
 | ID | Behaviour | Status |
 |---|---|---|
 | FR-REG-01 | Form: name (optional; email used if empty), email (required), password (required). Text "Your profile will be kept by {country}. Not your country? Choose your nationality" | BUILT |
-| FR-REG-02 | Password policy: 15 to 128 characters, checked by the browser (minimum) and by the API (both limits) | BUILT |
+| FR-REG-02 | Password policy of BR-REG-08, checked on the page (each missing part named under the field) and by the API; the password is typed twice | READY TO TEST |
 | FR-REG-03 | Email must contain "@" and be at most 254 characters; stored lower-cased/normalised | BUILT |
 | FR-REG-04 | Email already registered in this country: HTTP 409 "an account with this email already exists" shown on the page | BUILT (change proposed, see BR-REG-05) |
 | FR-REG-05 | On success: traveller record created with the page language, 6-digit code sent by email (simulator mailbox locally), user taken to `/verify-email` | BUILT |
@@ -165,8 +170,8 @@ Core agreed principles (tests must never contradict these):
 
 | ID | Type | Given / When / Then | Status |
 |---|---|---|---|
-| TS-REG-01 | E2E | New email, 15-character password: account created, code arrives in the simulator mailbox, code confirms, login works | BUILT |
-| TS-REG-02 | E2E+INT | 14-character password: refused ("at least 15 characters"); 129 characters: refused by API | BUILT |
+| TS-REG-01 | E2E, App | New email, password of 8 characters with all four kinds: account created, code arrives in the simulator mailbox, code confirms, sign-in with "Email confirmed", then the guided application opens | READY TO TEST |
+| TS-REG-02 | E2E, App, INT | 7 characters, or 8 without a symbol: refused with the reason under the field; 129 characters: refused by API; staff with 14 characters: refused | READY TO TEST |
 | TS-REG-03 | E2E | Sign in before confirming: refused | BUILT |
 | TS-REG-04 | INT | Code entered after 30 minutes (clock moved): refused | BUILT |
 | TS-REG-05 | INT | 5 wrong codes, then the right one: refused; after resend, the new code works | BUILT |
@@ -176,6 +181,7 @@ Core agreed principles (tests must never contradict these):
 | TS-REG-10 | INT | Same email registers in JM and in TT: both succeed | BUILT |
 | TS-REG-11 | INT+E2E | Syrian refused by JM through the TT host registers in BB and applies to JM again: JM officer sees "previously refused on <date>" | BUILT IN PR 41 (plan item 5); INT test OwnHistoryTests |
 | TS-REG-09 | E2E | Register page in Arabic: the code email arrives in Arabic | BUILT (inferred from language passed at registration; confirm in test) |
+| TS-REG-12 | E2E, App | Sign in, delete the session (or wait 12 hours), open the home page: no signed-in menu. Open Profile signed out, then sign in: Profile opens (the guided application, when none was sent yet) | READY TO TEST |
 
 ## 5. Traveller profile (`/profile`)
 
@@ -191,6 +197,7 @@ The profile is the reusable identity held by the hosting country's home service.
 | CorrectionRequired | A KYC/chip check failed | Fix details/document, verify again |
 | DuplicateReview | Same identity (name, date of birth, nationality) already exists in THIS country | Profile reviewer in the government portal resolves |
 | ContinuityReview | New passport or name/nationality change on an Active profile | Profile reviewer resolves |
+| DocumentReview | A passport without a chip passed the live face check | Profile reviewer accepts, asks for a new picture or refuses (BR-PRF-37) |
 | Suspended | Held by the country | Staff action |
 
 ### 5.2 Business rules
@@ -205,7 +212,7 @@ The profile is the reusable identity held by the hosting country's home service.
 | BR-PRF-06 | Home-country attestation is optional; each destination decides whether it needs it | BUILT | ADR-028 |
 | BR-PRF-07 | Personal details (name, date of birth, nationality) are taken from the passport chip/MRZ and VNTI compares them with what the traveller typed | BUILT IN PR 41 (plan item 6) | |
 | BR-PRF-09 | Chip Passive Authentication runs on the server only (home service, then again at each destination with its own CSCA trust material); the phone only reads and sends SOD + DG1 (and DG2 with a real identity check, ADR-075) and never decides | BUILT | FR-ID-015, ADR-057 |
-| BR-PRF-10 | A passport without a chip is not refused: the chip finding becomes "review required" and an officer checks manually; each country's rules decide | BUILT | FR-ID-015 |
+| BR-PRF-10 | A passport without a chip is not refused: an officer checks it (BR-PRF-37); each country's rules decide | BUILT; officer step READY TO TEST | FR-ID-015, ADR-079 |
 | BR-PRF-11 | The officer sees the chip status, the evidence list and the destination's own re-verification result on the case | BUILT | |
 | BR-PRF-12 | Clone detection verified on the server: the home service is the chip terminal (Active Authentication and/or Chip Authentication), the phone only relays NFC commands | BUILT IN PR 41 (plan item 7) | ICAO Doc 9303 Part 11 |
 | BR-PRF-13 | Per-country setting "chip passport required" in the government portal Settings page; default off | BUILT IN PR 41 (plan item 8) | |
@@ -232,7 +239,10 @@ The profile is the reusable identity held by the hosting country's home service.
 | BR-PRF-34 | App: required fields have a red star and their error below; it goes when the field is corrected | READY TO TEST | SRS v3.24 FR-APP-066 |
 | BR-PRF-35 | App: a screen that cannot load shows the reason and Try again; typed values stay; being offline does not sign out | READY TO TEST | SRS v3.24 FR-APP-067, FR-APP-069 |
 | BR-PRF-36 | App: a waiting screen covers the app during a request; animated opening on start | READY TO TEST | SRS v3.24 FR-APP-065, FR-APP-068 |
-| BR-PRF-08 | Non-member declaration ("last visited member" / "first visit") | BUILT, TO BE REPLACED by the residency rule (PR B) | ADR-030, ADR-034 |
+| BR-PRF-37 | A passport without a chip: the traveller says so, adds a picture of the photo page (JPEG or PNG, up to 3 MB) and passes the live face check; then an officer of the country that holds the profile accepts, asks for a new picture or refuses, with a note. Until then the profile is "Under review" and nothing can be sent | READY TO TEST | SRS v3.25 FR-APP-074, ADR-079 |
+| BR-PRF-38 | Destinations see "no chip, checked by an officer" and the face photos, never the picture of the passport page. A country that requires a chip still refuses | READY TO TEST | SRS v3.25 FR-APP-075 |
+| BR-PRF-39 | App: the same five steps, applications, payment, trips with entry rights, card, Your data and profile as the web, in English and Arabic | READY TO TEST | SRS v3.25 FR-APP-070, 076, 077 |
+| BR-PRF-08 | Non-member declaration ("last visited member" / "first visit") | REPLACED by the residence permit question (BR-START-06) on the web and in the app | ADR-061 |
 
 ### 5.3 Page sections and behaviour
 
@@ -287,6 +297,9 @@ The profile is the reusable identity held by the hosting country's home service.
 | TS-PRF-28 | E2E | During a slow save press Escape and click: nothing happens, typed values stay | READY TO TEST |
 | TS-PRF-29 | App | First start: both buttons disabled; select a nationality; Create account; "Send me a code" on the empty form shows an error under each field | READY TO TEST |
 | TS-PRF-30 | App | Stop the home service, send a form: error page, back, the values are still there. Open the app in flight mode while signed in: error page, then Try again with a connection | READY TO TEST |
+| TS-PRF-31 | E2E, App | Passport "No chip" without a picture: error under the field. With it: identity check, "Under review". Officer (Citizen profiles, Passports without a chip) asks for a new picture with a note; the traveller sees the note on the passport step, sends a new one, the officer accepts, the application goes on | READY TO TEST; INT test PassportWithoutChipTests |
+| TS-PRF-32 | App | Jordanian through Jamaica: all countries ticked, Jamaica fixed, no fee per country; pay in the app, it returns by itself; after the grant buy an entry right under My trips and get clearance | READY TO TEST |
+| TS-PRF-33 | App | Switch to Arabic on the first screen and in Settings: every page changes and reads right to left | READY TO TEST |
 | TS-PRF-09 | INT | Typed surname differs from the chip DG1 surname: verification refused | BUILT IN PR 41 (plan item 6); INT test DocumentDataMatchTests |
 
 ## 6. Destination decision notes (government portal case page; partial, more when the case page is walked through)
@@ -347,3 +360,4 @@ The profile is the reusable identity held by the hosting country's home service.
 | 0.20 | 23 Dec 2026 | BR-PRF-24 to 27, password confirmation at registration (SRS v3.22) |
 | 0.21 | 24 Dec 2026 | BR-PRF-28 to 32, TS-PRF-26 to 28 (SRS v3.23, ADR-077) |
 | 0.22 | 24 Dec 2026 | BR-PRF-33 to 36, TS-PRF-29 and 30 (SRS v3.24, ADR-078) |
+| 0.23 | 25 Dec 2026 | BR-CORE-08 and 09, BR-AUTH-08 and 09, BR-REG-08, BR-PRF-37 to 39, TS-REG-12, TS-PRF-31 to 33; FR-REG-02, TS-REG-01 and 02, BR-PRF-08 and 10 changed (SRS v3.25, ADR-079) |

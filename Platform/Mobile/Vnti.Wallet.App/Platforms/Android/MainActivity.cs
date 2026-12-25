@@ -18,6 +18,20 @@ namespace Vnti.Wallet.App;
 [IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault, Intent.CategoryBrowsable], DataScheme = "openid4vp")]
 public class MainActivity : MauiAppCompatActivity
 {
+    /// <summary>Android's own dialogs (calendar, clock, permissions of the app's libraries) speak the app's language too (ADR-079).</summary>
+    protected override void AttachBaseContext(Context? @base)
+    {
+        if (@base?.Resources?.Configuration is not { } current)
+        {
+            base.AttachBaseContext(@base);
+            return;
+        }
+
+        var configuration = new Android.Content.Res.Configuration(current);
+        configuration.SetLocale(L.Locale);
+        base.AttachBaseContext(@base.CreateConfigurationContext(configuration));
+    }
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);

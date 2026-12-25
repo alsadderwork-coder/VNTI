@@ -9,7 +9,7 @@ import type { RequestHandler } from './$types';
  * goes to the home service's identity check, and the traveller returns to the page they came from with its outcome.
  */
 export const GET: RequestHandler = async ({ url, cookies, locals }) => {
-	requireAccount(locals);
+	requireAccount(locals, url);
 	const next = safeNext(url.searchParams.get('next'));
 	const capture = (url.searchParams.get('capture') ?? '').trim();
 	if (!capture) redirect(303, next);

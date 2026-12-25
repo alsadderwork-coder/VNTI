@@ -1,143 +1,149 @@
-using Vnti.Wallet.App.Services;
-using Vnti.Wallet.Core.Forms;
-
 namespace Vnti.Wallet.App.Pages;
 
 /// <summary>
 /// The first screen (ADR-051 decision 1, ADR-078): the nationality, which is required, then Login or Create account. A
 /// member's citizen keeps the profile with their own country; anyone else also chooses the member country they are applying
-/// to, among those that take citizens of other countries.
+/// to, among those that take citizens of other countries, and gives their nationality with the account.
 /// </summary>
 public sealed class NationalityPage : ContentPage
 {
-    private const string Prompt = "Select your nationality to continue.";
     private readonly HomeApi _api;
-    private readonly Picker _nationality = new() { Title = "Select your nationality" };
-    private readonly Picker _applyingTo = new() { Title = "Select a country" };
-    private readonly FormField _applyingToField;
-    private readonly Label _hint = Ui.Note(Prompt);
-    private readonly Button _login = new() { Text = "Login", IsEnabled = false };
-    private readonly Button _create = new() { Text = "Create account", IsEnabled = false, Style = Ui.Style("SecondaryButton") };
+    private readonly Picker _nationality = new() { Title = L.T("home.start.placeholder") };
+    private readonly ChoiceBox _applyingTo = new([]);
+    private readonly VerticalStackLayout _hosting;
+    private readonly Border _noHosts = Ui.Notice(null, L.T("start.noHosts"), "Warning");
+    private readonly Label _hint = Ui.Note(L.T("app.first.prompt"));
+    private readonly Button _login = new() { Text = L.T("app.first.login"), IsEnabled = false };
+    private readonly Button _create = new() { Text = L.T("nav.register"), IsEnabled = false, Style = Ui.Style("SecondaryButton") };
     private readonly Border _card;
-    private List<string> _hosts = [];
+    private IReadOnlyList<Member> _members = [];
     private NationalityChoice _choice = NationalityChoice.None;
+    private bool _filling;
     private bool _entered;
 
-    public NationalityPage(HomeApi api, Action signedIn)
+    public NationalityPage(HomeApi api)
     {
         _api = api;
         Title = "VNTI";
         Background = Ui.BrandGradient;
         NavigationPage.SetHasNavigationBar(this, false);
 
-        foreach (var member in AppSettings.Members)
-        {
-            _nationality.Items.Add(Countries.Name(member.Country));
-        }
+        var applyingToField = FormField.Choice(L.T("start.hostTitle"), _applyingTo, hint: L.T("start.hostLead"));
+        _hosting = new VerticalStackLayout { Spacing = 8, IsVisible = false, Children = { applyingToField, _noHosts, Ui.Note(L.T("start.residentHint")) } };
+        _noHosts.IsVisible = false;
 
-        _nationality.Items.Add("Another country");
-        _applyingToField = FormField.Choice("Country you are applying to", _applyingTo, "Select the country you are applying to.",
-            hint: "This country checks your identity, keeps your profile, is part of every application you make and decides first.");
-        _applyingToField.IsVisible = false;
-
-        _nationality.SelectedIndexChanged += async (_, _) => await NationalityChangedAsync();
-        _applyingTo.SelectedIndexChanged += (_, _) => Apply(_choice with { ApplyingTo = _applyingTo.SelectedIndex >= 0 && _applyingTo.SelectedIndex < _hosts.Count ? _hosts[_applyingTo.SelectedIndex] : null });
-        _login.Clicked += async (_, _) => await Navigation.PushAsync(new LoginPage(api, _choice, signedIn));
-        _create.Clicked += async (_, _) => await Navigation.PushAsync(new CreateAccountPage(api, _choice, signedIn));
+        _nationality.SelectedIndexChanged += (_, _) => NationalityChanged();
+        _applyingTo.Changed += (_, _) => Apply(_choice with { ApplyingTo = _applyingTo.Value });
+        _login.Clicked += async (_, _) => await Navigation.PushAsync(new LoginPage(api, _choice));
+        _create.Clicked += async (_, _) => await Navigation.PushAsync(new CreateAccountPage(api, _choice));
 
         _card = Ui.Card(
-            FormField.Choice("Please select your nationality", _nationality, Prompt),
-            _applyingToField,
+            new FormField(L.T("app.first.nationality"), _nationality, required: true, () => null),
+            _hosting,
             _hint,
             _login,
             _create);
-        _card.Margin = new Thickness(16, 28, 16, 48);
+        _card.Margin = new Thickness(16, 28, 16, 12);
+        var language = OnBrand(L.Other.Name, () => App.Root.ChangeLanguageAsync());
+        SemanticProperties.SetDescription(language, $"{L.T("nav.language")}: {L.Other.Name}");
+        language.HorizontalOptions = LayoutOptions.End;
+        language.Margin = new Thickness(0, 44, 12, 0);
         var stack = new VerticalStackLayout
         {
             Children =
             {
-                new BrandHeader(),
-                new Label { Text = "One verified profile and one application. Each member country decides under its own law.", FontSize = 15, TextColor = Colors.White.WithAlpha(0.9f), HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(32, 10, 32, 0) },
+                new Grid { Children = { new BrandHeader(), language } },
+                new Label { Text = L.T("auth.lead"), FontSize = 15, TextColor = Colors.White.WithAlpha(0.9f), HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(32, 10, 32, 0) },
                 _card,
+                OnBrand(L.T("home.how"), () => Navigation.PushAsync(new HowItWorksPage(api))),
+                OnBrand(L.T("nav.services"), () => Navigation.PushAsync(new ServicesPage(api))),
             },
         };
+        language.VerticalOptions = LayoutOptions.Start;
 #if DEBUG
         stack.Children.Add(TestServer());
 #endif
+        stack.Children.Add(new BoxView { HeightRequest = 32, Color = Colors.Transparent });
         Content = new Grid { SafeAreaEdges = SafeAreaEdges.None, Children = { new ScrollView { Content = stack } } };
-
         // Someone who signed in on this phone before finds their choice again; a first visit starts with none.
-        if (AppSettings.LastNationality is { } last)
-        {
-            _nationality.SelectedIndex = last == NationalityChoice.Other ? AppSettings.Members.Count : AppSettings.Members.ToList().FindIndex(m => m.Country == last);
-        }
+        Fill(AppSettings.LastNationality);
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        if (!_entered)
+        if (_entered)
         {
-            _entered = true;
-            await Ui.EnterAsync(_card);
+            return;
+        }
+
+        _entered = true;
+        await Ui.EnterAsync(_card);
+        if (await MemberDirectory.RefreshAsync(_api))
+        {
+            Fill(_choice.Nationality ?? AppSettings.LastNationality);
         }
     }
 
-    private async Task NationalityChangedAsync()
+    private static Button OnBrand(string text, Func<Task> run)
     {
+        var link = Ui.Link(text, run);
+        link.TextColor = Colors.White.WithAlpha(0.92f);
+        return link;
+    }
+
+    /// <summary>Shows the member countries, keeping what is selected when it is still among them.</summary>
+    private void Fill(string? selected)
+    {
+        var host = _choice.ApplyingTo;
+        _filling = true;
+        _members = MemberDirectory.Current;
+        _nationality.Items.Clear();
+        foreach (var member in _members)
+        {
+            _nationality.Items.Add(Countries.Name(member.Country));
+        }
+
+        _nationality.Items.Add(L.T("start.other"));
+        _nationality.SelectedIndex = selected == NationalityChoice.Other ? _members.Count : _members.ToList().FindIndex(m => m.Country == selected);
+        _filling = false;
+        NationalityChanged();
+        if (host is not null)
+        {
+            _applyingTo.Set(host);
+        }
+    }
+
+    private void NationalityChanged()
+    {
+        if (_filling)
+        {
+            return;
+        }
+
         var index = _nationality.SelectedIndex;
-        Apply(NationalityChoice.Of(index < 0 ? null : index < AppSettings.Members.Count ? AppSettings.Members[index].Country : NationalityChoice.Other));
-        if (!_choice.AsksWhereToApply)
+        Apply(NationalityChoice.Of(index < 0 ? null : index < _members.Count ? _members[index].Country : NationalityChoice.Other));
+        var hosts = _members.Where(m => m.HostsOthers).Select(m => new Choice(m.Country, Countries.Name(m.Country))).ToList();
+        _applyingTo.Use(hosts, null);
+        _applyingTo.IsVisible = hosts.Count > 0;
+        _noHosts.IsVisible = hosts.Count == 0;
+        if (_choice.AsksWhereToApply && AppSettings.LastNationality == NationalityChoice.Other)
         {
-            return;
-        }
-
-        // The member list as a home publishes it says which members take citizens of other countries. Without an answer
-        // every member is offered, and a member that does not take them refuses at sign-up.
-        var hosts = AppSettings.Members.Select(m => m.Country).ToList();
-        try
-        {
-            var profiles = await _api.CountryProfilesAsync(CancellationToken.None);
-            var taking = profiles.Where(p => p.Participation == "full" && p.AcceptsNonMemberNationals != false).Select(p => p.Country).ToHashSet();
-            if (taking.Count > 0)
-            {
-                hosts = hosts.Where(taking.Contains).ToList();
-            }
-        }
-        catch (Exception e) when (e is HttpRequestException or HomeException or TaskCanceledException or System.Text.Json.JsonException)
-        {
-        }
-
-        if (!_choice.AsksWhereToApply)
-        {
-            return;
-        }
-
-        _hosts = hosts;
-        _applyingTo.Items.Clear();
-        foreach (var host in hosts)
-        {
-            _applyingTo.Items.Add(Countries.Name(host));
-        }
-
-        _applyingTo.SelectedIndex = -1;
-        if (AppSettings.LastNationality == NationalityChoice.Other)
-        {
-            _applyingTo.SelectedIndex = hosts.IndexOf(AppSettings.HomeCountry);
+            _applyingTo.Set(AppSettings.HomeCountry);
         }
     }
 
     private void Apply(NationalityChoice choice)
     {
         _choice = choice;
-        _applyingToField.IsVisible = choice.AsksWhereToApply;
+        _hosting.IsVisible = choice.AsksWhereToApply;
         _login.IsEnabled = _create.IsEnabled = choice.IsComplete;
         _hint.IsVisible = !choice.IsComplete;
-        _hint.Text = choice.AsksWhereToApply ? "Select the country you are applying to, to continue." : Prompt;
+        _hint.Text = L.T(choice.AsksWhereToApply ? "app.first.promptHost" : "app.first.prompt");
     }
 
 #if DEBUG
-    /// <summary>Test builds only: where the local stack is, reachable before anyone has signed in.</summary>
+    /// <summary>Test builds only, in English only: where the local stack is, reachable before anyone has signed in.</summary>
     private Button TestServer()
     {
         var button = new Button { Style = Ui.Style("LinkButton"), TextColor = Colors.White.WithAlpha(0.85f), HorizontalOptions = LayoutOptions.Center, FontSize = 13 };
@@ -159,6 +165,10 @@ public sealed class NationalityPage : ContentPage
 
             AppSettings.TestHost = typed.Trim();
             Describe();
+            if (await MemberDirectory.RefreshAsync(_api))
+            {
+                Fill(_choice.Nationality);
+            }
         };
         return button;
     }

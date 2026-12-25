@@ -99,7 +99,7 @@
 						<h3 class="text-2xl leading-tight font-semibold tracking-tight">{d.name}</h3>
 						<p class="mt-1 text-sm text-muted-foreground">{t('pass.title')} · {t('svc.entries.multiple')}</p>
 						<div class="mt-4 flex flex-wrap items-center gap-2 text-sm">
-							<span class="rounded-full bg-muted px-3 py-1 font-medium">{t('svc.from', { amount: f.money(d.from.amount, d.from.currency) })}</span>
+							<span class="rounded-full bg-muted px-3 py-1 font-medium">{d.from.amount > 0 ? t('svc.from', { amount: f.money(d.from.amount, d.from.currency) }) : t('svc.noFee')}</span>
 							{#if validity(d)}<span class="rounded-full bg-muted px-3 py-1 text-muted-foreground">{t('svc.validity')} {t('svc.days', { count: validity(d) ?? 0 })}</span>{/if}
 						</div>
 					</div>

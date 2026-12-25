@@ -4,7 +4,6 @@ using Com.Regula.Facesdk.Configuration;
 using Com.Regula.Facesdk.Enums;
 using Com.Regula.Facesdk.Exception;
 using Com.Regula.Facesdk.Model.Results;
-using Vnti.Wallet.App.Services;
 
 namespace Vnti.Wallet.App.Droid;
 
@@ -25,14 +24,14 @@ public sealed class RegulaIdentityCapture : IIdentityCapture
         ArgumentNullException.ThrowIfNull(session);
         if (session.Provider != IdentityCaptureView.Regula)
         {
-            throw new IdentityCaptureException("Your country uses an identity provider this version of the app does not know. Update the app.");
+            throw new IdentityCaptureException(L.T("app.face.provider"));
         }
 
         await _one.WaitAsync(ct);
         try
         {
             var context = Platform.CurrentActivity ?? throw new InvalidOperationException("no foreground activity");
-            var sdk = FaceSDK.Instance() ?? throw new IdentityCaptureException("The face check could not start on this phone.");
+            var sdk = FaceSDK.Instance() ?? throw new IdentityCaptureException(L.T("app.face.noStart"));
             await InitializeAsync(sdk, context, ct);
             sdk.ServiceUrl = session.ServiceUrl;
 
@@ -75,17 +74,17 @@ public sealed class RegulaIdentityCapture : IIdentityCapture
             }
 
             throw new IdentityCaptureException(
-                Is(code, LivenessErrorCode.CameraNoPermission) ? "Allow VNTI to use the camera in the phone's settings, then try again."
-                : Is(code, LivenessErrorCode.CameraNotAvailable) ? "The front camera is not available on this phone."
-                : Is(code, LivenessErrorCode.ApiCallFailed) || Is(code, LivenessErrorCode.SessionStartFailed) ? "Your country's face check service could not be reached. Check the connection and try again."
-                : Is(code, LivenessErrorCode.NoLicense) ? "Your country's face check service is not licensed or not ready. Try again later."
-                : Is(code, LivenessErrorCode.ProcessingTimeout) ? "The face check took too long. Try again in good light."
-                : $"The face check did not finish ({code?.Name()}). Try again in good light, with one face in the frame.");
+                Is(code, LivenessErrorCode.CameraNoPermission) ? L.T("app.camera.denied")
+                : Is(code, LivenessErrorCode.CameraNotAvailable) ? L.T("app.face.noCamera")
+                : Is(code, LivenessErrorCode.ApiCallFailed) || Is(code, LivenessErrorCode.SessionStartFailed) ? L.T("app.face.unreachable")
+                : Is(code, LivenessErrorCode.NoLicense) ? L.T("app.face.notReady")
+                : Is(code, LivenessErrorCode.ProcessingTimeout) ? L.T("app.face.slow")
+                : $"{L.T("app.face.unfinished")} ({code?.Name()})");
         }
 
         if (!Is(response.Liveness, LivenessStatus.Passed) || response.TransactionId is not { Length: > 0 } transaction)
         {
-            throw new IdentityCaptureException("The face check did not confirm a live person. Try again in good light, without glasses or a mask.");
+            throw new IdentityCaptureException(L.T("app.face.notLive"));
         }
 
         return $"rgl1.{transaction}.{tag}";
@@ -108,7 +107,7 @@ public sealed class RegulaIdentityCapture : IIdentityCapture
             }
             else
             {
-                _completion.TrySetException(new IdentityCaptureException($"The face check could not start on this phone ({error?.ErrorCode?.Name() ?? "unknown"})."));
+                _completion.TrySetException(new IdentityCaptureException($"{L.T("app.face.noStart")} ({error?.ErrorCode?.Name() ?? "unknown"})"));
             }
         }
     }
@@ -124,7 +123,7 @@ public sealed class RegulaIdentityCapture : IIdentityCapture
         {
             if (response is null)
             {
-                _completion.TrySetException(new IdentityCaptureException("The face check returned nothing. Try again."));
+                _completion.TrySetException(new IdentityCaptureException(L.T("app.face.unfinished")));
             }
             else
             {

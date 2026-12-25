@@ -2,7 +2,6 @@ using Android.Nfc;
 using Android.Nfc.Tech;
 using Android.OS;
 using Vnti.Mrtd;
-using Vnti.Wallet.App.Services;
 
 namespace Vnti.Wallet.App.Droid;
 
@@ -19,8 +18,8 @@ public sealed class NfcPassportChipReader : IPassportChipReader
         get
         {
             var adapter = NfcAdapter.GetDefaultAdapter(Platform.AppContext);
-            return adapter is null ? "This phone has no NFC reader."
-                : !adapter.IsEnabled ? "NFC is turned off. Turn it on in the phone's settings and try again."
+            return adapter is null ? L.T("app.chip.noNfc")
+                : !adapter.IsEnabled ? L.T("app.chip.nfcOff")
                 : null;
         }
     }
@@ -28,7 +27,7 @@ public sealed class NfcPassportChipReader : IPassportChipReader
     public async Task<ChipReadOutcome> ReadAsync(MrzKey key, IProgress<ChipReadProgress> progress, Func<ChipReadResult, CancellationToken, Task<ChipChallengeView?>>? challenge, CancellationToken ct)
     {
         var activity = Platform.CurrentActivity ?? throw new InvalidOperationException("no foreground activity");
-        var adapter = NfcAdapter.GetDefaultAdapter(activity) ?? throw new ChipException("This phone has no NFC reader.");
+        var adapter = NfcAdapter.GetDefaultAdapter(activity) ?? throw new ChipException(L.T("app.chip.noNfc"));
         var completion = new TaskCompletionSource<ChipReadOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
         var callback = new Callback(key, progress, challenge, completion, ct);
         var extras = new Bundle();
@@ -60,7 +59,7 @@ public sealed class NfcPassportChipReader : IPassportChipReader
             using var isoDep = IsoDep.Get(tag);
             if (isoDep is null)
             {
-                completion.TrySetException(new ChipException("This is not a passport chip."));
+                completion.TrySetException(new ChipException(L.T("app.chip.notPassport")));
                 return;
             }
 
@@ -74,7 +73,7 @@ public sealed class NfcPassportChipReader : IPassportChipReader
             }
             catch (TagLostException)
             {
-                completion.TrySetException(new ChipException("The passport moved away from the phone. Hold it still and try again."));
+                completion.TrySetException(new ChipException(L.T("app.chip.moved")));
             }
             catch (Exception e) when (e is ChipException or Java.IO.IOException or System.OperationCanceledException or HttpRequestException or HomeException)
             {

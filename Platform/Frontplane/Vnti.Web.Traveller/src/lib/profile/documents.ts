@@ -7,6 +7,18 @@ import { accepts } from '#lib/services.js';
  */
 export const beforeIdentityCheck = (profile: Pick<ProfileView, 'status'>) => ['Incomplete', 'CorrectionRequired', 'IdentityPending'].includes(profile.status);
 
+/** The passport in use is complete for the identity check: one without a chip also needs the picture of its page (ADR-079). */
+export const passportReady = (profile: Pick<ProfileView, 'documents'>) => {
+	const passport = profile.documents.find((d) => d.status === 'Active' && d.documentType === 'P');
+	return !!passport && (!passport.withoutChip || !!passport.hasPagePicture);
+};
+
+/** Someone of the home country is looking at the profile: the traveller waits. */
+export const underReview = (profile: Pick<ProfileView, 'status'>) => ['DuplicateReview', 'ContinuityReview', 'DocumentReview'].includes(profile.status);
+
+/** The largest picture of a passport page the home service takes (ADR-079). */
+export const MAX_PAGE_BYTES = 3 * 1024 * 1024;
+
 /**
  * ADR-063 (walkthrough item 17): every document any member country asks for, by type, with the countries asking for
  * it. A type is required for the traveller only when one of the countries they chose requires it.

@@ -10,7 +10,7 @@ public sealed class PresentPage : ContentPage
 {
     private readonly WalletClient _wallet;
     private readonly Label _verifier = new() { FontAttributes = FontAttributes.Bold, FontSize = 18 };
-    private readonly Picker _credential = new() { Title = "Authorisation" };
+    private readonly Picker _credential = new() { Title = L.T("trips.application") };
     private readonly VerticalStackLayout _claims = new() { Spacing = 6 };
     private readonly Dictionary<string, CheckBox> _choices = new(StringComparer.Ordinal);
     private PresentationPlan? _plan;
@@ -18,9 +18,9 @@ public sealed class PresentPage : ContentPage
     public PresentPage(WalletClient wallet)
     {
         _wallet = wallet;
-        Title = "Share authorisation";
-        var share = new Button { Text = "Share" };
-        var decline = new Button { Text = "Decline", BackgroundColor = Colors.Transparent, TextColor = Colors.DarkRed };
+        Title = L.T("app.share.title");
+        var share = new Button { Text = L.T("app.share.button") };
+        var decline = new Button { Text = L.T("app.share.decline"), Style = Ui.Style("DangerButton") };
         share.Clicked += async (_, _) => await ShareAsync();
         decline.Clicked += async (_, _) => await DeclineAsync();
         _credential.SelectedIndexChanged += (_, _) => ShowClaims();
@@ -32,11 +32,11 @@ public sealed class PresentPage : ContentPage
                 Spacing = 14,
                 Children =
                 {
-                    new Label { Text = "Requested by" },
+                    new Label { Text = L.T("app.share.by") },
                     _verifier,
-                    new Label { Text = "Continue only if you are at this border post or carrier and expected this request.", TextColor = Colors.DarkOrange },
+                    Ui.Notice(null, L.T("app.share.warning"), "Warning"),
                     _credential,
-                    new Label { Text = "Information to share. The authorisation's destination, validity and status are always shown to the verifier." },
+                    new Label { Text = L.T("app.share.what") },
                     _claims,
                     share,
                     decline,
@@ -45,11 +45,14 @@ public sealed class PresentPage : ContentPage
         };
     }
 
+    /// <summary>A claim in words, such as given_name; one this app does not know keeps its own name.</summary>
+    internal static string NameOf(string claim) => L.Texts.Has($"app.claim.{claim}") ? L.T($"app.claim.{claim}") : claim.Replace('_', ' ');
+
     public void Load(PresentationPlan plan)
     {
         _plan = plan;
         _verifier.Text = new Uri(plan.Verifier).Host;
-        _credential.ItemsSource = plan.Candidates.Select(c => $"{new Uri(c.Issuer).Host}, received {c.ReceivedAt.LocalDateTime:d MMM yyyy}").ToList();
+        _credential.ItemsSource = plan.Candidates.Select(c => $"{new Uri(c.Issuer).Host} · {L.Date(c.ReceivedAt)}").ToList();
         _credential.SelectedIndex = plan.Candidates.Count > 0 ? 0 : -1;
         ShowClaims();
     }
@@ -62,7 +65,7 @@ public sealed class PresentPage : ContentPage
         _choices.Clear();
         if (_plan is null || Selected is not { } credential)
         {
-            _claims.Children.Add(new Label { Text = "You hold no authorisation this verifier accepts." });
+            _claims.Children.Add(new Label { Text = L.T("app.share.noMatch") });
             return;
         }
 
@@ -70,12 +73,12 @@ public sealed class PresentPage : ContentPage
         {
             var box = new CheckBox { IsChecked = true };
             _choices[claim] = box;
-            _claims.Children.Add(new HorizontalStackLayout { Spacing = 8, Children = { box, new Label { Text = claim.Replace('_', ' '), VerticalOptions = LayoutOptions.Center } } });
+            _claims.Children.Add(Ui.Tick(box, NameOf(claim)));
         }
 
         if (_choices.Count == 0)
         {
-            _claims.Children.Add(new Label { Text = "No personal details are requested." });
+            _claims.Children.Add(new Label { Text = L.T("app.share.nothing") });
         }
     }
 
@@ -89,12 +92,12 @@ public sealed class PresentPage : ContentPage
         try
         {
             await _wallet.PresentAsync(_plan, credential, _choices.Where(c => c.Value.IsChecked).Select(c => c.Key).ToList(), CancellationToken.None);
-            await DisplayAlertAsync("Shared", "The verifier has your answer.", "OK");
+            await DisplayAlertAsync(L.T("app.share.done"), L.T("app.share.doneBody"), L.T("app.ok"));
             await Navigation.PopAsync();
         }
         catch (WalletException e)
         {
-            await DisplayAlertAsync("Could not share", $"{e.Message} ({e.Code})", "OK");
+            await DisplayAlertAsync(L.T("app.notCompleted"), $"{e.Message} ({e.Code})", L.T("app.ok"));
         }
     }
 

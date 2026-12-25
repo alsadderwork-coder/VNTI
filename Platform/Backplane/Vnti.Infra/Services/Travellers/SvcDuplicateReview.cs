@@ -96,9 +96,11 @@ public sealed class SvcDuplicateReview(UnitOfWork vault, SvcAudit vaultAudit, Sv
         }
         else if (!await session.Query<DuplicateReview>().AnyAsync(r => r.TravellerId == traveller.Id && r.Status == ReviewStatus.Open && r.Id != review.Id, cancellationToken))
         {
-            // Released: the earlier verification evidence decides between Active and CorrectionRequired.
+            // Released: the earlier verification evidence decides between Active and CorrectionRequired. ADR-079: a passport
+            // without a chip that passed the other checks still waits for its own review.
             var latest = await session.Query<EvidenceRecord>().Where(e => e.TravellerId == traveller.Id && e.Kind != EvidenceKind.Deduplication).OrderByDescending(e => e.ObservedAt).Take(4).ToListAsync(cancellationToken);
-            traveller.Status = latest.Count > 0 && latest.All(e => e.Outcome == EvidenceOutcome.Passed) ? ProfileStatus.Active : ProfileStatus.CorrectionRequired;
+            var documentWaits = await session.Query<DocumentReview>().AnyAsync(r => r.TravellerId == traveller.Id && r.Status == DocumentReviewStatus.Open, cancellationToken);
+            traveller.Status = documentWaits ? ProfileStatus.DocumentReview : latest.Count > 0 && latest.All(e => e.Outcome == EvidenceOutcome.Passed) ? ProfileStatus.Active : ProfileStatus.CorrectionRequired;
         }
 
         traveller.UpdatedAt = now;

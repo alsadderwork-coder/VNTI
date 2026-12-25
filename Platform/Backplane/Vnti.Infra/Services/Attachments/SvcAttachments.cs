@@ -274,7 +274,7 @@ public sealed class SvcAttachments(
     }
 
     /// <summary>The file is of an accepted type by its content, and the country's malware check does not refuse it.</summary>
-    private async Task<DocumentScanResult> CheckContentAsync(byte[] content, string mediaType, IReadOnlyList<string> acceptedMediaTypes, CancellationToken cancellationToken)
+    public async Task<DocumentScanResult> CheckContentAsync(byte[] content, string mediaType, IReadOnlyList<string> acceptedMediaTypes, CancellationToken cancellationToken)
     {
         if (!acceptedMediaTypes.Contains(mediaType) || !Signatures.TryGetValue(mediaType, out var signatures) || !signatures.Any(sig => content.AsSpan().StartsWith(sig)))
         {

@@ -16,7 +16,12 @@ using Vnti.Infra.Services.Audit;
 
 namespace Vnti.Infra.Services.Identity;
 
-public sealed record SignInResult(bool Succeeded, string? Failure, string? AccessToken, string? RefreshToken, int ExpiresInSeconds, AccountView? Account);
+/// <param name="Code">Names a failure the sign-in page acts on: <see cref="EmailNotVerified"/> leads to the page for the code.</param>
+public sealed record SignInResult(bool Succeeded, string? Failure, string? AccessToken, string? RefreshToken, int ExpiresInSeconds, AccountView? Account, string? Code = null)
+{
+    /// <summary>Given only after the right password, so it tells nobody else that the account exists (BR-AUTH-03).</summary>
+    public const string EmailNotVerified = "email-not-verified";
+}
 
 public sealed record AccountView(Guid Id, string Email, string DisplayName, string Role, string? CountryCode, AccountKind Kind, IReadOnlyList<string>? Permissions = null);
 
@@ -34,7 +39,7 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
 
     public async Task<UserAccount> CreateAsync(AccountKind kind, string email, string password, string role, string displayName, string? countryCode, bool emailVerified, CancellationToken cancellationToken)
     {
-        if (PasswordHasher.CheckPolicy(password) is { } policyProblem)
+        if (PasswordHasher.CheckPolicy(password, kind) is { } policyProblem)
         {
             throw ServiceProblemException.Invalid("weak-password", policyProblem);
         }
@@ -81,7 +86,8 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
         if (account.LockedUntil is { } lockedUntil && lockedUntil > now)
         {
             await AuditSignInAsync(account, normalised, "account locked", cancellationToken);
-            return Failed("account temporarily locked after repeated failures");
+            // BR-AUTH-03: a traveller gets the one general answer, or the message would tell that the address has an account.
+            return Failed(expectedKind == AccountKind.Traveller ? GenericFailure : "account temporarily locked after repeated failures");
         }
 
         if (!PasswordHasher.Verify(password ?? string.Empty, account.PasswordHash))
@@ -100,7 +106,7 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
         if (account.EmailVerifiedAt is null)
         {
             await AuditSignInAsync(account, normalised, "email not verified", cancellationToken);
-            return Failed("email address not verified yet");
+            return Failed("email address not verified yet") with { Code = SignInResult.EmailNotVerified };
         }
 
         // ADR-055: attribute rules (access period, networks) are checked once the password is right, so they reveal nothing to a guesser.
@@ -206,7 +212,7 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
     /// </summary>
     public async Task<bool> ResetPasswordAsync(string email, AccountKind kind, string code, string newPassword, CancellationToken cancellationToken)
     {
-        if (PasswordHasher.CheckPolicy(newPassword) is { } policyProblem)
+        if (PasswordHasher.CheckPolicy(newPassword, kind) is { } policyProblem)
         {
             throw ServiceProblemException.Invalid("weak-password", policyProblem);
         }

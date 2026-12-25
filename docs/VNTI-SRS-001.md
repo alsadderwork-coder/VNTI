@@ -1,8 +1,8 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.24, First screens, field errors, error page and waiting screen of the app (supersedes 3.23; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
-**Date:** 24 December 2026\
+**Version:** 3.25, One flow for the app and the traveller portal, passports without a chip (supersedes 3.24; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Date:** 25 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
 security team, government stakeholders, and Claude Code\
@@ -61,6 +61,7 @@ security team, government stakeholders, and Claude Code\
 | 3.22 | 23 December 2026 | Ahmad (11 findings before deployment, 23 December 2026, and his answers of 18:49 UTC) | Section 6.31, FR-APP-052 to FR-APP-058, FR-OPS-052, FR-OPS-053, AT-127 to AT-130 added; FR-OPS-051 amended; ADR-076 |
 | 3.23 | 24 December 2026 | Ahmad (findings of 24 December 2026) | Section 6.32, FR-APP-059 to FR-APP-063, FR-OPS-054, FR-INT-010, AT-131 to AT-135 added; ADR-077 |
 | 3.24 | 24 December 2026 | Ahmad (findings on the Android app, 24 December 2026) | Section 6.33, FR-APP-064 to FR-APP-069, AT-136 to AT-140 added; ADR-078 |
+| 3.25 | 25 December 2026 | Ahmad (05:33 and 05:53 UTC: show password, no menu when signed out, the app follows the web flow, 8-character complex passwords for now, passports without a chip go to the reviewer; 05:59 UTC "Start") | Section 6.34, FR-APP-070 to FR-APP-077, AT-141 to AT-146 added; FR-WLK-009 amended; ADR-079 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -2027,7 +2028,8 @@ counts only when DG14 and DG15 passed Passive Authentication. The officer
 MUST see whether the check passed, failed or was not run.
 
 **FR-WLK-009 (P1):** The app MUST read the printed MRZ on the device from
-the camera or a gallery picture without uploading the picture; the home
+the camera or a gallery picture without uploading the picture (v3.25: except
+for a passport without a chip, FR-APP-074); the home
 service MUST check the check digits again and record the comparison as
 low-assurance evidence, shown to the officer as printed MRZ only.
 
@@ -2999,6 +3001,62 @@ traveller out.
 - **AT-140 (v3.24):** a signed-in traveller opens the app in flight mode, sees the
   error page, turns the connection on, presses Try again and is still signed in
   (FR-APP-069).
+
+## 6.34 One flow for the app and the traveller portal (v3.25)
+
+**FR-APP-070 (P0):** The app MUST offer the same flow as the traveller portal:
+the same steps, fields, checks, texts and warnings for registration, the guided
+application, adding countries, renewal, payment, information requests, trips with
+entry rights, the card, Your data and the profile. A change to the portal MUST be
+made in the app in the same pull request, or the pull request MUST say why not.
+
+**FR-APP-071 (P0):** Signed out, both MUST show only the public pages. Until the
+first application is sent, both MUST show only the guided application, the member
+countries, Your data, the language and sign out. Both MUST take this from the
+service, not from what the browser or the phone remembers. A page that needs a
+session MUST open after sign-in, unless FR-WLK-005 still blocks it.
+
+**FR-APP-072 (P1):** Every password field MUST offer to show the password.
+
+**FR-APP-073 (P0, temporary):** A traveller's password MUST have 8 to 128
+characters with an upper case letter, a lower case letter, a number and a symbol.
+Staff passwords MUST have 15 to 128 characters. Before deployment the traveller
+minimum MUST return to 15 (O57).
+
+**FR-APP-074 (P0):** A traveller MUST be able to say that the passport has no
+chip and add a picture of its photo page. After a passed live face check the
+profile MUST wait for an officer of the country that holds it. The officer MUST
+see the picture, the typed details, the live photo and that no chip was read, and
+MUST accept, ask for a new picture, or refuse, the last two with a note to the
+traveller. Acceptance MUST NOT be recorded as a chip check.
+
+**FR-APP-075 (P0):** The picture of the page MUST NOT be sent to a destination,
+MUST be encrypted, and MUST be deleted when it cannot be used, when the passport
+is refused, replaced or removed, and with the profile. Every opening MUST be
+audited. A country that requires a chip MUST still refuse the application.
+
+**FR-APP-076 (P1):** The app MUST open the payment page inside the app, return by
+itself, and say that the payment is being confirmed until the service confirms it.
+
+**FR-APP-077 (P1):** The app MUST be available in English and Arabic, right to
+left for Arabic, starting in the language of the phone.
+
+- **AT-141 (v3.25):** a session that ended shows no signed-in menu on any page; a
+  new traveller sees the guided application and not Trips or Card (FR-APP-071).
+- **AT-142 (v3.25):** a traveller password of 7 characters, or without a symbol,
+  is refused by the portal, the app and the service; a staff password of 14
+  characters is refused (FR-APP-073).
+- **AT-143 (v3.25):** a passport without a chip needs the picture before the
+  identity check; the profile waits; the officer asks for a new picture and the
+  traveller reads the note on the passport step; after the new picture the officer
+  accepts and the traveller can apply (FR-APP-074).
+- **AT-144 (v3.25):** the destination's case shows "no chip" and the officer's
+  check, and has no page picture (FR-APP-074, FR-APP-075).
+- **AT-145 (v3.25):** in the app a traveller of a non-member registers, passes the
+  five steps with every country ticked at first and the own country never offered,
+  pays, buys an entry right and clears a trip (FR-APP-070, FR-APP-076).
+- **AT-146 (v3.25):** on the emulator a signed-in traveller opens every page of the
+  menu and switches to Arabic (FR-APP-071, FR-APP-077).
 
 # 7. Business workflows
 

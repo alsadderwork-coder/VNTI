@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { api } from '#lib/server/api.js';
 import { message } from '@vnti/bff';
-import { onSessionEnd, requireAccountFor } from '#lib/server/guard.js';
+import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import type { DraftView } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -19,7 +19,7 @@ function params(url: URL) {
 }
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
-	requireAccountFor(locals, url);
+	requireAccount(locals, url);
 	const p = params(url);
 	if (!p.valid) return { ...p, granted: [] as DraftView[] };
 	const drafts = await api.call<DraftView[]>(cookies, '/api/traveller/applications').catch(onSessionEnd);

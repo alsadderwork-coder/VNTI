@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Input from '@vnti/ui/input.svelte';
+	import PasswordInput from '@vnti/ui/password-input.svelte';
 	import Label from '@vnti/ui/label.svelte';
 	import Button, { buttonClass } from '@vnti/ui/button.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
@@ -24,7 +25,7 @@
 	<form method="POST" class="grid gap-4">
 		{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 		<Label>{t('common.email')}<Input name="email" type="email" required autocomplete="username" value={form?.email ?? ''} /></Label>
-		<Label>{t('common.password')}<Input name="password" type="password" required autocomplete="current-password" /></Label>
+		<Label>{t('common.password')}<PasswordInput {t} name="password" required autocomplete="current-password" /></Label>
 		<Button type="submit" size="lg" class="mt-2 w-full">{t('common.signIn')}</Button>
 	</form>
 </LoginShell>

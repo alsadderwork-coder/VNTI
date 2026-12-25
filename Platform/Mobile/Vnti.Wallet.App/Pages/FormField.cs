@@ -18,7 +18,9 @@ internal sealed class FormField : VerticalStackLayout
         {
             Children.Add(Caption(label, required, bold: true));
             // A hint, not a description: on Android a description hides the typed value from a screen reader.
-            SemanticProperties.SetHint(input, required ? $"{label}, required" : label);
+            var hintFor = input is PasswordBox password ? password.Entry : input;
+            SemanticProperties.SetHint(hintFor, required ? L.T("app.a11y.required", ("label", label)) : label);
+            (input as ChoiceBox)?.Name(label);
         }
 
         Children.Add(input);
@@ -48,11 +50,18 @@ internal sealed class FormField : VerticalStackLayout
     }
 
     /// <summary>A text field. The label stands above it, so the entry itself starts empty.</summary>
-    public static FormField Text(string label, Entry entry, Func<string?, string?>? check = null, bool required = true, string? hint = null) =>
-        new(label, entry, required, () => check?.Invoke(entry.Text), hint);
+    public static FormField Text(string label, Entry entry, Func<string?, string?> check, bool required = true, string? hint = null) =>
+        new(label, entry, required, () => check(entry.Text), hint);
 
-    public static FormField Choice(string label, Picker picker, string empty, bool required = true, string? hint = null) =>
-        new(label, picker, required, () => required && picker.SelectedIndex < 0 ? empty : null, hint);
+    /// <summary>A text field with the usual rule: a required one is filled in.</summary>
+    public static FormField Text(string label, Entry entry, bool required, string? hint = null) =>
+        new(label, entry, required, () => required ? L.Rules.Filled(entry.Text) : null, hint);
+
+    public static FormField Choice(string label, ChoiceBox choice, bool required = true, string? hint = null, string? empty = null) =>
+        new(label, choice, required, () => required && choice.Value is null ? empty ?? L.T("app.rule.choose") : null, hint);
+
+    public static FormField Date(string label, DateBox date, bool required = true, string? hint = null) =>
+        new(label, date, required, () => required && date.Value is null ? L.T("app.rule.date") : null, hint);
 
     public void Fail(string? message)
     {
@@ -60,8 +69,19 @@ internal sealed class FormField : VerticalStackLayout
         _error.IsVisible = !string.IsNullOrEmpty(message);
     }
 
-    /// <summary>For inputs without a change event of their own, such as an attached file.</summary>
-    public void Changed() => Fail(null);
+    /// <summary>The traveller changed the input. Also called for one without a change event of its own, such as an attached file.</summary>
+    public void Changed()
+    {
+        Fail(null);
+        for (Element? parent = Parent; parent is not null; parent = parent.Parent)
+        {
+            if (parent is LivePage page)
+            {
+                page.Typed = true;
+                break;
+            }
+        }
+    }
 
     /// <summary>Checks every field, shows each error under its field, and brings the first one into view.</summary>
     public static async Task<bool> CheckAsync(params IEnumerable<FormField> fields)
@@ -103,6 +123,9 @@ internal sealed class FormField : VerticalStackLayout
             case InputView text:
                 text.TextChanged += (_, _) => Changed();
                 break;
+            case ChoiceBox choice:
+                choice.Changed += (_, _) => Changed();
+                break;
             case Picker picker:
                 picker.SelectedIndexChanged += (_, _) => Changed();
                 break;
@@ -111,6 +134,9 @@ internal sealed class FormField : VerticalStackLayout
                 break;
             case CheckBox box:
                 box.CheckedChanged += (_, _) => Changed();
+                break;
+            case TimePicker time:
+                time.TimeSelected += (_, _) => Changed();
                 break;
             case Switch toggle:
                 toggle.Toggled += (_, _) => Changed();

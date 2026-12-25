@@ -24,7 +24,7 @@
 	import PassportCard from '#lib/profile/PassportCard.svelte';
 	import IdentityProblem from '#lib/profile/IdentityProblem.svelte';
 	import ProfileDocuments from '#lib/profile/ProfileDocuments.svelte';
-	import { documentTypes } from '#lib/profile/documents.js';
+	import { documentTypes, underReview } from '#lib/profile/documents.js';
 	import EmployerFields from '#lib/profile/EmployerFields.svelte';
 	import { text } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
@@ -92,7 +92,7 @@
 
 	{#if data.step === 'details'}
 		<!-- Ahmad 22 December 2026: one Save for the step. -->
-		<form id="step" method="POST" action="?/details" class="grid gap-4" use:enhance={keepTyped}>
+		<form id="step" method="POST" action="?/details" enctype="multipart/form-data" class="grid gap-4" use:enhance={keepTyped}>
 			<PersonalCard {data} {form} embedded />
 			<PassportCard {data} {form} />
 			<div class="flex justify-end"><Button type="submit" size="lg">{t('profile.saveDetails')}<ChevronRight class="size-4 rtl:rotate-180" /></Button></div>
@@ -198,8 +198,10 @@
 				{:else}
 					{#if form?.section === 'identity' && 'error' in form && form.error}<IdentityProblem text={form.error} registerUrl={data.registerUrl} {t} />{/if}
 					{#if data.identityError}<IdentityProblem text={data.identityError} registerUrl={data.registerUrl} {t} />{/if}
-					{#if data.profile.status === 'DuplicateReview' || data.profile.status === 'ContinuityReview'}<Alert title={t('profile.underReview.title')}>{t('profile.underReview.body')}</Alert>{/if}
-					{#if data.identityCapture}
+					{#if underReview(data.profile)}<Alert title={t('profile.underReview.title')}>{t(data.profile.status === 'DocumentReview' ? 'profile.underReview.document' : 'profile.underReview.body')}</Alert>{/if}
+					{#if underReview(data.profile)}
+						<!-- Nothing to do until the officer has decided. -->
+					{:else if data.identityCapture}
 						<p class="text-sm text-muted-foreground">{t('profile.identity.hosted')}</p>
 					{:else}
 						<form method="POST" action="?/identity" class="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
@@ -213,7 +215,7 @@
 		</Card>
 		<div class="flex flex-wrap justify-between gap-2">
 			<Button href="/application?step=requirements" variant="outline"><ChevronLeft class="size-4 rtl:rotate-180" />{t('flow.back')}</Button>
-			{#if data.done.identity}<Button href="/application?step=review">{t('flow.continue')}<ChevronRight class="size-4 rtl:rotate-180" /></Button>{:else if data.identityCapture}<Button href={data.identityCapture}>{t('profile.identity.verify')}<ChevronRight class="size-4 rtl:rotate-180" /></Button>{/if}
+			{#if data.done.identity}<Button href="/application?step=review">{t('flow.continue')}<ChevronRight class="size-4 rtl:rotate-180" /></Button>{:else if data.identityCapture && !underReview(data.profile)}<Button href={data.identityCapture}>{t('profile.identity.verify')}<ChevronRight class="size-4 rtl:rotate-180" /></Button>{/if}
 		</div>
 	{:else}
 		<form id="step" method="POST" action="?/submit" class="grid gap-4">

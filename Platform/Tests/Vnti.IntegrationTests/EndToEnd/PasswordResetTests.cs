@@ -11,7 +11,7 @@ namespace Vnti.IntegrationTests.EndToEnd;
 /// </summary>
 public sealed class PasswordResetTests(PostgresFixture postgres)
 {
-    private const string NewPassword = "synthetic-reset-password-42";
+    private const string NewPassword = "Synthetic-reset-password-42";
 
     private static async Task<string> ResetCodeAsync(HttpClient sim, string email, CancellationToken ct)
     {
@@ -21,6 +21,23 @@ public sealed class PasswordResetTests(PostgresFixture postgres)
             "password reset e-mail");
         var body = mail.EnumerateArray().First(x => x.GetProperty("subject").GetString()!.Contains("password", StringComparison.OrdinalIgnoreCase)).GetProperty("body").GetString()!;
         return body.Split(' ').First(w => w.Length == 9 && w.EndsWith('.') && w[..8].All(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c)) && w[..8].Any(char.IsAsciiLetterUpper)).TrimEnd('.');
+    }
+
+    [Fact]
+    public async Task Signing_in_before_the_email_is_confirmed_names_the_reason()
+    {
+        await using var stack = await PilotStack.StartAsync(postgres);
+        var ct = TestContext.Current.CancellationToken;
+        var home = stack.Client("home");
+        var email = $"unconfirmed-{Guid.NewGuid():N}@example.test";
+        (await home.PostAsJsonAsync("/auth/v1/register", new { email, password = PilotStack.Password, displayName = "Synthetic traveller" }, ct)).EnsureSuccessStatusCode();
+
+        // The portal and the app lead to the page for the code; a wrong password does not say that the address exists.
+        var refused = await home.PostAsJsonAsync("/auth/v1/login", new { email, password = PilotStack.Password }, ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+        Assert.Equal("email-not-verified", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        var wrong = await home.PostAsJsonAsync("/auth/v1/login", new { email, password = "Synthetic-wrong-password-1" }, ct);
+        Assert.NotEqual("email-not-verified", (await wrong.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
     }
 
     [Fact]

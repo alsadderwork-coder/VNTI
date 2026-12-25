@@ -72,7 +72,7 @@ public sealed class SvcStaffAccounts(UnitOfWork unitOfWork, SvcAudit audit, Pass
     /// <summary>False for a wrong or expired code. Returns instead of throwing so the failed-attempt count is committed.</summary>
     public async Task<bool> AcceptInvitationAsync(string email, string code, string password, CancellationToken cancellationToken)
     {
-        if (PasswordHasher.CheckPolicy(password) is { } policyProblem)
+        if (PasswordHasher.CheckPolicy(password, Kind) is { } policyProblem)
         {
             throw ServiceProblemException.Invalid("weak-password", policyProblem);
         }

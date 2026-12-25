@@ -53,7 +53,7 @@
 		<div class="rounded-xl border bg-card p-3 shadow-soft sm:p-4"><div class="flex items-center gap-1.5 text-xs text-muted-foreground"><Repeat class="size-3.5 shrink-0" />{t('svc.entries')}</div><div class="mt-1 font-semibold">{p.maxEntries ? n('svc.entries.count', p.maxEntries) : t('svc.entries.multiple')}</div></div>
 		<div class="rounded-xl border bg-card p-3 shadow-soft sm:p-4"><div class="flex items-center gap-1.5 text-xs text-muted-foreground"><CalendarClock class="size-3.5 shrink-0" />{t('svc.validity')}</div><div class="mt-1 font-semibold">{t('svc.days', { count: p.validityDays })}</div></div>
 		<div class="rounded-xl border bg-card p-3 shadow-soft sm:p-4"><div class="flex items-center gap-1.5 text-xs text-muted-foreground"><Hourglass class="size-3.5 shrink-0" />{t('svc.maxStay')}</div><div class="mt-1 font-semibold">{t('svc.days', { count: p.maxStayDays })}</div></div>
-		<div class="rounded-xl border bg-card p-3 shadow-soft sm:p-4"><div class="flex items-center gap-1.5 text-xs text-muted-foreground"><Receipt class="size-3.5 shrink-0" />{t('svc.fee')}</div><div class="mt-1 font-semibold">{f.money(indicativeTotal(item, false), p.currency)}</div></div>
+		<div class="rounded-xl border bg-card p-3 shadow-soft sm:p-4"><div class="flex items-center gap-1.5 text-xs text-muted-foreground"><Receipt class="size-3.5 shrink-0" />{t('svc.fee')}</div><div class="mt-1 font-semibold">{indicativeTotal(item, false) > 0 ? f.money(indicativeTotal(item, false), p.currency) : t('svc.noFee')}</div></div>
 	</div>
 
 	<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
@@ -104,23 +104,28 @@
 
 		<Card class="grid h-fit gap-3 p-4 sm:p-4 lg:sticky lg:top-22">
 			<h2 class="font-semibold">{t('svc.fees', { currency: p.currency })}</h2>
-			{#if p.expediteAvailable}
-				<label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={expedited} />{t('apply.expedite')}</label>
-			{/if}
-			<ul class="grid gap-2 text-sm">
-				{#each p.fees as fee (fee.code)}
-					<li class:opacity-50={fee.appliesWhen === 'expedited' && !expedited}>
-						<div class="flex justify-between gap-3"><span class="min-w-0">{feeLabel(fee, lang)}{fee.appliesWhen === 'expedited' ? ` ${t('apply.ifExpedited')}` : ''}</span><span class="font-mono">{f.money(fee.amount, p.currency)}</span></div>
-						{#if tx(fee.description)}<div class="text-xs text-muted-foreground">{tx(fee.description)}</div>{/if}
-						{#if fee.taxRatePercent}<div class="text-xs text-muted-foreground">{t('svc.taxIncluded', { rate: fee.taxRatePercent })}</div>{/if}
-						{#if fee.exemptNationalities?.length}<div class="text-xs text-muted-foreground">{t('svc.exempt', { list: fee.exemptNationalities.join(', ') })}</div>{/if}
-					</li>
-				{/each}
-				{#if p.platformFee}
-					<li class="flex justify-between gap-3 text-muted-foreground"><span class="min-w-0">{p.platformFee.label}</span><span class="font-mono">{f.money(expedited && p.platformFee.expeditedAmount !== null ? p.platformFee.expeditedAmount : p.platformFee.amount, p.currency)}</span></li>
+			<!-- ADR-074: the one application fee goes to the country that holds the profile; most destinations charge nothing here. -->
+			{#if indicativeTotal(item, true) > 0}
+				{#if p.expediteAvailable}
+					<label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={expedited} />{t('apply.expedite')}</label>
 				{/if}
-			</ul>
-			<div class="flex justify-between border-t pt-2 font-semibold"><span>{t('apply.total')}</span><span>{f.money(indicativeTotal(item, expedited), p.currency)}</span></div>
+				<ul class="grid gap-2 text-sm">
+					{#each p.fees as fee (fee.code)}
+						<li class:opacity-50={fee.appliesWhen === 'expedited' && !expedited}>
+							<div class="flex justify-between gap-3"><span class="min-w-0">{feeLabel(fee, lang)}{fee.appliesWhen === 'expedited' ? ` ${t('apply.ifExpedited')}` : ''}</span><span class="font-mono">{f.money(fee.amount, p.currency)}</span></div>
+							{#if tx(fee.description)}<div class="text-xs text-muted-foreground">{tx(fee.description)}</div>{/if}
+							{#if fee.taxRatePercent}<div class="text-xs text-muted-foreground">{t('svc.taxIncluded', { rate: fee.taxRatePercent })}</div>{/if}
+							{#if fee.exemptNationalities?.length}<div class="text-xs text-muted-foreground">{t('svc.exempt', { list: fee.exemptNationalities.join(', ') })}</div>{/if}
+						</li>
+					{/each}
+					{#if p.platformFee}
+						<li class="flex justify-between gap-3 text-muted-foreground"><span class="min-w-0">{p.platformFee.label}</span><span class="font-mono">{f.money(expedited && p.platformFee.expeditedAmount !== null ? p.platformFee.expeditedAmount : p.platformFee.amount, p.currency)}</span></li>
+					{/if}
+				</ul>
+				<div class="flex justify-between border-t pt-2 font-semibold"><span>{t('apply.total')}</span><span>{f.money(indicativeTotal(item, expedited), p.currency)}</span></div>
+			{:else}
+				<p class="text-sm">{t('svc.noFeeLong')}</p>
+			{/if}
 			<p class="text-xs text-muted-foreground">{t('svc.feeNote')}</p>
 		</Card>
 	</div>

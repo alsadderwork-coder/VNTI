@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the debug wallet APK on a running Android emulator, starts it, and checks that it stays up and shows its
-# first screens without a crash: nationality, registration with its field
-# errors, the waiting screen and the error page. Run inside reactivecircus/android-emulator-runner
+# screens without a crash: nationality, registration with its field errors, the waiting screen, the error page, and
+# signed in with recorded answers the guided application, the menu's pages and Arabic. Run inside reactivecircus/android-emulator-runner
 # (CI job android-emulator).
 # Usage: scripts/android-emulator-smoke.sh <apk> <package> <output-dir>
 set -euo pipefail
@@ -18,7 +18,7 @@ sleep 25
 adb exec-out screencap -p > "$out/first-screen.png"
 adb logcat -d > "$out/logcat.txt"
 walked=0
-python3 "$(dirname "$0")/android-first-screens.py" "$out" || walked=$?
+python3 "$(dirname "$0")/android-first-screens.py" "$out" "$package" || walked=$?
 adb logcat -d > "$out/logcat.txt"
 if ! adb shell pidof "$package" > /dev/null; then
   echo "The app is not running any more." >&2

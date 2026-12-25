@@ -11,8 +11,8 @@ const failure = (e: unknown) => json({ error: e instanceof Error ? e.message : '
  * ADR-040: one document at a time, so a request stays well under the portal's body limit. The home service checks the
  * requirement, type and size, and keeps the file encrypted until the application is submitted.
  */
-export const POST: RequestHandler = async ({ locals, cookies, request }) => {
-	requireAccount(locals);
+export const POST: RequestHandler = async ({ locals, cookies, request, url }) => {
+	requireAccount(locals, new URL('/profile', url));
 	const body = await request.json();
 	try {
 		return json(await api.call<TravellerAttachment>(cookies, '/api/traveller/attachments', { method: 'POST', body: JSON.stringify(body) }));
@@ -22,7 +22,7 @@ export const POST: RequestHandler = async ({ locals, cookies, request }) => {
 };
 
 export const DELETE: RequestHandler = async ({ locals, cookies, url }) => {
-	requireAccount(locals);
+	requireAccount(locals, new URL('/profile', url));
 	const id = url.searchParams.get('id') ?? '';
 	if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: 'bad id' }, { status: 400 });
 	try {

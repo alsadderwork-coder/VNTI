@@ -16,6 +16,8 @@ public class TravelDocument
     public virtual DateOnly ExpiresOn { get; set; }
     public virtual DocumentStatus Status { get; set; }
     public virtual ChipStatus ChipStatus { get; set; }
+    /// <summary>ADR-079: the traveller said this passport has no chip. An officer checks a picture of its page instead.</summary>
+    public virtual bool WithoutChip { get; set; }
     public virtual Guid? SupersededBy { get; set; }
     public virtual DateTimeOffset AddedAt { get; protected set; }
 

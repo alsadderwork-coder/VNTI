@@ -10,7 +10,7 @@ import type { CatalogueItem, DocumentTypeView, Employer, FinancialDocumentView, 
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
-	requireAccount(locals);
+	requireAccount(locals, url);
 	const profile = await api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd);
 	const [financial, documentTypes, employer, unsent, { members, home }, catalogue, submissions, firstApproval] = await Promise.all([
 		api.call<FinancialDocumentView[]>(cookies, '/api/traveller/financial').catch(() => [] as FinancialDocumentView[]),

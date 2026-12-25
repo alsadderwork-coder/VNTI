@@ -1,350 +1,257 @@
-using System.Globalization;
-using Vnti.Wallet.App.Services;
-using Vnti.Wallet.Core.Forms;
-
 namespace Vnti.Wallet.App.Pages;
 
 /// <summary>
-/// The services destinations publish, and applying to them: one submission, one independent application per chosen
-/// destination (ADR-021). Each service opens its own page with the destination's content (ADR-040); the documents a
-/// destination asks for are uploaded here, for that destination only, and sent only with that application.
+/// Adds countries to the traveller's one open application (ADR-051 decision 3), as the portal's page does; only the added
+/// countries decide. A new application goes through the guided steps. No fee is shown while choosing (ADR-074), and
+/// documents come from the profile (ADR-063).
 /// </summary>
-public sealed class ApplyPage : ContentPage
+public sealed class ApplyPage : LivePage
 {
-    private readonly HomeApi _home;
-    private readonly VerticalStackLayout _products = new() { Spacing = 12 };
-    private readonly List<Row> _rows = [];
-    private readonly List<FormField> _homeDocuments = [];
-    private readonly FormField _countries;
-    private List<AttachmentView> _uploads = [];
+    private readonly HomeApi _api;
+    private readonly IServiceProvider _services;
+    private readonly VerticalStackLayout _body = new() { Spacing = 14 };
 
-    /// <summary>The home country's own approval, when it asks for documents; its files are kept in the profile ('*').</summary>
-    private CatalogueItem? _homeAsking;
-    private readonly Label _mode = Ui.Note(string.Empty);
-    // ADR-051 decision 3: while the traveller's one application is open, this page adds countries to it.
-    private SubmissionView? _open;
-
-    public ApplyPage(HomeApi home)
+    public ApplyPage(HomeApi api, IServiceProvider services)
     {
-        _home = home;
-        Title = "Apply";
-        var consent = new CheckBox();
-        var submit = new Button { Text = "Submit applications" };
-        _countries = new FormField("Countries", Ui.Note("Select at least one country."), required: true, () => _rows.Any(r => r.Selected.IsChecked) ? null : "Select at least one country.");
-        var text = FormField.Caption("I consent to sending my verified profile, answers, documents and face photos (the photo from my passport and the photo taken in my identity check) to the destinations I selected. When I ask for clearance for a trip, the photo taken for it also goes to that destination. Fingerprints, iris data and biometric templates are not sent. The service of the country where I registered sends them for me and can see which destinations I apply to, what I send, and the status (not the reasons) of my trip clearances.", required: true);
-        text.FontSize = 13;
-        text.WidthRequest = 280;
-        var consentField = new FormField(null, new HorizontalStackLayout { Spacing = 8, Children = { consent, text } }, required: true,
-            () => consent.IsChecked ? null : "Each country receives your profile, answers and documents only with your consent.");
-        submit.Clicked += async (_, _) => await Ui.RunAsync(this, submit, () => SubmitAsync(consentField));
-
-        // ADR-028: choosing every destination is one tap; nothing is sent until the traveller submits with consent.
-        var selectAll = new Button { Text = "Select all destinations", Style = Ui.Style("LinkButton") };
-        selectAll.Clicked += (_, _) =>
-        {
-            foreach (var row in _rows)
-            {
-                row.Selected.IsChecked = true;
-            }
-        };
-
-        Content = Ui.Page(
-            Ui.Hero("Where are you going?", "VNTI pre-clearance", "Choose the member countries. Each decides independently under its own law; a grant from one is not a grant from another."),
-            _mode,
-            _countries,
-            selectAll,
-            _products,
-            Ui.Card(consentField),
-            submit);
+        _api = api;
+        _services = services;
+        Title = L.T("nav.apply");
+        Content = Ui.Page(_body);
     }
 
-    protected override async void OnAppearing()
+    protected override async Task LoadAsync()
     {
-        base.OnAppearing();
-        if (_rows.Count == 0)
+        var ct = CancellationToken.None;
+        var submissions = _api.SubmissionsAsync(ct);
+        var catalogue = _api.CatalogueAsync(ct);
+        var countries = _api.CountryProfilesAsync(ct);
+        var first = _api.FirstApprovalAsync(ct);
+        var profile = _api.ProfileAsync(ct);
+        var uploads = _api.AttachmentsAsync(ct);
+        await Task.WhenAll(submissions, catalogue, countries, first, profile, uploads);
+        _body.Children.Clear();
+        if ((await submissions).FirstOrDefault(s => s.Open) is not { } open)
         {
-            await Ui.LoadAsync(this, LoadAsync);
-            await Ui.EnterAsync(_products);
-        }
-    }
-
-    private async Task SubmitAsync(FormField consent)
-    {
-        var chosen = _rows.Where(r => r.Selected.IsChecked).ToList();
-        // ADR-040: the home refuses a submission without the required documents; every gap is shown under its field first.
-        if (!await FormField.CheckAsync([_countries, .. _homeDocuments, .. chosen.SelectMany(r => r.Fields), consent]))
-        {
+            _body.Children.Add(Ui.Hero(L.T("flow.title"), null, L.T("flow.lead")));
+            _body.Children.Add(Ui.Pressed(new Button { Text = L.T("applications.new") }, () => Navigation.PushAsync(_services.GetRequiredService<ApplicationFlowPage>())));
             return;
         }
 
-        // ADR-049: a traveller whose own country does not approve first names the country that decides first; the
-        // others receive the application only after it approves.
-        var first = await _home.FirstApprovalAsync(CancellationToken.None);
-        string? primary = null;
-        if (_open is null && first.Kind == "primary" && chosen.Count > 1)
+        var included = ApplicationRules.Included(open);
+        var offered = ApplicationRules.Offered(await catalogue, await countries, await first, included);
+        if (offered.Count == 0)
         {
-            primary = await DisplayActionSheetAsync("Which country decides first?", "Cancel", null, chosen.Select(r => r.Item.Destination).Distinct().ToArray());
-            if (primary is null or "Cancel")
-            {
-                return;
-            }
+            _body.Children.Add(Ui.Empty(L.T("app.apply.all"), Ui.Pressed(new Button { Text = L.T("applications.title") }, () => Shell.Current.GoToAsync(AppShell.Applications))));
+            return;
         }
 
-        var items = chosen.Select(r => new SubmissionItem(
-            r.Item.Destination,
-            r.Item.ProductCode,
-            r.Expedite.IsToggled,
-            r.Answers.ToDictionary(a => a.Key, a => a.Value()),
-            r.Priority.IsToggled,
-            Primary: r.Item.Destination == primary)).ToList();
-
-        // ADR-037: where the home country seals answers, the app seals them here, so they leave the phone readable
-        // only by the destination. Each key is checked against the country roots built into the app (O13).
-        var keys = await _home.AnswerKeysAsync(CancellationToken.None);
-        if (keys.SealedAnswers)
+        foreach (var view in Views(open, included, offered, await countries, await first, await profile, await uploads))
         {
-            for (var i = 0; i < items.Count; i++)
+            _body.Children.Add(view);
+        }
+    }
+
+    private List<IView> Views(SubmissionView open, IReadOnlyList<string> included, IReadOnlyList<CatalogueItem> offered, IReadOnlyList<CountryProfileView> countries, FirstApprovalPreview first, ProfileView profile, IReadOnlyList<AttachmentView> uploads)
+    {
+        var needsCheck = first.NeedsInPersonCheck?.ToHashSet() ?? [];
+        var ready = profile.Status == "Active";
+        List<IView> views =
+        [
+            Ui.Hero(L.T("apply.amend.title"), null, L.T("apply.amend.lead")),
+            Ui.Notice(L.T("apply.amend.note", ("country", Countries.Name(open.FirstApprover))), included.Count == 0 ? null : L.T("apply.amend.included", ("countries", L.Join(included.Select(Countries.Name))))),
+        ];
+        if (!ready)
+        {
+            views.Add(Ui.Notice(L.T("apply.notReady.title"), $"{L.T("apply.notReady.before")} {L.T("apply.notReady.link")} {L.T("apply.notReady.after")}", "Danger"));
+            views.Add(ToProfile());
+        }
+
+        if (needsCheck.Count > 0)
+        {
+            views.Add(Ui.Notice(L.T("apply.inPerson.title"), L.T("apply.inPerson.some", ("countries", L.Join(needsCheck.Select(Countries.Name)))), "Warning"));
+        }
+
+        if (countries.Where(c => c.Participation == "lanesOnly").ToList() is { Count: > 0 } lanes)
+        {
+            views.Add(Ui.Notice(L.T("apply.lanesOnly.title"), string.Join("\n", lanes.Select(c => c.FastTrackLanes is { } where ? $"{Countries.Name(c.Country)}: {where}" : Countries.Name(c.Country)))));
+        }
+
+        var held = profile.Documents.Where(d => d.Status == "Active").Select(d => d.DocumentType).ToHashSet();
+        var rows = offered.Select(i => new Row(this, i, !needsCheck.Contains(i.Destination), held, ApplicationRules.Nationality(profile))).ToList();
+        if (rows.Count > 1)
+        {
+            views.Add(new HorizontalStackLayout { Spacing = 8, Children = { Choice("apply.selectAll", true), Choice("apply.clearAll", false) } });
+            views.Add(Ui.Note(L.T("apply.selectAllNote")));
+        }
+
+        views.AddRange(rows.Select(r => r.View));
+
+        var consent = ApplicationFlowPage.Consent();
+        var problem = new VerticalStackLayout { Spacing = 8 };
+        var submit = new Button();
+        IReadOnlyList<Row> Chosen() => [.. rows.Where(r => r.Selected.IsChecked)];
+        void Follow()
+        {
+            var chosen = Chosen();
+            var missing = Missing(chosen, countries, uploads);
+            problem.Children.Clear();
+            if (missing.Count > 0)
             {
-                if (keys.Keys.FirstOrDefault(k => k.Country == items[i].Destination) is { } key)
+                problem.Children.Add(Ui.Notice(L.T("apply.docs.missing"), string.Join("\n", missing), "Danger"));
+                problem.Children.Add(ToProfile("apply.docs.toProfile"));
+            }
+
+            submit.Text = chosen.Count switch { 0 => L.T("apply.submitNone"), 1 => L.T("apply.submitOne"), var n => L.T("apply.submitMany", ("count", n)) };
+            submit.IsEnabled = chosen.Count > 0 && ready && missing.Count == 0;
+        }
+
+        foreach (var row in rows)
+        {
+            row.Selected.CheckedChanged += (_, _) =>
+            {
+                Typed = true;
+                Follow();
+            };
+        }
+
+        Follow();
+        submit.Clicked += async (_, _) =>
+        {
+            await Ui.RunAsync(this, submit, () => SubmitAsync(open, Chosen(), consent));
+            // The button's state follows the page again after the request.
+            Follow();
+        };
+        views.AddRange([Ui.Card(consent, problem), submit]);
+        return views;
+
+        Button Choice(string text, bool ticked)
+        {
+            var button = new Button { Text = L.T(text), Style = Ui.Style("LinkButton") };
+            button.Clicked += (_, _) =>
+            {
+                foreach (var row in rows.Where(r => r.Selected.IsEnabled))
                 {
-                    items[i] = items[i] with { Answers = [], SealedAnswers = Vnti.Contracts.Credentials.SealedAnswers.Seal(items[i].ProductCode, items[i].Answers, await PinnedRoots.VerifyAsync(key)) };
+                    row.Selected.IsChecked = ticked;
                 }
-            }
+            };
+            return button;
         }
+    }
 
-        if (_open is { } open)
+    /// <summary>The required documents of the chosen countries that the profile does not hold, by name.</summary>
+    private static List<string> Missing(IReadOnlyList<Row> chosen, IReadOnlyList<CountryProfileView> countries, IReadOnlyList<AttachmentView> uploads)
+    {
+        var held = uploads.Where(u => u.Destination == "*").Select(u => u.RequirementCode).ToHashSet();
+        return [.. ApplicationRules.Documents(chosen.Select(r => r.Item), chosen.Select(r => r.Item.Destination).ToHashSet(), ApplicationRules.WithheldBy(countries, AppSettings.HomeCountry))
+            .Where(d => d.Required && !held.Contains(d.Code)).Select(DocumentsSection.NameOf)];
+    }
+
+    private static Button ToProfile(string text = "nav.profile") =>
+        Ui.Pressed(new Button { Text = L.T(text), Style = Ui.Style("SecondaryButton") }, () => Shell.Current.GoToAsync(AppShell.Profile));
+
+    private async Task SubmitAsync(SubmissionView open, IReadOnlyList<Row> chosen, FormField consent)
+    {
+        if (!await FormField.CheckAsync([.. chosen.SelectMany(r => r.Answers.Fields), consent]))
         {
-            await _home.AddCountriesAsync(open.Id, items, CancellationToken.None);
-            await DisplayAlertAsync("Countries added", $"Only the countries you added decide; what other countries already decided stays as it is. {(open.Applications.Any(a => a.Role == "HomeApproval" && a.Status != "Granted") ? $"They receive it after {Countries.Name(open.FirstApprover)} approves. " : string.Empty)}Pay the fees from Applications.", "OK");
-            _uploads = [];
-            _rows.Clear();
-            _products.Children.Clear();
-            await Shell.Current.GoToAsync("//applications-tab/applications");
             return;
         }
 
-        await _home.SubmitAsync(items, CancellationToken.None);
-        var next = first.Kind switch
+        var items = chosen.Select(r => new SubmissionItem(r.Item.Destination, r.Item.ProductCode, r.Expedite.IsChecked, r.Answers.Answers, r.Priority.IsChecked, TravelDocument: r.TravelDocument.Value ?? "P")).ToList();
+        await _api.AddCountriesAsync(open.Id, await SealedItems.OfAsync(_api, items), CancellationToken.None);
+        Typed = false;
+        Payments.JustSent = true;
+        if (await Payments.CheckoutOfApplicationAsync(_api) is { } checkout)
         {
-            "home" => $"{Countries.Name(first.Country ?? "")} approves first; the other countries receive your application after it approves.",
-            "primary" when primary is not null => $"{Countries.Name(primary)} decides first; the other countries receive your application after it approves.",
-            _ => "Each destination now handles its own application.",
-        };
-        await DisplayAlertAsync("Submitted", $"{next} Pay the fees from Applications.", "OK");
-        _uploads = [];
-        _rows.Clear();
-        _products.Children.Clear();
-        await Shell.Current.GoToAsync("//applications-tab/applications");
-    }
-
-    private async Task LoadAsync()
-    {
-        // After a failure in the middle, Try again starts from an empty list.
-        _products.Children.Clear();
-        _rows.Clear();
-        var catalogue = await _home.CatalogueAsync(CancellationToken.None);
-        _uploads = await _home.AttachmentsAsync(CancellationToken.None);
-        _open = (await _home.SubmissionsAsync(CancellationToken.None)).FirstOrDefault(x => x.Open);
-        string[] settled = ["Refused", "NotAccepted", "NotForwarded", "Withdrawn", "Revoked"];
-        var included = _open?.Applications.Where(a => a.Role != "HomeApproval" && !settled.Contains(a.Status)).Select(a => a.Destination).ToHashSet() ?? [];
-        catalogue = catalogue.Where(c => !included.Contains(c.Destination)).ToList();
-        _mode.Text = _open is null
-            ? string.Empty
-            : $"Countries you choose are added to your application with {Countries.Name(_open.FirstApprover)}; only they decide.{(included.Count > 0 ? $" Already in it: {string.Join(", ", included.Select(Countries.Name))}." : string.Empty)}";
-        _mode.IsVisible = _open is not null;
-        if (catalogue.Count == 0)
-        {
-            _products.Children.Add(Ui.Empty(_open is null ? "No destination publishes a service yet." : "Every country is already in your application."));
-            return;
+            Payments.JustSent = false;
+            await Payments.PayAsync(this, _api, checkout);
         }
 
-        // The home country's approval may ask for documents of its own; a country added later goes under that approval.
-        _homeAsking = null;
-        _homeDocuments.Clear();
-        if (_open is null && await _home.FirstApprovalAsync(CancellationToken.None) is { Kind: "home", Country: { } own, Publication: { Attachments.Count: > 0 } publication } first)
+        await Shell.Current.GoToAsync(AppShell.Applications);
+    }
+
+    /// <summary>One country: its facts, and once it is chosen, what it asks.</summary>
+    private sealed class Row
+    {
+        public Row(Page page, CatalogueItem item, bool open, IReadOnlySet<string> heldDocuments, string? nationality)
         {
-            _homeAsking = new CatalogueItem("*", "*", 0, first.ProductName ?? Countries.Name(own), publication);
-            var rows = new VerticalStackLayout { Spacing = 8 };
-            rows.Children.Add(new Label { Text = $"{Countries.Name(own)}: {_homeAsking.Name}", FontAttributes = FontAttributes.Bold, FontSize = 16 });
-            foreach (var requirement in publication.Attachments!)
+            Item = item;
+            var p = item.Publication;
+            Selected.IsEnabled = open;
+            SemanticProperties.SetDescription(Selected, $"{Countries.Name(item.Destination)}: {item.Name}");
+            List<string> documents = [.. (p.TravelDocuments is { Count: > 0 } accepted ? accepted : ["P"]).Where(heldDocuments.Contains)];
+            TravelDocument = new ChoiceBox([.. documents.Select(d => new Choice(d, L.T(d == "ID" ? "apply.travelDocument.id" : "apply.travelDocument.passport")))], documents.FirstOrDefault());
+            Answers = AnswerFields.Of(p, nationality);
+            var target = Ui.Note(string.Empty);
+            void ShowTarget()
             {
-                var document = DocumentField(_homeAsking, requirement);
-                _homeDocuments.Add(document);
-                rows.Children.Add(document);
+                var hours = Expedite.IsChecked ? p.Targets?.ExpeditedHours : p.Targets?.StandardHours;
+                target.Text = hours is { } h ? L.T("apply.target", ("hours", h)) : string.Empty;
+                target.IsVisible = hours is not null;
             }
 
-            _products.Children.Add(Ui.Card(rows));
-        }
-
-        // ADR-053: one service per member country, so the traveller chooses countries; should a country publish more
-        // than one, its first authorisation product stands for it.
-        foreach (var item in catalogue.GroupBy(c => c.Destination).Select(g => g.FirstOrDefault(c => c.Publication.Kind != "laneEnrolment") ?? g.First()))
-        {
-            _products.Children.Add(Build(item));
-        }
-    }
-
-    private View Build(CatalogueItem item)
-    {
-        var p = item.Publication;
-        var selected = new CheckBox();
-        var expedite = new Switch { IsVisible = p.ExpediteAvailable };
-        var priority = new Switch();
-        var lang = p.DefaultLanguage;
-        var answers = new Dictionary<string, Func<string>>();
-        var details = new VerticalStackLayout { Spacing = 8, IsVisible = false };
-        var fields = new List<FormField>();
-        foreach (var q in p.Questions)
-        {
-            var label = RichContent.Text(q.Labels, lang, q.Label);
-            var hint = RichContent.Text(q.Hint, lang);
-            if (q.Kind == "choice")
+            Expedite.CheckedChanged += (_, _) => ShowTarget();
+            ShowTarget();
+            var more = new VerticalStackLayout { Spacing = 12, IsVisible = false };
+            if (documents.Count > 1)
             {
-                // ADR-042: the traveller picks a label in their language; the answer is the option's code.
-                var options = p.Lookups?.GetValueOrDefault(q.Lookup ?? string.Empty) ?? [];
-                var picker = new Picker { Title = "Select" };
-                foreach (var option in options)
-                {
-                    picker.Items.Add(RichContent.Text(option.Label, lang, option.Code));
-                }
-
-                answers[q.Id] = () => picker.SelectedIndex >= 0 ? options[picker.SelectedIndex].Code : string.Empty;
-                fields.Add(FormField.Choice(label, picker, "Select an answer.", q.Required, hint));
+                more.Children.Add(FormField.Choice(L.T("apply.travelDocument"), TravelDocument));
             }
-            else
+
+            more.Children.Add(Answers);
+            if (p.ExpediteAvailable)
             {
-                var entry = Ui.Field(q.Kind == "date" ? "yyyy-mm-dd" : string.Empty, keyboard: q.Kind == "number" ? Keyboard.Numeric : Keyboard.Default);
-                answers[q.Id] = () => entry.Text?.Trim() ?? string.Empty;
-                fields.Add(FormField.Text(label, entry, v => (q.Required ? FieldRules.Required(v, "Answer this question.") : null) ?? (q.Kind == "date" ? FieldRules.Date(v) : null), q.Required, hint));
+                more.Children.Add(Ui.Tick(Expedite, L.T("apply.expedite")));
             }
+
+            more.Children.Add(Ui.Tick(Priority, L.T("apply.priority")));
+            more.Children.Add(target);
+            Selected.CheckedChanged += (_, e) => more.IsVisible = e.Value;
+            var details = new Button { Text = L.T("apply.details"), Style = Ui.Style("LinkButton"), HorizontalOptions = LayoutOptions.Start };
+            details.Clicked += async (_, _) => await page.Navigation.PushAsync(new ServiceDetailPage(item));
+            var name = new VerticalStackLayout { Children = { new Label { Text = Countries.Name(item.Destination), FontAttributes = FontAttributes.Bold, FontSize = 16 }, Ui.Note(item.Name) } };
+            View = Ui.Card(Ui.Tick(Selected, name), Ui.Note(RichContent.Text(p.Content?.Summary, p.DefaultLanguage, p.Description)), Ui.Chips(Facts(item, open)), details, more);
         }
 
-        foreach (var requirement in p.Attachments ?? [])
-        {
-            fields.Add(DocumentField(item, requirement));
-        }
+        public CatalogueItem Item { get; }
 
-        foreach (var field in fields)
-        {
-            details.Children.Add(field);
-        }
+        public CheckBox Selected { get; } = new();
 
-        if (p.ExpediteAvailable)
-        {
-            details.Children.Add(new HorizontalStackLayout { Spacing = 8, Children = { expedite, new Label { Text = "Expedited processing (extra fee)", VerticalOptions = LayoutOptions.Center } } });
-        }
+        public CheckBox Expedite { get; } = new();
 
-        details.Children.Add(new HorizontalStackLayout { Spacing = 8, Children = { priority, new Label { Text = "Handle this destination first among my applications", VerticalOptions = LayoutOptions.Center } } });
-        selected.CheckedChanged += (_, e) =>
-        {
-            details.IsVisible = e.Value;
-            _countries.Changed();
-        };
+        public CheckBox Priority { get; } = new();
 
-        var facts = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
-        foreach (var fact in ServiceDetailPage.Facts(p))
-        {
-            facts.Children.Add(Ui.Chip(fact));
-        }
+        public ChoiceBox TravelDocument { get; }
 
-        var standard = p.Fees.Where(f => f.AppliesWhen == "always").Sum(f => f.Amount) + (p.PlatformFee?.Amount ?? 0);
-        var more = new Button { Text = "Details, fees and documents", Style = Ui.Style("LinkButton") };
-        more.Clicked += async (_, _) => await Navigation.PushAsync(new ServiceDetailPage(item, () => selected.IsChecked = true));
+        public AnswerFields Answers { get; }
 
-        _rows.Add(new Row(item, selected, expedite, priority, answers, fields));
-        return Ui.Card(
-            new HorizontalStackLayout { Spacing = 8, Children = { selected, new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Children = { new Label { Text = Countries.Name(item.Destination), FontAttributes = FontAttributes.Bold, FontSize = 16 }, Ui.Note(item.Name) } } } },
-            Ui.Note(RichContent.Text(p.Content?.Summary, p.DefaultLanguage, p.Description)),
-            facts,
-            Ui.Row("From", ServiceDetailPage.Money(standard, p.Currency), bold: true),
-            more,
-            details);
-    }
+        public Border View { get; }
 
-    /// <summary>One requested document: its state and buttons to pick a file or take a photo.</summary>
-    private FormField DocumentField(CatalogueItem item, AttachmentRequirement requirement)
-    {
-        var lang = item.Publication.DefaultLanguage;
-        var state = Ui.Note(StateOf(item, requirement));
-        var pick = new Button { Text = "Choose file", Style = Ui.Style("SecondaryButton") };
-        var photo = new Button { Text = "Take photo", Style = Ui.Style("SecondaryButton"), IsVisible = MediaPicker.Default.IsCaptureSupported && requirement.Accepted.Contains("image/jpeg") };
-        var field = new FormField(RichContent.Text(requirement.Label, lang, requirement.Code), new VerticalStackLayout
+        private static IEnumerable<Border> Facts(CatalogueItem item, bool open)
         {
-            Spacing = 4,
-            Children = { Ui.Note(RichContent.Text(requirement.Hint, lang)), state, new HorizontalStackLayout { Spacing = 8, Children = { pick, photo } } },
-        }, requirement.Required, () => !requirement.Required || Has(item, requirement) ? null : "Attach this document.");
-        pick.Clicked += async (_, _) => await Ui.RunAsync(this, pick, async () =>
-        {
-            var file = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = RichContent.Text(requirement.Label, lang, requirement.Code), FileTypes = FileTypes(requirement) });
-            if (file is not null)
+            var p = item.Publication;
+            yield return Ui.Chip(L.T("apply.validDays", ("days", p.ValidityDays)));
+            yield return Ui.Chip(L.T("apply.stayDays", ("days", p.MaxStayDays)));
+            yield return Ui.Chip(ServicesPage.Entries(p));
+            if (p.Attachments is { Count: > 0 } documents)
             {
-                await UploadAsync(item, requirement, file, state, field);
+                yield return Ui.Chip(L.N("svc.documentsCount", documents.Count));
             }
-        });
-        photo.Clicked += async (_, _) => await Ui.RunAsync(this, photo, async () =>
-        {
-            if (await MediaPicker.Default.CapturePhotoAsync() is { } shot)
+
+            yield return Ui.Chip(L.T("apply.version", ("version", item.Version)));
+            (bool Shown, string Text, string Tone)[] others =
+            [
+                (!open, "apply.inPerson.badge", "Warning"),
+                (p.Benefits?.FastTrackLanes == true, "apply.fastTrack", "Success"),
+                (p.Kind == "laneEnrolment", "apply.laneEnrolment", "Chip"),
+                (p.NationalAuthorisation == "linked", "apply.nationallyLinked", "Chip"),
+                (p.TravelDocuments?.Contains("ID") == true, "apply.idCardAccepted", "Chip"),
+                (p.FirstApproval == "required", "apply.firstApprovalRequired", "Chip"),
+                (p.Identity?.Employer == true, p.Identity?.EmployerRequired == true ? "apply.employerRequired" : "apply.employerShared", "Chip"),
+            ];
+            foreach (var (_, text, tone) in others.Where(o => o.Shown))
             {
-                await UploadAsync(item, requirement, shot, state, field);
+                yield return Ui.Chip(L.T(text), tone);
             }
-        });
-
-        return field;
-    }
-
-    /// <summary>A document counts when it was sent for this country's service, or is kept in the profile ('*').</summary>
-    private bool Has(CatalogueItem item, AttachmentRequirement requirement) =>
-        _uploads.Any(u => ((u.Destination == item.Destination && u.ProductCode == item.ProductCode) || u.Destination == "*") && u.RequirementCode == requirement.Code);
-
-    private async Task UploadAsync(CatalogueItem item, AttachmentRequirement requirement, FileResult file, Label state, FormField field)
-    {
-        await using var stream = await file.OpenReadAsync();
-        using var buffer = new MemoryStream();
-        await stream.CopyToAsync(buffer);
-        if (buffer.Length > requirement.MaxSizeKb * 1024L)
-        {
-            field.Fail($"The file is too large. Send one of at most {requirement.MaxSizeKb.ToString(CultureInfo.InvariantCulture)} KB.");
-            return;
         }
-
-        var mediaType = MediaTypeOf(file);
-        var uploaded = await _home.UploadAttachmentAsync(item.Destination, item.ProductCode, requirement.Code, file.FileName, mediaType, buffer.ToArray(), CancellationToken.None);
-        _uploads.RemoveAll(u => u.Destination == uploaded.Destination && u.ProductCode == uploaded.ProductCode && u.RequirementCode == uploaded.RequirementCode);
-        _uploads.Add(uploaded);
-        field.Changed();
-        state.Text = StateOf(item, requirement);
-        state.IsVisible = true;
     }
-
-    private string StateOf(CatalogueItem item, AttachmentRequirement requirement)
-    {
-        var upload = _uploads.FirstOrDefault(u => u.Destination == item.Destination && u.ProductCode == item.ProductCode && u.RequirementCode == requirement.Code);
-        var formats = string.Join(", ", requirement.Accepted.Select(ServiceDetailPage.Short));
-        return upload is null
-            ? $"Not attached yet · {formats}, up to {requirement.MaxSizeKb.ToString(CultureInfo.InvariantCulture)} KB"
-            : $"Attached: {upload.FileName} ({(upload.SizeBytes / 1024.0).ToString("0", CultureInfo.CurrentCulture)} KB)";
-    }
-
-    internal static string MediaTypeOf(FileResult file)
-    {
-        if (!string.IsNullOrEmpty(file.ContentType) && file.ContentType != "application/octet-stream")
-        {
-            return file.ContentType;
-        }
-
-        return Path.GetExtension(file.FileName).ToLowerInvariant() switch
-        {
-            ".pdf" => "application/pdf",
-            ".png" => "image/png",
-            _ => "image/jpeg",
-        };
-    }
-
-    private static FilePickerFileType FileTypes(AttachmentRequirement requirement) => new(new Dictionary<DevicePlatform, IEnumerable<string>>
-    {
-        [DevicePlatform.Android] = requirement.Accepted,
-        [DevicePlatform.iOS] = requirement.Accepted.Select(m => m switch { "application/pdf" => "com.adobe.pdf", "image/png" => "public.png", _ => "public.jpeg" }),
-    });
-
-    private sealed record Row(CatalogueItem Item, CheckBox Selected, Switch Expedite, Switch Priority, Dictionary<string, Func<string>> Answers, List<FormField> Fields);
 }

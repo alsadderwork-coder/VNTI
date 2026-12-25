@@ -199,5 +199,8 @@ public static class DevSecrets
     public static string Secret(int bytes) => Convert.ToBase64String(RandomNumberGenerator.GetBytes(bytes));
 
     /// <summary>A random 20-character password (above the 15-character policy).</summary>
+    /// <summary>ADR-079: a traveller password needs an upper case letter, a lower case letter, a number and a symbol.</summary>
+    public static string TravellerPassword() => $"{Password()}-aA7";
+
     public static string Password() => RandomNumberGenerator.GetString("abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789", 20);
 }

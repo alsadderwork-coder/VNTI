@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using Microsoft.Maui.Controls.Shapes;
 using Vnti.Wallet.Core.Content;
@@ -11,34 +10,30 @@ namespace Vnti.Wallet.App.Pages;
 /// </summary>
 internal static class RichContent
 {
-    /// <summary>The reader's language, from the device.</summary>
-    public static string Language => RichBlocks.DeviceLanguage(CultureInfo.CurrentUICulture);
-
-    public static string Text(Dictionary<string, string>? values, string? defaultLanguage, string fallback = "") =>
-        RichBlocks.Pick(values, Language, defaultLanguage) ?? fallback;
+    /// <param name="language">The language to read in, when the reader chose another one than the app's.</param>
+    public static string Text(Dictionary<string, string>? values, string? defaultLanguage, string fallback = "", string? language = null) =>
+        RichBlocks.Pick(values, language ?? L.Language, defaultLanguage) ?? fallback;
 
     /// <summary>The language the content actually shows in, so its direction can follow it.</summary>
-    public static string? ShownLanguage<T>(Dictionary<string, T>? values, string? defaultLanguage)
+    public static string? ShownLanguage<T>(Dictionary<string, T>? values, string? defaultLanguage, string? language = null)
     {
         if (values is null || values.Count == 0)
         {
             return null;
         }
 
-        var picked = RichBlocks.Pick(values.ToDictionary(v => v.Key, v => v.Key), Language, defaultLanguage);
+        var picked = RichBlocks.Pick(values.ToDictionary(v => v.Key, v => v.Key), language ?? L.Language, defaultLanguage);
         return picked;
     }
 
-    public static View? Section(string title, Dictionary<string, JsonElement>? doc, string? defaultLanguage)
+    public static View? Section(string title, Dictionary<string, JsonElement>? doc, string? defaultLanguage, string? language = null)
     {
         if (doc is null || doc.Count == 0)
         {
             return null;
         }
 
-        var language = ShownLanguage(doc, defaultLanguage);
-        var body = View(RichBlocks.Pick(doc, Language, defaultLanguage), language);
-        return Ui.Card(new Label { Text = title, FontAttributes = FontAttributes.Bold, FontSize = 16, Style = Ui.Style("SectionTitle") }, body);
+        return Ui.Card(Ui.SectionTitle(title), View(RichBlocks.Pick(doc, language ?? L.Language, defaultLanguage), ShownLanguage(doc, defaultLanguage, language)));
     }
 
     public static View View(JsonElement doc, string? language)

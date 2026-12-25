@@ -496,8 +496,14 @@ export interface DuplicateParty { travellerId: string; status: string; name: str
 export interface DuplicateCase { id: string; score: number; status: string; createdAt: string; traveller: DuplicateParty; candidate: DuplicateParty; proposedBy: string | null; proposedReason: string | null; resolvedBy: string | null; reason: string | null }
 export interface ContinuityCase {
 	id: string; travellerId: string; change: string; status: string; reason: string; current: PersonDetails | null; proposed: PersonDetails | null;
-	document: { documentType: string; issuingCountry: string; numberMasked: string; expiresOn: string; status: string; chipStatus: string } | null;
+	document: { id: string; documentType: string; issuingCountry: string; numberMasked: string; expiresOn: string; status: string; chipStatus: string; withoutChip?: boolean } | null;
 	findings: string[]; createdAt: string; resolvedBy: string | null; decisionNote: string | null; photos?: FacePhoto[] | null;
+}
+/** ADR-079: a passport without a chip, checked by an officer of the traveller's home country. */
+export interface PassportCase {
+	id: string; travellerId: string; documentId: string; status: 'Open' | 'Accepted' | 'PictureRequested' | 'Refused'; createdAt: string; personal: PersonDetails | null;
+	document: { id: string; documentType: string; issuingCountry: string; number: string | null; numberMasked: string; expiresOn: string; status: string; hasPagePicture: boolean } | null;
+	checks: { kind: string; outcome: string; mismatches: string[] | null }[]; photos: FacePhoto[]; reviewedBy: string | null; note: string | null; resolvedAt: string | null;
 }
 export interface DataRequestCase { id: string; travellerId: string; kind: string; status: string; reason: string; current: PersonDetails | null; proposed: PersonDetails | null; createdAt: string; decidedBy: string | null; decisionNote: string | null }
 export interface TrustAnchor {

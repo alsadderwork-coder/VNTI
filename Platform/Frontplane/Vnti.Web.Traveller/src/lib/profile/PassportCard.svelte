@@ -25,6 +25,8 @@
 	import { i18n } from '#lib/i18n.js';
 	import type { Locale } from '@vnti/ui/i18n';
 	import type { ProfileView } from '#lib/types.js';
+	import { selectClass } from '@vnti/ui/select.svelte';
+	import PassportPage from './PassportPage.svelte';
 	import { beforeIdentityCheck } from './documents.js';
 
 	let {
@@ -58,6 +60,10 @@
 	});
 	// The fields show the passport in use so that it can be corrected; a replacement starts empty.
 	const kept = $derived(open ? passport : undefined);
+	// ADR-079: asked, never assumed. A passport without a chip is checked by an officer, so it needs a picture of its page.
+	let chip = $derived(kept ? (kept.withoutChip ? 'no' : 'yes') : '');
+	const check = $derived(profile.passportCheck);
+	const officerNote = $derived(profile.status === 'CorrectionRequired' && (check?.status === 'PictureRequested' || check?.status === 'Refused') ? check : null);
 </script>
 
 <Card>
@@ -68,14 +74,20 @@
 	<CardContent class="grid gap-4">
 		{#if refused}<Alert variant="destructive" formError>{refused}</Alert>{/if}
 
+		{#if officerNote}
+			<Alert variant="destructive" title={t(officerNote.status === 'Refused' ? 'profile.passport.refused' : 'profile.passport.newPicture')}>{officerNote.note}</Alert>
+		{/if}
+
 		{#if passport && !open}
 			<div class="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-lg border bg-muted/40 p-3 text-sm">
-				<BadgeCheck class="size-5 shrink-0 text-success" aria-hidden="true" />
+				{#if profile.status === 'Active'}<BadgeCheck class="size-5 shrink-0 text-success" aria-hidden="true" />{/if}
 				<div><div class="text-xs text-muted-foreground">{t('profile.passport.number')}</div><div class="font-mono" dir="ltr">{passport.number ?? passport.numberMasked}</div></div>
 				<div><div class="text-xs text-muted-foreground">{t('profile.passport.issuer')}</div><div>{country(passport.issuingCountry)}</div></div>
 				<div><div class="text-xs text-muted-foreground">{t('profile.documents.expiryDate')}</div><div>{f.date(passport.expiresOn)}</div></div>
-				{#if !replacing}<Button type="button" variant="outline" size="sm" class="ms-auto" onclick={() => (replacing = true)}><RefreshCw class="size-4" />{t('profile.passport.change')}</Button>{/if}
+				{#if passport.withoutChip}<div><div class="text-xs text-muted-foreground">{t('profile.passport.chip')}</div><div>{t('profile.passport.chipNo')}</div></div>{/if}
+				{#if !replacing && profile.status === 'Active'}<Button type="button" variant="outline" size="sm" class="ms-auto" onclick={() => (replacing = true)}><RefreshCw class="size-4" />{t('profile.passport.change')}</Button>{/if}
 			</div>
+			{#if passport.withoutChip && !passport.hasPagePicture && !replacing}<PassportPage {t} />{/if}
 		{/if}
 
 		{#if open || !passport || replacing}
@@ -85,7 +97,16 @@
 				<Label>{t('profile.passport.issuer')}<CountrySelect name="issuingCountry" required value={kept?.issuingCountry ?? nationality} options={world} scopeLabel={t('country.scope.world')} placeholder={t('country.search')} noResults={t('country.none')} /></Label>
 				<Label>{t('profile.passport.number')}<Input name="number" required value={kept?.number ?? ''} dir="ltr" autocomplete="off" /></Label>
 				<Label>{t('profile.documents.expiryDate')}<DatePicker name="expiresOn" required value={kept?.expiresOn ?? ''} min={tomorrow} locale={data.locale} placeholder={t('date.choose')} /></Label>
+				<Label class="sm:col-span-2 lg:col-span-3">{t('profile.passport.chipQuestion')}
+					<select name="chip" required class={selectClass} bind:value={chip}>
+						<option value="">{t('apply.choose')}</option>
+						<option value="yes">{t('profile.passport.chipYes')}</option>
+						<option value="no">{t('profile.passport.chipNo')}</option>
+					</select>
+					<span class="text-xs font-normal text-muted-foreground">{t('profile.passport.chipHelp')}</span>
+				</Label>
 			</div>
+			{#if chip === 'no'}<PassportPage {t} href={kept?.withoutChip && kept.hasPagePicture ? `/files/passport-page/${kept.id}` : null} />{/if}
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<p class="text-xs text-muted-foreground">{t('profile.documents.testNumbers')}</p>
 				{#if replacing}

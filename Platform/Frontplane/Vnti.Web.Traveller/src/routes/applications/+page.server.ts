@@ -8,7 +8,7 @@ import type { CatalogueItem, CountryProfile, DraftView, FirstApprovalPreview, Su
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
-	requireAccount(locals);
+	requireAccount(locals, url);
 	const [drafts, catalogue, sent, submissions, countries, firstApproval] = await Promise.all([
 		api.call<DraftView[]>(cookies, '/api/traveller/applications').catch(onSessionEnd),
 		api.anonymous<CatalogueItem[]>('/catalogue').then((r) => (r.ok ? r.body : [])),

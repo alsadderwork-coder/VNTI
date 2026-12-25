@@ -10,8 +10,8 @@ import { controlsOf } from '@vnti/ui/applicant-form.svelte';
 import { addableServices, includedCountries } from '#lib/server/offer.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, cookies }) => {
-	requireAccount(locals);
+export const load: PageServerLoad = async ({ locals, cookies, url }) => {
+	requireAccount(locals, url);
 	const [catalogue, profile, countries, uploads, firstApproval, submissions] = await Promise.all([
 		api.anonymous<CatalogueItem[]>('/catalogue').then((r) => (r.ok ? r.body : [])),
 		api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd),

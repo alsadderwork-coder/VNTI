@@ -1,0 +1,165 @@
+using Vnti.Wallet.Core.Texts;
+
+namespace Vnti.Wallet.Core.Traveller;
+
+/// <summary>One type of document the chosen services ask for (ADR-063): asked once, for the profile, whichever countries need it.</summary>
+public sealed record DocumentNeed(string Code, AttachmentRequirement Requirement, string? DefaultLanguage, bool Required, IReadOnlyList<string> MediaTypes, int MaxSizeKb);
+
+/// <summary>A document type the hosting country does not send to a destination that asks for it (ADR-063).</summary>
+public sealed record WithheldDocument(string Destination, AttachmentRequirement Requirement, string? DefaultLanguage);
+
+/// <summary>
+/// The decisions the guided application makes on the traveller's side, the same as the portal's (offer.ts, documents.ts,
+/// profile-actions.ts; ADR-079). The home service decides again on everything that is sent.
+/// </summary>
+public static class ApplicationRules
+{
+    /// <summary>A country whose request ended can be asked again; an expired authorisation is renewed instead (ADR-051).</summary>
+    private static readonly HashSet<string> Ended = ["Refused", "NotAccepted", "NotForwarded", "Withdrawn", "Revoked"];
+    private static readonly string[] AllTypes = ["application/pdf", "image/jpeg", "image/png"];
+
+    /// <summary>
+    /// The countries a traveller can choose, one service each (ADR-053). A lanes-only country takes no applications but may
+    /// offer a lane enrolment. A member's citizen never chooses their own country: it approves first by itself.
+    /// </summary>
+    public static IReadOnlyList<CatalogueItem> Offered(IEnumerable<CatalogueItem> catalogue, IEnumerable<CountryProfileView> countries, FirstApprovalPreview? first, IEnumerable<string>? included = null)
+    {
+        var closed = countries.Where(c => c.Participation == "lanesOnly").Select(c => c.Country).ToHashSet();
+        var already = (included ?? []).ToHashSet();
+        var own = first?.Kind == "home" ? first.Country : null;
+        return
+        [
+            .. catalogue
+                .Where(c => (!closed.Contains(c.Destination) || c.Publication.Kind == "laneEnrolment") && !already.Contains(c.Destination) && c.Destination != own)
+                .GroupBy(c => c.Destination)
+                .Select(g => g.FirstOrDefault(c => c.Publication.Kind != "laneEnrolment") ?? g.First()),
+        ];
+    }
+
+    /// <summary>The countries already in the open application.</summary>
+    public static IReadOnlyList<string> Included(SubmissionView? open) =>
+        [.. (open?.Applications ?? []).Where(a => a.Role != "HomeApproval" && !Ended.Contains(a.Status)).Select(a => a.Destination).Distinct()];
+
+    /// <summary>The home country's own approval, when it asks for documents: it is not among the services a traveller chooses.</summary>
+    public static IReadOnlyList<CatalogueItem> HomeAsking(FirstApprovalPreview? first) =>
+        first is { Kind: "home", Country: { } country, Publication: { Attachments.Count: > 0 } publication }
+            ? [new CatalogueItem(country, first.ProductCode ?? string.Empty, 0, first.ProductName ?? string.Empty, publication)]
+            : [];
+
+    /// <summary>
+    /// Every document type the given services ask for. It is required when a service of a chosen country requires it and the
+    /// hosting country sends that type there. The accepted formats are those all of them take, the size the smallest.
+    /// </summary>
+    public static IReadOnlyList<DocumentNeed> Documents(IEnumerable<CatalogueItem> asking, IReadOnlySet<string> chosen, IReadOnlySet<string> withheld) =>
+    [
+        .. asking
+            .SelectMany(i => (i.Publication.Attachments ?? []).Select(r => (Item: i, Requirement: r)))
+            .GroupBy(a => a.Requirement.Code)
+            .Select(g =>
+            {
+                var common = g.Select(a => Accepted(a.Requirement)).Aggregate((a, b) => [.. a.Intersect(b)]);
+                return new DocumentNeed(
+                    g.Key,
+                    g.First().Requirement,
+                    g.First().Item.Publication.DefaultLanguage,
+                    g.Any(a => a.Requirement.Required && chosen.Contains(a.Item.Destination) && !withheld.Contains($"{a.Item.Destination}:{g.Key}")),
+                    common.Count > 0 ? common : [.. g.SelectMany(a => Accepted(a.Requirement)).Distinct()],
+                    g.Min(a => a.Requirement.MaxSizeKb));
+            })
+            .OrderByDescending(d => d.Required)
+            .ThenBy(d => d.Code, StringComparer.Ordinal),
+    ];
+
+    /// <summary>What the chosen countries ask for and will not get, to say so before the application is sent.</summary>
+    public static IReadOnlyList<WithheldDocument> Withheld(IEnumerable<CatalogueItem> chosen, IReadOnlySet<string> withheld) =>
+        [.. chosen.SelectMany(i => (i.Publication.Attachments ?? []).Where(r => withheld.Contains($"{i.Destination}:{r.Code}")).Select(r => new WithheldDocument(i.Destination, r, i.Publication.DefaultLanguage)))];
+
+    public static IReadOnlySet<string> WithheldBy(IEnumerable<CountryProfileView> countries, string home) =>
+        (countries.FirstOrDefault(c => c.Country == home)?.WithheldDocuments ?? []).ToHashSet();
+
+    /// <summary>The form for an applicant's nationality: the one that lists it, else the one for every other nationality (ADR-059).</summary>
+    public static ApplicantFormView? FormFor(IReadOnlyList<ApplicantFormView>? forms, string? nationality) =>
+        forms?.FirstOrDefault(f => nationality is not null && f.Nationalities?.Contains(nationality) == true)
+        ?? forms?.FirstOrDefault(f => f.Nationalities is null or { Count: 0 });
+
+    /// <summary>Whether every required question and form field of a service has an answer.</summary>
+    public static bool Answered(Publication service, string? nationality, IReadOnlyDictionary<string, string>? answers)
+    {
+        var form = FormFor(service.Forms, nationality)?.Layout?.Controls().Where(c => c.Kind != "heading" && c.Required).Select(c => c.Id) ?? [];
+        return service.Questions.Where(q => q.Required).Select(q => q.Id).Concat(form).All(id => answers?.GetValueOrDefault(id) is { Length: > 0 });
+    }
+
+    public static bool HasQuestions(Publication service, string? nationality) =>
+        service.Questions.Count > 0 || FormFor(service.Forms, nationality)?.Layout is not null;
+
+    /// <summary>The statuses in which corrected details and a removed passport are still accepted: the identity check has not passed yet.</summary>
+    public static bool BeforeIdentityCheck(ProfileView profile) => profile.Status is "Incomplete" or "CorrectionRequired" or "IdentityPending";
+
+    /// <summary>Someone of the home country is looking at the profile: the traveller waits.</summary>
+    public static bool UnderReview(ProfileView profile) => profile.Status is "DuplicateReview" or "ContinuityReview" or "DocumentReview";
+
+    public static DocumentView? Passport(ProfileView profile) => profile.Documents.LastOrDefault(d => d is { Status: "Active", DocumentType: "P" });
+
+    /// <summary>The passport is complete for the identity check: one without a chip also needs the picture of its page (ADR-079).</summary>
+    public static bool PassportReady(ProfileView profile) => Passport(profile) is { } p && (!p.WithoutChip || p.HasPagePicture);
+
+    public static string? Nationality(ProfileView profile) => profile.RegisteredNationality ?? profile.Personal?.Nationality;
+
+    /// <summary>
+    /// After an identity check that did not pass: which checks failed and why, one line each (ADR-077); empty when it passed
+    /// or an officer looks at it.
+    /// </summary>
+    public static IReadOnlyList<string> IdentityProblem(ProfileView profile, TextCatalogue texts)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(texts);
+        if (profile.Status == "Active" || UnderReview(profile))
+        {
+            return [];
+        }
+
+        List<string> lines = [.. profile.Evidence
+            .GroupBy(e => e.Kind)
+            .Select(g => g.MaxBy(e => e.ObservedAt)!)
+            .Where(e => e.Outcome is not ("Passed" or "NotChecked"))
+            .Select(e =>
+            {
+                string[] keys = [$"profile.identity.why.{e.Kind}.{e.ReasonCode}", $"profile.identity.why.{e.Kind}", "profile.identity.why.other"];
+                return $"{texts.Status(e.Kind)}: {texts.T(keys.First(k => texts.Has(k)))}";
+            })];
+        // No failed check: an officer asked for another picture or refused the passport, which the passport part explains.
+        return lines.Count == 0 ? [] : [texts.T("profile.identity.failed"), .. lines];
+    }
+
+    /// <summary>The country lines that can be renewed: from 90 days before the expiry, or after it, and never twice.</summary>
+    public static IReadOnlyList<DraftView> Renewable(SubmissionView submission, DateTimeOffset now)
+    {
+        var renewed = submission.Applications.Select(a => a.RenewsDraftId).OfType<Guid>().ToHashSet();
+        return
+        [
+            .. submission.Applications.Where(a => a.Role != "HomeApproval" && !renewed.Contains(a.Id)
+                && (a.Status == "Expired" || (a.Status == "Granted" && a.ValidUntil is { } until && until <= now.AddDays(90)))),
+        ];
+    }
+
+    /// <summary>The traveller's indicative total for a service: what this country charges, and nothing when it takes no payment (ADR-059, ADR-074).</summary>
+    public static decimal IndicativeTotal(Publication service, bool expedited = false)
+    {
+        if (service.PaymentRequired == false)
+        {
+            return 0;
+        }
+
+        var own = service.Fees.Where(f => f.AppliesWhen == "always" || (expedited && f.AppliesWhen == "expedited")).Sum(f => f.Amount);
+        return own > 0 ? own + ((expedited ? service.PlatformFee?.ExpeditedAmount : null) ?? service.PlatformFee?.Amount ?? 0) : 0;
+    }
+
+    /// <summary>
+    /// Whether this checkout is the one the traveller just paid: the provider sends the traveller back a moment before its
+    /// signed confirmation reaches the country, and until then the Pay button stays away, so nobody pays twice.
+    /// </summary>
+    public static bool IsConfirming(string? paid, string? checkoutUrl) =>
+        !string.IsNullOrEmpty(paid) && Uri.TryCreate(checkoutUrl, UriKind.Absolute, out var url) && url.AbsolutePath.Split('/')[^1] == paid;
+
+    private static IReadOnlyList<string> Accepted(AttachmentRequirement r) => r.MediaTypes is { Count: > 0 } ? r.MediaTypes : AllTypes;
+}
