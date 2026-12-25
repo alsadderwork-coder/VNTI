@@ -111,6 +111,9 @@ jobs:
           arch: x86_64
           disable-animations: true
           disk-size: 3G
+          # With the action's own 2 processors the emulator itself stood still in the middle of the walk.
+          cores: 4
+          ram-size: 4096M
           script: scripts/android-emulator-smoke.sh Platform/Mobile/Vnti.Wallet.App/bin/Debug/net10.0-android/tech.dalil.vnti.wallet-Signed.apk tech.dalil.vnti.wallet android-smoke
       - uses: actions/upload-artifact@v7
         if: always()
