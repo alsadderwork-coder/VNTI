@@ -78,17 +78,31 @@ def shot(name):
             print(f"{node.get('bounds'):>24} {node.get('class', '').split('.')[-1]:<14} {'' if node.get('enabled') == 'true' else '(disabled) '}{words}", flush=True)
 
 
+def scroll(turn):
+    """Moves the page, or an open list, by a quarter of the screen: five turns down, then five back up, and so on."""
+    width, height = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size").decode())[-1])
+    start, end = (60, 35) if turn // 5 % 2 == 0 else (35, 60)
+    adb("shell", "input", "swipe", *map(str, (width // 2, height * start // 100, width // 2, height * end // 100, 400)))
+    time.sleep(1)
+
+
 def find(text, seconds=20):
-    """The node whose text or description starts with the words, waiting for it."""
+    """The node whose text or description starts with the words, waiting for it; after a third of the time it scrolls."""
     end = time.time() + seconds
+    still = time.time() + seconds / 3
+    turn = 0
+    text = text.casefold()
     while True:
         seen = nodes()
         for node in seen:
-            if node.get("text", "").startswith(text) or node.get("content-desc", "").startswith(text):
+            if node.get("text", "").casefold().startswith(text) or node.get("content-desc", "").casefold().startswith(text):
                 return node
         if time.time() > end:
             shot("failed")
             raise SystemExit(f"Not on the screen: {text!r}. Seen: {[n.get('text') for n in seen if n.get('text')]}")
+        if time.time() > still:
+            scroll(turn)
+            turn += 1
         time.sleep(1)
 
 
@@ -106,6 +120,23 @@ def inputs():
     return [n for n in nodes() if n.get("class") == "android.widget.EditText"]
 
 
+def edges(node):
+    return list(map(int, re.findall(r"\d+", node.get("bounds"))))
+
+
+def field(label):
+    """The input under a label. A screen shows only some of the fields, so their order says nothing."""
+    for turn in range(15):
+        seen = nodes()
+        words = next((n for n in seen if n.get("text", "").rstrip("* ") == label and n.get("class") == "android.widget.TextView"), None)
+        if words is not None:
+            below = [n for n in seen if n.get("class") == "android.widget.EditText" and edges(n)[1] >= edges(words)[3] - 4]
+            if below:
+                return min(below, key=lambda n: edges(n)[1])
+        scroll(turn)
+    expect(False, f"No field {label!r}.")
+
+
 def close_keyboard():
     if b"mInputShown=true" in adb("shell", "dumpsys", "input_method"):
         adb("shell", "input", "keyevent", "BACK")
@@ -115,11 +146,10 @@ def close_keyboard():
 def submit():
     """The form's own button: the title of the page can have the same words."""
     close_keyboard()
-    for _ in range(4):
+    for turn in range(10):
         if found := button("Create account"):
             return tap(found)
-        adb("shell", "input", "swipe", "500", "1500", "500", "700")
-        time.sleep(1)
+        scroll(turn)
     expect(False, "The form has no button.")
 
 
@@ -134,7 +164,7 @@ expect(button("Login").get("enabled") == "false" and button("Create account").ge
 shot("1-nationality")
 
 tap(inputs()[0])
-tap(find("Jamaica"))
+tap(find("Jamaica", 45))
 expect(button("Login").get("enabled") == "true", "Login stays disabled after a nationality is selected.")
 tap(button("Create account"))
 
@@ -144,10 +174,10 @@ submit()
 find("Enter your email address.")
 shot("2-required-fields")
 
-for index, value in enumerate(["Demo", "demo@example.test", "Synthetic-1", "Synthetic-1"]):
-    tap(inputs()[index])
+for label, value in [("Email", "demo@example.test"), ("Password", "Synthetic-1"), ("Confirm password", "Synthetic-1")]:
+    tap(field(label))
     adb("shell", "input", "text", value)
-    if index == 0:
+    if label == "Email":
         shot("3-keyboard")
     close_keyboard()
 expect(not any(n.get("text") == "Enter your email address." for n in nodes()), "An error stays after its field was corrected.")
@@ -164,15 +194,15 @@ shot("5-waiting")
 find("No connection", 60)
 shot("6-error-page")
 tap(find("Back to the page"))
-find("demo@example.test")
+find("demo@example.test", 40)
 
 # Signed in, before the first application: the five steps, and only the pages that work already.
 HomeService.traveller = "flow"
 adb("shell", "input", "keyevent", "BACK")
 tap(find("Login"))
 find("Sign in")
-for index, value in enumerate(["demo@example.test", "Synthetic-1"]):
-    tap(inputs()[index])
+for label, value in [("Email", "demo@example.test"), ("Password", "Synthetic-1")]:
+    tap(field(label))
     adb("shell", "input", "text", value)
     close_keyboard()
 tap(button("Sign in"))
@@ -190,8 +220,10 @@ for number, (tab, words) in enumerate([("Apply", "Your application already inclu
     tap(find(tab))
     find(words, 40)
     shot(f"{number}-{tab.lower().replace(' ', '-')}")
-tap(find("Settings"))
+for page in ("Your data", "Member countries", "Settings"):
+    tap(find(page))
+    shot(f"13-{page.lower().replace(' ', '-')}")
 tap(find("العربية"))
 find("طلباتك", 40)
-shot("13-arabic")
+shot("14-arabic")
 print("The walk passed.")
