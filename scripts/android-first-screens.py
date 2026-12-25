@@ -78,6 +78,14 @@ def shot(name):
             print(f"{node.get('bounds'):>24} {node.get('class', '').split('.')[-1]:<14} {'' if node.get('enabled') == 'true' else '(disabled) '}{words}", flush=True)
 
 
+def colours():
+    """The colours on the screen, as #rrggbb. A raw picture is a header (width, height, format, colour space) and RGBA pixels."""
+    raw = adb("exec-out", "screencap")
+    width, height = int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little")
+    pixels = raw[-width * height * 4:]
+    return {f"#{pixels[i:i + 3].hex()}" for i in range(0, len(pixels), 4)}
+
+
 def scroll(turn):
     """Moves the page, or an open list, by a quarter of the screen: five turns down, then five back up, and so on."""
     width, height = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size").decode())[-1])
@@ -167,6 +175,21 @@ shot("1-nationality")
 tap(inputs()[0])
 tap(find("Jamaica", 45))
 expect(button("Login").get("enabled") == "true", "Login stays disabled after a nationality is selected.")
+
+# ADR-080: the colours of the country just selected, and the research page, which needs no service.
+FLAG = {"#007749", "#ffb81c", "#000000"}
+expect(FLAG <= colours(), "The line in the colours of Jamaica's flag is not on the screen.")
+tap(find("Potential countries"))
+find("Potential member countries", 40)
+shot("1a-potential-countries")
+tap(button("Countries"))
+tap(find("Show details for", 40))
+find("Conclusions", 40)
+shot("1b-one-country")
+adb("shell", "input", "keyevent", "BACK")
+find("Potential member countries", 40)
+adb("shell", "input", "keyevent", "BACK")
+find("Please select your nationality", 40)
 tap(button("Create account"))
 
 find("Create your account")
@@ -216,6 +239,7 @@ HomeService.traveller = "granted"
 adb("shell", "am", "force-stop", PACKAGE)
 adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
 find("Your submissions", 60)
+expect(FLAG <= colours(), "The signed-in app does not have the colours of Jamaica's flag.")
 shot("8-applications")
 for number, (tab, words) in enumerate([("Apply", "Your application already includes"), ("My trips", "Get clearance"), ("Wallet", "Born"), ("Account", "Your profile")], 9):
     tap(find(tab))

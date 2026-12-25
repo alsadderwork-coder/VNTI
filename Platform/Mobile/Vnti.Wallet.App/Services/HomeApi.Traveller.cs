@@ -87,7 +87,12 @@ public sealed partial class HomeApi
     public async Task<List<CatalogueItem>> CatalogueAsync(CancellationToken ct) => await PublicAsync<List<CatalogueItem>>("/catalogue", ct) ?? [];
 
     /// <summary>ADR-051: the member countries as this home publishes them.</summary>
-    public async Task<List<CountryProfileView>> CountryProfilesAsync(CancellationToken ct, bool quiet = false) => await PublicAsync<List<CountryProfileView>>("/country-profiles", ct, quiet) ?? [];
+    public async Task<List<CountryProfileView>> CountryProfilesAsync(CancellationToken ct, bool quiet = false)
+    {
+        var profiles = await PublicAsync<List<CountryProfileView>>("/country-profiles", ct, quiet) ?? [];
+        Pages.CountryLook.Learn(profiles);
+        return profiles;
+    }
 
     /// <summary>ADR-073: notices, questions and home texts the operator published; null before any.</summary>
     public Task<SharedContentView?> SharedContentAsync(CancellationToken ct) => PublicAsync<SharedContentView>("/shared-content", ct);

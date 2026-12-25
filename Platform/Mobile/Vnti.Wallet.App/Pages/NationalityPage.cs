@@ -57,6 +57,7 @@ public sealed class NationalityPage : ContentPage
                 _card,
                 OnBrand(L.T("home.how"), () => Navigation.PushAsync(new HowItWorksPage(api))),
                 OnBrand(L.T("nav.services"), () => Navigation.PushAsync(new ServicesPage(api))),
+                OnBrand(L.T("pc.menu"), () => Navigation.PushAsync(new PotentialCountriesPage(api))),
             },
         };
         language.VerticalOptions = LayoutOptions.Start;
@@ -64,7 +65,7 @@ public sealed class NationalityPage : ContentPage
         stack.Children.Add(TestServer());
 #endif
         stack.Children.Add(new BoxView { HeightRequest = 32, Color = Colors.Transparent });
-        Content = new Grid { SafeAreaEdges = SafeAreaEdges.None, Children = { new ScrollView { Content = stack } } };
+        Content = new Grid { SafeAreaEdges = SafeAreaEdges.None, Children = { new ScrollView { Content = stack }, Ui.Ribbon() } };
         // Someone who signed in on this phone before finds their choice again; a first visit starts with none.
         Fill(AppSettings.LastNationality);
     }
@@ -136,6 +137,7 @@ public sealed class NationalityPage : ContentPage
     private void Apply(NationalityChoice choice)
     {
         _choice = choice;
+        CountryLook.Use(choice.HomeCountry);
         _hosting.IsVisible = choice.AsksWhereToApply;
         _login.IsEnabled = _create.IsEnabled = choice.IsComplete;
         _hint.IsVisible = !choice.IsComplete;

@@ -43,7 +43,7 @@ internal sealed class ErrorView : ContentView
             stack.Children.Add(link);
         }
 
-        Content = new ScrollView { Content = new Grid { Children = { stack } } };
+        Content = new Grid { Children = { new ScrollView { Content = new Grid { Children = { stack } } }, Ui.Ribbon() } };
         this.Themed(BackgroundColorProperty, "Background");
         SemanticScreenReader.Announce($"{title}. {reason}");
     }

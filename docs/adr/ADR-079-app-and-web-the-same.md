@@ -50,7 +50,7 @@ in the app, against BR-PRF-10. In the portal a menu could stay visible after a s
 - The live photo is compared with the picture by the officer, not by the face provider: there is no chip photo to compare with.
 - Some payment providers refuse pages inside an app or need the camera for 3-D Secure. This was tried with the simulator only
   and must be tested with each country's real provider (O58).
-- Not in the app yet: the country's colours and the Potential countries page (O59).
+- Added afterwards: the country's colours and the Potential countries page (ADR-080, closes O59).
 - The iOS app is not delivered (O16).
 - `scripts/android-stand-in.json` holds recorded answers with synthetic data; it has to be recorded again when the
   services' answers change.

@@ -1,3 +1,6 @@
+using System.Text.Json;
+using Vnti.Wallet.Core.Texts;
+
 namespace Vnti.Wallet.Core.Traveller;
 
 // The home service's traveller API as the app reads it (JSON, camelCase). Enumerations arrive as strings.
@@ -69,7 +72,7 @@ public sealed record DataRequestView(Guid Id, string Kind, string Status, string
 /// <summary>ADR-073: the shared home page content the operator publishes, as this country shows it.</summary>
 public sealed record SharedContentView(int Version, SharedContent Content);
 
-public sealed record SharedContent(SharedText? Hero = null, IReadOnlyList<SharedText>? Steps = null, IReadOnlyList<SharedQuestion>? Questions = null, IReadOnlyList<SharedText>? Notices = null);
+public sealed record SharedContent(SharedText? Hero = null, IReadOnlyList<SharedText>? Steps = null, IReadOnlyList<SharedQuestion>? Questions = null, IReadOnlyList<SharedText>? Notices = null, JsonElement? PotentialCountries = null);
 
 public sealed record SharedText(Dictionary<string, string>? Title = null, Dictionary<string, string>? Subtitle = null, Dictionary<string, string>? Text = null, string? Level = null);
 
@@ -318,5 +321,5 @@ public sealed record SubmissionView(
     string? SubStatus = null);
 
 /// <summary>ADR-051: a member country as published to every home: whether it takes applications and hosts citizens of non-members.</summary>
-public sealed record CountryProfileView(string Country, string Participation, string? NationalityCode, bool? AcceptsNonMemberNationals = null, string? FastTrackLanes = null, IReadOnlyList<string>? WithheldDocuments = null, int? ReapplyAfterDays = null, string? TravellerPortalUrl = null);
+public sealed record CountryProfileView(string Country, string Participation, string? NationalityCode, bool? AcceptsNonMemberNationals = null, string? FastTrackLanes = null, IReadOnlyList<string>? WithheldDocuments = null, int? ReapplyAfterDays = null, string? TravellerPortalUrl = null, ChosenColours? Colours = null);
 

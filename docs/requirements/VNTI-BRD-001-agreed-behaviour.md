@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Version | 0.23 (draft, grows page by page) |
+| Version | 0.24 (draft, grows page by page) |
 | Date | 24 December 2026 |
 | Owner | Ahmad (product owner) |
 | Audience | Testers, developers writing end-to-end and integration tests, reviewers |
@@ -242,6 +242,8 @@ The profile is the reusable identity held by the hosting country's home service.
 | BR-PRF-37 | A passport without a chip: the traveller says so, adds a picture of the photo page (JPEG or PNG, up to 3 MB) and passes the live face check; then an officer of the country that holds the profile accepts, asks for a new picture or refuses, with a note. Until then the profile is "Under review" and nothing can be sent | READY TO TEST | SRS v3.25 FR-APP-074, ADR-079 |
 | BR-PRF-38 | Destinations see "no chip, checked by an officer" and the face photos, never the picture of the passport page. A country that requires a chip still refuses | READY TO TEST | SRS v3.25 FR-APP-075 |
 | BR-PRF-39 | App: the same five steps, applications, payment, trips with entry rights, card, Your data and profile as the web, in English and Arabic | READY TO TEST | SRS v3.25 FR-APP-070, 076, 077 |
+| BR-PRF-40 | App: the colours of the traveller's country, as in the portal, from the moment the nationality is selected; a service page has those of the destination | READY TO TEST | SRS v3.26 FR-APP-078, ADR-080 |
+| BR-PRF-41 | App: Potential countries opens from the first screen without signing in, with the portal's sections, filters, sources and warnings | READY TO TEST | SRS v3.26 FR-APP-079, ADR-080 |
 | BR-PRF-08 | Non-member declaration ("last visited member" / "first visit") | REPLACED by the residence permit question (BR-START-06) on the web and in the app | ADR-061 |
 
 ### 5.3 Page sections and behaviour
@@ -300,6 +302,8 @@ The profile is the reusable identity held by the hosting country's home service.
 | TS-PRF-31 | E2E, App | Passport "No chip" without a picture: error under the field. With it: identity check, "Under review". Officer (Citizen profiles, Passports without a chip) asks for a new picture with a note; the traveller sees the note on the passport step, sends a new one, the officer accepts, the application goes on | READY TO TEST; INT test PassportWithoutChipTests |
 | TS-PRF-32 | App | Jordanian through Jamaica: all countries ticked, Jamaica fixed, no fee per country; pay in the app, it returns by itself; after the grant buy an entry right under My trips and get clearance | READY TO TEST |
 | TS-PRF-33 | App | Switch to Arabic on the first screen and in Settings: every page changes and reads right to left | READY TO TEST |
+| TS-PRF-34 | App | Select Jamaica: the top line is green, gold and black, buttons are green. Select Trinidad and Tobago: red, white and black line, black buttons. Sign in: the same colours on every page. Open the service page of another country: its colours, and yours again after going back | READY TO TEST |
+| TS-PRF-35 | App | First screen, Potential countries: open the five sections, filter the countries by region, tier and proposition, open one country and one of its sources; compare with the page in the portal | READY TO TEST |
 | TS-PRF-09 | INT | Typed surname differs from the chip DG1 surname: verification refused | BUILT IN PR 41 (plan item 6); INT test DocumentDataMatchTests |
 
 ## 6. Destination decision notes (government portal case page; partial, more when the case page is walked through)
@@ -361,3 +365,4 @@ The profile is the reusable identity held by the hosting country's home service.
 | 0.21 | 24 Dec 2026 | BR-PRF-28 to 32, TS-PRF-26 to 28 (SRS v3.23, ADR-077) |
 | 0.22 | 24 Dec 2026 | BR-PRF-33 to 36, TS-PRF-29 and 30 (SRS v3.24, ADR-078) |
 | 0.23 | 25 Dec 2026 | BR-CORE-08 and 09, BR-AUTH-08 and 09, BR-REG-08, BR-PRF-37 to 39, TS-REG-12, TS-PRF-31 to 33; FR-REG-02, TS-REG-01 and 02, BR-PRF-08 and 10 changed (SRS v3.25, ADR-079) |
+| 0.24 | 25 Dec 2026 | BR-PRF-40 and 41, TS-PRF-34 and 35 (SRS v3.26, ADR-080) |

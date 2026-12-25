@@ -24,7 +24,7 @@ public sealed class PresentPage : ContentPage
         share.Clicked += async (_, _) => await ShareAsync();
         decline.Clicked += async (_, _) => await DeclineAsync();
         _credential.SelectedIndexChanged += (_, _) => ShowClaims();
-        Content = new ScrollView
+        var scroll = new ScrollView
         {
             Content = new VerticalStackLayout
             {
@@ -43,6 +43,7 @@ public sealed class PresentPage : ContentPage
                 },
             },
         };
+        Content = new Grid { Children = { scroll, Ui.Ribbon() } };
     }
 
     /// <summary>A claim in words, such as given_name; one this app does not know keeps its own name.</summary>

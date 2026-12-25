@@ -29,7 +29,7 @@ public sealed class CredentialsPage : ContentPage
         var scan = new Button { Text = L.T("app.wallet.scan") };
         scan.Clicked += async (_, _) => await Navigation.PushAsync(services.GetRequiredService<ScanPage>());
         _router.CredentialsChanged += async (_, _) => await RefreshAsync();
-        Content = new ScrollView
+        var scroll = new ScrollView
         {
             Content = new VerticalStackLayout
             {
@@ -46,6 +46,7 @@ public sealed class CredentialsPage : ContentPage
                 },
             },
         };
+        Content = new Grid { Children = { scroll, Ui.Ribbon() } };
     }
 
     protected override async void OnAppearing()
