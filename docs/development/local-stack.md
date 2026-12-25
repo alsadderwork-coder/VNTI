@@ -267,8 +267,10 @@ Known limits: Chip Authentication and Active Authentication are not implemented,
 ## Reset
 
 ```bash
-docker compose -f Platform/Cloud/docker-compose.yml down -v   # stops and deletes the databases
+docker compose -f Platform/Cloud/docker-compose.yml --profile "*" down -v --remove-orphans   # stops and deletes the databases
 ```
+
+`--profile "*"` also stops the services that start only with a profile, such as the Face API. Left running, the Face API answers every face check with an error, because it creates the tables of its database only when it starts; its ping page still says OK. `docker compose -f Platform/Cloud/docker-compose.yml --profile kyc restart face-api` repairs that.
 
 Keep `Platform/Cloud/secrets/` unless you also delete the databases: new field keys make stored data unreadable. `down -v` also deletes the RustFS volume with the documents (ADR-058). To regenerate everything, run `down -v` and delete `Platform/Cloud/secrets/`.
 
