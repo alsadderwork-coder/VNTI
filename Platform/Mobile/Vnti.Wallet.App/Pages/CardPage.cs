@@ -146,9 +146,19 @@ public sealed class CardPage : LivePage
     ]);
 
     /// <summary>ADR-082: says what Google will receive, then opens Google Wallet with the card in the link.</summary>
-    private Button PhoneWallet()
+    private ImageButton PhoneWallet()
     {
-        var add = new Button { Text = L.T("app.card.googleWallet"), BackgroundColor = Colors.Black, TextColor = Colors.White, MinimumHeightRequest = 48 };
+        // Google's own artwork, unchanged, at its own size with the clear space its brand rules ask for.
+        var add = new ImageButton
+        {
+            Source = L.Language == "ar" ? "google_wallet_ar.png" : "google_wallet_en.png",
+            HeightRequest = 50,
+            Margin = 8,
+            BackgroundColor = Colors.Transparent,
+            Aspect = Aspect.AspectFit,
+            HorizontalOptions = LayoutOptions.Center,
+        };
+        SemanticProperties.SetDescription(add, L.T("app.card.googleWallet"));
         add.Clicked += async (_, _) => await Ui.RunAsync(this, add, async () =>
         {
             if (await DisplayAlertAsync(L.T("app.card.googleWallet"), L.T("app.card.googleWalletConsent"), L.T("app.card.googleWalletAgree"), L.T("ui.cancel")))

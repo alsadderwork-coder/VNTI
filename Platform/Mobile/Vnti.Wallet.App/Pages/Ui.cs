@@ -395,7 +395,7 @@ internal static class Ui
     /// traveller's words. When the service cannot be reached the error page leads back to the form as it was; it does not
     /// repeat the action by itself, because the first try may have arrived.
     /// </summary>
-    public static async Task RunAsync(Page page, Button? button, Func<Task> action)
+    public static async Task RunAsync(Page page, View? button, Func<Task> action)
     {
         if (button is not null)
         {
