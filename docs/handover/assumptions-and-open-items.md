@@ -444,6 +444,12 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A434 | No automatic repeat | After a lost connection the traveller returns to the form and decides; after a timeout the app says the step may have arrived | Implementation choice, ADR-078 |
 | A435 | Service refusals | A refusal the traveller can act on stays on the form or in a message; the error page is for services that cannot be reached or fail | Implementation choice |
 | A436 | Screenshots on the emulator | A test build on an emulator allows screenshots so CI can show the screens; phones and release builds do not | Implementation choice, ADR-078 |
+| A438 | Traveller password | 8 characters means characters, not digits; complex means upper case, lower case, number and symbol. The temporary rule is for travellers only; staff keep 15 | Told to Ahmad, 25 December 2026, no objection |
+| A439 | Reviewer of a passport without a chip | An officer of the country that holds the profile. Destinations see "no chip, checked by an officer" and the face photos, not the page | Told to Ahmad, 25 December 2026, no objection |
+| A440 | Live face check without a chip | Still required; the officer, not the provider, compares the live photo with the picture of the page | Told to Ahmad, 25 December 2026, no objection |
+| A441 | Picture that cannot be used | Deleted when the officer asks for a new one, and the application goes back to the passport step | Implementation choice, ADR-079 |
+| A442 | Countries per application | Limit raised from 10 to 50, because all members are ticked at first | Implementation choice, ADR-079 |
+| A443 | Language of the app | The phone's, when it is English or Arabic, else English; changed on the first screen or in Settings | Implementation choice, ADR-079 |
 
 ## Open items that need Ahmad or real environments
 
@@ -479,7 +485,7 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O28 | The home service's own staff sign-in and platform accounts (ADR-052 decision 6) are no longer used by any portal; remove them, or keep them only as a documented break-glass path, after the integration tests move to node accounts | Needs a decision and a test rewrite |
 | O29 | A traveller screen to choose between several services of one country, if a country publishes more than the pre-clearance service | Code change when a country asks for a second service |
 | O30 | Machine callbacks (payment webhooks, identity provider results, national ETA revocations, movement feeds) prove themselves with per-adapter HMAC signatures, not integration-client tokens; AMAN's port scope has no counterpart (VNTI has no border post entity) | Move movement feeds to integration-client tokens when a country asks; a border post entity first if per-post access is wanted. ADR-056 added browser pages for these providers; the callbacks themselves are unchanged |
-| O31 | The mobile app does not show country forms (ADR-059): a traveller whose nationality has a form must use the web portal for that country | App screen that renders the layout from the catalogue |
+| O31 | Closed 25 December 2026 (ADR-079): Country forms in the app | Closed |
 | O32 | A hosted demo of all 19 countries needs 77 certificate names, more than Let's Encrypt's 50 new certificates per registered domain per 7 days; a wildcard certificate through a DNS challenge is not built | Start with the nine and add Africa a week later, or add DNS challenge support for the domain's DNS provider |
 | O33 | Residence permits: no revocation or change feed from the register (an approval keeps its capped end date if the permit is cancelled earlier); a resident cannot be declared in the mobile app; a verified profile cannot switch to resident without a new verification | Register change feed per country; app screen; re-verification path |
 | O34 | Chip clone check and printed MRZ tested only with the simulated chip and synthetic MRZ text; no real passport and no real phone yet (Ahmad's own passport test on his stack is the next step) | Device test by Ahmad |
@@ -492,15 +498,19 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O41 | Workflow export (format 2) does not carry risk matrices: an imported workflow that names one fails submission until a matrix with that code is published on the importing node; the dry run does not evaluate risk | Next workflow round |
 | O42 | Closed 21 December 2026 (ADR-071): "Applies to" is enforced at submission, "Auto process" removed, each information step writes info.<stepId>.result | Closed |
 | O43 | Operator portal: accounts are seeded from configuration; no account management, MFA, password reset or dual control for content publishing and transfers | Before any real operator use |
-| O44 | The mobile app does not show the shared home page content | Mobile round |
+| O44 | Closed 25 December 2026 (ADR-079): Shared home page content in the app | Closed |
 | O45 | The operator API and portal are in Docker Compose only: the Helm charts and the hosted (Caddy) overlay do not include them yet | Next deployment round |
-| O46 | The mobile app has no entry right screens (offers, pay, status) and does not show main and sub status; the traveller portal has them | Mobile round |
+| O46 | Closed 25 December 2026 (ADR-079): Entry rights, main and sub status in the app | Closed |
 | O47 | eVisa refusal: the simulator always issues; a refusal from a real eVisa system is handled (status refused, reported home) but untested end to end | Country integration |
 | O48 | While an application is in progress the virtual card does not yet list the countries approved so far; the card appears when every country has decided | Card round, if wanted |
 | O49 | Closed 22 December 2026: Ahmad chose "Remove it" (14:43 UTC); a destination can no longer charge at application (FR-APP-042, A400 to A402) | Closed |
 | O50 | Real KYC end to end: a Regula Face API licence (the 30-day trial is enough to start), then a test on a real phone with a real passport. Without a licence the server starts but gives no decision | Ahmad: licence, phone, passport |
 | O51 | Read the vendor's presentation attack test report, set the threshold and the policy limits, and decide on injection detection before real travellers | Ahmad and each country |
-| O52 | Passports without a chip in the app (a document reader product with its own licence), and the iOS SDK | Ahmad |
+| O52 | The iOS SDK. Passports without a chip: closed 25 December 2026, an officer checks a picture of the page (ADR-079) | Ahmad |
 | O53 | Legal confirmation, per country, that its legal basis and exchange agreements cover receiving and keeping travellers' face photos (ADR-076) | Ahmad and each government |
 | O54 | Official colour values and any national branding rules, per country (ADR-077) | Each government, through Country settings |
 | O55 | The new first screens, opening and waiting screen on a real phone, and with TalkBack; the emulator in CI covers the first screens only | Ahmad |
+| O57 | LAST STEP before deployment: restore the traveller password minimum to 15. Change `TravellerMinimumLength` (`PasswordHasher`), `FieldRules.MinimumPasswordLength` (app), `password.ts` (`Vnti.Web.Traveller/src/lib`) and the texts, then run `npm run app-texts`. Recommended at the same time: drop the composition rule, which NIST SP 800-63B-4 section 3.1.1.2 forbids. Existing shorter passwords keep working until they are changed | Before deployment |
+| O58 | Payment page inside the app with each country's real provider: some refuse to open inside an app, some need the camera or another app for 3-D Secure | Country integration |
+| O59 | Not in the app yet: the country's colours (ADR-077) and the Potential countries page | Next mobile round |
+| O60 | The new app screens on a real phone: the camera and file choice, Arabic, the payment page, large text and TalkBack. CI opens each page on an emulator with recorded answers | Ahmad |

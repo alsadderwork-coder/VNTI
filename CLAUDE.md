@@ -40,6 +40,7 @@ AMAN is an existing, separate platform and must be treated as a reference implem
 - Enforce country-level data isolation and purpose-specific access.
 - Never create unrestricted cross-country access to passenger records.
 - Do not expose raw biometric templates to destination countries by default. The passport photo, the live photo of the identity check and the selfie of a trip are sent as photos, with the traveller's consent (ADR-076, Ahmad 23 December 2026). Financial documents are sent as files to a destination whose service takes financial evidence, unless the hosting country withholds that type for that destination (ADR-063, Ahmad 18 December 2026; replaces the earlier figures-only rule of ADR-013).
+- The picture of the page of a passport without a chip stays with the country that holds the profile: its officers see it, destinations never receive it (ADR-079, Ahmad 25 December 2026).
 - Preserve auditability, data provenance and decision explainability.
 - Never use production secrets, real traveller information or live biometric data in development.
 - Use synthetic data and mocked integrations.
@@ -62,6 +63,7 @@ AMAN is an existing, separate platform and must be treated as a reference implem
 - Do not introduce dependencies without justification.
 - Keep API contracts, database migrations and integration boundaries documented.
 - Update technical documentation when implementation decisions change.
+- Make every change to the traveller portal in the mobile app too, in the same pull request, with the same fields, checks and texts, or state in the pull request why not (ADR-079, Ahmad 25 December 2026).
 - Report assumptions, risks, limitations and unresolved questions explicitly.
 
 ## 7. Approval Boundary
