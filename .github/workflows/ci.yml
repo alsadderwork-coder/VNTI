@@ -81,6 +81,10 @@ jobs:
   android-emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        graphics: ["-gpu swiftshader_indirect", "-gpu lavapipe", "-gpu swiftshader_indirect -feature -Vulkan"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -114,11 +118,12 @@ jobs:
           # With the action's own 2 processors the emulator itself stood still in the middle of the walk.
           cores: 4
           ram-size: 4096M
+          emulator-options: -no-window ${{ matrix.graphics }} -no-snapshot -noaudio -no-boot-anim
           script: scripts/android-emulator-smoke.sh Platform/Mobile/Vnti.Wallet.App/bin/Debug/net10.0-android/tech.dalil.vnti.wallet-Signed.apk tech.dalil.vnti.wallet android-smoke
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: android-emulator
+          name: android-emulator-${{ strategy.job-index }}
           path: android-smoke/
           if-no-files-found: ignore
 

@@ -7,6 +7,7 @@
 set -euo pipefail
 apk=$1 package=$2 out=$3
 mkdir -p "$out"
+"${ANDROID_HOME:?}/emulator/emulator" -help-gpu || true
 adb wait-for-device
 adb shell 'while [[ -z $(getprop sys.boot_completed) ]]; do sleep 2; done'
 adb logcat -c
@@ -38,13 +39,13 @@ measuring=$!
 walked=0
 python3 "$(dirname "$0")/android-first-screens.py" "$out" "$package" || walked=$?
 kill "$logging" "$measuring" 2> /dev/null || true
-# When the emulator itself has died, adb waits for it until the job's limit.
-if ! timeout 30 adb get-state > /dev/null; then
+# When the emulator itself stands still or has died, adb waits for it until the job's limit.
+if [[ -s $out/emulator-threads.txt ]] || ! timeout 30 adb get-state > /dev/null; then
   echo "The emulator stopped during the walk. Load (KB, %), the last lines of the app and the emulator, the kernel, the emulator's threads:" >&2
   tail -15 "$out/load.txt" >&2
   tail -60 "$out/logcat-walk.txt" | cut -c1-240 >&2
   sudo dmesg | tail -8 >&2
-  grep -E "^(Thread|#)" "$out/emulator-threads.txt" 2> /dev/null | cut -c1-200 | head -400 >&2 || true
+  grep -E "^(Thread|#)" "$out/emulator-threads.txt" 2> /dev/null | cut -c1-200 | head -700 >&2 || true
   exit 1
 fi
 adb logcat -d > "$out/logcat.txt"
