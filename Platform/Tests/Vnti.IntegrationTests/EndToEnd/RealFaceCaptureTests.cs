@@ -45,7 +45,7 @@ public sealed class RealFaceCaptureTests(PostgresFixture postgres)
         Assert.Equal("regula-face", opened.GetProperty("provider").GetString());
         Assert.Equal("https://face.example.test", opened.GetProperty("serviceUrl").GetString());
         var tag = opened.GetProperty("tag").GetString()!;
-        Assert.Matches("^[A-Za-z0-9_-]{1,127}$", tag);
+        Assert.Matches("^[A-Za-z0-9_-]{1,36}$", tag);
 
         var profile = await ReadAsync(await VerifyAsync(home, api.Capture(tag, "alice"), chip, ct), ct);
         Assert.True(profile.GetProperty("status").GetString() == "Active", profile.ToString());
@@ -226,6 +226,7 @@ public sealed class RealFaceCaptureTests(PostgresFixture postgres)
         /// <summary>What the SDK does on the phone: a finished liveness session under the tag. Returns the app's face token.</summary>
         public string Capture(string tag, string person, bool live = true)
         {
+            Assert.InRange(tag.Length, 1, 36); // what the real server's database takes: it answers a longer tag with an error
             var transaction = Guid.NewGuid().ToString();
             Sessions[transaction] = (tag, person, live);
             return $"rgl1.{transaction}.{tag}";
