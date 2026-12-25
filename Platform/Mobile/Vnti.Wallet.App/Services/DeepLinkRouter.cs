@@ -40,7 +40,7 @@ public sealed class DeepLinkRouter(WalletClient wallet, IServiceProvider service
             }
             else
             {
-                await page.DisplayAlertAsync("Not a wallet link", "This is neither a credential offer nor a presentation request.", "OK");
+                await page.DisplayAlertAsync(L.T("app.wallet.openLink"), L.T("app.wallet.badLink"), L.T("app.ok"));
             }
         });
     });
@@ -52,7 +52,7 @@ public sealed class DeepLinkRouter(WalletClient wallet, IServiceProvider service
         if (offer.PreAuthorizedCode is not null && offer.TxCode is not null)
         {
             useCode = !offer.AuthorizationCodeGrant
-                || await page.DisplayAlertAsync("Add to wallet", "Sign in to VNTI to confirm it is you, or enter the code you had e-mailed.", "Enter code", "Sign in");
+                || await page.DisplayAlertAsync(L.T("applications.wallet.title"), L.T("app.wallet.confirmHow"), L.T("app.wallet.enterCode"), L.T("app.first.login"));
         }
         else if (!offer.AuthorizationCodeGrant)
         {
@@ -65,7 +65,7 @@ public sealed class DeepLinkRouter(WalletClient wallet, IServiceProvider service
             string? code = null;
             if (offer.TxCode is { } requirement)
             {
-                code = await page.DisplayPromptAsync("Transaction code", requirement.Description ?? "Enter the code from the e-mail.", "Add", "Cancel", maxLength: requirement.Length ?? 8, keyboard: requirement.InputMode == "numeric" ? Keyboard.Numeric : Keyboard.Text);
+                code = await page.DisplayPromptAsync(L.T("app.wallet.enterCode"), requirement.Description ?? L.T("app.wallet.codeBody"), L.T("app.wallet.add"), L.T("ui.cancel"), maxLength: requirement.Length ?? 8, keyboard: requirement.InputMode == "numeric" ? Keyboard.Numeric : Keyboard.Text);
                 if (string.IsNullOrWhiteSpace(code))
                 {
                     return;
@@ -87,6 +87,6 @@ public sealed class DeepLinkRouter(WalletClient wallet, IServiceProvider service
         }
 
         CredentialsChanged?.Invoke(this, EventArgs.Empty);
-        await page.DisplayAlertAsync("Authorisation added", $"Issued by {new Uri(credential.Issuer).Host}.", "OK");
+        await page.DisplayAlertAsync(L.T("app.wallet.added"), L.T("app.wallet.addedBody", ("issuer", new Uri(credential.Issuer).Host)), L.T("app.ok"));
     }
 }

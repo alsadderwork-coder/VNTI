@@ -56,7 +56,7 @@ internal sealed class OpeningPage : ContentPage
                 _shown.TrySetResult();
             }
         };
-        SemanticProperties.SetDescription(_header, "VNTI is starting");
+        SemanticProperties.SetDescription(_header, L.T("app.starting"));
     }
 
     /// <summary>Plays the opening and returns when both it and <paramref name="work"/> have ended.</summary>

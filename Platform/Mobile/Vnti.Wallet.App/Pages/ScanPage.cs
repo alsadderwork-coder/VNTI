@@ -1,5 +1,4 @@
 using BarcodeScanning;
-using Vnti.Wallet.App.Services;
 
 namespace Vnti.Wallet.App.Pages;
 
@@ -11,7 +10,7 @@ public sealed class ScanPage : ContentPage
 
     public ScanPage(DeepLinkRouter router)
     {
-        Title = "Scan";
+        Title = L.T("app.wallet.scan");
         _camera.OnDetectionFinished += async (_, e) =>
         {
             var link = e.BarcodeResults.Select(r => r.RawValue).FirstOrDefault(DeepLinkRouter.IsWalletLink);
@@ -39,7 +38,7 @@ public sealed class ScanPage : ContentPage
         }
         else
         {
-            await DisplayAlertAsync("Camera", "Scanning needs the camera. Allow it in the phone's settings.", "OK");
+            await DisplayAlertAsync(L.T("app.wallet.scan"), L.T("app.camera.denied"), L.T("app.ok"));
         }
     }
 

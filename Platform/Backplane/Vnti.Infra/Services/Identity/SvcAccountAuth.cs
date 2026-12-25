@@ -16,7 +16,12 @@ using Vnti.Infra.Services.Audit;
 
 namespace Vnti.Infra.Services.Identity;
 
-public sealed record SignInResult(bool Succeeded, string? Failure, string? AccessToken, string? RefreshToken, int ExpiresInSeconds, AccountView? Account);
+/// <param name="Code">Names a failure the sign-in page acts on: <see cref="EmailNotVerified"/> leads to the page for the code.</param>
+public sealed record SignInResult(bool Succeeded, string? Failure, string? AccessToken, string? RefreshToken, int ExpiresInSeconds, AccountView? Account, string? Code = null)
+{
+    /// <summary>Given only after the right password, so it tells nobody else that the account exists (BR-AUTH-03).</summary>
+    public const string EmailNotVerified = "email-not-verified";
+}
 
 public sealed record AccountView(Guid Id, string Email, string DisplayName, string Role, string? CountryCode, AccountKind Kind, IReadOnlyList<string>? Permissions = null);
 
@@ -101,7 +106,7 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
         if (account.EmailVerifiedAt is null)
         {
             await AuditSignInAsync(account, normalised, "email not verified", cancellationToken);
-            return Failed("email address not verified yet");
+            return Failed("email address not verified yet") with { Code = SignInResult.EmailNotVerified };
         }
 
         // ADR-055: attribute rules (access period, networks) are checked once the password is right, so they reveal nothing to a guesser.

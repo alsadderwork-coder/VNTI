@@ -1,5 +1,4 @@
 using Microsoft.Maui.Controls.Shapes;
-using Vnti.Wallet.App.Services;
 using Vnti.Wallet.Core;
 
 namespace Vnti.Wallet.App.Pages;
@@ -97,14 +96,149 @@ internal static class Ui
         }.Themed(VisualElement.BackgroundColorProperty, bg);
     }
 
-    /// <summary>The tone of an application or trip status chip.</summary>
-    public static string ToneOf(string status) => status switch
+    /// <summary>Chips side by side, on as many lines as they need.</summary>
+    public static FlexLayout Chips(params IEnumerable<Border> chips)
     {
-        "Granted" or "clear" or "Active" => "Success",
-        "PaymentRequired" or "InformationRequested" or "RequiresRelink" or "Suspended" or "actionNeeded" or "Incomplete" => "Warning",
-        "Refused" or "Revoked" or "NotAccepted" or "NotForwarded" => "Danger",
+        var row = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, JustifyContent = Microsoft.Maui.Layouts.FlexJustify.Start };
+        foreach (var chip in chips)
+        {
+            row.Children.Add(chip);
+        }
+
+        return row;
+    }
+
+    /// <summary>Runs an action when any part of the view is tapped.</summary>
+    public static T Tapped<T>(this T view, Func<Task> run)
+        where T : View
+    {
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += async (_, _) => await run();
+        view.GestureRecognizers.Add(tap);
+        return view;
+    }
+
+    /// <summary>A line that opens to show more, such as a question and its answer.</summary>
+    public static VerticalStackLayout Opening(string title, View more, bool open = false)
+    {
+        var arrow = new Label { Text = open ? "▴" : "▾", VerticalOptions = LayoutOptions.Center }.Themed(Label.TextColorProperty, "Muted");
+        AutomationProperties.SetIsInAccessibleTree(arrow, false);
+        var head = new Grid { ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)], ColumnSpacing = 8, MinimumHeightRequest = 44 };
+        head.Add(new Label { Text = title, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center }, 0, 0);
+        head.Add(arrow, 1, 0);
+        more.IsVisible = open;
+        head.Tapped(() =>
+        {
+            more.IsVisible = !more.IsVisible;
+            arrow.Text = more.IsVisible ? "▴" : "▾";
+            return Task.CompletedTask;
+        });
+        return new VerticalStackLayout { Spacing = 6, Children = { head, more } };
+    }
+
+    /// <summary>The tone of a status chip, the same as on the web.</summary>
+    public static string ToneOf(string? status) => status switch
+    {
+        "Granted" or "Active" or "Approved" or "Passed" or "Verified" or "clear" or "issued" or "Delivered" => "Success",
+        "PaymentRequired" or "InformationRequested" or "RequiresRelink" or "Suspended" or "actionNeeded" or "Incomplete" or "IdentityPending" or "ActionNeeded"
+            or "AwaitingPayment" or "PartiallyApproved" or "DocumentReview" or "payment-required" => "Warning",
+        "Refused" or "Revoked" or "NotAccepted" or "NotForwarded" or "Rejected" or "Failed" or "CorrectionRequired" or "refused" => "Danger",
         _ => "Chip",
     };
+
+    /// <summary>A message inside a page: news, or a problem to act on.</summary>
+    public static Border Notice(string? title, string? text, string tone = "Chip")
+    {
+        var stack = new VerticalStackLayout { Spacing = 4 };
+        if (!string.IsNullOrEmpty(title))
+        {
+            stack.Children.Add(new Label { Text = title, FontAttributes = FontAttributes.Bold, FontSize = 15 }.Themed(Label.TextColorProperty, tone switch { "Danger" => "Danger", "Warning" => "Warning", "Success" => "Success", _ => "OnSurface" }));
+        }
+
+        if (!string.IsNullOrEmpty(text))
+        {
+            stack.Children.Add(new Label { Text = text, FontSize = 14 }.Themed(Label.TextColorProperty, "OnSurface"));
+        }
+
+        return new Border { StrokeThickness = 0, Padding = new Thickness(14, 12), StrokeShape = new RoundRectangle { CornerRadius = 12 }, Content = stack }
+            .Themed(VisualElement.BackgroundColorProperty, tone switch { "Success" => "SuccessSubtle", "Warning" or "Danger" => "WarningSubtle", _ => "SurfaceVariant" });
+    }
+
+    /// <summary>A short confirmation that goes away by itself.</summary>
+    public static void Toast(string text)
+    {
+#if ANDROID
+        Android.Widget.Toast.MakeText(Android.App.Application.Context, text, Android.Widget.ToastLength.Long)?.Show();
+#endif
+        SemanticScreenReader.Announce(text);
+    }
+
+    /// <summary>A tick box with its words beside it; a tap on the words ticks it too.</summary>
+    public static Grid Tick(CheckBox box, View words)
+    {
+        var row = new Grid { ColumnDefinitions = [new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star)], ColumnSpacing = 6 };
+        box.VerticalOptions = LayoutOptions.Start;
+        words.VerticalOptions = LayoutOptions.Center;
+        row.Add(box, 0, 0);
+        row.Add(words, 1, 0);
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += (_, _) => box.IsChecked = box.IsEnabled ? !box.IsChecked : box.IsChecked;
+        words.GestureRecognizers.Add(tap);
+        return row;
+    }
+
+    public static Grid Tick(CheckBox box, string words) => Tick(box, new Label { Text = words, FontSize = 14 });
+
+    /// <summary>A label and a longer value under it.</summary>
+    public static VerticalStackLayout Fact(string label, string value) =>
+        new() { Spacing = 1, Children = { Note(label), new Label { Text = value, FontSize = 15 } } };
+
+    private static int _over;
+
+    /// <summary>A page over the app is open. The page under it "appears" again when it closes, and must not load itself anew: that would empty its form.</summary>
+    public static bool IsCovered => _over > 0;
+
+    /// <summary>The window shows a new root: whatever was open over the earlier one went with it.</summary>
+    public static void Uncovered() => _over = 0;
+
+    /// <summary>Shows a page over the app, with its own title bar, in the reading direction of the language.</summary>
+    public static Task OpenOverAsync(INavigation navigation, Page page)
+    {
+        _over++;
+        return navigation.PushModalAsync(new NavigationPage(page) { FlowDirection = L.Direction });
+    }
+
+    public static async Task CloseOverAsync(INavigation navigation)
+    {
+        try
+        {
+            await navigation.PopModalAsync();
+        }
+        finally
+        {
+            _over = Math.Max(0, _over - 1);
+        }
+    }
+
+    public static Button Link(string text, Func<Task> run) => Pressed(new Button { Text = text, Style = Style("LinkButton"), HorizontalOptions = LayoutOptions.Center }, run);
+
+    /// <summary>A button that runs an action once at a time.</summary>
+    public static Button Pressed(Button button, Func<Task> run)
+    {
+        button.Clicked += async (_, _) =>
+        {
+            button.IsEnabled = false;
+            try
+            {
+                await run();
+            }
+            finally
+            {
+                button.IsEnabled = true;
+            }
+        };
+        return button;
+    }
 
     /// <summary>A card header: a bold title with a status chip at the end.</summary>
     public static Grid TitleWithChip(string title, string chip, string tone)
@@ -141,7 +275,10 @@ internal static class Ui
     }
 
     /// <summary>A scrolling page. The grid keeps it clear of the system bars and of the keyboard.</summary>
-    public static View Page(params IView[] children)
+    public static View Page(params IView[] children) =>
+        new Grid { SafeAreaEdges = SafeAreaEdges.All, Children = { new ScrollView { Content = Stack(children) } } };
+
+    public static VerticalStackLayout Stack(params IView[] children)
     {
         var stack = new VerticalStackLayout { Padding = new Thickness(16, 16, 16, 32), Spacing = 14 };
         foreach (var child in children)
@@ -149,7 +286,32 @@ internal static class Ui
             stack.Children.Add(child);
         }
 
-        return new Grid { SafeAreaEdges = SafeAreaEdges.All, Children = { new ScrollView { Content = stack } } };
+        return stack;
+    }
+
+    /// <summary>Views under each other inside a card.</summary>
+    public static VerticalStackLayout Lines(IEnumerable<IView> views)
+    {
+        var stack = new VerticalStackLayout { Spacing = 6 };
+        foreach (var view in views)
+        {
+            stack.Children.Add(view);
+        }
+
+        return stack;
+    }
+
+    /// <summary>Scrolls the page around a view back to its beginning.</summary>
+    public static async Task ToTopAsync(Element inside)
+    {
+        for (Element? parent = inside; parent is not null; parent = parent.Parent)
+        {
+            if (parent is ScrollView scroll)
+            {
+                await scroll.ScrollToAsync(0, 0, animated: false);
+                break;
+            }
+        }
     }
 
     /// <summary>Fades and lifts a page's content in once, when it first shows.</summary>
@@ -179,8 +341,8 @@ internal static class Ui
         }
         catch (Exception e) when (e is HomeException or HttpRequestException or System.Text.Json.JsonException or TaskCanceledException { InnerException: TimeoutException })
         {
-            var (title, reason) = ErrorView.Describe(e) ?? ("Something went wrong", Accounts.Sentence(e.Message));
-            ErrorView.Cover(page, new ErrorView(title, reason, "Try again", () => LoadAsync(page, load)));
+            var (title, reason) = ErrorView.Describe(e) ?? (L.T("app.error.failed"), Accounts.Sentence(e.Message));
+            ErrorView.Cover(page, new ErrorView(title, reason, L.T("app.tryAgain"), () => LoadAsync(page, load)));
         }
         catch (TaskCanceledException)
         {
@@ -205,24 +367,24 @@ internal static class Ui
         }
         catch (WalletException e)
         {
-            await page.DisplayAlertAsync("Not completed", $"{e.Message} ({e.Code})", "OK");
+            await page.DisplayAlertAsync(L.T("app.notCompleted"), $"{e.Message} ({e.Code})", L.T("app.ok"));
         }
         catch (Vnti.Mrtd.ChipException e)
         {
-            await page.DisplayAlertAsync("Passport chip", e.Message, "OK");
+            await page.DisplayAlertAsync(L.T("profile.passport.chip"), $"{L.T("app.chip.notRead")}\n\n{e.Message}", L.T("app.ok"));
         }
         catch (IdentityCaptureException e)
         {
-            await page.DisplayAlertAsync("Face check", e.Message, "OK");
+            await page.DisplayAlertAsync(L.T("app.face.title"), e.Message, L.T("app.ok"));
         }
         catch (Exception e) when (ErrorView.Describe(e) is { } problem)
         {
             if (page is ContentPage content)
             {
                 var reason = e is TaskCanceledException
-                    ? "VNTI took too long to answer, so we cannot tell whether your last step arrived. Check it before you send it again. What you entered is still there."
-                    : $"{problem.Reason} What you entered is still there.";
-                ErrorView.Cover(content, new ErrorView(problem.Title, reason, "Back to the page", () =>
+                    ? L.T("app.error.unknownOutcome")
+                    : $"{problem.Reason} {L.T("app.error.kept")}";
+                ErrorView.Cover(content, new ErrorView(problem.Title, reason, L.T("app.error.back"), () =>
                 {
                     ErrorView.Uncover(content);
                     return Task.CompletedTask;
@@ -230,12 +392,12 @@ internal static class Ui
             }
             else
             {
-                await page.DisplayAlertAsync(problem.Title, problem.Reason, "OK");
+                await page.DisplayAlertAsync(problem.Title, problem.Reason, L.T("app.ok"));
             }
         }
         catch (HomeException e)
         {
-            await page.DisplayAlertAsync("Not completed", Accounts.Sentence(e.Message), "OK");
+            await page.DisplayAlertAsync(L.T("app.notCompleted"), Accounts.Sentence(e.Message), L.T("app.ok"));
         }
         catch (TaskCanceledException)
         {

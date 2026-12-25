@@ -36,15 +36,15 @@ public sealed record ChipReadOutcome(ChipReadResult Read, string? Token, ChipAut
 }
 
 /// <summary>
-/// Reads the machine readable zone from a photo of the passport data page, on the device (no upload). The photo is
-/// taken with the camera or, for a picture the traveller already has, picked from the gallery (ADR-063, item 9).
+/// Reads the machine readable zone from a picture of the passport data page, on the device (ADR-063, item 9). Reading
+/// sends nothing; only the picture of a passport without a chip is uploaded, when the traveller saves it (ADR-079).
 /// </summary>
 public interface IMrzScanner
 {
     bool IsAvailable { get; }
 
     /// <summary>Null when no MRZ with valid check digits was found.</summary>
-    Task<ScannedMrz?> ScanAsync(bool fromGallery, CancellationToken ct);
+    Task<ScannedMrz?> ReadAsync(byte[] picture, CancellationToken ct);
 }
 
 /// <summary>The MRZ fields and the corrected lines (sent to VNTI, which checks the check digits again).</summary>
@@ -53,7 +53,7 @@ public sealed record ScannedMrz(MrzData Data, string Text);
 /// <summary>Off Android (the library build): no NFC and no OCR.</summary>
 public sealed class UnsupportedChipReader : IPassportChipReader
 {
-    public string? Unavailable => "Reading the passport chip needs an Android phone with NFC.";
+    public string? Unavailable => L.T("app.chip.noNfc");
 
     public Task<ChipReadOutcome> ReadAsync(MrzKey key, IProgress<ChipReadProgress> progress, Func<ChipReadResult, CancellationToken, Task<ChipChallengeView?>>? challenge, CancellationToken ct) =>
         throw new PlatformNotSupportedException(Unavailable);
@@ -63,7 +63,7 @@ public sealed class UnsupportedMrzScanner : IMrzScanner
 {
     public bool IsAvailable => false;
 
-    public Task<ScannedMrz?> ScanAsync(bool fromGallery, CancellationToken ct) => Task.FromResult<ScannedMrz?>(null);
+    public Task<ScannedMrz?> ReadAsync(byte[] picture, CancellationToken ct) => Task.FromResult<ScannedMrz?>(null);
 }
 
 /// <summary>

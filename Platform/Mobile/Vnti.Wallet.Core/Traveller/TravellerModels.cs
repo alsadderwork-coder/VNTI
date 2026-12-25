@@ -1,15 +1,79 @@
-namespace Vnti.Wallet.App.Services;
+namespace Vnti.Wallet.Core.Traveller;
 
 // The home service's traveller API as the app reads it (JSON, camelCase). Enumerations arrive as strings.
-/// <param name="DeclaresLatestVisit">A non-member national confirms the home country is the member they visited last (ADR-030).</param>
-/// <param name="FirstVisit">A non-member national who never visited a member: the home country is the first they will visit (ADR-034).</param>
-public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, bool? DeclaresLatestVisit = null, bool? FirstVisit = null);
+public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality);
 
-public sealed record DocumentView(Guid Id, string DocumentType, string IssuingCountry, string NumberMasked, DateOnly ExpiresOn, string Status, string ChipStatus, DateTimeOffset AddedAt);
+/// <summary>What the traveller saves (ADR-063): with the number of a residence permit this country issued, or none.</summary>
+public sealed record PersonalInput(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, string? ResidencePermitNumber = null);
 
-public sealed record EvidenceView(Guid Id, Guid? DocumentId, string Kind, string Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt);
+/// <param name="Number">The full number, only for the owner's document in use, so the form can show what was typed.</param>
+/// <param name="WithoutChip">ADR-079: the traveller said this passport has no chip; an officer checks a picture of its page.</param>
+public sealed record DocumentView(Guid Id, string DocumentType, string IssuingCountry, string NumberMasked, DateOnly ExpiresOn, string Status, string ChipStatus, DateTimeOffset AddedAt, string? Number = null, bool WithoutChip = false, bool HasPagePicture = false);
 
-public sealed record ProfileView(Guid TravellerId, string Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence);
+public sealed record DocumentInput(string DocumentType, string IssuingCountry, string Number, DateOnly ExpiresOn, bool WithoutChip = false);
+
+public sealed record DocumentTypeView(string Code, string Label, bool TravelDocument);
+
+/// <param name="Mismatches">ADR-063: the typed details the passport does not show (surname, givenNames, dateOfBirth, nationality).</param>
+/// <param name="ReasonCode">ADR-077: why the check did not pass, as far as the traveller may know.</param>
+public sealed record EvidenceView(Guid Id, Guid? DocumentId, string Kind, string Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt, IReadOnlyList<string>? Mismatches = null, string? ReasonCode = null);
+
+public sealed record NameView(Guid Id, string Script, string Purpose, string GivenNames, string Surname);
+
+public sealed record NameInput(string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme = null);
+
+/// <summary>ADR-051: sent only to a destination whose service asks for it.</summary>
+public sealed record ContactDetails(string? AddressLine1, string? AddressLine2, string? City, string? Region, string? PostalCode, string? Country, string? Phone);
+
+/// <param name="Status">employed, selfEmployed, investor, unemployed, retired or student; absent on older records (employed).</param>
+public sealed record EmployerDetails(string Organisation, string Role, string Country, string? RegistrationNumber = null, string? Status = null);
+
+/// <summary>ADR-076: the passport photo or the selfie of the identity check, as the officers see it.</summary>
+public sealed record PhotoView(string Kind, DateTimeOffset TakenAt);
+
+/// <summary>ADR-079: the officer's check of a passport without a chip, with the note to the traveller.</summary>
+public sealed record PassportCheckView(string Status, DateTimeOffset SentAt, DateTimeOffset? DecidedAt, string? Note);
+
+/// <summary>ADR-061: the residence permit this country's register confirmed (number masked).</summary>
+public sealed record ResidenceView(string Country, string PermitNumberMasked, DateOnly ValidUntil);
+
+public sealed record ProfileView(
+    Guid TravellerId,
+    string Status,
+    PersonalDetails? Personal,
+    IReadOnlyList<DocumentView> Documents,
+    IReadOnlyList<EvidenceView> Evidence,
+    IReadOnlyList<NameView>? Names = null,
+    string? VettingBasis = null,
+    string? RegisteredNationality = null,
+    ContactDetails? Contact = null,
+    IReadOnlyList<PhotoView>? Photos = null,
+    PassportCheckView? PassportCheck = null,
+    ResidenceView? Residence = null);
+
+/// <summary>ADR-079: who is signed in, and whether an application was sent; the app's menu follows it.</summary>
+public sealed record TravellerSessionView(Guid Id, string Email, string? DisplayName, bool Applied);
+
+public sealed record FinancialIssueView(string Code, string Detail);
+
+public sealed record FinancialAssertionsView(string? Currency, decimal? AverageBalance);
+
+/// <summary>FR-FIN: a bank statement, payslip or salary certificate in the traveller's vault, with what was read from it.</summary>
+public sealed record FinancialDocumentView(Guid Id, string Method, string FileName, string Status, string? DocumentClass, IReadOnlyList<FinancialIssueView> Issues, FinancialAssertionsView? Assertions, DateTimeOffset UploadedAt, string? MediaType = null);
+
+/// <summary>FR-AUD-011: one line of the record of who received the traveller's data.</summary>
+public sealed record DisclosureView(DateTimeOffset At, string RecipientKind, string Recipient, string Destination, string Purpose, IReadOnlyList<string> Fields, string? LegalBasis = null, string? Note = null);
+
+public sealed record DataRequestView(Guid Id, string Kind, string Status, string Reason, PersonalDetails? Proposed, DateTimeOffset CreatedAt, string? DecisionNote, DateTimeOffset? DecidedAt, DateTimeOffset? ErasureDueAt);
+
+/// <summary>ADR-073: the shared home page content the operator publishes, as this country shows it.</summary>
+public sealed record SharedContentView(int Version, SharedContent Content);
+
+public sealed record SharedContent(SharedText? Hero = null, IReadOnlyList<SharedText>? Steps = null, IReadOnlyList<SharedQuestion>? Questions = null, IReadOnlyList<SharedText>? Notices = null);
+
+public sealed record SharedText(Dictionary<string, string>? Title = null, Dictionary<string, string>? Subtitle = null, Dictionary<string, string>? Text = null, string? Level = null);
+
+public sealed record SharedQuestion(Dictionary<string, string>? Question = null, Dictionary<string, string>? Answer = null);
 
 /// <summary>A destination's question; a choice question answers with a code from the product's lookup (ADR-042).</summary>
 public sealed record QuestionDefinition(string Id, string Label, string Kind, bool Required, Dictionary<string, string>? Labels = null, Dictionary<string, string>? Hint = null, string? Lookup = null);
@@ -24,7 +88,8 @@ public sealed record FeeLineDefinition(
     string? Recipient = null,
     IReadOnlyList<string>? ExemptNationalities = null,
     Dictionary<string, string>? Labels = null,
-    Dictionary<string, string>? Description = null);
+    Dictionary<string, string>? Description = null,
+    decimal? TaxRatePercent = null);
 
 /// <summary>ADR-040: a document the destination asks for with the application.</summary>
 public sealed record AttachmentRequirement(string Code, Dictionary<string, string> Label, Dictionary<string, string>? Hint = null, bool Required = true, IReadOnlyList<string>? MediaTypes = null, int MaxSizeKb = 2048)
@@ -60,7 +125,29 @@ public sealed record Publication(
     PlatformFeeSnapshot? PlatformFee = null,
     string? DefaultLanguage = null,
     IReadOnlyList<string>? TravelDocuments = null,
-    Dictionary<string, List<LookupOption>>? Lookups = null);
+    Dictionary<string, List<LookupOption>>? Lookups = null,
+    int? ReconsiderationDays = null,
+    string? FinancialEvidence = null,
+    DecisionTargets? Targets = null,
+    string? FirstApproval = null,
+    ServiceBenefits? Benefits = null,
+    IdentityNeeds? Identity = null,
+    string? NationalAuthorisation = null,
+    IReadOnlyList<ApplicantFormView>? Forms = null,
+    bool? PaymentRequired = null)
+{
+    public bool TakesFinancialFiles => FinancialEvidence is "optional" or "required";
+}
+
+public sealed record DecisionTargets(int? StandardHours, int? ExpeditedHours);
+
+public sealed record ServiceBenefits(bool FastTrackLanes);
+
+/// <summary>Whether the service asks for the employer, and whether it needs it.</summary>
+public sealed record IdentityNeeds(bool Employer = false, bool EmployerRequired = false);
+
+/// <summary>ADR-059: the form a country set for the nationalities it lists, or for every other one when it lists none.</summary>
+public sealed record ApplicantFormView(string Code, IReadOnlyList<string>? Nationalities = null, Dictionary<string, string>? Name = null, FormLayoutView? Layout = null);
 
 public sealed record CatalogueItem(string Destination, string ProductCode, int Version, string Name, Publication Publication);
 
@@ -156,13 +243,13 @@ public sealed record CardPrintOrder(Guid Id, int CardVersion, string Reason, str
 public sealed record IssuedCard(string CardNumber, int CardVersion, string HomeCountry, string Status, DateTimeOffset IssuedAt, DateTimeOffset ValidUntil, bool PhysicalCards, bool CanReprint, IReadOnlyList<CardPrintOrder> PrintOrders);
 
 /// <param name="SealedAnswers">ADR-037: the answers sealed in the app to the destination node's key, in place of <paramref name="Answers"/>.</param>
-public sealed record SubmissionItem(string Destination, string ProductCode, bool Expedited, Dictionary<string, string> Answers, bool Priority = false, string? SealedAnswers = null, bool Primary = false);
+public sealed record SubmissionItem(string Destination, string ProductCode, bool Expedited, Dictionary<string, string> Answers, bool Priority = false, string? SealedAnswers = null, bool Primary = false, string? TravelDocument = null);
 
 /// <summary>
 /// ADR-049: who decides first. "home": the traveller's own country approves first (one payment to it when its
 /// payment mode is "single"); "primary": the traveller names one of the chosen countries; "none": every country at once.
 /// </summary>
-public sealed record FirstApprovalPreview(string Kind, string? Country, string? ProductCode, string? ProductName, Publication? Publication = null);
+public sealed record FirstApprovalPreview(string Kind, string? Country, string? ProductCode, string? ProductName, Publication? Publication = null, IReadOnlyList<string>? NeedsInPersonCheck = null);
 
 /// <summary>ADR-037: one destination node's key for sealed answers, with its root-signed trust entry.</summary>
 public sealed record AnswerKeyView(string Country, string KeyId, System.Text.Json.Nodes.JsonObject Jwk, string SignedEntry);
@@ -199,7 +286,14 @@ public sealed record TripView(
     bool IdentityRechecked = false);
 
 /// <summary>ADR-063: a granted authorisation trip clearance can be asked under, with the destination's window, longest stay and purposes.</summary>
-public sealed record TripClearanceOption(Guid DraftId, string Destination, string? ApplicationNumber, int WindowHours, int MaxStayDays, IReadOnlyList<LookupOption> Purposes);
+public sealed record TripClearanceOption(Guid DraftId, string Destination, string? ApplicationNumber, int WindowHours, int MaxStayDays, IReadOnlyList<LookupOption> Purposes,
+    IReadOnlyList<EntryTypeOffer>? EntryTypes = null, IReadOnlyList<TravellerEntryRight>? EntryRights = null, bool EntryRightReady = true);
+
+/// <summary>ADR-074: an entry type the destination offers this nationality at trip time.</summary>
+public sealed record EntryTypeOffer(string Code, Dictionary<string, string> Label, decimal Fee, string Currency, int StayDays, Dictionary<string, string>? Description = null, int? Entries = null, int? ValidDays = null);
+
+/// <summary>ADR-074: an entry right the traveller asked for; status is requested, payment-required, applying, issued, refused, used-up or expired.</summary>
+public sealed record TravellerEntryRight(Guid Id, Guid DraftId, string Destination, string TypeCode, string Status, string? Number, string? CheckoutUrl, string? EvisaReference, int? EntriesAllowed, int EntriesUsed, int StayDays, DateTimeOffset? ValidUntil, string? Reason, DateTimeOffset CreatedAt);
 
 /// <summary>ADR-040: one document the traveller uploaded for a destination's service.</summary>
 public sealed record AttachmentView(Guid Id, string Destination, string ProductCode, string RequirementCode, string FileName, string MediaType, int SizeBytes, Guid? DraftId, DateTimeOffset UploadedAt, DateTimeOffset? SentAt);
@@ -219,8 +313,10 @@ public sealed record SubmissionView(
     DateTimeOffset CreatedAt,
     IReadOnlyList<DraftView> Applications,
     bool Open = false,
-    DateTimeOffset? ApprovedUntil = null);
+    DateTimeOffset? ApprovedUntil = null,
+    string? Main = null,
+    string? SubStatus = null);
 
 /// <summary>ADR-051: a member country as published to every home: whether it takes applications and hosts citizens of non-members.</summary>
-public sealed record CountryProfileView(string Country, string Participation, string? NationalityCode, bool? AcceptsNonMemberNationals = null);
+public sealed record CountryProfileView(string Country, string Participation, string? NationalityCode, bool? AcceptsNonMemberNationals = null, string? FastTrackLanes = null, IReadOnlyList<string>? WithheldDocuments = null, int? ReapplyAfterDays = null, string? TravellerPortalUrl = null);
 

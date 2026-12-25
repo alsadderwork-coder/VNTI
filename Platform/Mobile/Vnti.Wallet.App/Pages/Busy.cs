@@ -111,7 +111,7 @@ internal static class Busy
             }
 
             var mark = new BrandMark(104, tile: true);
-            var body = new Label { Text = "We are working on it. Do not press anything or close the app.", FontSize = 14, HorizontalTextAlignment = TextAlignment.Center, TextColor = Ui.Color("Muted", Colors.Gray) };
+            var body = new Label { Text = L.T("app.busy.body"), FontSize = 14, HorizontalTextAlignment = TextAlignment.Center, TextColor = Ui.Color("Muted", Colors.Gray) };
             var card = new Border
             {
                 BackgroundColor = Ui.Color("Surface", Colors.White),
@@ -127,12 +127,12 @@ internal static class Busy
                     Children =
                     {
                         mark,
-                        new Label { Text = "One moment, please", FontSize = 18, FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 10, 0, 0), TextColor = Ui.Color("OnSurface", Colors.Black) },
+                        new Label { Text = L.T("ui.busy.title"), FontSize = 18, FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 10, 0, 0), TextColor = Ui.Color("OnSurface", Colors.Black) },
                         body,
                     },
                 },
             };
-            var view = new Grid { BackgroundColor = Color.FromArgb("#99071A3D"), Opacity = 0, SafeAreaEdges = SafeAreaEdges.None, Children = { card } };
+            var view = new Grid { BackgroundColor = Color.FromArgb("#99071A3D"), Opacity = 0, SafeAreaEdges = SafeAreaEdges.None, FlowDirection = L.Direction, Children = { card } };
 
             var dialog = new Android.App.Dialog(activity, Android.Resource.Style.ThemeTranslucentNoTitleBar);
             dialog.SetCancelable(false);
@@ -157,12 +157,12 @@ internal static class Busy
                 if (!announced && age > Appear)
                 {
                     announced = true;
-                    SemanticScreenReader.Announce("One moment, please");
+                    SemanticScreenReader.Announce(L.T("ui.busy.title"));
                 }
 
                 if (age > Long)
                 {
-                    body.Text = "This takes a little longer than usual. We are still working on it, please keep the app open.";
+                    body.Text = L.T("app.busy.long");
                 }
             };
             try

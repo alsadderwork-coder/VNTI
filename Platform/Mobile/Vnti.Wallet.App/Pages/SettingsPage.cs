@@ -1,67 +1,40 @@
-using Vnti.Wallet.App.Services;
-
 namespace Vnti.Wallet.App.Pages;
 
-/// <summary>The traveller's home country and its service address (ADR-031), lost-phone reset, and sign out.</summary>
+/// <summary>The language, the country that keeps the profile, a lost phone, and sign out.</summary>
 public sealed class SettingsPage : ContentPage
 {
     public SettingsPage(HomeApi api)
     {
-        Title = "Settings";
-        var home = new Picker { Title = "Home country" };
-        foreach (var member in AppSettings.Members)
+        Title = L.T("app.nav.settings");
+        var language = new Button { Text = L.Other.Name, Style = Ui.Style("SecondaryButton") };
+        var signOut = new Button { Text = L.T("nav.signOut"), Style = Ui.Style("DangerButton") };
+        List<IView> children =
+        [
+            Ui.Card(Ui.SectionTitle(L.T("nav.language")), Ui.Pressed(language, () => App.Root.ChangeLanguageAsync())),
+            Ui.Card(Ui.SectionTitle(L.T("ui.account")), Ui.Note(L.T("register.country", ("country", Countries.Name(AppSettings.HomeCountry)))), Ui.Pressed(signOut, api.SignOutAsync)),
+            Ui.Card(Ui.SectionTitle(L.T("home.how")), Ui.Link(L.T("home.how"), () => Navigation.PushAsync(new HowItWorksPage(api)))),
+        ];
+        if (Shell.Current is AppShell { Applied: true })
         {
-            home.Items.Add(member.Name);
+            children.Insert(2, Ui.Card(Ui.SectionTitle(L.T("applications.walletReset.title")), LostPhone(this, api)));
         }
 
-        home.SelectedIndex = Math.Max(0, AppSettings.Members.ToList().FindIndex(m => m.Country == AppSettings.HomeCountry));
-        var url = Ui.Field("https://", AppSettings.HomeBaseUrl.ToString(), Keyboard.Url);
-        var address = FormField.Text("Service address", url, v => string.IsNullOrWhiteSpace(v) || (Uri.TryCreate(v.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https") ? null : "Enter a full address such as http://192.168.1.20:5101, or leave it empty.", required: false);
-        home.SelectedIndexChanged += (_, _) => url.Text = AppSettings.Members[Math.Max(0, home.SelectedIndex)].DefaultUrl.ToString();
-        var save = new Button { Text = "Save home country" };
-        save.Clicked += async (_, _) => await Ui.RunAsync(this, save, async () =>
+        children.Add(Ui.Note(L.T("app.version", ("version", $"{AppInfo.Current.VersionString} ({AppInfo.Current.BuildString})"))));
+        Content = Ui.Page([.. children]);
+    }
+
+    /// <summary>ADR-028: every destination cancels the wallet copies and sends a new offer.</summary>
+    internal static VerticalStackLayout LostPhone(Page page, HomeApi api)
+    {
+        var reset = new Button { Text = L.T("applications.walletReset.button"), Style = Ui.Style("DangerButton") };
+        reset.Clicked += async (_, _) => await Ui.RunAsync(page, reset, async () =>
         {
-            if (!await FormField.CheckAsync(address))
-            {
-                return;
-            }
-
-            var member = AppSettings.Members[Math.Max(0, home.SelectedIndex)];
-            var typed = url.Text?.Trim();
-            var custom = string.IsNullOrEmpty(typed) || new Uri(typed) == member.DefaultUrl ? null : new Uri(typed);
-            if (!await DisplayAlertAsync("Save and sign out", "You are signed out, then sign in with your account at this country's service.", "Continue", "Cancel"))
-            {
-                return;
-            }
-
-            if (member.Country != AppSettings.HomeCountry)
-            {
-                // The first screen's earlier choice belonged to the earlier country.
-                AppSettings.LastNationality = null;
-            }
-
-            // Sign out where the session is, before the address changes. Signing out shows the first screen.
-            await api.SignOutAsync();
-            AppSettings.SetHome(member.Country, custom);
-        });
-        var reset = new Button { Text = "Lost or replaced phone: cancel wallet copies", BackgroundColor = Colors.Transparent, TextColor = Colors.DarkRed };
-        reset.Clicked += async (_, _) => await Ui.RunAsync(this, reset, async () =>
-        {
-            if (await DisplayAlertAsync("Cancel wallet copies", "Every destination cancels the wallet copies of your authorisations, on every device, and sends a new offer. Your authorisations stay valid. Add them again from Applications.", "Cancel copies", "Keep"))
+            if (await page.DisplayAlertAsync(L.T("applications.walletReset.title"), L.T("applications.walletReset.body"), L.T("applications.walletReset.button"), L.T("ui.cancel")))
             {
                 await api.ResetWalletAsync(CancellationToken.None);
-                await DisplayAlertAsync("Requested", "New wallet offers appear in Applications shortly.", "OK");
+                Ui.Toast(L.T("applications.walletReset.done"));
             }
         });
-        var signOut = new Button { Text = "Sign out", BackgroundColor = Colors.Transparent, TextColor = Colors.DarkRed };
-        signOut.Clicked += async (_, _) => await api.SignOutAsync();
-        Content = Ui.Page(
-            Ui.Note("Your account is with your own country's traveller service. If your country is not a member, choose the member country you visited last."),
-            home,
-            address,
-            save,
-            reset,
-            signOut,
-            Ui.Note($"App {AppInfo.Current.VersionString} ({AppInfo.Current.BuildString})"));
+        return Ui.Lines([Ui.Note(L.T("applications.walletReset.body")), reset]);
     }
 }

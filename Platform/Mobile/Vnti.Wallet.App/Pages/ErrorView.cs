@@ -1,5 +1,3 @@
-using Vnti.Wallet.App.Services;
-
 namespace Vnti.Wallet.App.Pages;
 
 /// <summary>
@@ -72,9 +70,9 @@ internal sealed class ErrorView : ContentView
     /// <summary>The title and reason for a failure to reach or use a service, or null for a refusal the traveller can act on.</summary>
     public static (string Title, string Reason)? Describe(Exception error) => error switch
     {
-        HttpRequestException => ("No connection", "VNTI could not be reached. Check your internet connection and try again."),
-        TaskCanceledException { InnerException: TimeoutException } => ("No answer yet", "VNTI took too long to answer. Check your internet connection and try again."),
-        HomeException { Status: >= System.Net.HttpStatusCode.InternalServerError } or System.Text.Json.JsonException => ("Something went wrong", "VNTI could not complete this right now. Try again in a few minutes."),
+        HttpRequestException => (L.T("app.error.offline"), L.T("app.error.offlineBody")),
+        TaskCanceledException { InnerException: TimeoutException } => (L.T("app.error.timeout"), L.T("app.error.timeoutBody")),
+        HomeException { Status: >= System.Net.HttpStatusCode.InternalServerError } or System.Text.Json.JsonException => (L.T("app.error.failed"), L.T("app.error.failedBody")),
         _ => null,
     };
 }

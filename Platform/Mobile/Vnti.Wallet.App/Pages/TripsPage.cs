@@ -1,205 +1,326 @@
-using Vnti.Wallet.App.Services;
-using Vnti.Wallet.Core.Forms;
+using System.Globalization;
+using System.Text.Json;
+using Vnti.Wallet.Core.Texts;
 
 namespace Vnti.Wallet.App.Pages;
 
 /// <summary>
-/// My trips (ADR-041): the traveller adds a trip they booked and the destination checks, before travel, that the
-/// authorisation is valid for it. The app never reads e-mail or calendars; the traveller types the trip in. ADR-063
-/// (walkthrough item 14): this is "Get clearance": it opens the destination's window before departure, asks the purpose
-/// from the destination's list and the length of stay, and takes a new selfie for the home country's identity re-check.
+/// My trips (ADR-041, ADR-063, ADR-074), the same content and rules as the portal's page: clearance for a trip under a
+/// granted pre-clearance, within the destination's window before departure and up to its longest stay, with a new selfie;
+/// and the destination's entry right first, when the traveller's nationality needs one. The app never reads e-mail or
+/// calendars.
 /// </summary>
-public sealed class TripsPage : ContentPage
+public sealed class TripsPage : LivePage
 {
     private static readonly string[] Modes = ["air", "sea", "land"];
-
-    private static readonly Dictionary<string, string> Reasons = new(StringComparer.Ordinal)
-    {
-        ["not-authorised"] = "There is no active authorisation for this destination.",
-        ["requires-relink"] = "Link your new passport to this authorisation.",
-        ["not-yet-valid"] = "Your authorisation is not valid yet on the arrival date.",
-        ["expires-before-arrival"] = "Your authorisation expires before the arrival date. Renew it.",
-        ["entries-used"] = "Every entry your authorisation allows has been used.",
-        ["profile-not-active"] = "Your profile needs attention.",
-        ["document-replaced"] = "The passport of this authorisation was replaced or cancelled.",
-        ["document-expired"] = "The passport of this authorisation expires before the arrival date.",
-        ["identity-evidence-expired"] = "Verify your identity again from your profile.",
-        ["card-cancelled"] = "Your travel card was cancelled.",
-        ["issuer-unavailable"] = "Your home country could not confirm your record in time. Try again later.",
-        ["issuer-failed"] = "Your home country could not confirm your record.",
-        ["issuer-review"] = "Your home country flagged something in your record.",
-        ["assessment-not-satisfied"] = "The destination needs to review your authorisation before you travel.",
-        ["check-not-passed"] = "A destination check needs review before you travel.",
-        ["check-unavailable"] = "The destination could not complete its check. Try again later.",
-        ["stay-too-long"] = "The stay is longer than this destination allows for one visit.",
-        ["officer-action-needed"] = "An officer asked you to contact the destination before you travel. Your pre-clearance stays valid.",
-    };
-
-    private readonly HomeApi _home;
+    private readonly HomeApi _api;
     private readonly IIdentityCapture _capture;
-    private readonly VerticalStackLayout _list = new() { Spacing = 12 };
-    private readonly Picker _application = new() { Title = "Select" };
-    private readonly Picker _purpose = new() { Title = "Select" };
-    private readonly DatePicker _departureDate = new() { MinimumDate = DateTime.Today, MaximumDate = DateTime.Today.AddDays(7), Date = DateTime.Today };
-    private readonly TimePicker _departureTime = new() { Time = new TimeSpan(Math.Min(DateTime.Now.Hour + 1, 23), 0, 0) };
-    private readonly Entry _stay = new();
-    private readonly Label _window = Ui.Note(string.Empty);
-    private readonly Picker _mode = new() { Title = "Select", ItemsSource = new List<string> { "Air", "Sea", "Land" }, SelectedIndex = 0 };
-    private readonly DatePicker _arrival = new() { MinimumDate = DateTime.Today, MaximumDate = DateTime.Today.AddDays(365), Date = DateTime.Today.AddDays(7) };
-    private readonly Entry _carrier = new();
-    private readonly Entry _service = new();
-    private readonly Entry _booking = new();
-    private readonly FormField[] _fields;
-    private List<TripClearanceOption> _granted = [];
+    private readonly VerticalStackLayout _list = new() { Spacing = 14 };
+    private readonly VerticalStackLayout _entry = new() { Spacing = 10 };
+    private readonly VerticalStackLayout _form = new() { Spacing = 14 };
+    private IReadOnlyList<TripClearanceOption> _options = [];
+    private DocumentView? _passport;
+    private Guid? _chosen;
+    private string? _shown;
 
-    public TripsPage(HomeApi home, IIdentityCapture capture)
+    public TripsPage(HomeApi api, IIdentityCapture capture)
     {
-        _home = home;
+        _api = api;
         _capture = capture;
-        Title = "My trips";
-        _stay.Keyboard = Keyboard.Numeric;
-        _application.SelectedIndexChanged += (_, _) => ShowOption();
-        var add = new Button { Text = "Take a selfie and get clearance" };
-        add.Clicked += async (_, _) => await Ui.RunAsync(this, add, AddAsync);
-        _fields =
-        [
-            new FormField("Authorisation", new VerticalStackLayout { Children = { _application, _window } }, required: true, () => _application.SelectedIndex < 0 || _application.SelectedIndex >= _granted.Count ? "You need a granted pre-clearance before you can ask for trip clearance." : null),
-            FormField.Choice("Purpose of travel", _purpose, "Select the purpose of travel."),
-            FormField.Choice("Travelling by", _mode, "Select how you travel."),
-            new FormField("Departure (your local time)", new VerticalStackLayout { Children = { _departureDate, _departureTime } }, required: true, () => _departureDate.Date is null || _departureTime.Time is null ? "Select the date and time of departure." : null),
-            new FormField("Arrival date", _arrival, required: true, () => _arrival.Date is null ? "Select the arrival date." : null),
-            FormField.Text("Length of stay (days)", _stay, v => FieldRules.WholeNumber(v, 1, "Enter the length of stay in days.")),
-            FormField.Text("Airline or operator", _carrier, required: false),
-            FormField.Text("Flight or sailing number", _service, required: false),
-            FormField.Text("Booking reference", _booking, required: false, hint: "Stays with your home service."),
-        ];
-        var form = Ui.Card(
-        [
-            Ui.SectionTitle("Get clearance"),
-            .. _fields,
-            add,
-            Ui.Note("Your home country's identity provider checks the new selfie and compares it with the photo from your passport chip. If it matches, the selfie goes to the destination with your trip; if not, nothing is sent. If the destination does not answer before you travel, you are processed at the border as usual. The answer is not a guarantee of entry."),
-        ]);
-        var refresh = new RefreshView
-        {
-            Content = new ScrollView
-            {
-                Content = new VerticalStackLayout
-                {
-                    Padding = 20,
-                    Spacing = 16,
-                    Children = { Ui.Heading("My trips"), Ui.Note("VNTI never reads your e-mail or calendar."), _list, form },
-                },
-            },
-        };
-        refresh.Refreshing += async (_, _) =>
-        {
-            await Ui.LoadAsync(this, RefreshAsync);
-            refresh.IsRefreshing = false;
-        };
-        Content = new Grid { SafeAreaEdges = SafeAreaEdges.All, Children = { refresh } };
+        Title = L.T("nav.trips");
+        Content = Pulled(Ui.Hero(L.T("trips.title"), null, L.T("trips.lead")), _list, _form);
     }
 
-    protected override async void OnAppearing()
+    private TripClearanceOption? Option => _options.FirstOrDefault(o => o.DraftId == _chosen) ?? (_options.Count > 0 ? _options[0] : null);
+
+    protected override async Task LoadAsync()
     {
-        base.OnAppearing();
-        await Ui.LoadAsync(this, RefreshAsync);
+        var trips = _api.TripsAsync(CancellationToken.None);
+        var options = _api.TripOptionsAsync(CancellationToken.None);
+        var profile = _api.ProfileAsync(CancellationToken.None);
+        await Task.WhenAll(trips, options, profile);
+        _passport = ApplicationRules.Passport(await profile);
+        _shown = null;
+        Show(await trips, await options);
     }
 
-    private async Task RefreshAsync()
-    {
-        var trips = await _home.TripsAsync(CancellationToken.None);
-        _granted = await _home.TripOptionsAsync(CancellationToken.None);
-        _application.ItemsSource = _granted.Select(d => $"{Countries.Name(d.Destination)} · {d.ApplicationNumber}").ToList();
-        _application.SelectedIndex = _granted.Count > 0 ? 0 : -1;
-        ShowOption();
+    protected override async Task LookAgainAsync() =>
+        Show(await _api.TripsAsync(CancellationToken.None, quiet: true), await _api.TripOptionsAsync(CancellationToken.None, quiet: true));
 
-        _list.Children.Clear();
-        if (trips.Count == 0)
+    private void Show(IReadOnlyList<TripView> trips, IReadOnlyList<TripClearanceOption> options)
+    {
+        var rights = options.SelectMany(o => o.EntryRights ?? []).ToList();
+        Watch(trips.Any(t => t.Status == "checking") || rights.Any(r => r.Status is "requested" or "payment-required" or "applying"));
+        var state = JsonSerializer.Serialize(new { trips, options, confirming = rights.Where(IsConfirming).Select(r => r.Id) });
+        if (state == _shown)
         {
-            _list.Children.Add(Ui.Empty(_granted.Count == 0 ? "You need a granted pre-clearance before you can ask for trip clearance." : "No trips yet. Before your next trip, ask for clearance below."));
+            return;
         }
 
+        _shown = state;
+        _options = options;
+        _list.Children.Clear();
         foreach (var trip in trips)
         {
-            var remove = new Button { Text = "Remove", Style = Ui.Style("DangerButton"), HorizontalOptions = LayoutOptions.End };
-            remove.Clicked += async (_, _) => await Ui.RunAsync(this, remove, async () =>
-            {
-                await _home.RemoveTripAsync(trip.Id, CancellationToken.None);
-                await RefreshAsync();
-            });
-            var card = Ui.Card(
-                Ui.TitleWithChip(Countries.Name(trip.Destination), trip.Status switch { "clear" => "Clear", "actionNeeded" => "Action needed", _ => "Checking" }, Ui.ToneOf(trip.Status)),
-                Ui.Note($"{(trip.DepartureAt is { } leaves ? $"Departing {leaves.ToLocalTime():d MMM HH:mm} · " : string.Empty)}Arriving {trip.ArrivalDate:d MMM yyyy} by {trip.Mode}{(trip.ServiceNumber is { } s ? $" · {s}" : string.Empty)}{(trip.Carrier is { } c ? $" · {c}" : string.Empty)}"),
-                new Label { Text = Describe(trip) },
-                remove);
-            _list.Children.Add(card);
+            _list.Children.Add(Trip(trip));
         }
-    }
 
-    private void ShowOption()
-    {
-        var option = _application.SelectedIndex >= 0 && _application.SelectedIndex < _granted.Count ? _granted[_application.SelectedIndex] : null;
-        var language = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-        _purpose.ItemsSource = option?.Purposes.Select(p => p.Label.GetValueOrDefault(language) ?? p.Label.GetValueOrDefault("en") ?? p.Code).ToList() ?? [];
-        _purpose.SelectedIndex = -1;
-        _window.Text = option is null ? string.Empty : option.WindowHours % 24 == 0 ? $"Your departure must be within {option.WindowHours / 24} days from now." : $"Your departure must be within {option.WindowHours} hours from now.";
-        _departureDate.MaximumDate = DateTime.Now.AddHours(option?.WindowHours ?? 168).Date;
-    }
-
-    private async Task AddAsync()
-    {
-        if (!await FormField.CheckAsync(_fields))
+        if (trips.Count == 0)
         {
+            _list.Children.Add(Ui.Empty($"{L.T("trips.empty")}\n{L.T("trips.emptyHint")}"));
+        }
+
+        ShowForm();
+    }
+
+    private Border Trip(TripView trip)
+    {
+        var remove = new Button { Text = L.T("trips.remove"), Style = Ui.Style("DangerButton"), HorizontalOptions = LayoutOptions.End };
+        remove.Clicked += async (_, _) => await Ui.RunAsync(this, remove, async () =>
+        {
+            await _api.RemoveTripAsync(trip.Id, CancellationToken.None);
+            Ui.Toast(L.T("trips.removed"));
+            await RedrawListAsync();
+        });
+        string[] title = [Countries.Name(trip.Destination), .. new[] { trip.ServiceNumber, trip.Carrier }.OfType<string>()];
+        string[] when =
+        [
+            .. trip.DepartureAt is { } leaves ? [L.T("trips.departing", ("when", L.DateTime(leaves)))] : Array.Empty<string>(),
+            L.T("trips.arriving", ("when", L.Date(trip.ArrivalDate))),
+            .. trip.ApplicationNumber is { } number ? [number] : Array.Empty<string>(),
+        ];
+        List<IView> rows =
+        [
+            Ui.TitleWithChip(string.Join(" · ", title), L.T($"trips.status.{trip.Status switch { "clear" => "clear", "actionNeeded" => "actionNeeded", _ => "checking" }}"), Ui.ToneOf(trip.Status)),
+            Ui.Note(string.Join(" · ", when)),
+            Ui.Note(trip.StayDays is { } days ? L.T("trips.stayFor", ("days", days)) : string.Empty),
+        ];
+        if (trip.Status == "clear")
+        {
+            rows.Add(Ui.Note(L.T("trips.clearNote")));
+        }
+        else if (trip.Status == "actionNeeded")
+        {
+            IReadOnlyList<string> reasons = trip.Reasons.Count > 0 ? trip.Reasons : ["other"];
+            rows.Add(Ui.Notice(null, string.Join("\n", reasons.Select(r => L.T(L.Texts.Has($"trips.reason.{r}") ? $"trips.reason.{r}" : "trips.reason.other"))), "Danger"));
+        }
+
+        rows.Add(Ui.Note(trip.CheckedAt is { } at ? L.T("trips.checkedAt", ("when", L.DateTime(at))) : string.Empty));
+        rows.Add(remove);
+        return Ui.Card([.. rows]);
+    }
+
+    /// <summary>Removing a trip leaves the form below it as typed.</summary>
+    private async Task RedrawListAsync()
+    {
+        var trips = await _api.TripsAsync(CancellationToken.None);
+        _list.Children.Clear();
+        foreach (var trip in trips)
+        {
+            _list.Children.Add(Trip(trip));
+        }
+
+        _shown = null;
+    }
+
+    private void ShowForm()
+    {
+        _form.Children.Clear();
+        if (Option is not { } option)
+        {
+            _form.Children.Add(Ui.Card(Ui.SectionTitle(L.T("trips.add")), Ui.Note(L.T("trips.noGranted"))));
             return;
         }
 
-        var option = _granted[_application.SelectedIndex];
-        var stay = int.Parse(_stay.Text.Trim(), System.Globalization.CultureInfo.InvariantCulture);
+        var application = new ChoiceBox([.. _options.Select(o => new Choice(o.DraftId.ToString(), $"{Countries.Name(o.Destination)} · {o.ApplicationNumber}"))], option.DraftId.ToString());
+        application.Changed += (_, _) =>
+        {
+            // The form follows the chosen authorisation: its destination's purposes, window, longest stay and entry right.
+            _chosen = Guid.TryParse(application.Value, out var id) ? id : null;
+            ShowForm();
+        };
+        var window = option.WindowHours % 24 == 0 ? L.T("trips.windowDays", ("count", option.WindowHours / 24)) : L.T("trips.windowHours", ("count", option.WindowHours));
+        ShowEntryRight(option);
+        _form.Children.Add(Ui.Card(
+            Ui.SectionTitle(L.T("trips.add")),
+            Ui.Note(L.T("trips.window", ("window", window))),
+            FormField.Choice(L.T("trips.application"), application),
+            _entry));
+        // ADR-074: trip clearance opens once the entry right is issued.
+        if (option.EntryRightReady)
+        {
+            _form.Children.Add(TripForm(option));
+        }
+    }
 
+    private Border TripForm(TripClearanceOption option)
+    {
+        var maxStay = option.MaxStayDays > 0 ? option.MaxStayDays : 365;
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var purpose = new ChoiceBox([.. option.Purposes.Select(p => new Choice(p.Code, L.Pick(p.Label, fallback: p.Code)))], placeholder: L.T("trips.purposeChoose"));
+        var mode = new ChoiceBox([.. Modes.Select(m => new Choice(m, L.T($"trips.mode.{m}")))], Modes[0]);
+        var day = new DateBox(null, today, DateOnly.FromDateTime(DateTime.Now.AddHours(option.WindowHours)));
+        var time = new TimePicker { Time = null, Format = "HH:mm" };
+        var arrival = new DateBox(null, today, today.AddYears(1));
+        var stay = new Entry { Keyboard = Keyboard.Numeric, MaxLength = 3 };
+        var carrier = new Entry { MaxLength = 40 };
+        var service = new Entry { MaxLength = 12, FlowDirection = FlowDirection.LeftToRight };
+        var booking = new Entry { MaxLength = 12, FlowDirection = FlowDirection.LeftToRight };
+        DateTimeOffset? Departure() => day.Value is { } date && time.Time is { } at ? new DateTimeOffset(DateTime.SpecifyKind(date.ToDateTime(TimeOnly.MinValue) + at, DateTimeKind.Local)) : null;
+        var departure = new FormField(L.T("trips.departure"), new VerticalStackLayout { Spacing = 6, Children = { day, time } }, required: true, () => Departure() switch
+        {
+            null => L.T("app.rule.departure"),
+            var leaves when leaves < DateTimeOffset.Now || leaves > DateTimeOffset.Now.AddHours(option.WindowHours) => L.T("app.rule.departureWindow", ("when", L.DateTime(DateTimeOffset.Now.AddHours(option.WindowHours)))),
+            _ => null,
+        });
+        FormField[] fields =
+        [
+            FormField.Choice(L.T("trips.purpose"), purpose),
+            FormField.Choice(L.T("trips.mode"), mode),
+            departure,
+            FormField.Date(L.T("trips.arrival"), arrival),
+            FormField.Text(L.T("trips.stay"), stay, v => L.Rules.WholeNumber(v, 1, maxStay)),
+            FormField.Text(L.T("trips.carrier"), carrier, required: false),
+            FormField.Text(L.T("trips.service"), service, required: false),
+            FormField.Text(L.T("trips.booking"), booking, required: false),
+        ];
+        var submit = new Button { Text = L.T("trips.submit") };
+        submit.Clicked += async (_, _) => await Ui.RunAsync(this, submit, async () =>
+        {
+            if (!await FormField.CheckAsync(fields) || await SelfieAsync() is not { } identity)
+            {
+                return;
+            }
+
+            await _api.AddTripAsync(option.DraftId, mode.Value!, Blank(carrier), Blank(service), arrival.Value!.Value, Blank(booking), Departure()!.Value, purpose.Value!,
+                int.Parse(stay.Text.Trim(), CultureInfo.InvariantCulture), identity.Face, identity.Portrait, CancellationToken.None);
+            Ui.Toast(L.T("trips.added"));
+            await LoadAgainAsync();
+            await Ui.ToTopAsync(_list);
+        });
+        return Ui.Card([.. fields, Ui.Note(L.T("trips.identityNote")), submit, Ui.Note(L.T("trips.noAnswerNote"))]);
+    }
+
+    /// <summary>The new selfie, with the photo of the passport's chip it is compared with; a passport without a chip has none (ADR-079).</summary>
+    private async Task<(string Face, string? Portrait)?> SelfieAsync()
+    {
         if (_capture.Unavailable is { } reason)
         {
-            await DisplayAlertAsync("My trips", reason, "OK");
-            return;
+            throw new IdentityCaptureException(reason);
         }
 
-        if (await ChipPortrait.RecallAsync() is not { } portrait)
+        string? portrait = null;
+        if (_passport is not { WithoutChip: true })
         {
-            await DisplayAlertAsync("My trips", "This phone does not hold the photo from your passport chip. Verify your identity once in your profile, then ask for clearance.", "OK");
-            return;
+            portrait = await ChipPortrait.RecallAsync();
+            if (portrait is null)
+            {
+                await DisplayAlertAsync(L.T("app.face.title"), L.T("app.trips.noPortrait"), L.T("app.ok"));
+                return null;
+            }
         }
 
-        var face = await _capture.CaptureAsync(await _home.StartIdentityCaptureAsync(CancellationToken.None), CancellationToken.None);
-        if (face is null)
-        {
-            await DisplayAlertAsync("My trips", "A new selfie is needed to get clearance.", "OK");
-            return;
-        }
-
-        var departure = new DateTimeOffset((_departureDate.Date ?? DateTime.Today).Date + (_departureTime.Time ?? TimeSpan.Zero), TimeZoneInfo.Local.GetUtcOffset(DateTime.Now));
-        await _home.AddTripAsync(
-            option.DraftId,
-            Modes[Math.Max(0, _mode.SelectedIndex)],
-            Blank(_carrier.Text),
-            Blank(_service.Text),
-            DateOnly.FromDateTime(_arrival.Date ?? DateTime.Today),
-            Blank(_booking.Text),
-            departure,
-            option.Purposes[_purpose.SelectedIndex].Code,
-            stay,
-            face,
-            portrait,
-            CancellationToken.None);
-        _carrier.Text = _service.Text = _booking.Text = _stay.Text = string.Empty;
-        await RefreshAsync();
+        var face = await _capture.CaptureAsync(await _api.StartIdentityCaptureAsync(CancellationToken.None), CancellationToken.None);
+        return face is null ? null : (face, portrait);
     }
 
-    internal static string Describe(TripView trip) => trip.Status switch
+    /// <summary>ADR-074: the destination's own visa, through its eVisa system, when the traveller's nationality needs one.</summary>
+    private void ShowEntryRight(TripClearanceOption option)
     {
-        "clear" => "Your authorisation is valid for this trip. Not a guarantee of entry: the border officer decides on arrival.",
-        "actionNeeded" => "Action needed: " + string.Join(" ", (trip.Reasons.Count == 0 ? ["other"] : trip.Reasons).Select(r => Reasons.GetValueOrDefault(r, "The destination asked you to act before travelling."))),
-        _ => "The destination is checking this trip. Pull down to refresh.",
-    };
+        (_entry.Parent as Layout)?.Children.Remove(_entry);
+        _entry.Children.Clear();
+        _entry.IsVisible = option.EntryTypes is { Count: > 0 };
+        if (option.EntryTypes is not { Count: > 0 } types)
+        {
+            return;
+        }
 
-    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        var rights = option.EntryRights ?? [];
+        _entry.Children.Add(Ui.SectionTitle(L.T("trips.entry.title", ("country", Countries.Name(option.Destination)))));
+        foreach (var right in rights)
+        {
+            _entry.Children.Add(Right(right, types));
+        }
+
+        if (rights.Any(r => r.Status == "applying" || IsConfirming(r)))
+        {
+            _entry.Children.Add(Ui.Note(L.T("trips.entry.wait")));
+        }
+        else if (!option.EntryRightReady)
+        {
+            _entry.Children.Add(EntryChoice(option, types));
+        }
+    }
+
+    private VerticalStackLayout Right(TravellerEntryRight right, IReadOnlyList<EntryTypeOffer> types)
+    {
+        var confirming = IsConfirming(right);
+        var label = types.FirstOrDefault(t => t.Code == right.TypeCode) is { } type ? L.Pick(type.Label, fallback: type.Code) : right.TypeCode;
+        List<IView> rows = [Ui.TitleWithChip(label, confirming ? L.T("pay.confirming") : L.T($"trips.entry.status.{right.Status}"), Ui.ToneOf(right.Status)), Ui.Note(right.Number ?? string.Empty)];
+        if (right.Status == "issued")
+        {
+            var left = right.EntriesAllowed is { } allowed ? L.T("trips.entry.left", ("left", allowed - right.EntriesUsed), ("of", allowed)) : L.T("trips.entry.unlimited");
+            rows.Add(Ui.Note(right.ValidUntil is { } until ? $"{left} · {L.T("trips.entry.until", ("when", L.Date(until)))}" : left));
+        }
+
+        if (right is { Status: "payment-required", CheckoutUrl: { } checkout } && !confirming)
+        {
+            var pay = new Button { Text = L.T("trips.entry.pay") };
+            pay.Clicked += async (_, _) => await Ui.RunAsync(this, pay, () => PayAsync(checkout));
+            rows.Add(pay);
+        }
+
+        rows.Add(Ui.Note(right.Status == "refused" ? right.Reason ?? string.Empty : string.Empty));
+        return Ui.Lines(rows);
+    }
+
+    private VerticalStackLayout EntryChoice(TripClearanceOption option, IReadOnlyList<EntryTypeOffer> types)
+    {
+        var options = new VerticalStackLayout { Spacing = 8 };
+        var buttons = new Dictionary<string, RadioButton>();
+        foreach (var type in types)
+        {
+            var facts = L.Join([
+                type.Entries is { } entries ? L.T("trips.entry.entries", ("count", entries)) : L.T("trips.entry.unlimited"),
+                L.T("trips.entry.stay", ("days", type.StayDays)),
+                type.ValidDays is { } days ? L.T("trips.entry.validDays", ("days", days)) : L.T("trips.entry.untilCard"),
+            ]);
+            var button = buttons[type.Code] = new RadioButton { Content = $"{L.Pick(type.Label, fallback: type.Code)} · {L.Money(type.Fee, type.Currency)}", GroupName = $"entry-{option.DraftId}" };
+            options.Children.Add(button);
+            options.Children.Add(Ui.Note(facts));
+        }
+
+        string? Picked() => buttons.FirstOrDefault(b => b.Value.IsChecked).Key;
+        var field = new FormField(null, options, required: true, () => Picked() is null ? L.T("app.rule.choose") : null);
+        var request = new Button { Text = L.T("trips.entry.request"), Style = Ui.Style("SecondaryButton") };
+        request.Clicked += async (_, _) => await Ui.RunAsync(this, request, async () =>
+        {
+            if (!await FormField.CheckAsync(field) || Picked() is not { } code)
+            {
+                return;
+            }
+
+            await _api.RequestEntryRightAsync(option.DraftId, code, CancellationToken.None);
+            // Straight to the destination's payment page when it is ready; otherwise the page shows the button.
+            if (await Payments.CheckoutOfEntryRightAsync(_api, option.DraftId, code) is { } checkout)
+            {
+                await PayAsync(checkout);
+            }
+            else
+            {
+                await LoadAgainAsync();
+            }
+        });
+        return Ui.Lines([Ui.Note(L.T("trips.entry.needed")), field, request, Ui.Note(L.T("trips.entry.noRefund"))]);
+    }
+
+    private async Task PayAsync(string checkoutUrl)
+    {
+        await Payments.PayAsync(this, _api, checkoutUrl);
+        await LoadAgainAsync();
+    }
+
+    private static bool IsConfirming(TravellerEntryRight r) => r.Status == "payment-required" && Payments.IsConfirming(r.CheckoutUrl);
+
+    private static string? Blank(Entry entry) => string.IsNullOrWhiteSpace(entry.Text) ? null : entry.Text.Trim();
 }

@@ -19,10 +19,12 @@ export const actions: Actions = {
 		const { t } = i18n(locals.locale);
 		const form = await request.formData();
 		const email = String(form.get('email') ?? '');
-		const result = await api.anonymous<TokenResponse & { error?: string }>('/auth/v1/login', {
+		const result = await api.anonymous<TokenResponse & { error?: string; code?: string }>('/auth/v1/login', {
 			method: 'POST',
 			body: JSON.stringify({ email, password: form.get('password') })
 		}, getClientAddress());
+		// Said only after the right password (BR-AUTH-03): the address still waits for its code.
+		if (!result.ok && result.body?.code === 'email-not-verified') redirect(303, `/verify-email?email=${encodeURIComponent(email)}`);
 		if (!result.ok) return fail(result.status, { email, error: result.status === 429 ? t('login.tooMany') : t('login.failed') });
 		api.store(cookies, result.body);
 		redirect(303, safeNext(url.searchParams.get('next')) ?? '/applications');

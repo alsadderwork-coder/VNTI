@@ -28,15 +28,14 @@ public interface IIdentityCapture
 /// <summary>Off Android: no provider SDK is integrated yet.</summary>
 public sealed class UnsupportedIdentityCapture : IIdentityCapture
 {
-    public string? Unavailable => "The face check needs the Android app.";
+    public string? Unavailable => L.T("app.face.androidOnly");
 
     public Task<string?> CaptureAsync(IdentityCaptureView session, CancellationToken ct) => throw new IdentityCaptureException(Unavailable!);
 }
 
 /// <summary>
 /// The passport chip's photo (DG2), kept encrypted on this phone after a successful verification so a trip clearance can
-/// compare a new selfie with it without reading the chip again. The home service does not keep it. Removed at sign-out
-/// and when another passport is added.
+/// compare a new selfie with it without reading the chip again. Removed at sign-out and when the passport changes.
 /// </summary>
 internal static class ChipPortrait
 {
@@ -48,4 +47,26 @@ internal static class ChipPortrait
     public static Task<string?> RecallAsync() => SecureStorage.Default.GetAsync(Key);
 
     public static void Forget() => SecureStorage.Default.Remove(Key);
+}
+
+/// <summary>
+/// The two printed lines of a passport without a chip, as this phone read them from the picture (ADR-079). They go with the
+/// identity check, where the home service checks them again. Kept encrypted between the steps of the application.
+/// </summary>
+internal static class PrintedMrz
+{
+    private const string Key = "vnti.printed-mrz";
+
+    /// <summary>Where earlier versions of the app kept the passport number; the profile has it now.</summary>
+    private const string EarlierKey = "vnti.chip-key";
+
+    public static Task KeepAsync(string lines) => SecureStorage.Default.SetAsync(Key, lines);
+
+    public static Task<string?> RecallAsync() => SecureStorage.Default.GetAsync(Key);
+
+    public static void Forget()
+    {
+        SecureStorage.Default.Remove(Key);
+        SecureStorage.Default.Remove(EarlierKey);
+    }
 }

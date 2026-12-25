@@ -1,161 +1,151 @@
-using System.Globalization;
-using Vnti.Wallet.App.Services;
-
 namespace Vnti.Wallet.App.Pages;
 
 /// <summary>
-/// One destination's service as the destination published it (ADR-040): summary, fees breakdown, documents to attach,
-/// number of entries, eligibility, how to apply, processing and questions, in the reader's language where the
-/// destination translated it. The content is the destination's; the app only draws it.
+/// One member country's service as that country published it (ADR-040): what it is, who can apply, the documents, the
+/// questions and the fees, in the reader's language or another one the country wrote. The content is the country's; the
+/// app only draws it.
 /// </summary>
 public sealed class ServiceDetailPage : ContentPage
 {
-    public ServiceDetailPage(CatalogueItem item, Action onApply)
+    private readonly CatalogueItem _item;
+
+    public ServiceDetailPage(CatalogueItem item)
     {
-        var p = item.Publication;
-        var lang = p.DefaultLanguage;
-        Title = item.Name;
+        _item = item;
+        Title = Countries.Name(item.Destination);
+        Show(L.Language);
+    }
 
-        var apply = new Button { Text = "Apply for this service" };
-        apply.Clicked += async (_, _) =>
-        {
-            onApply();
-            await Navigation.PopAsync();
-        };
+    private Publication Service => _item.Publication;
 
-        var facts = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, JustifyContent = Microsoft.Maui.Layouts.FlexJustify.Start };
-        foreach (var fact in Facts(p))
+    private string Main => Service.DefaultLanguage ?? "en";
+
+    private void Show(string language)
+    {
+        var p = Service;
+        string Words(Dictionary<string, string>? values, string fallback = "") => RichContent.Text(values, Main, fallback, language);
+        var fee = ApplicationRules.IndicativeTotal(p);
+        List<IView> children =
+        [
+            Ui.Hero(_item.Name, Countries.Name(_item.Destination), Words(p.Content?.Summary, p.Description)),
+            Languages(language),
+            Ui.Card(
+                Ui.Row(L.T("svc.entries"), ServicesPage.Entries(p)),
+                Ui.Row(L.T("svc.validity"), L.T("svc.days", ("count", p.ValidityDays))),
+                Ui.Row(L.T("svc.maxStay"), L.T("svc.days", ("count", p.MaxStayDays))),
+                Ui.Row(L.T("svc.fee"), fee > 0 ? L.Money(fee, p.Currency) : L.T("svc.noFee"))),
+        ];
+        if (p.Kind == "laneEnrolment")
         {
-            facts.Children.Add(Ui.Chip(fact));
+            children.Add(Ui.Notice(null, L.T("apply.laneEnrolment")));
         }
 
-        var children = new List<IView>
+        foreach (var (key, doc) in new[] { ("eligibility", p.Content?.Eligibility), ("howToApply", p.Content?.HowToApply), ("processing", p.Content?.Processing) })
         {
-            Ui.Hero(item.Name, Countries.Name(item.Destination), RichContent.Text(p.Content?.Summary, lang, p.Description)),
-            facts,
-            Fees(p),
-        };
-        if (p.Attachments is { Count: > 0 } documents)
-        {
-            children.Add(Documents(documents, lang));
-        }
-
-        foreach (var (title, doc) in new[] { ("Who can apply", p.Content?.Eligibility), ("How to apply", p.Content?.HowToApply), ("Processing", p.Content?.Processing) })
-        {
-            if (RichContent.Section(title, doc, lang) is { } section)
+            if (RichContent.Section(L.T($"svc.content.{key}"), doc, Main, language) is { } section)
             {
                 children.Add(section);
             }
         }
 
-        if (p.Content?.Faq is { Count: > 0 } faq)
+        if (p.Targets is { StandardHours: not null } or { ExpeditedHours: not null })
         {
-            children.Add(Faq(faq, lang));
+            children.Add(Ui.Note(L.T("svc.targets", ("standard", p.Targets.StandardHours?.ToString() ?? "-"), ("expedited", p.Targets.ExpeditedHours?.ToString() ?? "-"))));
         }
 
-        children.Add(Ui.Note("Each destination decides independently under its own law. This page is the destination's own published information."));
-        children.Add(apply);
+        children.Add(Documents(Words));
+        if (p.Content?.Faq is { Count: > 0 } faq)
+        {
+            children.Add(Ui.Card([Ui.SectionTitle(L.T("svc.faq")), .. faq.Select(q => Ui.Opening(
+                Words(q.Question),
+                RichContent.View(Core.Content.RichBlocks.Pick(q.Answer, language, Main), RichContent.ShownLanguage(q.Answer, Main, language))))]));
+        }
+
+        children.Add(Fees(Words));
+        children.Add(Apply());
         Content = Ui.Page([.. children]);
     }
 
-    internal static IEnumerable<string> Facts(Publication p)
+    /// <summary>ADR-040: a country may write its content in more languages than the app speaks.</summary>
+    private FlexLayout Languages(string current)
     {
-        if (p.Kind == "laneEnrolment")
+        var c = Service.Content;
+        List<string> written = [.. new IEnumerable<string>?[] { [Main], c?.Summary?.Keys, c?.Eligibility?.Keys, c?.HowToApply?.Keys, c?.Processing?.Keys }.OfType<IEnumerable<string>>().SelectMany(k => k).Distinct()];
+        var shown = written.Contains(current) ? current : Main;
+        var row = Ui.Chips(written.Select(l => Ui.Chip(L.NameOf(l), l == shown ? "Success" : "Chip").Tapped(() =>
         {
-            yield return "Lane enrolment";
-        }
-
-        yield return $"Valid {p.ValidityDays} days";
-        if (p.MaxStayDays > 0)
-        {
-            yield return $"Stay up to {p.MaxStayDays} days";
-        }
-
-        yield return p.MaxEntries switch
-        {
-            null => "Multiple entries",
-            1 => "Single entry",
-            var n => $"Up to {n} entries",
-        };
-        if (p.ExpediteAvailable)
-        {
-            yield return "Expedited available";
-        }
+            Show(l);
+            return Task.CompletedTask;
+        })));
+        row.IsVisible = written.Count > 1;
+        SemanticProperties.SetDescription(row, L.T("svc.contentLanguage"));
+        return row;
     }
 
-    internal static View Fees(Publication p)
+    private Border Documents(Func<Dictionary<string, string>?, string, string> words)
     {
-        var rows = new VerticalStackLayout { Spacing = 6 };
-        foreach (var fee in p.Fees)
+        if (Service.Attachments is not { Count: > 0 } documents)
         {
-            var label = RichContent.Text(fee.Labels, p.DefaultLanguage, fee.Label) + (fee.AppliesWhen == "expedited" ? " (if expedited)" : string.Empty);
-            rows.Children.Add(Ui.Row(label, Money(fee.Amount, p.Currency), muted: fee.AppliesWhen == "expedited"));
-            if (RichContent.Text(fee.Description, p.DefaultLanguage) is { Length: > 0 } description)
-            {
-                rows.Children.Add(Ui.Note(description));
-            }
-
-            if (fee.ExemptNationalities is { Count: > 0 } exempt)
-            {
-                rows.Children.Add(Ui.Note("Not charged to nationals of " + string.Join(", ", exempt.Select(Countries.Name))));
-            }
+            return Ui.Card(Ui.SectionTitle(L.T("svc.documents")), Ui.Note(L.T("svc.noDocuments")));
         }
 
-        if (p.PlatformFee is { } platform)
-        {
-            rows.Children.Add(Ui.Row(platform.Label + " (service)", Money(platform.Amount, p.Currency)));
-        }
-
-        var standard = p.Fees.Where(f => f.AppliesWhen == "always").Sum(f => f.Amount) + (p.PlatformFee?.Amount ?? 0);
-        rows.Children.Add(new BoxView { HeightRequest = 1, Color = Ui.Color("Outline", Colors.LightGray) });
-        rows.Children.Add(Ui.Row("Total, standard processing", Money(standard, p.Currency), bold: true));
-        return Ui.Card(Ui.SectionTitle("Fees"), rows, Ui.Note("The amount due is confirmed after you submit. Fees are paid to the destination."));
-    }
-
-    private static View Documents(IReadOnlyList<AttachmentRequirement> documents, string? lang)
-    {
-        var list = new VerticalStackLayout { Spacing = 10 };
-        foreach (var d in documents)
-        {
-            var formats = string.Join(", ", d.Accepted.Select(Short));
-            list.Children.Add(new VerticalStackLayout
+        return Ui.Card(
+        [
+            Ui.SectionTitle(L.T("svc.documents")),
+            .. documents.Select(d => new VerticalStackLayout
             {
                 Spacing = 2,
                 Children =
                 {
-                    new Label { Text = RichContent.Text(d.Label, lang, d.Code) + (d.Required ? string.Empty : " (optional)"), FontAttributes = FontAttributes.Bold },
-                    Ui.Note(RichContent.Text(d.Hint, lang)),
-                    Ui.Note($"{formats}, up to {d.MaxSizeKb.ToString(CultureInfo.InvariantCulture)} KB"),
+                    Ui.TitleWithChip(words(d.Label, d.Code), L.T(d.Required ? "svc.required" : "svc.optional"), d.Required ? "Warning" : "Chip"),
+                    Ui.Note(words(d.Hint, string.Empty)),
+                    Ui.Note(FileRule(d.Accepted, d.MaxSizeKb)),
                 },
-            });
-        }
-
-        return Ui.Card(Ui.SectionTitle("Documents to attach"), list);
+            }),
+            Ui.Note(L.T("svc.documentsPrivacy", ("country", Countries.Name(_item.Destination)))),
+        ]);
     }
 
-    private static View Faq(IReadOnlyList<FaqItem> faq, string? lang)
+    /// <summary>ADR-074: the one application fee goes to the country that holds the profile; most destinations charge nothing here.</summary>
+    private Border Fees(Func<Dictionary<string, string>?, string, string> words)
     {
-        var list = new VerticalStackLayout { Spacing = 8 };
-        foreach (var item in faq)
+        var p = Service;
+        List<IView> rows = [Ui.SectionTitle(L.T("svc.fees", ("currency", p.Currency)))];
+        if (ApplicationRules.IndicativeTotal(p, expedited: true) > 0)
         {
-            var answer = RichContent.View(Vnti.Wallet.Core.Content.RichBlocks.Pick(item.Answer, RichContent.Language, lang), RichContent.ShownLanguage(item.Answer, lang));
-            answer.IsVisible = false;
-            var question = new Button { Text = RichContent.Text(item.Question, lang), Style = Ui.Style("LinkButton"), HorizontalOptions = LayoutOptions.Fill };
-            question.Clicked += (_, _) => answer.IsVisible = !answer.IsVisible;
-            list.Children.Add(question);
-            list.Children.Add(answer);
+            foreach (var fee in p.Fees)
+            {
+                var extra = fee.AppliesWhen == "expedited";
+                rows.Add(Ui.Row(extra ? $"{words(fee.Labels, fee.Label)} {L.T("apply.ifExpedited")}" : words(fee.Labels, fee.Label), L.Money(fee.Amount, p.Currency), muted: extra));
+                rows.Add(Ui.Note(words(fee.Description, string.Empty)));
+                rows.Add(Ui.Note(fee.TaxRatePercent is { } rate ? L.T("svc.taxIncluded", ("rate", rate)) : string.Empty));
+                rows.Add(Ui.Note(fee.ExemptNationalities is { Count: > 0 } exempt ? L.T("svc.exempt", ("list", L.Join(exempt.Select(Countries.Name)))) : string.Empty));
+            }
+
+            if (p.PlatformFee is { } platform)
+            {
+                rows.Add(Ui.Row(platform.Label, L.Money(platform.Amount, p.Currency)));
+            }
+
+            rows.Add(Ui.Row(L.T("apply.total"), L.Money(ApplicationRules.IndicativeTotal(p), p.Currency), bold: true));
+        }
+        else
+        {
+            rows.Add(new Label { Text = L.T("svc.noFeeLong") });
         }
 
-        return Ui.Card(Ui.SectionTitle("Questions"), list);
+        rows.Add(Ui.Note(L.T("svc.feeNote")));
+        return Ui.Card([.. rows]);
     }
 
-    internal static string Money(decimal amount, string currency) => $"{amount.ToString("#,0.##", CultureInfo.CurrentCulture)} {currency}";
+    private Button Apply() => Shell.Current is AppShell shell
+        ? Ui.Pressed(new Button { Text = L.T("svc.apply") }, async () =>
+        {
+            await Navigation.PopAsync(animated: false);
+            await shell.GoToAsync(shell.Applied ? AppShell.Apply : AppShell.Flow);
+        })
+        : Ui.Pressed(new Button { Text = L.T("svc.registerToApply") }, () => Navigation.PopToRootAsync());
 
-    internal static string Short(string mediaType) => mediaType switch
-    {
-        "application/pdf" => "PDF",
-        "image/jpeg" => "JPEG",
-        "image/png" => "PNG",
-        _ => mediaType,
-    };
+    internal static string FileRule(IEnumerable<string> types, int maxSizeKb) =>
+        L.T("svc.fileRule", ("types", PickedFiles.Names(types)), ("size", Math.Round(maxSizeKb / 1024m, 1)));
 }

@@ -24,6 +24,23 @@ public sealed class PasswordResetTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Signing_in_before_the_email_is_confirmed_names_the_reason()
+    {
+        await using var stack = await PilotStack.StartAsync(postgres);
+        var ct = TestContext.Current.CancellationToken;
+        var home = stack.Client("home");
+        var email = $"unconfirmed-{Guid.NewGuid():N}@example.test";
+        (await home.PostAsJsonAsync("/auth/v1/register", new { email, password = PilotStack.Password, displayName = "Synthetic traveller" }, ct)).EnsureSuccessStatusCode();
+
+        // The portal and the app lead to the page for the code; a wrong password does not say that the address exists.
+        var refused = await home.PostAsJsonAsync("/auth/v1/login", new { email, password = PilotStack.Password }, ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+        Assert.Equal("email-not-verified", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        var wrong = await home.PostAsJsonAsync("/auth/v1/login", new { email, password = "Synthetic-wrong-password-1" }, ct);
+        Assert.NotEqual("email-not-verified", (await wrong.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+    }
+
+    [Fact]
     public async Task A_traveller_resets_the_password_and_every_session_ends()
     {
         await using var stack = await PilotStack.StartAsync(postgres);

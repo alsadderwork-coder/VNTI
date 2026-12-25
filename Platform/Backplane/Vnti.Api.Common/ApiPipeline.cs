@@ -88,7 +88,7 @@ public static class ApiPipeline
 
     public static IResult ToSignInResponse(Infra.Services.Identity.SignInResult result) => result.Succeeded
         ? Results.Ok(new { accessToken = result.AccessToken, refreshToken = result.RefreshToken, expiresIn = result.ExpiresInSeconds, account = result.Account })
-        : Results.Json(new { error = result.Failure }, statusCode: StatusCodes.Status401Unauthorized);
+        : Results.Json(new { error = result.Failure, code = result.Code }, statusCode: StatusCodes.Status401Unauthorized);
 
     public static string Subject(this ClaimsPrincipal user) =>
         user.FindFirst("sub")?.Value ?? throw new InvalidOperationException("Authenticated principal without subject.");
