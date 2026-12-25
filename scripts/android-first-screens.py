@@ -78,8 +78,9 @@ def shot(name):
             print(f"{node.get('bounds'):>24} {node.get('class', '').split('.')[-1]:<14} {'' if node.get('enabled') == 'true' else '(disabled) '}{words}", flush=True)
 
 
-def flag_line(flag):
-    """Whether one row of the screen has all the colours of a flag. A gradient may round a colour, so each may be off by a little."""
+def flag_line(flag, off=4):
+    """Whether one row of the screen has all the colours of a flag. A gradient may round a colour, so each may be off by a little;
+    below a title bar the bar's shadow makes the line about a tenth darker."""
     raw = adb("exec-out", "screencap")
     width, height = int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little")
     pixels = raw[-width * height * 4:]
@@ -87,7 +88,7 @@ def flag_line(flag):
     rows = []
     for y in range(height):
         row = {pixels[i:i + 3] for i in range(y * width * 4, (y + 1) * width * 4, 4)}
-        if all(any(max(abs(a - b) for a, b in zip(seen, colour)) <= 4 for seen in row) for colour in wanted):
+        if all(any(max(abs(a - b) for a, b in zip(seen, colour)) <= off for seen in row) for colour in wanted):
             return True
         rows.append(row)
     # For the log: what is where the line belongs, and where the page below the phone's bar begins.
@@ -263,7 +264,7 @@ HomeService.traveller = "granted"
 adb("shell", "am", "force-stop", PACKAGE)
 adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
 find("Your submissions", 60)
-expect(flag_line(FLAG), "The signed-in app does not have the colours of Jamaica's flag.")
+expect(flag_line(FLAG, 24), "The signed-in app does not have the colours of Jamaica's flag.")
 find("Travel Jamaica")
 shot("8-applications")
 find("Authorisation JMA", 40)
