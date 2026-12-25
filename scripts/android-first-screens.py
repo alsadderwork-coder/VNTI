@@ -33,7 +33,7 @@ def nodes():
         if match:
             return list(ET.fromstring(match.group(0)).iter("node"))
         time.sleep(1)
-    raise SystemExit("The screen could not be read.")
+    raise SystemExit(f"The screen could not be read: {dump.strip()}")
 
 
 class HomeService(BaseHTTPRequestHandler):

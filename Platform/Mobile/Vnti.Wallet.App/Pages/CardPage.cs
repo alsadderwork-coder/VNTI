@@ -10,16 +10,7 @@ public sealed class CardPage : LivePage
     private readonly HomeApi _home;
     private readonly TimeProvider _time;
     private readonly VerticalStackLayout _content = new() { Spacing = 12 };
-    private readonly Label _watermark = new()
-    {
-        Text = "VNTI",
-        FontSize = 64,
-        FontAttributes = FontAttributes.Bold,
-        Opacity = 0.08,
-        InputTransparent = true,
-        HorizontalOptions = LayoutOptions.Center,
-        VerticalOptions = LayoutOptions.Center,
-    };
+    private readonly Watermark _watermark = new();
 
     private IDispatcherTimer? _timer;
 
@@ -39,7 +30,7 @@ public sealed class CardPage : LivePage
         base.OnAppearing();
         _timer = Dispatcher.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(50);
-        _timer.Tick += (_, _) => Animate();
+        _timer.Tick += (_, _) => _watermark.Move(_time.GetUtcNow());
         _timer.Start();
     }
 
@@ -48,15 +39,6 @@ public sealed class CardPage : LivePage
         _timer?.Stop();
         _timer = null;
         base.OnDisappearing();
-    }
-
-    /// <summary>The watermark turns and drifts with the clock, so a still image never matches the live screen.</summary>
-    private void Animate()
-    {
-        var seconds = _time.GetUtcNow().ToUnixTimeMilliseconds() / 1000.0;
-        _watermark.Rotation = (seconds * 12) % 360;
-        _watermark.TranslationX = Math.Sin(seconds / 2) * 60;
-        _watermark.TranslationY = Math.Cos(seconds / 3) * 120;
     }
 
     protected override async Task LoadAsync()
