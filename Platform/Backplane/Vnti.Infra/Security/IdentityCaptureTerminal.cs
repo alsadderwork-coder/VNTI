@@ -1,6 +1,6 @@
-using System.Globalization;
+using System.Buffers.Binary;
+using System.Buffers.Text;
 using System.Security.Cryptography;
-using System.Text;
 using Vnti.Core.Services;
 using Vnti.Core.Services.Providers;
 using Vnti.Infra.Settings;
@@ -14,16 +14,17 @@ public sealed record IdentityCaptureView(string Provider, string ServiceUrl, str
 /// ADR-075: issues the one-time tag a real face capture is bound to and checks it when the capture comes back. The tag
 /// is a keyed MAC over the account and an expiry, so a capture made by or for someone else, or an old one, is refused
 /// before the provider is asked. The provider returns the tag with its verdict, and the Business host compares it.
+/// The tag has the 36 characters the Face API can store: base64url over the expiry, a nonce and 128 bits of the MAC.
 /// </summary>
 public sealed class IdentityCaptureTerminal(FieldProtector protector, IdentityCaptureOptions options, TimeProvider timeProvider)
 {
     /// <summary>Time to take the selfie, read the chip and send both.</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
 
-    private const string TagPrefix = "vnti1-";
-    private const int NonceHex = 24;
-    private const int ExpiryHex = 10;
-    private const int MacHex = 64;
+    private const int ExpiryBytes = 5;
+    private const int NonceBytes = 6;
+    private const int MacBytes = 16;
+    private const int TagBytes = ExpiryBytes + NonceBytes + MacBytes;
 
     public IdentityCaptureView Start(Guid accountId)
     {
@@ -33,9 +34,13 @@ public sealed class IdentityCaptureTerminal(FieldProtector protector, IdentityCa
         }
 
         var expires = DateTimeOffset.FromUnixTimeSeconds(timeProvider.GetUtcNow().Add(Lifetime).ToUnixTimeSeconds());
-        var nonce = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(NonceHex / 2));
-        var expiry = expires.ToUnixTimeSeconds().ToString("x10", CultureInfo.InvariantCulture);
-        return new(FaceCaptureToken.RegulaProvider, options.ServiceUrl!.TrimEnd('/'), $"{TagPrefix}{nonce}-{expiry}-{Mac(accountId, nonce, expiry)}", expires);
+        Span<byte> tag = stackalloc byte[TagBytes];
+        Span<byte> seconds = stackalloc byte[sizeof(long)];
+        BinaryPrimitives.WriteInt64BigEndian(seconds, expires.ToUnixTimeSeconds());
+        seconds[^ExpiryBytes..].CopyTo(tag);
+        RandomNumberGenerator.Fill(tag.Slice(ExpiryBytes, NonceBytes));
+        Mac(accountId, tag[..^MacBytes]).CopyTo(tag[^MacBytes..]);
+        return new(FaceCaptureToken.RegulaProvider, options.ServiceUrl!.TrimEnd('/'), Base64Url.EncodeToString(tag), expires);
     }
 
     /// <summary>The real capture behind a face token, or null when the token is a simulated one this deployment accepts.</summary>
@@ -64,17 +69,21 @@ public sealed class IdentityCaptureTerminal(FieldProtector protector, IdentityCa
     private bool IssuedTo(Guid accountId, string tag, out DateTimeOffset expires)
     {
         expires = default;
-        var parts = tag.StartsWith(TagPrefix, StringComparison.Ordinal) ? tag[TagPrefix.Length..].Split('-') : [];
-        if (parts is not [{ Length: NonceHex } nonce, { Length: ExpiryHex } expiry, { Length: MacHex } mac]
-            || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(mac), Encoding.ASCII.GetBytes(Mac(accountId, nonce, expiry)))
-            || !long.TryParse(expiry, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var seconds))
+        Span<byte> bytes = stackalloc byte[TagBytes];
+        if (tag.Length != Base64Url.GetEncodedLength(TagBytes)
+            || !Base64Url.TryDecodeFromChars(tag, bytes, out var written) || written != TagBytes
+            || !CryptographicOperations.FixedTimeEquals(bytes[^MacBytes..], Mac(accountId, bytes[..^MacBytes])))
         {
             return false;
         }
 
-        expires = DateTimeOffset.FromUnixTimeSeconds(seconds);
+        Span<byte> seconds = stackalloc byte[sizeof(long)];
+        seconds.Clear();
+        bytes[..ExpiryBytes].CopyTo(seconds[^ExpiryBytes..]);
+        expires = DateTimeOffset.FromUnixTimeSeconds(BinaryPrimitives.ReadInt64BigEndian(seconds));
         return true;
     }
 
-    private string Mac(Guid accountId, string nonce, string expiry) => protector.Lookup($"identity-capture-tag|{accountId:N}|{nonce}|{expiry}");
+    private byte[] Mac(Guid accountId, ReadOnlySpan<byte> issued) =>
+        Convert.FromHexString(protector.Lookup($"identity-capture-tag|{accountId:N}|{Convert.ToHexStringLower(issued)}"))[..MacBytes];
 }

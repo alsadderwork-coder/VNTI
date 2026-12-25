@@ -151,14 +151,20 @@ public sealed class RegulaFaceTests
         var terminal = new IdentityCaptureTerminal(new FieldProtector("k1", new byte[32], new byte[32]), new IdentityCaptureOptions { ServiceUrl = "https://face.example.test/" }, clock);
         var account = Guid.NewGuid();
         var view = terminal.Start(account);
-        Assert.True(view.Tag.Length <= FaceCaptureToken.MaxTagLength);
+        Assert.Equal(36, view.Tag.Length); // the column of the real Face API
         var token = new FaceCaptureToken(Transaction, view.Tag).ToString();
         Assert.True(token.Length <= 200);
         Assert.Equal(view.Tag, terminal.Check(account, token)!.Tag);
         Assert.NotEqual(view.Tag, terminal.Start(account).Tag);
         Assert.Equal("face", Assert.Throws<ServiceProblemException>(() => terminal.Check(Guid.NewGuid(), token)).Code);
-        var longer = token[..^75] + "f" + token[^74..];
-        Assert.Throws<ServiceProblemException>(() => terminal.Check(account, longer == token ? token[..^1] + (token[^1] == '0' ? '1' : '0') : longer));
+        // Every character counts: the expiry, the nonce and the MAC.
+        for (var i = token.Length - view.Tag.Length; i < token.Length; i++)
+        {
+            var changed = $"{token[..i]}{(token[i] == 'A' ? 'B' : 'A')}{token[(i + 1)..]}";
+            Assert.Throws<ServiceProblemException>(() => terminal.Check(account, changed));
+        }
+
+        Assert.Throws<ServiceProblemException>(() => terminal.Check(account, token[..^1]));
         clock.Advance(IdentityCaptureTerminal.Lifetime + TimeSpan.FromSeconds(1));
         Assert.Contains("expired", Assert.Throws<ServiceProblemException>(() => terminal.Check(account, token)).Message, StringComparison.Ordinal);
     }

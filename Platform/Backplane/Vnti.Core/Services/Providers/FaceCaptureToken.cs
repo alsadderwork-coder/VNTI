@@ -15,8 +15,11 @@ public sealed record FaceCaptureToken(string TransactionId, string Tag)
     /// <summary>The provider id of Regula Face SDK, in registrations, evidence and the Business call.</summary>
     public const string RegulaProvider = "regula-face";
 
-    /// <summary>The provider keeps a tag of at most 127 letters, digits, hyphens and underscores.</summary>
-    public const int MaxTagLength = 127;
+    /// <summary>
+    /// Letters, digits, hyphens and underscores. Regula documents 127 characters, but Face API 8.5 stores the tag in a
+    /// column of 36 and refuses to start the session of a longer one.
+    /// </summary>
+    public const int MaxTagLength = 36;
 
     private const int MaxTransactionLength = 64;
 

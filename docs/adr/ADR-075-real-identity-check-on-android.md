@@ -22,7 +22,7 @@ text token. The web portal uses the simulator's hosted page (SRS 6.28).
 2. **Provider: Regula Face SDK**, behind the existing `IIdentityVerificationProvider` port and a new `IIdentityCapture`
    in the app, so another provider replaces one class on each side. Comparison below.
 3. **Flow.** The app asks its home service to open a capture and gets the Face API address and a tag bound to the
-   account (keyed MAC, 15 minutes). The SDK runs active liveness against the country's Face API. The app sends the
+   account (keyed MAC, 15 minutes; 36 characters since 25 December 2026, see below). The SDK runs active liveness against the country's Face API. The app sends the
    capture reference with EF.SOD, DG1 and DG2. The home service runs Passive Authentication and the clone check first.
    Then the country's Business host asks the Face API, not the phone, for the liveness result, checks the tag, compares
    the live face with the chip portrait and deletes the session.
@@ -53,6 +53,13 @@ inside each country, which VNTI's sovereignty rule needs. AWS Rekognition and In
 Regula states iBeta level 1 and 2 presentation attack testing
 ([product page](https://regulaforensics.com/products/face-recognition-sdk/)); the report was not read, and no claim of
 CEN/TS 18099 injection testing was found. Prices were not researched.
+
+## Correction, 25 December 2026: the length of the tag
+
+Regula's API description allows a tag of 127 characters. The database of Face API 8.5.866 keeps the session in a column of
+36, and the first test on a phone failed there: the server answered 500 to a tag of 106 characters. The tag is now 36
+characters: base64url over the expiry (5 bytes), a nonce (6) and the first 16 bytes of the MAC. The stand-in in the tests
+refuses a longer one.
 
 ## Verified and not verified
 
