@@ -19,6 +19,11 @@ adb exec-out screencap -p > "$out/first-screen.png"
 adb logcat -d > "$out/logcat.txt"
 walked=0
 python3 "$(dirname "$0")/android-first-screens.py" "$out" "$package" || walked=$?
+# When the emulator itself has died, adb waits for it until the job's limit.
+if ! timeout 30 adb get-state > /dev/null; then
+  echo "The emulator stopped during the walk; this says nothing about the app." >&2
+  exit 1
+fi
 adb logcat -d > "$out/logcat.txt"
 if ! adb shell pidof "$package" > /dev/null; then
   echo "The app is not running any more." >&2
