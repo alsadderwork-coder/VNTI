@@ -38,6 +38,14 @@ public sealed class ApplicationsController : ControllerBase
         return Results.Ok(items);
     }
 
+    [HttpGet("applications/claim-next")]
+    [RequiredPermission(Permissions.ApplicationsDecide)]
+    public async Task<IResult> CanClaimNext([FromServices] SvcCaseReview svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(new { available = await svc.CanClaimNextAsync(user.Subject(), user.RoleOf(), ct) });
+    }
+
     // OP item 3: the first unclaimed case in queue order that the caller may take; 204 when nothing waits.
     [HttpPost("applications/claim-next")]
     [RequiredPermission(Permissions.ApplicationsDecide)]

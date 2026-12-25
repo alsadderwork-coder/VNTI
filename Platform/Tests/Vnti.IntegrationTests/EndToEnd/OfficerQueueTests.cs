@@ -78,7 +78,10 @@ public sealed class OfficerQueueTests(PostgresFixture postgres)
         Assert.Contains("claim-first", await unclaimed.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
 
         // Item 3: claim next gives the top case; nothing is left for a second press.
+        async Task<bool> ClaimableAsync(HttpClient who) => (await who.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications/claim-next", ct)).GetProperty("available").GetBoolean();
+        Assert.True(await ClaimableAsync(officer));
         var next = await officer.PostAsync("/api/countries/JM/applications/claim-next", null, ct);
+        Assert.False(await ClaimableAsync(officer));
         Assert.Equal(id, (await next.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("applicationId").GetGuid());
         Assert.Equal(HttpStatusCode.NoContent, (await supervisor.PostAsync("/api/countries/JM/applications/claim-next", null, ct)).StatusCode);
         var mine = await officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?view=mine", ct);

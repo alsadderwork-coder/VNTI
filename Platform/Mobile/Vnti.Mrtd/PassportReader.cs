@@ -8,7 +8,41 @@ public enum ChipAccessProtocol
 
 public sealed record ChipReadOptions(bool ReadFace = true, bool AllowBacFallback = true);
 
-public sealed record ChipReadProgress(string Step, int BytesRead, int BytesTotal);
+/// <summary>Where a read is, for the holder: open the chip, read its files, check that it is no copy.</summary>
+public enum ChipReadPhase
+{
+    Open,
+    Read,
+    Check,
+}
+
+public sealed record ChipReadProgress(string Step, int BytesRead, int BytesTotal)
+{
+    public const string Access = "access";
+    public const string Authenticity = "authenticity";
+
+    public ChipReadPhase Phase => Step switch { Access => ChipReadPhase.Open, Authenticity => ChipReadPhase.Check, _ => ChipReadPhase.Read };
+
+    /// <summary>The share of the whole read that is done, 0 to 1. The photo (DG2) takes most of the time.</summary>
+    public double Share
+    {
+        get
+        {
+            var (from, to) = Step switch
+            {
+                Access => (0.05, 0.05),
+                "EF.COM" => (0.15, 0.16),
+                "DG1" => (0.16, 0.18),
+                "EF.SOD" => (0.18, 0.3),
+                "DG2" => (0.3, 0.9),
+                "DG14" => (0.9, 0.93),
+                "DG15" => (0.93, 0.95),
+                _ => (0.95, 0.95),
+            };
+            return BytesTotal > 0 ? from + ((to - from) * Math.Clamp((double)BytesRead / BytesTotal, 0, 1)) : from;
+        }
+    }
+}
 
 /// <summary>
 /// What was read from the chip. <see cref="Sod"/> and <see cref="Dg1"/> go to the home service for Passive
@@ -42,7 +76,7 @@ public sealed class PassportReader(IChipTransport transport, TimeProvider? timeP
         sm = null;
         var protocol = ChipAccessProtocol.Bac;
 
-        progress?.Report(new("access", 0, 0));
+        progress?.Report(new(ChipReadProgress.Access, 0, 0));
         var paceInfo = await SupportedPaceAsync(cancellationToken);
         if (paceInfo is not null)
         {

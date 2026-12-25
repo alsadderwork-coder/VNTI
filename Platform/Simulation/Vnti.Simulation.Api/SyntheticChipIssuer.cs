@@ -16,7 +16,7 @@ public sealed record SyntheticChip(string Sod, IReadOnlyDictionary<int, string> 
 /// <summary>
 /// Synthetic ePassport PKI for the pilot (no real CSCA, no real chip). Per issuing state: a CSCA, a
 /// valid Document Signer and a revoked Document Signer listed on the CSCA's CRL. Chips are produced
-/// as an ICAO-style SOD (CMS SignedData over an LDS Security Object with SHA-256 data group hashes),
+/// as an EF.SOD (tag 0x77 around CMS SignedData over an LDS Security Object with SHA-256 data group hashes),
 /// DG1 (TD3 MRZ) and DG2 (synthetic bytes, no face image). Keys live in memory only.
 /// Document number prefixes: NOCHIP (no chip), BADCHIP (DG2 altered after signing), REVOKED (signed
 /// by the revoked Document Signer), FOREIGN (signed under a CSCA no trust store holds).
@@ -88,7 +88,7 @@ public sealed class SyntheticChipIssuer
             groups[group] = Convert.ToBase64String(content);
         }
 
-        return new SyntheticChip(Convert.ToBase64String(cms.Encode()), groups);
+        return new SyntheticChip(Convert.ToBase64String(EfSod(cms.Encode())), groups);
     }
 
     private CountryPki Pki(string country) => _pki.GetOrAdd(country, static c => CountryPki.Create(c));
@@ -115,6 +115,18 @@ public sealed class SyntheticChipIssuer
                     }
                 }
             }
+        }
+
+        return writer.Encode();
+    }
+
+    /// <summary>EF.SOD as a real chip holds it: the CMS SignedData inside tag 0x77 (Doc 9303 Part 10).</summary>
+    private static byte[] EfSod(byte[] signedData)
+    {
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence(new Asn1Tag(TagClass.Application, 0x17)))
+        {
+            writer.WriteEncodedValue(signedData);
         }
 
         return writer.Encode();

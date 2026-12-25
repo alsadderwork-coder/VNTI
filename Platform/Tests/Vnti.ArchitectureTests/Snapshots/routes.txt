@@ -163,6 +163,7 @@ main node GET /.well-known/jwt-vc-issuer anonymous
 main node GET /.well-known/oauth-authorization-server anonymous
 main node GET /.well-known/openid-credential-issuer anonymous
 main node GET /api/countries/{countryCode}/applications applications.read country
+main node GET /api/countries/{countryCode}/applications/claim-next applications.decide country
 main node GET /api/countries/{countryCode}/applications/{id:guid} applications.read country
 main node GET /api/countries/{countryCode}/applications/{id:guid}/assignees applications.supervise country
 main node GET /api/countries/{countryCode}/applications/{id:guid}/attachments/{attachmentId:guid} applications.read country

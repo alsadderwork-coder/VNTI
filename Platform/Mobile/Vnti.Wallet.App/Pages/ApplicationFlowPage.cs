@@ -15,6 +15,7 @@ public sealed class ApplicationFlowPage : LivePage
     private readonly IMrzScanner _scanner;
     private readonly VerticalStackLayout _body = new() { Spacing = 14 };
     private string? _asked;
+    private bool _justChecked;
 
     /// <summary>Keeps what the current step shows before another one opens; false when the step must stay open.</summary>
     private Func<Task<bool>> _keep = static () => Task.FromResult(true);
@@ -291,14 +292,28 @@ public sealed class ApplicationFlowPage : LivePage
         else
         {
             rows.Add(Ui.Note(L.T("app.identity.lead")));
-            rows.AddRange(IdentitySection.News(data.Profile));
+            rows.AddRange(IdentitySection.News(data.Profile, _justChecked));
             if (IdentitySection.CanVerify(data.Profile))
             {
-                rows.Add(new IdentitySection(this, _api, _reader, _capture, data.Profile, () => GoAsync("identity")));
+                rows.Add(new IdentitySection(this, _api, _reader, _capture, data.Profile, CheckedAsync));
             }
         }
 
         return [Ui.Card([.. rows]), Buttons("requirements", continues)];
+    }
+
+    /// <summary>Ahmad, 25 December 2026: a passed check goes straight on to consent and payment; else what did not pass shows, once.</summary>
+    private async Task CheckedAsync(ProfileView profile)
+    {
+        _justChecked = true;
+        try
+        {
+            await GoAsync(profile.Status == "Active" ? "review" : "identity");
+        }
+        finally
+        {
+            _justChecked = false;
+        }
     }
 
     private IEnumerable<IView> Review(Data data)
@@ -353,7 +368,7 @@ public sealed class ApplicationFlowPage : LivePage
         }
 
         _keep = KeepAsync;
-        var submit = new Button { Text = L.T("flow.submit"), IsEnabled = !hostMissing };
+        var submit = new Button { Text = L.T(data.First.Publication is { Fees.Count: > 0 } ? "flow.submitPay" : "flow.submit"), IsEnabled = !hostMissing };
         submit.Clicked += async (_, _) => await Ui.RunAsync(this, submit, async () =>
         {
             // Kept first, so a refusal does not empty them.

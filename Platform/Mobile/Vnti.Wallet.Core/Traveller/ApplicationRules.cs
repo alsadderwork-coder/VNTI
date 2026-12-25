@@ -122,10 +122,14 @@ public static class ApplicationRules
             return [];
         }
 
-        List<string> lines = [.. profile.Evidence
+        List<EvidenceView> failed = [.. profile.Evidence
             .GroupBy(e => e.Kind)
             .Select(g => g.MaxBy(e => e.ObservedAt)!)
-            .Where(e => e.Outcome is not ("Passed" or "NotChecked"))
+            .Where(e => e.Outcome is not ("Passed" or "NotChecked"))];
+        // The home service's own verdict on the document repeats the chip's: one problem, one line, and not about the country.
+        var chip = failed.Exists(e => e.Kind is "ChipPassiveAuthentication" or "ChipAuthenticity");
+        List<string> lines = [.. failed
+            .Where(e => !(chip && e is { Kind: "DocumentAuthenticity", Provider: "vnti-home" }))
             .Select(e =>
             {
                 string[] keys = [$"profile.identity.why.{e.Kind}.{e.ReasonCode}", $"profile.identity.why.{e.Kind}", "profile.identity.why.other"];

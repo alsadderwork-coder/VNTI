@@ -261,7 +261,7 @@
 			</Card>
 			<div class="flex flex-wrap justify-between gap-2">
 				<Button type="submit" formaction="?/review" formnovalidate name="go" value="identity" variant="outline"><ChevronLeft class="size-4 rtl:rotate-180" />{t('flow.back')}</Button>
-				<Button type="submit" size="lg" disabled={hostMissing}>{t('flow.submit')}</Button>
+				<Button type="submit" size="lg" disabled={hostMissing}>{t(fa?.publication?.fees.length ? 'flow.submitPay' : 'flow.submit')}</Button>
 			</div>
 		</form>
 	{/if}

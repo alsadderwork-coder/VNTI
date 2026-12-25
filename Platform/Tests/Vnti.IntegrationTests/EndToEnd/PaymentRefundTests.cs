@@ -102,7 +102,8 @@ public sealed class PaymentRefundTests(PostgresFixture postgres)
             var request = tt.PostAsJsonAsync($"/api/countries/TT/applications/{applicationId}/payment/refund", new { amount, reason = "Asked during a webhook" }, ct);
             await PilotStack.WaitForAsync(async () =>
             {
-                await using var waiting = new NpgsqlCommand("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pg_backend_pid() = ANY(pg_blocking_pids(pid))", connection, webhook);
+                // Not pg_stat_activity: inside a transaction it keeps its first answer, without a connection opened later.
+                await using var waiting = new NpgsqlCommand("SELECT count(*) FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))", connection, webhook);
                 return (long)(await waiting.ExecuteScalarAsync(ct))!;
             }, blocked => blocked > 0, "the refund request to wait for the webhook");
             await webhook.CommitAsync(ct);

@@ -43,6 +43,11 @@ public sealed class RegulaIdentityCapture : IIdentityCapture
             var listener = new LivenessListener();
             sdk.StartLiveness(context, (LivenessConfiguration)builder.Build()!, listener);
             using var response = await listener.Task.WaitAsync(ct);
+            if (response.Exception?.ErrorCode is { } code && (Is(code, LivenessErrorCode.ApiCallFailed) || Is(code, LivenessErrorCode.SessionStartFailed)))
+            {
+                throw new IdentityCaptureException(L.T(await AnswersAsync(session.ServiceUrl, ct) ? "app.face.serviceError" : "app.face.unreachable"));
+            }
+
             return Token(response, session.Tag);
         }
         finally
@@ -63,6 +68,21 @@ public sealed class RegulaIdentityCapture : IIdentityCapture
         await listener.Task.WaitAsync(ct);
     }
 
+    /// <summary>The SDK reports one error for a service that is away and one that fails: any HTTP answer means it is there.</summary>
+    private static async Task<bool> AnswersAsync(string serviceUrl, CancellationToken ct)
+    {
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        try
+        {
+            using var answer = await client.GetAsync(new Uri($"{serviceUrl.TrimEnd('/')}/api/ping"), HttpCompletionOption.ResponseHeadersRead, ct);
+            return true;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            return false;
+        }
+    }
+
     private static string? Token(LivenessResponse response, string tag)
     {
         if (response.Exception is { } error)
@@ -76,7 +96,6 @@ public sealed class RegulaIdentityCapture : IIdentityCapture
             throw new IdentityCaptureException(
                 Is(code, LivenessErrorCode.CameraNoPermission) ? L.T("app.camera.denied")
                 : Is(code, LivenessErrorCode.CameraNotAvailable) ? L.T("app.face.noCamera")
-                : Is(code, LivenessErrorCode.ApiCallFailed) || Is(code, LivenessErrorCode.SessionStartFailed) ? L.T("app.face.unreachable")
                 : Is(code, LivenessErrorCode.NoLicense) ? L.T("app.face.notReady")
                 : Is(code, LivenessErrorCode.ProcessingTimeout) ? L.T("app.face.slow")
                 : $"{L.T("app.face.unfinished")} ({code?.Name()})");

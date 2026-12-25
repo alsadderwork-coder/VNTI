@@ -175,9 +175,14 @@ public sealed class RegulaFaceTests
         Assert.True(new IdentityCaptureOptions().AcceptsSimulated);
         Assert.False(new IdentityCaptureOptions { ServiceUrl = "https://face.example.test" }.AcceptsSimulated);
         Assert.True(new IdentityCaptureOptions { ServiceUrl = "https://face.example.test", AcceptSimulatedCaptures = true }.AcceptsSimulated);
-        Assert.Throws<InvalidOperationException>(() => new IdentityCaptureOptions { ServiceUrl = "http://face.example.test" }.Validated(allowHttp: false));
-        Assert.Throws<InvalidOperationException>(() => new IdentityCaptureOptions { ServiceUrl = "face.example.test" }.Validated(allowHttp: true));
-        new IdentityCaptureOptions { ServiceUrl = "http://192.168.1.20:41101" }.Validated(allowHttp: true);
+        Assert.Throws<InvalidOperationException>(() => new IdentityCaptureOptions { ServiceUrl = "http://face.example.test" }.Validated(development: false));
+        Assert.Throws<InvalidOperationException>(() => new IdentityCaptureOptions { ServiceUrl = "face.example.test" }.Validated(development: true));
+        new IdentityCaptureOptions { ServiceUrl = "http://192.168.1.20:41101" }.Validated(development: true);
+
+        // A real deployment never compares with the photo of a chip it could not verify.
+        Assert.False(new IdentityCaptureOptions().CompareUnverifiedChips);
+        Assert.Throws<InvalidOperationException>(() => new IdentityCaptureOptions { ServiceUrl = "https://face.example.test", CompareUnverifiedChips = true }.Validated(development: false));
+        new IdentityCaptureOptions { ServiceUrl = "https://face.example.test", CompareUnverifiedChips = true }.Validated(development: true);
     }
 
     [Theory]

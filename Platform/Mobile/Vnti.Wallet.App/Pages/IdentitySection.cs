@@ -14,13 +14,13 @@ internal sealed class IdentitySection : ContentView
     private readonly HomeApi _api;
     private readonly IPassportChipReader _reader;
     private readonly IIdentityCapture _capture;
-    private readonly Func<Task> _checked;
+    private readonly Func<ProfileView, Task> _checked;
     private readonly DocumentView _passport;
     private readonly DateOnly _birth;
     private ChipReadOutcome? _chip;
 
-    /// <param name="done">Draws the page again once the service has answered.</param>
-    public IdentitySection(LivePage page, HomeApi api, IPassportChipReader reader, IIdentityCapture capture, ProfileView profile, Func<Task> done)
+    /// <param name="done">Goes on with the profile as the service answered: the next step, or this page with what did not pass.</param>
+    public IdentitySection(LivePage page, HomeApi api, IPassportChipReader reader, IIdentityCapture capture, ProfileView profile, Func<ProfileView, Task> done)
     {
         _page = page;
         _api = api;
@@ -48,21 +48,26 @@ internal sealed class IdentitySection : ContentView
     /// <summary>Whether the profile has what the check needs, and nobody is looking at it.</summary>
     public static bool CanVerify(ProfileView profile) => profile.Personal is not null && ApplicationRules.PassportReady(profile) && !ApplicationRules.UnderReview(profile);
 
-    /// <summary>What the traveller should know about an earlier check: with an officer, or which part did not pass.</summary>
-    public static IEnumerable<IView> News(ProfileView profile)
+    /// <summary>What the traveller should know: a check that is with an officer or, right after a check, what did not pass.</summary>
+    /// <param name="justChecked">False when the page is opened later: what failed then may be corrected by now, as on the web.</param>
+    public static IEnumerable<IView> News(ProfileView profile, bool justChecked)
     {
         if (ApplicationRules.UnderReview(profile))
         {
             yield return Ui.Notice(L.T("profile.underReview.title"), L.T(profile.Status == "DocumentReview" ? "profile.underReview.document" : "profile.underReview.body"), "Warning");
         }
 
-        // Before the first check there is nothing to report.
-        if (profile.Evidence.Count > 0 && ApplicationRules.IdentityProblem(profile, L.Texts) is { Count: > 0 } problem)
+        if (!justChecked)
+        {
+            yield break;
+        }
+
+        if (ApplicationRules.IdentityProblem(profile, L.Texts) is { Count: > 0 } problem)
         {
             yield return Ui.Notice(problem[0], string.Join("\n\n", problem.Skip(1)), "Danger");
         }
 
-        foreach (var e in profile.Evidence.Where(e => e is { Kind: "DocumentDataMatch", Mismatches.Count: > 0 }))
+        if (profile.Evidence.Where(e => e.Kind == "DocumentDataMatch").MaxBy(e => e.ObservedAt) is { Mismatches.Count: > 0 } e)
         {
             yield return Ui.Notice(null, L.T("profile.identity.mismatch", ("fields", L.Join(e.Mismatches!.Select(m => L.T($"profile.identity.field.{m}"))))), "Danger");
         }
@@ -70,33 +75,13 @@ internal sealed class IdentitySection : ContentView
 
     private IEnumerable<View> Chip(Action whenRead)
     {
-        var status = Ui.Note(_reader.Unavailable ?? L.T("app.chip.lead"));
         var photo = new Image { HeightRequest = 160, IsVisible = false, Aspect = Aspect.AspectFit };
         SemanticProperties.SetDescription(photo, L.T("profile.photos.passport"));
-        var read = new Button { Text = L.T("app.chip.read"), IsEnabled = _reader.Unavailable is null };
-        read.Clicked += async (_, _) => await Ui.RunAsync(_page, read, async () =>
+        var read = new ChipSection(_page, _reader, _passport.IssuingCountry, SavedAsync, async (progress, limit) =>
         {
-            if (!await SavedAsync())
-            {
-                return;
-            }
-
-            status.Text = L.T("app.chip.waiting");
-            var progress = new Progress<ChipReadProgress>(p => status.Text = p.BytesTotal > 0 ? L.T("app.chip.reading", ("percent", p.BytesRead * 100 / p.BytesTotal)) : L.T("app.chip.opening"));
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-            try
-            {
-                // Nothing is typed again: the key is what the profile holds, so a wrong number or date is corrected there.
-                var key = new MrzKey(_passport.Number!, _birth, _passport.ExpiresOn);
-                _chip = await _reader.ReadAsync(key, progress, async (chip, ct) => await _api.ChipChallengeAsync(chip.Dg14, chip.Dg15, ct), timeout.Token);
-            }
-            catch
-            {
-                status.Text = L.T("app.chip.retry");
-                throw;
-            }
-
-            status.Text = L.T("app.chip.done");
+            // Nothing is typed again: the key is what the profile holds, so a wrong number or date is corrected there.
+            var key = new MrzKey(_passport.Number!, _birth, _passport.ExpiresOn);
+            _chip = await _reader.ReadAsync(key, progress, async (chip, ct) => await _api.ChipChallengeAsync(chip.Dg14, chip.Dg15, ct), limit);
             if (_chip.Read.Dg2 is { } dg2 && Lds.Dg2Face(dg2) is { MediaType: "image/jpeg" } face)
             {
                 photo.Source = ImageSource.FromStream(() => new MemoryStream(face.Image));
@@ -105,7 +90,7 @@ internal sealed class IdentitySection : ContentView
 
             whenRead();
         });
-        return [Ui.SectionTitle(L.T("profile.passport.chip")), status, read, photo, Ui.SectionTitle(L.T("app.face.title"))];
+        return [read, photo, Ui.SectionTitle(L.T("app.face.title"))];
     }
 
     private async Task VerifyAsync()
@@ -133,7 +118,7 @@ internal sealed class IdentitySection : ContentView
         }
 
         var profile = await _api.VerifyIdentityAsync(face, Payload(_chip), _passport.WithoutChip ? await PrintedMrz.RecallAsync() : null, CancellationToken.None);
-        if (_chip?.Read.Dg2 is { } portrait && ApplicationRules.Passport(profile)?.ChipStatus == "Verified"
+        if (_chip?.Read.Dg2 is { } portrait && (profile.Status == "Active" || ApplicationRules.Passport(profile)?.ChipStatus == "Verified")
             && profile.Evidence.Where(e => e.Kind == "FaceMatch").MaxBy(e => e.ObservedAt)?.Outcome == "Passed")
         {
             await ChipPortrait.KeepAsync(portrait);
@@ -144,7 +129,7 @@ internal sealed class IdentitySection : ContentView
             Ui.Toast(L.T("profile.identity.verified"));
         }
 
-        await _checked();
+        await _checked(profile);
     }
 
     /// <summary>The check runs on the saved profile, so details typed on the page are saved first.</summary>

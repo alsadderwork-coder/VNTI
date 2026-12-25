@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.28, Operator content and country title in the app, printed card delivery, Google Wallet (supersedes 3.27; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.29, Clear chip reading and identity check results, review opens after the check (supersedes 3.28; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 25 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -65,6 +65,7 @@ security team, government stakeholders, and Claude Code\
 | 3.26 | 25 December 2026 | Ahmad (08:05 UTC: the country colours and the Potential countries page in the app) | Section 6.35, FR-APP-078, FR-APP-079, AT-147, AT-148 added; ADR-080 |
 | 3.27 | 25 December 2026 | Ahmad (08:17 UTC: go over everything agreed for the traveller portal and make sure the app has it) | Section 6.36, FR-APP-080 to FR-APP-083, AT-149, AT-150 added; ADR-080 decision 6 |
 | 3.28 | 25 December 2026 | Ahmad (08:28 and 08:30 UTC) | Section 6.37, FR-APP-084 to FR-APP-088, AT-151 to AT-153 added; ADR-081, ADR-082; automatic printing (ADR-049 decision 8) removed |
+| 3.29 | 25 December 2026 | Ahmad (10:16 to 15:36 UTC) | Section 6.38, FR-APP-089 to FR-APP-094, FR-ADM-013, AT-154 to AT-156 added |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -3132,6 +3133,41 @@ The pass MUST NOT contain the passport number, birth date or photo.
   one is open is refused (FR-APP-086, FR-APP-087).
 - **AT-153 (v3.28):** without agreement no link is made; the pass shows the card number
   and not the passport number (FR-APP-088).
+
+## 6.38 Clear chip reading and identity check results (v3.29)
+
+**FR-APP-089 (P1):** While the app reads a passport chip it MUST show where to hold the
+passport, what it is doing (find, open, read, check) and how far it is. A search without a
+chip ends after 30 seconds and a read after 60 more; the app then says what happened and
+offers another try. "No chip found", "the chip did not open" and "the connection was lost"
+are different messages. A try that has ended MUST NOT stop a newer one.
+
+**FR-APP-090 (P1):** NFC MUST be looked at again when the traveller returns to the app; with
+NFC off the app opens the phone's setting.
+
+**FR-APP-091 (P1):** On the web and in the app, a chip that did not pass MUST be named as the
+cause, not the issuing country's register. The message tells apart a chip of another
+passport number, a chip this country cannot check because certificates are missing, and a
+signature that is not confirmed.
+
+**FR-APP-092 (P1):** What an identity check found shows directly after that check. It MUST NOT
+show again after the traveller went to another page or corrected the details.
+
+**FR-APP-093 (P1):** After a passed identity check the review MUST open by itself. One button
+gives the consent, submits and, where a fee is due, opens the payment.
+
+**FR-APP-094 (P2):** The app MUST tell a face check service that answers with an error from one
+that cannot be reached.
+
+**FR-ADM-013 (P2):** The queue of the officer portal shows "Claim next" only while there is an
+unclaimed case that the officer may take.
+
+- **AT-154 (v3.29):** reading without a passport on the phone ends after 30 seconds with "No
+  chip was found" and "Try again"; the second try reads the chip (FR-APP-089).
+- **AT-155 (v3.29):** a chip with another number than the profile sends the traveller to step
+  1; after the correction the message is gone (FR-APP-091, FR-APP-092).
+- **AT-156 (v3.29):** the officer who takes the last open case no longer sees "Claim next"
+  (FR-ADM-013).
 
 # 7. Business workflows
 

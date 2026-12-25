@@ -15,7 +15,6 @@
 	import Pager from '#lib/Pager.svelte';
 	import DateRange from '#lib/DateRange.svelte';
 	import Staff from '#lib/Staff.svelte';
-	import { P, can } from '#lib/permissions.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
@@ -44,7 +43,7 @@
 <div class="grid gap-4">
 	<PageHeader title={t('apps.title')} subtitle={t('apps.description')} icon={FileText}>
 		{#snippet actions()}
-			{#if can(data.account, P.applicationsDecide)}
+			{#if data.claimable}
 				<form method="POST" action="?/claimNext"><Button type="submit"><Hand />{t('apps.claimNext')}</Button></form>
 			{/if}
 		{/snippet}

@@ -193,6 +193,10 @@ public static class EvidenceReasons
     public const string ExpiredOnRegister = "expired-on-register";
     public const string DocumentRejected = "document-rejected";
 
+    /// <summary>Of VNTI's own chip check: the chip names another passport number, or the means to check it are missing here.</summary>
+    public const string ChipNumberDiffers = "number-differs";
+    public const string ChipNotCheckable = "not-checkable";
+
     /// <summary>The code when it is one of ours; anything else a provider sends is dropped.</summary>
     public static string? Known(string? code) => code is NotOnRegister or DetailsDiffer or ExpiredOnRegister or DocumentRejected ? code : null;
 }

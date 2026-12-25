@@ -18,10 +18,11 @@ public sealed class RealFaceCaptureTests(PostgresFixture postgres)
 {
     private static readonly DateOnly Birth = new(1991, 3, 3);
 
-    private static Task<PilotStack> StartAsync(PostgresFixture postgres, FaceApi api, bool acceptSimulated = false) => PilotStack.StartAsync(postgres, faceApi: () => api.Handler(), configureHome: (_, builder) =>
+    private static Task<PilotStack> StartAsync(PostgresFixture postgres, FaceApi api, bool acceptSimulated = false, bool compareUnverified = false) => PilotStack.StartAsync(postgres, faceApi: () => api.Handler(), configureHome: (_, builder) =>
     {
         builder.UseSetting("Home:IdentityCapture:ServiceUrl", "https://face.example.test/");
         builder.UseSetting("Home:IdentityCapture:AcceptSimulatedCaptures", acceptSimulated ? "true" : "");
+        builder.UseSetting("Home:IdentityCapture:CompareUnverifiedChips", compareUnverified ? "true" : "false");
         builder.UseSetting("Home:IdentityCapture:Assurance:0:Check", "Liveness");
         builder.UseSetting("Home:IdentityCapture:Assurance:0:Level", "1");
         builder.UseSetting("Home:IdentityCapture:Assurance:0:Report", "test");
@@ -149,6 +150,30 @@ public sealed class RealFaceCaptureTests(PostgresFixture postgres)
         Assert.Equal("NotChecked", Evidence(profile, "FaceMatch").Outcome);
         Assert.NotEqual("Active", profile.GetProperty("status").GetString());
         Assert.Equal(0, api.Matches);
+    }
+
+    /// <summary>Ahmad, 25 December 2026: a test stack without the country's revocation list still compares the two pictures.</summary>
+    [Fact]
+    public async Task A_test_stack_can_compare_with_a_chip_it_cannot_verify_and_still_says_so()
+    {
+        var api = new FaceApi();
+        await using var stack = await StartAsync(postgres, api, compareUnverified: true);
+        var ct = TestContext.Current.CancellationToken;
+        var issuer = new SyntheticChipIssuer(); // its CSCA is not approved here
+        var (home, number) = await TravellerAsync(stack, "NOCHIPRF7", ct);
+        var chip = await ChipAsync(home, issuer, number, "dave", ct);
+        async Task<JsonElement> TryAsync(string who) => await ReadAsync(await VerifyAsync(home, api.Capture((await OpenAsync(home, ct)).GetProperty("tag").GetString()!, who), chip, ct), ct);
+
+        var stranger = await TryAsync("mallory");
+        Assert.Equal("Failed", Evidence(stranger, "FaceMatch").Outcome);
+        Assert.NotEqual("Active", stranger.GetProperty("status").GetString());
+
+        var profile = await TryAsync("dave");
+        Assert.Equal(("Passed", "regula-face"), Evidence(profile, "FaceMatch"));
+        Assert.True(profile.GetProperty("status").GetString() == "Active", profile.ToString());
+        Assert.Equal("Unverifiable", profile.GetProperty("documents")[0].GetProperty("chipStatus").GetString());
+        Assert.Equal("Inconclusive", Evidence(profile, "ChipPassiveAuthentication").Outcome);
+        Assert.Equal("NotChecked", Evidence(profile, "DocumentAuthenticity").Outcome);
     }
 
     [Fact]

@@ -3,29 +3,74 @@ using Vnti.Wallet.Core.Texts;
 
 namespace Vnti.Wallet.App.Pages;
 
-/// <summary>A password entry with a button that shows or hides what was typed, as on the web (ADR-079).</summary>
+/// <summary>A password entry with an eye at its end that shows or hides what was typed, as on the web (ADR-079).</summary>
 internal sealed class PasswordBox : Grid
 {
+    private const int EyeWidth = 48;
+
     public PasswordBox(ReturnType returns)
     {
-        ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)];
+        // The entry fills the box and ends its text before the eye, which stands on the field itself.
+        ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(new GridLength(EyeWidth))];
         Entry = new Entry { IsPassword = true, ReturnType = returns, MaxLength = FieldRules.MaximumPasswordLength, IsTextPredictionEnabled = false, IsSpellCheckEnabled = false, FlowDirection = FlowDirection.LeftToRight };
-        var show = new Button { Text = L.T("ui.password.show"), Style = Ui.Style("LinkButton"), FontSize = 13, Padding = new Thickness(10, 0), VerticalOptions = LayoutOptions.Center };
-        SemanticProperties.SetDescription(show, L.T("ui.password.show"));
-        show.Clicked += (_, _) =>
+#if ANDROID
+        Entry.HandlerChanged += (_, _) =>
+        {
+            if (Entry.Handler?.PlatformView is global::Android.Widget.EditText field && field.Context?.Resources?.DisplayMetrics is { } screen)
+            {
+                var room = (int)(EyeWidth * screen.Density);
+                // The entry always runs left to right; the eye is at the end of the page's own direction.
+                var onLeft = L.Direction == FlowDirection.RightToLeft;
+                field.SetPadding(onLeft ? room : field.PaddingLeft, field.PaddingTop, onLeft ? field.PaddingRight : room, field.PaddingBottom);
+            }
+        };
+#endif
+        var slash = Line("M4,4 L20,20");
+        slash.IsVisible = false;
+        var eye = new Grid
+        {
+            WidthRequest = EyeWidth,
+            MinimumHeightRequest = 48,
+            // Without a colour the empty part of the box takes no touch.
+            BackgroundColor = Colors.Transparent,
+            Children =
+            {
+                Line("M2,12 C5,6.8 8.3,5 12,5 C15.7,5 19,6.8 22,12 C19,17.2 15.7,19 12,19 C8.3,19 5,17.2 2,12 Z"),
+                Line("M9,12 C9,10.3 10.3,9 12,9 C13.7,9 15,10.3 15,12 C15,13.7 13.7,15 12,15 C10.3,15 9,13.7 9,12 Z"),
+                slash,
+            },
+        };
+        SemanticProperties.SetDescription(eye, L.T("ui.password.show"));
+        eye.Tapped(() =>
         {
             Entry.IsPassword = !Entry.IsPassword;
             Entry.CursorPosition = Entry.Text?.Length ?? 0;
-            show.Text = L.T(Entry.IsPassword ? "ui.password.show" : "ui.password.hide");
-            SemanticProperties.SetDescription(show, L.T(Entry.IsPassword ? "ui.password.show" : "ui.password.hide"));
-        };
+            slash.IsVisible = !Entry.IsPassword;
+            SemanticProperties.SetDescription(eye, L.T(Entry.IsPassword ? "ui.password.show" : "ui.password.hide"));
+            return Task.CompletedTask;
+        });
         this.Add(Entry, 0, 0);
-        this.Add(show, 1, 0);
+        SetColumnSpan((BindableObject)Entry, 2);
+        this.Add(eye, 1, 0);
     }
 
     public Entry Entry { get; }
 
     public string Value => Entry.Text ?? string.Empty;
+
+    /// <summary>One line of the eye, drawn on a 24 by 24 field and coloured with the theme.</summary>
+    private static Microsoft.Maui.Controls.Shapes.Path Line(string data) => new Microsoft.Maui.Controls.Shapes.Path
+    {
+        Data = (Geometry)new PathGeometryConverter().ConvertFromInvariantString(data)!,
+        WidthRequest = 24,
+        HeightRequest = 24,
+        StrokeThickness = 2,
+        StrokeLineCap = PenLineCap.Round,
+        StrokeLineJoin = PenLineJoin.Round,
+        InputTransparent = true,
+        HorizontalOptions = LayoutOptions.Center,
+        VerticalOptions = LayoutOptions.Center,
+    }.Themed(Shape.StrokeProperty, "Muted");
 }
 
 /// <summary>A drop-down: the chosen text in a box, and a page with the options, searchable when there are many.</summary>

@@ -458,6 +458,8 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A448 | "Add to wallet" | Read as Google Wallet on Android. The app's own wallet with the signed credentials stays | ADR-082 decision 5 | Another wallet |
 | A449 | Contents of the Google pass | Name, card number, countries with end dates, a note; no barcode, because nothing at a border reads it | ADR-082 decision 5 | Add fields after each government agrees |
 | A450 | Printed card price | An order is free; no fee was asked for | ADR-082 | A fee per order through the country's own payment integration |
+| A451 | Time to read a chip | 30 seconds to find it, then 60 to read it. A real passport took about 11 seconds on a Galaxy S25 Ultra | SRS 6.38 | Two values in `ChipSection` |
+| A452 | Where the Jordanian chip is | In the front of the booklet, not in the page with the photo (Ahmad, 25 December 2026). Other passports get the general advice | SRS 6.38 | A text `app.chip.where.<country>` per country |
 
 ## Open items that need Ahmad or real environments
 
@@ -523,4 +525,5 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O59 | Closed 25 December 2026: the country's colours (ADR-077) and the Potential countries page are in the app (ADR-080) | Closed |
 | O60 | The new app screens on a real phone: the camera and file choice, Arabic, the payment page, large text and TalkBack. CI opens each page on an emulator with recorded answers | Ahmad |
 | O61 | Google Wallet for real: an issuer account and service account key per home service, Google's publishing approval, each government's consent to share the data, and updating or expiring passes after a revocation (Google's REST interface) | Ahmad, governments |
+| O62 | LAST STEP before a real deployment: `Home:IdentityCapture:CompareUnverifiedChips` stays off (Ahmad, 25 December 2026: local tests compare the selfie with the chip photo without verifying the chip, "on production we will get that one"). A host outside Development refuses to start with it. Each issuing country's CSCA and current CRL are then needed | Before a real deployment |
 | O56 | LAST STEP before the demo or deployment: turn the 12 demo travellers on again. Hosted demo: check `VNTI_DEMO_TRAVELLERS=true` in `Platform/Cloud/.env`, then that `https://sim.<domain>/seed` reads "done". A demo from the local stack: start with `VNTI_DEMO_TRAVELLERS=true`. Never on a real deployment | Before the demo |

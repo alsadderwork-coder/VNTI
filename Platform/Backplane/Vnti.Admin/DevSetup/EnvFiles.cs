@@ -92,6 +92,9 @@ public static class EnvFiles
 {
     public const string ContainerSecretsDirectory = "/secrets";
 
+    /// <summary>ADR-075: the start of the line that lets a local stack, and no other, compare with a chip it cannot verify.</summary>
+    public const string CompareUnverifiedChips = "Home__IdentityCapture__CompareUnverifiedChips=";
+
     /// <summary>The nationality code of a generated country: the demo table, else a synthetic code (X + the alpha-2 code).</summary>
     public static string Nationality(string country) => DemoCountries.Find(country)?.Nationality ?? $"X{country.ToUpperInvariant()}";
 
@@ -180,6 +183,11 @@ public static class EnvFiles
                 .AppendLine("WalletProvider__AllowSoftwareKeys=true")
                 // Local only: development phones may have an unlocked bootloader; deployments keep the default (true).
                 .AppendLine("WalletProvider__RequireVerifiedBoot=false");
+            if (urls.EnvironmentName == "Development")
+            {
+                env.AppendLine($"{CompareUnverifiedChips}true");
+            }
+
             foreach (var node in nodes)
             {
                 env.AppendLine($"Federation__Peers__node-{node.Country}={DevSecrets.ComposeIntegrationUrl("node", node.Country)}");
