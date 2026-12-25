@@ -316,7 +316,7 @@ The profile is the reusable identity held by the hosting country's home service.
 
 ## 7. Test data (local stack)
 
-- Travellers: `demo01@travellers.vnti.test` to `demo12@travellers.vnti.test` (created by the simulator about four minutes after start; progress at `http://localhost:5300/seed`).
+- Travellers: `demo01@travellers.vnti.test` to `demo12@travellers.vnti.test` (off by default on the local stack; with `VNTI_DEMO_TRAVELLERS=true` the simulator creates them about four minutes after start; progress at `http://localhost:5300/seed`).
 - Staff: `officer@jm.vnti.test`, `reviewer@jm.vnti.test`, `profiles-admin@jm.vnti.test` and the same pattern per country; all listed in the Test users panel. Passwords are generated per stack and never committed.
 - Email codes: simulator mailbox at `http://localhost:5300`.
 - Local URLs: `docs/development/local-stack.md`.

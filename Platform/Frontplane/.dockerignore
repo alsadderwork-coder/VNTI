@@ -1,0 +1,6 @@
+# The portal images' build context is this folder, so the repository root's .dockerignore does not apply here.
+**/node_modules
+**/.svelte-kit
+**/build
+**/.env
+**/.env.*

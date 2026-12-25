@@ -20,6 +20,9 @@
 # The operator portal is at http://localhost:3020 either way (shared home page content, payments, settlement).
 # OpenSearch sync (ADR-045): off by default. To search cases and authorisations from OpenSearch:
 #   VNTI_OPENSEARCH=true docker compose -f Platform/Cloud/docker-compose.yml --profile opensearch up --build
+# Demo travellers (ADR-029): the 12 synthetic travellers are not created on the local stack. To create them after start and
+# list them on the traveller sign-in pages:
+#   VNTI_DEMO_TRAVELLERS=true docker compose -f Platform/Cloud/docker-compose.yml up --build
 # Real identity check for the Android app (ADR-075): Regula Face API next to the stack, with your own licence file at
 # Platform/Cloud/secrets/regula.license (docs/development/local-stack.md, "Real identity check on the phone"):
 #   VNTI_KYC_URL=http://face-api:41101 VNTI_KYC_PUBLIC_URL=http://<this computer>:41101 docker compose -f Platform/Cloud/docker-compose.yml --profile kyc up --build
@@ -219,6 +222,8 @@ services:
     <<: *backplane
     command: ["simulators.env", "Vnti.Simulation.Api"]
     environment:
+      # The 12 demo travellers: off by default on the local stack (Ahmad, 25 Dec 2026), on for the hosted demo.
+      Simulator__Seed__AtStartup: ${VNTI_DEMO_TRAVELLERS:-false}
       # Optional, git-ignored: people who are on Jordan's civil register after every reset (local/README.md).
       Simulator__CivilRegister__SeedFile: /local/civil-register.json
     volumes:
@@ -1499,7 +1504,7 @@ services:
       BODY_SIZE_LIMIT: 12M
       # Development only: the sign-in page lists the demo travellers of this home (ADR-029). Never set in Helm.
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-jm.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
@@ -1522,7 +1527,7 @@ services:
       ORIGIN: http://localhost:3003
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-tt.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
@@ -1549,7 +1554,7 @@ services:
       ORIGIN: http://localhost:3004
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-bb.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
@@ -1575,7 +1580,7 @@ services:
       ORIGIN: http://localhost:3005
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-gy.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
@@ -1601,7 +1606,7 @@ services:
       ORIGIN: http://localhost:3006
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-bs.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
@@ -1627,7 +1632,7 @@ services:
       ORIGIN: http://localhost:3007
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ht.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
@@ -1653,7 +1658,7 @@ services:
       ORIGIN: http://localhost:3008
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-sr.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
@@ -1679,7 +1684,7 @@ services:
       ORIGIN: http://localhost:3009
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-bz.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
@@ -1705,7 +1710,7 @@ services:
       ORIGIN: http://localhost:3010
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-jo.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
@@ -1731,7 +1736,7 @@ services:
       ORIGIN: http://localhost:3101
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ke.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
@@ -1757,7 +1762,7 @@ services:
       ORIGIN: http://localhost:3102
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-rw.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
@@ -1783,7 +1788,7 @@ services:
       ORIGIN: http://localhost:3103
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ug.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
@@ -1809,7 +1814,7 @@ services:
       ORIGIN: http://localhost:3104
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-gh.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
@@ -1835,7 +1840,7 @@ services:
       ORIGIN: http://localhost:3105
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ng.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
@@ -1861,7 +1866,7 @@ services:
       ORIGIN: http://localhost:3106
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-sn.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
@@ -1887,7 +1892,7 @@ services:
       ORIGIN: http://localhost:3107
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ci.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
@@ -1913,7 +1918,7 @@ services:
       ORIGIN: http://localhost:3108
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-ao.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
@@ -1939,7 +1944,7 @@ services:
       ORIGIN: http://localhost:3109
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-zm.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
@@ -1965,7 +1970,7 @@ services:
       ORIGIN: http://localhost:3110
       BODY_SIZE_LIMIT: 12M # O37: documents sent with an answer, up to 10 MB in all
       VNTI_TEST_USERS_FILE: /secrets/test-users-traveller-za.json
-      VNTI_ALLOW_TEST_USERS: "true"
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-false}
     volumes:
       - ./secrets:/secrets:ro
     ports:
