@@ -195,6 +195,28 @@ public sealed class CivilRegisterTests(PostgresFixture postgres)
         }
     }
 
+    [Theory]
+    [InlineData(true, "failed")] // Tries, and stops because this test configures no home service.
+    [InlineData(false, "not run")]
+    public async Task Demo_travellers_are_created_at_start_only_when_switched_on(bool atStartup, string status)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = new ServiceCollection().AddHttpClient().BuildServiceProvider();
+        using var seeder = new DemoSeeder(
+            new DemoSeedOptions { Enabled = true, AtStartup = atStartup, TravellerPassword = "synthetic", Countries = "JM" },
+            new SimulatorOptions(),
+            new SimulatorState(),
+            services.GetRequiredService<IHttpClientFactory>(),
+            new CivilRegisterOptions(),
+            new InMemoryCivilRegisterStore(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<DemoSeeder>.Instance);
+
+        await seeder.StartAsync(ct);
+        await seeder.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(30), ct);
+
+        Assert.StartsWith(status, seeder.LastRunStatus, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Demo_travellers_belong_to_the_same_home_in_the_simulators_and_the_sign_in_lists()
     {

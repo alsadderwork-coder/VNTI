@@ -134,6 +134,8 @@ services:
     # A shared demo never loads a real person's register data.
     environment:
       Simulator__CivilRegister__SeedFile: ""
+      # The hosted demo creates the 12 demo travellers; the local stack does not (O56).
+      Simulator__Seed__AtStartup: ${VNTI_DEMO_TRAVELLERS:-true}
 
   home-jm:
     ports: !reset []
@@ -155,6 +157,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-jm.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-jm:
     ports: !reset []
@@ -183,6 +186,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-tt.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-tt:
     ports: !reset []
@@ -211,6 +215,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-bb.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-bb:
     ports: !reset []
@@ -239,6 +244,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-gy.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-gy:
     ports: !reset []
@@ -267,6 +273,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-bs.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-bs:
     ports: !reset []
@@ -295,6 +302,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-ht.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-ht:
     ports: !reset []
@@ -323,6 +331,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-sr.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-sr:
     ports: !reset []
@@ -351,6 +360,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-bz.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-bz:
     ports: !reset []
@@ -379,6 +389,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-jo.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-jo:
     ports: !reset []
@@ -407,6 +418,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-ke.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-ke:
     ports: !reset []
@@ -435,6 +447,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-rw.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-rw:
     ports: !reset []
@@ -463,6 +476,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-ug.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-ug:
     ports: !reset []
@@ -491,6 +505,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-gh.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-gh:
     ports: !reset []
@@ -519,6 +534,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-ng.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-ng:
     ports: !reset []
@@ -547,6 +563,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-sn.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-sn:
     ports: !reset []
@@ -575,6 +592,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-ci.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-ci:
     ports: !reset []
@@ -603,6 +621,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-ao.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-ao:
     ports: !reset []
@@ -631,6 +650,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-zm.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-zm:
     ports: !reset []
@@ -659,6 +679,7 @@ services:
       SECURE_COOKIES: "true"
       # Demo travellers on the sign-in page only when VNTI_TEST_USERS_DIR=/secrets is set in .env.
       VNTI_TEST_USERS_FILE: ${VNTI_TEST_USERS_DIR:-/none}/test-users-traveller-za.json
+      VNTI_ALLOW_TEST_USERS: ${VNTI_DEMO_TRAVELLERS:-true}
 
   government-portal-za:
     ports: !reset []

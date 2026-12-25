@@ -10,6 +10,12 @@ public sealed class DemoSeedOptions
 {
     public bool Enabled { get; set; }
 
+    /// <summary>
+    /// Create the travellers on their own after start. The compose file sets it from VNTI_DEMO_TRAVELLERS: off on the
+    /// local stack, on for the hosted demo. When off, the button on /seed still creates them.
+    /// </summary>
+    public bool AtStartup { get; set; } = true;
+
     /// <summary>Number of synthetic travellers (demo01@travellers.vnti.test and on).</summary>
     public int Travellers { get; set; } = 12;
 
@@ -118,7 +124,7 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!seed.Enabled || string.IsNullOrEmpty(seed.TravellerPassword))
+        if (!seed.Enabled || !seed.AtStartup || string.IsNullOrEmpty(seed.TravellerPassword))
         {
             return;
         }

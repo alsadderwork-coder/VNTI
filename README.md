@@ -12,7 +12,7 @@ Then open the traveller portal at http://localhost:3000. Sign-ins for officers a
 
 ## Build and test
 
-Requirements: .NET 10 SDK; Docker for the integration tests (Testcontainers starts PostgreSQL 17); Node 22 for the portals (`cd Platform/Frontplane && npm install && npm run check && npm run build`).
+Requirements: .NET 10 SDK; Docker for the integration tests (Testcontainers starts PostgreSQL 17); Node 22 for the portals (`cd Platform/Frontplane && npm ci && npm run check && npm run build`).
 
 ```bash
 scripts/build.sh                 # restore and build, warnings as errors

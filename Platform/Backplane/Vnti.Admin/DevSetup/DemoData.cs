@@ -93,7 +93,7 @@ public static class DemoData
         var credentials = Path.Combine(directory, "credentials.txt");
         if (File.Exists(credentials) && !File.ReadAllText(credentials).Contains("Demo travellers", StringComparison.Ordinal))
         {
-            File.AppendAllText(credentials, $"{Environment.NewLine}Demo travellers (created by the simulators at start-up): demo01@travellers.vnti.test to demo{Travellers:D2}@travellers.vnti.test / {travellerPassword}; each signs in at the traveller portal of the home service it belongs to (nationals of a member at their own country's).{Environment.NewLine}Each sign-in page lists its own accounts (development only).{Environment.NewLine}");
+            File.AppendAllText(credentials, $"{Environment.NewLine}Demo travellers (created by the simulators at start-up with VNTI_DEMO_TRAVELLERS=true, or from the simulators' /seed page): demo01@travellers.vnti.test to demo{Travellers:D2}@travellers.vnti.test / {travellerPassword}; each signs in at the traveller portal of the home service it belongs to (nationals of a member at their own country's).{Environment.NewLine}Each sign-in page lists its own accounts (development only).{Environment.NewLine}");
         }
     }
 
