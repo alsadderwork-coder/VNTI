@@ -61,6 +61,20 @@ Regula's API description allows a tag of 127 characters. The database of Face AP
 characters: base64url over the expiry (5 bytes), a nonce (6) and the first 16 bytes of the MAC. The stand-in in the tests
 refuses a longer one.
 
+## Correction, 25 December 2026: the first real passport
+
+- EF.SOD on a chip is the CMS SignedData inside tag 0x77 (Doc 9303 Part 10). The home service read only the bare SignedData,
+  as the synthetic chips delivered it, and refused a genuine chip. It now takes both; the synthetic chips have the tag too.
+- Passport issuers may write the parameters of the elliptic curve out in their certificates. OpenSSL refuses such a key in a
+  certificate chain. For these certificates the home service checks the one link of a passport's chain itself: issuer name,
+  signature with the approved CSCA's own key, CA and key usage, validity, unknown critical extensions, then the CRL as before.
+- The local Face API stops a worker after 120 seconds instead of 30: a selfie took up to 29 seconds on a laptop.
+- `Home:IdentityCapture:CompareUnverifiedChips` (Ahmad, 25 December 2026: "just get the picture and make the kyc compare the
+  pictures without verification for now, on production we will get that one") compares the selfie with the photo of a chip
+  that could not be verified. dev-setup switches it on for a local stack, also an existing one. It is off by default
+  and in the hosted demo, and a host outside Development refuses to start with it. The chip keeps its real state in the profile, in the evidence and for the
+  destinations, whose rules then send the case to an officer.
+
 ## Verified and not verified
 
 - Verified: unit and integration tests against a stand-in Face API (genuine, spoof, other person, foreign capture,

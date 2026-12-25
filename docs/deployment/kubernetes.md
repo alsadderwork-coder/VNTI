@@ -140,5 +140,5 @@ Not part of the platform chart: each country installs the vendor's Face API ([ve
 - `Business__RegulaFace__BaseUrl` is the internal address. A NetworkPolicy allows only the gateway and the business pods to reach the Face API.
 - In its config: `service.webServer.demoApp.enabled: false`, `service.liveness.consistency: strong` (the default, `eventual`, may not show a capture that was just made).
 - VNTI deletes each session when it is judged. Abandoned sessions stay, so set an expiry rule of one day on the `faceapi-sessions` bucket and match `Home__IdentityCapture__RetentionDays`.
-- Do not set `Home__IdentityCapture__AcceptSimulatedCaptures` on a real deployment.
+- Do not set `Home__IdentityCapture__AcceptSimulatedCaptures` on a real deployment. `Home__IdentityCapture__CompareUnverifiedChips` is for local tests only: with it, a host outside Development refuses to start.
 - If the licence server or the licence fails, checks become unavailable; they are never recorded as failed.

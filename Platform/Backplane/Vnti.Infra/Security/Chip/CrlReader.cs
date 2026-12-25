@@ -13,35 +13,12 @@ public sealed record CrlContent(DateTimeOffset ThisUpdate, DateTimeOffset? NextU
 /// </summary>
 public static class CrlReader
 {
-    private static readonly Dictionary<string, (HashAlgorithmName Hash, bool Ecdsa)> Algorithms = new(StringComparer.Ordinal)
-    {
-        ["1.2.840.113549.1.1.11"] = (HashAlgorithmName.SHA256, false),
-        ["1.2.840.113549.1.1.12"] = (HashAlgorithmName.SHA384, false),
-        ["1.2.840.113549.1.1.13"] = (HashAlgorithmName.SHA512, false),
-        ["1.2.840.10045.4.3.2"] = (HashAlgorithmName.SHA256, true),
-        ["1.2.840.10045.4.3.3"] = (HashAlgorithmName.SHA384, true),
-        ["1.2.840.10045.4.3.4"] = (HashAlgorithmName.SHA512, true),
-    };
-
     /// <exception cref="CryptographicException">The CRL is malformed, uses an unsupported algorithm, was not issued by, or not signed by, the CSCA.</exception>
     public static CrlContent ReadAndVerify(ReadOnlyMemory<byte> der, X509Certificate2 csca)
     {
         try
         {
-            var outer = new AsnReader(der, AsnEncodingRules.DER).ReadSequence();
-            var tbsEncoded = outer.ReadEncodedValue();
-            var algorithm = outer.ReadSequence().ReadObjectIdentifier();
-            var signature = outer.ReadBitString(out _);
-
-            if (!Algorithms.TryGetValue(algorithm, out var alg))
-            {
-                throw new CryptographicException($"CRL signature algorithm {algorithm} is not supported");
-            }
-
-            var verified = alg.Ecdsa
-                ? csca.GetECDsaPublicKey()?.VerifyData(tbsEncoded.Span, signature, alg.Hash, DSASignatureFormat.Rfc3279DerSequence) ?? false
-                : csca.GetRSAPublicKey()?.VerifyData(tbsEncoded.Span, signature, alg.Hash, RSASignaturePadding.Pkcs1) ?? false;
-            if (!verified)
+            if (!IssuerSignature.Verify(der, csca, out var tbsEncoded))
             {
                 throw new CryptographicException("the CRL signature does not verify with the CSCA public key");
             }
@@ -73,6 +50,10 @@ public static class CrlReader
             }
 
             return new CrlContent(thisUpdate, nextUpdate, revoked);
+        }
+        catch (NotSupportedException exception)
+        {
+            throw new CryptographicException($"the CRL cannot be verified: {exception.Message}", exception);
         }
         catch (AsnContentException exception)
         {

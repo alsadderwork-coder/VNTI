@@ -1,3 +1,4 @@
+using System.Formats.Asn1;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
@@ -36,6 +37,13 @@ public sealed record PassiveAuthenticationResult(
 /// </summary>
 public static class PassiveAuthenticator
 {
+    /// <summary>The tag around the content of EF.SOD on a chip (Doc 9303 Part 10): application class, constructed, 0x77.</summary>
+    private const byte EfSodTag = 0x77;
+
+    /// <summary>Critical extensions the check below understands: basic constraints, key usage and extended key usage.</summary>
+    private static readonly string[] KnownExtensions = ["2.5.29.19", "2.5.29.15", "2.5.29.37"];
+
+    /// <param name="sod">EF.SOD as the chip holds it, or the CMS SignedData inside it.</param>
     public static PassiveAuthenticationResult Verify(
         ReadOnlyMemory<byte> sod,
         IReadOnlyDictionary<int, byte[]> dataGroups,
@@ -46,9 +54,9 @@ public static class PassiveAuthenticator
         var cms = new SignedCms();
         try
         {
-            cms.Decode(sod.Span);
+            cms.Decode(SignedData(sod.Span));
         }
-        catch (CryptographicException)
+        catch (Exception e) when (e is CryptographicException or AsnContentException)
         {
             return Fail("the Document Security Object is not valid CMS SignedData");
         }
@@ -86,23 +94,24 @@ public static class PassiveAuthenticator
             return new(PassiveAuthenticationOutcome.Inconclusive, $"no approved CSCA in the trust store for issuer '{documentSigner.Issuer}'", DocumentSignerSerial: dsSerial);
         }
 
-        using var chain = new X509Chain();
-        chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
-        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
-        chain.ChainPolicy.VerificationTime = at.UtcDateTime;
-        foreach (var candidate in candidates)
+        CscaTrustMaterial? anchor;
+        string status;
+        try
         {
-            chain.ChainPolicy.CustomTrustStore.Add(candidate.Certificate);
+            anchor = candidates.Exists(c => IssuerSignature.WritesOutCurve(c.Certificate)) || IssuerSignature.WritesOutCurve(documentSigner)
+                ? IssuedBy(documentSigner, candidates, at, out status)
+                : ChainTo(documentSigner, candidates, at, out status);
+        }
+        catch (NotSupportedException e)
+        {
+            return new(PassiveAuthenticationOutcome.Inconclusive, $"the Document Signer certificate cannot be verified: {e.Message}", DocumentSignerSerial: dsSerial);
         }
 
-        if (!chain.Build(documentSigner))
+        if (anchor is null)
         {
-            var status = string.Join(", ", chain.ChainStatus.Select(s => s.Status));
             return Fail($"the Document Signer certificate does not chain to an approved CSCA ({status})", dsSerial: dsSerial);
         }
 
-        var root = chain.ChainElements[^1].Certificate;
-        var anchor = candidates.Single(c => c.Certificate.RawData.AsSpan().SequenceEqual(root.RawData));
         var cscaThumbprint = Thumbprint(anchor.Certificate);
         if (anchor.RevokedSerials.Contains(dsSerial))
         {
@@ -119,7 +128,7 @@ public static class PassiveAuthenticator
         {
             lds = LdsSecurityObject.Decode(cms.ContentInfo.Content);
         }
-        catch (System.Formats.Asn1.AsnContentException)
+        catch (AsnContentException)
         {
             return Fail("the LDS Security Object is malformed", cscaThumbprint, dsSerial);
         }
@@ -170,6 +179,76 @@ public static class PassiveAuthenticator
     }
 
     public static string Thumbprint(X509Certificate2 certificate) => Convert.ToHexString(SHA256.HashData(certificate.RawData));
+
+    private static ReadOnlySpan<byte> SignedData(ReadOnlySpan<byte> sod)
+    {
+        if (sod is not [EfSodTag, ..])
+        {
+            return sod;
+        }
+
+        AsnDecoder.ReadEncodedValue(sod, AsnEncodingRules.BER, out var offset, out var length, out _);
+        return sod.Slice(offset, length);
+    }
+
+    private static CscaTrustMaterial? ChainTo(X509Certificate2 documentSigner, List<CscaTrustMaterial> candidates, DateTimeOffset at, out string status)
+    {
+        using var chain = new X509Chain();
+        chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+        chain.ChainPolicy.VerificationTime = at.UtcDateTime;
+        foreach (var candidate in candidates)
+        {
+            chain.ChainPolicy.CustomTrustStore.Add(candidate.Certificate);
+        }
+
+        if (!chain.Build(documentSigner))
+        {
+            status = string.Join(", ", chain.ChainStatus.Select(s => s.Status));
+            return null;
+        }
+
+        status = string.Empty;
+        var root = chain.ChainElements[^1].Certificate;
+        return candidates.Single(c => c.Certificate.RawData.AsSpan().SequenceEqual(root.RawData));
+    }
+
+    /// <summary>
+    /// The same decision without the platform's chain, for certificates that write their curve out, which it refuses. A
+    /// passport's chain has two certificates (Doc 9303 Part 12), and the key that verifies is the approved CSCA's own, never
+    /// one the chip brought.
+    /// </summary>
+    private static CscaTrustMaterial? IssuedBy(X509Certificate2 documentSigner, List<CscaTrustMaterial> candidates, DateTimeOffset at, out string status)
+    {
+        status = string.Empty;
+        if (documentSigner.Extensions.Any(e => e.Critical && !KnownExtensions.Contains(e.Oid?.Value)))
+        {
+            status = nameof(X509ChainStatusFlags.HasNotSupportedCriticalExtension);
+            return null;
+        }
+
+        var issuer = candidates.Find(c => MaySign(c.Certificate) && IssuerSignature.Verify(documentSigner.RawData, c.Certificate, out _));
+        if (issuer is null)
+        {
+            status = nameof(X509ChainStatusFlags.NotSignatureValid);
+            return null;
+        }
+
+        if (!ValidAt(documentSigner, at) || !ValidAt(issuer.Certificate, at))
+        {
+            status = nameof(X509ChainStatusFlags.NotTimeValid);
+            return null;
+        }
+
+        return issuer;
+    }
+
+    private static bool MaySign(X509Certificate2 csca) =>
+        csca.Extensions.OfType<X509BasicConstraintsExtension>().Any(b => b.CertificateAuthority)
+        && csca.Extensions.OfType<X509KeyUsageExtension>().All(u => u.KeyUsages.HasFlag(X509KeyUsageFlags.KeyCertSign));
+
+    private static bool ValidAt(X509Certificate2 certificate, DateTimeOffset at) =>
+        certificate.NotBefore.ToUniversalTime() <= at.UtcDateTime && at.UtcDateTime <= certificate.NotAfter.ToUniversalTime();
 
     private static PassiveAuthenticationResult Fail(string reason, string? cscaThumbprint = null, string? dsSerial = null) =>
         new(PassiveAuthenticationOutcome.Failed, reason, cscaThumbprint, dsSerial);

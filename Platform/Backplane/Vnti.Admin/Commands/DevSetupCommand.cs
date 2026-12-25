@@ -118,6 +118,17 @@ public static class DevSetupCommand
                 }
             }
 
+            // ADR-075, 25 December 2026: only a local stack compares the selfie with the photo of a chip it cannot verify.
+            foreach (var homeEnv in Directory.GetFiles(output, "home-*.env").Where(f => !f.EndsWith("-integration.env", StringComparison.Ordinal)))
+            {
+                var settings = File.ReadAllLines(homeEnv);
+                if (settings.Contains("ASPNETCORE_ENVIRONMENT=Development") && !settings.Any(l => l.StartsWith(EnvFiles.CompareUnverifiedChips, StringComparison.Ordinal)))
+                {
+                    File.AppendAllText(homeEnv, $"{EnvFiles.CompareUnverifiedChips}true\n");
+                    Console.WriteLine($"Added the comparison with unverified chips to {Path.GetFileName(homeEnv)} (ADR-075). Recreate the home containers so they read it.");
+                }
+            }
+
             Console.WriteLine($"Secrets already exist in {output}. Use --force to regenerate (then reset the local databases).");
             DemoData.Write(output);
             return 0;

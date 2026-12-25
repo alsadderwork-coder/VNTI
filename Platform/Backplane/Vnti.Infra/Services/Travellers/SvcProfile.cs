@@ -879,10 +879,10 @@ public sealed class SvcProfile(
         {
             var genuine = ChipDocumentAuthenticity(document, traveller.Id, now);
             await session.SaveAsync(genuine, cancellationToken);
-            allPassed &= genuine.Outcome == EvidenceOutcome.Passed;
+            allPassed &= genuine.Outcome == EvidenceOutcome.Passed || captureOptions.CompareUnverifiedChips;
         }
 
-        allPassed &= document.ChipStatus != ChipStatus.Failed;
+        allPassed &= document.ChipStatus != ChipStatus.Failed || (capture is not null && captureOptions.CompareUnverifiedChips);
         // ADR-063 (walkthrough item 6): what the traveller typed must be what the chip holds; a mismatch is refused.
         if (DataMatch(appChip ?? (document.WithoutChip ? null : result.Chip), expected, traveller.Id, document.Id, now) is { } match)
         {
@@ -966,10 +966,11 @@ public sealed class SvcProfile(
     /// <summary>
     /// ADR-075: the portrait the issuing country signed, for the comparison with the live face. Null unless Passive
     /// Authentication covered this DG2 and the chip is not a copy: an unproven photo proves nothing. DG2 itself is not stored; the picture is (ADR-076).
+    /// A test stack can compare with it all the same (<see cref="IdentityCaptureOptions.CompareUnverifiedChips"/>).
     /// </summary>
-    private static byte[]? TrustedPortrait(TravelDocument document, ChipReadData chip)
+    private byte[]? TrustedPortrait(TravelDocument document, ChipReadData chip)
     {
-        if (document.ChipStatus != ChipStatus.Verified)
+        if (document.ChipStatus != ChipStatus.Verified && !captureOptions.CompareUnverifiedChips)
         {
             return null;
         }
@@ -1105,7 +1106,8 @@ public sealed class SvcProfile(
     /// </summary>
     private async Task<byte[]> SignedPortraitAsync(TravelDocument document, string? portraitDg2, CancellationToken cancellationToken)
     {
-        if (document.ChipStatus != ChipStatus.Verified || document.ChipSod is not { } sod || DecryptChipDg1(document) is not { } dg1)
+        var provenOnly = !captureOptions.CompareUnverifiedChips;
+        if ((provenOnly && document.ChipStatus != ChipStatus.Verified) || document.ChipSod is not { } sod || DecryptChipDg1(document) is not { } dg1)
         {
             throw ServiceProblemException.Conflict("identity-not-verified", "read your passport chip and verify your identity in your profile first");
         }
@@ -1132,7 +1134,7 @@ public sealed class SvcProfile(
             anchor.Certificate.Dispose();
         }
 
-        if (pa.Outcome != PassiveAuthenticationOutcome.Passed)
+        if (provenOnly && pa.Outcome != PassiveAuthenticationOutcome.Passed)
         {
             throw ServiceProblemException.Invalid("chip", "the photo does not verify against your passport: read the chip again in your profile");
         }

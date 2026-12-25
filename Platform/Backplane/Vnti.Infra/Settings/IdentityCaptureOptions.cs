@@ -19,6 +19,13 @@ public sealed class IdentityCaptureOptions
     /// </summary>
     public bool? AcceptSimulatedCaptures { get; set; }
 
+    /// <summary>
+    /// Test stacks only (Ahmad, 25 December 2026): compares the selfie with the photo in the chip although the issuing
+    /// country's signature was not proven, for instance because no revocation list is at hand. The chip keeps its real
+    /// state and evidence. Off by default, and a host outside development refuses to start with it.
+    /// </summary>
+    public bool CompareUnverifiedChips { get; set; }
+
     public int RetentionDays { get; set; } = 1;
 
     /// <summary>What independent test reports show, per check (Liveness, FaceMatch). The operator declares them; none is assumed.</summary>
@@ -39,14 +46,20 @@ public sealed class IdentityCaptureOptions
         Assurance = Assurance,
     };
 
-    /// <summary>Stops the deployment on a wrong address: https outside development, no path tricks.</summary>
-    public IdentityCaptureOptions Validated(bool allowHttp)
+    /// <summary>Stops the deployment on a wrong address: https outside development, no path tricks. No unproven chips there either.</summary>
+    /// <param name="development">Whether this is a development or test host.</param>
+    public IdentityCaptureOptions Validated(bool development)
     {
+        if (CompareUnverifiedChips && !development)
+        {
+            throw new InvalidOperationException($"{Section}:CompareUnverifiedChips is for test stacks only: remove it.");
+        }
+
         if (Enabled && (!Uri.TryCreate(ServiceUrl, UriKind.Absolute, out var url)
-            || !(url.Scheme == Uri.UriSchemeHttps || (allowHttp && url.Scheme == Uri.UriSchemeHttp))
+            || !(url.Scheme == Uri.UriSchemeHttps || (development && url.Scheme == Uri.UriSchemeHttp))
             || url.UserInfo.Length > 0 || url.Query.Length > 0 || url.Fragment.Length > 0))
         {
-            throw new InvalidOperationException($"{Section}:ServiceUrl must be an absolute https address{(allowHttp ? " (http is allowed in development)" : string.Empty)}.");
+            throw new InvalidOperationException($"{Section}:ServiceUrl must be an absolute https address{(development ? " (http is allowed in development)" : string.Empty)}.");
         }
 
         return this;
