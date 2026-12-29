@@ -182,6 +182,8 @@
       <column name="residence_permit_protected" unique="false" sql-type="text" />
     </property>
     <property name="ResidenceValidUntil" type="NHibernate.Type.DateOnlyAsDateType, NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4" column="residence_valid_until" />
+    <property name="IdentityCheckedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="identity_checked_at" />
+    <property name="IdentityUsedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="identity_used_at" />
     <property name="PreferredLanguage">
       <column name="preferred_language" not-null="true" unique="false" sql-type="text" />
     </property>

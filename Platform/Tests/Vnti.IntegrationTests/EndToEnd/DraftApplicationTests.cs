@@ -49,7 +49,7 @@ public sealed class DraftApplicationTests(PostgresFixture postgres)
         Assert.Equal(0, await QueueAsync());
         Assert.Equal(1, await QueueAsync("?status=AwaitingPayment"));
 
-        // A new one takes its place; there is still one application.
+        // A new one takes its place; there is still one application, so the identity check is not asked again (ADR-086).
         (await SubmitAsync()).EnsureSuccessStatusCode();
         await CheckoutAsync();
         var second = await OnlyAsync();
@@ -82,6 +82,9 @@ public sealed class DraftApplicationTests(PostgresFixture postgres)
         (await other.PostAsync($"/api/traveller/submissions/{otherId}/discard", null, ct)).EnsureSuccessStatusCode();
         await PilotStack.WaitForAsync(async () => (await other.GetFromJsonAsync<JsonElement>("/api/traveller/submissions", ct)).GetArrayLength(), n => n == 1, "the paid application to stay");
         Assert.Equal(0, await SqlAsync($"SELECT count(*) FROM destination_application a JOIN payment_order o ON o.application_id = a.id WHERE a.status = 'Withdrawn' AND o.provider_checkout_id = '{otherCheckout}'"));
+
+        // ADR-086: after a discard the next application is a new one, with its own identity check.
+        await TravellerFlow.CheckIdentityAgainAsync(home, SubmitAsync, ct);
 
         // Paid: no draft any more, so it is neither replaced nor discarded, and officers see it.
         (await SubmitAsync()).EnsureSuccessStatusCode();

@@ -15,7 +15,8 @@ public sealed class ApplicationFlowPage : LivePage
     private readonly IMrzScanner _scanner;
     private readonly VerticalStackLayout _body = new() { Spacing = 14 };
     private string? _asked;
-    private bool _justChecked;
+    private ProfileView? _answer;
+    private bool _started;
 
     /// <summary>Keeps what the current step shows before another one opens; false when the step must stay open.</summary>
     private Func<Task<bool>> _keep = static () => Task.FromResult(true);
@@ -49,8 +50,16 @@ public sealed class ApplicationFlowPage : LivePage
         var employer = _api.EmployerAsync(ct);
         await Task.WhenAll(profile, catalogue, countries, first, uploads, employer);
         MemberDirectory.Take(await countries);
+        var draft = await FlowDraft.ReadAsync();
+        if (!_started && (await profile).IdentityCheckDue && draft.Countries.Count == 0)
+        {
+            // ADR-086: a new application after an earlier one starts at its first step, with what is known filled in.
+            _asked = "details";
+        }
+
+        _started = true;
         Show(new Data(await profile, ApplicationRules.Offered(await catalogue, await countries, await first), ApplicationRules.WithheldBy(await countries, AppSettings.HomeCountry),
-            await first, await uploads, await employer, await FlowDraft.ReadAsync(), submissions.Any(s => s.IsDraft)));
+            await first, await uploads, await employer, draft, submissions.Any(s => s.IsDraft)));
     }
 
     private void Show(Data data)
@@ -284,17 +293,24 @@ public sealed class ApplicationFlowPage : LivePage
         Button? continues = null;
         if (verified)
         {
+            rows.AddRange(IdentitySection.News(data.Profile, _answer));
             rows.Add(Ui.Notice(L.T("flow.identity.done"), L.T("flow.identity.doneBody"), "Success"));
+            if (ApplicationRules.CanCheckIdentity(data.Profile))
+            {
+                // ADR-086: not asked twice in one application, but the traveller may repeat it.
+                rows.Add(Ui.Opening(L.T("profile.identity.again"), new IdentitySection(this, _api, _reader, _capture, data.Profile, CheckedAsync)));
+            }
+
             continues = new Button { Text = L.T("flow.continue") };
             continues.Clicked += async (_, _) => await Ui.RunAsync(this, continues, () => GoAsync("review"));
         }
         else
         {
             rows.Add(Ui.Note(L.T("app.identity.lead")));
-            rows.AddRange(IdentitySection.News(data.Profile, _justChecked));
+            rows.AddRange(IdentitySection.News(data.Profile, _answer));
             if (ApplicationRules.CanCheckIdentity(data.Profile))
             {
-                rows.Add(new IdentitySection(this, _api, _capture, data.Profile, CheckedAsync));
+                rows.Add(new IdentitySection(this, _api, _reader, _capture, data.Profile, CheckedAsync));
             }
         }
 
@@ -304,14 +320,14 @@ public sealed class ApplicationFlowPage : LivePage
     /// <summary>Ahmad, 25 December 2026: a passed check goes straight on to consent and payment; else what did not pass shows, once.</summary>
     private async Task CheckedAsync(ProfileView profile)
     {
-        _justChecked = true;
+        _answer = profile;
         try
         {
-            await GoAsync(profile.Status == "Active" ? "review" : "identity");
+            await GoAsync(ApplicationRules.CheckPassed(profile) ? "review" : "identity");
         }
         finally
         {
-            _justChecked = false;
+            _answer = null;
         }
     }
 
@@ -413,6 +429,7 @@ public sealed class ApplicationFlowPage : LivePage
         Typed = false;
         _asked = null;
         Payments.JustSent = true;
+        ApplicationsPage.OpenCurrent = true;
         if (await Payments.CheckoutOfApplicationAsync(_api) is { } checkout)
         {
             Payments.JustSent = false;
@@ -473,7 +490,7 @@ public sealed class ApplicationFlowPage : LivePage
                 }
             }
 
-            if (Profile.Status == "Active")
+            if (ApplicationRules.IdentityReady(Profile))
             {
                 done.Add("identity");
             }

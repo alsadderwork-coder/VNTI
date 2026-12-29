@@ -149,7 +149,8 @@ public sealed class AbtcAlignmentTests(PostgresFixture postgres)
             "expiry reminder");
         Assert.Single(reminders);
 
-        // One-step renewal: a new application with the same answers; the destination decides again.
+        // One-step renewal: a new application with the same answers; the destination decides again. ADR-086: after a new identity check.
+        await TravellerFlow.CheckIdentityAgainAsync(home, () => home.PostAsJsonAsync($"/api/traveller/applications/{draftId}/renew", new { consentGiven = true }, ct), ct);
         var renewed = await home.PostAsJsonAsync($"/api/traveller/applications/{draftId}/renew", new { consentGiven = true }, ct);
         Assert.True(renewed.IsSuccessStatusCode, await renewed.Content.ReadAsStringAsync(ct));
         Assert.Equal(HttpStatusCode.Conflict, (await home.PostAsJsonAsync($"/api/traveller/applications/{draftId}/renew", new { consentGiven = true }, ct)).StatusCode);

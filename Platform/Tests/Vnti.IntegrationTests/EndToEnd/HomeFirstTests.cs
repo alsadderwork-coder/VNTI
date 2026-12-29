@@ -138,6 +138,7 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         var granted = (await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().Single(d => d.GetProperty("role").GetString() == "Destination");
         var renew = $"/api/traveller/submissions/{granted.GetProperty("submissionId").GetGuid()}/renew";
         Assert.Equal(System.Net.HttpStatusCode.Conflict, (await home.PostAsJsonAsync(renew, new { consentGiven = true, applications = new[] { Guid.NewGuid() } }, ct)).StatusCode);
+        await TravellerFlow.CheckIdentityAgainAsync(home, () => home.PostAsJsonAsync(renew, new { consentGiven = true, applications = new[] { granted.GetProperty("id").GetGuid() } }, ct), ct);
         (await home.PostAsJsonAsync(renew, new { consentGiven = true, applications = new[] { granted.GetProperty("id").GetGuid() } }, ct)).EnsureSuccessStatusCode();
         var after = await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct);
         Assert.Single(after.EnumerateArray(), d => d.TryGetProperty("renewsDraftId", out var r) && r.ValueKind == JsonValueKind.String && r.GetGuid() == granted.GetProperty("id").GetGuid());

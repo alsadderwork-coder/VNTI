@@ -78,8 +78,10 @@ public sealed record NameView(Guid Id, string Script, string Purpose, string Giv
 
 /// <param name="VettingBasis">home, visited, firstVisit or resident (ADR-030, ADR-034, ADR-061).</param>
 /// <param name="Contact">ADR-051 decision 6: postal address and phone.</param>
+/// <param name="IdentityCheckDue">ADR-086: a new application or a renewal needs a new identity check first (passport and live face).</param>
+/// <param name="CheckPassed">ADR-086: only in the answer to an identity check: whether it passed. The status does not say so once an earlier check did.</param>
 /// <param name="Residence">ADR-061: the confirmed residence permit of a resident.</param>
-public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names, string? VettingBasis = null, ContactDetailsV1? Contact = null, ResidenceView? Residence = null, string? RegisteredNationality = null, IReadOnlyList<FacePhotoView>? Photos = null, PassportCheckView? PassportCheck = null);
+public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names, string? VettingBasis = null, ContactDetailsV1? Contact = null, ResidenceView? Residence = null, string? RegisteredNationality = null, IReadOnlyList<FacePhotoView>? Photos = null, PassportCheckView? PassportCheck = null, bool IdentityCheckDue = false, bool? CheckPassed = null);
 
 /// <summary>
 /// The traveller's reusable profile (SRS 7.1, FR-ID) at the traveller's home service (ADR-031): personal details
@@ -120,6 +122,8 @@ public sealed partial class SvcProfile(
         var check = await session.Query<DocumentReview>().Where(r => r.TravellerId == traveller.Id && r.Status != DocumentReviewStatus.Superseded).OrderByDescending(r => r.CreatedAt).FirstOrDefaultAsync(cancellationToken);
         var evidence = await session.Query<EvidenceRecord>().Where(e => e.TravellerId == traveller.Id).OrderByDescending(e => e.ObservedAt).Take(50).ToListAsync(cancellationToken);
         var chipReads = await session.Query<PassportChipRead>().Where(r => r.TravellerId == traveller.Id).Select(r => r.Id).ToListAsync(cancellationToken);
+        // ADR-086: for the next application the chip is read again, so what was read before no longer counts.
+        var due = await IdentityChecks.DueAsync(session, traveller, cancellationToken);
         return new ProfileView(
             traveller.Id,
             traveller.Status,
@@ -128,7 +132,7 @@ public sealed partial class SvcProfile(
             {
                 Number = DecryptNumber(d),
                 HasPagePicture = pages.Contains(d.Id),
-                ChipRead = !d.WithoutChip && (chipReads.Contains(d.Id) || (d.ChipSod is not null && !BeforeIdentityCheck(traveller))),
+                ChipRead = !d.WithoutChip && (chipReads.Contains(d.Id) || (d.ChipSod is not null && !BeforeIdentityCheck(traveller) && !due)),
                 NameShortened = !d.WithoutChip && ChipHolder(d)?.NamesFull == true,
             } : ToView(d)).ToList(),
             evidence.Select(e => new EvidenceView(e.Id, e.DocumentId, e.Kind, e.Outcome, e.Confidence, e.Provider, e.ObservedAt, e.Modality,
@@ -139,7 +143,8 @@ public sealed partial class SvcProfile(
             ReadResidence(traveller),
             traveller.RegisteredNationality,
             (await photos.ListAsync([traveller.Id], cancellationToken))[traveller.Id].ToList(),
-            check is null ? null : new PassportCheckView(check.Status, check.CreatedAt, check.ResolvedAt, check.Note));
+            check is null ? null : new PassportCheckView(check.Status, check.CreatedAt, check.ResolvedAt, check.Note),
+            due);
     }
 
     /// <summary>Which typed details differ from the passport, for a data match that found a difference.</summary>
@@ -970,8 +975,10 @@ public sealed partial class SvcProfile(
             }
         }
 
+        // ADR-086: a check that did not pass leaves the earlier one as it was; both are in the evidence officers see.
         if (allPassed)
         {
+            traveller.IdentityCheckedAt = now;
             await RemoveChipReadsAsync(traveller.Id, document.Id, cancellationToken);
         }
 
@@ -979,7 +986,7 @@ public sealed partial class SvcProfile(
         await photos.KeepAsync(traveller.Id, result with { Photos = PhotosOf(result, trustedPortrait) }, cancellationToken);
         traveller.UpdatedAt = now;
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "profile.identity-verified", allPassed ? AuditOutcomes.Succeeded : AuditOutcomes.Failed, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString(), Reason: $"status {traveller.Status}"), cancellationToken);
-        return await GetAsync(accountId, cancellationToken);
+        return await GetAsync(accountId, cancellationToken) with { CheckPassed = allPassed };
     }
 
     /// <summary>ADR-079: puts a passport without a chip in front of an officer. One open check per traveller.</summary>

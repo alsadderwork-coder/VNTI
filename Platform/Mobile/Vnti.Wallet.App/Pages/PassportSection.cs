@@ -48,7 +48,8 @@ internal sealed class PassportSection : ContentView
         _reload = reload;
         _history = history;
         _passport = ApplicationRules.Passport(profile);
-        _open = ApplicationRules.BeforeIdentityCheck(profile);
+        // ADR-086: for a new application the passport is read again, starting from what is known of it.
+        _open = ApplicationRules.BeforeIdentityCheck(profile) || (profile.IdentityCheckDue && !history);
         _way = Kept switch { null => Way.Unknown, { ChipUnreadable: true } => Way.Unreadable, { WithoutChip: true } => Way.NoChip, _ => Way.Chip };
         Show();
     }
@@ -172,7 +173,7 @@ internal sealed class PassportSection : ContentView
             {
                 children.Add(Switch("profile.passport.keep", false));
             }
-            else if (_passport is { } kept)
+            else if (_passport is { } kept && ApplicationRules.BeforeIdentityCheck(_profile))
             {
                 children.Add(RemoveButton(kept));
             }
@@ -270,7 +271,14 @@ internal sealed class PassportSection : ContentView
     /// <summary>Hands the chip to the home service, which checks it, and keeps its photo on this phone for trips.</summary>
     private async Task TakeOverAsync(ChipReadOutcome chip)
     {
-        await _api.ReadPassportAsync(chip.Data(), CancellationToken.None);
+        await SendAsync(_api, chip);
+        await _reload();
+        Ui.Toast(L.T("app.chip.done"));
+    }
+
+    private static async Task SendAsync(HomeApi api, ChipReadOutcome chip)
+    {
+        await api.ReadPassportAsync(chip.Data(), CancellationToken.None);
         if (chip.Read.Dg2 is { } portrait)
         {
             await ChipPortrait.KeepAsync(portrait);
@@ -278,22 +286,37 @@ internal sealed class PassportSection : ContentView
 
         PrintedMrz.Forget();
         _chipFailed = false;
-        await _reload();
-        Ui.Toast(L.T("app.chip.done"));
+    }
+
+    /// <summary>Reads the chip of the passport in use again: its details open the chip, so nothing is typed.</summary>
+    /// <param name="done">Goes on once the home service has the chip.</param>
+    public static VerticalStackLayout ReadKnown(LivePage page, HomeApi api, IPassportChipReader reader, DocumentView passport, DateOnly birth, Func<Task> done, string lead)
+    {
+        var section = new ChipSection(page, reader, passport.IssuingCountry, () => Task.FromResult(true),
+            (progress, limit) => reader.ReadAsync(new MrzKey(passport.Number!, birth, passport.ExpiresOn), progress, async (read, ct) => await api.ChipChallengeAsync(read.Dg14, read.Dg15, ct), limit),
+            async chip =>
+            {
+                await SendAsync(api, chip);
+                await done();
+                Ui.Toast(L.T("app.chip.done"));
+            });
+        return new VerticalStackLayout { Spacing = 8, Children = { Ui.Note(lead), section } };
     }
 
     /// <summary>A new or changed phone does not have the chip's photo, which a trip needs. Shown only then.</summary>
     private VerticalStackLayout ReadAgain(DocumentView passport)
     {
-        var section = new ChipSection(_page, _reader, passport.IssuingCountry, () => Task.FromResult(true),
-            (progress, limit) => _reader.ReadAsync(new MrzKey(passport.Number!, _personal.DateOfBirth!.Value, passport.ExpiresOn), progress, async (read, ct) => await _api.ChipChallengeAsync(read.Dg14, read.Dg15, ct), limit),
-            TakeOverAsync);
-        var again = Ui.Opening(L.T("app.passport.readAgain"), new VerticalStackLayout { Spacing = 8, Children = { Ui.Note(L.T("app.passport.readAgainBody")), section } });
+        if (passport.Number is null || _personal.DateOfBirth is not { } birth)
+        {
+            return new VerticalStackLayout { IsVisible = false };
+        }
+
+        var again = Ui.Opening(L.T("app.passport.readAgain"), ReadKnown(_page, _api, _reader, passport, birth, _reload, L.T("app.passport.readAgainBody")));
         again.IsVisible = false;
         _ = ShowAsync();
         return again;
 
-        async Task ShowAsync() => again.IsVisible = passport.Number is not null && await ChipPortrait.RecallAsync() is null;
+        async Task ShowAsync() => again.IsVisible = await ChipPortrait.RecallAsync() is null;
     }
 
     private static VerticalStackLayout Facts(DocumentView passport)

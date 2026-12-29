@@ -93,7 +93,7 @@
   "app.face.unfinished": "The face check did not finish. Try again in good light, with one face in the frame.",
   "app.face.notLive": "The face check could not confirm a live person. Try again in good light, without glasses or a mask.",
   "app.identity.lead": "Take a selfie. Your country compares it with the photo in your passport. If the chip of your passport was not read, an officer checks the picture of its photo page afterwards.",
-  "app.identity.again": "Verify again",
+  "app.identity.chipFirst": "Your passport chip is read again first, then you take a new selfie.",
   "app.file.add": "Add file",
   "app.file.camera": "Take a picture",
   "app.file.gallery": "Choose a picture",

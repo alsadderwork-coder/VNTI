@@ -3,7 +3,7 @@ import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
 import { ApiError, message } from '@vnti/bff';
 import { api } from '#lib/server/api.js';
 import { i18n } from '#lib/i18n.js';
-import { beforeIdentityCheck, differing, MAX_PAGE_BYTES, underReview } from '#lib/profile/documents.js';
+import { beforeIdentityCheck, differing, identityReady, MAX_PAGE_BYTES, underReview } from '#lib/profile/documents.js';
 import { isOccupationGroup } from '#lib/profile/occupations.js';
 import { isEmploymentStatus, namesCompany, needsRole } from '#lib/profile/employment.js';
 import type { Locale } from '@vnti/ui/i18n';
@@ -361,7 +361,8 @@ export async function checkIdentity(cookies: Cookies, locale: Locale, faceToken:
 	} catch (error) {
 		return message(error);
 	}
-	if (profile.status === 'Active' || underReview(profile)) return null;
+	// ADR-086: a verified profile stays so when a repeated check does not pass; the answer says which it was.
+	if ((profile.status === 'Active' && profile.checkPassed !== false) || underReview(profile)) return null;
 	const { t, status } = i18n(locale);
 	const latest = new Map<string, ProfileView['evidence'][number]>();
 	for (const e of profile.evidence) {
@@ -379,7 +380,7 @@ export async function checkIdentity(cookies: Cookies, locale: Locale, faceToken:
 	};
 	const differs = (e: (typeof failed)[number]) => t('profile.identity.mismatch', { fields: differing(e.mismatches ?? []).map((m) => t(`profile.identity.field.${m}`)).join(locale === 'ar' ? '، ' : ', ') });
 	// One line per check, so the traveller sees which one failed and what to do about it.
-	return [t('profile.identity.failed'), ...failed.map((e) => (e.kind === 'DocumentDataMatch' && e.mismatches?.length ? differs(e) : `${status(e.kind)}: ${why(e)}`))].join('\n');
+	return [t('profile.identity.failed'), ...failed.map((e) => (e.kind === 'DocumentDataMatch' && e.mismatches?.length ? differs(e) : `${status(e.kind)}: ${why(e)}`)), ...(identityReady(profile) ? [t('profile.identity.earlierStands')] : [])].join('\n');
 }
 
 type NameInput = Pick<NameView, 'script' | 'purpose' | 'givenNames' | 'surname'> & { id?: string };

@@ -121,8 +121,27 @@ public sealed class RealFaceCaptureTests(PostgresFixture postgres)
         Assert.True(done.GetProperty("status").GetString() == "Active", done.ToString());
         Assert.Equal(("Passed", "vnti-home"), Evidence(done, "ChipPassiveAuthentication"));
 
-        // The same passport read again changes nothing, and the read is not kept.
+        // ADR-086: the traveller may check again, with the passport read again. A selfie of someone else leaves the earlier check as it was.
+        async Task<HttpResponseMessage> TryAsync(string who) => await home.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = api.Capture((await OpenAsync(home, ct)).GetProperty("tag").GetString()!, who) }, ct);
+        await RefusedAsync(await TryAsync("alice"), "chip", ct);
         Assert.Equal("Active", (await ReadAsync(await ReadChipAsync(chip), ct)).GetProperty("status").GetString());
+        var failed = await SelfieAsync("mallory");
+        Assert.Equal(("Active", false), (failed.GetProperty("status").GetString(), failed.GetProperty("identityCheckDue").GetBoolean()));
+        Assert.Equal("Active", (await SelfieAsync("alice")).GetProperty("status").GetString());
+
+        // The next application (here: after a discarded one) needs both again; what was read for the first no longer counts.
+        await using (var connection = new Npgsql.NpgsqlConnection(stack.VaultDatabase))
+        {
+            await connection.OpenAsync(ct);
+            await using var command = new Npgsql.NpgsqlCommand("UPDATE traveller SET identity_used_at = now(), version = version + 1", connection);
+            await command.ExecuteNonQueryAsync(ct);
+        }
+
+        var next = await home.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct);
+        Assert.Equal((true, false), (next.GetProperty("identityCheckDue").GetBoolean(), next.GetProperty("documents")[0].GetProperty("chipRead").GetBoolean()));
+        next = await ReadAsync(await ReadChipAsync(chip), ct);
+        Assert.Equal((true, true), (next.GetProperty("identityCheckDue").GetBoolean(), next.GetProperty("documents")[0].GetProperty("chipRead").GetBoolean()));
+        Assert.False((await SelfieAsync("alice")).GetProperty("identityCheckDue").GetBoolean());
     }
 
     [Fact]

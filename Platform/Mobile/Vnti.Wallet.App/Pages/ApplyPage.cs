@@ -170,6 +170,7 @@ public sealed class ApplyPage : LivePage
         await _api.AddCountriesAsync(open.Id, await SealedItems.OfAsync(_api, items), CancellationToken.None);
         Typed = false;
         Payments.JustSent = true;
+        ApplicationsPage.OpenCurrent = true;
         if (await Payments.CheckoutOfApplicationAsync(_api) is { } checkout)
         {
             Payments.JustSent = false;

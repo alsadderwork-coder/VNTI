@@ -63,7 +63,9 @@ public sealed record ProfileView(
     ContactDetails? Contact = null,
     IReadOnlyList<PhotoView>? Photos = null,
     PassportCheckView? PassportCheck = null,
-    ResidenceView? Residence = null);
+    ResidenceView? Residence = null,
+    bool IdentityCheckDue = false,
+    bool? CheckPassed = null);
 
 /// <summary>ADR-079: who is signed in, and whether an application was sent; the app's menu follows it.</summary>
 public sealed record TravellerSessionView(Guid Id, string Email, string? DisplayName, bool Applied);
