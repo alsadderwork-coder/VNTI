@@ -80,6 +80,9 @@ public class ApplicationRulesTests
         Assert.False(ApplicationRules.PassportReady(Profile("Incomplete", passport)));
         Assert.True(ApplicationRules.PassportReady(Profile("Incomplete", passport with { ChipRead = true })));
         Assert.True(ApplicationRules.PassportReady(Profile("Active", passport)));
+        // ADR-086: a new application reads it again.
+        Assert.False(ApplicationRules.PassportReady(Profile("Active", passport) with { IdentityCheckDue = true }));
+        Assert.True(ApplicationRules.PassportReady(Profile("Active", passport with { ChipRead = true }) with { IdentityCheckDue = true }));
         Assert.False(ApplicationRules.PassportReady(Profile("Incomplete", passport with { WithoutChip = true })));
         Assert.True(ApplicationRules.PassportReady(Profile("Incomplete", passport with { WithoutChip = true, HasPagePicture = true })));
         Assert.False(ApplicationRules.PassportReady(Profile("Incomplete", passport with { Status = "Removed" })));
@@ -104,6 +107,8 @@ public class ApplicationRulesTests
         Assert.Contains(texts.T("profile.identity.why.DocumentAuthenticity.not-on-register"), lines[1], StringComparison.Ordinal);
         Assert.Empty(ApplicationRules.IdentityProblem(profile with { Status = "Active" }, texts));
         Assert.Empty(ApplicationRules.IdentityProblem(profile with { Status = "DocumentReview" }, texts));
+        // ADR-086: a repeated check that failed is said, although the profile stays verified.
+        Assert.Equal(lines, ApplicationRules.IdentityProblem(profile with { Status = "Active", CheckPassed = false }, texts));
     }
 
     [Fact]
@@ -116,6 +121,13 @@ public class ApplicationRulesTests
         Assert.False(ApplicationRules.CanCheckIdentity(With(passport with { WithoutChip = true })));
         Assert.True(ApplicationRules.CanCheckIdentity(With(passport with { WithoutChip = true, HasPagePicture = true })));
         Assert.False(ApplicationRules.CanCheckIdentity(With(passport with { ChipRead = true }, "DocumentReview")));
+        // ADR-086: a repeated check starts with the chip, unless it was just read for a new application.
+        Assert.True(ApplicationRules.CanCheckIdentity(With(passport, "Active")));
+        Assert.True(ApplicationRules.ChipFirst(With(passport with { ChipRead = true }, "Active")));
+        Assert.True(ApplicationRules.ChipFirst(With(passport, "Active") with { IdentityCheckDue = true }));
+        Assert.False(ApplicationRules.ChipFirst(With(passport with { ChipRead = true }, "Active") with { IdentityCheckDue = true }));
+        Assert.False(ApplicationRules.ChipFirst(With(passport with { ChipRead = true })));
+        Assert.False(ApplicationRules.ChipFirst(With(passport with { WithoutChip = true, HasPagePicture = true }, "Active")));
         Assert.False(ApplicationRules.CanCheckIdentity(Profile("Incomplete", passport with { ChipRead = true })));
     }
 
@@ -161,6 +173,17 @@ public class ApplicationRulesTests
         var expired = Line("BB", "Expired");
         Assert.Equal(["JM", "BB"], ApplicationRules.Renewable(Submission(soon, later, expired), Now).Select(d => d.Destination));
         Assert.Equal(["BB"], ApplicationRules.Renewable(Submission(soon, expired, Line("JM", "InReview") with { RenewsDraftId = soon.Id }), Now).Select(d => d.Destination));
+        Assert.Equal(["JM"], ApplicationRules.Renewable(Submission(soon, Line("JM", "Withdrawn") with { RenewsDraftId = soon.Id }), Now).Select(d => d.Destination));
+    }
+
+    [Fact]
+    public void The_list_of_applications_says_what_waits_for_the_traveller()
+    {
+        var home = Line("JO", "PaymentRequired") with { Role = "HomeApproval", CheckoutUrl = "https://pay.test/1" };
+        var sub = Submission(Line("JM", "RequiresRelink"), home, Line("TT", "Granted") with { ValidUntil = Now.AddDays(10) }, Line("BB", "PaymentRequired")) with { Open = true };
+        Assert.Equal([("payment", "JO"), ("relink", "JM"), ("renew", "TT")], ApplicationRules.Waiting(sub, Now).Select(w => (w.Kind, w.Line.Destination)));
+        Assert.Equal(["JM", "TT", "BB"], ApplicationRules.CountriesOf(sub));
+        Assert.Equal([sub.FirstApprover], ApplicationRules.CountriesOf(sub with { Applications = [home] }));
     }
 
     [Fact]

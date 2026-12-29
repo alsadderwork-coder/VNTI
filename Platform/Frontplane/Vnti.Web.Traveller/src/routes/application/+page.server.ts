@@ -9,7 +9,7 @@ import { clearFlow, HOME, readFlow, steps, writeFlow, type Step } from '#lib/ser
 import * as profileActions from '#lib/server/profile-actions.js';
 import { applicationCheckout } from '#lib/server/checkout.js';
 import { leaveTo } from '#lib/server/leave.js';
-import { homeApprovalAsking, passportReady } from '#lib/profile/documents.js';
+import { homeApprovalAsking, identityReady, passportReady } from '#lib/profile/documents.js';
 import { controlsOf, formFor } from '@vnti/ui/applicant-form.svelte';
 import { i18n } from '#lib/i18n.js';
 import type { CatalogueItem, CountryProfile, DocumentTypeView, Employer, FirstApprovalPreview, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
@@ -66,11 +66,13 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		details: !!c.profile.personal && passportReady(c.profile),
 		countries: chosen.length > 0,
 		requirements: chosen.length > 0 && missingDocs.length === 0 && !employerMissing && !answersMissing,
-		identity: c.profile.status === 'Active',
+		identity: identityReady(c.profile),
 		review: false
 	};
 	const firstOpen = steps.find((s) => !done[s]) ?? 'review';
-	const asked = (url.searchParams.get('step') ?? firstOpen) as Step;
+	// ADR-086: a new application after an earlier one starts at its first step, with what is known filled in.
+	const again = c.profile.identityCheckDue && flow.countries.length === 0;
+	const asked = (url.searchParams.get('step') ?? (again ? 'details' : firstOpen)) as Step;
 	const reachable = steps.slice(0, steps.indexOf(firstOpen) + 1);
 	const step: Step = steps.includes(asked) && reachable.includes(asked) ? asked : firstOpen;
 	return {
@@ -128,7 +130,7 @@ export const actions: Actions = {
 		const go = goTo(await event.request.clone().formData());
 		const result = await profileActions.saveDetails(event);
 		if ('status' in result) return result;
-		redirect(303, go ? `/application?step=${go}` : '/application');
+		redirect(303, `/application?step=${go ?? 'next'}`);
 	},
 	personal: profileActions.savePersonal,
 	document: profileActions.saveDocument,

@@ -72,6 +72,7 @@ export const opAr = {
 	"trips.status.Clear": "مصرّح",
 	"trips.status.ActionNeeded": "يلزم إجراء",
 	"trips.status.NoAnswerInTime": "لا رد في الوقت",
+	"trips.status.WaitingEntryRight": "بانتظار حق الدخول",
 	"trips.destination": "الوجهة",
 	"trips.traveller": "المسافر",
 	"trips.arrival": "الوصول",

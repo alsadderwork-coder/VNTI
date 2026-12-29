@@ -17,7 +17,7 @@
 
 	let { data }: PageProps = $props();
 	const { t, f } = $derived(i18n(page.data.locale));
-	const variant = (s: string) => (s === 'Clear' ? 'success' : s === 'ActionNeeded' ? 'destructive' : s === 'NoAnswerInTime' ? 'outline' : 'warning') as never;
+	const variant = (s: string) => (s === 'Clear' ? 'success' : s === 'ActionNeeded' ? 'destructive' : s === 'NoAnswerInTime' || s === 'WaitingEntryRight' ? 'outline' : 'warning') as never;
 	const tabHref = (tab: string) => `/trips?tab=${tab}`;
 </script>
 
@@ -43,7 +43,7 @@
 		<DateRange range={data.range} />
 		<Label>{t('apps.status')}<Select name="status" value={data.status}>
 			<option value="">{t('apps.all')}</option>
-			{#each ['Checking', 'Clear', 'ActionNeeded', 'NoAnswerInTime'] as s (s)}<option value={s}>{t(`trips.status.${s}`)}</option>{/each}
+			{#each ['Checking', 'Clear', 'ActionNeeded', 'NoAnswerInTime', ...(data.tab === 'ours' ? ['WaitingEntryRight'] : [])] as s (s)}<option value={s}>{t(`trips.status.${s}`)}</option>{/each}
 		</Select></Label>
 		{#if data.tab === 'ours'}<Label>{t('trips.destination')}<Input name="destination" value={data.destination} maxlength={2} placeholder="JM" /></Label>{/if}
 	</FilterCard>

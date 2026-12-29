@@ -191,7 +191,7 @@ public sealed class SvcScheduledJobs(
         if (!openTask)
         {
             var instance = await session.Query<WorkflowInstance>().SingleAsync(i => i.ApplicationId == application.Id, cancellationToken);
-            await session.SaveAsync(ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, SvcScreening.RescreeningStep, Core.Services.Security.Roles.Officer, timeProvider.GetUtcNow()), cancellationToken);
+            await CaseClaims.OpenAsync(session, ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, SvcScreening.RescreeningStep, Core.Services.Security.Roles.Officer, timeProvider.GetUtcNow()), timeProvider.GetUtcNow(), cancellationToken);
         }
 
         await audit.AppendAsync(session, new AuditEntry(Actor, "rescreening.review-opened", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: $"{changed.Count} new or changed hit(s); authorisation unchanged until an officer acts"), cancellationToken);

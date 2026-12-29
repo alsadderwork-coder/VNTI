@@ -7,7 +7,7 @@ import { P, HP, can } from '#lib/permissions.js';
 import type { ArrivingTrip, OurTravellerTrip } from '#lib/types.js';
 import type { PageServerLoad } from './$types';
 
-const statuses = ['Checking', 'Clear', 'ActionNeeded', 'NoAnswerInTime'];
+const statuses = ['Checking', 'Clear', 'ActionNeeded', 'NoAnswerInTime', 'WaitingEntryRight'];
 
 /**
  * OP item 16: Trip clearances. "Coming to us" (this country as destination, its own trip checks only) and "Our travellers"

@@ -49,7 +49,7 @@ public sealed class TravellerTripsController : ControllerBase
         return Results.NoContent();
     }
 
-    // ADR-074: entry rights (the destination's own visa through its eVisa system) asked for at trip time.
+    // ADR-074: entry rights (the destination's own visa through its eVisa system) asked for with a trip (ADR-087: POST trips).
     [HttpGet("entry-rights")]
     [RequiredPermission(Permissions.ProfileSelf)]
     public async Task<IResult> EntryRights([FromServices] SvcTravellerEntryRights svc, CancellationToken ct)
@@ -57,14 +57,4 @@ public sealed class TravellerTripsController : ControllerBase
         var user = User;
         return Results.Ok(await svc.ListAsync(user.AccountId(), ct));
     }
-
-    [HttpPost("entry-rights")]
-    [RequiredPermission(Permissions.ProfileSelf)]
-    public async Task<IResult> RequestEntryRight([FromBody] EntryRightRequestInput input, [FromServices] SvcTravellerEntryRights svc, CancellationToken ct)
-    {
-        var user = User;
-        return Results.Ok(await svc.RequestAsync(user.AccountId(), input.DraftId, input.TypeCode, ct));
-    }
 }
-
-public sealed record EntryRightRequestInput(Guid DraftId, string TypeCode);

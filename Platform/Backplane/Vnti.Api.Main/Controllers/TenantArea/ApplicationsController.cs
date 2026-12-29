@@ -76,7 +76,7 @@ public sealed class ApplicationsController : ControllerBase
     public async Task<IResult> Get([FromRoute] Guid id, [FromServices] SvcCaseReview svc, CancellationToken ct)
     {
         var user = User;
-        return Results.Ok(await svc.GetAsync(id, user.Subject(), ct));
+        return Results.Ok(await svc.GetAsync(id, user.Subject(), user.RoleOf(), ct));
     }
 
     // ADR-040: one document received with the application, audited; served as a download, never rendered inline.
@@ -170,7 +170,7 @@ public sealed class ApplicationsController : ControllerBase
     public async Task<IResult> Resolve([FromRoute] Guid id, [FromRoute] Guid hitId, [FromBody] ScreeningResolutionInput input, [FromServices] SvcScreening svc, CancellationToken ct)
     {
         var user = User;
-        return Results.Ok(await svc.ResolveAsync(id, hitId, input, user.Subject(), ct, user.Holds(Permissions.ApplicationsSupervise)));
+        return Results.Ok(await svc.ResolveAsync(id, hitId, input, user.Subject(), ct));
     }
 
     // Cross-country data requests (FR-FED-003..006).

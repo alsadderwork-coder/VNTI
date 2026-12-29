@@ -22,6 +22,9 @@ export const pagePortrait = (profile: Pick<ProfileView, 'documents'>) => {
 	return passport ? `/files/passport-portrait/${passport.id}` : null;
 };
 
+/** The identity check of this application is done (ADR-086): one made for an earlier application does not count. */
+export const identityReady = (profile: Pick<ProfileView, 'status' | 'identityCheckDue'>) => profile.status === 'Active' && !profile.identityCheckDue;
+
 /** Someone of the home country is looking at the profile: the traveller waits. */
 export const underReview = (profile: Pick<ProfileView, 'status'>) => ['DuplicateReview', 'ContinuityReview', 'DocumentReview'].includes(profile.status);
 

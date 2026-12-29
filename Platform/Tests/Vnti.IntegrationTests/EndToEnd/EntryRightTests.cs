@@ -1,19 +1,25 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using Vnti.Api.Common;
+using Vnti.Api.Common.Federation;
+using Vnti.Infra.NHibernate;
+using Vnti.Infra.Services.Trips;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
 /// ADR-074: the traveller pays one application fee to the country that hosts the profile; at trip time a nationality
-/// that needs a visa buys an entry right, which the destination issues through its own eVisa system (simulated). Trip
-/// clearance waits for an issued right; each border entry uses one entry. Synthetic data only: JM's entry types for
+/// that needs a visa buys an entry right, which the destination issues through its own eVisa system (simulated). ADR-087:
+/// the trip's identity check comes first, then the trip waits for the right and goes for clearance once it is issued; each border entry uses one entry. Synthetic data only: JM's entry types for
 /// JOR nationals are demo values, not Jamaica's visa policy.
 /// </summary>
 public sealed class EntryRightTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task A_visa_national_buys_an_entry_right_before_trip_clearance_and_an_entry_uses_it()
+    public async Task A_trip_checks_identity_first_waits_for_its_entry_right_and_an_entry_uses_it()
     {
         // The country pack publishes JM's home approval, whose fee JM charges as the country hosting this visitor's profile.
         await using var stack = await PilotStack.StartAsync(postgres, (_, builder) => builder.UseSetting("Seed:CountryPack", "true"));
@@ -37,35 +43,74 @@ public sealed class EntryRightTests(PostgresFixture postgres)
         Assert.Equal("Completed", submission.GetProperty("main").GetString());
         Assert.Equal("Approved", submission.GetProperty("subStatus").GetString());
 
-        // Get clearance offers JM's entry types to a JOR national and refuses the trip until one is issued.
-        var option = (await home.GetFromJsonAsync<JsonElement>("/api/traveller/trips/options", ct)).EnumerateArray().Single(o => o.GetProperty("draftId").GetGuid() == draftId);
+        // Get clearance offers JM's entry types to a JOR national, and a trip without one chosen is refused.
+        async Task<JsonElement> OptionAsync() => (await home.GetFromJsonAsync<JsonElement>("/api/traveller/trips/options", ct)).EnumerateArray().Single(o => o.GetProperty("draftId").GetGuid() == draftId);
+        var option = await OptionAsync();
         Assert.False(option.GetProperty("entryRightReady").GetBoolean());
         Assert.Equal(["tourist-30", "business-multi"], option.GetProperty("entryTypes").EnumerateArray().Select(e => e.GetProperty("code").GetString()).ToArray());
         var departure = DateTimeOffset.UtcNow.AddHours(3);
-        object Trip() => new { draftId, mode = "air", arrivalDate = DateOnly.FromDateTime(departure.UtcDateTime), departureAt = departure, purpose = "business", stayDays = 7, faceToken = $"face-{Guid.NewGuid():N}" };
-        var refused = await home.PostAsJsonAsync("/api/traveller/trips", Trip(), ct);
+        Task<HttpResponseMessage> AddAsync(string? entryType, string? face = null) => home.PostAsJsonAsync("/api/traveller/trips",
+            new { draftId, mode = "air", arrivalDate = DateOnly.FromDateTime(departure.UtcDateTime), departureAt = departure, purpose = "business", stayDays = 7, faceToken = face ?? $"face-{Guid.NewGuid():N}", entryType }, ct);
+        async Task<JsonElement> AddedAsync(string? entryType)
+        {
+            var response = await AddAsync(entryType);
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(ct));
+            return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        }
+
+        async Task<JsonElement[]> RightsAsync() => [.. (await home.GetFromJsonAsync<JsonElement>("/api/traveller/entry-rights", ct)).EnumerateArray()];
+        async Task<JsonElement> TripAsync(Guid id) => (await home.GetFromJsonAsync<JsonElement>("/api/traveller/trips", ct)).EnumerateArray().Single(t => t.GetProperty("id").GetGuid() == id);
+        var refused = await AddAsync(null);
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Contains("entry-right-required", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
-        Assert.Equal(HttpStatusCode.BadRequest, (await home.PostAsJsonAsync("/api/traveller/entry-rights", new { draftId, typeCode = "diplomatic" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await AddAsync("diplomatic")).StatusCode);
 
-        // The traveller picks tourist-30; JM answers with its own checkout; a second request for the same type is refused.
-        (await home.PostAsJsonAsync("/api/traveller/entry-rights", new { draftId, typeCode = "tourist-30" }, ct)).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Conflict, (await home.PostAsJsonAsync("/api/traveller/entry-rights", new { draftId, typeCode = "tourist-30" }, ct)).StatusCode);
+        // ADR-087: the identity check comes before the payment. A failed one asks for no entry right.
+        Assert.Equal(HttpStatusCode.BadRequest, (await AddAsync("tourist-30", "selfie-nomatch")).StatusCode);
+        Assert.Empty(await RightsAsync());
+
+        // Passed: the trip waits, JM answers with its own checkout, and a second trip cannot wait next to it.
+        var trip = await AddedAsync("tourist-30");
+        Assert.Equal("waitingEntryRight", trip.GetProperty("status").GetString());
+        Assert.True(trip.GetProperty("identityRechecked").GetBoolean());
+        var second = await AddAsync("tourist-30");
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        Assert.Contains("trip-waiting", await second.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
         var due = await WaitForRightAsync(home, "payment-required", ct);
         Assert.Equal(15500m, due.GetProperty("quote").GetProperty("total").GetDecimal());
         Assert.Equal("JMD", due.GetProperty("quote").GetProperty("currency").GetString());
+
+        // A departure that passes before the right is paid ends the trip and says why.
+        await ExecuteAsync(stack.VaultDatabase, "UPDATE traveller_trip SET departure_at = now() - interval '1 minute' WHERE status = 'WaitingEntryRight'", ct);
+        await stack.Home.Services.GetRequiredService<HomeJobsWorker>().RunOnceAsync(ct);
+        var late = await TripAsync(trip.GetProperty("id").GetGuid());
+        Assert.Equal("actionNeeded", late.GetProperty("status").GetString());
+        Assert.Equal("entry-right-late", late.GetProperty("reasons")[0].GetString());
+
+        // A trip removed while it waits leaves the request open; the next trip of the same type joins it instead of paying twice.
+        trip = await AddedAsync("tourist-30");
+        Assert.Equal(due.GetProperty("id").GetGuid(), trip.GetProperty("entryRight").GetProperty("id").GetGuid());
+        (await home.DeleteAsync($"/api/traveller/trips/{trip.GetProperty("id").GetGuid()}", ct)).EnsureSuccessStatusCode();
+        trip = await AddedAsync("tourist-30");
+        Assert.Equal(due.GetProperty("id").GetGuid(), trip.GetProperty("entryRight").GetProperty("id").GetGuid());
+        Assert.Single(await RightsAsync());
+
+        // Paid: JM's eVisa system issues it, and the waiting trip goes for clearance by itself.
         var checkoutId = due.GetProperty("checkoutUrl").GetString()!.Split('/').Last();
         (await sim.PostAsync($"/payments/v1/checkouts/{checkoutId}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
-
-        // Paid: JM's eVisa system issues it; the trip clearance is now accepted.
         var issued = await WaitForRightAsync(home, "issued", ct);
         Assert.StartsWith("JM-EV-", issued.GetProperty("number").GetString(), StringComparison.Ordinal);
         Assert.False(string.IsNullOrEmpty(issued.GetProperty("evisaReference").GetString()));
         Assert.Equal(1, issued.GetProperty("entriesAllowed").GetInt32());
         Assert.Equal(0, issued.GetProperty("entriesUsed").GetInt32());
-        Assert.True((await home.GetFromJsonAsync<JsonElement>("/api/traveller/trips/options", ct)).EnumerateArray().Single(o => o.GetProperty("draftId").GetGuid() == draftId).GetProperty("entryRightReady").GetBoolean());
-        var trip = await home.PostAsJsonAsync("/api/traveller/trips", Trip(), ct);
-        Assert.True(trip.IsSuccessStatusCode, await trip.Content.ReadAsStringAsync(ct));
+        Assert.True((await OptionAsync()).GetProperty("entryRightReady").GetBoolean());
+        var sent = trip.GetProperty("id").GetGuid();
+        await PilotStack.WaitForAsync(() => TripAsync(sent), t => t.GetProperty("status").GetString() is "clear" or "actionNeeded", "JM's answer to the trip that waited");
+        Assert.NotEqual(JsonValueKind.Null, (await TripAsync(sent)).GetProperty("checkedAt").ValueKind);
+
+        // With a usable right the next trip needs no type and no payment, only its own check.
+        Assert.Equal("checking", (await AddedAsync(null)).GetProperty("status").GetString());
+        Assert.Single(await RightsAsync());
 
         // One entry at JM's border uses the single entry.
         var entry = await (await sim.PostAsJsonAsync("/border/v1/JM/crossings", new { documentNumber = passport, issuingCountry = "JOR", direction = "Entry", at = DateTimeOffset.UtcNow, eventId = $"er-{Guid.NewGuid():N}"[..16], timeZone = "America/Jamaica" }, ct))
@@ -73,7 +118,30 @@ public sealed class EntryRightTests(PostgresFixture postgres)
         Assert.Equal(1, entry.GetProperty("linked").GetInt32());
         var used = await WaitForRightAsync(home, "used-up", ct);
         Assert.Equal(1, used.GetProperty("entriesUsed").GetInt32());
-        Assert.False((await home.GetFromJsonAsync<JsonElement>("/api/traveller/trips/options", ct)).EnumerateArray().Single(o => o.GetProperty("draftId").GetGuid() == draftId).GetProperty("entryRightReady").GetBoolean());
+        Assert.False((await OptionAsync()).GetProperty("entryRightReady").GetBoolean());
+
+        // JM does not issue the next one: the trip that waits for it ends with that reason and is never sent.
+        trip = await AddedAsync("business-multi");
+        var rightId = trip.GetProperty("entryRight").GetProperty("id").GetGuid();
+        await PilotStack.WaitForAsync(RightsAsync, r => r.Any(x => x.GetProperty("id").GetGuid() == rightId && x.GetProperty("status").GetString() == "payment-required"), "second entry right to pay");
+        using (var scope = stack.Home.Services.CreateScope())
+        {
+            await ExecuteAsync(stack.VaultDatabase, $"UPDATE traveller_entry_right SET status = 'refused' WHERE id = '{rightId}'", ct);
+            await scope.ServiceProvider.GetRequiredService<SvcTrips>().FollowEntryRightAsync(rightId, ct);
+            await scope.ServiceProvider.GetRequiredKeyedService<UnitOfWork>(MessageDispatcher.VaultStoreKey).CommitAsync(ct);
+        }
+
+        var ended = await TripAsync(trip.GetProperty("id").GetGuid());
+        Assert.Equal("actionNeeded", ended.GetProperty("status").GetString());
+        Assert.Equal("entry-right-refused", ended.GetProperty("reasons")[0].GetString());
+    }
+
+    private static async Task ExecuteAsync(string database, string sql, CancellationToken ct)
+    {
+        await using var connection = new NpgsqlConnection(database);
+        await connection.OpenAsync(ct);
+        await using var command = new NpgsqlCommand(sql, connection);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync(ct));
     }
 
     private static Task<JsonElement> WaitForRightAsync(HttpClient home, string status, CancellationToken ct) =>

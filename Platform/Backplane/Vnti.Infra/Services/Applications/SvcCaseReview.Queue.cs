@@ -1,9 +1,11 @@
+using NHibernate;
 using NHibernate.Linq;
 using Vnti.Core.Domain.Common;
 using Vnti.Core.Domain.Constants;
 using Vnti.Core.Domain.Entities;
 using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services;
+using Vnti.Core.Services.Applications;
 using Vnti.Core.Services.Common;
 using Vnti.Core.Services.Security;
 using Vnti.Infra.Services.Audit;
@@ -144,7 +146,7 @@ public sealed partial class SvcCaseReview
         }
         else if (q.View == ViewUnclaimed)
         {
-            query = query.Where(a => tasks.Any(t => t.ApplicationId == a.Id && t.Status == ReviewTaskStatus.Open));
+            query = query.Where(a => tasks.Any(t => t.ApplicationId == a.Id && t.Status == ReviewTaskStatus.Open) && !tasks.Any(t => t.ApplicationId == a.Id && t.Status == ReviewTaskStatus.Claimed));
         }
 
         var total = await query.CountAsync(cancellationToken);
@@ -160,8 +162,9 @@ public sealed partial class SvcCaseReview
         var names = await staff.NamesAsync(open.Select(t => t.ClaimedBy), cancellationToken);
         return (applications.Select(a =>
         {
-            var task = open.FirstOrDefault(t => t.ApplicationId == a.Id);
-            return Summarise(a, task) with { Claimant = task?.ClaimedBy is { } by ? names[by] : null };
+            var tasks = open.Where(t => t.ApplicationId == a.Id).ToList();
+            var claimedBy = tasks.Select(t => t.ClaimedBy).FirstOrDefault(c => c is not null);
+            return Summarise(a, CaseClaims.Shown(tasks), claimedBy) with { Claimant = claimedBy is null ? null : names[claimedBy] };
         }).ToList(), total);
     }
 
@@ -197,28 +200,70 @@ public sealed partial class SvcCaseReview
         return held;
     }
 
+    private async Task<bool> MayTakeAnyAsync(IReadOnlyList<ReviewTask> tasks, string actor, string role, CancellationToken cancellationToken)
+    {
+        var held = await HeldRolesAsync(actor, role, cancellationToken);
+        return tasks.Any(t => MayTake(t, held));
+    }
+
     private static bool MayTake(ReviewTask task, IReadOnlyCollection<string> held) =>
         held.Contains(task.RequiredRole) || held.Contains(Roles.Supervisor) || held.Contains(Roles.TechnicalAdmin);
 
+    /// <summary>ADR-085: claims the case: every open task on it the person may take, or the case itself when none is open.</summary>
     public async Task ClaimAsync(Guid applicationId, string actor, string role, CancellationToken cancellationToken)
     {
-        var task = await OpenTaskAsync(applicationId, cancellationToken);
-        if (!MayTake(task, await HeldRolesAsync(actor, role, cancellationToken)))
+        var session = unitOfWork.Session;
+        var application = await session.GetAsync<DestinationApplication>(applicationId, LockMode.Upgrade, cancellationToken) ?? throw ServiceProblemException.NotFound("application");
+        var open = await CaseClaims.OpenTasksAsync(session, applicationId, cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        if (open.Count == 0)
         {
-            throw new ServiceProblemException(ProblemKind.Forbidden, "role", $"this task needs the {task.RequiredRole} role");
+            open = [await ControlTaskAsync(application, now, cancellationToken)];
         }
 
-        if (task.Status == ReviewTaskStatus.Claimed && task.ClaimedBy != actor)
+        var held = await HeldRolesAsync(actor, role, cancellationToken);
+        var may = open.Where(t => MayTake(t, held)).ToList();
+        if (may.Count == 0)
+        {
+            throw new ServiceProblemException(ProblemKind.Forbidden, "role", $"this task needs the {open[0].RequiredRole} role");
+        }
+
+        if (open.Any(t => t.Status == ReviewTaskStatus.Claimed && t.ClaimedBy != actor))
         {
             throw ServiceProblemException.Conflict("claimed", "another officer has claimed this case");
         }
 
-        var now = timeProvider.GetUtcNow();
-        task.Status = ReviewTaskStatus.Claimed;
-        task.ClaimedBy = actor;
-        task.ClaimedAt ??= now;
-        task.LastActivityAt = now;
-        await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "review-task.claimed", AuditOutcomes.Succeeded, TargetType: nameof(ReviewTask), TargetId: task.Id.ToString()), cancellationToken);
+        await ClaimTasksAsync(may, actor, now, null, cancellationToken);
+    }
+
+    /// <summary>The task that carries a claim on a case nothing is open on; refused when there is nothing left to do on it.</summary>
+    private async Task<ReviewTask> ControlTaskAsync(DestinationApplication application, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var instance = await session.Query<WorkflowInstance>().SingleOrDefaultAsync(i => i.ApplicationId == application.Id, cancellationToken);
+        if (instance is null || !await MayControlAsync(application, cancellationToken))
+        {
+            throw ServiceProblemException.Conflict("no-task", "this application has no open review task");
+        }
+
+        var task = ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, CaseClaims.ControlStep, Roles.Officer, now);
+        await session.SaveAsync(task, cancellationToken);
+        return task;
+    }
+
+    /// <summary>Whether something can still be done on a case without an open task: it is not final, or a hit or a trip on it waits for a person.</summary>
+    private async Task<bool> MayControlAsync(DestinationApplication application, CancellationToken cancellationToken) =>
+        !ApplicationLifecycle.IsFinal(application.Status)
+        || await unitOfWork.Session.Query<ScreeningHit>().AnyAsync(h => h.ApplicationId == application.Id && h.Status == ScreeningHitStatus.Unresolved, cancellationToken)
+        || await unitOfWork.Session.Query<TripCheck>().AnyAsync(c => c.ApplicationId == application.Id && c.Status == TripCheckStatus.AwaitingOfficer, cancellationToken);
+
+    private async Task ClaimTasksAsync(IEnumerable<ReviewTask> tasks, string actor, DateTimeOffset now, string? how, CancellationToken cancellationToken)
+    {
+        foreach (var task in tasks)
+        {
+            CaseClaims.Claim(task, actor, now);
+            await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "review-task.claimed", AuditOutcomes.Succeeded, TargetType: nameof(ReviewTask), TargetId: task.Id.ToString(), Reason: how), cancellationToken);
+        }
     }
 
     /// <summary>Whether "Claim next" has a case to give this person; the queue shows the button only then (Ahmad, 25 December 2026).</summary>
@@ -226,7 +271,8 @@ public sealed partial class SvcCaseReview
     {
         var held = await HeldRolesAsync(actor, role, cancellationToken);
         var any = held.Contains(Roles.Supervisor) || held.Contains(Roles.TechnicalAdmin);
-        return await unitOfWork.Session.Query<ReviewTask>().AnyAsync(t => t.Status == ReviewTaskStatus.Open && (any || held.Contains(t.RequiredRole)), cancellationToken);
+        return await unitOfWork.Session.Query<ReviewTask>().AnyAsync(t => t.Status == ReviewTaskStatus.Open && (any || held.Contains(t.RequiredRole))
+            && !unitOfWork.Session.Query<ReviewTask>().Any(h => h.ApplicationId == t.ApplicationId && h.Status == ReviewTaskStatus.Claimed), cancellationToken);
     }
 
     /// <summary>
@@ -242,6 +288,7 @@ public sealed partial class SvcCaseReview
         var roleFilter = any ? string.Empty : "AND t.required_role IN (:roles) ";
         var sql = "SELECT CAST(t.id AS text) AS task_id FROM review_task t JOIN destination_application a ON a.id = t.application_id "
             + $"WHERE t.status = 'Open' {roleFilter}"
+            + "AND NOT EXISTS (SELECT 1 FROM review_task h WHERE h.application_id = t.application_id AND h.status = 'Claimed') "
             + "ORDER BY (a.decision_due_at IS NULL), a.decision_due_at, a.priority DESC, a.expedited DESC, a.received_at, a.id "
             + "LIMIT 1 FOR UPDATE OF t SKIP LOCKED";
         var query = session.CreateSQLQuery(sql).AddScalar("task_id", global::NHibernate.NHibernateUtil.String);
@@ -257,25 +304,23 @@ public sealed partial class SvcCaseReview
         }
 
         var task = await session.GetAsync<ReviewTask>(Guid.Parse(found), cancellationToken);
-        var now = timeProvider.GetUtcNow();
-        task.Status = ReviewTaskStatus.Claimed;
-        task.ClaimedBy = actor;
-        task.ClaimedAt = now;
-        task.LastActivityAt = now;
-        await audit.AppendAsync(session, new AuditEntry(actor, "review-task.claimed", AuditOutcomes.Succeeded, TargetType: nameof(ReviewTask), TargetId: task.Id.ToString(), Reason: "claim next"), cancellationToken);
+        // ADR-085: the claim covers the case, so the other open tasks this person may take go with it.
+        var tasks = (await CaseClaims.OpenTasksAsync(session, task.ApplicationId, cancellationToken)).Where(t => t.Id == task.Id || MayTake(t, held));
+        await ClaimTasksAsync(tasks, actor, timeProvider.GetUtcNow(), "claim next", cancellationToken);
         return task.ApplicationId;
     }
 
     /// <summary>The person who claimed a case lets go of it (ADR-055), or a supervisor releases anyone's claim with a reason (OP item 7).</summary>
     public async Task ReleaseAsync(Guid applicationId, string actor, CancellationToken cancellationToken, bool supervisor = false, string? reason = null)
     {
-        var task = await OpenTaskAsync(applicationId, cancellationToken);
-        if (task.Status != ReviewTaskStatus.Claimed)
+        var claimed = (await CaseClaims.OpenTasksAsync(unitOfWork.Session, applicationId, cancellationToken)).Where(t => t.Status == ReviewTaskStatus.Claimed).ToList();
+        if (claimed.Count == 0)
         {
             throw ServiceProblemException.Conflict("not-claimed", "the case is not claimed");
         }
 
-        var own = task.ClaimedBy == actor;
+        var mine = claimed.Where(t => t.ClaimedBy == actor).ToList();
+        var own = mine.Count > 0;
         if (!own && !supervisor)
         {
             throw ServiceProblemException.Conflict("not-claimed-by-you", "only the person who claimed the case, or a supervisor, can release it");
@@ -286,13 +331,13 @@ public sealed partial class SvcCaseReview
             throw ServiceProblemException.Invalid("reason-required", "releasing another person's claim needs a reason");
         }
 
-        var previous = task.ClaimedBy;
-        task.Status = ReviewTaskStatus.Open;
-        task.ClaimedBy = null;
-        task.ClaimedAt = null;
-        task.LastActivityAt = null;
-        await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, own ? "review-task.released" : "review-task.released-by-supervisor", AuditOutcomes.Succeeded, TargetType: nameof(ReviewTask), TargetId: task.Id.ToString(),
-            Reason: own ? reason : $"claim of {previous} released: {reason!.Trim()}"), cancellationToken);
+        foreach (var task in own ? mine : claimed)
+        {
+            var previous = task.ClaimedBy;
+            CaseClaims.Release(task, timeProvider.GetUtcNow());
+            await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, own ? "review-task.released" : "review-task.released-by-supervisor", AuditOutcomes.Succeeded, TargetType: nameof(ReviewTask), TargetId: task.Id.ToString(),
+                Reason: own ? reason : $"claim of {previous} released: {reason!.Trim()}"), cancellationToken);
+        }
     }
 
     /// <summary>OP item 7: a supervisor gives a claimed or unclaimed case to a named staff member who may take its task, with a reason.</summary>
@@ -332,47 +377,31 @@ public sealed partial class SvcCaseReview
             throw ServiceProblemException.Invalid("assignee-unknown", "the person is not an active staff member of this country");
         }
 
-        if (!MayTake(task, await HeldRolesAsync(account.Id.ToString(), account.Role, cancellationToken)))
+        var held = await HeldRolesAsync(account.Id.ToString(), account.Role, cancellationToken);
+        if (!MayTake(task, held))
         {
             throw ServiceProblemException.Invalid("assignee-role", $"this task needs the {task.RequiredRole} role");
         }
 
+        // ADR-085: the whole case changes hands; a task the new holder may not take is open again.
         var now = timeProvider.GetUtcNow();
-        var previous = task.ClaimedBy;
-        task.Status = ReviewTaskStatus.Claimed;
-        task.ClaimedBy = account.Id.ToString();
-        task.ClaimedAt = now;
-        task.LastActivityAt = now;
-        await audit.AppendAsync(session, new AuditEntry(actor, "review-task.reassigned", AuditOutcomes.Succeeded, TargetType: nameof(ReviewTask), TargetId: task.Id.ToString(),
-            Reason: $"{previous ?? "unclaimed"} -> {account.Id}: {reason.Trim()}"), cancellationToken);
-    }
-
-    /// <summary>
-    /// OP item 6: a decision, an information request or a hit resolution needs the open task claimed by the person acting
-    /// (or, for hits, a supervisor). With no open officer task (for example a refusal while information is requested) there is nothing to claim.
-    /// </summary>
-    internal async Task<ReviewTask?> RequireClaimAsync(Guid applicationId, string actor, bool supervisorMay, CancellationToken cancellationToken)
-    {
-        var task = await unitOfWork.Session.Query<ReviewTask>().Where(t => t.ApplicationId == applicationId && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed)).FirstOrDefaultAsync(cancellationToken);
-        if (task is null)
+        foreach (var open in await CaseClaims.OpenTasksAsync(session, applicationId, cancellationToken))
         {
-            return null;
-        }
+            var previous = open.ClaimedBy;
+            if (!MayTake(open, held))
+            {
+                if (previous is not null)
+                {
+                    CaseClaims.Release(open, now);
+                }
 
-        if (task.Status == ReviewTaskStatus.Claimed && task.ClaimedBy == actor)
-        {
-            task.LastActivityAt = timeProvider.GetUtcNow();
-            return task;
-        }
+                continue;
+            }
 
-        if (supervisorMay)
-        {
-            return task;
+            CaseClaims.Claim(open, account.Id.ToString(), now);
+            await audit.AppendAsync(session, new AuditEntry(actor, "review-task.reassigned", AuditOutcomes.Succeeded, TargetType: nameof(ReviewTask), TargetId: open.Id.ToString(),
+                Reason: $"{previous ?? "unclaimed"} -> {account.Id}: {reason.Trim()}"), cancellationToken);
         }
-
-        throw task.Status == ReviewTaskStatus.Open
-            ? ServiceProblemException.Conflict("claim-first", "claim the case before acting on it")
-            : ServiceProblemException.Conflict("claimed", "another officer has claimed this case");
     }
 
     /// <summary>OP item 7: releases claims idle longer than the country's setting. Run by the node's job worker.</summary>
@@ -390,10 +419,7 @@ public sealed partial class SvcCaseReview
         foreach (var task in idle)
         {
             var previous = task.ClaimedBy;
-            task.Status = ReviewTaskStatus.Open;
-            task.ClaimedBy = null;
-            task.ClaimedAt = null;
-            task.LastActivityAt = null;
+            CaseClaims.Release(task, timeProvider.GetUtcNow());
             await audit.AppendAsync(session, new AuditEntry("system:claim-release", "review-task.released-idle", AuditOutcomes.Succeeded, TargetType: nameof(ReviewTask), TargetId: task.Id.ToString(),
                 Reason: $"claim of {previous} idle over {hours} hours"), cancellationToken);
         }

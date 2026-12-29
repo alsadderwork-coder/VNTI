@@ -39,7 +39,8 @@ if ! adb shell pidof "$package" > /dev/null; then
   grep -n -A20 "FATAL EXCEPTION" "$out/logcat.txt" >&2 || true
   exit 1
 fi
-if grep -q "FATAL EXCEPTION" "$out/logcat.txt"; then
+# Only a crash of the app counts: uiautomator, which reads the screen, can crash while it closes (29 December 2026).
+if grep -q "AndroidRuntime: Process: $package," "$out/logcat.txt"; then
   grep -n -A20 "FATAL EXCEPTION" "$out/logcat.txt" >&2
   exit 1
 fi

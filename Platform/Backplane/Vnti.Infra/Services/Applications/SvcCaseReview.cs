@@ -80,7 +80,9 @@ public sealed record CaseDetail(
     bool TravellerNoteAllowed = false,
     IReadOnlyList<PreviousDecisionView>? PreviousDecisions = null,
     IReadOnlyDictionary<string, Identity.StaffRef>? Staff = null,
-    IReadOnlyList<CasePhotoView>? Photos = null);
+    IReadOnlyList<CasePhotoView>? Photos = null,
+    IReadOnlyList<string>? OpenTaskSteps = null,
+    bool Claimable = false);
 
 /// <summary>ADR-076: a photo of the applicant received with the application or a trip, opened like a document (audited).</summary>
 /// <param name="Kind">passport, live or trip.</param>
@@ -134,11 +136,13 @@ public sealed partial class SvcCaseReview(
     public const int MaxRfiDays = 30;
     public const int MaxTravellerNote = 1000;
 
-    public async Task<CaseDetail> GetAsync(Guid id, string actor, CancellationToken cancellationToken)
+    public async Task<CaseDetail> GetAsync(Guid id, string actor, string role, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;
         var application = await session.GetAsync<DestinationApplication>(id, cancellationToken) ?? throw ServiceProblemException.NotFound("application");
-        var task = await session.Query<ReviewTask>().Where(t => t.ApplicationId == id && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed)).FirstOrDefaultAsync(cancellationToken);
+        var tasks = await CaseClaims.OpenTasksAsync(session, id, cancellationToken);
+        var task = tasks.Count > 0 ? tasks[0] : null;
+        var claimedBy = tasks.Select(t => t.ClaimedBy).FirstOrDefault(c => c is not null);
         var findings = await session.Query<AssessmentFinding>().Where(f => f.ApplicationId == id).OrderByDescending(f => f.Round).ThenBy(f => f.Dimension).ToListAsync(cancellationToken);
         var checks = await session.Query<ExternalCheck>().Where(c => c.ApplicationId == id).OrderBy(c => c.CompletedAt).ToListAsync(cancellationToken);
         var events = await session.Query<ApplicationEvent>().Where(e => e.ApplicationId == id).OrderBy(e => e.OccurredAt).ToListAsync(cancellationToken);
@@ -152,21 +156,21 @@ public sealed partial class SvcCaseReview(
         var hits = await session.Query<ScreeningHit>().Where(h => h.ApplicationId == id).OrderBy(h => h.ObservedAt).ToListAsync(cancellationToken);
         var waits = await workflow.OpenWaitsAsync(id, cancellationToken);
         var countrySettings = (await settings.GetAsync(cancellationToken)).Body;
-        if (task is { Status: ReviewTaskStatus.Claimed } && task.ClaimedBy == actor)
+        foreach (var held in tasks.Where(t => t.Status == ReviewTaskStatus.Claimed && t.ClaimedBy == actor))
         {
-            task.LastActivityAt = timeProvider.GetUtcNow();
+            held.LastActivityAt = timeProvider.GetUtcNow();
         }
 
         await audit.AppendAsync(session, new AuditEntry(actor, "application.viewed", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: id.ToString(), Purpose: MessagePurposes.ApplicationProcessing), cancellationToken);
 
         // OP item 8: every staff member on the page by display name (email on hover), never the account id.
         var rules = await RulesAsync(application, cancellationToken);
-        var names = await staff.NamesAsync(new[] { task?.ClaimedBy, decision?.DecidedBy }.Concat(events.Select(e => e.Actor)).Concat(hits.Select(h => h.ResolvedBy)).Concat(requests.Select(r => r.RequestedBy)), cancellationToken);
+        var names = await staff.NamesAsync(new[] { claimedBy, decision?.DecidedBy }.Concat(events.Select(e => e.Actor)).Concat(hits.Select(h => h.ResolvedBy)).Concat(requests.Select(r => r.RequestedBy)), cancellationToken);
         var photos = (await session.Query<CaseAttachment>().Where(a => a.ApplicationId == id && a.RequirementCode.StartsWith("face:") && (a.ContentProtected != null || a.ContentKey != null))
                 .Select(a => new { a.Id, a.RequirementCode, a.ReceivedAt }).ToListAsync(cancellationToken))
             .OrderBy(p => p.ReceivedAt).Select(p => new CasePhotoView(p.Id, FacePhotos.KindOf(p.RequirementCode), FacePhotos.TripOf(p.RequirementCode), p.ReceivedAt)).ToList();
         return new CaseDetail(
-            Summarise(application, task) with { Claimant = task?.ClaimedBy is { } by ? names[by] : null },
+            Summarise(application, task, claimedBy) with { Claimant = claimedBy is null ? null : names[claimedBy] },
             application.ContentRedactedAt is null ? caseStatus.ReadPackage(application) : null,
             findings.Select(f => new FindingView(f.Round, f.Dimension, f.RuleId, f.Outcome, f.Explanation, f.EvidenceRef, rules.GetValueOrDefault(f.RuleId)?.Kind, rules.GetValueOrDefault(f.RuleId) is { } r ? r.Evidence ?? r.Check : null)).ToList(),
             checks.Select(c => new CheckView(c.CheckKind, c.Status, c.ResultCode, c.Provider, c.ProviderReference, c.CompletedAt, c.Detail)).ToList(),
@@ -192,7 +196,11 @@ public sealed partial class SvcCaseReview(
             // ADR-063 (walkthrough item 5): this country's own earlier decisions on the person.
             await history.ForAsync(application, cancellationToken),
             names,
-            photos);
+            photos,
+            tasks.Select(t => t.StepId).Where(s => s != CaseClaims.ControlStep).ToList(),
+            // ADR-085: every action needs the claim; the page offers it only when this person can take it.
+            !tasks.Any(t => t.Status == ReviewTaskStatus.Claimed)
+                && (tasks.Count > 0 ? await MayTakeAnyAsync(tasks, actor, role, cancellationToken) : instance is not null && await MayControlAsync(application, cancellationToken)));
     }
 
     /// <summary>OP item 12: the pinned version's rules by id, so findings can be named in plain language. An unreadable definition gives none.</summary>
@@ -346,8 +354,8 @@ public sealed partial class SvcCaseReview(
             await workflow.RequireOutcomeAsync(application, input.Outcome == DecisionOutcome.Grant ? HumanOutcomes.Grant : HumanOutcomes.Refuse, cancellationToken);
         }
 
-        // OP item 6: the open task must be claimed by the person deciding.
-        var task = await RequireClaimAsync(applicationId, actor, supervisorMay: false, cancellationToken);
+        // OP item 6, ADR-085: the case must be claimed by the person deciding.
+        var task = await CaseClaims.RequireAsync(session, applicationId, actor, timeProvider.GetUtcNow(), cancellationToken, decision: true);
 
         // ADR-055 (AMAN's maximum approval risk): a person may grant only cases up to their risk ceiling; refusing and
         // referring stay open to them, so a case above it goes to someone allowed to grant it.
@@ -370,12 +378,7 @@ public sealed partial class SvcCaseReview(
         }
 
         var now = timeProvider.GetUtcNow();
-        if (task is not null)
-        {
-            task.Status = ReviewTaskStatus.Completed;
-            task.CompletedAt = now;
-        }
-
+        await CaseClaims.CompleteStepAsync(session, applicationId, task.StepId, now, cancellationToken);
         var stage = reconsideration ? DecisionStage.Reconsideration : DecisionStage.Initial;
         var decision = Decision.Create(Guid.CreateVersion7(), applicationId, input.Outcome, automated: false, actor, input.ReasonCode, input.ReasonText, application.ProductVersionNumber, now, stage);
         decision.TravellerNote = travellerNote;
@@ -438,7 +441,7 @@ public sealed partial class SvcCaseReview(
         }
 
         var instance = await session.Query<WorkflowInstance>().SingleAsync(i => i.ApplicationId == application.Id, cancellationToken);
-        await session.SaveAsync(ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, "reconsideration", Core.Services.Security.Roles.Supervisor, now), cancellationToken);
+        await CaseClaims.OpenAsync(session, ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, "reconsideration", Core.Services.Security.Roles.Supervisor, now), now, cancellationToken);
         await caseStatus.MoveAsync(application, ApplicationStatus.UnderReconsideration, "applicant", Truncate(request.Grounds, 4000), cancellationToken, new StatusExtras(
             NextAction: "A supervisor who was not part of the first decision is reconsidering your application."));
     }
@@ -478,11 +481,10 @@ public sealed partial class SvcCaseReview(
         var session = unitOfWork.Session;
         var application = await session.GetAsync<DestinationApplication>(applicationId, LockMode.Upgrade, cancellationToken) ?? throw ServiceProblemException.NotFound("application");
         await workflow.RequireOutcomeAsync(application, HumanOutcomes.RequestInformation, cancellationToken);
-        var task = await OpenTaskAsync(applicationId, cancellationToken);
-        await RequireClaimAsync(applicationId, actor, supervisorMay: false, cancellationToken);
+        await OpenTaskAsync(applicationId, cancellationToken);
         var now = timeProvider.GetUtcNow();
-        task.Status = ReviewTaskStatus.Completed;
-        task.CompletedAt = now;
+        var task = await CaseClaims.RequireAsync(session, applicationId, actor, now, cancellationToken, decision: true);
+        await CaseClaims.CompleteStepAsync(session, applicationId, task.StepId, now, cancellationToken);
         var request = InformationRequest.Create(Guid.CreateVersion7(), applicationId, question, actor, now, now.AddDays(respondWithinDays));
         request.DocumentsJson = asked is null ? null : JsonSerializer.Serialize(asked, ProductDefinition.JsonOptions);
         if (!string.IsNullOrWhiteSpace(formCode))
@@ -580,13 +582,11 @@ public sealed partial class SvcCaseReview(
     }
 
     private async Task<ReviewTask> OpenTaskAsync(Guid applicationId, CancellationToken cancellationToken) =>
-        await unitOfWork.Session.Query<ReviewTask>()
-            .Where(t => t.ApplicationId == applicationId && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed))
-            .FirstOrDefaultAsync(cancellationToken)
-        ?? throw ServiceProblemException.Conflict("no-task", "this application has no open review task");
+        await CaseClaims.OpenTasksAsync(unitOfWork.Session, applicationId, cancellationToken) is { Count: > 0 } open ? open[0]
+        : throw ServiceProblemException.Conflict("no-task", "this application has no open review task");
 
-    private CaseSummary Summarise(DestinationApplication a, ReviewTask? task) =>
-        new(a.Id, a.ApplicationNumber, caseStatus.ApplicantName(a), a.Nationality, a.ProductCode, a.ProductVersionNumber, a.Expedited, a.Status, a.ReceivedAt, task?.Id, task?.ClaimedBy, a.DecidedAt is null ? a.DecisionDueAt : null, a.Priority, task?.StepId, a.RiskLevel);
+    private CaseSummary Summarise(DestinationApplication a, ReviewTask? task, string? claimedBy) =>
+        new(a.Id, a.ApplicationNumber, caseStatus.ApplicantName(a), a.Nationality, a.ProductCode, a.ProductVersionNumber, a.Expedited, a.Status, a.ReceivedAt, task?.Id, claimedBy, a.DecidedAt is null ? a.DecisionDueAt : null, a.Priority, task?.StepId, a.RiskLevel);
 
     /// <summary>O37: an information request as the officer reads it, with the documents asked for and the labelled form answers.</summary>
     private static RequestView RequestViewOf(InformationRequest r)

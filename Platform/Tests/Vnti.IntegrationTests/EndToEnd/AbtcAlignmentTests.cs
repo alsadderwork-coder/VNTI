@@ -122,6 +122,10 @@ public sealed class AbtcAlignmentTests(PostgresFixture postgres)
             d => d.GetProperty("summary").GetProperty("openTaskStep").GetString() == "employer-change",
             "employer change review");
         Assert.Equal("Another Synthetic Co", detail.GetProperty("package").GetProperty("employer").GetProperty("organisation").GetString());
+        // ADR-085: no action on a case nobody claimed, whatever the role.
+        var unclaimed = await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/employer-review", new { reason = "unclaimed" }, ct);
+        Assert.Contains("claim-first", await unclaimed.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        (await officer.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
         (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/employer-review", new { reason = "New employer checked (synthetic)." }, ct)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict, (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/employer-review", new { reason = "again" }, ct)).StatusCode);
 
@@ -145,7 +149,8 @@ public sealed class AbtcAlignmentTests(PostgresFixture postgres)
             "expiry reminder");
         Assert.Single(reminders);
 
-        // One-step renewal: a new application with the same answers; the destination decides again.
+        // One-step renewal: a new application with the same answers; the destination decides again. ADR-086: after a new identity check.
+        await TravellerFlow.CheckIdentityAgainAsync(home, () => home.PostAsJsonAsync($"/api/traveller/applications/{draftId}/renew", new { consentGiven = true }, ct), ct);
         var renewed = await home.PostAsJsonAsync($"/api/traveller/applications/{draftId}/renew", new { consentGiven = true }, ct);
         Assert.True(renewed.IsSuccessStatusCode, await renewed.Content.ReadAsStringAsync(ct));
         Assert.Equal(HttpStatusCode.Conflict, (await home.PostAsJsonAsync($"/api/traveller/applications/{draftId}/renew", new { consentGiven = true }, ct)).StatusCode);

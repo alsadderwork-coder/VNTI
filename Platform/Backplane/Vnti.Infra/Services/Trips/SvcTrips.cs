@@ -29,12 +29,13 @@ namespace Vnti.Infra.Services.Trips;
 /// What the traveller declares when they ask for trip clearance (ADR-041 decision 1, ADR-063 walkthrough item 14). The
 /// booking reference stays in this service. <paramref name="FaceToken"/> is a new capture for the identity re-check;
 /// ADR-075: with a real capture, <paramref name="PortraitDg2"/> is the passport chip's DG2 (base64), compared and not stored.
+/// ADR-087: <paramref name="EntryType"/> is the entry right to buy, needed only when the nationality needs one and none is held.
 /// </summary>
 public sealed record TripInput(Guid DraftId, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate, string? BookingReference,
-    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, string? FaceToken = null, string? PortraitDg2 = null);
+    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, string? FaceToken = null, string? PortraitDg2 = null, string? EntryType = null);
 
 public sealed record TripView(Guid Id, Guid DraftId, string Destination, string? ApplicationNumber, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate, string? BookingReference, string Status, IReadOnlyList<string> Reasons, DateTimeOffset? CheckedAt, DateTimeOffset CreatedAt,
-    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false);
+    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false, TravellerEntryRightView? EntryRight = null);
 
 /// <summary>What the trip clearance form offers for one granted authorisation: the destination's window, purposes and longest stay.</summary>
 /// ADR-074: with the entry types the destination offers the traveller's nationality (none when it needs none), the entry
@@ -49,7 +50,9 @@ public sealed record TripClearanceOption(Guid DraftId, string Destination, strin
 /// carries a result and reason codes only. ADR-063 (walkthrough item 14): a trip is "Get clearance", the second level after
 /// the pre-clearance. It opens a set number of hours before departure (each destination's setting), re-checks the
 /// traveller's identity with a new capture, and asks the trip details the pre-clearance no longer asks: dates, flight,
-/// purpose (the destination's list) and length of stay.
+/// purpose (the destination's list) and length of stay. ADR-087: the identity check comes before any payment. When the
+/// nationality needs an entry right and none is held, the trip is kept with its passed check, the right is asked for, and
+/// the trip goes to the destination by itself once the right is issued.
 /// </summary>
 public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile profiles, SvcCatalogue catalogue, TimeProvider timeProvider, HomeProgrammeOptions programme, SvcTravellerEntryRights entryRights, SvcFacePhotos photos)
 {
@@ -67,7 +70,8 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
         var trips = await session.Query<TravellerTrip>().Where(t => t.TravellerId == traveller.Id && t.Status != TripStatus.Cancelled).OrderBy(t => t.ArrivalDate).Take(100).ToListAsync(cancellationToken);
         var draftIds = trips.Select(t => t.DraftId).Distinct().ToList();
         var numbers = await session.Query<DestinationDraft>().Where(d => draftIds.Contains(d.Id)).Select(d => new { d.Id, d.ApplicationNumber }).ToListAsync(cancellationToken);
-        return trips.Select(t => View(t, numbers.FirstOrDefault(n => n.Id == t.DraftId)?.ApplicationNumber)).ToList();
+        var rights = await entryRights.ByIdsAsync(trips.Select(t => t.EntryRightId).OfType<Guid>().Distinct().ToList(), cancellationToken);
+        return trips.Select(t => View(t, numbers.FirstOrDefault(n => n.Id == t.DraftId)?.ApplicationNumber, rights.FirstOrDefault(r => r.Id == t.EntryRightId))).ToList();
     }
 
     /// <summary>The granted authorisations the traveller can ask trip clearance under, with each destination's form choices.</summary>
@@ -114,10 +118,21 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
             throw ServiceProblemException.Conflict("not-granted", "a trip can be added only under a granted authorisation");
         }
 
-        // ADR-074: a nationality the destination asks an entry right of needs an issued one, valid, with entries left.
-        if (!await entryRights.SatisfiedAsync(draft, traveller.Nationality, cancellationToken))
+        // ADR-074, ADR-087: a nationality the destination asks an entry right of needs an issued one, valid, with entries
+        // left. Without it the trip waits for the type chosen here; the right is asked for only after the identity check.
+        var needsRight = !await entryRights.SatisfiedAsync(draft, traveller.Nationality, cancellationToken);
+        if (needsRight)
         {
-            throw ServiceProblemException.Conflict("entry-right-required", $"{draft.Destination} needs an entry right for your nationality; choose an entry type and pay first");
+            if (string.IsNullOrWhiteSpace(input.EntryType))
+            {
+                throw ServiceProblemException.Conflict("entry-right-required", $"{draft.Destination} needs an entry right for your nationality; choose an entry type");
+            }
+
+            await entryRights.RequireOfferedAsync(draft, traveller.Nationality, input.EntryType, cancellationToken);
+            if (await session.Query<TravellerTrip>().AnyAsync(t => t.DraftId == draft.Id && t.Status == TripStatus.WaitingEntryRight, cancellationToken))
+            {
+                throw ServiceProblemException.Conflict("trip-waiting", $"another trip to {draft.Destination} already waits for its entry right; pay for it or remove that trip first");
+            }
         }
 
         var mode = (input.Mode ?? string.Empty).Trim().ToLowerInvariant();
@@ -188,16 +203,112 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
         trip.Purpose = purpose;
         trip.StayDays = stay;
         trip.IdentityRechecked = true;
+        TravellerEntryRight? right = null;
+        if (needsRight)
+        {
+            right = await entryRights.RequestForTripAsync(traveller, draft, input.EntryType!, cancellationToken);
+            trip.Status = TripStatus.WaitingEntryRight;
+            trip.EntryRightId = right.Id;
+        }
+
         await session.SaveAsync(trip, cancellationToken);
         // ADR-076: the destination's officers see the selfie of this trip next to the photos of the application.
         var photo = await photos.KeepForTripAsync(traveller.Id, trip.Id, recheck.Live, cancellationToken);
 
-        // The booking reference is not sent: the destination receives booking data from carriers, not from VNTI.
-        // The longest stay is judged by the destination (stay-too-long), not here.
-        await session.EnqueueAsync(Deployments.Node(draft.Destination), MessageTypes.TripDeclared, MessagePurposes.PreTravelCheck, draft.Id.ToString(),
-            new TripDeclaredV1(draft.Id, trip.Id, mode, carrier, service, input.ArrivalDate, departure, purpose, stay, IdentityRechecked: true, photo), now, cancellationToken);
+        if (right is null)
+        {
+            await SendForClearanceAsync(trip, photo, now, cancellationToken);
+        }
+
         await vaultAudit.AppendAsync(session, new AuditEntry(traveller.AccountId.ToString(), "trip.declared", AuditOutcomes.Succeeded, TargetType: nameof(TravellerTrip), TargetId: trip.Id.ToString(), Purpose: MessagePurposes.PreTravelCheck, CorrelationId: draft.Id.ToString()), cancellationToken);
-        return View(trip, draft.ApplicationNumber);
+        return View(trip, draft.ApplicationNumber, right is null ? null : SvcTravellerEntryRights.View(right));
+    }
+
+    /// <summary>
+    /// The booking reference is not sent: the destination receives booking data from carriers, not from VNTI. The longest
+    /// stay is judged by the destination (stay-too-long), not here.
+    /// </summary>
+    private Task SendForClearanceAsync(TravellerTrip trip, AttachmentV1? photo, DateTimeOffset now, CancellationToken cancellationToken) =>
+        vault.Session.EnqueueAsync(Deployments.Node(trip.Destination), MessageTypes.TripDeclared, MessagePurposes.PreTravelCheck, trip.DraftId.ToString(),
+            new TripDeclaredV1(trip.DraftId, trip.Id, trip.Mode, trip.Carrier, trip.ServiceNumber, trip.ArrivalDate, trip.DepartureAt, trip.Purpose, trip.StayDays, trip.IdentityRechecked, photo), now, cancellationToken);
+
+    /// <summary>
+    /// ADR-087: the destination reported the entry right a trip waits for. Issued: the trip goes for clearance with the
+    /// selfie of its own check, unless its departure passed. Refused, or no longer usable: the trip ends with that reason.
+    /// </summary>
+    public async Task FollowEntryRightAsync(Guid entryRightId, CancellationToken cancellationToken)
+    {
+        var session = vault.Session;
+        var right = await session.GetAsync<TravellerEntryRight>(entryRightId, cancellationToken);
+        if (right is null || right.Status is EntryRightStatuses.Requested or EntryRightStatuses.PaymentRequired or EntryRightStatuses.Applying)
+        {
+            return;
+        }
+
+        var waiting = await session.Query<TravellerTrip>().Where(t => t.EntryRightId == entryRightId && t.Status == TripStatus.WaitingEntryRight).Select(t => t.Id).ToListAsync(cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        foreach (var id in waiting)
+        {
+            var trip = await session.GetAsync<TravellerTrip>(id, LockMode.Upgrade, cancellationToken);
+            if (trip.Status != TripStatus.WaitingEntryRight)
+            {
+                continue;
+            }
+
+            if (right.Status != EntryRightStatuses.Issued)
+            {
+                await EndWaitingAsync(trip, TripChecks.EntryRightRefused, now, cancellationToken);
+            }
+            else if (trip.DepartureAt < now)
+            {
+                await EndWaitingAsync(trip, TripChecks.EntryRightLate, now, cancellationToken);
+            }
+            else
+            {
+                trip.Status = TripStatus.Checking;
+                trip.UpdatedAt = now;
+                await SendForClearanceAsync(trip, await photos.ForTripAsync(trip.TravellerId, trip.Id, cancellationToken), now, cancellationToken);
+                await vaultAudit.AppendAsync(session, new AuditEntry("system", "trip.sent-after-entry-right", AuditOutcomes.Succeeded, TargetType: nameof(TravellerTrip), TargetId: trip.Id.ToString(), Purpose: MessagePurposes.PreTravelCheck, CorrelationId: trip.DraftId.ToString()), cancellationToken);
+            }
+        }
+    }
+
+    /// <summary>ADR-087: ends the trips whose departure passed while they waited for an entry right. Run by the home jobs worker; returns the number ended.</summary>
+    public async Task<int> EndLateTripsAsync(CancellationToken cancellationToken)
+    {
+        var session = vault.Session;
+        var now = timeProvider.GetUtcNow();
+        var late = await session.Query<TravellerTrip>().Where(t => t.Status == TripStatus.WaitingEntryRight && t.DepartureAt < now).OrderBy(t => t.DepartureAt).Select(t => t.Id).Take(200).ToListAsync(cancellationToken);
+        var ended = 0;
+        foreach (var id in late)
+        {
+            var trip = await session.GetAsync<TravellerTrip>(id, LockMode.Upgrade, cancellationToken);
+            if (trip.Status == TripStatus.WaitingEntryRight)
+            {
+                await EndWaitingAsync(trip, TripChecks.EntryRightLate, now, cancellationToken);
+                ended++;
+            }
+        }
+
+        return ended;
+    }
+
+    private async Task EndWaitingAsync(TravellerTrip trip, string reason, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var session = vault.Session;
+        trip.Status = TripStatus.ActionNeeded;
+        trip.Reasons = reason;
+        trip.UpdatedAt = now;
+        var traveller = await session.GetAsync<Traveller>(trip.TravellerId, cancellationToken);
+        var (subject, body) = (reason, traveller.PreferredLanguage == "ar") switch
+        {
+            (TripChecks.EntryRightLate, false) => ($"Your trip to {trip.Destination} was not sent for clearance", "Its departure passed before your entry right was issued. An entry right issued later stays usable for another trip."),
+            (TripChecks.EntryRightLate, true) => ($"لم تُرسل رحلتك إلى {trip.Destination} للتصريح", "مرّ موعد المغادرة قبل صدور حق الدخول. حق الدخول الذي يصدر لاحقاً يبقى صالحاً لرحلة أخرى."),
+            (_, false) => ($"Your trip to {trip.Destination} was not sent for clearance", "The country did not issue the entry right the trip needs. Open My trips to see why."),
+            (_, true) => ($"لم تُرسل رحلتك إلى {trip.Destination} للتصريح", "لم تصدر الدولة حق الدخول الذي تحتاجه الرحلة. افتح «رحلاتي» لمعرفة السبب."),
+        };
+        await session.EnqueueAsync(OutboxMessage.LocalRecipient, MessageTypes.NotifyTraveller, MessagePurposes.TravellerNotification, trip.Id.ToString(), new NotifyTravellerV1(traveller.AccountId, subject, body), now, cancellationToken);
+        await vaultAudit.AppendAsync(session, new AuditEntry("system", "trip.not-sent", AuditOutcomes.Succeeded, TargetType: nameof(TravellerTrip), TargetId: trip.Id.ToString(), Reason: reason, Purpose: MessagePurposes.PreTravelCheck, CorrelationId: trip.DraftId.ToString()), cancellationToken);
     }
 
     public async Task CancelAsync(Guid accountId, Guid tripId, CancellationToken cancellationToken)
@@ -254,6 +365,8 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
             (TripStatus.Clear, true) => ($"رحلتك إلى {trip.Destination} في {date}", "تصريحك ساري لهذه الرحلة. هذا ليس ضماناً للدخول؛ يقرر ضابط الحدود عند الوصول."),
             (TripStatus.ActionNeeded, false) => ($"Action still needed before your trip to {trip.Destination}", $"Your trip on {date} needs your attention. Open My trips to see what."),
             (TripStatus.ActionNeeded, true) => ($"ما زال إجراء مطلوباً قبل رحلتك إلى {trip.Destination}", $"رحلتك في {date} تحتاج إلى إجراء. افتح «رحلاتي» لمعرفة السبب."),
+            (TripStatus.WaitingEntryRight, false) => ($"Your trip to {trip.Destination} on {date} still waits", "The trip is not sent for clearance until its entry right is paid and issued. Open My trips."),
+            (TripStatus.WaitingEntryRight, true) => ($"رحلتك إلى {trip.Destination} في {date} ما زالت تنتظر", "لا تُرسل الرحلة للتصريح قبل دفع حق الدخول وصدوره. افتح «رحلاتي»."),
             (_, false) => ($"Your trip to {trip.Destination} on {date}", $"{trip.Destination} has not answered yet. Check My trips before you travel."),
             (_, true) => ($"رحلتك إلى {trip.Destination} في {date}", $"لم ترد {trip.Destination} بعد. راجع «رحلاتي» قبل السفر."),
         };
@@ -269,7 +382,7 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
             throw new InvalidOperationException($"{sender} may not answer trip {result.TripId}.");
         }
 
-        if (trip.Status == TripStatus.Cancelled)
+        if (trip.Status is TripStatus.Cancelled or TripStatus.WaitingEntryRight)
         {
             return;
         }
@@ -376,7 +489,7 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
         return trimmed;
     }
 
-    private static TripView View(TravellerTrip t, string? applicationNumber) => new(t.Id, t.DraftId, t.Destination, applicationNumber, t.Mode, t.Carrier, t.ServiceNumber, t.ArrivalDate, t.BookingReference,
-        t.Status switch { TripStatus.Clear => TripChecks.Clear, TripStatus.ActionNeeded => TripChecks.ActionNeeded, TripStatus.Cancelled => "cancelled", _ => "checking" },
-        string.IsNullOrEmpty(t.Reasons) ? [] : t.Reasons.Split(','), t.CheckedAt, t.CreatedAt, t.DepartureAt, t.Purpose, t.StayDays, t.IdentityRechecked);
+    private static TripView View(TravellerTrip t, string? applicationNumber, TravellerEntryRightView? right = null) => new(t.Id, t.DraftId, t.Destination, applicationNumber, t.Mode, t.Carrier, t.ServiceNumber, t.ArrivalDate, t.BookingReference,
+        t.Status switch { TripStatus.Clear => TripChecks.Clear, TripStatus.ActionNeeded => TripChecks.ActionNeeded, TripStatus.WaitingEntryRight => TripChecks.WaitingEntryRight, TripStatus.Cancelled => "cancelled", _ => "checking" },
+        string.IsNullOrEmpty(t.Reasons) ? [] : t.Reasons.Split(','), t.CheckedAt, t.CreatedAt, t.DepartureAt, t.Purpose, t.StayDays, t.IdentityRechecked, right);
 }

@@ -33,6 +33,9 @@ public class TravellerTrip
     public virtual string? Purpose { get; set; }
     public virtual int? StayDays { get; set; }
     public virtual bool IdentityRechecked { get; set; }
+
+    /// <summary>ADR-087: the entry right this trip waited or waits for; null when none was needed or one was held already.</summary>
+    public virtual Guid? EntryRightId { get; set; }
     public virtual DateTimeOffset CreatedAt { get; protected set; }
     public virtual DateTimeOffset UpdatedAt { get; set; }
 

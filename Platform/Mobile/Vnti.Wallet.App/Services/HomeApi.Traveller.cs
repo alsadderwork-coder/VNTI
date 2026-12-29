@@ -168,18 +168,14 @@ public sealed partial class HomeApi
     /// <summary>ADR-063: "Get clearance" for a trip, with a new selfie for the identity re-check.</summary>
     /// <param name="portraitDg2">The photo from the passport's chip; null for a passport without one, whose stored face the home service uses (ADR-079).</param>
     public Task<TripView> AddTripAsync(Guid draftId, string mode, string? carrier, string? serviceNumber, DateOnly arrivalDate, string? bookingReference,
-        DateTimeOffset departureAt, string purpose, int stayDays, string faceToken, string? portraitDg2, CancellationToken ct) =>
+        DateTimeOffset departureAt, string purpose, int stayDays, string faceToken, string? portraitDg2, string? entryType, CancellationToken ct) =>
         SendAsync<TripView>(HttpMethod.Post, "/api/traveller/trips", new
         {
             draftId, mode, carrier, serviceNumber, arrivalDate = arrivalDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), bookingReference,
-            departureAt, purpose, stayDays, faceToken, portraitDg2,
+            departureAt, purpose, stayDays, faceToken, portraitDg2, entryType,
         }, ct);
 
     public Task RemoveTripAsync(Guid id, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Delete, $"/api/traveller/trips/{id}", null, ct);
-
-    /// <summary>ADR-074: asks the destination for an entry right of a type; its fee is paid on the provider's page.</summary>
-    public Task<TravellerEntryRight> RequestEntryRightAsync(Guid draftId, string typeCode, CancellationToken ct) =>
-        SendAsync<TravellerEntryRight>(HttpMethod.Post, "/api/traveller/entry-rights", new { draftId, typeCode }, ct);
 
     // Your data
 

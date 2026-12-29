@@ -46,6 +46,7 @@ public sealed class SvcOurTravellersTrips(UnitOfWork vault, SvcAudit vaultAudit,
 
         query = status switch
         {
+            TripClearanceStates.WaitingEntryRight => query.Where(t => t.Status == TripStatus.WaitingEntryRight),
             TripClearanceStates.Clear => query.Where(t => t.Status == TripStatus.Clear),
             TripClearanceStates.ActionNeeded => query.Where(t => t.Status == TripStatus.ActionNeeded),
             TripClearanceStates.NoAnswerInTime => query.Where(t => t.Status == TripStatus.Checking && t.ArrivalDate < today),

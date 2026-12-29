@@ -36,15 +36,18 @@
 	const findings = $derived(d.findings.filter((f) => f.round === latestRound));
 	const reconsidering = $derived(s.status === 'UnderReconsideration');
 	const allows = (outcome: string) => !d.allowedOutcomes || d.allowedOutcomes.includes(outcome);
+	// ADR-085: every action on a case needs the case claimed by the person acting, supervisors and administrators included.
+	const mine = $derived(!!s.claimedBy && s.claimedBy === data.me);
+	const employerChanged = $derived((d.openTaskSteps ?? []).includes('employer-change'));
 	const decidable = $derived((s.status === 'UnderReview' || reconsidering) && s.claimedBy === data.me);
 	// Ahmad 23 December 2026: what the officer can do on this case, in one popup opened from the top of the page.
 	const available = $derived<CaseAction[]>([
-		...(s.openTaskStep === 'employer-change' ? (['employerReview'] as const) : []),
+		...(mine && employerChanged ? (['employerReview'] as const) : []),
 		...(decidable && allows('grant') ? (['grant'] as const) : []),
 		...(decidable && allows('refuse') ? (['refuse'] as const) : []),
 		...(decidable && allows('requestInformation') ? (['rfi'] as const) : []),
-		...(data.workflow?.returnTargets.length ? (['returnToStep'] as const) : []),
-		...(data.workflow?.canTerminate ? (['terminate'] as const) : [])
+		...(mine && data.workflow?.returnTargets.length ? (['returnToStep'] as const) : []),
+		...(mine && data.workflow?.canTerminate ? (['terminate'] as const) : [])
 	]);
 	let acting = $state(false);
 	// ADR-076: the passport photo, the selfie of the identity check, and one selfie for each trip.
@@ -65,8 +68,7 @@
 	// OP item 8: staff by display name; an actor that is not a staff account (a system job) is shown as it is.
 	const nm = (id: string | null | undefined) => (id ? (d.staff?.[id]?.name ?? id) : '');
 	const supervisor = $derived(can(data.account, P.applicationsSupervise));
-	const mine = $derived(!!s.claimedBy && s.claimedBy === data.me);
-	const canClaim = $derived(!!s.openTaskId && !s.claimedBy);
+	const canClaim = $derived(!!d.claimable && !s.claimedBy && data.canDecideTrips);
 	const canRelease = $derived(!!s.openTaskId && !!s.claimedBy && (mine || supervisor));
 	const canReassign = $derived(!!s.openTaskId && supervisor);
 	const canHold = $derived(can(data.account, P.authorisationsManage) && !d.retention?.contentRedactedAt);
@@ -126,6 +128,7 @@
 
 	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
+	{#if canClaim}<Alert>{t('case.claimFirst')}</Alert>{/if}
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		{#if layout === 'tabs'}
 			<Tabs bind:value={tab} items={views.map((v) => ({ value: v, label: t(`case.tab.${v}`) }))} />
@@ -155,7 +158,7 @@
 		</Card>
 	{/if}
 
-	{#if s.openTaskStep === 'employer-change'}
+	{#if employerChanged}
 		<Alert title={t('case.employer.changed')}>
 			<p class="text-sm">{t('case.employer.changedText')}</p>
 			{#if d.package?.employer}<p class="mt-1 text-sm font-medium">{employerLine(d.package.employer)}</p>{:else}<p class="mt-1 text-sm">{t('case.employer.removed')}</p>{/if}
@@ -299,7 +302,7 @@
 									<td>
 										<Badge variant={trip.status === 'Clear' ? 'success' : trip.status === 'ActionNeeded' ? 'destructive' : trip.status === 'AwaitingOfficer' ? 'warning' : 'outline'}>{t(`case.trips.status.${trip.status}`)}</Badge>
 										{#if trip.decidedBy}<div class="mt-1 text-xs text-muted-foreground">{t('case.trips.decidedBy', { name: trip.decidedBy })}</div>{/if}
-										{#if trip.status === 'AwaitingOfficer' && data.canDecideTrips}
+										{#if trip.status === 'AwaitingOfficer' && data.canDecideTrips && mine}
 											<form method="POST" action="?/tripDecision" class="mt-2 flex flex-wrap gap-2">
 												<input type="hidden" name="checkId" value={trip.id} />
 												<Button size="sm" type="submit" name="clear" value="true">{t('case.trips.clear')}</Button>
@@ -392,8 +395,8 @@
 							<div class="text-xs">{t('case.hits.match', { type: status(h.matchType), confidence: h.confidence.toFixed(2), when: when(h.observedAt) })}</div>
 							{#if h.matchedName}<div class="text-xs"><Badge variant="outline">{t('case.hit.matchedName', { name: h.matchedName === 'passport' ? t('case.hit.passportName') : `${t(`case.hit.purpose.${h.matchedName.split(':')[0]}` as never)} (${h.matchedName.split(':')[1] ?? ''})` })}</Badge></div>{/if}
 							<div class="font-mono text-xs break-words"><bdi dir="ltr">{h.matchAttributes}</bdi></div>
-							{#if h.status === 'Unresolved' && (mine || supervisor)}
-								<!-- OP item 15: only the officer holding the case, or a supervisor, resolves a hit. -->
+							{#if h.status === 'Unresolved' && mine}
+								<!-- OP item 15: only the person holding the case resolves a hit (ADR-085). -->
 								<div class="mt-1"><Button size="sm" variant="outline" onclick={() => (resolving = h)}>{t('case.hits.resolve')}</Button></div>
 							{:else if h.status !== 'Unresolved'}
 								<div class="text-xs text-muted-foreground">{t('case.hits.resolvedBy', { name: nm(h.resolvedBy), resolution: h.resolution ?? '' })}</div>
@@ -442,8 +445,6 @@
 		<Alert title={t('case.task.due', { when: when(d.taskDueAt) })}>{d.allowedOutcomes ? t('case.task.allowed', { outcomes: d.allowedOutcomes.map((o) => t(`case.task.outcome.${o}` as never)).join(', ') }) : ''}</Alert>
 	{:else if decidable && d.allowedOutcomes}
 		<Alert>{t('case.task.allowed', { outcomes: d.allowedOutcomes.map((o) => t(`case.task.outcome.${o}` as never)).join(', ') })}</Alert>
-	{:else if (s.status === 'UnderReview' || reconsidering) && !s.claimedBy}
-		<Alert>{t('case.claimFirst')}</Alert>
 	{/if}
 
 	{#if !d.decision}<p class="text-sm text-muted-foreground">{t('case.decision.none')}</p>{/if}
@@ -512,7 +513,7 @@
 						<span class="font-mono">{w.stepId}</span>:
 						{w.kind === 'Timer' ? t('case.wait.timer', { due: w.dueAt ? when(w.dueAt) : '' }) : t('case.wait.event', { event: w.eventName ?? '' })}
 						{#if w.kind === 'Event' && w.dueAt}{t('case.wait.timeout', { due: when(w.dueAt) })}{/if}
-						{#if w.kind === 'Event' && w.eventName !== 'paymentConfirmed'}
+						{#if w.kind === 'Event' && w.eventName !== 'paymentConfirmed' && mine}
 							<form method="POST" action="?/signal" class="mt-1 inline">
 								<input type="hidden" name="event" value={w.eventName} />
 								<Button type="submit" size="sm" variant="outline">{t('case.wait.signal')}</Button>

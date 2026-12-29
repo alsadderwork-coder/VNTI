@@ -2,7 +2,7 @@
 	import { enhance } from '@vnti/ui/enhance';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import Card from '@vnti/ui/card.svelte';
 	import CardHeader from '@vnti/ui/card-header.svelte';
@@ -32,11 +32,12 @@
 		return () => clearTimeout(timer);
 	});
 	const confirming = (checkoutUrl: string | null) => !gaveUp && isConfirming(page.url.searchParams.get('paid'), checkoutUrl);
-	// The same after "Continue to payment" when the country was slow to open its payment page.
-	const feeDue = $derived(form?.entryRequested ? (data.options.flatMap((o) => o.entryRights ?? []).filter((r) => r.status === 'payment-required' && r.checkoutUrl).at(-1)?.checkoutUrl ?? null) : null);
-	const alreadyDue = untrack(() => new Set(data.options.flatMap((o) => o.entryRights ?? []).map((r) => r.checkoutUrl)));
+	// ADR-087: the trip was added and waits for its entry right. Go to the payment page of the country, also when the
+	// country was slow to open it: then the page looks again every few seconds and goes there once it is ready.
+	const slowCheckout = $derived(form?.added && form.waiting && !form.checkout ? (data.trips.find((trip) => trip.status === 'waitingEntryRight' && trip.entryRight?.status === 'payment-required')?.entryRight?.checkoutUrl ?? null) : null);
 	$effect(() => {
-		if (feeDue && !alreadyDue.has(feeDue)) openPayment(feeDue);
+		const checkout = form?.checkout ?? slowCheckout;
+		if (checkout && !isConfirming(page.url.searchParams.get('paid'), checkout)) openPayment(checkout);
 	});
 	const today = new Date().toISOString().slice(0, 10);
 	// ADR-063: the form follows the chosen authorisation: its destination's purposes, window and longest stay.
@@ -49,29 +50,63 @@
 	let opened = $state(0);
 	const local = (at: number) => new Date(at - Number(tzOffset) * 60_000).toISOString().slice(0, 16);
 	const icons = { air: Plane, sea: Ship, land: Car } as const;
-	const checking = $derived(data.trips.some((trip) => trip.status === 'checking'));
-	// The payment result and the entry right arrive a moment after the traveller returns from the payment page.
-	const entryPending = $derived(data.options.some((o) => o.entryRights?.some((r) => ['requested', 'payment-required', 'applying'].includes(r.status))));
+	const checking = $derived(data.trips.some((trip) => trip.status === 'checking' || trip.status === 'waitingEntryRight'));
+	const waitingHere = $derived(data.trips.some((trip) => trip.status === 'waitingEntryRight' && trip.draftId === option?.draftId));
+	const entryLabel = (typeCode: string, offerDraft: string) => pick(data.options.find((o) => o.draftId === offerDraft)?.entryTypes?.find((e) => e.code === typeCode)?.label ?? {}, data.locale) ?? typeCode;
 	const known = new Set([
 		'not-authorised', 'requires-relink', 'not-yet-valid', 'expires-before-arrival', 'entries-used', 'profile-not-active', 'document-replaced',
 		'document-expired', 'identity-evidence-expired', 'card-cancelled', 'issuer-unavailable', 'issuer-failed', 'issuer-review',
-		'assessment-not-satisfied', 'check-not-passed', 'check-unavailable', 'stay-too-long', 'officer-action-needed'
+		'assessment-not-satisfied', 'check-not-passed', 'check-unavailable', 'stay-too-long', 'officer-action-needed', 'entry-right-refused', 'entry-right-late'
 	]);
 	const reason = (code: string) => t((known.has(code) ? `trips.reason.${code}` : 'trips.reason.other') as Parameters<typeof t>[0]);
 
-	// While a destination is still checking, or an entry right waits for payment or issue, look again every few seconds.
+	// While a destination is still checking, or a trip waits for its entry right, look again every few seconds.
 	onMount(() => {
 		tzOffset = String(new Date().getTimezoneOffset());
 		opened = Date.now();
-		const timer = setInterval(() => (checking || entryPending) && invalidateAll(), 5000);
+		resume();
+		const timer = setInterval(() => checking && invalidateAll(), 5000);
 		return () => clearInterval(timer);
 	});
 
+	// ADR-087: details first, then the identity check on the provider's page. The typed details wait in this browser tab
+	// until the traveller comes back, and the trip is then sent without another button.
+	const kept = 'vnti-trip';
+	let tripForm = $state<HTMLFormElement>();
+	function keep() {
+		if (!tripForm) return;
+		const values = [...new FormData(tripForm)].filter(([name, value]) => typeof value === 'string' && name !== 'faceToken' && name !== 'tzOffset');
+		sessionStorage.setItem(kept, JSON.stringify(Object.fromEntries(values)));
+	}
+	async function resume() {
+		const saved = sessionStorage.getItem(kept);
+		sessionStorage.removeItem(kept);
+		await tick();
+		if (!saved || !tripForm) return;
+		const values: Record<string, string> = JSON.parse(saved);
+		if (values.draftId !== draftId) return;
+		for (const [name, value] of Object.entries(values)) {
+			const control = tripForm.elements.namedItem(name);
+			if (control instanceof RadioNodeList || control instanceof HTMLInputElement || control instanceof HTMLSelectElement) {
+				if (control instanceof HTMLInputElement && control.type === 'radio') control.checked = control.value === value;
+				else control.value = value;
+			}
+		}
+		if (data.capture) tripForm.requestSubmit();
+	}
+	// The check did not pass: the reference is used up, so the page asks for a new check with the details still filled in.
+	async function checkAgain(problem: string) {
+		keep();
+		toast.error(problem);
+		await goto(`/trips?draft=${encodeURIComponent(draftId)}`, { replaceState: true, invalidateAll: true });
+		await resume();
+	}
+
 	$effect(() => {
 		if (form?.added) {
-			toast.success(t('trips.added'));
+			toast.success(t(form.waiting ? 'trips.addedWaiting' : 'trips.added'));
 			// The capture reference was used by this trip; the next trip needs its own check.
-			if (data.capture) goto('/trips', { replaceState: true, invalidateAll: true });
+			if (data.capture && !form.waiting) goto('/trips', { replaceState: true, invalidateAll: true });
 		}
 		if (form?.removed) toast.success(t('trips.removed'));
 	});
@@ -99,6 +134,8 @@
 								<Badge variant="success"><CircleCheck class="size-3.5" />{t('trips.status.clear')}</Badge>
 							{:else if trip.status === 'actionNeeded'}
 								<Badge variant="destructive"><TriangleAlert class="size-3.5" />{t('trips.status.actionNeeded')}</Badge>
+							{:else if trip.status === 'waitingEntryRight'}
+								<Badge variant="secondary">{t('trips.status.waitingEntryRight')}</Badge>
 							{:else}
 								<Badge variant="outline"><LoaderCircle class="size-3.5 animate-spin" />{t('trips.status.checking')}</Badge>
 							{/if}
@@ -109,6 +146,20 @@
 							<ul class="grid gap-1 text-sm">
 								{#each trip.reasons.length ? trip.reasons : ['other'] as code (code)}<li class="flex gap-2"><TriangleAlert class="mt-0.5 size-4 shrink-0 text-destructive" />{reason(code)}</li>{/each}
 							</ul>
+						{:else if trip.status === 'waitingEntryRight' && trip.entryRight}
+							{@const right = trip.entryRight}
+							{@const paying = confirming(right.checkoutUrl)}
+							<!-- ADR-087: the identity check passed; the entry right is paid here, and the trip goes for clearance by itself. -->
+							<div class="grid gap-2 text-sm">
+								<p class="font-medium">{entryLabel(right.typeCode, trip.draftId)} · {right.status === 'payment-required' && paying ? t('pay.confirming') : t(`trips.entry.status.${right.status}` as Parameters<typeof t>[0])}</p>
+								{#if right.status === 'payment-required' && right.checkoutUrl && !paying}
+									<p class="text-muted-foreground">{t('trips.waiting.pay')}</p>
+									<Button size="sm" class="w-fit" href={right.checkoutUrl}>{t('trips.entry.pay')}</Button>
+									<p class="text-xs text-muted-foreground">{t('trips.entry.noRefund')}</p>
+								{:else if right.status !== 'requested'}
+									<p class="text-muted-foreground" role="status">{t('trips.entry.wait')}</p>
+								{/if}
+							</div>
 						{/if}
 						<div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
 							<span>{trip.checkedAt ? t('trips.checkedAt', { when: f.dateTime(trip.checkedAt) }) : ''}</span>
@@ -137,86 +188,91 @@
 						</Select>
 					</Label>
 					<!-- ADR-074: the destination's entry right (its own visa, through its eVisa system) when the traveller's nationality needs one. -->
-					{#if option?.entryTypes?.length}
+					{#if option?.entryTypes?.length && option.entryRights?.length}
 						<div class="grid gap-3 rounded-xl border p-3 text-sm">
 							<div class="font-medium">{t('trips.entry.title', { country: country(option.destination) })}</div>
 							{#each option.entryRights ?? [] as r (r.id)}
 								<div class="flex flex-wrap items-center gap-2">
-									<Badge variant={r.status === 'issued' ? 'success' : r.status === 'refused' ? 'destructive' : 'secondary'}>{r.status === 'payment-required' && confirming(r.checkoutUrl) ? t('pay.confirming') : t(`trips.entry.status.${r.status}` as Parameters<typeof t>[0])}</Badge>
+									<Badge variant={r.status === 'issued' ? 'success' : r.status === 'refused' ? 'destructive' : 'secondary'}>{t(`trips.entry.status.${r.status}` as Parameters<typeof t>[0])}</Badge>
 									<span>{pick(option.entryTypes.find((e) => e.code === r.typeCode)?.label ?? {}, data.locale) ?? r.typeCode}</span>
 									{#if r.number}<span class="font-mono text-xs" dir="ltr">{r.number}</span>{/if}
 									{#if r.status === 'issued'}
 										<span class="text-xs text-muted-foreground">{r.entriesAllowed ? t('trips.entry.left', { left: r.entriesAllowed - r.entriesUsed, of: r.entriesAllowed }) : t('trips.entry.unlimited')}{#if r.validUntil} · {t('trips.entry.until', { when: f.date(r.validUntil) })}{/if}</span>
 									{/if}
-									{#if r.status === 'payment-required' && r.checkoutUrl && !confirming(r.checkoutUrl)}<Button size="sm" href={r.checkoutUrl}>{t('trips.entry.pay')}</Button>{/if}
 									{#if r.reason && r.status === 'refused'}<span class="text-xs text-muted-foreground">{r.reason}</span>{/if}
 								</div>
 							{/each}
-							{#if option.entryRights?.some((r) => r.status === 'applying' || (r.status === 'payment-required' && confirming(r.checkoutUrl)))}
-								<p class="text-muted-foreground" role="status">{t('trips.entry.wait')}</p>
-							{:else if !option.entryRightReady}
-								<p class="text-muted-foreground">{t('trips.entry.needed')}</p>
-								<!-- A full post: the server sends the traveller to the payment page and the payment page back here. -->
-								<form method="POST" action="?/entryRight" class="grid gap-2">
-									<input type="hidden" name="draftId" value={option.draftId} />
-									{#each option.entryTypes as e (e.code)}
-										<label class="flex items-start gap-2 rounded-lg border p-2">
-											<input type="radio" name="typeCode" value={e.code} required class="mt-1" />
-											<span class="grid gap-0.5">
-												<span class="font-medium">{pick(e.label, data.locale) ?? e.code} · {f.money(e.fee, e.currency)}</span>
-												<span class="text-xs text-muted-foreground">{e.entries ? t('trips.entry.entries', { count: e.entries }) : t('trips.entry.unlimited')} · {t('trips.entry.stay', { days: e.stayDays })} · {e.validDays ? t('trips.entry.validDays', { days: e.validDays }) : t('trips.entry.untilCard')}</span>
-											</span>
-										</label>
-									{/each}
-									<Button type="submit" variant="outline">{t('trips.entry.request')}</Button>
-									<p class="text-xs text-muted-foreground">{t('trips.entry.noRefund')}</p>
-								</form>
-							{/if}
 						</div>
 					{/if}
-					{#if data.captureEnabled && !data.capture}
-						<!-- Ahmad 22 December 2026: identity first, on the provider's hosted page, so the trip form is not lost on the way. -->
-						<form method="POST" action="?/identity" class="grid gap-2">
-							<input type="hidden" name="draftId" value={draftId} />
+					{#if waitingHere}
+						<Alert>{t('trips.waiting.other')}</Alert>
+					{:else if data.captureEnabled && !data.capture}
+						<!-- A full post: the server sends the traveller to the provider's page, which comes back here. -->
+						<form method="POST" action="?/identity" class="grid gap-4" bind:this={tripForm} onsubmit={keep}>
+							{@render details()}
 							<p class="text-sm text-muted-foreground">{t('trips.identityHosted')}</p>
-							<Button type="submit" disabled={option?.entryRightReady === false}>{t('trips.identityStart')}</Button>
+							<Button type="submit">{t('trips.identityStart')}</Button>
+							<p class="text-xs text-muted-foreground">{t('trips.identityNote')}</p>
 						</form>
 					{:else}
-					<form method="POST" action="?/add" use:enhance class="grid gap-4">
-						<input type="hidden" name="tzOffset" value={tzOffset} />
-						<input type="hidden" name="draftId" value={draftId} />
-						<Label>{t('trips.purpose')}
-							<Select name="purpose" required>
-								<option value="" disabled selected>{t('trips.purposeChoose')}</option>
-								{#each option?.purposes ?? [] as p (p.code)}<option value={p.code}>{pick(p.label, data.locale) ?? p.code}</option>{/each}
-							</Select>
-						</Label>
-						<Label>{t('trips.mode')}
-							<Select name="mode" required>
-								<option value="air">{t('trips.mode.air')}</option>
-								<option value="sea">{t('trips.mode.sea')}</option>
-								<option value="land">{t('trips.mode.land')}</option>
-							</Select>
-						</Label>
-						<Label>{t('trips.departure')}<Input type="datetime-local" name="departureAt" required min={opened ? local(opened) : undefined} max={opened ? local(opened + windowHours * 3_600_000) : undefined} /></Label>
-						<Label>{t('trips.arrival')}<Input type="date" name="arrivalDate" min={today} required /></Label>
-						<Label>{t('trips.stay')}<Input type="number" name="stayDays" min={1} max={option?.maxStayDays || 365} required inputmode="numeric" /></Label>
-						<Label>{t('trips.carrier')}<Input name="carrier" maxlength={40} autocomplete="off" /></Label>
-						<Label>{t('trips.service')}<Input name="serviceNumber" maxlength={12} autocomplete="off" dir="ltr" /></Label>
-						<Label>{t('trips.booking')}<Input name="bookingReference" maxlength={12} autocomplete="off" dir="ltr" /></Label>
-						{#if data.capture}
-							<input type="hidden" name="faceToken" value={data.capture} />
-							<Alert>{t('trips.identityCaptured')}</Alert>
-						{:else}
-							<Label>{t('trips.faceToken')}<Input name="faceToken" required placeholder={t('profile.identity.faceTokenPlaceholder')} /></Label>
-							<p class="text-xs text-muted-foreground">{t('trips.identityNote')}</p>
-						{/if}
-						<Button type="submit" disabled={option?.entryRightReady === false}>{t('trips.submit')}</Button>
-						<p class="text-xs text-muted-foreground">{t('trips.noAnswerNote')}</p>
-					</form>
+						<!-- The address keeps the check's reference: a mistake in a detail does not cost the traveller a second check. -->
+						<form method="POST" action={data.capture ? `?/add&draft=${encodeURIComponent(draftId)}&capture=${encodeURIComponent(data.capture)}` : '?/add'} class="grid gap-4" bind:this={tripForm} use:enhance={() => ({ update, result }) => update({ reset: result.type === 'success' }).then(() => (result.type === 'failure' && result.data?.newSelfie && data.capture ? checkAgain(String(result.data.error)) : undefined))}>
+							<input type="hidden" name="tzOffset" value={tzOffset} />
+							{@render details()}
+							{#if data.capture}
+								<input type="hidden" name="faceToken" value={data.capture} />
+								<Alert>{t('trips.identityCaptured')}</Alert>
+							{:else}
+								<Label>{t('trips.faceToken')}<Input name="faceToken" required placeholder={t('profile.identity.faceTokenPlaceholder')} /></Label>
+								<p class="text-xs text-muted-foreground">{t('trips.identityNote')}</p>
+							{/if}
+							<Button type="submit">{t('trips.submit')}</Button>
+							<p class="text-xs text-muted-foreground">{t('trips.noAnswerNote')}</p>
+						</form>
 					{/if}
 				{/if}
 			</CardContent>
 		</Card>
 	</div>
 </div>
+
+<!-- The trip's details, the same before and after the identity check. -->
+{#snippet details()}
+	<input type="hidden" name="draftId" value={draftId} />
+	{#if option?.entryTypes?.length && !option.entryRightReady}
+		<!-- ADR-074, ADR-087: chosen with the details, paid only after the identity check. -->
+		<fieldset class="grid gap-2 text-sm">
+			<legend class="mb-1 font-medium">{t('trips.entry.title', { country: country(option.destination) })}</legend>
+			<p class="text-muted-foreground">{t('trips.entry.needed')}</p>
+			{#each option.entryTypes as e (e.code)}
+				<label class="flex items-start gap-2 rounded-lg border p-2">
+					<input type="radio" name="entryType" value={e.code} required class="mt-1" />
+					<span class="grid gap-0.5">
+						<span class="font-medium">{pick(e.label, data.locale) ?? e.code} · {f.money(e.fee, e.currency)}</span>
+						<span class="text-xs text-muted-foreground">{e.entries ? t('trips.entry.entries', { count: e.entries }) : t('trips.entry.unlimited')} · {t('trips.entry.stay', { days: e.stayDays })} · {e.validDays ? t('trips.entry.validDays', { days: e.validDays }) : t('trips.entry.untilCard')}</span>
+					</span>
+				</label>
+			{/each}
+			<p class="text-xs text-muted-foreground">{t('trips.entry.noRefund')}</p>
+		</fieldset>
+	{/if}
+	<Label>{t('trips.purpose')}
+		<Select name="purpose" required>
+			<option value="" disabled selected>{t('trips.purposeChoose')}</option>
+			{#each option?.purposes ?? [] as p (p.code)}<option value={p.code}>{pick(p.label, data.locale) ?? p.code}</option>{/each}
+		</Select>
+	</Label>
+	<Label>{t('trips.mode')}
+		<Select name="mode" required>
+			<option value="air">{t('trips.mode.air')}</option>
+			<option value="sea">{t('trips.mode.sea')}</option>
+			<option value="land">{t('trips.mode.land')}</option>
+		</Select>
+	</Label>
+	<Label>{t('trips.departure')}<Input type="datetime-local" name="departureAt" required min={opened ? local(opened) : undefined} max={opened ? local(opened + windowHours * 3_600_000) : undefined} /></Label>
+	<Label>{t('trips.arrival')}<Input type="date" name="arrivalDate" min={today} required /></Label>
+	<Label>{t('trips.stay')}<Input type="number" name="stayDays" min={1} max={option?.maxStayDays || 365} required inputmode="numeric" /></Label>
+	<Label>{t('trips.carrier')}<Input name="carrier" maxlength={40} autocomplete="off" /></Label>
+	<Label>{t('trips.service')}<Input name="serviceNumber" maxlength={12} autocomplete="off" dir="ltr" /></Label>
+	<Label>{t('trips.booking')}<Input name="bookingReference" maxlength={12} autocomplete="off" dir="ltr" /></Label>
+{/snippet}

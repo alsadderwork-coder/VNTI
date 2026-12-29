@@ -55,12 +55,6 @@ public sealed partial class SvcProfile
         var issuing = MrzHolderCheck.Country(mrz.IssuingState);
         var lookup = protector.Lookup(number);
         var document = await ActiveTravelDocumentAsync(traveller.Id, cancellationToken);
-        if (document?.NumberLookup == lookup && !before && await DocumentVerifiedAsync(document.Id, cancellationToken))
-        {
-            // The passport in use, read again: nothing changes here (the phone keeps its photo for trips).
-            return await GetAsync(accountId, cancellationToken);
-        }
-
         // Judged before anything is written: the refusal is recorded in its own transaction, which must not wait for this one.
         var read = new StoredChipRead(chip, JudgeAuthenticity(accountId, chip));
         var judged = TravelDocument.Create(Guid.CreateVersion7(), traveller.Id, Core.Services.Identity.DocumentTypes.Passport, issuing, protector.Protect(number), lookup, mrz.DateOfExpiry, now);

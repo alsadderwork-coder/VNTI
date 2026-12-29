@@ -59,6 +59,10 @@ export interface ProfileView {
 	passportCheck?: { status: 'Open' | 'Accepted' | 'PictureRequested' | 'Refused'; sentAt: string; decidedAt: string | null; note: string | null } | null;
 	/** ADR-061: the residence permit this country's register confirmed (number masked). */
 	residence?: { country: string; permitNumberMasked: string; validUntil: string } | null;
+	/** ADR-086: a new application or a renewal needs a new identity check first. */
+	identityCheckDue?: boolean;
+	/** ADR-086: only in the answer to an identity check: whether it passed. */
+	checkPassed?: boolean | null;
 }
 
 /** ADR-051: sent only to a destination whose service asks for it. */
@@ -387,7 +391,7 @@ export interface TripView {
 	serviceNumber: string | null;
 	arrivalDate: string;
 	bookingReference: string | null;
-	status: 'checking' | 'clear' | 'actionNeeded' | 'cancelled';
+	status: 'checking' | 'clear' | 'actionNeeded' | 'waitingEntryRight' | 'cancelled';
 	reasons: string[];
 	checkedAt: string | null;
 	createdAt: string;
@@ -395,6 +399,8 @@ export interface TripView {
 	purpose?: string | null;
 	stayDays?: number | null;
 	identityRechecked?: boolean;
+	/** ADR-087: the entry right this trip waited or waits for. */
+	entryRight?: TravellerEntryRight | null;
 }
 
 /** ADR-063: one granted authorisation a trip clearance can be asked under, with the destination's window and purposes. */

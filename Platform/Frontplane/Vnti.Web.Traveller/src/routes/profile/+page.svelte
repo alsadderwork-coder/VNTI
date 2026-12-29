@@ -142,7 +142,7 @@
 			{#if data.identityCapture}
 				<div class="flex flex-wrap items-center justify-between gap-3">
 					<p class="text-sm text-muted-foreground">{t('profile.identity.hosted')}</p>
-					{#if canVerify}<Button href={data.identityCapture}>{t('profile.identity.verify')}</Button>{:else}<Button disabled>{t('profile.identity.verify')}</Button>{/if}
+					{#if canVerify}<Button href={data.identityCapture}>{t(profile.status === 'Active' ? 'profile.identity.again' : 'profile.identity.verify')}</Button>{:else}<Button disabled>{t('profile.identity.verify')}</Button>{/if}
 				</div>
 			{:else}
 				<!-- Without a hosted provider (no SIMULATOR_PUBLIC_URL), the capture reference is typed and checked on its own. -->

@@ -191,9 +191,16 @@ public sealed class TripTests(PostgresFixture postgres)
 
         var cleared = held.EnumerateArray().Single(c => c.GetProperty("purpose").GetString() == "business").GetProperty("id").GetGuid();
         var refused = held.EnumerateArray().Single(c => c.GetProperty("purpose").GetString() == "family").GetProperty("id").GetGuid();
+        // ADR-085: no action on a case nobody claimed, whatever the role.
+        var unclaimed = await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/trips/{cleared}/decision", new { clear = true }, ct);
+        Assert.Contains("claim-first", await unclaimed.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        (await officer.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
         (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/trips/{cleared}/decision", new { clear = true }, ct)).EnsureSuccessStatusCode();
         var decided = await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/trips/{refused}/decision", new { clear = false }, ct);
         Assert.True(decided.IsSuccessStatusCode, await decided.Content.ReadAsStringAsync(ct));
+        var after = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct);
+        Assert.Equal(JsonValueKind.Null, after.GetProperty("summary").GetProperty("openTaskId").ValueKind);
+        Assert.False(after.GetProperty("claimable").GetBoolean());
         Assert.False(string.IsNullOrEmpty((await decided.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("decidedBy").GetString()));
 
         var trips = await PilotStack.WaitForAsync(

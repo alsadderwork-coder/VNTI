@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.31, Fees are not refundable (supersedes 3.30; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.32, Claims, identity check per application, trip order (supersedes 3.31; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 29 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -68,6 +68,7 @@ security team, government stakeholders, and Claude Code\
 | 3.29 | 25 December 2026 | Ahmad (10:16 to 15:36 UTC) | Section 6.38, FR-APP-089 to FR-APP-094, FR-ADM-013, AT-154 to AT-156 added |
 | 3.30 | 29 December 2026 | Ahmad (06:19 to 06:33 UTC, "start") | Section 6.39, FR-APP-095 to FR-APP-103, AT-157 to AT-160 added; FR-APP-089 amended (40 seconds); ADR-083 |
 | 3.31 | 29 December 2026 | Ahmad (08:31 UTC "lets remove the refund from the system , we dont have refund here"; 08:33 UTC non-refundable, money taken in error handled by the payment provider later; 08:36 UTC start) | Section 6.40, FR-PAY-025 to FR-PAY-027, FR-APP-104, FR-APP-105, AT-161 to AT-163 added; FR-PAY-001, 002, 006, 009, 017 to 019, FR-APP-024 and FR-APP-102 amended; the finance refund route removed; ADR-084. What happens with a payment after a discard is an assumption (A461) |
+| 3.32 | 29 December 2026 | Ahmad (09:37 to 09:55 UTC, "now start the implemntation" 09:56 UTC) | Section 6.41, FR-OPS-055, FR-APP-106 to FR-APP-113, AT-164 to AT-168 added; FR-PAY-020 to FR-PAY-024 now follow the trip's identity check; ADR-085 to ADR-088 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -2670,15 +2671,16 @@ MUST NOT go past the pre-clearance. Every border entry linked to the
 pre-clearance uses one entry; at the limit the right is used up; past its
 validity it expires. The node reports each state change to the home service.
 
-**FR-PAY-024 (P1):** Trip clearance MUST be refused (entry-right-required)
-while the nationality needs an entry right and holds no issued one that is
-valid with entries left. The trip path MUST see the facts
+**FR-PAY-024 (P1) (amended v3.32):** A trip MUST NOT go for clearance while the
+nationality needs an entry right and holds no issued one that is valid with
+entries left: it is refused (entry-right-required) without an entry type, and
+with one it waits after its identity check (FR-APP-109, FR-APP-110). The trip path MUST see the facts
 trip.entryRight.type, trip.entryRight.entriesLeft (999 unlimited) and
 trip.entryRight.evisaReference.
 
 - **AT-110 (v3.16):** the seeded JM service takes no payment and offers tourist-30 and business-multi to JOR and SYR only; TT keeps TTD 200; the JO home approval charges JOD 20; an entry type on a home approval is refused (FR-PAY-020, FR-PAY-021).
 - **AT-111 (v3.16):** the status table of FR-APP-031 holds for every row, and an amendment reopens a completed application (FR-APP-031).
-- **AT-112 (v3.16):** a JOR national granted by JM sees JM's entry types on Get clearance; Get clearance is refused with entry-right-required; after choosing tourist-30 and paying at the simulator, the right is issued with an eVisa reference and trip clearance is accepted (FR-PAY-022 to FR-PAY-024).
+- **AT-112 (v3.16):** a JOR national granted by JM sees JM's entry types on Get clearance; Get clearance is refused with entry-right-required without a type; with tourist-30 the trip waits (v3.32), and after paying at the simulator the right is issued with an eVisa reference and the trip goes for clearance (FR-PAY-022 to FR-PAY-024).
 - **AT-113 (v3.16):** one border entry uses the single entry of tourist-30 and the right is used up; a second request for an open type is refused (FR-PAY-023).
 - **AT-114 (v3.16):** on the consent screen every accepting member is ticked; unticking one leaves it out of the submission (FR-APP-030).
 
@@ -3245,6 +3247,53 @@ discarded one stays closed (FR-PAY-027). The traveller is told by e-mail in both
   back, paid, and the officers see it (FR-APP-105).
 - **AT-163 (v3.31):** replace a draft, then pay the first one: the second stays, and the
   settlement report lists the payment of the first (FR-APP-105, FR-PAY-027).
+
+## 6.41 Claims, identity check per application, trip order (v3.32)
+
+Decided by Ahmad on 29 December 2026 while testing the app on a phone; ADR-085 to ADR-088.
+
+**FR-OPS-055 (P0):** Every action on a case MUST be refused to a person who does not hold its
+claim, whatever their role. Reassigning and releasing a claim, a legal hold, a request to
+another country, and suspending or revoking an authorisation do not need it.
+
+**FR-APP-106 (P0):** A new application, also after a refusal or a discarded draft, and a
+renewal MUST have a new identity check: chip and face. The home service MUST refuse them
+without it.
+
+**FR-APP-107 (P1):** Changing an unpaid application, coming back to it, and adding a country
+MUST NOT ask for a second check. The traveller MAY repeat it. Typed details and documents are
+filled in to be confirmed.
+
+**FR-APP-108 (P1):** The Applications page (web and app) MUST show one entry per application
+with its date, countries, one status and what waits for the traveller. The approvals per
+country are on the application's own page.
+
+**FR-APP-109 (P0):** A trip MUST pass its identity check before an entry right is asked for or
+paid. After a failed check nothing is asked for, sent or paid.
+
+**FR-APP-110 (P1):** A trip that passed and needs an entry right MUST wait in a state of its own
+and MUST go for clearance by itself when the right is issued.
+
+**FR-APP-111 (P1):** A waiting trip MUST end with a reason the traveller can read when the
+right is not issued or the departure passes. A request that is still under way MUST be used
+by the next trip of the same entry type instead of a second payment.
+
+**FR-APP-112 (P1):** Every signed-in page of the app MUST offer sign out, and MUST ask before
+it signs out.
+
+**FR-APP-113 (P2):** Android's own dialogs in the app (calendar, clock) MUST use the app's
+colours in the light and the dark theme.
+
+- **AT-164 (v3.32):** a supervisor who has not claimed the case is refused each case action;
+  after the claim it works; a trip held for an officer can be claimed (FR-OPS-055).
+- **AT-165 (v3.32):** after a discarded draft, a new application is refused until chip and face
+  were checked again; adding a country to it is not (FR-APP-106, FR-APP-107).
+- **AT-166 (v3.32):** a trip with a failed selfie leaves no entry right. With a passed one it
+  waits, is paid, and goes for clearance without another step (FR-APP-109, FR-APP-110).
+- **AT-167 (v3.32):** a waiting trip whose departure passes shows the reason; the next trip
+  uses the same request (FR-APP-111).
+- **AT-168 (v3.32):** app on an emulator: the applications list opens one application, sign
+  out asks first, the calendar's buttons are readable in light and dark (FR-APP-108, 112, 113).
 
 # 7. Business workflows
 

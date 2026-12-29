@@ -269,6 +269,11 @@ public sealed partial class SvcWorkflowRuntime(
         var waits = await session.Query<WorkflowWait>()
             .Where(w => w.ApplicationId == applicationId && w.Status == WorkflowWaitStatus.Open && w.Kind == WorkflowWaitKind.Event && w.EventName == eventName)
             .OrderBy(w => w.CreatedAt).ToListAsync(cancellationToken);
+        if (!system && waits.Count > 0)
+        {
+            await CaseClaims.RequireAsync(session, applicationId, actor, timeProvider.GetUtcNow(), cancellationToken);
+        }
+
         foreach (var wait in waits)
         {
             await ResumeAsync(wait, WorkflowWaitStatus.Fired, actor, cancellationToken);
@@ -850,7 +855,7 @@ public sealed partial class SvcWorkflowRuntime(
         var instance = await session.Query<WorkflowInstance>().SingleAsync(i => i.ApplicationId == application.Id, cancellationToken);
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
         var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant, instance.WorkflowJson).Get(instance.CurrentStepId);
-        await session.SaveAsync(ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, step.Id, step.Role ?? "officer", timeProvider.GetUtcNow()), cancellationToken);
+        await CaseClaims.OpenAsync(session, ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, step.Id, step.Role ?? "officer", timeProvider.GetUtcNow()), timeProvider.GetUtcNow(), cancellationToken);
         instance.Status = WorkflowStatus.WaitingHuman;
         await LogAsync(instance, step, "reopened", "applicant answered the request for information", cancellationToken);
     }
@@ -860,7 +865,7 @@ public sealed partial class SvcWorkflowRuntime(
         var task = ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, step.Id, step.Role!, timeProvider.GetUtcNow());
         var hours = step.DueHours ?? (await settings.ActiveAsync(cancellationToken)).Body.CaseHandling?.DefaultDueHours;
         task.DueAt = hours is { } h ? timeProvider.GetUtcNow().AddHours(h) : null;
-        await unitOfWork.Session.SaveAsync(task, cancellationToken);
+        await CaseClaims.OpenAsync(unitOfWork.Session, task, timeProvider.GetUtcNow(), cancellationToken);
         instance.Status = WorkflowStatus.WaitingHuman;
         instance.UpdatedAt = timeProvider.GetUtcNow();
         await LogAsync(instance, step, "waiting", $"task for role {step.Role}", cancellationToken);

@@ -13,7 +13,7 @@ public sealed class ProfilePage : LivePage
     private readonly IIdentityCapture _capture;
     private readonly IMrzScanner _scanner;
     private readonly VerticalStackLayout _body = new() { Spacing = 14 };
-    private bool _justChecked;
+    private ProfileView? _answer;
 
     public ProfilePage(HomeApi api, IPassportChipReader reader, IIdentityCapture capture, IMrzScanner scanner)
     {
@@ -98,30 +98,30 @@ public sealed class ProfilePage : LivePage
 
     private async Task CheckedAsync(ProfileView profile)
     {
-        _justChecked = true;
+        _answer = profile;
         try
         {
             await LoadAgainAsync();
         }
         finally
         {
-            _justChecked = false;
+            _answer = null;
         }
     }
 
     private Border Identity(ProfileView profile)
     {
-        List<IView> rows = [Ui.SectionTitle(L.T("profile.identity.title")), Ui.Note(L.T("app.identity.lead")), .. IdentitySection.News(profile, _justChecked)];
-        if (profile.Status == "Active")
+        List<IView> rows = [Ui.SectionTitle(L.T("profile.identity.title")), Ui.Note(L.T("app.identity.lead")), .. IdentitySection.News(profile, _answer)];
+        if (profile.Status == "Active" && _answer?.CheckPassed != false)
         {
             rows.Add(Ui.Notice(null, L.T("profile.identity.verified"), "Success"));
         }
 
         if (ApplicationRules.CanCheckIdentity(profile))
         {
-            var check = new IdentitySection(this, _api, _capture, profile, CheckedAsync);
+            var check = new IdentitySection(this, _api, _reader, _capture, profile, CheckedAsync);
             // Verified already: a second check stays possible, but does not ask for attention.
-            rows.Add(profile.Status == "Active" ? Ui.Opening(L.T("app.identity.again"), check) : check);
+            rows.Add(profile.Status == "Active" ? Ui.Opening(L.T("profile.identity.again"), check) : check);
         }
 
         if (profile.Photos is { Count: > 0 } photos)

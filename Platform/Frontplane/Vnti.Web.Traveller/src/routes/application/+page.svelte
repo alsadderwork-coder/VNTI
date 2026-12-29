@@ -65,6 +65,15 @@
 	const reachable = (i: number) => i <= stepKeys.findIndex((s) => !data.done[s]) || stepKeys.every((s, j) => j >= i || data.done[s]);
 </script>
 
+{#snippet typed()}
+	<!-- Without a hosted provider (no SIMULATOR_PUBLIC_URL), the capture reference is typed. -->
+	<form method="POST" action="?/identity" class="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+		<Label>{t('profile.identity.faceToken')}<Input name="faceToken" required placeholder={t('profile.identity.faceTokenPlaceholder')} /></Label>
+		<Button type="submit">{t('profile.identity.verify')}</Button>
+	</form>
+	<p class="text-xs text-muted-foreground">{t('profile.identity.testTokens')}</p>
+{/snippet}
+
 <div class="grid gap-4">
 	<PageHeader title={t('flow.title')} subtitle={t('flow.lead')} icon={ListChecks} />
 	{#if data.replaces}<Alert>{t('applications.draft.replaces')}</Alert>{/if}
@@ -196,11 +205,20 @@
 		<Card>
 			<CardHeader icon={ScanFace}><CardTitle>{t('flow.identity.title')}</CardTitle><CardDescription>{t('profile.identity.lead')}</CardDescription></CardHeader>
 			<CardContent class="grid gap-4">
+				{#if form?.section === 'identity' && 'error' in form && form.error}<IdentityProblem text={form.error} registerUrl={data.registerUrl} {t} />{/if}
+				{#if data.identityError}<IdentityProblem text={data.identityError} registerUrl={data.registerUrl} {t} />{/if}
 				{#if data.done.identity}
 					<Alert title={t('flow.identity.done')}>{t('flow.identity.doneBody')}</Alert>
+					<!-- ADR-086: not asked twice in one application, but the traveller may repeat it. -->
+					{#if data.identityCapture}
+						<div><Button href={data.identityCapture} variant="outline" size="sm">{t('profile.identity.again')}</Button></div>
+					{:else}
+						<details class="rounded-lg border p-3">
+							<summary class="cursor-pointer text-sm font-medium">{t('profile.identity.again')}</summary>
+							<div class="mt-3">{@render typed()}</div>
+						</details>
+					{/if}
 				{:else}
-					{#if form?.section === 'identity' && 'error' in form && form.error}<IdentityProblem text={form.error} registerUrl={data.registerUrl} {t} />{/if}
-					{#if data.identityError}<IdentityProblem text={data.identityError} registerUrl={data.registerUrl} {t} />{/if}
 					{#if underReview(data.profile)}<Alert title={t('profile.underReview.title')}>{t(data.profile.status === 'DocumentReview' ? 'profile.underReview.document' : 'profile.underReview.body')}</Alert>{/if}
 					{#if underReview(data.profile)}
 						<!-- Nothing to do until the officer has decided. -->
@@ -208,11 +226,7 @@
 						{#if portrait}<PassportPortrait src={portrait} {t} />{/if}
 						<p class="text-sm text-muted-foreground">{t('profile.identity.hosted')}</p>
 					{:else}
-						<form method="POST" action="?/identity" class="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-							<Label>{t('profile.identity.faceToken')}<Input name="faceToken" required placeholder={t('profile.identity.faceTokenPlaceholder')} /></Label>
-							<Button type="submit">{t('profile.identity.verify')}</Button>
-						</form>
-						<p class="text-xs text-muted-foreground">{t('profile.identity.testTokens')}</p>
+						{@render typed()}
 					{/if}
 				{/if}
 			</CardContent>

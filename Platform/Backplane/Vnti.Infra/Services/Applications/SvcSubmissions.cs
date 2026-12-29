@@ -164,6 +164,15 @@ public sealed class SvcSubmissions(
         return new ApplyContext(traveller, personal, document, financial, names, ReadEmployer(traveller), profiles.ReadContact(traveller), now);
     }
 
+    /// <summary>ADR-086: refuses a new application or a renewal without an identity check made for it.</summary>
+    private static void RequireIdentityCheck(bool due)
+    {
+        if (due)
+        {
+            throw ServiceProblemException.Conflict("identity-check-due", "check your identity again first: a new application and a renewal need a new reading of your passport and a new selfie");
+        }
+    }
+
     private static void CheckItems(IReadOnlyList<SubmissionItem>? items)
     {
         if (items is not { Count: > 0 and <= MaxDestinationsPerSubmission })
@@ -186,12 +195,17 @@ public sealed class SvcSubmissions(
 
         // ADR-051 decision 2: one application per traveller; a new one only once the last is closed. The lock makes a second
         // click on Submit wait for the first, so it finds that application instead of creating another.
-        await session.LockAsync(traveller, global::NHibernate.LockMode.Upgrade, cancellationToken);
+        // Read again with the lock: the first one also wrote to the profile (ADR-086).
+        await session.RefreshAsync(traveller, global::NHibernate.LockMode.Upgrade, cancellationToken);
+        // ADR-086: looked up before the draft goes, because replacing a draft is still the same application.
+        var due = await IdentityChecks.DueAsync(session, traveller, cancellationToken);
         // ADR-083: one that was not paid yet is a draft, which the new application replaces.
         if (await OpenApplicationAsync(traveller.Id, cancellationToken) is { } open && !await DiscardIfDraftAsync(accountId, open, cancellationToken))
         {
             throw ServiceProblemException.Conflict("application-open", "you already have an application: add countries to it or renew it instead");
         }
+
+        RequireIdentityCheck(due);
 
         foreach (var item in input.Items)
         {
@@ -216,6 +230,7 @@ public sealed class SvcSubmissions(
         }
         // ADR-073: one payment for every country is withdrawn; each country collects its own fee (the mode stays on the
         // submission for applications made before).
+        traveller.IdentityUsedAt = context.Now;
         var submission = Submission.Create(Guid.CreateVersion7(), traveller.Id, firstApproval, approver, PaymentModes.PerCountry, context.Now);
         await session.SaveAsync(submission, cancellationToken);
 
@@ -586,6 +601,8 @@ public sealed class SvcSubmissions(
             }
         }
 
+        RequireIdentityCheck(await IdentityChecks.DueAsync(session, context.Traveller, cancellationToken));
+
         // ADR-037: sealed answers are sent again as they are; this service cannot read them.
         var items = renewing.Select(d => new SubmissionItem(d.Destination, d.ProductCode, false, d.SealedAnswers is null ? JsonSerializer.Deserialize<Dictionary<string, string>>(d.AnswersJson, Outbox.JsonOptions) ?? [] : [], d.Priority, SealedAnswers: d.SealedAnswers)).ToList();
         var byItem = items.Zip(renewing).ToDictionary(p => p.First, p => p.Second);
@@ -604,6 +621,7 @@ public sealed class SvcSubmissions(
             homeProduct = await catalogue.HomeApprovalProductAsync(settings.Country, cancellationToken);
         }
 
+        context.Traveller.IdentityUsedAt = context.Now;
         var drafts = await CreateLinesAsync(context, submission.Id, items, i => byItem[i], cancellationToken);
         var lines = drafts.Zip(items).ToList();
         if (inForce || (homeProduct is null && primaryItem is null))

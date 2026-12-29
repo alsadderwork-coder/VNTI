@@ -8,6 +8,7 @@ using Vnti.Core.Services;
 using Vnti.Core.Services.Applications;
 using Vnti.Core.Services.Catalogue;
 using Vnti.Core.Services.Security;
+using Vnti.Infra.Services.Applications;
 
 namespace Vnti.Infra.Services.Workflow;
 
@@ -60,6 +61,7 @@ public sealed partial class SvcWorkflowRuntime
             throw ServiceProblemException.Invalid("bad-target", $"step '{input.StepId}' is not an earlier step of this run on its main path");
         }
 
+        await CaseClaims.RequireAsync(session, applicationId, actor, timeProvider.GetUtcNow(), cancellationToken);
         var application = await session.GetAsync<DestinationApplication>(applicationId, LockMode.Upgrade, cancellationToken);
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
         var from = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant, instance.WorkflowJson).Get(instance.CurrentStepId);
@@ -92,6 +94,8 @@ public sealed partial class SvcWorkflowRuntime
         {
             throw ServiceProblemException.Conflict("run-ended", "the run has already ended");
         }
+
+        await CaseClaims.RequireAsync(session, applicationId, actor, timeProvider.GetUtcNow(), cancellationToken);
 
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
         var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant, instance.WorkflowJson).Get(instance.CurrentStepId);

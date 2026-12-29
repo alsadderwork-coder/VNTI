@@ -29,6 +29,19 @@ internal static class TravellerFlow
         (await home.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).EnsureSuccessStatusCode();
     }
 
+    /// <summary>ADR-086: the identity check a new application or a renewal needs first; before it, the service refuses.</summary>
+    public static async Task CheckIdentityAgainAsync(HttpClient home, Func<Task<HttpResponseMessage>> refused, CancellationToken ct)
+    {
+        var early = await refused();
+        Assert.Contains("identity-check-due", await early.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        Assert.True((await home.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct)).GetProperty("identityCheckDue").GetBoolean());
+        await CheckIdentityAsync(home, ct);
+        Assert.False((await home.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct)).GetProperty("identityCheckDue").GetBoolean());
+    }
+
+    public static async Task CheckIdentityAsync(HttpClient home, CancellationToken ct) =>
+        (await home.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).EnsureSuccessStatusCode();
+
     /// <returns>The checkout id per destination.</returns>
     /// <summary>
     /// Submits and pays. ADR-049: with several destinations, a traveller from a country that is not a member names a

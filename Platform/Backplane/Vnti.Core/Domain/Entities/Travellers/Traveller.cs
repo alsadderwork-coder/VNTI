@@ -45,6 +45,12 @@ public class Traveller : ISearchable
     /// <summary>ADR-061 decision 3: the permit's expiry as the register gave it; caps this country's approval.</summary>
     public virtual DateOnly? ResidenceValidUntil { get; set; }
 
+    /// <summary>ADR-086: when the last complete identity check passed (passport and live face).</summary>
+    public virtual DateTimeOffset? IdentityCheckedAt { get; set; }
+
+    /// <summary>ADR-086: when an application or a renewal last used that check. The next one needs a check made after it.</summary>
+    public virtual DateTimeOffset? IdentityUsedAt { get; set; }
+
     /// <summary>Language for notifications (FR-NOT-002); the portal language the traveller last chose.</summary>
     public virtual string PreferredLanguage { get; set; } = "en";
     public virtual DateTimeOffset CreatedAt { get; protected set; }

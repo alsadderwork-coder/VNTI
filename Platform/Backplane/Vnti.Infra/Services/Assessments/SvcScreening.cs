@@ -126,8 +126,7 @@ public sealed class SvcScreening(
         (await unitOfWork.Session.Query<ScreeningHit>().Where(h => h.ApplicationId == applicationId).OrderBy(h => h.ObservedAt).ToListAsync(cancellationToken))
             .Select(ToView).ToList();
 
-    /// <param name="supervisor">OP item 15: the caller holds applications.supervise and may resolve a hit on a case they have not claimed.</param>
-    public async Task<ScreeningHitView> ResolveAsync(Guid applicationId, Guid hitId, ScreeningResolutionInput input, string actor, CancellationToken cancellationToken, bool supervisor = false)
+    public async Task<ScreeningHitView> ResolveAsync(Guid applicationId, Guid hitId, ScreeningResolutionInput input, string actor, CancellationToken cancellationToken)
     {
         if (input.Resolution == ScreeningHitStatus.Unresolved)
         {
@@ -151,26 +150,9 @@ public sealed class SvcScreening(
             throw ServiceProblemException.Conflict("resolved", "this hit is already resolved");
         }
 
-        // OP item 15: only the officer holding the case's claim, or a supervisor, marks a hit.
-        if (!supervisor)
-        {
-            var task = await session.Query<ReviewTask>().Where(t => t.ApplicationId == applicationId && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed)).FirstOrDefaultAsync(cancellationToken);
-            if (task is null)
-            {
-                throw ServiceProblemException.Forbidden("supervisor-only", "no officer holds this case; a supervisor resolves its hits");
-            }
-
-            if (task.Status != ReviewTaskStatus.Claimed || task.ClaimedBy != actor)
-            {
-                throw task.Status == ReviewTaskStatus.Open
-                    ? ServiceProblemException.Conflict("claim-first", "claim the case before resolving its hits")
-                    : ServiceProblemException.Conflict("claimed", "another officer has claimed this case");
-            }
-
-            task.LastActivityAt = timeProvider.GetUtcNow();
-        }
-
         var now = timeProvider.GetUtcNow();
+        // OP item 15, ADR-085: only the person holding the case marks a hit, supervisors included.
+        await CaseClaims.RequireAsync(session, applicationId, actor, now, cancellationToken);
         hit.Status = input.Resolution;
         hit.ResolvedBy = actor;
         hit.Resolution = input.Reason.Trim();
@@ -181,11 +163,7 @@ public sealed class SvcScreening(
         var open = await session.Query<ScreeningHit>().AnyAsync(h => h.ApplicationId == applicationId && h.Status == ScreeningHitStatus.Unresolved, cancellationToken);
         if (!open)
         {
-            foreach (var task in await session.Query<ReviewTask>().Where(t => t.ApplicationId == applicationId && t.StepId == RescreeningStep && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed)).ToListAsync(cancellationToken))
-            {
-                task.Status = ReviewTaskStatus.Completed;
-                task.CompletedAt = now;
-            }
+            await CaseClaims.CompleteStepAsync(session, applicationId, RescreeningStep, now, cancellationToken);
         }
 
         return ToView(hit);

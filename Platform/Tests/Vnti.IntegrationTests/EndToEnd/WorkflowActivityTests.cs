@@ -68,6 +68,15 @@ public sealed class WorkflowActivityTests(PostgresFixture postgres)
 
         Assert.Equal(HttpStatusCode.Forbidden, (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/events", new { @event = "paymentConfirmed" }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/events", new { @event = "somethingElse" }, ct)).StatusCode);
+        // ADR-085: a case with no open task is claimed like any other; the claim is not offered in the queue.
+        var unclaimed = await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/events", new { @event = "liaisonCleared" }, ct);
+        Assert.Contains("claim-first", await unclaimed.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        Assert.True(detail.GetProperty("claimable").GetBoolean());
+        (await officer.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
+        Assert.Equal(1, (await officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?view=mine", ct)).GetArrayLength());
+        (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/release", new { }, ct)).EnsureSuccessStatusCode();
+        Assert.Equal(0, (await officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?view=unclaimed", ct)).GetArrayLength());
+        (await officer.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
         (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/events", new { @event = "liaisonCleared" }, ct)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict, (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/events", new { @event = "liaisonCleared" }, ct)).StatusCode);
 

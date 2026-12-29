@@ -106,14 +106,30 @@ public static class ApplicationRules
 
     /// <summary>
     /// The passport step is done (ADR-083): the chip was read, once, or a picture of the page is there for a passport whose
-    /// chip is missing or cannot be read (ADR-079).
+    /// chip is missing or cannot be read (ADR-079). For a new application the chip is read again (ADR-086).
     /// </summary>
     public static bool PassportReady(ProfileView profile) =>
-        Passport(profile) is { } p && (p.WithoutChip ? p.HasPagePicture : p.ChipRead || !BeforeIdentityCheck(profile));
+        Passport(profile) is { } p && (p.WithoutChip ? p.HasPagePicture : p.ChipRead || !(BeforeIdentityCheck(profile) || profile.IdentityCheckDue));
 
-    /// <summary>A selfie can be taken: there is a passport photo to compare it with, and nobody is looking at the profile.</summary>
+    /// <summary>The identity check of this application is done (ADR-086): one made for an earlier application does not count.</summary>
+    public static bool IdentityReady(ProfileView profile) => profile is { Status: "Active", IdentityCheckDue: false };
+
+    /// <summary>
+    /// An identity check can be made: there is a passport to compare the selfie with, and nobody is looking at the profile.
+    /// Once verified, the check may be repeated (ADR-086).
+    /// </summary>
     public static bool CanCheckIdentity(ProfileView profile) =>
-        profile.Personal is not null && !UnderReview(profile) && Passport(profile) is { WithoutChip: true, HasPagePicture: true } or { WithoutChip: false, ChipRead: true };
+        profile.Personal is not null && !UnderReview(profile) && Passport(profile) is { } p && (p.WithoutChip ? p.HasPagePicture : p.ChipRead || !BeforeIdentityCheck(profile));
+
+    /// <summary>
+    /// The check starts with reading the chip: after a check that passed, the service keeps nothing of the chip to compare a
+    /// new selfie with (ADR-086).
+    /// </summary>
+    public static bool ChipFirst(ProfileView profile) =>
+        Passport(profile) is { WithoutChip: false } p && !BeforeIdentityCheck(profile) && !(profile.IdentityCheckDue && p.ChipRead);
+
+    /// <summary>What the answer to an identity check says: it passed, and nobody has to look at it.</summary>
+    public static bool CheckPassed(ProfileView profile) => profile is { Status: "Active", CheckPassed: not false };
 
     public static string? Nationality(ProfileView profile) => profile.RegisteredNationality ?? profile.Personal?.Nationality;
 
@@ -125,7 +141,7 @@ public static class ApplicationRules
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(texts);
-        if (profile.Status == "Active" || UnderReview(profile))
+        if (CheckPassed(profile) || UnderReview(profile))
         {
             return [];
         }
@@ -156,13 +172,31 @@ public static class ApplicationRules
     /// <summary>The country lines that can be renewed: from 90 days before the expiry, or after it, and never twice.</summary>
     public static IReadOnlyList<DraftView> Renewable(SubmissionView submission, DateTimeOffset now)
     {
-        var renewed = submission.Applications.Select(a => a.RenewsDraftId).OfType<Guid>().ToHashSet();
+        var renewed = submission.Applications.Where(a => a.Status is not ("NotAccepted" or "Withdrawn" or "Refused")).Select(a => a.RenewsDraftId).OfType<Guid>().ToHashSet();
         return
         [
             .. submission.Applications.Where(a => a.Role != "HomeApproval" && !renewed.Contains(a.Id)
                 && (a.Status == "Expired" || (a.Status == "Granted" && a.ValidUntil is { } until && until <= now.AddDays(90)))),
         ];
     }
+
+    /// <summary>The countries that decide on the application, the first approval of the home country only when it is alone.</summary>
+    public static IReadOnlyList<string> CountriesOf(SubmissionView submission) =>
+        [.. submission.Applications.Where(a => a.Role != "HomeApproval" && a.RenewsDraftId is null).Select(a => a.Destination).DefaultIfEmpty(submission.FirstApprover).Distinct()];
+
+    /// <summary>What an application waits for from the traveller, for the list of applications (ADR-088).</summary>
+    public static IReadOnlyList<(string Kind, DraftView Line)> Waiting(SubmissionView submission, DateTimeOffset now) =>
+    [
+        .. submission.Applications.OrderBy(a => a.Role == "HomeApproval" ? 0 : 1).Select(a => (Kind: a switch
+        {
+            { Status: "PaymentRequired", CheckoutUrl: not null } => "payment",
+            { Status: "InformationRequested", InformationRequest: not null } => "information",
+            { IdentityCheckUrl: not null } => "identity",
+            { Status: "RequiresRelink" } => "relink",
+            _ => string.Empty,
+        }, Line: a)).Where(w => w.Kind.Length > 0),
+        .. (submission.Open ? Renewable(submission, now) : []).Select(a => ("renew", a)),
+    ];
 
     /// <summary>The traveller's indicative total for a service: what this country charges, and nothing when it takes no payment (ADR-059, ADR-074).</summary>
     public static decimal IndicativeTotal(Publication service, bool expedited = false)

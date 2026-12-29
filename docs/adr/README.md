@@ -89,3 +89,7 @@ Date: 14 December 2026. All records are drafts for approval unless marked otherw
 | [ADR-082](ADR-082-printed-card-delivery-and-google-wallet.md) | The printed card is ordered with a delivery address once every country has decided, nothing prints by itself; Add to Google Wallet in the app, with consent |
 | [ADR-083](ADR-083-passport-step-one-name-and-drafts.md) | The passport is read in its own step and once; one name field for the traveller; a chip that cannot be read goes to an officer with the page picture; the phone's antenna is shown; an unpaid application is a draft |
 | [ADR-084](ADR-084-fees-are-not-refundable.md) | Fees are not refundable: refunds are removed everywhere; a payment that arrives after a discard opens the application again, unless there is another one |
+| [ADR-085](ADR-085-claim-before-every-action.md) | Every action on a case needs the claim, for supervisors and administrators too; a claim covers the whole case |
+| [ADR-086](ADR-086-identity-check-per-application.md) | A new application and a renewal need a new chip read and face check; the same application asks nothing twice |
+| [ADR-087](ADR-087-trip-identity-check-before-payment.md) | Trip: details, identity check, payment only when an entry right is needed, then clearance by itself |
+| [ADR-088](ADR-088-applications-list-and-sign-out.md) | One card per application, details inside; sign out in every title bar and Android dialogs in the app's colours |
