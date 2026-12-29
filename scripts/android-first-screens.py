@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 import xml.etree.ElementTree as ET
+from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 OUT, PACKAGE = sys.argv[1:3]
@@ -109,6 +110,23 @@ def shot(name):
         words = node.get("text") or node.get("hint") or node.get("content-desc")
         if words:
             print(f"{node.get('bounds'):>24} {node.get('class', '').split('.')[-1]:<14} {'' if node.get('enabled') == 'true' else '(disabled) '}{words}", flush=True)
+
+
+def contrast(node):
+    """The contrast (WCAG 2) between the background of a part of the screen, its most common colour, and what stands out most on it."""
+    raw = adb("exec-out", "screencap")
+    width, height = int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little")
+    pixels = raw[-width * height * 4:]
+    left, top, right, bottom = edges(node)
+    seen = Counter(pixels[(y * width + x) * 4:(y * width + x) * 4 + 3] for y in range(top, bottom) for x in range(left, right))
+
+    def light(colour):
+        parts = [c / 255 for c in colour]
+        parts = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts]
+        return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+
+    background = light(seen.most_common(1)[0][0])
+    return max((max(light(c), background) + 0.05) / (min(light(c), background) + 0.05) for c in seen)
 
 
 def flag_line(flag, off=4):
@@ -211,10 +229,16 @@ def field(label):
 
 
 def calendar(name):
-    """Opens Android's calendar at the departure and closes it, with a picture of its buttons."""
+    """Opens Android's calendar at the departure and closes it, with a picture, and checks that the days and buttons can be read."""
     tap(field("Departure (your local time)"))
     expect(find("OK").get("enabled") == "true" and find("Cancel").get("enabled") == "true", "The calendar's buttons are switched off.")
+    tap(find("Next month"))
+    time.sleep(2)
     shot(name)
+    for words in ("15", "OK", "Cancel"):
+        ratio = contrast(find(words))
+        print(f"calendar {words}: contrast {ratio:.1f}", flush=True)
+        expect(ratio >= 4.5, f"{words!r} in the calendar can hardly be read: contrast {ratio:.1f}.")
     tap(find("Cancel"))
 
 

@@ -14,7 +14,10 @@
 4. **Sign out (app)** is an icon in the title bar of every signed-in page and asks before it signs out. It is added by the shell, so a
    new page has it without work. The button in Settings stays and asks too.
 5. **Android's calendar and clock (app)** use the app's colours, light and dark. The app had no Android colours of its own, so the
-   dialog's Cancel and OK were grey and looked switched off.
+   dialog's Cancel and OK were grey and looked switched off. The first version put colours into MAUI's theme and showed white days on
+   a white calendar on Ahmad's phone (29 December 2026, 11:06 UTC): that dialog background is fixed white outside AppCompat, and MAUI
+   keeps one dialog that mixes the phone's theme with the app's. Now every opening makes a new dialog on Android's own light or dark
+   theme, by what the app shows. The emulator walk measures the contrast of a day, Cancel and OK in both (at least 4.5 to 1).
 
 ## Alternatives considered
 

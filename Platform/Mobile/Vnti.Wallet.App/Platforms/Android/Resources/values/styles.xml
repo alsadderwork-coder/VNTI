@@ -1,14 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Same name as MAUI's own (empty) theme, so its splash and page themes inherit these two dialogs. -->
-    <style name="Maui.MainTheme" parent="Maui.MainTheme.Base">
-        <item name="android:datePickerDialogTheme">@style/VntiPickerDialog</item>
-        <item name="android:timePickerDialogTheme">@style/VntiPickerDialog</item>
-    </style>
+    <!-- The calendar and the clock: Cancel and OK were grey and looked switched off (Ahmad 29 December 2026).
+         They are Android's own dialogs, so their theme is Android's own too, light here and dark in values-night. A ThemeOverlay
+         of AppCompat or Material does not work: its background is fixed white, and only AppCompat's own dialogs tint it, so in the
+         dark theme the days were white on white. PickerDialogs.cs chooses light or dark. -->
+    <style name="VntiPickerDialog.Base" parent="android:Theme.Material.Light.Dialog.Alert" />
 
-    <!-- The calendar and the clock: Cancel and OK were grey and looked switched off (Ahmad 29 December 2026). -->
-    <style name="VntiPickerDialog" parent="ThemeOverlay.MaterialComponents.Dialog.Alert">
-        <item name="colorAccent">@color/colorAccent</item>
+    <style name="VntiPickerDialog" parent="VntiPickerDialog.Base">
+        <item name="android:colorBackgroundFloating">@color/pickerSurface</item>
         <item name="android:colorAccent">@color/colorAccent</item>
         <item name="android:buttonBarPositiveButtonStyle">@style/VntiPickerButton</item>
         <item name="android:buttonBarNegativeButtonStyle">@style/VntiPickerButton</item>
