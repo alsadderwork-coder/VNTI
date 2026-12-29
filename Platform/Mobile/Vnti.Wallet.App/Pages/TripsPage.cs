@@ -6,9 +6,9 @@ namespace Vnti.Wallet.App.Pages;
 
 /// <summary>
 /// My trips (ADR-041, ADR-063, ADR-074), the same content and rules as the portal's page: clearance for a trip under a
-/// granted pre-clearance, within the destination's window before departure and up to its longest stay, with a new selfie;
-/// and the destination's entry right first, when the traveller's nationality needs one. The app never reads e-mail or
-/// calendars.
+/// granted pre-clearance, within the destination's window before departure and up to its longest stay. ADR-087: the trip's
+/// details, then the identity check with a new selfie, and only then the payment, when the traveller's nationality needs
+/// an entry right; that trip waits and goes for clearance by itself. The app never reads e-mail or calendars.
 /// </summary>
 public sealed class TripsPage : LivePage
 {
@@ -22,7 +22,8 @@ public sealed class TripsPage : LivePage
     private DocumentView? _passport;
     private Guid? _chosen;
     private string? _shown;
-    private (Guid Draft, string Type)? _toPay;
+    private IReadOnlyList<TripView> _trips = [];
+    private Guid? _toPay;
 
     public TripsPage(HomeApi api, IIdentityCapture capture)
     {
@@ -49,15 +50,10 @@ public sealed class TripsPage : LivePage
     {
         Show(await _api.TripsAsync(CancellationToken.None, quiet: true), await _api.TripOptionsAsync(CancellationToken.None, quiet: true));
         // The country was slow to open its payment page: go there when it is ready, as after sending an application.
-        if (_toPay is { } wanted && _options.FirstOrDefault(o => o.DraftId == wanted.Draft)?.EntryRights?.LastOrDefault(r => r.TypeCode == wanted.Type) is { } right && right.Status != "requested")
+        if (_toPay is { } wanted && _trips.FirstOrDefault(t => t.Id == wanted) is var trip && trip is not { Status: "waitingEntryRight", EntryRight: { Status: "requested" } or { Status: "payment-required", CheckoutUrl: null } })
         {
-            if (right is { Status: "payment-required", CheckoutUrl: null })
-            {
-                return;
-            }
-
             _toPay = null;
-            if (right is { Status: "payment-required", CheckoutUrl: { } checkout } && !IsConfirming(right))
+            if (Payments.EntryRightDue(trip) is { } checkout && !IsConfirming(trip!.EntryRight!))
             {
                 await PayAsync(checkout);
             }
@@ -66,9 +62,9 @@ public sealed class TripsPage : LivePage
 
     private void Show(IReadOnlyList<TripView> trips, IReadOnlyList<TripClearanceOption> options)
     {
-        var rights = options.SelectMany(o => o.EntryRights ?? []).ToList();
-        Watch(trips.Any(t => t.Status == "checking") || rights.Any(r => r.Status is "requested" or "payment-required" or "applying"));
-        var state = JsonSerializer.Serialize(new { trips, options, confirming = rights.Where(IsConfirming).Select(r => r.Id) });
+        _trips = trips;
+        Watch(trips.Any(t => t.Status is "checking" or "waitingEntryRight"));
+        var state = JsonSerializer.Serialize(new { trips, options, confirming = trips.Select(t => t.EntryRight).OfType<TravellerEntryRight>().Where(IsConfirming).Select(r => r.Id) });
         if (state == _shown)
         {
             return;
@@ -108,7 +104,7 @@ public sealed class TripsPage : LivePage
         ];
         List<IView> rows =
         [
-            Ui.TitleWithChip(string.Join(" · ", title), L.T($"trips.status.{trip.Status switch { "clear" => "clear", "actionNeeded" => "actionNeeded", _ => "checking" }}"), Ui.ToneOf(trip.Status)),
+            Ui.TitleWithChip(string.Join(" · ", title), L.T($"trips.status.{trip.Status switch { "clear" => "clear", "actionNeeded" or "waitingEntryRight" => trip.Status, _ => "checking" }}"), Ui.ToneOf(trip.Status)),
             Ui.Note(string.Join(" · ", when)),
             Ui.Note(trip.StayDays is { } days ? L.T("trips.stayFor", ("days", days)) : string.Empty),
         ];
@@ -122,15 +118,41 @@ public sealed class TripsPage : LivePage
             rows.Add(Ui.Notice(null, string.Join("\n", reasons.Select(r => L.T(L.Texts.Has($"trips.reason.{r}") ? $"trips.reason.{r}" : "trips.reason.other"))), "Danger"));
         }
 
+        else if (trip is { Status: "waitingEntryRight", EntryRight: { } right })
+        {
+            rows.AddRange(Waiting(trip, right));
+        }
+
         rows.Add(Ui.Note(trip.CheckedAt is { } at ? L.T("trips.checkedAt", ("when", L.DateTime(at))) : string.Empty));
         rows.Add(remove);
         return Ui.Card([.. rows]);
     }
 
-    /// <summary>Removing a trip leaves the form below it as typed.</summary>
+    /// <summary>ADR-087: the identity check passed; the entry right is paid here, and the trip goes for clearance by itself.</summary>
+    private IEnumerable<IView> Waiting(TripView trip, TravellerEntryRight right)
+    {
+        var confirming = IsConfirming(right);
+        var type = _options.FirstOrDefault(o => o.DraftId == trip.DraftId)?.EntryTypes?.FirstOrDefault(t => t.Code == right.TypeCode);
+        yield return Ui.Row(type is null ? right.TypeCode : L.Pick(type.Label, fallback: type.Code), confirming ? L.T("pay.confirming") : L.T($"trips.entry.status.{right.Status}"));
+        if (Payments.EntryRightDue(trip) is { } checkout && !confirming)
+        {
+            var pay = new Button { Text = L.T("trips.entry.pay") };
+            pay.Clicked += async (_, _) => await Ui.RunAsync(this, pay, () => PayAsync(checkout));
+            yield return Ui.Note(L.T("trips.waiting.pay"));
+            yield return pay;
+            yield return Ui.Note(L.T("trips.entry.noRefund"));
+        }
+        else if (right.Status != "requested")
+        {
+            yield return Ui.Note(L.T("trips.entry.wait"));
+        }
+    }
+
+    /// <summary>Removing a trip leaves the form below it as typed, except when that trip was what closed the form.</summary>
     private async Task RedrawListAsync()
     {
-        var trips = await _api.TripsAsync(CancellationToken.None);
+        var waited = _trips.Any(IsWaitingHere);
+        var trips = _trips = await _api.TripsAsync(CancellationToken.None);
         _list.Children.Clear();
         foreach (var trip in trips)
         {
@@ -138,7 +160,13 @@ public sealed class TripsPage : LivePage
         }
 
         _shown = null;
+        if (waited && !trips.Any(IsWaitingHere))
+        {
+            ShowForm();
+        }
     }
+
+    private bool IsWaitingHere(TripView trip) => trip.Status == "waitingEntryRight" && trip.DraftId == Option?.DraftId;
 
     private void ShowForm()
     {
@@ -163,11 +191,8 @@ public sealed class TripsPage : LivePage
             Ui.Note(L.T("trips.window", ("window", window))),
             FormField.Choice(L.T("trips.application"), application),
             _entry));
-        // ADR-074: trip clearance opens once the entry right is issued.
-        if (option.EntryRightReady)
-        {
-            _form.Children.Add(TripForm(option));
-        }
+        // One trip at a time waits for the entry right of a country.
+        _form.Children.Add(_trips.Any(IsWaitingHere) ? Ui.Notice(null, L.T("trips.waiting.other")) : TripForm(option));
     }
 
     private Border TripForm(TripClearanceOption option)
@@ -190,8 +215,11 @@ public sealed class TripsPage : LivePage
             var leaves when leaves < DateTimeOffset.Now || leaves > DateTimeOffset.Now.AddHours(option.WindowHours) => L.T("app.rule.departureWindow", ("when", L.DateTime(DateTimeOffset.Now.AddHours(option.WindowHours)))),
             _ => null,
         });
+        // ADR-074, ADR-087: chosen with the details, paid only after the identity check.
+        var (entryField, entryType) = option is { EntryRightReady: false, EntryTypes: { Count: > 0 } types } ? EntryChoice(option, types) : (null, () => null);
         FormField[] fields =
         [
+            .. entryField is null ? Array.Empty<FormField>() : [entryField],
             FormField.Choice(L.T("trips.purpose"), purpose),
             FormField.Choice(L.T("trips.mode"), mode),
             departure,
@@ -209,13 +237,30 @@ public sealed class TripsPage : LivePage
                 return;
             }
 
-            await _api.AddTripAsync(option.DraftId, mode.Value!, Blank(carrier), Blank(service), arrival.Value!.Value, Blank(booking), Departure()!.Value, purpose.Value!,
-                int.Parse(stay.Text.Trim(), CultureInfo.InvariantCulture), identity.Face, identity.Portrait, CancellationToken.None);
-            Ui.Toast(L.T("trips.added"));
+            var trip = await _api.AddTripAsync(option.DraftId, mode.Value!, Blank(carrier), Blank(service), arrival.Value!.Value, Blank(booking), Departure()!.Value, purpose.Value!,
+                int.Parse(stay.Text.Trim(), CultureInfo.InvariantCulture), identity.Face, identity.Portrait, entryType(), CancellationToken.None);
+            if (trip.Status == "waitingEntryRight")
+            {
+                Ui.Toast(L.T("trips.addedWaiting"));
+                // Straight to the country's payment page when it is ready; otherwise the page looks again and goes there.
+                if (await Payments.CheckoutOfEntryRightAsync(_api, trip.Id) is { } checkout)
+                {
+                    await PayAsync(checkout);
+                    return;
+                }
+
+                _toPay = trip.Id;
+            }
+            else
+            {
+                Ui.Toast(L.T("trips.added"));
+            }
+
             await LoadAgainAsync();
             await Ui.ToTopAsync(_list);
         });
-        return Ui.Card([.. fields, Ui.Note(L.T("trips.identityNote")), submit, Ui.Note(L.T("trips.noAnswerNote"))]);
+        IView[] entryRight = entryField is null ? [] : [Ui.SectionTitle(L.T("trips.entry.title", ("country", Countries.Name(option.Destination)))), Ui.Note(L.T("trips.entry.needed"))];
+        return Ui.Card([.. entryRight, .. fields, Ui.Note(L.T("trips.identityNote")), submit, Ui.Note(L.T("trips.noAnswerNote"))]);
     }
 
     /// <summary>The new selfie, with the photo of the passport's chip it is compared with; a passport without a chip has none (ADR-079).</summary>
@@ -246,52 +291,34 @@ public sealed class TripsPage : LivePage
     {
         (_entry.Parent as Layout)?.Children.Remove(_entry);
         _entry.Children.Clear();
-        _entry.IsVisible = option.EntryTypes is { Count: > 0 };
-        if (option.EntryTypes is not { Count: > 0 } types)
+        _entry.IsVisible = option is { EntryTypes.Count: > 0, EntryRights.Count: > 0 };
+        if (option is not { EntryTypes: { Count: > 0 } types, EntryRights: { Count: > 0 } rights })
         {
             return;
         }
 
-        var rights = option.EntryRights ?? [];
         _entry.Children.Add(Ui.SectionTitle(L.T("trips.entry.title", ("country", Countries.Name(option.Destination)))));
         foreach (var right in rights)
         {
             _entry.Children.Add(Right(right, types));
         }
-
-        if (rights.Any(r => r.Status == "applying" || IsConfirming(r)))
-        {
-            _entry.Children.Add(Ui.Note(L.T("trips.entry.wait")));
-        }
-        else if (!option.EntryRightReady)
-        {
-            _entry.Children.Add(EntryChoice(option, types));
-        }
     }
 
-    private VerticalStackLayout Right(TravellerEntryRight right, IReadOnlyList<EntryTypeOffer> types)
+    private static VerticalStackLayout Right(TravellerEntryRight right, IReadOnlyList<EntryTypeOffer> types)
     {
-        var confirming = IsConfirming(right);
         var label = types.FirstOrDefault(t => t.Code == right.TypeCode) is { } type ? L.Pick(type.Label, fallback: type.Code) : right.TypeCode;
-        List<IView> rows = [Ui.TitleWithChip(label, confirming ? L.T("pay.confirming") : L.T($"trips.entry.status.{right.Status}"), Ui.ToneOf(right.Status)), Ui.Note(right.Number ?? string.Empty)];
+        List<IView> rows = [Ui.TitleWithChip(label, L.T($"trips.entry.status.{right.Status}"), Ui.ToneOf(right.Status)), Ui.Note(right.Number ?? string.Empty)];
         if (right.Status == "issued")
         {
             var left = right.EntriesAllowed is { } allowed ? L.T("trips.entry.left", ("left", allowed - right.EntriesUsed), ("of", allowed)) : L.T("trips.entry.unlimited");
             rows.Add(Ui.Note(right.ValidUntil is { } until ? $"{left} · {L.T("trips.entry.until", ("when", L.Date(until)))}" : left));
         }
 
-        if (right is { Status: "payment-required", CheckoutUrl: { } checkout } && !confirming)
-        {
-            var pay = new Button { Text = L.T("trips.entry.pay") };
-            pay.Clicked += async (_, _) => await Ui.RunAsync(this, pay, () => PayAsync(checkout));
-            rows.Add(pay);
-        }
-
         rows.Add(Ui.Note(right.Status == "refused" ? right.Reason ?? string.Empty : string.Empty));
         return Ui.Lines(rows);
     }
 
-    private VerticalStackLayout EntryChoice(TripClearanceOption option, IReadOnlyList<EntryTypeOffer> types)
+    private static (FormField Field, Func<string?> Picked) EntryChoice(TripClearanceOption option, IReadOnlyList<EntryTypeOffer> types)
     {
         var options = new VerticalStackLayout { Spacing = 8 };
         var buttons = new Dictionary<string, RadioButton>();
@@ -309,27 +336,8 @@ public sealed class TripsPage : LivePage
 
         string? Picked() => buttons.FirstOrDefault(b => b.Value.IsChecked).Key;
         var field = new FormField(null, options, required: true, () => Picked() is null ? L.T("app.rule.choose") : null);
-        var request = new Button { Text = L.T("trips.entry.request"), Style = Ui.Style("SecondaryButton") };
-        request.Clicked += async (_, _) => await Ui.RunAsync(this, request, async () =>
-        {
-            if (!await FormField.CheckAsync(field) || Picked() is not { } code)
-            {
-                return;
-            }
-
-            await _api.RequestEntryRightAsync(option.DraftId, code, CancellationToken.None);
-            // Straight to the destination's payment page when it is ready; otherwise the page shows the button.
-            if (await Payments.CheckoutOfEntryRightAsync(_api, option.DraftId, code) is { } checkout)
-            {
-                await PayAsync(checkout);
-            }
-            else
-            {
-                _toPay = (option.DraftId, code);
-                await LoadAgainAsync();
-            }
-        });
-        return Ui.Lines([Ui.Note(L.T("trips.entry.needed")), field, request, Ui.Note(L.T("trips.entry.noRefund"))]);
+        options.Children.Add(Ui.Note(L.T("trips.entry.noRefund")));
+        return (field, Picked);
     }
 
     private async Task PayAsync(string checkoutUrl)
@@ -337,6 +345,7 @@ public sealed class TripsPage : LivePage
         _toPay = null;
         await Payments.PayAsync(this, _api, checkoutUrl);
         await LoadAgainAsync();
+        await Ui.ToTopAsync(_list);
     }
 
     private static bool IsConfirming(TravellerEntryRight r) => r.Status == "payment-required" && Payments.IsConfirming(r.CheckoutUrl);

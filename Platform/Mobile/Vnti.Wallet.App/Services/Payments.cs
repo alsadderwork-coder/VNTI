@@ -44,11 +44,15 @@ internal static class Payments
         return (CheckoutDue(drafts), drafts.Any(d => d.Status is "Draft" or "Submitting" or "Submitted"));
     }, seconds: 30);
 
-    public static Task<string?> CheckoutOfEntryRightAsync(HomeApi api, Guid draftId, string typeCode) => PollAsync(async () =>
+    /// <summary>ADR-087: the checkout of the entry right a trip waits for, once its identity check passed.</summary>
+    public static Task<string?> CheckoutOfEntryRightAsync(HomeApi api, Guid tripId) => PollAsync(async () =>
     {
-        var right = (await api.TripOptionsAsync(CancellationToken.None, quiet: true)).FirstOrDefault(o => o.DraftId == draftId)?.EntryRights?.LastOrDefault(r => r.TypeCode == typeCode);
-        return (right is { Status: "payment-required" } ? right.CheckoutUrl : null, right is null or { Status: "requested" or "payment-required" });
+        var trip = (await api.TripsAsync(CancellationToken.None, quiet: true)).FirstOrDefault(t => t.Id == tripId);
+        return (EntryRightDue(trip), trip is { Status: "waitingEntryRight", EntryRight.Status: "requested" or "payment-required" });
     });
+
+    /// <summary>ADR-087: the payment page of the entry right a trip waits for, once the country opened it.</summary>
+    public static string? EntryRightDue(TripView? trip) => trip is { Status: "waitingEntryRight", EntryRight: { Status: "payment-required", CheckoutUrl: { } url } } ? url : null;
 
     public static string? CheckoutDue(IEnumerable<DraftView> drafts) => drafts.FirstOrDefault(d => d is { Status: "PaymentRequired", CheckoutUrl: not null })?.CheckoutUrl;
 

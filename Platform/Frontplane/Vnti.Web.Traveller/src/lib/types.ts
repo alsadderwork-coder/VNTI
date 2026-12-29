@@ -391,7 +391,7 @@ export interface TripView {
 	serviceNumber: string | null;
 	arrivalDate: string;
 	bookingReference: string | null;
-	status: 'checking' | 'clear' | 'actionNeeded' | 'cancelled';
+	status: 'checking' | 'clear' | 'actionNeeded' | 'waitingEntryRight' | 'cancelled';
 	reasons: string[];
 	checkedAt: string | null;
 	createdAt: string;
@@ -399,6 +399,8 @@ export interface TripView {
 	purpose?: string | null;
 	stayDays?: number | null;
 	identityRechecked?: boolean;
+	/** ADR-087: the entry right this trip waited or waits for. */
+	entryRight?: TravellerEntryRight | null;
 }
 
 /** ADR-063: one granted authorisation a trip clearance can be asked under, with the destination's window and purposes. */

@@ -71,6 +71,7 @@ export const opEn = {
 	"trips.status.Clear": "Clear",
 	"trips.status.ActionNeeded": "Action needed",
 	"trips.status.NoAnswerInTime": "No answer in time",
+	"trips.status.WaitingEntryRight": "Waiting for the entry right",
 	"trips.destination": "Destination",
 	"trips.traveller": "Traveller",
 	"trips.arrival": "Arrival",

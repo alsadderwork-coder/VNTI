@@ -46,6 +46,10 @@ public sealed class SvcFacePhotos(UnitOfWork vault, SvcAudit vaultAudit, FieldPr
     public async Task<AttachmentV1?> KeepForTripAsync(Guid travellerId, Guid tripId, byte[]? live, CancellationToken cancellationToken) =>
         await SaveAsync(travellerId, FacePhotos.Trip(tripId), live, cancellationToken) ? ToMessage(await FindAsync(travellerId, FacePhotos.Trip(tripId), cancellationToken), live!) : null;
 
+    /// <summary>ADR-087: the kept selfie of a trip that waited for its entry right, for the message sent now.</summary>
+    public async Task<AttachmentV1?> ForTripAsync(Guid travellerId, Guid tripId, CancellationToken cancellationToken) =>
+        await FindAsync(travellerId, FacePhotos.Trip(tripId), cancellationToken) is { } row && await ContentAsync(row, cancellationToken) is { } content ? ToMessage(row, content) : null;
+
     /// <summary>ADR-079: keeps the picture of the page of a passport without a chip. False when it is not a JPEG or PNG within the limit.</summary>
     public Task<bool> KeepPageAsync(Guid travellerId, Guid documentId, byte[] image, CancellationToken cancellationToken) =>
         SaveAsync(travellerId, FacePhotos.Page(documentId), image, cancellationToken);

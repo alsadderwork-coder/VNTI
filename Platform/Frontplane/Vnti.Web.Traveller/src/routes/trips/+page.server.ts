@@ -49,7 +49,7 @@ export const actions: Actions = {
 		const data = await request.formData();
 		const stay = Number(text(data, 'stayDays'));
 		try {
-			await api.call(cookies, '/api/traveller/trips', {
+			const trip = await api.call<TripView>(cookies, '/api/traveller/trips', {
 				method: 'POST',
 				body: JSON.stringify({
 					draftId: text(data, 'draftId'),
@@ -61,37 +61,24 @@ export const actions: Actions = {
 					departureAt: departureAt(data),
 					purpose: text(data, 'purpose'),
 					stayDays: Number.isInteger(stay) && stay > 0 ? stay : null,
-					faceToken: text(data, 'faceToken')
+					faceToken: text(data, 'faceToken'),
+					entryType: text(data, 'entryType')
 				})
 			});
-			return { added: true };
+			// ADR-087: the identity check passed. A trip that needs an entry right first goes on to the destination's payment page.
+			if (trip.status !== 'waitingEntryRight') return { added: true };
+			return { added: true, waiting: true, checkout: await entryRightCheckout(cookies, trip.id) };
 		} catch (error) {
-			return fail(400, { error: message(error) });
+			return fail(400, { error: message(error), newSelfie: error instanceof ApiError && error.code === 'faceToken' });
 		}
 	},
-	// Ahmad 22 December 2026: go to the provider's hosted capture page; it comes back to this page for the same authorisation.
+	// ADR-087: the trip's details are filled in (kept by the page), now the provider's hosted capture page; it comes back to this page for the same authorisation.
 	identity: async ({ locals, request, url }) => {
 		requireAccount(locals, url);
 		const draftId = text(await request.formData(), 'draftId') ?? '';
 		const target = captureUrlTo(`${url.origin}/trips?draft=${encodeURIComponent(draftId)}`);
 		if (!target) return fail(400, { error: 'The identity provider is not configured.' });
 		leaveTo(target);
-	},
-	// ADR-074: ask the destination for an entry right of one type; it answers with a payment link (or issues a free one).
-	entryRight: async ({ locals, cookies, request, url }) => {
-		requireAccount(locals, url);
-		const data = await request.formData();
-		const draftId = text(data, 'draftId') ?? '';
-		const typeCode = text(data, 'typeCode') ?? '';
-		try {
-			await api.call(cookies, '/api/traveller/entry-rights', { method: 'POST', body: JSON.stringify({ draftId, typeCode }) });
-		} catch (error) {
-			return fail(400, { error: message(error) });
-		}
-		// Straight to the destination's payment page, as with a real provider; it returns to Trips.
-		const checkout = await entryRightCheckout(cookies, draftId, typeCode);
-		if (checkout) leaveTo(checkout);
-		return { entryRequested: true };
 	},
 	remove: async ({ locals, cookies, request, url }) => {
 		requireAccount(locals, url);

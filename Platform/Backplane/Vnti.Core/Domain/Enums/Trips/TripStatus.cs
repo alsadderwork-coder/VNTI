@@ -12,6 +12,12 @@ public enum TripStatus
     /// <summary>The destination found something the traveller must act on; reason codes say what.</summary>
     ActionNeeded,
 
+    /// <summary>
+    /// ADR-087: the identity check of the trip passed, but the traveller's nationality needs an entry right that is not
+    /// issued yet. Nothing was sent for clearance; that happens by itself when the right is issued.
+    /// </summary>
+    WaitingEntryRight,
+
     /// <summary>The traveller removed the trip; a late answer is ignored.</summary>
     Cancelled,
 }

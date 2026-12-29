@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android draws itself (calendar, clock, cursors) in the app's colours instead of MAUI's defaults. App.xaml has the same values. -->
+<resources>
+    <color name="colorPrimary">#1D4ED8</color>
+    <color name="colorPrimaryDark">#0D2B5E</color>
+    <color name="colorAccent">#1D4ED8</color>
+</resources>

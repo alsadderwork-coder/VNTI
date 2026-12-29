@@ -23,7 +23,10 @@ public static class TripClearanceStates
     public const string Clear = "Clear";
     public const string ActionNeeded = "ActionNeeded";
     public const string NoAnswerInTime = "NoAnswerInTime";
-    public static readonly IReadOnlyList<string> All = [Checking, Clear, ActionNeeded, NoAnswerInTime];
+
+    /// <summary>ADR-087: only in the list of the country's own travellers; the destination does not have the trip yet.</summary>
+    public const string WaitingEntryRight = "WaitingEntryRight";
+    public static readonly IReadOnlyList<string> All = [Checking, Clear, ActionNeeded, NoAnswerInTime, WaitingEntryRight];
 
     public static string Of(TripCheckStatus status, DateOnly arrival, DateOnly today) => status switch
     {
@@ -36,6 +39,7 @@ public static class TripClearanceStates
     {
         TripStatus.Clear => Clear,
         TripStatus.ActionNeeded => ActionNeeded,
+        TripStatus.WaitingEntryRight => WaitingEntryRight,
         _ => arrival < today ? NoAnswerInTime : Checking,
     };
 
@@ -76,6 +80,7 @@ public sealed class SvcTripClearances(UnitOfWork unitOfWork, SvcAudit audit, Svc
 
         query = status switch
         {
+            TripClearanceStates.WaitingEntryRight => query.Where(_ => false),
             TripClearanceStates.Clear => query.Where(c => c.Status == TripCheckStatus.Clear),
             TripClearanceStates.ActionNeeded => query.Where(c => c.Status == TripCheckStatus.ActionNeeded),
             TripClearanceStates.NoAnswerInTime => query.Where(c => c.Status != TripCheckStatus.Clear && c.Status != TripCheckStatus.ActionNeeded && c.ArrivalDate < today),

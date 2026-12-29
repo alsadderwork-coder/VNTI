@@ -16,7 +16,7 @@ public sealed class SettingsPage : ContentPage
                 AppSettings.SwitchTheme();
                 return Task.CompletedTask;
             })),
-            Ui.Card(Ui.SectionTitle(L.T("ui.account")), Ui.Note(L.T("register.country", ("country", Countries.Name(AppSettings.HomeCountry)))), Ui.Pressed(signOut, api.SignOutAsync)),
+            Ui.Card(Ui.SectionTitle(L.T("ui.account")), Ui.Note(L.T("register.country", ("country", Countries.Name(AppSettings.HomeCountry)))), Ui.Pressed(signOut, () => AppShell.SignOutAsync(this, api))),
             Ui.Card(Ui.SectionTitle(L.T("home.how")), Ui.Link(L.T("home.how"), () => Navigation.PushAsync(new HowItWorksPage(api)))),
         ];
         if (Shell.Current is AppShell { Applied: true })

@@ -121,6 +121,8 @@
   "app.version": "Version {version}",
   "app.apply.all": "Your application already includes every country you can apply to.",
   "app.withdraw.body": "Your application to {country} ends. This cannot be undone.",
+  "app.signOut.title": "Sign out?",
+  "app.signOut.body": "You need your e-mail address and password to sign in again. What you have not saved is lost.",
   "app.trips.noPortrait": "This phone does not have the photo from your passport's chip. Open your profile, read the chip again, then come back.",
   "app.wallet.lead": "The signed authorisations on this phone. Each one is shown to an officer or carrier only when you approve it.",
   "app.wallet.none": "Nothing here yet. Open a granted country in Applications and add it to this wallet, or scan the QR code of the offer.",

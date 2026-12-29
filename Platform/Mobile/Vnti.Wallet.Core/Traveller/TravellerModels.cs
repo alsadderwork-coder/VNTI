@@ -291,7 +291,7 @@ public sealed record ChipChallengeView(string Token, string? ActiveAuthenticatio
 
 public sealed record ChipAuthenticationChallengeView(string Protocol, int? KeyId, string EphemeralPublicKey, string Command);
 
-/// <summary>ADR-041: a declared trip; status is checking, clear or actionNeeded, with reason codes.</summary>
+/// <summary>ADR-041: a declared trip; status is checking, clear, actionNeeded (with reason codes) or, ADR-087, waitingEntryRight with the entry right it waits for.</summary>
 public sealed record TripView(
     Guid Id,
     Guid DraftId,
@@ -309,7 +309,8 @@ public sealed record TripView(
     DateTimeOffset? DepartureAt = null,
     string? Purpose = null,
     int? StayDays = null,
-    bool IdentityRechecked = false);
+    bool IdentityRechecked = false,
+    TravellerEntryRight? EntryRight = null);
 
 /// <summary>ADR-063: a granted authorisation trip clearance can be asked under, with the destination's window, longest stay and purposes.</summary>
 public sealed record TripClearanceOption(Guid DraftId, string Destination, string? ApplicationNumber, int WindowHours, int MaxStayDays, IReadOnlyList<LookupOption> Purposes,

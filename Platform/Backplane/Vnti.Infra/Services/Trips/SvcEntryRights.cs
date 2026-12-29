@@ -68,7 +68,8 @@ public sealed class SvcEntryRights(
                 ? "an entry right of this type is already open"
                 : null;
 
-        var number = $"{node.CountryValue}-EV-{request.EntryRightId.ToString("N")[..8].ToUpperInvariant()}";
+        // The end of the id is random; its start is the time, so two rights of the same minute would get one number.
+        var number = $"{node.CountryValue}-EV-{request.EntryRightId.ToString("N")[^10..].ToUpperInvariant()}";
         var right = EntryRight.Create(request.EntryRightId, application.Id, application.HomeDraftId, application.HomeDeployment, number, request.TypeCode,
             application.Nationality, type?.Fee ?? 0, definition?.Currency ?? "XXX", type?.Entries, type?.StayDays ?? 30, refusal is null ? EntryRightStatuses.PaymentRequired : EntryRightStatuses.Refused, now);
         if (refusal is not null)

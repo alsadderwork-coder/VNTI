@@ -30,6 +30,16 @@ for line in [*ANSWERS["unpaid"]["/api/traveller/applications"],
              *(a for s in ANSWERS["unpaid"]["/api/traveller/submissions"] for a in s["applications"])]:
     if line["destination"] == "TT":
         line.update(status="PaymentRequired", checkoutUrl=CHECKOUT)
+# ADR-087: a trip whose identity check passed waits for its entry right, whose fee is due.
+WAITING = {**json.loads(json.dumps(ANSWERS["granted"]["/api/traveller/trips"][0])), "status": "waitingEntryRight", "reasons": [], "checkedAt": None}
+RIGHT = {"id": "01a2ac0b-a336-7843-bd3d-000000000087", "draftId": WAITING["draftId"], "destination": "JM", "typeCode": "tourist-30", "status": "payment-required", "number": "JM-EV-SYNTHETIC1",
+         "checkoutUrl": CHECKOUT.replace("walk", "trip"), "evisaReference": None, "entriesAllowed": 1, "entriesUsed": 0, "stayDays": 30, "validUntil": None, "reason": None, "createdAt": WAITING["createdAt"]}
+WAITING["entryRight"] = RIGHT
+ANSWERS["unpaid"]["/api/traveller/trips"] = [WAITING]
+for offer in ANSWERS["unpaid"]["/api/traveller/trips/options"]:
+    if offer["draftId"] == WAITING["draftId"]:
+        offer.update(entryRightReady=False, entryRights=[RIGHT],
+                     entryTypes=[{"code": "tourist-30", "label": {"en": "Tourist, single entry, 30 days"}, "fee": 15500, "currency": "JMD", "entries": 1, "stayDays": 30, "validDays": None}])
 
 
 def adb(*args):
@@ -200,6 +210,14 @@ def field(label):
     expect(False, f"No field {label!r}.")
 
 
+def calendar(name):
+    """Opens Android's calendar at the departure and closes it, with a picture of its buttons."""
+    tap(field("Departure (your local time)"))
+    expect(find("OK").get("enabled") == "true" and find("Cancel").get("enabled") == "true", "The calendar's buttons are switched off.")
+    shot(name)
+    tap(find("Cancel"))
+
+
 def close_keyboard():
     if b"mInputShown=true" in adb("shell", "dumpsys", "input_method"):
         adb("shell", "input", "keyevent", "BACK")
@@ -301,7 +319,9 @@ shot("7-guided-application")
 HomeService.traveller = "unpaid"
 adb("shell", "am", "force-stop", PACKAGE)
 adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
-find("Your submissions", 60)
+find("Application of", 60)
+shot("7a-applications-list")
+tap(reach("Open application"))
 below("The fee is not refundable")
 shot("7a-fee-due")
 tap(next(n for n in nodes() if n.get("class") == "android.widget.Button" and n.get("text", "").startswith("Pay")))
@@ -310,21 +330,35 @@ find("Confirming payment", 60)
 time.sleep(5)
 expect(adb("shell", f"pidof {PACKAGE} || true").strip(), "The app ended after the payment.")
 shot("7b-paid")
+adb("shell", "input", "keyevent", "BACK")
+tap(find("My trips", 40))
+find("Waiting for the entry right", 40)
+expect(button("Pay now") is not None, "The trip that waits for its entry right has no Pay button.")
+shot("7c-trip-waits")
 
 # The same phone after a country granted: every page of the menu opens.
 HomeService.traveller = "granted"
 adb("shell", "am", "force-stop", PACKAGE)
 adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
-find("Your submissions", 60)
+find("Application of", 60)
 expect(flag_line(FLAG, 24), "The signed-in app does not have the colours of Jamaica's flag.")
 find("Travel Jamaica")
 shot("8-applications")
+tap(find("Sign out"))
+find("Sign out?")
+shot("8a-sign-out")
+tap(find("Cancel"))
+tap(reach("Open application"))
 find("Authorisation JMA", 40)
 find("Signed credential", 40)
+shot("8b-one-application")
+adb("shell", "input", "keyevent", "BACK")
 for number, (tab, words) in enumerate([("Apply", "Your application already includes"), ("My trips", "Get clearance"), ("Wallet", "Born"), ("Account", "Your profile")], 9):
     tap(find(tab))
     find(words, 40)
     shot(f"{number}-{tab.lower().replace(' ', '-')}")
+tap(find("My trips"))
+calendar("10a-calendar")
 tap(find("Wallet"))
 find("Add to Google Wallet", 40)
 shot("12-google-wallet")
@@ -339,9 +373,13 @@ for page in ("Your data", "Member countries", "Settings"):
 tap(find("Light or dark"))
 time.sleep(2)
 shot("13a-dark")
+tap(find("My trips"))
+calendar("13b-calendar-dark")
+tap(find("Account"))
+tap(find("Settings"))
 tap(find("Light or dark"))
 time.sleep(2)
 tap(find("العربية"))
-find("طلباتك", 40)
+find("طلب بتاريخ", 40)
 shot("14-arabic")
 print("The walk passed.")

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Same name as MAUI's own (empty) theme, so its splash and page themes inherit these two dialogs. -->
+    <style name="Maui.MainTheme" parent="Maui.MainTheme.Base">
+        <item name="android:datePickerDialogTheme">@style/VntiPickerDialog</item>
+        <item name="android:timePickerDialogTheme">@style/VntiPickerDialog</item>
+    </style>
+
+    <!-- The calendar and the clock: Cancel and OK were grey and looked switched off (Ahmad 29 December 2026). -->
+    <style name="VntiPickerDialog" parent="ThemeOverlay.MaterialComponents.Dialog.Alert">
+        <item name="colorAccent">@color/colorAccent</item>
+        <item name="android:colorAccent">@color/colorAccent</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/VntiPickerButton</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/VntiPickerButton</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/VntiPickerButton</item>
+    </style>
+
+    <style name="VntiPickerButton" parent="android:Widget.Material.Button.Borderless.Colored">
+        <item name="android:textColor">@color/colorAccent</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+</resources>

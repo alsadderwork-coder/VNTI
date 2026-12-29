@@ -373,6 +373,15 @@ public static class TripChecks
     public const string AssessmentNotSatisfied = "assessment-not-satisfied";
     public const string CheckNotPassed = "check-not-passed";
     public const string CheckUnavailable = "check-unavailable";
+
+    /// <summary>ADR-087, home side only: the trip waits for its entry right.</summary>
+    public const string WaitingEntryRight = "waitingEntryRight";
+
+    /// <summary>ADR-087, home side only: the destination did not issue the entry right, so the trip was not sent.</summary>
+    public const string EntryRightRefused = "entry-right-refused";
+
+    /// <summary>ADR-087, home side only: the departure passed before the entry right was issued.</summary>
+    public const string EntryRightLate = "entry-right-late";
 }
 
 /// <summary>
@@ -535,8 +544,8 @@ public static class EntryRightStatuses
     public const string UsedUp = "used-up";
     public const string Expired = "expired";
 
-    /// <summary>States that still hold or will hold a right; a second request for the same type is refused while one is in them.</summary>
-    public static readonly string[] Open = [Requested, PaymentRequired, Applying, Issued];
+    /// <summary>States of a request that is not decided yet; a trip that needs the same type joins it (ADR-087).</summary>
+    public static readonly string[] UnderWay = [Requested, PaymentRequired, Applying];
 }
 
 /// <summary>Home to destination node (ADR-074).</summary>

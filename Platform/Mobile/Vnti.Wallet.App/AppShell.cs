@@ -17,8 +17,11 @@ public sealed class AppShell : Shell
     public const string Trips = "//trips-tab/trips";
     public const string Card = "//wallet/card";
 
+    private readonly HomeApi _api;
+
     public AppShell(IServiceProvider services, bool applied)
     {
+        _api = services.GetRequiredService<HomeApi>();
         Applied = applied;
         FlowDirection = L.Direction;
         FlyoutBehavior = FlyoutBehavior.Disabled;
@@ -50,6 +53,30 @@ public sealed class AppShell : Shell
 
     /// <summary>Whether an application was sent, so all the pages are open.</summary>
     public bool Applied { get; }
+
+    /// <summary>
+    /// Sign out in the title bar of every signed-in page, as the portal has it in its header (ADR-088). Here and not in the
+    /// pages, so no page can miss it; pages shown over the shell (payment, viewer) keep only their Close.
+    /// </summary>
+    protected override void OnNavigated(ShellNavigatedEventArgs args)
+    {
+        base.OnNavigated(args);
+        if (CurrentPage is not { } page || page.ToolbarItems.Any(i => i.AutomationId == "sign-out"))
+        {
+            return;
+        }
+
+        page.ToolbarItems.Add(new ToolbarItem(L.T("nav.signOut"), "nav_signout.png", async () => await SignOutAsync(page, _api)) { AutomationId = "sign-out" });
+    }
+
+    /// <summary>Asks first: the icon is easy to touch by accident, and signing in again needs the password.</summary>
+    internal static async Task SignOutAsync(Page page, HomeApi api)
+    {
+        if (await page.DisplayAlertAsync(L.T("app.signOut.title"), L.T("app.signOut.body"), L.T("nav.signOut"), L.T("ui.cancel")))
+        {
+            await api.SignOutAsync();
+        }
+    }
 
     private static Tab Section(string title, string route, string icon, params ShellContent[] pages)
     {

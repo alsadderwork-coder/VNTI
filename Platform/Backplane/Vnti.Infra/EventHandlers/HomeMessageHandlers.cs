@@ -114,7 +114,7 @@ public sealed class TripCheckResultHandler(SvcTrips trips) : IMessageHandler
 }
 
 /// <summary>ADR-074: a destination reports an entry right it was asked for (payment due, issued, refused, used up).</summary>
-public sealed class EntryRightStatusHandler(SvcTravellerEntryRights rights) : IMessageHandler
+public sealed class EntryRightStatusHandler(SvcTravellerEntryRights rights, SvcTrips trips) : IMessageHandler
 {
     public string MessageType => MessageTypes.EntryRightStatus;
 
@@ -124,8 +124,13 @@ public sealed class EntryRightStatusHandler(SvcTravellerEntryRights rights) : IM
 
     public bool AcceptsFrom(string sender) => Deployments.IsNode(sender);
 
-    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
-        rights.ApplyStatusAsync(message.Sender, message.Read<EntryRightStatusV1>(), cancellationToken);
+    public async Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken)
+    {
+        var status = message.Read<EntryRightStatusV1>();
+        await rights.ApplyStatusAsync(message.Sender, status, cancellationToken);
+        // ADR-087: the trip that waits for this right goes for clearance, or ends, in the same transaction.
+        await trips.FollowEntryRightAsync(status.EntryRightId, cancellationToken);
+    }
 }
 
 /// <summary>ADR-041: a destination asks this service, as issuer of the record, whether it still stands before a trip.</summary>

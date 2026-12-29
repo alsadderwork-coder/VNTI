@@ -78,36 +78,35 @@ public sealed class SvcTravellerEntryRights(UnitOfWork vault, SvcAudit vaultAudi
         return rights.Any(r => (r.ValidUntil is null || r.ValidUntil > now) && (r.EntriesAllowed is null || r.EntriesUsed < r.EntriesAllowed));
     }
 
+    public async Task<IReadOnlyList<TravellerEntryRightView>> ByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        var rights = ids.Count == 0 ? [] : await vault.Session.Query<TravellerEntryRight>().Where(r => ids.Contains(r.Id)).ToListAsync(cancellationToken);
+        return rights.Select(View).ToList();
+    }
+
+    public async Task RequireOfferedAsync(DestinationDraft draft, string? nationality, string typeCode, CancellationToken cancellationToken)
+    {
+        if ((await OffersAsync(draft, nationality, cancellationToken)).All(o => o.Code != typeCode.Trim()))
+        {
+            throw ServiceProblemException.Invalid("entryType", $"{draft.Destination} does not offer entry type '{typeCode}' to your nationality");
+        }
+    }
+
     /// <summary>
-    /// The traveller asks the destination for an entry right of one type. One open request per type: a second one while
-    /// the first waits for payment or the eVisa answer is refused here, and again by the destination.
+    /// ADR-087: the entry right for a trip whose identity check passed (<see cref="SvcTrips.DeclareAsync"/> is the only
+    /// caller, so no right is asked for without a check). A request of the same type that is still under way, for instance
+    /// of a trip removed before it was paid, is taken over instead of asked and paid twice.
     /// </summary>
-    public async Task<TravellerEntryRightView> RequestAsync(Guid accountId, Guid draftId, string typeCode, CancellationToken cancellationToken)
+    public async Task<TravellerEntryRight> RequestForTripAsync(Traveller traveller, DestinationDraft draft, string typeCode, CancellationToken cancellationToken)
     {
         var session = vault.Session;
-        var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
-        var draft = await session.GetAsync<DestinationDraft>(draftId, cancellationToken);
-        if (draft is null || draft.TravellerId != traveller.Id || draft.Role == DraftRole.HomeApproval)
+        var code = typeCode.Trim();
+        var underWay = await session.Query<TravellerEntryRight>()
+            .Where(r => r.DraftId == draft.Id && r.TypeCode == code && EntryRightStatuses.UnderWay.Contains(r.Status))
+            .OrderByDescending(r => r.CreatedAt).FirstOrDefaultAsync(cancellationToken);
+        if (underWay is not null)
         {
-            throw ServiceProblemException.NotFound("application");
-        }
-
-        if (draft.Status != DraftStatus.Granted)
-        {
-            throw ServiceProblemException.Conflict("not-granted", "an entry right can be asked only under a granted pre-clearance");
-        }
-
-        var code = (typeCode ?? string.Empty).Trim();
-        var offers = await OffersAsync(draft, traveller.Nationality, cancellationToken);
-        if (offers.All(o => o.Code != code))
-        {
-            throw ServiceProblemException.Invalid("typeCode", $"{draft.Destination} does not offer entry type '{code}' to your nationality");
-        }
-
-        var open = await session.Query<TravellerEntryRight>().AnyAsync(r => r.DraftId == draft.Id && r.TypeCode == code && EntryRightStatuses.Open.Contains(r.Status), cancellationToken);
-        if (open)
-        {
-            throw ServiceProblemException.Conflict("entry-right-open", "you already have this entry type, or a request for it is in progress");
+            return underWay;
         }
 
         var now = timeProvider.GetUtcNow();
@@ -117,7 +116,7 @@ public sealed class SvcTravellerEntryRights(UnitOfWork vault, SvcAudit vaultAudi
             new EntryRightRequestedV1(draft.Id, right.Id, code), now, cancellationToken);
         await vaultAudit.AppendAsync(session, new AuditEntry(traveller.AccountId.ToString(), "entry-right.requested", AuditOutcomes.Succeeded, TargetType: nameof(TravellerEntryRight), TargetId: right.Id.ToString(),
             Reason: code, Purpose: MessagePurposes.PreTravelCheck, CorrelationId: draft.Id.ToString()), cancellationToken);
-        return View(right);
+        return right;
     }
 
     /// <summary>The destination's report. Only the destination of the draft may send it; the traveller is told when it changes.</summary>
@@ -161,14 +160,14 @@ public sealed class SvcTravellerEntryRights(UnitOfWork vault, SvcAudit vaultAudi
 
     private static (string? Subject, string? Body) Notice(TravellerEntryRight right, bool arabic) => (right.Status, arabic) switch
     {
-        (EntryRightStatuses.PaymentRequired, false) => ($"Pay for your entry to {right.Destination}", "Your entry type is ready to pay. Open Get clearance to pay."),
-        (EntryRightStatuses.PaymentRequired, true) => ($"ادفع رسوم الدخول إلى {right.Destination}", "نوع الدخول جاهز للدفع. افتح «الحصول على التصريح» للدفع."),
-        (EntryRightStatuses.Issued, false) => ($"Your entry to {right.Destination} is issued", $"{right.Destination} issued your entry right {right.Number}. You can now ask for trip clearance."),
-        (EntryRightStatuses.Issued, true) => ($"صدر حق دخولك إلى {right.Destination}", $"أصدرت {right.Destination} حق الدخول {right.Number}. يمكنك الآن طلب تصريح الرحلة."),
-        (EntryRightStatuses.Refused, false) => ($"Your entry to {right.Destination} was not issued", "Open Get clearance to see why."),
-        (EntryRightStatuses.Refused, true) => ($"لم يصدر حق دخولك إلى {right.Destination}", "افتح «الحصول على التصريح» لمعرفة السبب."),
-        (EntryRightStatuses.UsedUp, false) => ($"Your entry right for {right.Destination} is used up", "Ask for a new entry right before your next trip."),
-        (EntryRightStatuses.UsedUp, true) => ($"استُنفد حق دخولك إلى {right.Destination}", "اطلب حق دخول جديداً قبل رحلتك القادمة."),
+        (EntryRightStatuses.PaymentRequired, false) => ($"Pay for your entry to {right.Destination}", "Your trip waits for its entry right. Open My trips to pay."),
+        (EntryRightStatuses.PaymentRequired, true) => ($"ادفع رسوم الدخول إلى {right.Destination}", "رحلتك تنتظر حق الدخول. افتح «رحلاتي» للدفع."),
+        (EntryRightStatuses.Issued, false) => ($"Your entry to {right.Destination} is issued", $"{right.Destination} issued your entry right {right.Number}. A trip that waited for it goes for clearance by itself."),
+        (EntryRightStatuses.Issued, true) => ($"صدر حق دخولك إلى {right.Destination}", $"أصدرت {right.Destination} حق الدخول {right.Number}. الرحلة التي كانت تنتظره تُرسل للتصريح تلقائياً."),
+        (EntryRightStatuses.Refused, false) => ($"Your entry to {right.Destination} was not issued", "Open My trips to see why."),
+        (EntryRightStatuses.Refused, true) => ($"لم يصدر حق دخولك إلى {right.Destination}", "افتح «رحلاتي» لمعرفة السبب."),
+        (EntryRightStatuses.UsedUp, false) => ($"Your entry right for {right.Destination} is used up", "You choose a new one when you add your next trip."),
+        (EntryRightStatuses.UsedUp, true) => ($"استُنفد حق دخولك إلى {right.Destination}", "تختار حقاً جديداً عند إضافة رحلتك القادمة."),
         _ => (null, null),
     };
 

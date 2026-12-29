@@ -1,5 +1,5 @@
 import { api } from '#lib/server/api.js';
-import type { DraftView, TravellerEntryRight } from '#lib/types.js';
+import type { DraftView, TripView } from '#lib/types.js';
 
 /**
  * Ahmad 22 December 2026: paying should feel like a real provider. After a step that leads to a payment, the portal
@@ -32,10 +32,12 @@ export const applicationCheckout = (cookies: Cookies) =>
 		return drafts.some((d) => unsettled.has(d.status)) ? undefined : null;
 	}, 30_000);
 
-/** The checkout of the entry right just requested for this application and type. */
-export const entryRightCheckout = (cookies: Cookies, draftId: string, typeCode: string) =>
+/** ADR-087: the checkout of the entry right a trip waits for, after the trip's identity check passed. */
+export const entryRightCheckout = (cookies: Cookies, tripId: string) =>
 	poll(async () => {
-		const right = (await api.call<TravellerEntryRight[]>(cookies, '/api/traveller/entry-rights')).filter((r) => r.draftId === draftId && r.typeCode === typeCode).at(-1);
-		if (right?.status === 'payment-required' && right.checkoutUrl) return right.checkoutUrl;
-		return !right || right.status === 'requested' || right.status === 'payment-required' ? undefined : null;
+		const trip = (await api.call<TripView[]>(cookies, '/api/traveller/trips')).find((t) => t.id === tripId);
+		const right = trip?.entryRight;
+		if (trip?.status !== 'waitingEntryRight' || !right) return null;
+		if (right.status === 'payment-required' && right.checkoutUrl) return right.checkoutUrl;
+		return right.status === 'requested' || right.status === 'payment-required' ? undefined : null;
 	});
