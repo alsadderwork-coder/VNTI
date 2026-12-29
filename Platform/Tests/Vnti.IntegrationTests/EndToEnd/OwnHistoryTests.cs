@@ -28,6 +28,8 @@ public sealed class OwnHistoryTests(PostgresFixture postgres)
         await TravellerFlow.WaitForStatusAsync(home, "JM", "Refused", ct);
 
         // A new application after the refusal: JM's officer sees its own earlier refusal, found by passport and identity.
+        // ADR-086: a new application after a refusal has an identity check of its own.
+        await TravellerFlow.CheckIdentityAsync(home, ct);
         await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM"], ct);
         var second = await DecideNextAsync(officer, null, null, ct);
         var previous = Assert.Single(second.GetProperty("previousDecisions").EnumerateArray());
