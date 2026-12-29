@@ -143,7 +143,7 @@ internal static class Busy
             dialog.SetCancelable(false);
             dialog.SetContentView(view.ToPlatform(context), new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
             dialog.Window?.SetLayout(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent);
-            dialog.Window?.AddFlags(WindowManagerFlags.Secure);
+            MainActivity.Protect(dialog.Window);
 
             var still = Motion.Reduced;
             var timer = app.Dispatcher.CreateTimer();

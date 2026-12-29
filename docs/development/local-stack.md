@@ -195,6 +195,16 @@ foreach ($port in 5101, 5102, 5109, 41101, 5300) { adb -d reverse "tcp:$port" "t
 
 These are the home services of JM, TT and JO, the Face API and the simulators. A test build uses `localhost` on a phone by itself, so nothing is typed in the app. Repeat the command after the cable was unplugged. For the face check set `VNTI_KYC_PUBLIC_URL="http://localhost:41101"` in the next section. Payment pages and adding to the wallet use the public addresses written with the secrets. Over the cable they need secrets generated without `VNTI_PUBLIC_HOST` and their own ports forwarded too (traveller portals, nodes); that has not been tested.
 
+### The phone's screen and keyboard on the computer
+
+The app blocks screenshots and mirroring on a real phone (ADR-028). A test build can leave that out:
+
+```powershell
+dotnet build Platform/Mobile/Vnti.Wallet.App -t:Run -f net10.0-android -p:VntiAllowMirroring=true
+```
+
+Then `scrcpy --keyboard=uhid` (`winget install --exact Genymobile.scrcpy`) shows the phone and passes on the computer's keyboard. Everything the app shows, passport data included, is then visible in the mirror, in recordings and in a shared screen. Build again without the property afterwards. A release build ignores it. The property is removed before a real deployment (O66).
+
 ## Real identity check on the phone (ADR-075)
 
 The Android app checks the face with Regula Face SDK against a Face API that runs next to the stack. Without it the app reads the chip but says the country has not connected its identity provider. The web portal keeps the simulator.
