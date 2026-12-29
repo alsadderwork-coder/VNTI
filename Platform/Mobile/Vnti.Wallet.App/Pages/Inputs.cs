@@ -271,7 +271,7 @@ internal sealed class ChoiceBox : Border
                 return;
             }
 
-            await Ui.CloseOverAsync(Navigation);
+            await Ui.CloseOverAsync(this);
             _result.TrySetResult(picked);
         }
     }

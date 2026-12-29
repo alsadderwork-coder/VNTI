@@ -30,7 +30,7 @@ export const applicationCheckout = (cookies: Cookies) =>
 		const due = drafts.find((d) => d.status === 'PaymentRequired' && d.checkoutUrl)?.checkoutUrl;
 		if (due) return due;
 		return drafts.some((d) => unsettled.has(d.status)) ? undefined : null;
-	});
+	}, 30_000);
 
 /** The checkout of the entry right just requested for this application and type. */
 export const entryRightCheckout = (cookies: Cookies, draftId: string, typeCode: string) =>

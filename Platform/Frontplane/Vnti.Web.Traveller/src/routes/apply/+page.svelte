@@ -218,6 +218,7 @@
 						<input type="checkbox" name="consent" required class="mt-0.5" />
 						<span>{t('apply.consent')}</span>
 					</label>
+					{#if chosenItems.some((i) => i.publication.fees.length)}<p class="text-sm font-medium">{t('apply.noRefund')}</p>{/if}
 					{#if blocked.length}
 						<Alert variant="destructive" title={t('apply.docs.missing')}>
 							{#each missingNames as name (name)}<div>{name}</div>{/each}

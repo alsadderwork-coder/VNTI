@@ -39,6 +39,7 @@
 	// Just submitted, and the fee was not ready in time to go straight to the payment page: go there when it is. A fee
 	// already due when this page opened (Back from the payment page) stays a button.
 	const feeDue = $derived(data.drafts.find((d) => d.status === 'PaymentRequired' && d.checkoutUrl)?.checkoutUrl ?? null);
+	const unanswered = $derived(data.drafts.some((d) => ['Draft', 'Submitting', 'Submitted'].includes(d.status)));
 	const awaitingFee = untrack(() => data.submitted && !feeDue);
 	$effect(() => {
 		if (awaitingFee && feeDue) openPayment(feeDue);
@@ -77,7 +78,8 @@
 		{#snippet actions()}{#if !data.open || data.canAdd}<Button href="/apply"><Plus />{data.open ? t('applications.addCountries') : t('applications.new')}</Button>{/if}{/snippet}
 	</PageHeader>
 
-	{#if data.submitted}<Alert>{t('applications.submitted')}</Alert>{/if}
+	<!-- Nothing is "submitted" while its first fee is due: then the draft and its Pay button say what to do. -->
+	{#if data.submitted && !feeDue}<Alert>{t(unanswered ? 'applications.preparing' : 'applications.submitted')}</Alert>{/if}
 	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if form && 'discarded' in form}<Alert>{t('applications.draft.discarded')}</Alert>{/if}
 	{#if form && 'walletReset' in form}<Alert>{t('applications.walletReset.done')}</Alert>{/if}
@@ -194,6 +196,7 @@
 					<p role="status">{t('pay.confirmingLong')}</p>
 				{:else if d.status === 'PaymentRequired' && d.checkoutUrl}
 					<div><Button href={d.checkoutUrl}>{t('applications.pay', { amount: d.quote ? f.money(d.quote.total, d.quote.currency) : '' })}</Button></div>
+					<p class="text-xs text-muted-foreground">{t('apply.noRefund')}</p>
 				{/if}
 
 				{#if d.status === 'InformationRequested' && d.informationRequest}

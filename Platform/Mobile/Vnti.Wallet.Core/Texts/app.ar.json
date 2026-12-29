@@ -108,6 +108,8 @@
   "app.nav.account": "الحساب",
   "app.nav.settings": "الإعدادات",
   "app.busy.body": "يرجى إبقاء التطبيق مفتوحاً.",
+  "app.busy.identity": "جارٍ التحقق من هويتك",
+  "app.busy.payment": "جارٍ تجهيز الدفع",
   "app.busy.long": "يستغرق هذا وقتاً أطول من المعتاد. يرجى إبقاء التطبيق مفتوحاً.",
   "app.starting": "جارٍ بدء VNTI",
   "app.first.nationality": "يرجى اختيار جنسيتك",

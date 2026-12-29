@@ -352,6 +352,11 @@ public sealed class ApplicationFlowPage : LivePage
             rows.Add(Ui.Note(L.T("apply.first.payEach", ("country", Countries.Name(data.First.Country)))));
         }
 
+        if (data.First.Publication is { Fees.Count: > 0 } || data.Chosen.Any(i => i.Publication.Fees.Count > 0))
+        {
+            rows.Add(new Label { Text = L.T("apply.noRefund"), FontAttributes = FontAttributes.Bold, FontSize = 14 });
+        }
+
         rows.Add(Ui.Note(L.T("apply.first.card")));
         if (data.Replaces)
         {

@@ -24,6 +24,9 @@ internal static class Busy
     private static Screen? _screen;
 #endif
 
+    /// <summary>What the traveller waits for, when "One moment, please" says too little; set only around the calls it names.</summary>
+    public static string? Doing { get; set; }
+
     /// <summary>Covers the app until the result is disposed. Safe from any thread.</summary>
     public static IDisposable Start()
     {
@@ -103,14 +106,16 @@ internal static class Busy
 
         public static Screen? Open()
         {
-            var activity = Microsoft.Maui.ApplicationModel.Platform.CurrentActivity;
-            if (activity is null || activity.IsFinishing || activity.IsDestroyed
-                || Application.Current is not { Windows: [{ Handler.MauiContext: { } context }, ..] } app)
+            // Always over the app's own activity, never over the current one: right after the face check that is still the
+            // provider's closing camera screen, which would take this screen with it.
+            if (Application.Current is not { Windows: [{ Handler: { MauiContext: { } context, PlatformView: Android.App.Activity activity } }, ..] } app
+                || activity.IsFinishing || activity.IsDestroyed)
             {
                 return null;
             }
 
             var mark = new BrandMark(104, tile: true);
+            var title = new Label { Text = Doing ?? L.T("ui.busy.title"), FontSize = 18, FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 10, 0, 0), TextColor = Ui.Color("OnSurface", Colors.Black) };
             var body = new Label { Text = L.T("app.busy.body"), FontSize = 14, HorizontalTextAlignment = TextAlignment.Center, TextColor = Ui.Color("Muted", Colors.Gray) };
             var card = new Border
             {
@@ -127,7 +132,7 @@ internal static class Busy
                     Children =
                     {
                         mark,
-                        new Label { Text = L.T("ui.busy.title"), FontSize = 18, FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 10, 0, 0), TextColor = Ui.Color("OnSurface", Colors.Black) },
+                        title,
                         body,
                     },
                 },
@@ -148,6 +153,12 @@ internal static class Busy
             timer.Tick += (_, _) =>
             {
                 var age = screen.Age;
+                // Two waits in a row share this screen; the second may have its own words.
+                if (Doing is { } doing && doing != title.Text)
+                {
+                    title.Text = doing;
+                }
+
                 view.Opacity = Math.Clamp((age - Appear) / (still ? 1 : 220), 0, 1);
                 if (!still)
                 {
@@ -157,7 +168,7 @@ internal static class Busy
                 if (!announced && age > Appear)
                 {
                     announced = true;
-                    SemanticScreenReader.Announce(L.T("ui.busy.title"));
+                    SemanticScreenReader.Announce(title.Text);
                 }
 
                 if (age > Long)

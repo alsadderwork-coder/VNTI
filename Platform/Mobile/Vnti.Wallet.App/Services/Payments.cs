@@ -37,12 +37,12 @@ internal static class Payments
         }
     }
 
-    /// <summary>The checkout of the application just sent, waiting up to eight seconds for the country to open it; null when there is none (yet).</summary>
+    /// <summary>The checkout of the application just sent, waiting for the country to open it; null when there is none (yet).</summary>
     public static Task<string?> CheckoutOfApplicationAsync(HomeApi api) => PollAsync(async () =>
     {
         var drafts = await api.ApplicationsAsync(CancellationToken.None, quiet: true);
         return (CheckoutDue(drafts), drafts.Any(d => d.Status is "Draft" or "Submitting" or "Submitted"));
-    });
+    }, seconds: 30);
 
     public static Task<string?> CheckoutOfEntryRightAsync(HomeApi api, Guid draftId, string typeCode) => PollAsync(async () =>
     {
@@ -52,26 +52,34 @@ internal static class Payments
 
     public static string? CheckoutDue(IEnumerable<DraftView> drafts) => drafts.FirstOrDefault(d => d is { Status: "PaymentRequired", CheckoutUrl: not null })?.CheckoutUrl;
 
-    private static async Task<string?> PollAsync(Func<Task<(string? Url, bool Open)>> look)
+    private static async Task<string?> PollAsync(Func<Task<(string? Url, bool Open)>> look, int seconds = 8)
     {
         using var _ = Busy.Start();
-        for (var until = DateTimeOffset.UtcNow.AddSeconds(8); DateTimeOffset.UtcNow < until; await Task.Delay(500))
+        Busy.Doing = L.T("app.busy.payment");
+        try
         {
-            try
+            for (var until = DateTimeOffset.UtcNow.AddSeconds(seconds); DateTimeOffset.UtcNow < until; await Task.Delay(500))
             {
-                var (url, open) = await look();
-                if (url is not null || !open)
+                try
                 {
-                    return url;
+                    var (url, open) = await look();
+                    if (url is not null || !open)
+                    {
+                        return url;
+                    }
+                }
+                catch (Exception e) when (e is HttpRequestException or HomeException or TaskCanceledException)
+                {
+                    // The application was sent; its page shows the Pay button.
                 }
             }
-            catch (Exception e) when (e is HttpRequestException or HomeException or TaskCanceledException)
-            {
-                // The application was sent; its page shows the Pay button.
-            }
-        }
 
-        return null;
+            return null;
+        }
+        finally
+        {
+            Busy.Doing = null;
+        }
     }
 }
 

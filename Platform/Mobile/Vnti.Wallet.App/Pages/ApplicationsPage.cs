@@ -95,9 +95,11 @@ public sealed class ApplicationsPage : LivePage
 
         _shown = state;
         List<IView> views = [Ui.Hero(L.T("applications.title"), null, L.T("applications.lead"))];
-        if (_showSent)
+        // Nothing is "submitted" while its first fee is due: then the draft and its Pay button say what to do.
+        if (_showSent && Payments.CheckoutDue(drafts) is null)
         {
-            views.Add(Ui.Notice(null, L.T("applications.submitted"), "Success"));
+            var unanswered = drafts.Any(d => d.Status is "Draft" or "Submitting" or "Submitted");
+            views.Add(Ui.Notice(null, L.T(unanswered ? "applications.preparing" : "applications.submitted"), unanswered ? "Chip" : "Success"));
         }
 
         if (submissions.All(s => !s.Open) || _canAdd)
@@ -268,6 +270,7 @@ public sealed class ApplicationsPage : LivePage
             var pay = Act("applications.pay", null, () => PayAsync(checkout));
             pay.Text = L.T("applications.pay", ("amount", d.Quote is { } q ? L.Money(q.Total, q.Currency) : string.Empty)).Trim();
             rows.Add(pay);
+            rows.Add(Ui.Note(L.T("apply.noRefund")));
         }
 
         if (d is { Status: "InformationRequested", InformationRequest: { } request })

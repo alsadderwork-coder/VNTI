@@ -6,7 +6,7 @@ internal sealed class ViewerPage : ContentPage
     private ViewerPage(string name, IEnumerable<byte[]> pictures)
     {
         Title = name;
-        ToolbarItems.Add(new ToolbarItem(L.T("ui.close"), null, async () => await Ui.CloseOverAsync(Navigation)));
+        ToolbarItems.Add(new ToolbarItem(L.T("ui.close"), null, async () => await Ui.CloseOverAsync(this)));
         var stack = new VerticalStackLayout { Spacing = 12, Padding = 12 };
         foreach (var picture in pictures)
         {
@@ -25,7 +25,7 @@ internal sealed class ViewerPage : ContentPage
 
     protected override bool OnBackButtonPressed()
     {
-        _ = Ui.CloseOverAsync(Navigation);
+        _ = Ui.CloseOverAsync(this);
         return true;
     }
 

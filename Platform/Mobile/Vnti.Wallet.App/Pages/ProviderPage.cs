@@ -12,6 +12,7 @@ internal sealed class ProviderPage : ContentPage
     public const string Return = "https://vnti.invalid/return";
 
     private readonly TaskCompletionSource<Uri?> _back = new();
+    private bool _finished;
 
     private ProviderPage(string title, Uri address, Func<Uri, bool> isBack)
     {
@@ -72,12 +73,14 @@ internal sealed class ProviderPage : ContentPage
 
     private async void Finish(Uri? back)
     {
-        if (_back.Task.IsCompleted)
+        // One return address can be reported twice (Navigating, then Navigated), the second time while the page still closes.
+        if (_finished)
         {
             return;
         }
 
-        await Ui.CloseOverAsync(Navigation);
+        _finished = true;
+        await Ui.CloseOverAsync(this);
         _back.TrySetResult(back);
     }
 }

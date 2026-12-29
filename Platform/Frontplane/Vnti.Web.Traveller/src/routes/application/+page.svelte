@@ -259,6 +259,7 @@
 					{/if}
 					{#if hostMissing}<Alert variant="destructive">{t('apply.first.hostMissing', { country: country(fa?.country ?? '') })}</Alert>{/if}
 					{#if fa && fa.kind !== 'none'}<p class="text-muted-foreground">{t('apply.first.payEach', { country: country(fa.country ?? '') })}</p>{/if}
+					{#if fa?.publication?.fees.length || chosenItems.some((i) => i.publication.fees.length)}<p class="font-medium">{t('apply.noRefund')}</p>{/if}
 					<p class="text-muted-foreground">{t('apply.first.card')}</p>
 					<label class="flex items-start gap-2"><input type="checkbox" name="consent" required class="mt-0.5" /><span>{t('apply.consent')}</span></label>
 				</CardContent>
