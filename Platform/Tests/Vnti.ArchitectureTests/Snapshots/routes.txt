@@ -62,6 +62,7 @@ main home GET /api/traveller/financial/{id:guid}/content profile.self
 main home GET /api/traveller/profile profile.self
 main home GET /api/traveller/profile/continuity profile.self
 main home GET /api/traveller/profile/documents/{id:guid}/page profile.self
+main home GET /api/traveller/profile/documents/{id:guid}/portrait profile.self
 main home GET /api/traveller/profile/employer profile.self
 main home GET /api/traveller/profile/photos/{kind} profile.self
 main home GET /api/traveller/session profile.self
@@ -122,9 +123,11 @@ main home POST /api/traveller/profile/continuity/withdraw profile.self
 main home POST /api/traveller/profile/documents profile.self
 main home POST /api/traveller/profile/documents/{id:guid}/page profile.self
 main home POST /api/traveller/profile/identity-capture profile.self
+main home POST /api/traveller/profile/passport/chip profile.self
 main home POST /api/traveller/profile/verify-identity profile.self
 main home POST /api/traveller/submissions profile.self
 main home POST /api/traveller/submissions/{id:guid}/countries profile.self
+main home POST /api/traveller/submissions/{id:guid}/discard profile.self
 main home POST /api/traveller/submissions/{id:guid}/renew profile.self
 main home POST /api/traveller/trips profile.self
 main home POST /api/traveller/wallet/approve profile.self

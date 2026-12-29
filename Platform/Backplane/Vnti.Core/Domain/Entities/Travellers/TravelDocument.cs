@@ -10,7 +10,7 @@ public class TravelDocument
     public virtual Guid Id { get; protected set; }
     public virtual Guid TravellerId { get; protected set; }
     public virtual string DocumentType { get; protected set; } = string.Empty;
-    public virtual string IssuingCountry { get; protected set; } = string.Empty;
+    public virtual string IssuingCountry { get; set; } = string.Empty;
     public virtual string NumberProtected { get; set; } = string.Empty;
     public virtual string NumberLookup { get; set; } = string.Empty;
     public virtual DateOnly ExpiresOn { get; set; }
@@ -18,6 +18,9 @@ public class TravelDocument
     public virtual ChipStatus ChipStatus { get; set; }
     /// <summary>ADR-079: the traveller said this passport has no chip. An officer checks a picture of its page instead.</summary>
     public virtual bool WithoutChip { get; set; }
+
+    /// <summary>ADR-083: the passport has a chip, but the traveller's phone could not read it. Set together with <see cref="WithoutChip"/>: the same officer check applies.</summary>
+    public virtual bool ChipUnreadable { get; set; }
     public virtual Guid? SupersededBy { get; set; }
     public virtual DateTimeOffset AddedAt { get; protected set; }
 

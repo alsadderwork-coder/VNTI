@@ -59,7 +59,8 @@ public sealed record DraftView(
     bool Prepaid = false,
     string? DecisionReason = null,
     LocalText? DecisionReasonLabel = null,
-    string? DecisionNote = null);
+    string? DecisionNote = null,
+    IReadOnlyDictionary<string, string>? Answers = null);
 
 /// <param name="Kind">home: the home country approves first; primary: the traveller picks a primary country; none: no home approval is published, each country receives its application at once.</param>
 /// <param name="NeedsInPersonCheck">
@@ -186,7 +187,8 @@ public sealed class SvcSubmissions(
         // ADR-051 decision 2: one application per traveller; a new one only once the last is closed. The lock makes a second
         // click on Submit wait for the first, so it finds that application instead of creating another.
         await session.LockAsync(traveller, global::NHibernate.LockMode.Upgrade, cancellationToken);
-        if (await OpenApplicationAsync(traveller.Id, cancellationToken) is not null)
+        // ADR-083: one that was not paid yet is a draft, which the new application replaces.
+        if (await OpenApplicationAsync(traveller.Id, cancellationToken) is { } open && !await DiscardIfDraftAsync(accountId, open, cancellationToken))
         {
             throw ServiceProblemException.Conflict("application-open", "you already have an application: add countries to it or renew it instead");
         }
@@ -368,6 +370,58 @@ public sealed class SvcSubmissions(
         await session.SaveAsync(consent, cancellationToken);
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "application.home-approval-requested", AuditOutcomes.Succeeded, approver, TargetType: nameof(DestinationDraft), TargetId: gate.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: gate.Id.ToString()), cancellationToken);
         return gate;
+    }
+
+    /// <summary>ADR-083: the traveller drops an application that was not paid yet.</summary>
+    public async Task DiscardAsync(Guid accountId, Guid submissionId, CancellationToken cancellationToken)
+    {
+        var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
+        await vault.Session.LockAsync(traveller, global::NHibernate.LockMode.Upgrade, cancellationToken);
+        var submission = await vault.Session.GetAsync<Submission>(submissionId, cancellationToken);
+        if (submission is null || submission.TravellerId != traveller.Id || submission.DiscardedAt is not null)
+        {
+            throw ServiceProblemException.NotFound("application");
+        }
+
+        if (!await DiscardIfDraftAsync(accountId, submission, cancellationToken))
+        {
+            throw ServiceProblemException.Conflict("not-draft", "this application was paid or is being decided: withdraw it instead");
+        }
+    }
+
+    /// <summary>
+    /// Closes an unpaid application here at once and tells the countries that hold it. A payment that arrives after this
+    /// is returned by the country that collected it. False when it is no draft.
+    /// </summary>
+    private async Task<bool> DiscardIfDraftAsync(Guid accountId, Submission submission, CancellationToken cancellationToken)
+    {
+        var session = vault.Session;
+        await session.LockAsync(submission, global::NHibernate.LockMode.Upgrade, cancellationToken);
+        var drafts = await session.Query<DestinationDraft>().Where(d => d.SubmissionId == submission.Id).ToListAsync(cancellationToken);
+        if (!SubmissionStatusRules.IsDraft(Parts(submission, drafts)))
+        {
+            return false;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        foreach (var draft in drafts.Where(d => d.Status != DraftStatus.Withdrawn))
+        {
+            if (draft.Status != DraftStatus.WaitingForApproval)
+            {
+                await session.EnqueueAsync(Deployments.Node(draft.Destination), MessageTypes.Withdraw, MessagePurposes.ApplicationProcessing, draft.Id.ToString(), new WithdrawV1(draft.Id, "discarded by the traveller before payment", Discarded: true), now, cancellationToken);
+            }
+
+            draft.Status = DraftStatus.Withdrawn;
+            draft.NextAction = "Discarded before payment";
+            draft.CheckoutUrl = null;
+            draft.UpdatedAt = now;
+        }
+
+        submission.DiscardedAt = now;
+        Refresh(submission, drafts);
+        await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "application.discarded", AuditOutcomes.Succeeded, TargetType: nameof(Submission), TargetId: submission.Id.ToString(), Reason: "before payment"), cancellationToken);
+        await session.FlushAsync(cancellationToken);
+        return true;
     }
 
     /// <summary>ADR-051 decision 2: the traveller's open application, if any (also one made before ADR-051).</summary>
@@ -926,7 +980,7 @@ public sealed class SvcSubmissions(
         var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
         var drafts = await vault.Session.Query<DestinationDraft>().Where(d => d.TravellerId == traveller.Id).OrderByDescending(d => d.CreatedAt).ToListAsync(cancellationToken);
         var submissions = (await vault.Session.Query<Submission>().Where(s => s.TravellerId == traveller.Id).ToListAsync(cancellationToken)).ToDictionary(s => s.Id);
-        return drafts.Select(d => ToView(d, submissions.GetValueOrDefault(d.SubmissionId))).ToList();
+        return drafts.Where(d => submissions.GetValueOrDefault(d.SubmissionId)?.DiscardedAt is null).Select(d => ToView(d, submissions.GetValueOrDefault(d.SubmissionId))).ToList();
     }
 
     /// <summary>ADR-079: who is signed in, or null when the account no longer exists or was switched off.</summary>
@@ -938,7 +992,7 @@ public sealed class SvcSubmissions(
             return null;
         }
 
-        var applied = await vault.Session.Query<Submission>().AnyAsync(s => vault.Session.Query<Traveller>().Any(t => t.AccountId == accountId && t.Id == s.TravellerId), cancellationToken);
+        var applied = await vault.Session.Query<Submission>().AnyAsync(s => s.DiscardedAt == null && vault.Session.Query<Traveller>().Any(t => t.AccountId == accountId && t.Id == s.TravellerId), cancellationToken);
         return new TravellerSessionView(account.Id, account.Email, account.DisplayName, applied);
     }
 
@@ -946,7 +1000,7 @@ public sealed class SvcSubmissions(
     public async Task<IReadOnlyList<SubmissionView>> SubmissionsAsync(Guid accountId, CancellationToken cancellationToken)
     {
         var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
-        var submissions = await vault.Session.Query<Submission>().Where(s => s.TravellerId == traveller.Id).OrderByDescending(s => s.CreatedAt).Take(100).ToListAsync(cancellationToken);
+        var submissions = await vault.Session.Query<Submission>().Where(s => s.TravellerId == traveller.Id && s.DiscardedAt == null).OrderByDescending(s => s.CreatedAt).Take(100).ToListAsync(cancellationToken);
         var ids = submissions.Select(s => s.Id).ToList();
         var drafts = (await vault.Session.Query<DestinationDraft>().Where(d => ids.Contains(d.SubmissionId)).ToListAsync(cancellationToken)).ToLookup(d => d.SubmissionId);
         var gateDocuments = drafts.SelectMany(g => g).Where(d => submissions.Any(s => s.FirstApprovalDraftId == d.Id)).Select(d => d.DocumentId).Distinct().ToList();
@@ -961,9 +1015,13 @@ public sealed class SvcSubmissions(
                 approvedUntil = expiries.TryGetValue(gate.DocumentId, out var expires) && new DateTimeOffset(expires.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) is var end && end < until ? end : until;
             }
 
-            var (main, sub) = SubmissionStatusRules.Progress(Parts(s, [.. drafts[s.Id]]));
+            var parts = Parts(s, [.. drafts[s.Id]]);
+            var (main, sub) = SubmissionStatusRules.Progress(parts);
+            // ADR-083: a draft can be changed, so the traveller's answers come back with it (never sealed ones).
+            var changeable = SubmissionStatusRules.IsDraft(parts);
             return new SubmissionView(s.Id, s.FirstApproval, s.FirstApprover, s.PaymentMode, s.ExternalStatus, s.CompletedAt, s.CardReleasedAt, s.CreatedAt,
-                drafts[s.Id].OrderBy(d => d.Role == DraftRole.Destination ? 1 : 0).ThenBy(d => d.Destination, StringComparer.Ordinal).ThenBy(d => d.CreatedAt).Select(d => ToView(d, s)).ToList(),
+                drafts[s.Id].OrderBy(d => d.Role == DraftRole.Destination ? 1 : 0).ThenBy(d => d.Destination, StringComparer.Ordinal).ThenBy(d => d.CreatedAt)
+                    .Select(d => changeable && d.SealedAnswers is null ? ToView(d, s) with { Answers = JsonSerializer.Deserialize<Dictionary<string, string>>(d.AnswersJson, Outbox.JsonOptions) } : ToView(d, s)).ToList(),
                 ReferenceEquals(s, open), approvedUntil, main, sub);
         }).ToList();
     }
@@ -1095,6 +1153,12 @@ public sealed class SvcSubmissions(
         if (draft is null || Deployments.Node(draft.Destination) != sender)
         {
             throw new InvalidOperationException($"{sender} may not update draft {status.DraftId}.");
+        }
+
+        if ((await session.GetAsync<Submission>(draft.SubmissionId, cancellationToken))?.DiscardedAt is not null)
+        {
+            // ADR-083: closed by the traveller; a message that crossed the withdrawal does not bring it back.
+            return;
         }
 
         if (!Enum.TryParse<DraftStatus>(status.Status, out var newStatus))

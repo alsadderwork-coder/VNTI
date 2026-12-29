@@ -49,6 +49,9 @@ public sealed class RegulaFaceVerificationProvider(HttpClient http, decimal matc
     private const int Live = 3;
     private const int Confirmed = 0;
 
+    /// <summary>FR_FACE_NOT_DETECTED in the vendor's result codes.</summary>
+    private const int NoFace = 2;
+
     // FaceImageQualityAlignType: a 3:4 portrait, the shape of a passport photo; 300 by 400 is the size the API documents for it.
     private const int AlignThreeByFour = 0;
 
@@ -79,6 +82,35 @@ public sealed class RegulaFaceVerificationProvider(HttpClient http, decimal matc
             return new IdentityVerificationResult(providerId, "NotSupported", [liveness, match], Photos: photos);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            throw new ProviderUnavailableException(providerId, e);
+        }
+    }
+
+    /// <summary>
+    /// ADR-083: POST /api/detect with outputImageParams.crop adds a Base64 "crop" to every detected face
+    /// (https://github.com/regulaforensics/FaceSDK-web-openapi/blob/master/detect.yml). A passport page often shows the
+    /// photo twice, the second time small; the largest face is the photo.
+    /// </summary>
+    public async Task<byte[]?> PortraitAsync(string providerId, byte[] picture, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var body = new { image = Convert.ToBase64String(picture), processParam = new { onlyCentralFace = false, outputImageParams = new { crop = new { type = AlignThreeByFour, size = new[] { 300, 400 } } } } };
+            using var response = await http.PostAsJsonAsync("api/detect", body, Json, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            var answer = await response.Content.ReadFromJsonAsync<DetectResponse>(Json, cancellationToken) ?? throw new JsonException("empty detection answer");
+            ThrowOnServiceFault(answer.Code);
+            if (answer.Code is not (0 or NoFace))
+            {
+                throw new JsonException($"the detection ended with code {answer.Code}");
+            }
+
+            // roi is [x, y, width, height].
+            var face = answer.Results?.Detections?.Where(d => d.Crop is { Length: > 0 }).MaxBy(d => d.Roi is [_, _, var width, var height] ? width * height : 0);
+            return face is null ? null : Convert.FromBase64String(face.Crop!);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or FormatException)
         {
             throw new ProviderUnavailableException(providerId, e);
         }
@@ -186,6 +218,12 @@ public sealed class RegulaFaceVerificationProvider(HttpClient http, decimal matc
 
     private sealed record MatchResponse(int Code, List<MatchResult>? Results, List<MatchDetection>? Detections = null);
 
+    private sealed record DetectResponse(int Code, DetectResults? Results);
+
+    private sealed record DetectResults(List<DetectedFace>? Detections);
+
+    private sealed record DetectedFace(string? Crop, decimal[]? Roi);
+
     private sealed record MatchDetection(int ImageIndex, List<MatchFace>? Faces);
 
     private sealed record MatchFace(string? Crop);
@@ -209,6 +247,10 @@ public sealed class FaceCaptureRouter(IIdentityVerificationProvider country, IId
 
         return regula is null ? throw new ProviderUnavailableException(FaceCaptureToken.RegulaProvider) : regula.VerifyAsync(FaceCaptureToken.RegulaProvider, request, cancellationToken);
     }
+
+    public Task<byte[]?> PortraitAsync(string providerId, byte[] picture, CancellationToken cancellationToken) =>
+        providerId != FaceCaptureToken.RegulaProvider ? country.PortraitAsync(providerId, picture, cancellationToken)
+        : regula is null ? throw new ProviderUnavailableException(FaceCaptureToken.RegulaProvider) : regula.PortraitAsync(FaceCaptureToken.RegulaProvider, picture, cancellationToken);
 
     /// <summary>Called after the country project registered its adapters, so every country gets it without a change of its own.</summary>
     public static void Register(CountryIntegrationBuilder builder)

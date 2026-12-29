@@ -11,12 +11,16 @@ public interface IPassportChipReader
     /// <summary>Opens the phone's NFC setting; null when that would not help.</summary>
     Action? TurnOn { get; }
 
+    /// <summary>Where this phone reads a chip, to show the holder.</summary>
+    AntennaSpot Antenna { get; }
+
     /// <summary>
     /// Waits for the passport to be held to the phone, then reads EF.COM, DG1, EF.SOD, DG2, DG14 and DG15. When the chip
     /// has DG14 or DG15, <paramref name="challenge"/> fetches the home service's challenge and the reader relays it in the
-    /// same session (ADR-063); the server decides whether the chip is a copy.
+    /// same session (ADR-063); the server decides whether the chip is a copy. A lost contact is reported as null and the
+    /// reader waits for the passport again.
     /// </summary>
-    Task<ChipReadOutcome> ReadAsync(MrzKey key, IProgress<ChipReadProgress> progress, Func<ChipReadResult, CancellationToken, Task<ChipChallengeView?>>? challenge, CancellationToken ct);
+    Task<ChipReadOutcome> ReadAsync(MrzKey key, IProgress<ChipReadProgress?> progress, Func<ChipReadResult, CancellationToken, Task<ChipChallengeView?>>? challenge, CancellationToken ct);
 }
 
 /// <summary>What was read, and the chip's answers to the home service's challenge, if any.</summary>
@@ -35,6 +39,23 @@ public sealed record ChipReadOutcome(ChipReadResult Read, string? Token, ChipAut
         var ca = view.ChipAuthentication is { } c ? new ChipAuthenticationChallenge(c.Protocol, c.KeyId, Convert.FromBase64String(c.EphemeralPublicKey), Convert.FromBase64String(c.Command)) : null;
         var answer = await reader.AuthenticateAsync(view.ActiveAuthenticationChallenge is { } a ? Convert.FromBase64String(a) : null, ca, ct);
         return new(read, view.Token, answer);
+    }
+
+    /// <summary>What the home service gets: the signed files, the photo among them, and the answers to its challenge.</summary>
+    public ChipDataInput Data()
+    {
+        var groups = new Dictionary<int, string> { [1] = Convert.ToBase64String(Read.Dg1) };
+        foreach (var (number, content) in new[] { (2, Read.Dg2), (14, Read.Dg14), (15, Read.Dg15) })
+        {
+            if (content is not null)
+            {
+                groups[number] = Convert.ToBase64String(content);
+            }
+        }
+
+        return new ChipDataInput(Convert.ToBase64String(Read.Sod), groups, Token,
+            Answer?.ActiveAuthenticationSignature is { } signature ? Convert.ToBase64String(signature) : null,
+            Answer?.ChipAuthenticationResponse is { } response ? Convert.ToBase64String(response) : null);
     }
 }
 
@@ -60,7 +81,9 @@ public sealed class UnsupportedChipReader : IPassportChipReader
 
     public Action? TurnOn => null;
 
-    public Task<ChipReadOutcome> ReadAsync(MrzKey key, IProgress<ChipReadProgress> progress, Func<ChipReadResult, CancellationToken, Task<ChipChallengeView?>>? challenge, CancellationToken ct) =>
+    public AntennaSpot Antenna => AntennaSpot.Usual;
+
+    public Task<ChipReadOutcome> ReadAsync(MrzKey key, IProgress<ChipReadProgress?> progress, Func<ChipReadResult, CancellationToken, Task<ChipChallengeView?>>? challenge, CancellationToken ct) =>
         throw new PlatformNotSupportedException(Unavailable);
 }
 

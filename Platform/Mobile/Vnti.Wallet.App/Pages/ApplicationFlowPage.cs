@@ -34,9 +34,9 @@ public sealed class ApplicationFlowPage : LivePage
     {
         var ct = CancellationToken.None;
         var submissions = await _api.SubmissionsAsync(ct);
-        if (submissions.Any(s => s.Open))
+        if (submissions.Any(s => s.Open && !s.IsDraft))
         {
-            // ADR-051 decision 2: one application at a time; the menu now shows it.
+            // ADR-051 decision 2: one application at a time; the menu now shows it. An unpaid one is a draft, which the new one replaces (ADR-083).
             await App.Root.EnterAsync();
             return;
         }
@@ -50,7 +50,7 @@ public sealed class ApplicationFlowPage : LivePage
         await Task.WhenAll(profile, catalogue, countries, first, uploads, employer);
         MemberDirectory.Take(await countries);
         Show(new Data(await profile, ApplicationRules.Offered(await catalogue, await countries, await first), ApplicationRules.WithheldBy(await countries, AppSettings.HomeCountry),
-            await first, await uploads, await employer, await FlowDraft.ReadAsync()));
+            await first, await uploads, await employer, await FlowDraft.ReadAsync(), submissions.Any(s => s.IsDraft)));
     }
 
     private void Show(Data data)
@@ -126,18 +126,17 @@ public sealed class ApplicationFlowPage : LivePage
     private IEnumerable<IView> Details(Data data)
     {
         var personal = new PersonalSection(data.Profile);
-        var passport = new PassportSection(this, _api, _scanner, data.Profile, personal, () => GoAsync("details"));
+        var passport = new PassportSection(this, _api, _reader, _scanner, data.Profile, personal, () => GoAsync("details"));
         var save = new Button { Text = L.T("profile.saveDetails") };
         async Task<bool> KeepAsync()
         {
-            if (!await FormField.CheckAsync([.. personal.Fields, .. passport.Fields]))
+            if (!await FormField.CheckAsync([.. passport.Fields, .. personal.Fields]))
             {
                 return false;
             }
 
             await personal.SaveAsync(_api);
-            await passport.SaveAsync();
-            return true;
+            return await passport.SaveAsync();
         }
 
         _keep = KeepAsync;
@@ -148,7 +147,7 @@ public sealed class ApplicationFlowPage : LivePage
                 await GoAsync(null);
             }
         });
-        return [personal, passport, save];
+        return [passport, personal, save];
     }
 
     private IEnumerable<IView> ChooseCountries(Data data)
@@ -293,9 +292,9 @@ public sealed class ApplicationFlowPage : LivePage
         {
             rows.Add(Ui.Note(L.T("app.identity.lead")));
             rows.AddRange(IdentitySection.News(data.Profile, _justChecked));
-            if (IdentitySection.CanVerify(data.Profile))
+            if (ApplicationRules.CanCheckIdentity(data.Profile))
             {
-                rows.Add(new IdentitySection(this, _api, _reader, _capture, data.Profile, CheckedAsync));
+                rows.Add(new IdentitySection(this, _api, _capture, data.Profile, CheckedAsync));
             }
         }
 
@@ -323,7 +322,7 @@ public sealed class ApplicationFlowPage : LivePage
         [
             Ui.SectionTitle(L.T("flow.review.title")),
             Ui.Note(L.T("flow.review.lead")),
-            Ui.Fact($"{person.GivenNames} {person.Surname}", $"{L.Date(person.DateOfBirth)} · {Countries.Name(data.Nationality)}"),
+            Ui.Fact(person.Name, $"{L.Date(person.DateOfBirth)} · {Countries.Name(data.Nationality)}"),
             .. data.Chosen.Select(i => Ui.Row(Countries.Name(i.Destination), i.Name)),
         ];
         AnswerFields? home = null;
@@ -354,6 +353,11 @@ public sealed class ApplicationFlowPage : LivePage
         }
 
         rows.Add(Ui.Note(L.T("apply.first.card")));
+        if (data.Replaces)
+        {
+            rows.Add(Ui.Notice(null, L.T("applications.draft.replaces"), "Warning"));
+        }
+
         var consent = Consent();
         rows.Add(consent);
 
@@ -429,7 +433,7 @@ public sealed class ApplicationFlowPage : LivePage
     }
 
     /// <summary>What the steps show and decide on, read together.</summary>
-    private sealed record Data(ProfileView Profile, IReadOnlyList<CatalogueItem> Offered, IReadOnlySet<string> Withheld, FirstApprovalPreview First, IReadOnlyList<AttachmentView> Uploads, EmployerDetails? Employer, FlowDraft Draft)
+    private sealed record Data(ProfileView Profile, IReadOnlyList<CatalogueItem> Offered, IReadOnlySet<string> Withheld, FirstApprovalPreview First, IReadOnlyList<AttachmentView> Uploads, EmployerDetails? Employer, FlowDraft Draft, bool Replaces)
     {
         public IReadOnlyList<CatalogueItem> Chosen { get; } = [.. Offered.Where(i => Draft.Countries.Contains(i.Destination))];
 

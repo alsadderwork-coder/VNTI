@@ -54,8 +54,9 @@
 	const chipVariant = (value: string | undefined) => (value === 'Verified' ? 'success' : value === 'Failed' ? 'destructive' : 'warning') as never;
 	const dataMatch = $derived(d.package?.evidence.find((e) => e.kind === 'DocumentDataMatch'));
 	// ADR-063 (walkthrough items 7 and 9): the home service's clone check, and whether the data match came from a printed MRZ only.
-	// ADR-079: the home country's officer checked a passport without a chip. The method text is SvcDocumentReview.OfficerMethod.
-	const officerChecked = $derived(d.package?.document.chipStatus === 'NotPresent' && d.package.evidence.some((e) => e.kind === 'DocumentAuthenticity' && e.outcome === 'Passed' && e.method?.startsWith('no chip: an officer')));
+	// ADR-079, ADR-083: the home country's officer checked a passport without a chip, or whose chip could not be read. The texts are SvcDocumentReview.OfficerMethod and UnreadChipMethod.
+	const officerMethod = $derived(d.package?.evidence.find((e) => e.kind === 'DocumentAuthenticity' && e.outcome === 'Passed')?.method);
+	const officerChecked = $derived(officerMethod?.startsWith('no chip: an officer') ? 'case.chip.officerChecked' : officerMethod?.startsWith('chip not read: an officer') ? 'case.chip.officerCheckedUnread' : null);
 	const authenticity = $derived(d.package?.evidence.find((e) => e.kind === 'ChipAuthenticity'));
 	const printedOnly = $derived(!!dataMatch?.method?.startsWith('printed MRZ'));
 	// Actions on the case that ask for a reason, each in a dialog.
@@ -237,7 +238,7 @@
 					<!-- ADR-063 (walkthrough item 8): chip status for the officer, with whether the typed details match the chip. -->
 					<Badge variant={chipVariant(d.package?.document.chipStatus)}>{status(d.package?.document.chipStatus)}</Badge>
 					<span class="ms-1 text-xs text-muted-foreground">{t(`case.chip.help.${d.package?.document.chipStatus ?? 'NotPresent'}` as never)}</span>
-					{#if officerChecked}<div class="text-xs"><Badge class="md:whitespace-normal" variant="warning">{t('case.chip.officerChecked')}</Badge></div>{/if}
+					{#if officerChecked}<div class="text-xs"><Badge class="md:whitespace-normal" variant="warning">{t(officerChecked)}</Badge></div>{/if}
 					{#if authenticity}
 						<div class="text-xs" title={authenticity.method ?? ''}>
 							<Badge variant={authenticity.outcome === 'Passed' ? 'success' : authenticity.outcome === 'Failed' ? 'destructive' : 'warning'}>{t(`case.chip.authenticity.${authenticity.outcome}` as never)}</Badge>

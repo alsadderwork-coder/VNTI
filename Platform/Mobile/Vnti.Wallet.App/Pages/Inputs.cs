@@ -25,7 +25,7 @@ internal sealed class PasswordBox : Grid
             }
         };
 #endif
-        var slash = Line("M4,4 L20,20");
+        var slash = Icon.Line("M4,4 L20,20");
         slash.IsVisible = false;
         var eye = new Grid
         {
@@ -35,8 +35,8 @@ internal sealed class PasswordBox : Grid
             BackgroundColor = Colors.Transparent,
             Children =
             {
-                Line("M2,12 C5,6.8 8.3,5 12,5 C15.7,5 19,6.8 22,12 C19,17.2 15.7,19 12,19 C8.3,19 5,17.2 2,12 Z"),
-                Line("M9,12 C9,10.3 10.3,9 12,9 C13.7,9 15,10.3 15,12 C15,13.7 13.7,15 12,15 C10.3,15 9,13.7 9,12 Z"),
+                Icon.Line(Icon.EyeOutline),
+                Icon.Line(Icon.EyePupil),
                 slash,
             },
         };
@@ -57,9 +57,39 @@ internal sealed class PasswordBox : Grid
     public Entry Entry { get; }
 
     public string Value => Entry.Text ?? string.Empty;
+}
 
-    /// <summary>One line of the eye, drawn on a 24 by 24 field and coloured with the theme.</summary>
-    private static Microsoft.Maui.Controls.Shapes.Path Line(string data) => new Microsoft.Maui.Controls.Shapes.Path
+/// <summary>
+/// An action shown as a picture instead of a word (Ahmad, 29 December 2026), the same pictures as on the web. A screen
+/// reader says the word. It is as large as a finger needs.
+/// </summary>
+internal sealed class Icon : Grid
+{
+    public const string EyeOutline = "M2,12 C5,6.8 8.3,5 12,5 C15.7,5 19,6.8 22,12 C19,17.2 15.7,19 12,19 C8.3,19 5,17.2 2,12 Z";
+    public const string EyePupil = "M9,12 C9,10.3 10.3,9 12,9 C13.7,9 15,10.3 15,12 C15,13.7 13.7,15 12,15 C10.3,15 9,13.7 9,12 Z";
+    private static readonly string[] Bin = ["M3,6 L21,6", "M8,6 L8,4 L16,4 L16,6", "M5,6 L6,21 L18,21 L19,6", "M10,11 L10,17", "M14,11 L14,17"];
+    private static readonly string[] Back = ["M9,14 L4,9 L9,4", "M4,9 L15,9 C18.5,9 20,11.5 20,14.5 C20,17.5 18.5,20 15,20 L11,20"];
+
+    private Icon(string says, string tone, string[] lines, Func<Task> run)
+    {
+        WidthRequest = 48;
+        HeightRequest = 48;
+        // Without a colour the empty part of the box takes no touch.
+        BackgroundColor = Colors.Transparent;
+        Draw(says, tone, lines);
+        this.Tapped(run);
+    }
+
+    /// <param name="says">What a screen reader says, with the name of the file.</param>
+    public static Icon View(Page page, string says, Func<Task> run) => Of(page, says, "Primary", [EyeOutline, EyePupil], run);
+
+    public static Icon Delete(Page page, string says, Func<Task> run) => Of(page, says, "Danger", Bin, run);
+
+    /// <summary>Shows whether this icon deletes or takes the deletion back.</summary>
+    public void Undoes(bool undo, string says) => Draw(says, undo ? "Primary" : "Danger", undo ? Back : Bin);
+
+    /// <summary>One line of a picture, drawn on a 24 by 24 field and coloured with the theme.</summary>
+    public static Microsoft.Maui.Controls.Shapes.Path Line(string data, string tone = "Muted") => new Microsoft.Maui.Controls.Shapes.Path
     {
         Data = (Geometry)new PathGeometryConverter().ConvertFromInvariantString(data)!,
         WidthRequest = 24,
@@ -70,7 +100,26 @@ internal sealed class PasswordBox : Grid
         InputTransparent = true,
         HorizontalOptions = LayoutOptions.Center,
         VerticalOptions = LayoutOptions.Center,
-    }.Themed(Shape.StrokeProperty, "Muted");
+    }.Themed(Shape.StrokeProperty, tone);
+
+    private static Icon Of(Page page, string says, string tone, string[] lines, Func<Task> run)
+    {
+        Icon? icon = null;
+        // RunAsync switches it off while it runs, so a second tap does nothing.
+        icon = new Icon(says, tone, lines, () => Ui.RunAsync(page, icon, run));
+        return icon;
+    }
+
+    private void Draw(string says, string tone, string[] lines)
+    {
+        Children.Clear();
+        foreach (var line in lines)
+        {
+            Children.Add(Line(line, tone));
+        }
+
+        SemanticProperties.SetDescription(this, says);
+    }
 }
 
 /// <summary>A drop-down: the chosen text in a box, and a page with the options, searchable when there are many.</summary>

@@ -194,13 +194,12 @@ internal sealed class FinancialSection : ContentView
             Children =
             {
                 Ui.TitleWithChip(L.Status(d.DocumentClass ?? "Unknown"), d.Issues.Count == 0 ? L.T("profile.financial.noIssues") : L.Status(d.Status), d.Issues.Count == 0 ? "Success" : "Warning"),
-                new Label { Text = d.FileName, FontSize = 14 },
                 Ui.Note(d.Assertions?.AverageBalance is { } average ? $"{L.T("profile.financial.average")}: {L.Money(average, d.Assertions.Currency ?? string.Empty)}" : string.Empty),
                 Ui.Note(string.Join("\n", d.Issues.Select(i => i.Detail))),
             },
         };
-        var remove = new Button { Text = L.T("profile.financial.delete"), Style = Ui.Style("DangerButton") };
-        remove.Clicked += (_, _) =>
+        Icon? remove = null;
+        remove = Icon.Delete(page, $"{L.T("profile.financial.delete")}: {d.FileName}", () =>
         {
             var gone = _removed.Add(d.Id);
             if (!gone)
@@ -209,12 +208,13 @@ internal sealed class FinancialSection : ContentView
             }
 
             facts.Opacity = gone ? 0.45 : 1;
-            remove.Text = L.T(gone ? "profile.financial.undo" : "profile.financial.delete");
+            remove!.Undoes(gone, $"{L.T(gone ? "profile.financial.undo" : "profile.financial.delete")}: {d.FileName}");
             page.Typed = true;
-        };
-        var view = new Button { Text = L.T("ui.viewer.view"), Style = Ui.Style("LinkButton"), IsVisible = d.MediaType is not null };
-        view.Clicked += async (_, _) => await Ui.RunAsync(page, view, async () => await ViewerPage.OpenAsync(page, d.FileName, d.MediaType!, await api.FinancialContentAsync(d.Id, CancellationToken.None)));
-        return new VerticalStackLayout { Spacing = 4, Children = { facts, new HorizontalStackLayout { Spacing = 8, Children = { view, remove } } } };
+            return Task.CompletedTask;
+        });
+        var view = Icon.View(page, L.T("ui.viewer.open", ("name", d.FileName)), async () => await ViewerPage.OpenAsync(page, d.FileName, d.MediaType!, await api.FinancialContentAsync(d.Id, CancellationToken.None)));
+        view.IsVisible = d.MediaType is not null;
+        return new VerticalStackLayout { Spacing = 4, Children = { Ui.FileLine(d.FileName, view, remove), facts } };
     }
 }
 

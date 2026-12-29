@@ -61,6 +61,15 @@ public sealed class TravellerApplicationsController : ControllerBase
         return Results.Ok(await svc.AmendAsync(user.AccountId(), id, input, ct));
     }
 
+    // ADR-083: drop an application that was not paid yet.
+    [HttpPost("submissions/{id:guid}/discard")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> Discard([FromRoute] Guid id, [FromServices] SvcSubmissions svc, CancellationToken ct)
+    {
+        await svc.DiscardAsync(User.AccountId(), id, ct);
+        return Results.NoContent();
+    }
+
     // ADR-051 decision 4: renew the granted or expired countries of the application, all or the chosen ones.
     [HttpPost("submissions/{id:guid}/renew")]
     [RequiredPermission(Permissions.ProfileSelf)]

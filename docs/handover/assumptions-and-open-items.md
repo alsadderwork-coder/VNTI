@@ -460,6 +460,14 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A450 | Printed card price | An order is free; no fee was asked for | ADR-082 | A fee per order through the country's own payment integration |
 | A451 | Time to read a chip | 30 seconds to find it, then 60 to read it. A real passport took about 11 seconds on a Galaxy S25 Ultra | SRS 6.38 | Two values in `ChipSection` |
 | A452 | Where the Jordanian chip is | In the front of the booklet, not in the page with the photo (Ahmad, 25 December 2026). Other passports get the general advice | SRS 6.38 | A text `app.chip.where.<country>` per country |
+| A453 | Single name field on the web | The traveller portal has it too, as every portal and app change (Ahmad said "only on the mobile application not on the officer portal") | ADR-083 decision 3 | Two fields on the web |
+| A454 | Issuing country | Read from the passport, not asked; the traveller's own country where nothing was read | ADR-083 decision 4 | Ask when neither chip nor printed lines were read |
+| A455 | Officers' "Accommodation booking" | The document an officer may ask for during a case stays; only the traveller's document type is replaced | ADR-083 decision 9 | Remove it from the request list |
+| A456 | Airline loyalty card | Optional, where proof of accommodation was asked for | ADR-083 decision 9 | Required per service, in the government portal |
+| A457 | How long a chip read waits | 30 days for the identity check, encrypted, then removed; removed at once after a passed check | ADR-083 decision 1 | `SvcProfile.ChipReadLifetime` |
+| A458 | Search for the chip | 40 seconds instead of 30, so that three other places can be suggested | FR-APP-100 | `ChipSection.FindWithin` |
+| A459 | The picture after a failed try | Offered after one failed try and until the app is closed, not after a refused chip or a network error | ADR-083 decision 5 | Count tries on the server |
+| A460 | Drafts in the officer portal | Not in the queue; found by number or with the status "Draft, awaiting payment" | ADR-083 decision 8 | Hide them fully |
 
 ## Open items that need Ahmad or real environments
 
@@ -526,4 +534,6 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O60 | The new app screens on a real phone: the camera and file choice, Arabic, the payment page, large text and TalkBack. CI opens each page on an emulator with recorded answers | Ahmad |
 | O61 | Google Wallet for real: an issuer account and service account key per home service, Google's publishing approval, each government's consent to share the data, and updating or expiring passes after a revocation (Google's REST interface) | Ahmad, governments |
 | O62 | LAST STEP before a real deployment: `Home:IdentityCapture:CompareUnverifiedChips` stays off (Ahmad, 25 December 2026: local tests compare the selfie with the chip photo without verifying the chip, "on production we will get that one"). A host outside Development refuses to start with it. Each issuing country's CSCA and current CRL are then needed | Before a real deployment |
+| O63 | The passport step on a real phone: whether the Galaxy S25 Ultra reports its antenna, the picture of where to hold it, a failed read followed by the picture of the page | Ahmad |
+| O64 | Names of people whose passport has one name only: the surname is kept and the given names stay empty. Each country says how its systems take that | Governments |
 | O56 | LAST STEP before the demo or deployment: turn the 12 demo travellers on again. Hosted demo: check `VNTI_DEMO_TRAVELLERS=true` in `Platform/Cloud/.env`, then that `https://sim.<domain>/seed` reads "done". A demo from the local stack: start with `VNTI_DEMO_TRAVELLERS=true`. Never on a real deployment | Before the demo |

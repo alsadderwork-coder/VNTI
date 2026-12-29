@@ -145,7 +145,7 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | BR-HA-01 | There is no separate home-country "good standing" attestation; the home/primary country's first approval of the application is the evidence destinations receive ("approved by X on date Y"), and each destination's service says whether it requires it, uses it if present or ignores it | BUILT in PR 42 (OP item 25) | ADR-028, ADR-049 |
 | BR-HA-02 | The old attestation tables, the stay-compliance discrepancies and the stay extension column are dropped with their rows (demo data only) | BUILT in PR 43 (O39) | FR-OPS-022 |
 
-## 6A. Passports without a chip (`/profiles/passports`, Citizen profiles)
+## 6A. Passports checked by an officer (`/profiles/passports`, Citizen profiles)
 
 | ID | Rule | Status | Source |
 |---|---|---|---|
@@ -154,6 +154,8 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | BR-NCP-03 | Three decisions: accept, ask for a new picture, refuse this passport. The last two need a note, which the traveller reads on the passport step and by e-mail | READY TO TEST | FR-APP-074 |
 | BR-NCP-04 | A picture that is not accepted is deleted; a refused passport cannot be used again without a new entry | READY TO TEST | FR-APP-075 |
 | BR-NCP-05 | A profile that also waits for duplicate review is decided there first | READY TO TEST | ADR-079 |
+| BR-NCP-06 | The case says "No chip" or "Chip not read". For the second, a note says that a chip can be damaged on purpose. The destination's case shows the same difference | READY TO TEST | SRS v3.30 FR-APP-098, ADR-083 |
+| BR-NCP-07 | An unpaid application is not in the queue. It is found by its number or with the status "Draft, awaiting payment" | READY TO TEST | SRS v3.30 FR-APP-102 |
 | TS-NCP-01 | Ask for a new picture without a note: refused under the field. With a note: the case leaves the list; it comes back after the new picture | READY TO TEST; INT test PassportWithoutChipTests | |
 
 ## 7. Workflow, layer 1: facts
@@ -277,3 +279,4 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | 0.27 | 24 Dec 2026 | BR-GOV-06 country colours (SRS v3.23, ADR-077) |
 | 0.28 | 25 Dec 2026 | Section 6A passports without a chip (SRS v3.25, ADR-079) |
 | 0.29 | 25 Dec 2026 | BR-APP-03: "Claim next" only while there is a case (SRS v3.29) |
+| 0.30 | 29 Dec 2026 | BR-NCP-06 and 07; section 6A renamed (SRS v3.30, ADR-083) |

@@ -35,6 +35,10 @@ public enum SubmissionMainStatus
 /// </summary>
 public enum SubmissionSubStatus
 {
+    /// <summary>ADR-083: sent but not paid. No country works on it; the traveller can still change or discard it.</summary>
+    Draft,
+
+    /// <summary>A country added to, or renewed in, a paid application waits for its fee.</summary>
     AwaitingPayment,
     FirstApprovalReview,
     UnderReview,

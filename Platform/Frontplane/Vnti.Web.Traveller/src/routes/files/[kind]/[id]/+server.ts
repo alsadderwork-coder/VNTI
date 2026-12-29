@@ -9,7 +9,9 @@ const sources: Record<string, { id: RegExp; path: (id: string) => string }> = {
 	attachments: { id: /^[0-9a-f-]{36}$/i, path: (id) => `/api/traveller/attachments/${id}/content` },
 	financial: { id: /^[0-9a-f-]{36}$/i, path: (id) => `/api/traveller/financial/${id}/content` },
 	photos: { id: /^(passport|live)$/, path: (id) => `/api/traveller/profile/photos/${id}` },
-	'passport-page': { id: /^[0-9a-f-]{36}$/i, path: (id) => `/api/traveller/profile/documents/${id}/page` }
+	'passport-page': { id: /^[0-9a-f-]{36}$/i, path: (id) => `/api/traveller/profile/documents/${id}/page` },
+	// ADR-083: the face found on that picture.
+	'passport-portrait': { id: /^[0-9a-f-]{36}$/i, path: (id) => `/api/traveller/profile/documents/${id}/portrait` }
 };
 
 export const GET: RequestHandler = async ({ locals, cookies, params, url }) => {

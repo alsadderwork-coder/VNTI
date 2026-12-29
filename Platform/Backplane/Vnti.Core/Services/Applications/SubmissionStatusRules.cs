@@ -39,6 +39,17 @@ public static class SubmissionStatusRules
     }
 
     /// <summary>
+    /// ADR-083 (Ahmad 29 December 2026): an application whose first payment is due is a draft: a fee is asked and no
+    /// country has gone on to work on it. It can be changed, discarded or replaced by a new one.
+    /// </summary>
+    public static bool IsDraft(IReadOnlyList<SubmissionPart> parts)
+    {
+        ArgumentNullException.ThrowIfNull(parts);
+        return parts.Any(p => p.Status == DraftStatus.PaymentRequired)
+            && parts.All(p => p.Status is DraftStatus.PaymentRequired or DraftStatus.WaitingForApproval or DraftStatus.Submitting or DraftStatus.Submitted or DraftStatus.Withdrawn);
+    }
+
+    /// <summary>
     /// ADR-051 decision 3: a country may be added to an application unless a line for it is waiting, in progress or
     /// granted. A refused or not accepted line may be asked again once the country's waiting period has passed.
     /// </summary>
@@ -113,6 +124,7 @@ public static class SubmissionStatusRules
         }
 
         var sub = actionDue ? SubmissionSubStatus.ActionNeeded
+            : IsDraft(parts) ? SubmissionSubStatus.Draft
             : paymentDue ? SubmissionSubStatus.AwaitingPayment
             : internalStatus is SubmissionInternalStatus.AwaitingFirstApproval or SubmissionInternalStatus.AwaitingPayment ? SubmissionSubStatus.FirstApprovalReview
             : approved > 0 ? SubmissionSubStatus.PartiallyApproved

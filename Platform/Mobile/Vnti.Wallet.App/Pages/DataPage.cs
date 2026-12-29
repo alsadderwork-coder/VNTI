@@ -70,14 +70,12 @@ public sealed class DataPage : LivePage
     private Border Request(PersonalDetails? personal)
     {
         var kind = new ChoiceBox([.. Kinds.Select(k => new Choice(k, L.T($"data.request.{k}")))], Kinds[0]);
-        var given = new Entry { Text = personal?.GivenNames };
-        var surname = new Entry { Text = personal?.Surname };
+        var name = new Entry { Text = personal?.Name };
         var birth = new DateBox(personal?.DateOfBirth, new DateOnly(1900, 1, 1), DateOnly.FromDateTime(DateTime.Today));
         var nationality = new ChoiceBox(Countries.World(), personal?.Nationality);
         FormField[] proposed =
         [
-            FormField.Text(L.T("field.givenNames"), given, required: true),
-            FormField.Text(L.T("field.surname"), surname, required: true),
+            FormField.Text(L.T("field.passportName"), name, required: true, hint: L.T("field.passportNameHint")),
             FormField.Date(L.T("field.dateOfBirth"), birth),
             FormField.Choice(L.T("app.nationality"), nationality),
         ];
@@ -105,7 +103,7 @@ public sealed class DataPage : LivePage
                 return;
             }
 
-            var corrected = correcting ? new PersonalDetails(given.Text!.Trim(), surname.Text!.Trim(), birth.Value!.Value, nationality.Value!) : null;
+            var corrected = correcting ? new PersonalInput(name.Text!.Trim(), birth.Value!.Value, nationality.Value!) : null;
             await _api.RequestDataAsync(kind.Value!, reason.Text.Trim(), corrected, CancellationToken.None);
             Ui.Toast(L.T("data.request.sent"));
             await LoadAgainAsync();
@@ -124,7 +122,7 @@ public sealed class DataPage : LivePage
                 Ui.TitleWithChip(L.T($"data.request.{r.Kind}"), L.Status(r.Status), tone),
                 Ui.Note(L.T("data.requests.sent", ("when", L.DateTime(r.CreatedAt)))),
                 new Label { Text = r.Reason, FontSize = 14 },
-                Ui.Note(r.Proposed is { } p ? $"{L.T("data.requests.proposed")} {p.GivenNames} {p.Surname}, {L.Date(p.DateOfBirth)}, {Countries.Name(p.Nationality)}" : string.Empty),
+                Ui.Note(r.Proposed is { } p ? $"{L.T("data.requests.proposed")} {p.Name}, {L.Date(p.DateOfBirth)}, {Countries.Name(p.Nationality)}" : string.Empty),
                 Ui.Note(r.DecisionNote is { } note ? $"{L.T("data.requests.decision")} {note}" : string.Empty),
                 Ui.Note(r.ErasureDueAt is { } due ? L.T("data.requests.erasure", ("when", L.Date(due))) : string.Empty),
             },

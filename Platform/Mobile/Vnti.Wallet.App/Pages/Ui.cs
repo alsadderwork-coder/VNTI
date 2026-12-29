@@ -117,6 +117,19 @@ internal static class Ui
         return row;
     }
 
+    /// <summary>The name of a file with what can be done with it, as pictures at the end of the line.</summary>
+    public static Grid FileLine(string name, params View[] actions)
+    {
+        var line = new Grid { ColumnDefinitions = [new ColumnDefinition(GridLength.Star), .. actions.Select(_ => new ColumnDefinition(GridLength.Auto))], MinimumHeightRequest = 48 };
+        line.Add(new Label { Text = name, FontSize = 14, LineBreakMode = LineBreakMode.MiddleTruncation, VerticalOptions = LayoutOptions.Center }, 0, 0);
+        for (var i = 0; i < actions.Length; i++)
+        {
+            line.Add(actions[i], i + 1, 0);
+        }
+
+        return line;
+    }
+
     /// <summary>Runs an action when any part of the view is tapped.</summary>
     public static T Tapped<T>(this T view, Func<Task> run)
         where T : View

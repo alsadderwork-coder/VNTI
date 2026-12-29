@@ -30,9 +30,14 @@ public sealed class ApplyPage : LivePage
         var uploads = _api.AttachmentsAsync(ct);
         await Task.WhenAll(submissions, catalogue, countries, first, profile, uploads);
         _body.Children.Clear();
-        if ((await submissions).FirstOrDefault(s => s.Open) is not { } open)
+        if ((await submissions).FirstOrDefault(s => s.Open) is not { IsDraft: false } open)
         {
             _body.Children.Add(Ui.Hero(L.T("flow.title"), null, L.T("flow.lead")));
+            if ((await submissions).Any(s => s.IsDraft))
+            {
+                _body.Children.Add(Ui.Notice(null, L.T("applications.draft.replaces"), "Warning"));
+            }
+
             _body.Children.Add(Ui.Pressed(new Button { Text = L.T("applications.new") }, () => Navigation.PushAsync(_services.GetRequiredService<ApplicationFlowPage>())));
             return;
         }

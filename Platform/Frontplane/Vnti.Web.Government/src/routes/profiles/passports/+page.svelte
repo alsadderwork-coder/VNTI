@@ -37,10 +37,10 @@
 		<Card>
 			<CardHeader icon={BookUser}>
 				<CardTitle>{t('prof.pass.sent', { when: f.dateTime(c.createdAt) })}</CardTitle>
-				{#snippet actions()}<Badge variant="warning">{t('prof.pass.noChip')}</Badge><Badge variant={c.status === 'Open' ? 'warning' : c.status === 'Accepted' ? 'success' : 'outline'}>{t(`prof.pass.status.${c.status}`)}</Badge>{/snippet}
+				{#snippet actions()}<Badge variant="warning">{t(c.document?.chipUnreadable ? 'prof.pass.chipUnread' : 'prof.pass.noChip')}</Badge><Badge variant={c.status === 'Open' ? 'warning' : c.status === 'Accepted' ? 'success' : 'outline'}>{t(`prof.pass.status.${c.status}`)}</Badge>{/snippet}
 			</CardHeader>
 			<CardContent class="grid gap-3">
-				<Alert>{t('prof.pass.noChipNote')}</Alert>
+				<Alert>{t(c.document?.chipUnreadable ? 'prof.pass.chipUnreadNote' : 'prof.pass.noChipNote')}</Alert>
 				<div class="grid gap-4 lg:grid-cols-[auto_minmax(0,1fr)]">
 					<div class="flex flex-wrap items-start gap-4">
 						{#if c.document?.hasPagePicture}<PassportPagePicture documentId={c.documentId} />{/if}

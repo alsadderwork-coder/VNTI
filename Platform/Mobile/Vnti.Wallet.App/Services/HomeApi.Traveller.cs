@@ -41,6 +41,12 @@ public sealed partial class HomeApi
 
     public Task<byte[]> PassportPageAsync(Guid documentId, CancellationToken ct) => BytesAsync($"/api/traveller/profile/documents/{documentId}/page", ct);
 
+    /// <summary>ADR-083: the face found on that picture, which the selfie is compared with.</summary>
+    public Task<byte[]> PagePortraitAsync(Guid documentId, CancellationToken ct) => BytesAsync($"/api/traveller/profile/documents/{documentId}/portrait", ct, quiet: true);
+
+    /// <summary>ADR-083: takes over the passport this phone read; its chip is not asked for again.</summary>
+    public Task<ProfileView> ReadPassportAsync(ChipDataInput chip, CancellationToken ct) => SendAsync<ProfileView>(HttpMethod.Post, "/api/traveller/profile/passport/chip", chip, ct);
+
     /// <param name="kind">"passport" or "live".</param>
     public Task<byte[]> PhotoAsync(string kind, CancellationToken ct, bool quiet = false) => BytesAsync($"/api/traveller/profile/photos/{kind}", ct, quiet);
 
@@ -52,10 +58,9 @@ public sealed partial class HomeApi
     public Task<IdentityCaptureView> StartIdentityCaptureAsync(CancellationToken ct) =>
         SendAsync<IdentityCaptureView>(HttpMethod.Post, "/api/traveller/profile/identity-capture", null, ct);
 
-    /// <param name="chip">The passport's chip, or null for a passport without one (ADR-079).</param>
     /// <param name="mrz">The two printed lines as this phone read them, which the service checks again.</param>
-    public Task<ProfileView> VerifyIdentityAsync(string faceToken, ChipDataInput? chip, string? mrz, CancellationToken ct) =>
-        SendAsync<ProfileView>(HttpMethod.Post, "/api/traveller/profile/verify-identity", new { faceToken, chip, mrz }, ct);
+    public Task<ProfileView> VerifyIdentityAsync(string faceToken, string? mrz, CancellationToken ct) =>
+        SendAsync<ProfileView>(HttpMethod.Post, "/api/traveller/profile/verify-identity", new { faceToken, mrz }, ct);
 
     // Documents and financial evidence
 
@@ -118,6 +123,9 @@ public sealed partial class HomeApi
     /// <summary>ADR-051 decision 4: renew the given country lines of the application at once.</summary>
     public Task RenewApplicationAsync(Guid submissionId, IReadOnlyList<Guid> applications, CancellationToken ct) =>
         SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/submissions/{submissionId}/renew", new { consentGiven = true, applications }, ct);
+
+    /// <summary>ADR-083: drops an application that was not paid yet.</summary>
+    public Task DiscardAsync(Guid submissionId, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/submissions/{submissionId}/discard", null, ct);
 
     public Task<List<DraftView>> ApplicationsAsync(CancellationToken ct, bool quiet = false) => GetAsync<List<DraftView>>("/api/traveller/applications", ct, quiet);
 
@@ -182,7 +190,7 @@ public sealed partial class HomeApi
 
     public Task<List<DataRequestView>> DataRequestsAsync(CancellationToken ct) => GetAsync<List<DataRequestView>>("/api/traveller/data-requests", ct);
 
-    public Task RequestDataAsync(string kind, string reason, PersonalDetails? proposed, CancellationToken ct) =>
+    public Task RequestDataAsync(string kind, string reason, PersonalInput? proposed, CancellationToken ct) =>
         SendAsync<JsonNode>(HttpMethod.Post, "/api/traveller/data-requests", new { kind, reason, proposed }, ct);
 
     /// <summary>409 means the profile is not complete yet: there is nothing to show, not a failure.</summary>

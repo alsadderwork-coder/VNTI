@@ -81,28 +81,19 @@ internal sealed class DocumentsSection : ContentView
         });
         if (held is not null)
         {
-            row.Children.Add(new Label { Text = held.FileName, FontSize = 14, LineBreakMode = LineBreakMode.MiddleTruncation });
+            row.Children.Add(Ui.FileLine(held.FileName,
+                Icon.View(_page, L.T("ui.viewer.open", ("name", held.FileName)), async () =>
+                    await ViewerPage.OpenAsync(_page, held.FileName, held.MediaType, await _api.AttachmentContentAsync(held.Id, CancellationToken.None))),
+                Icon.Delete(_page, $"{L.T("apply.docs.remove")}: {held.FileName}", async () =>
+                {
+                    await _api.DeleteAttachmentAsync(held.Id, CancellationToken.None);
+                    _uploads.Remove(held);
+                    Redraw(row, need);
+                })));
         }
 
         row.Children.Add(error);
         row.Children.Add(choose);
-        if (held is not null)
-        {
-            var view = new Button { Text = L.T("ui.viewer.view"), Style = Ui.Style("LinkButton") };
-            SemanticProperties.SetDescription(view, L.T("ui.viewer.open", ("name", held.FileName)));
-            view.Clicked += async (_, _) => await Ui.RunAsync(_page, view, async () =>
-                await ViewerPage.OpenAsync(_page, held.FileName, held.MediaType, await _api.AttachmentContentAsync(held.Id, CancellationToken.None)));
-            var remove = new Button { Text = L.T("profile.files.delete"), Style = Ui.Style("DangerButton") };
-            SemanticProperties.SetDescription(remove, $"{L.T("apply.docs.remove")}: {held.FileName}");
-            remove.Clicked += async (_, _) => await Ui.RunAsync(_page, remove, async () =>
-            {
-                await _api.DeleteAttachmentAsync(held.Id, CancellationToken.None);
-                _uploads.Remove(held);
-                Redraw(row, need);
-            });
-            row.Children.Add(new HorizontalStackLayout { Spacing = 8, Children = { view, remove } });
-        }
-
         return row;
     }
 

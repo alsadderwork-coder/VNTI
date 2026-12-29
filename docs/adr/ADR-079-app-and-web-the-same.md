@@ -47,7 +47,8 @@ in the app, against BR-PRF-10. In the portal a menu could stay visible after a s
 
 - A picture proves far less than a chip. Someone with a forged passport can say that it has no chip. That is why the officer
   sees "No chip read" on the case, why every destination sees it too, and why a country can require a chip.
-- The live photo is compared with the picture by the officer, not by the face provider: there is no chip photo to compare with.
+- The officer compares the live photo with the picture. Where the country has the face service, it also compares the selfie with
+  the photo on the page and the officer sees the result (corrected 29 December 2026; the traveller sees that photo, ADR-083).
 - Some payment providers refuse pages inside an app or need the camera for 3-D Secure. This was tried with the simulator only
   and must be tested with each country's real provider (O58).
 - Added afterwards: the country's colours and the Potential countries page (ADR-080, closes O59).

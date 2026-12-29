@@ -1,5 +1,5 @@
 import type { Cookies } from '@sveltejs/kit';
-import type { Employer } from '#lib/types.js';
+import type { Employer, SubmissionView } from '#lib/types.js';
 
 /**
  * ADR-063 (walkthrough item 18): what the guided application keeps between steps until it is submitted: the countries
@@ -30,6 +30,12 @@ export function writeFlow(cookies: Cookies, state: FlowState, secure: boolean): 
 	cookies.set(NAME, value, { path: '/', httpOnly: true, sameSite: 'lax', secure, maxAge: 60 * 60 * 24 * 30 });
 	return true;
 }
+
+/** ADR-083: the countries and answers of an application that was not paid yet, to change them. */
+export const flowOf = (draft: SubmissionView): FlowState => ({
+	countries: [...new Set(draft.applications.filter((a) => a.role !== 'HomeApproval').map((a) => a.destination))],
+	answers: Object.fromEntries(draft.applications.filter((a) => a.answers && Object.keys(a.answers).length).map((a) => [a.role === 'HomeApproval' ? HOME : `${a.destination}:${a.productCode}`, a.answers!]))
+});
 
 export function clearFlow(cookies: Cookies) {
 	cookies.delete(NAME, { path: '/' });

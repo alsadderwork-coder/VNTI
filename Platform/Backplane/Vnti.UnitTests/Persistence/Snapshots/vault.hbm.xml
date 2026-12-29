@@ -213,6 +213,7 @@
       <column name="chip_status" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="WithoutChip" column="without_chip" not-null="true" />
+    <property name="ChipUnreadable" column="chip_unreadable" not-null="true" />
     <property name="SupersededBy" column="superseded_by" />
     <property name="AddedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="added_at" not-null="true" />
     <property name="ChipSod">
@@ -344,6 +345,16 @@
     </property>
     <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="ResolvedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="resolved_at" />
+  </class>
+  <class name="PassportChipRead" table="passport_chip_read">
+    <id name="Id" column="id" type="Guid">
+      <generator class="assigned" />
+    </id>
+    <property name="TravellerId" column="traveller_id" not-null="true" />
+    <property name="DataProtected">
+      <column name="data_protected" not-null="true" unique="false" sql-type="text" />
+    </property>
+    <property name="ReadAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="read_at" not-null="true" />
   </class>
   <class name="SubjectMapping" table="subject_mapping">
     <id name="Id" column="id" type="Guid">
@@ -815,6 +826,7 @@
     </property>
     <property name="CompletedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" />
     <property name="CardReleasedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="card_released_at" />
+    <property name="DiscardedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="discarded_at" />
     <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
   </class>

@@ -47,7 +47,7 @@ public sealed class ProfilePage : LivePage
         var needs = ApplicationRules.Documents([.. ApplicationRules.HomeAsking(await first), .. await catalogue], chosen, ApplicationRules.WithheldBy(await countries, AppSettings.HomeCountry));
 
         var personal = new PersonalSection(profile);
-        var passport = new PassportSection(this, _api, _scanner, profile, personal, LoadAgainAsync, history: true);
+        var passport = new PassportSection(this, _api, _reader, _scanner, profile, personal, LoadAgainAsync, history: true);
         var names = new NamesSection(this, profile.Names ?? []);
         var contact = new ContactSection(profile);
         var work = new EmployerSection(employer, employer is not null, L.T("profile.employer.lead"));
@@ -61,7 +61,11 @@ public sealed class ProfilePage : LivePage
             }
 
             await personal.SaveAsync(_api);
-            await passport.SaveAsync();
+            if (!await passport.SaveAsync())
+            {
+                return;
+            }
+
             await contact.SaveAsync(_api);
             await _api.SaveNamesAsync(names.Names, CancellationToken.None);
             await funds.SaveAsync(_api);
@@ -75,8 +79,8 @@ public sealed class ProfilePage : LivePage
         [
             Ui.TitleWithChip(L.T("profile.title"), L.Status(profile.Status), Ui.ToneOf(profile.Status)),
             Ui.Note(L.T("profile.lead")),
-            personal,
             passport,
+            personal,
             new OtherDocumentsSection(this, _api, profile, await types, LoadAgainAsync),
             names,
             contact,
@@ -113,9 +117,9 @@ public sealed class ProfilePage : LivePage
             rows.Add(Ui.Notice(null, L.T("profile.identity.verified"), "Success"));
         }
 
-        if (IdentitySection.CanVerify(profile))
+        if (ApplicationRules.CanCheckIdentity(profile))
         {
-            var check = new IdentitySection(this, _api, _reader, _capture, profile, CheckedAsync);
+            var check = new IdentitySection(this, _api, _capture, profile, CheckedAsync);
             // Verified already: a second check stays possible, but does not ask for attention.
             rows.Add(profile.Status == "Active" ? Ui.Opening(L.T("app.identity.again"), check) : check);
         }

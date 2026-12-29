@@ -82,6 +82,71 @@ public sealed class RealFaceCaptureTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task The_passport_is_read_once_in_its_own_step_and_the_selfie_follows_later()
+    {
+        // ADR-083: the chip read stands on its own; the identity check after it is a selfie and nothing else.
+        var api = new FaceApi();
+        await using var stack = await StartAsync(postgres, api);
+        var ct = TestContext.Current.CancellationToken;
+        var issuer = new SyntheticChipIssuer();
+        await AppChipReadTests.ApproveIssuerAsync(stack, issuer, ct);
+        var home = stack.Client("home");
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, stack.Client("simulators"), $"step-{Guid.NewGuid():N}@example.test", ct));
+        var surname = $"STEP{Guid.NewGuid().ToString("N").Aggregate("", (t, c) => t + (char)('A' + (c % 26)))}"[..12];
+        var chip = issuer.Issue("KEN", "NOCHIPST1", surname, "ANNA MARIA", Birth, "alice", new Dictionary<int, byte[]> { [2] = Dg2("alice") }, new DateOnly(2034, 1, 1));
+        Task<HttpResponseMessage> ReadChipAsync(SyntheticChip c) => home.PostAsJsonAsync("/api/traveller/profile/passport/chip", new { sod = c.Sod, dataGroups = c.DataGroups }, ct);
+
+        // A chip whose data was changed is refused and leaves nothing behind.
+        var forged = new SyntheticChip(chip.Sod, new Dictionary<int, string> { [1] = chip.DataGroups[1], [2] = Convert.ToBase64String(Dg2("mallory")) });
+        await RefusedAsync(await ReadChipAsync(forged), "chip-refused", ct);
+        Assert.Equal(0, (await home.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct)).GetProperty("documents").GetArrayLength());
+
+        // The passport gives the name, date of birth, nationality, number, issuing country and expiry date.
+        var read = await ReadAsync(await ReadChipAsync(chip), ct);
+        var personal = read.GetProperty("personal");
+        Assert.Equal(($"ANNA MARIA {surname}", "1991-03-03", "KEN"), (personal.GetProperty("fullName").GetString(), personal.GetProperty("dateOfBirth").GetString(), personal.GetProperty("nationality").GetString()));
+        var document = Assert.Single(read.GetProperty("documents").EnumerateArray());
+        Assert.Equal(("KEN", "2034-01-01", true, "Verified"), (document.GetProperty("issuingCountry").GetString(), document.GetProperty("expiresOn").GetString(), document.GetProperty("chipRead").GetBoolean(), document.GetProperty("chipStatus").GetString()));
+
+        // The name typed as one field, in another case, stays divided as the passport divides it.
+        (await home.PutAsJsonAsync("/api/traveller/profile/personal", new { fullName = $"Anna Maria {surname}", dateOfBirth = "1991-03-03", nationality = "KEN", declaresLatestVisit = true }, ct)).EnsureSuccessStatusCode();
+        Assert.Equal(surname, (await home.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct)).GetProperty("personal").GetProperty("surname").GetString());
+
+        // A failed selfie does not ask for the passport again; the next one passes with the same read.
+        async Task<JsonElement> SelfieAsync(string who) => await ReadAsync(await home.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = api.Capture((await OpenAsync(home, ct)).GetProperty("tag").GetString()!, who) }, ct), ct);
+        var stranger = await SelfieAsync("mallory");
+        Assert.NotEqual("Active", stranger.GetProperty("status").GetString());
+        Assert.True(stranger.GetProperty("documents")[0].GetProperty("chipRead").GetBoolean());
+        var done = await SelfieAsync("alice");
+        Assert.True(done.GetProperty("status").GetString() == "Active", done.ToString());
+        Assert.Equal(("Passed", "vnti-home"), Evidence(done, "ChipPassiveAuthentication"));
+
+        // The same passport read again changes nothing, and the read is not kept.
+        Assert.Equal("Active", (await ReadAsync(await ReadChipAsync(chip), ct)).GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task The_photo_of_a_picture_of_the_page_is_shown_to_the_traveller()
+    {
+        var api = new FaceApi();
+        await using var stack = await StartAsync(postgres, api);
+        var ct = TestContext.Current.CancellationToken;
+        var (home, _) = await TravellerAsync(stack, "NOCHIPPG1", ct);
+        var added = await home.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", number = "NOCHIPPG2", expiresOn = "2034-01-01", withoutChip = true, chipUnreadable = true }, ct);
+        var id = (await ReadAsync(added, ct)).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NotFound, (await home.GetAsync($"/api/traveller/profile/documents/{id}/portrait", ct)).StatusCode);
+        Task<HttpResponseMessage> PageAsync(string who) => home.PostAsJsonAsync($"/api/traveller/profile/documents/{id}/page", new { mediaType = "image/png", contentBase64 = Convert.ToBase64String(SyntheticPortrait.Passport(who)) }, ct);
+
+        api.Face = null;
+        await RefusedAsync(await PageAsync("nobody"), "no-face", ct);
+        api.Face = [0xFF, 0xD8, 0xFF, 0x07];
+        (await PageAsync("alice")).EnsureSuccessStatusCode();
+        Assert.Equal(api.Face, await home.GetByteArrayAsync($"/api/traveller/profile/documents/{id}/portrait", ct));
+        var (other, _) = await TravellerAsync(stack, "NOCHIPPG3", ct);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/traveller/profile/documents/{id}/portrait", ct)).StatusCode);
+    }
+
+    [Fact]
     public async Task Every_other_capture_is_refused_or_leaves_the_profile_unverified()
     {
         var api = new FaceApi();
@@ -240,11 +305,15 @@ public sealed class RealFaceCaptureTests(PostgresFixture postgres)
     /// <summary>The documented server side of Regula Face SDK web service 8 that VNTI uses, with synthetic faces.</summary>
     private sealed class FaceApi
     {
+        private static readonly int[] Region = [1, 1, 90, 120];
         private int _matches;
 
         public ConcurrentDictionary<string, (string Tag, string Person, bool Live)> Sessions { get; } = new();
 
         public bool Down { get; set; }
+
+        /// <summary>The face found on a picture of a passport page.</summary>
+        public byte[]? Face { get; set; }
 
         public int Matches => _matches;
 
@@ -283,6 +352,11 @@ public sealed class RealFaceCaptureTests(PostgresFixture postgres)
                     return api.Sessions.TryGetValue(id, out var session)
                         ? new(HttpStatusCode.OK) { Content = JsonContent.Create(new { code = 0, status = session.Live ? 0 : 1, tag = session.Tag, transactionId = id, type = 0 }) }
                         : new(HttpStatusCode.NotFound);
+                }
+
+                if (path == "/api/detect")
+                {
+                    return new(HttpStatusCode.OK) { Content = api.Face is { } face ? JsonContent.Create(new { code = 0, results = new { detections = new[] { new { crop = Convert.ToBase64String(face), roi = Region } } } }) : JsonContent.Create(new { code = 2 }) };
                 }
 
                 Assert.Equal("/api/match", path);

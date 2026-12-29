@@ -57,6 +57,9 @@ public class DestinationApplication : ISearchable
     /// <summary>The traveller marked this destination as a priority in a multi-destination submission (ADR-028); orders the queue after the decision target.</summary>
     public virtual bool Priority { get; set; }
 
+    /// <summary>ADR-083: the traveller discarded it before paying. It is not work for an officer, and a payment that still arrives is returned.</summary>
+    public virtual bool Discarded { get; set; }
+
     /// <summary>ADR-049 decision 5: this country's risk level (low, medium, high, critical); never sent to another country.</summary>
     public virtual string? RiskLevel { get; set; }
 

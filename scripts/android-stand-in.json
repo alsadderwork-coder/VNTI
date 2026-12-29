@@ -230,14 +230,14 @@
      },
      "attachments": [
       {
-       "code": "accommodation",
+       "code": "loyalty-card",
        "label": {
-        "en": "Proof of accommodation",
-        "ar": "إثبات السكن"
+        "en": "Airline loyalty card",
+        "ar": "بطاقة ولاء شركة الطيران"
        },
        "hint": {
-        "en": "Hotel booking or an invitation letter (synthetic test files only).",
-        "ar": "حجز فندقي أو خطاب دعوة (ملفات اختبار فقط)."
+        "en": "The card or a screenshot of your membership with the airline (synthetic test files only).",
+        "ar": "البطاقة أو لقطة شاشة لعضويتك لدى شركة الطيران (ملفات اختبار فقط)."
        },
        "required": false,
        "mediaTypes": [
@@ -923,7 +923,7 @@
     "id": "01a2ac0b-3b7c-718a-ad30-25eaf415e6c6",
     "destination": "*",
     "productCode": "*",
-    "requirementCode": "accommodation",
+    "requirementCode": "loyalty-card",
     "fileName": "picture.png",
     "mediaType": "image/png",
     "sizeBytes": 4388,
@@ -951,7 +951,7 @@
     "id": "01a2ac0b-549f-7b28-97be-0973471b95a3",
     "destination": "JM",
     "productCode": "JM-PRECLEARANCE",
-    "requirementCode": "accommodation",
+    "requirementCode": "loyalty-card",
     "fileName": "picture.png",
     "mediaType": "image/png",
     "sizeBytes": 4388,

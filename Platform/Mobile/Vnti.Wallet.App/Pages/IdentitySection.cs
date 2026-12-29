@@ -1,52 +1,33 @@
-using Vnti.Mrtd;
-
 namespace Vnti.Wallet.App.Pages;
 
 /// <summary>
-/// The identity check on the phone (ADR-027, ADR-075, ADR-079). With a chip: read it over NFC with the passport number and
-/// dates of the profile, then a live face check with the home country's provider, compared with the chip's photo. Without
-/// one: the live face check, and an officer compares it with the picture of the passport page. The app keeps the chip's
-/// photo encrypted for trip clearances; no biometric template exists here.
+/// The live face check (ADR-075, ADR-083): a selfie and nothing else. The passport was read or photographed in its own step
+/// before; the home service compares the selfie with that photo. No biometric template exists here.
 /// </summary>
 internal sealed class IdentitySection : ContentView
 {
     private readonly LivePage _page;
     private readonly HomeApi _api;
-    private readonly IPassportChipReader _reader;
     private readonly IIdentityCapture _capture;
     private readonly Func<ProfileView, Task> _checked;
     private readonly DocumentView _passport;
-    private readonly DateOnly _birth;
-    private ChipReadOutcome? _chip;
 
     /// <param name="done">Goes on with the profile as the service answered: the next step, or this page with what did not pass.</param>
-    public IdentitySection(LivePage page, HomeApi api, IPassportChipReader reader, IIdentityCapture capture, ProfileView profile, Func<ProfileView, Task> done)
+    public IdentitySection(LivePage page, HomeApi api, IIdentityCapture capture, ProfileView profile, Func<ProfileView, Task> done)
     {
         _page = page;
         _api = api;
-        _reader = reader;
         _capture = capture;
         _checked = done;
         _passport = ApplicationRules.Passport(profile)!;
-        _birth = profile.Personal!.DateOfBirth;
-        var verify = new Button { Text = L.T("profile.identity.verify"), IsEnabled = _passport.WithoutChip };
+        var verify = new Button { Text = L.T("profile.identity.verify") };
         verify.Clicked += async (_, _) => await Ui.RunAsync(page, verify, VerifyAsync);
-        var stack = new VerticalStackLayout { Spacing = 10 };
-        if (!_passport.WithoutChip)
+        Content = new VerticalStackLayout
         {
-            foreach (var view in Chip(() => verify.IsEnabled = true))
-            {
-                stack.Children.Add(view);
-            }
-        }
-
-        stack.Children.Add(Ui.Note(capture.Unavailable ?? L.T("app.face.lead")));
-        stack.Children.Add(verify);
-        Content = stack;
+            Spacing = 10,
+            Children = { new PassportFace(api, _passport), Ui.SectionTitle(L.T("app.face.title")), Ui.Note(capture.Unavailable ?? L.T("app.face.lead")), verify },
+        };
     }
-
-    /// <summary>Whether the profile has what the check needs, and nobody is looking at it.</summary>
-    public static bool CanVerify(ProfileView profile) => profile.Personal is not null && ApplicationRules.PassportReady(profile) && !ApplicationRules.UnderReview(profile);
 
     /// <summary>What the traveller should know: a check that is with an officer or, right after a check, what did not pass.</summary>
     /// <param name="justChecked">False when the page is opened later: what failed then may be corrected by now, as on the web.</param>
@@ -57,46 +38,18 @@ internal sealed class IdentitySection : ContentView
             yield return Ui.Notice(L.T("profile.underReview.title"), L.T(profile.Status == "DocumentReview" ? "profile.underReview.document" : "profile.underReview.body"), "Warning");
         }
 
-        if (!justChecked)
-        {
-            yield break;
-        }
-
-        if (ApplicationRules.IdentityProblem(profile, L.Texts) is { Count: > 0 } problem)
+        if (justChecked && ApplicationRules.IdentityProblem(profile, L.Texts) is { Count: > 0 } problem)
         {
             yield return Ui.Notice(problem[0], string.Join("\n\n", problem.Skip(1)), "Danger");
         }
-
-        if (profile.Evidence.Where(e => e.Kind == "DocumentDataMatch").MaxBy(e => e.ObservedAt) is { Mismatches.Count: > 0 } e)
-        {
-            yield return Ui.Notice(null, L.T("profile.identity.mismatch", ("fields", L.Join(e.Mismatches!.Select(m => L.T($"profile.identity.field.{m}"))))), "Danger");
-        }
-    }
-
-    private IEnumerable<View> Chip(Action whenRead)
-    {
-        var photo = new Image { HeightRequest = 160, IsVisible = false, Aspect = Aspect.AspectFit };
-        SemanticProperties.SetDescription(photo, L.T("profile.photos.passport"));
-        var read = new ChipSection(_page, _reader, _passport.IssuingCountry, SavedAsync, async (progress, limit) =>
-        {
-            // Nothing is typed again: the key is what the profile holds, so a wrong number or date is corrected there.
-            var key = new MrzKey(_passport.Number!, _birth, _passport.ExpiresOn);
-            _chip = await _reader.ReadAsync(key, progress, async (chip, ct) => await _api.ChipChallengeAsync(chip.Dg14, chip.Dg15, ct), limit);
-            if (_chip.Read.Dg2 is { } dg2 && Lds.Dg2Face(dg2) is { MediaType: "image/jpeg" } face)
-            {
-                photo.Source = ImageSource.FromStream(() => new MemoryStream(face.Image));
-                photo.IsVisible = true;
-            }
-
-            whenRead();
-        });
-        return [read, photo, Ui.SectionTitle(L.T("app.face.title"))];
     }
 
     private async Task VerifyAsync()
     {
-        if (!await SavedAsync())
+        // The check runs on the saved profile, so details typed on the page are saved first.
+        if (_page.Typed)
         {
+            await _page.DisplayAlertAsync(L.T("profile.identity.verify"), L.T("app.saveFirst"), L.T("app.ok"));
             return;
         }
 
@@ -105,64 +58,18 @@ internal sealed class IdentitySection : ContentView
             throw new IdentityCaptureException(reason);
         }
 
-        if (!_passport.WithoutChip && _chip is not { Read.Dg2: not null })
-        {
-            await _page.DisplayAlertAsync(L.T("app.face.title"), L.T("app.chip.first"), L.T("app.ok"));
-            return;
-        }
-
         // One capture, one use: a second try takes a new one.
         if (await _capture.CaptureAsync(await _api.StartIdentityCaptureAsync(CancellationToken.None), CancellationToken.None) is not { } face)
         {
             return;
         }
 
-        var profile = await _api.VerifyIdentityAsync(face, Payload(_chip), _passport.WithoutChip ? await PrintedMrz.RecallAsync() : null, CancellationToken.None);
-        if (_chip?.Read.Dg2 is { } portrait && (profile.Status == "Active" || ApplicationRules.Passport(profile)?.ChipStatus == "Verified")
-            && profile.Evidence.Where(e => e.Kind == "FaceMatch").MaxBy(e => e.ObservedAt)?.Outcome == "Passed")
-        {
-            await ChipPortrait.KeepAsync(portrait);
-        }
-
+        var profile = await _api.VerifyIdentityAsync(face, _passport.WithoutChip ? await PrintedMrz.RecallAsync() : null, CancellationToken.None);
         if (profile.Status == "Active")
         {
             Ui.Toast(L.T("profile.identity.verified"));
         }
 
         await _checked(profile);
-    }
-
-    /// <summary>The check runs on the saved profile, so details typed on the page are saved first.</summary>
-    private async Task<bool> SavedAsync()
-    {
-        if (_page.Typed)
-        {
-            await _page.DisplayAlertAsync(L.T("profile.identity.verify"), L.T("app.saveFirst"), L.T("app.ok"));
-        }
-
-        return !_page.Typed;
-    }
-
-    private static ChipDataInput? Payload(ChipReadOutcome? chip)
-    {
-        if (chip is not { Read: { Dg2: { } portrait } read })
-        {
-            return null;
-        }
-
-        var groups = new Dictionary<int, string> { [1] = Convert.ToBase64String(read.Dg1), [2] = Convert.ToBase64String(portrait) };
-        if (read.Dg14 is { } dg14)
-        {
-            groups[14] = Convert.ToBase64String(dg14);
-        }
-
-        if (read.Dg15 is { } dg15)
-        {
-            groups[15] = Convert.ToBase64String(dg15);
-        }
-
-        return new ChipDataInput(Convert.ToBase64String(read.Sod), groups, chip.Token,
-            chip.Answer?.ActiveAuthenticationSignature is { } signature ? Convert.ToBase64String(signature) : null,
-            chip.Answer?.ChipAuthenticationResponse is { } response ? Convert.ToBase64String(response) : null);
     }
 }

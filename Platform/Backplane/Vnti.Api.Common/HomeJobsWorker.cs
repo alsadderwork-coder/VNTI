@@ -68,6 +68,8 @@ public sealed partial class HomeJobsWorker(NHibernate.ISessionFactory vaultStore
         // ADR-040: uploads that were never sent with an application are not kept.
         await scope.ServiceProvider.GetRequiredService<SvcAttachments>().PurgeUnsentAsync(cancellationToken);
         await scope.ServiceProvider.GetRequiredService<SvcFacePhotos>().PurgeTripsAsync(cancellationToken);
+        // ADR-083: chip reads whose identity check never came.
+        await scope.ServiceProvider.GetRequiredService<SvcProfile>().PurgeChipReadsAsync(cancellationToken);
         await scope.ServiceProvider.GetRequiredKeyedService<UnitOfWork>(Federation.MessageDispatcher.VaultStoreKey).CommitAsync(cancellationToken);
         // ADR-057: PKD sources whose interval has passed; new certificates wait for approval in the home store.
         await scope.ServiceProvider.GetRequiredService<Vnti.Infra.Services.Trust.SvcPkdSync>().PullDueAsync(cancellationToken);

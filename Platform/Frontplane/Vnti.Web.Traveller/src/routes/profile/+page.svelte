@@ -25,7 +25,7 @@
 	import IdentityProblem from '#lib/profile/IdentityProblem.svelte';
 	import OtherDocumentsCard from '#lib/profile/OtherDocumentsCard.svelte';
 	import PassportCard from '#lib/profile/PassportCard.svelte';
-	import { documentTypes, passportReady, underReview } from '#lib/profile/documents.js';
+	import { differing, documentTypes, passportReady, underReview } from '#lib/profile/documents.js';
 	import { statusVariant } from '#lib/index.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
@@ -72,9 +72,9 @@
 
 	<!-- Ahmad 22 December 2026: one form and one action row, at the bottom, for the whole page. -->
 	<form method="POST" action="?/save" enctype="multipart/form-data" class="grid gap-4" use:enhance={() => ({ update }) => update({ reset: false })}>
-		<PersonalCard {data} {form} embedded />
-
 		<PassportCard {data} {form} history />
+
+		<PersonalCard {data} {form} embedded />
 
 		<OtherDocumentsCard {data} {form} />
 
@@ -170,8 +170,9 @@
 					<p class="text-xs text-muted-foreground">{t('profile.photos.note')}</p>
 				</div>
 			{/if}
-			{#each profile.status === 'CorrectionRequired' ? lastMatch.filter((e) => e.mismatches?.length) : [] as e (e.id)}
-				<Alert variant="destructive">{t('profile.identity.mismatch', { fields: (e.mismatches ?? []).map((m) => t(`profile.identity.field.${m}` as never)).join(data.locale === 'ar' ? '، ' : ', ') })}</Alert>
+			<!-- The result of a check just made says it already. -->
+			{#each profile.status === 'CorrectionRequired' && !data.identityResult ? lastMatch.filter((e) => e.mismatches?.length) : [] as e (e.id)}
+				<Alert variant="destructive">{t('profile.identity.mismatch', { fields: differing(e.mismatches ?? []).map((m) => t(`profile.identity.field.${m}` as never)).join(data.locale === 'ar' ? '، ' : ', ') })}</Alert>
 			{/each}
 			{#if profile.evidence.length}
 				<Table columns={[t('profile.evidence.kind'), t('profile.evidence.outcome'), { label: t('profile.evidence.confidence'), end: true }, t('profile.evidence.provider'), t('profile.evidence.when')]}>

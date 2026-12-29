@@ -41,25 +41,36 @@ namespace Vnti.Infra.Services.Travellers;
 /// ADR-061: for a national of a non-member country, the number of a residence permit this member country issued. The
 /// home service checks it against the country's register; a valid permit makes the traveller a resident.
 /// </param>
-public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, bool? DeclaresLatestVisit = null, bool? FirstVisit = null, string? ResidencePermitNumber = null);
+public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, bool? DeclaresLatestVisit = null, bool? FirstVisit = null, string? ResidencePermitNumber = null)
+{
+    /// <summary>ADR-083: the name as one field, as written in the passport: given names, then surname.</summary>
+    public string FullName => PassportNames.Full(GivenNames, Surname);
+}
 
 /// <summary>ADR-061: the residence permit the register confirmed, as the traveller sees it.</summary>
 public sealed record ResidenceView(string Country, string PermitNumberMasked, DateOnly ValidUntil);
 
-public sealed record DocumentInput(string DocumentType, string IssuingCountry, string Number, DateOnly ExpiresOn, bool WithoutChip = false);
+/// <param name="IssuingCountry">ADR-083: not asked for a passport. Until its chip or printed lines were read it counts as issued by the country of the nationality.</param>
+/// <param name="WithoutChip">ADR-079: no chip to read, so an officer checks a picture of the page.</param>
+/// <param name="ChipUnreadable">ADR-083: the passport has a chip, but this phone could not read it; the same officer check applies.</param>
+public sealed record DocumentInput(string DocumentType, string? IssuingCountry, string Number, DateOnly ExpiresOn, bool WithoutChip = false, bool ChipUnreadable = false);
 
 /// <param name="Number">
 /// The full number, only in the owner's own profile and only for the document in use, so the forms show what was entered
 /// (Ahmad 23 December 2026). Reviewers and lists get the masked number.
 /// </param>
-public sealed record DocumentView(Guid Id, string DocumentType, string IssuingCountry, string NumberMasked, DateOnly ExpiresOn, DocumentStatus Status, ChipStatus ChipStatus, DateTimeOffset AddedAt, string? Number = null, bool WithoutChip = false, bool HasPagePicture = false);
+/// <param name="ChipRead">ADR-083: the chip was read and need not be read again.</param>
+/// <param name="NameShortened">ADR-083: the chip holds a shortened name (Doc 9303 allows 39 characters), so the traveller writes it in full.</param>
+public sealed record DocumentView(Guid Id, string DocumentType, string IssuingCountry, string NumberMasked, DateOnly ExpiresOn, DocumentStatus Status, ChipStatus ChipStatus, DateTimeOffset AddedAt, string? Number = null, bool WithoutChip = false, bool HasPagePicture = false,
+    bool ChipUnreadable = false, bool ChipRead = false, bool NameShortened = false);
 
 /// <summary>ADR-079: the officer's check of a passport without a chip, as its holder sees it: where it stands and the note to the traveller.</summary>
 public sealed record PassportCheckView(DocumentReviewStatus Status, DateTimeOffset SentAt, DateTimeOffset? DecidedAt, string? Note);
 
 /// <param name="ReasonCode">Why the check did not pass (EvidenceReasons), for the message to the traveller.</param>
+/// <param name="Informative">ADR-083: the result is shown to officers but does not stop the traveller on this stack, so it is no reason to give them.</param>
 /// <param name="Mismatches">ADR-063 (walkthrough item 6): for a failed document data match, the typed details the document does not show (surname, givenNames, dateOfBirth, nationality).</param>
-public sealed record EvidenceView(Guid Id, Guid? DocumentId, EvidenceKind Kind, EvidenceOutcome Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt, string? Modality = null, IReadOnlyList<string>? Mismatches = null, string? ReasonCode = null);
+public sealed record EvidenceView(Guid Id, Guid? DocumentId, EvidenceKind Kind, EvidenceOutcome Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt, string? Modality = null, IReadOnlyList<string>? Mismatches = null, string? ReasonCode = null, bool Informative = false);
 
 public sealed record NameInput(string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme);
 
@@ -76,7 +87,7 @@ public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, Persona
 /// and an exact identity lookup against this service's other profiles. No biometric gallery; a candidate duplicate
 /// is never merged automatically, it goes to a reviewer.
 /// </summary>
-public sealed class SvcProfile(
+public sealed partial class SvcProfile(
     UnitOfWork vault,
     SvcAudit vaultAudit,
     FieldProtector protector,
@@ -108,13 +119,20 @@ public sealed class SvcProfile(
         var pages = await photos.PagesAsync([traveller.Id], cancellationToken);
         var check = await session.Query<DocumentReview>().Where(r => r.TravellerId == traveller.Id && r.Status != DocumentReviewStatus.Superseded).OrderByDescending(r => r.CreatedAt).FirstOrDefaultAsync(cancellationToken);
         var evidence = await session.Query<EvidenceRecord>().Where(e => e.TravellerId == traveller.Id).OrderByDescending(e => e.ObservedAt).Take(50).ToListAsync(cancellationToken);
+        var chipReads = await session.Query<PassportChipRead>().Where(r => r.TravellerId == traveller.Id).Select(r => r.Id).ToListAsync(cancellationToken);
         return new ProfileView(
             traveller.Id,
             traveller.Status,
             ReadPersonal(traveller),
-            documents.Select(d => d.Status == DocumentStatus.Active ? ToView(d) with { Number = DecryptNumber(d), HasPagePicture = pages.Contains(d.Id) } : ToView(d)).ToList(),
+            documents.Select(d => d.Status == DocumentStatus.Active ? ToView(d) with
+            {
+                Number = DecryptNumber(d),
+                HasPagePicture = pages.Contains(d.Id),
+                ChipRead = !d.WithoutChip && (chipReads.Contains(d.Id) || (d.ChipSod is not null && !BeforeIdentityCheck(traveller))),
+                NameShortened = !d.WithoutChip && ChipHolder(d)?.NamesFull == true,
+            } : ToView(d)).ToList(),
             evidence.Select(e => new EvidenceView(e.Id, e.DocumentId, e.Kind, e.Outcome, e.Confidence, e.Provider, e.ObservedAt, e.Modality,
-                MismatchesOf(e), e.ReasonCode)).ToList(),
+                MismatchesOf(e), e.ReasonCode, IsInformative(e))).ToList(),
             await ReadNamesAsync(traveller.Id, cancellationToken),
             traveller.VettingBasis,
             ReadContact(traveller),
@@ -398,7 +416,8 @@ public sealed class SvcProfile(
         return record;
     }
 
-    private EvidenceRecord? Authenticity(Guid accountId, ChipReadData chip, Guid travellerId, Guid documentId, DateTimeOffset now)
+    /// <summary>The chip's answers to the home service's challenge, judged while the challenge is valid. Null when the chip offers no such check.</summary>
+    private ChipAuthenticityResult? JudgeAuthenticity(Guid accountId, ChipReadData chip)
     {
         var groups = chip.DataGroups.Where(g => g.Key is 14 or 15).ToDictionary(g => g.Key, g => Convert.FromBase64String(g.Value));
         if (groups.Count == 0)
@@ -406,7 +425,11 @@ public sealed class SvcProfile(
             return null;
         }
 
-        var check = chipAuthenticity.Check(accountId, chip, groups);
+        return chipAuthenticity.Check(accountId, chip, groups);
+    }
+
+    private static EvidenceRecord AuthenticityRecord(ChipAuthenticityResult check, Guid travellerId, Guid documentId, DateTimeOffset now)
+    {
         var outcome = Enum.Parse<EvidenceOutcome>(check.Outcome);
         var methods = string.Join(" + ", new[] { check.ActiveAuthentication ? "active-authentication" : null, check.ChipAuthentication ? "chip-authentication" : null }.Where(m => m is not null));
         var record = EvidenceRecord.Create(Guid.CreateVersion7(), travellerId, documentId, EvidenceKind.ChipAuthenticity, outcome, null, VntiEvidence.HomeProvider,
@@ -462,9 +485,10 @@ public sealed class SvcProfile(
             throw ServiceProblemException.Conflict("verified", "verified identity details change only through a new verification");
         }
 
-        if (string.IsNullOrWhiteSpace(details.GivenNames) || string.IsNullOrWhiteSpace(details.Surname) || details.Nationality is not { Length: 3 })
+        // ADR-083: a passport may show one name only, which is then the surname (Doc 9303 Part 3).
+        if (details.GivenNames is null || string.IsNullOrWhiteSpace(details.Surname) || details.Nationality is not { Length: 3 })
         {
-            throw ServiceProblemException.Invalid("details", "given names, surname and a 3-letter nationality code (ICAO Doc 9303) are required");
+            throw ServiceProblemException.Invalid("details", "the name, date of birth and a 3-letter nationality code (ICAO Doc 9303) are required");
         }
 
         // ADR-063 (walkthrough item 15): never in the future, not before 1900. Each country's minimum age is checked at apply.
@@ -507,7 +531,11 @@ public sealed class SvcProfile(
     public async Task<DocumentView> AddDocumentAsync(Guid accountId, DocumentInput input, CancellationToken cancellationToken)
     {
         var traveller = await GetTravellerAsync(accountId, cancellationToken);
-        if (string.IsNullOrWhiteSpace(input.Number) || input.IssuingCountry is not { Length: 3 } || string.IsNullOrWhiteSpace(input.DocumentType))
+        // ADR-083: a passport's issuing country is not asked. The passport itself gives it; until then it is the nationality's.
+        var issuedBy = string.IsNullOrWhiteSpace(input.IssuingCountry) && input.DocumentType == Core.Services.Identity.DocumentTypes.Passport
+            ? traveller.Nationality ?? traveller.RegisteredNationality
+            : input.IssuingCountry;
+        if (string.IsNullOrWhiteSpace(input.Number) || issuedBy is not { Length: 3 } || string.IsNullOrWhiteSpace(input.DocumentType))
         {
             throw ServiceProblemException.Invalid("document", "document type, 3-letter issuing state and number are required");
         }
@@ -516,7 +544,8 @@ public sealed class SvcProfile(
             ?? throw ServiceProblemException.Invalid("documentType", $"document type must be one of {string.Join(", ", documentTypes.All.Select(t => t.Code))}");
 
         // ADR-079: only a passport is asked for its chip. While an officer looks at one, it is not exchanged for another.
-        var withoutChip = input.WithoutChip && type.Code == Core.Services.Identity.DocumentTypes.Passport;
+        var chipUnreadable = input.ChipUnreadable && type.Code == Core.Services.Identity.DocumentTypes.Passport;
+        var withoutChip = chipUnreadable || (input.WithoutChip && type.Code == Core.Services.Identity.DocumentTypes.Passport);
         if (type.Code == Core.Services.Identity.DocumentTypes.Passport && traveller.Status == ProfileStatus.DocumentReview)
         {
             throw ServiceProblemException.Conflict("on-hold", "an officer is checking your passport; you can change it when the check is finished");
@@ -538,15 +567,28 @@ public sealed class SvcProfile(
         }
 
         var lookup = protector.Lookup(number);
-        var issuing = input.IssuingCountry.ToUpperInvariant();
-        var same = await session.Query<TravelDocument>().FirstOrDefaultAsync(d => d.TravellerId == traveller.Id && d.IssuingCountry == issuing && d.DocumentType == type.Code && d.NumberLookup == lookup && d.Status == DocumentStatus.Active, cancellationToken);
+        var issuing = issuedBy.ToUpperInvariant();
+        var same = await session.Query<TravelDocument>().FirstOrDefaultAsync(d => d.TravellerId == traveller.Id && d.DocumentType == type.Code && d.NumberLookup == lookup && d.Status == DocumentStatus.Active, cancellationToken);
+        if (same is not null && string.IsNullOrWhiteSpace(input.IssuingCountry))
+        {
+            // Nothing was typed, so what the passport said before stands.
+            issuing = same.IssuingCountry;
+        }
+
+        same = same?.IssuingCountry == issuing ? same : null;
         if (same is not null)
         {
             // Before the identity check the typed expiry date and the chip answer can still be corrected; the same passport is not added twice.
-            if ((same.ExpiresOn != input.ExpiresOn || same.WithoutChip != withoutChip) && traveller.Status is ProfileStatus.Incomplete or ProfileStatus.CorrectionRequired or ProfileStatus.IdentityPending)
+            if ((same.ExpiresOn != input.ExpiresOn || same.WithoutChip != withoutChip || same.ChipUnreadable != chipUnreadable) && traveller.Status is ProfileStatus.Incomplete or ProfileStatus.CorrectionRequired or ProfileStatus.IdentityPending)
             {
                 same.ExpiresOn = input.ExpiresOn;
                 same.WithoutChip = withoutChip;
+                same.ChipUnreadable = chipUnreadable;
+                if (withoutChip)
+                {
+                    await RemoveChipReadsAsync(traveller.Id, same.Id, cancellationToken);
+                }
+
                 await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "profile.document-corrected", AuditOutcomes.Succeeded, TargetType: nameof(TravelDocument), TargetId: same.Id.ToString()), cancellationToken);
                 return ToView(same);
             }
@@ -562,11 +604,13 @@ public sealed class SvcProfile(
 
         var document = TravelDocument.Create(Guid.CreateVersion7(), traveller.Id, type.Code, issuing, protector.Protect(number), lookup, input.ExpiresOn, now);
         document.WithoutChip = withoutChip;
+        document.ChipUnreadable = chipUnreadable;
         // A new document replaces the active one of the same type only (FR-ID-006).
         var previous = await session.Query<TravelDocument>().Where(d => d.TravellerId == traveller.Id && d.DocumentType == type.Code && d.Status == DocumentStatus.Active).ToListAsync(cancellationToken);
         foreach (var old in previous)
         {
             await photos.RemovePageAsync(traveller.Id, old.Id, cancellationToken);
+            await RemoveChipReadsAsync(traveller.Id, old.Id, cancellationToken);
             // Ahmad 24 December 2026: correcting a mistyped passport is not a renewal. A document nothing relies on yet is
             // taken off the profile; only one that passed the identity check or carried an application stays as history.
             if (await ReliedOnAsync(traveller, old, cancellationToken))
@@ -638,6 +682,7 @@ public sealed class SvcProfile(
 
         document.Status = DocumentStatus.Cancelled;
         await photos.RemovePageAsync(traveller.Id, document.Id, cancellationToken);
+        await RemoveChipReadsAsync(traveller.Id, document.Id, cancellationToken);
         traveller.UpdatedAt = timeProvider.GetUtcNow();
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "profile.document-removed", AuditOutcomes.Succeeded, TargetType: nameof(TravelDocument), TargetId: document.Id.ToString()), cancellationToken);
     }
@@ -718,17 +763,7 @@ public sealed class SvcProfile(
 
         // ADR-027: the traveller app reads the chip itself and sends EF.SOD and DG1. DG2 (the face image) stays on the
         // phone with a simulated capture; ADR-075 takes it with a real one, for the comparison only.
-        if (appChip is not null
-            && (appChip.Sod is not { Length: > 0 and <= MaxSodBase64 }
-                || !appChip.DataGroups.TryGetValue(1, out var appDg1)
-                || appDg1 is not { Length: > 0 and <= MaxDg1Base64 }
-                || appChip.DataGroups.Any(g => !AllowedGroup(g.Key, g.Value, capture is not null))))
-        {
-            // ADR-063: DG14 and DG15 hold the chip's public keys for the authenticity check; no other group leaves the phone.
-            throw ServiceProblemException.Invalid("chip", capture is null
-                ? "chip data is EF.SOD, DG1 and optionally DG14 and DG15"
-                : "chip data is EF.SOD, DG1, DG2 and optionally DG14 and DG15");
-        }
+        CheckChipInput(appChip, withPortrait: capture is not null);
 
         additionalCaptures ??= [];
         if (additionalCaptures.Any(c => !BiometricModalities.Additional.Contains(c.Modality) || string.IsNullOrWhiteSpace(c.Token) || c.Token.Length > 200)
@@ -752,7 +787,18 @@ public sealed class SvcProfile(
         if (appChip is not null)
         {
             document.WithoutChip = false;
+            document.ChipUnreadable = false;
         }
+
+        // ADR-083: the chip was read in the passport step; it is not asked for again.
+        StoredChipRead? stored = null;
+        if (appChip is null && !document.WithoutChip && (stored = await StoredChipReadAsync(document.Id, cancellationToken)) is not null)
+        {
+            appChip = stored.Chip;
+            printed = null;
+        }
+
+        personal = await TakeFromPassportAsync(traveller, document, personal, appChip, printed, cancellationToken);
 
         // ADR-075: a real capture is compared with the portrait in the chip, so it needs the chip and its DG2. ADR-079: for a
         // passport without a chip it is compared with the picture of the passport page, which an officer then looks at.
@@ -769,7 +815,7 @@ public sealed class SvcProfile(
 
         if (document.WithoutChip)
         {
-            document.ChipStatus = ChipStatus.NotPresent;
+            document.ChipStatus = document.ChipUnreadable ? ChipStatus.NotReadable : ChipStatus.NotPresent;
         }
 
         // FR-ID-011: on an active profile, the first verification of a new document is a continuity check, and a
@@ -783,7 +829,7 @@ public sealed class SvcProfile(
         var supported = additionalCaptures.Where(c => provider.Modalities.Contains(c.Modality)).ToList();
         IdentityVerificationResult result;
         byte[]? trustedPortrait = null;
-        var checkedChip = capture is null ? null : await CheckChipAsync(accountId, document, appChip, traveller.Id, timeProvider.GetUtcNow(), cancellationToken);
+        var checkedChip = capture is null ? null : await CheckChipAsync(accountId, document, appChip, traveller.Id, timeProvider.GetUtcNow(), cancellationToken, stored: stored);
         try
         {
             if (capture is not null)
@@ -872,7 +918,7 @@ public sealed class SvcProfile(
 
         // A chip read by the traveller's own app is preferred to one relayed by the KYC provider; both go through
         // the same Passive Authentication, so neither is trusted for its source.
-        foreach (var record in checkedChip ?? await CheckChipAsync(accountId, document, appChip, traveller.Id, now, cancellationToken, document.WithoutChip ? null : result.Chip))
+        foreach (var record in checkedChip ?? await CheckChipAsync(accountId, document, appChip, traveller.Id, now, cancellationToken, document.WithoutChip ? null : result.Chip, stored))
         {
             await session.SaveAsync(record, cancellationToken);
         }
@@ -906,8 +952,9 @@ public sealed class SvcProfile(
         {
             // FR-ID-012 (ADR-030): exact identity lookup among this service's profiles, no biometric search.
             traveller.IdentityLookup = IdentityLookupFor(personal);
+            var earlier = EarlierIdentityLookupFor(personal);
             var candidates = await session.Query<Traveller>()
-                .Where(t => t.Id != traveller.Id && t.IdentityLookup == traveller.IdentityLookup && t.Status != ProfileStatus.Incomplete)
+                .Where(t => t.Id != traveller.Id && (t.IdentityLookup == traveller.IdentityLookup || t.IdentityLookup == earlier) && t.Status != ProfileStatus.Incomplete)
                 .Select(t => t.Id)
                 .ToListAsync(cancellationToken);
             await session.SaveAsync(EvidenceRecord.Create(Guid.CreateVersion7(), traveller.Id, null, EvidenceKind.Deduplication, candidates.Count == 0 ? EvidenceOutcome.Passed : EvidenceOutcome.Inconclusive, null, VntiEvidence.HomeProvider, $"identity-lookup candidates:{candidates.Count}", now, null), cancellationToken);
@@ -921,6 +968,11 @@ public sealed class SvcProfile(
             {
                 await OpenDocumentReviewAsync(traveller.Id, document.Id, now, cancellationToken);
             }
+        }
+
+        if (allPassed)
+        {
+            await RemoveChipReadsAsync(traveller.Id, document.Id, cancellationToken);
         }
 
         // ADR-076: the photos officers compare with the person.
@@ -946,14 +998,15 @@ public sealed class SvcProfile(
     }
 
     /// <summary>Passive Authentication, then the copy check on a chip the app read. Sets the document's chip state.</summary>
-    private async Task<List<EvidenceRecord>> CheckChipAsync(Guid accountId, TravelDocument document, ChipReadData? appChip, Guid travellerId, DateTimeOffset now, CancellationToken cancellationToken, ChipReadData? providerChip = null)
+    private async Task<List<EvidenceRecord>> CheckChipAsync(Guid accountId, TravelDocument document, ChipReadData? appChip, Guid travellerId, DateTimeOffset now, CancellationToken cancellationToken, ChipReadData? providerChip = null, StoredChipRead? stored = null)
     {
         List<EvidenceRecord> records = [await PassiveAuthenticationAsync(document, appChip ?? providerChip, travellerId, now, cancellationToken)];
 
         // ADR-063 (walkthrough item 7): with DG14/DG15 covered by Passive Authentication, the home service's own Active and
         // Chip Authentication show the chip is not a copy. A failure fails the chip.
-        if (appChip is not null && document.ChipStatus == ChipStatus.Verified && Authenticity(accountId, appChip, travellerId, document.Id, now) is { } authenticity)
+        if (appChip is not null && document.ChipStatus == ChipStatus.Verified && (stored is null ? JudgeAuthenticity(accountId, appChip) : stored.Authenticity) is { } judged)
         {
+            var authenticity = AuthenticityRecord(judged, travellerId, document.Id, now);
             records.Add(authenticity);
             if (authenticity.Outcome == EvidenceOutcome.Failed)
             {
@@ -1145,7 +1198,12 @@ public sealed class SvcProfile(
     }
 
     /// <summary>Keyed HMAC of the normalised identity (FR-ID-012): the same person registering twice here matches exactly.</summary>
+    /// <remarks>ADR-083: the words of the name are sorted, so it does not matter where the name was divided or which part came first.</remarks>
     public string IdentityLookupFor(PersonalDetails personal) =>
+        protector.Lookup(string.Join('|', "name", string.Join(' ', Normalise(personal.FullName).Split(' ').Order(StringComparer.Ordinal)), personal.DateOfBirth.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), personal.Nationality.ToUpperInvariant()));
+
+    /// <summary>The lookup of profiles verified before ADR-083, with surname and given names apart.</summary>
+    private string EarlierIdentityLookupFor(PersonalDetails personal) =>
         protector.Lookup(string.Join('|', Normalise(personal.Surname), Normalise(personal.GivenNames), personal.DateOfBirth.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), personal.Nationality.ToUpperInvariant()));
 
     private static string Normalise(string name) => string.Join(' ', name.ToUpperInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries));
@@ -1307,6 +1365,13 @@ public sealed class SvcProfile(
         await vault.Session.LockAsync(traveller, LockMode.Upgrade, cancellationToken);
         var personal = ReadPersonal(traveller) ?? throw ServiceProblemException.Invalid("details", "add your personal details first");
         var document = await ActiveTravelDocumentAsync(traveller.Id, cancellationToken) ?? throw ServiceProblemException.Invalid("document", "add your new passport first");
+        if (!string.IsNullOrWhiteSpace(input.FullName))
+        {
+            // ADR-083: the new passport divides the name where its chip was read.
+            var names = (ChipHolder(document) is { } holder ? PassportNames.Fit(holder, input.FullName) : null) ?? PassportNames.Split(input.FullName, (personal.GivenNames, personal.Surname));
+            input = input with { GivenNames = names.GivenNames, Surname = names.Surname };
+        }
+
         return await continuity.RequestAsync(traveller, personal, document, await DocumentVerifiedAsync(document.Id, cancellationToken), input, cancellationToken);
     }
 
@@ -1341,6 +1406,6 @@ public sealed class SvcProfile(
     {
         var number = DecryptNumber(d);
         var masked = number.Length <= 3 ? number : new string('*', number.Length - 3) + number[^3..];
-        return new(d.Id, d.DocumentType, d.IssuingCountry, masked, d.ExpiresOn, d.Status, d.ChipStatus, d.AddedAt, WithoutChip: d.WithoutChip);
+        return new(d.Id, d.DocumentType, d.IssuingCountry, masked, d.ExpiresOn, d.Status, d.ChipStatus, d.AddedAt, WithoutChip: d.WithoutChip, ChipUnreadable: d.ChipUnreadable);
     }
 }

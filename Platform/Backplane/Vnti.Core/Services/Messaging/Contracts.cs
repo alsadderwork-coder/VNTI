@@ -389,7 +389,8 @@ public sealed record WalletSignInV1(string SubjectId, string State, Guid? DraftI
 /// </summary>
 public sealed record ApplicantResponseV1(Guid DraftId, Guid InformationRequestId, string Response, IReadOnlyDictionary<string, string>? Answers = null, IReadOnlyList<AttachmentV1>? Attachments = null);
 
-public sealed record WithdrawV1(Guid DraftId, string Reason);
+/// <param name="Discarded">ADR-083: the traveller discarded or replaced the application before paying it.</param>
+public sealed record WithdrawV1(Guid DraftId, string Reason, bool Discarded = false);
 
 /// <summary>Home to node: the traveller asks the destination to reconsider a refusal (FR-APP-014).</summary>
 public sealed record ReconsiderationRequestV1(Guid DraftId, string Grounds);

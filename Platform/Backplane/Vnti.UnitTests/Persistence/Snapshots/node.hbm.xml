@@ -243,6 +243,7 @@
       <column name="legal_hold_reason" unique="false" sql-type="text" />
     </property>
     <property name="Priority" column="priority" not-null="true" />
+    <property name="Discarded" column="discarded" not-null="true" />
     <property name="RiskLevel">
       <column name="risk_level" unique="false" sql-type="text" />
     </property>

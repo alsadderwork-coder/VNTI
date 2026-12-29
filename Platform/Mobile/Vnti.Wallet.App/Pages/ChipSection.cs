@@ -4,33 +4,42 @@ using Vnti.Mrtd;
 namespace Vnti.Wallet.App.Pages;
 
 /// <summary>
-/// Reading the passport chip, as the holder sees it (Ahmad, 25 December 2026): a moving picture of where to hold the
-/// passport, what the phone is doing, a bar, and what went wrong with a button to try again. A search for the chip ends
-/// after half a minute, a read that hangs after one; leaving the page ends it without a word.
+/// Reading the passport chip, as the holder sees it (Ahmad, 25 and 29 December 2026): a moving picture of where to hold the
+/// passport, with the place of this phone's antenna, what the phone is doing, a bar, and what went wrong with a button to
+/// try again. Android says only that a chip is there or gone, not how near it is, so a search without a result names the
+/// next place to try, and a lost contact asks to move back. Leaving the page ends the read without a word.
 /// </summary>
 internal sealed class ChipSection : VerticalStackLayout
 {
-    private static readonly TimeSpan FindWithin = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan FindWithin = TimeSpan.FromSeconds(40);
     private static readonly TimeSpan ReadWithin = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan HintEvery = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Buzz = TimeSpan.FromMilliseconds(120);
 
     private readonly LivePage _page;
     private readonly IPassportChipReader _reader;
     private readonly Label _status;
-    private readonly HoldPicture _picture = new() { IsVisible = false };
+    private readonly HoldPicture _picture;
     private readonly ProgressBar _bar = new() { IsVisible = false, HeightRequest = 8 };
     private readonly VerticalStackLayout _steps = new() { Spacing = 6, IsVisible = false };
     private readonly Button _turnOn;
     private CancellationTokenSource? _running;
+    private CancellationTokenSource? _hints;
     private Window? _window;
+    private ChipReadOutcome? _unsent;
     private bool _idle = true;
 
-    /// <param name="read">Reads once with the given progress and limit, and keeps what was read.</param>
-    /// <param name="ready">False when something must be saved first.</param>
-    public ChipSection(LivePage page, IPassportChipReader reader, string issuingCountry, Func<Task<bool>> ready, Func<IProgress<ChipReadProgress>, CancellationToken, Task> read)
+    /// <param name="country">The passport's country as far as known, for a word on where that country puts the chip.</param>
+    /// <param name="ready">False when something must be typed or saved first.</param>
+    /// <param name="read">Reads once with the given progress and limit.</param>
+    /// <param name="accept">Sends what was read. A chip that was read is not read again when only this failed.</param>
+    public ChipSection(LivePage page, IPassportChipReader reader, string? country, Func<Task<bool>> ready, Func<IProgress<ChipReadProgress?>, CancellationToken, Task<ChipReadOutcome>> read, Func<ChipReadOutcome, Task> accept)
     {
         _page = page;
         _reader = reader;
         Spacing = 10;
+        var antenna = reader.Antenna;
+        _picture = new HoldPicture(antenna) { IsVisible = false };
         _status = new Label { FontSize = 16 }.Themed(Label.TextColorProperty, "OnSurface");
         _turnOn = new Button { Text = L.T("app.chip.turnOn"), Style = Ui.Style("SecondaryButton") };
         _turnOn.Clicked += (_, _) => _reader.TurnOn?.Invoke();
@@ -39,13 +48,15 @@ internal sealed class ChipSection : VerticalStackLayout
         {
             if (await ready())
             {
-                await ReadAsync(read);
+                await ReadAsync(read, accept);
             }
         });
         Children.Add(Ui.SectionTitle(L.T("profile.passport.chip")));
         Children.Add(_status);
         // Where a country puts the chip, when a holder told us.
-        Children.Add(Ui.Note(L.Texts.Has($"app.chip.where.{issuingCountry}") ? L.T($"app.chip.where.{issuingCountry}") : string.Empty));
+        Children.Add(Ui.Note(country is not null && L.Texts.Has($"app.chip.where.{country}") ? L.T($"app.chip.where.{country}") : string.Empty));
+        Children.Add(Ui.Note(reader.Unavailable is not null && reader.TurnOn is null ? string.Empty : L.T(antenna.Known ? "app.chip.antenna.known" : "app.chip.antenna.unknown",
+            ("model", DeviceInfo.Current.Model), ("place", L.T($"app.chip.antenna.{antenna.Part}")))));
         Children.Add(_picture);
         Children.Add(_bar);
         Children.Add(_steps);
@@ -63,9 +74,13 @@ internal sealed class ChipSection : VerticalStackLayout
         {
             _window?.Resumed -= Resumed;
             _window = null;
+            _hints?.Cancel();
             _running?.Cancel();
         };
     }
+
+    /// <summary>The chip could not be read this time.</summary>
+    public event EventHandler? Failed;
 
     private void Resumed(object? sender, EventArgs e) => ShowIdle();
 
@@ -79,11 +94,11 @@ internal sealed class ChipSection : VerticalStackLayout
         _turnOn.IsVisible = _reader.TurnOn is not null;
     }
 
-    private async Task ReadAsync(Func<IProgress<ChipReadProgress>, CancellationToken, Task> read)
+    private async Task ReadAsync(Func<IProgress<ChipReadProgress?>, CancellationToken, Task<ChipReadOutcome>> read, Func<ChipReadOutcome, Task> accept)
     {
-        while (true)
+        while (_unsent is null)
         {
-            string problem;
+            string? problem;
             if (_reader.Unavailable is { } reason)
             {
                 _idle = true;
@@ -92,14 +107,18 @@ internal sealed class ChipSection : VerticalStackLayout
             }
             else
             {
-                switch (await TryAsync(read))
+                (_unsent, problem) = await TryAsync(read);
+                if (_unsent is not null)
                 {
-                    case null:
-                        return;
-                    case { } failure:
-                        problem = failure;
-                        break;
+                    break;
                 }
+
+                if (problem is null)
+                {
+                    return;
+                }
+
+                Failed?.Invoke(this, EventArgs.Empty);
             }
 
             if (!await _page.DisplayAlertAsync(L.T("app.chip.failed"), problem, L.T("app.chip.again"), L.T("ui.close")))
@@ -107,10 +126,30 @@ internal sealed class ChipSection : VerticalStackLayout
                 return;
             }
         }
+
+        Finish(L.T("app.chip.sending"), "Success", done: true);
+        try
+        {
+            await accept(_unsent);
+            _unsent = null;
+        }
+        catch (HomeException e) when (e.IsRefusal)
+        {
+            // The country does not take this passport: reading it again changes nothing, another passport may.
+            _unsent = null;
+            var refusal = e.Code switch
+            {
+                "chip-refused" => L.T("app.chip.refused"),
+                "passport-nationality" => L.T("app.chip.otherNationality"),
+                _ => Accounts.Sentence(e.Message),
+            };
+            Finish(refusal, "Danger", done: false);
+            await _page.DisplayAlertAsync(L.T("profile.passport.chip"), refusal, L.T("app.ok"));
+        }
     }
 
-    /// <summary>One try. Null when the chip was read or the page was left; else what the traveller can do about it.</summary>
-    private async Task<string?> TryAsync(Func<IProgress<ChipReadProgress>, CancellationToken, Task> read)
+    /// <summary>One try: what was read, or what the traveller can do about it, or neither when the page was left.</summary>
+    private async Task<(ChipReadOutcome? Read, string? Problem)> TryAsync(Func<IProgress<ChipReadProgress?>, CancellationToken, Task<ChipReadOutcome>> read)
     {
         using var limit = new CancellationTokenSource(FindWithin);
         using var left = new CancellationTokenSource();
@@ -120,17 +159,31 @@ internal sealed class ChipSection : VerticalStackLayout
         _running = left;
         _idle = false;
         Show(null, 0, L.T("app.chip.waiting"));
+        _ = HintAsync();
         // Reports arrive on this thread, some only after the read has ended.
-        var progress = new Progress<ChipReadProgress>(p =>
+        var progress = new Progress<ChipReadProgress?>(p =>
         {
             if (over)
             {
                 return;
             }
 
+            if (p is null)
+            {
+                // Lost: the phone waits for the passport again.
+                phase = null;
+                limit.CancelAfter(FindWithin);
+                Vibrate();
+                Show(null, 0, L.T("app.chip.lost"));
+                _ = HintAsync();
+                return;
+            }
+
             if (phase is null)
             {
                 limit.CancelAfter(ReadWithin);
+                _hints?.Cancel();
+                Vibrate();
             }
 
             phase = p.Phase;
@@ -143,23 +196,20 @@ internal sealed class ChipSection : VerticalStackLayout
         });
         try
         {
-            await read(progress, stop.Token);
-            over = true;
-            Finish(L.T("app.chip.done"), "Success", done: true);
-            return null;
+            return (await read(progress, stop.Token), null);
         }
         catch (OperationCanceledException) when (left.IsCancellationRequested)
         {
-            return null;
+            return (null, null);
         }
         catch (OperationCanceledException) when (limit.IsCancellationRequested)
         {
-            return Fail(L.T(phase is null ? "app.chip.notFound" : "app.chip.slow"));
+            return (null, Fail(phase is null ? L.T("app.chip.notFound", ("seconds", (int)FindWithin.TotalSeconds)) : L.T("app.chip.slow")));
         }
         catch (ChipException e)
         {
             // The chip opens only with the number and dates printed in the passport.
-            return Fail(phase is ChipReadPhase.Open ? $"{L.T("app.chip.retry")}\n\n({e.Message})" : $"{L.T("app.chip.notRead")}\n\n({e.Message})");
+            return (null, Fail(phase is ChipReadPhase.Open ? $"{L.T("app.chip.retry")}\n\n({e.Message})" : $"{L.T("app.chip.notRead")}\n\n({e.Message})"));
         }
         catch
         {
@@ -170,6 +220,58 @@ internal sealed class ChipSection : VerticalStackLayout
         {
             over = true;
             _running = null;
+            _hints?.Cancel();
+        }
+    }
+
+    /// <summary>While no chip is found, names another place every ten seconds and shows it in the picture.</summary>
+    private async Task HintAsync()
+    {
+        _hints?.Cancel();
+        using var hints = _hints = new CancellationTokenSource();
+        try
+        {
+            foreach (var hint in new[] { "up", "down", "back" })
+            {
+                await Task.Delay(HintEvery, hints.Token);
+                _picture.Move(hint switch { "up" => -28, "down" => 28, _ => 0 }, back: hint == "back");
+                Say(L.T($"app.chip.hint.{hint}"));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The chip was found, or the try ended.
+        }
+        finally
+        {
+            if (_hints == hints)
+            {
+                _hints = null;
+            }
+        }
+    }
+
+    /// <summary>The phone lies on the passport, so the holder may not see the screen.</summary>
+    private static void Vibrate()
+    {
+        try
+        {
+            Vibration.Default.Vibrate(Buzz);
+        }
+        catch (FeatureNotSupportedException)
+        {
+            // A phone without a vibration motor.
+        }
+    }
+
+    private void Say(string text)
+    {
+        if (_status.Text != text)
+        {
+            _status.Text = text;
+            _status.FontAttributes = FontAttributes.Bold;
+            _status.Themed(Label.TextColorProperty, "OnSurface");
+            SemanticScreenReader.Announce(text);
         }
     }
 
@@ -213,13 +315,10 @@ internal sealed class ChipSection : VerticalStackLayout
         _bar.Progress = share;
         _bar.Themed(ProgressBar.ProgressColorProperty, "Success");
         _steps.IsVisible = true;
-        if (_status.Text != text)
-        {
-            _status.Text = text;
-            _status.FontAttributes = FontAttributes.Bold;
-            _status.Themed(Label.TextColorProperty, "OnSurface");
-        }
-
+        // The percentage is not read out each time; a screen reader hears the steps.
+        _status.Text = text;
+        _status.FontAttributes = FontAttributes.Bold;
+        _status.Themed(Label.TextColorProperty, "OnSurface");
         Steps(phase, done: false);
     }
 
@@ -248,22 +347,46 @@ internal sealed class ChipSection : VerticalStackLayout
         }
     }
 
-    /// <summary>A closed passport, and a phone that comes to lie on its front cover, over and over.</summary>
+    /// <summary>
+    /// A closed passport, and a phone that comes to lie on it over and over, so that its antenna, the gold circle, is over
+    /// the middle of the cover.
+    /// </summary>
     private sealed class HoldPicture : Grid
     {
         private const double Away = 130;
+        private const double PhoneWidth = 84;
+        private const double PhoneHeight = 172;
         private readonly Border _phone;
+        private readonly Border _passport;
+        private readonly View _cover;
         private readonly Ellipse _wave;
+        private readonly double _x;
+        private readonly double _y;
+        private double _shift;
         private CancellationTokenSource? _moving;
 
-        public HoldPicture()
+        public HoldPicture(AntennaSpot antenna)
         {
-            HeightRequest = 210;
+            HeightRequest = 300;
             FlowDirection = FlowDirection.LeftToRight;
             AutomationProperties.SetIsInAccessibleTree(this, false);
+            // From the middle of the phone to its antenna.
+            _x = (antenna.X - 0.5) * PhoneWidth;
+            _y = (antenna.Y - 0.5) * PhoneHeight;
             var gold = Ui.Color("BrandGold", Colors.Gold);
             var chip = new Border { WidthRequest = 30, HeightRequest = 20, StrokeThickness = 2, Stroke = gold, StrokeShape = new RoundRectangle { CornerRadius = 4 }, Content = new Ellipse { WidthRequest = 8, HeightRequest = 8, Stroke = gold, StrokeThickness = 2, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center } };
-            var passport = new Border
+            _cover = new VerticalStackLayout
+            {
+                Spacing = 16,
+                VerticalOptions = LayoutOptions.Center,
+                Children =
+                {
+                    new Label { Text = "PASSPORT", FontSize = 13, CharacterSpacing = 2, FontAttributes = FontAttributes.Bold, TextColor = gold, HorizontalTextAlignment = TextAlignment.Center },
+                    new Ellipse { WidthRequest = 46, HeightRequest = 46, Stroke = gold, StrokeThickness = 2, HorizontalOptions = LayoutOptions.Center },
+                    chip,
+                },
+            };
+            _passport = new Border
             {
                 WidthRequest = 126,
                 HeightRequest = 176,
@@ -272,34 +395,31 @@ internal sealed class ChipSection : VerticalStackLayout
                 StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(4, 12, 4, 12) },
                 HorizontalOptions = LayoutOptions.Center,
                 VerticalOptions = LayoutOptions.Center,
-                Content = new VerticalStackLayout
-                {
-                    Spacing = 16,
-                    VerticalOptions = LayoutOptions.Center,
-                    Children =
-                    {
-                        new Label { Text = "PASSPORT", FontSize = 13, CharacterSpacing = 2, FontAttributes = FontAttributes.Bold, TextColor = gold, HorizontalTextAlignment = TextAlignment.Center },
-                        new Ellipse { WidthRequest = 46, HeightRequest = 46, Stroke = gold, StrokeThickness = 2, HorizontalOptions = LayoutOptions.Center },
-                        chip,
-                    },
-                },
+                Content = _cover,
             };
             _wave = new Ellipse { WidthRequest = 60, HeightRequest = 60, StrokeThickness = 4, Stroke = gold, Opacity = 0, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center };
             _phone = new Border
             {
-                WidthRequest = 92,
-                HeightRequest = 186,
+                WidthRequest = PhoneWidth,
+                HeightRequest = PhoneHeight,
                 StrokeThickness = 4,
                 Stroke = Color.FromArgb("#1F2937"),
                 BackgroundColor = Color.FromArgb("#E64B5563"),
                 StrokeShape = new RoundRectangle { CornerRadius = 16 },
                 HorizontalOptions = LayoutOptions.Center,
                 VerticalOptions = LayoutOptions.Center,
-                Content = new Label { Text = "VNTI", FontSize = 13, TextColor = Colors.White, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center },
+                Content = new Ellipse { WidthRequest = 22, HeightRequest = 22, Fill = gold, TranslationX = _x, TranslationY = _y, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center },
             };
-            Children.Add(passport);
+            Children.Add(_passport);
             Children.Add(_phone);
             Children.Add(_wave);
+        }
+
+        /// <summary>The next place to try: higher or lower on the cover, or on the back cover.</summary>
+        public void Move(double shift, bool back)
+        {
+            _shift = shift;
+            _cover.IsVisible = !back;
         }
 
         public async void Start()
@@ -309,15 +429,19 @@ internal sealed class ChipSection : VerticalStackLayout
                 return;
             }
 
+            Move(0, back: false);
             using var moving = _moving = new CancellationTokenSource();
             try
             {
                 while (!moving.IsCancellationRequested)
                 {
+                    var shift = _shift;
                     _wave.Opacity = 0;
+                    _wave.TranslationY = shift;
                     _phone.TranslationX = Away;
+                    _phone.TranslationY = shift - _y;
                     _phone.Opacity = 1;
-                    await _phone.TranslateToAsync(0, 0, 900, Easing.CubicInOut);
+                    await _phone.TranslateToAsync(-_x, shift - _y, 900, Easing.CubicInOut);
                     _wave.Scale = 0.6;
                     _wave.Opacity = 1;
                     await Task.WhenAll(_wave.ScaleToAsync(2, 900, Easing.CubicOut), _wave.FadeToAsync(0, 900));

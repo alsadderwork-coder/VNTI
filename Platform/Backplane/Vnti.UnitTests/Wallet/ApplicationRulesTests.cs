@@ -76,7 +76,10 @@ public class ApplicationRulesTests
     public void A_passport_without_a_chip_needs_the_picture_of_its_page()
     {
         var passport = new DocumentView(Guid.NewGuid(), "P", "SYR", "***1", new DateOnly(2030, 1, 1), "Active", "NotRead", Now);
-        Assert.True(ApplicationRules.PassportReady(Profile("Incomplete", passport)));
+        // ADR-083: a passport with a chip is ready when the chip was read, and is not asked for again after the identity check.
+        Assert.False(ApplicationRules.PassportReady(Profile("Incomplete", passport)));
+        Assert.True(ApplicationRules.PassportReady(Profile("Incomplete", passport with { ChipRead = true })));
+        Assert.True(ApplicationRules.PassportReady(Profile("Active", passport)));
         Assert.False(ApplicationRules.PassportReady(Profile("Incomplete", passport with { WithoutChip = true })));
         Assert.True(ApplicationRules.PassportReady(Profile("Incomplete", passport with { WithoutChip = true, HasPagePicture = true })));
         Assert.False(ApplicationRules.PassportReady(Profile("Incomplete", passport with { Status = "Removed" })));
@@ -101,6 +104,36 @@ public class ApplicationRulesTests
         Assert.Contains(texts.T("profile.identity.why.DocumentAuthenticity.not-on-register"), lines[1], StringComparison.Ordinal);
         Assert.Empty(ApplicationRules.IdentityProblem(profile with { Status = "Active" }, texts));
         Assert.Empty(ApplicationRules.IdentityProblem(profile with { Status = "DocumentReview" }, texts));
+    }
+
+    [Fact]
+    public void A_selfie_needs_a_passport_photo_to_compare_it_with()
+    {
+        var passport = new DocumentView(Guid.NewGuid(), "P", "JOR", "***1", new DateOnly(2030, 1, 1), "Active", "NotRead", Now);
+        ProfileView With(DocumentView d, string status = "IdentityPending") => Profile(status, d) with { Personal = new PersonalDetails("SYNTHETIC", "RANA", new DateOnly(1990, 1, 1), "JOR", FullName: "SYNTHETIC RANA") };
+        Assert.False(ApplicationRules.CanCheckIdentity(With(passport)));
+        Assert.True(ApplicationRules.CanCheckIdentity(With(passport with { ChipRead = true })));
+        Assert.False(ApplicationRules.CanCheckIdentity(With(passport with { WithoutChip = true })));
+        Assert.True(ApplicationRules.CanCheckIdentity(With(passport with { WithoutChip = true, HasPagePicture = true })));
+        Assert.False(ApplicationRules.CanCheckIdentity(With(passport with { ChipRead = true }, "DocumentReview")));
+        Assert.False(ApplicationRules.CanCheckIdentity(Profile("Incomplete", passport with { ChipRead = true })));
+    }
+
+    [Fact]
+    public void What_did_not_block_the_check_is_not_a_reason_and_the_name_is_named_once()
+    {
+        var texts = TextCatalogue.For("en");
+        var profile = Profile("CorrectionRequired") with
+        {
+            Evidence =
+            [
+                Check("ChipPassiveAuthentication", "Inconclusive", Now) with { ReasonCode = "not-checkable", Informative = true },
+                Check("DocumentDataMatch", "Failed", Now) with { Mismatches = ["surname", "givenNames"] },
+            ],
+        };
+        var lines = ApplicationRules.IdentityProblem(profile, texts);
+        Assert.Equal(2, lines.Count);
+        Assert.Equal(texts.T("profile.identity.mismatch", ("fields", texts.T("profile.identity.field.name"))), lines[1]);
     }
 
     [Theory]

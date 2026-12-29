@@ -14,6 +14,7 @@ public sealed class ApplicationsPage : LivePage
 
     private readonly HomeApi _api;
     private readonly DeepLinkRouter _router;
+    private readonly IServiceProvider _services;
     private readonly VerticalStackLayout _body = new() { Spacing = 14 };
     private IReadOnlyList<CatalogueItem> _catalogue = [];
     private List<AttachmentView> _sent = [];
@@ -21,9 +22,10 @@ public sealed class ApplicationsPage : LivePage
     private bool _showSent;
     private string? _shown;
 
-    public ApplicationsPage(HomeApi api, DeepLinkRouter router)
+    public ApplicationsPage(HomeApi api, DeepLinkRouter router, IServiceProvider services)
     {
         _api = api;
+        _services = services;
         _router = router;
         Title = L.T("nav.applications");
         Content = Pulled(_body);
@@ -42,7 +44,7 @@ public sealed class ApplicationsPage : LivePage
         _catalogue = await catalogue;
         _sent = await sent;
         var open = (await submissions).FirstOrDefault(s => s.Open);
-        _canAdd = open is not null && ApplicationRules.Offered(_catalogue, await countries, await first, ApplicationRules.Included(open)).Count > 0;
+        _canAdd = open is { IsDraft: false } && ApplicationRules.Offered(_catalogue, await countries, await first, ApplicationRules.Included(open)).Count > 0;
         _shown = null;
         _showSent = Payments.JustSent;
         Show(await drafts, await submissions);
@@ -117,7 +119,8 @@ public sealed class ApplicationsPage : LivePage
             views.AddRange(submissions.Select(Submission));
         }
 
-        views.AddRange(drafts.Select(Application));
+        var unpaid = submissions.Where(s => s.IsDraft).Select(s => s.Id).ToHashSet();
+        views.AddRange(drafts.Select(d => Application(d, unpaid.Contains(d.SubmissionId))));
         if (drafts.Count == 0)
         {
             views.Add(Ui.Empty(L.T("applications.none")));
@@ -149,12 +152,36 @@ public sealed class ApplicationsPage : LivePage
             Ui.Note(L.T(sub.CardReleasedAt is null ? "applications.sub.cardWaiting" : "applications.sub.card")),
             Ui.Note(sub.ApprovedUntil is { } until ? L.T("applications.sub.approvedUntil", ("country", firstName), ("when", L.Date(until))) : string.Empty),
         ];
+        if (sub.IsDraft && !confirming)
+        {
+            rows.Add(Ui.Notice(L.T("applications.draft.title"), L.T("applications.draft.body"), "Warning"));
+            rows.Add(Act("applications.draft.edit", "SecondaryButton", async () =>
+            {
+                await FlowDraft.Of(sub).SaveAsync();
+                await Navigation.PushAsync(_services.GetRequiredService<ApplicationFlowPage>());
+            }));
+            rows.Add(Act("applications.draft.discard", "DangerButton", () => DiscardAsync(sub)));
+        }
+
         if (sub.Open && ApplicationRules.Renewable(sub, DateTimeOffset.UtcNow) is { Count: > 0 } renewable)
         {
             rows.Add(Renewal(sub, renewable));
         }
 
         return Ui.Card([.. rows]);
+    }
+
+    /// <summary>ADR-083: without an application the menu goes back to the guided steps.</summary>
+    private async Task DiscardAsync(SubmissionView sub)
+    {
+        if (await DisplayAlertAsync(L.T("applications.draft.discard"), L.T("applications.draft.discardBody"), L.T("applications.draft.discard"), L.T("ui.cancel")))
+        {
+            await _api.DiscardAsync(sub.Id, CancellationToken.None);
+            FlowDraft.Forget();
+            Payments.JustSent = false;
+            Ui.Toast(L.T("applications.draft.discarded"));
+            await App.Root.EnterAsync();
+        }
     }
 
     /// <summary>ADR-051 decision 4: the ticked countries decide again on the same answers.</summary>
@@ -180,7 +207,8 @@ public sealed class ApplicationsPage : LivePage
     private static string StatusOf(DraftView d) => IsConfirming(d) ? L.T("pay.confirming") : L.Status(d.Status);
 
     /// <summary>One country's application, with the action it waits for.</summary>
-    private Border Application(DraftView d)
+    /// <param name="unpaid">Part of a draft: it is discarded as a whole, not withdrawn country by country.</param>
+    private Border Application(DraftView d, bool unpaid)
     {
         var name = Countries.Name(d.Destination);
         var confirming = IsConfirming(d);
@@ -279,7 +307,7 @@ public sealed class ApplicationsPage : LivePage
             }));
         }
 
-        if (!Terminal.Contains(d.Status) && d.Status is not "Submitting")
+        if (!unpaid && !Terminal.Contains(d.Status) && d.Status is not "Submitting")
         {
             rows.Add(Act("applications.withdraw", "DangerButton", async () =>
             {
