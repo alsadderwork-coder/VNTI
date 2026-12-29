@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Version | 0.27 (draft, grows page by page) |
+| Version | 0.28 (draft, grows page by page) |
 | Date | 24 December 2026 |
 | Owner | Ahmad (product owner) |
 | Audience | Testers, developers writing end-to-end and integration tests, reviewers |
@@ -251,9 +251,16 @@ The profile is the reusable identity held by the hosting country's home service.
 | BR-PRF-46 | After the nationality, every page of the app shows the title that country set under Country settings, its name and its colours. The traveller portal shows the same title | READY TO TEST | SRS v3.28 FR-APP-085, ADR-081 |
 | BR-PRF-47 | Web and app: "Order printed card" asks for the delivery address (filled in from the profile). Only once the card is issued and every country has decided. No card prints by itself | READY TO TEST | SRS v3.28 FR-APP-086, ADR-082 |
 | BR-PRF-48 | App: "Add to Google Wallet" says what Google receives, then adds the card. Simulated until there is a Google issuer account | READY TO TEST | SRS v3.28 FR-APP-088, ADR-082 |
-| BR-PRF-49 | App: reading the chip shows a moving picture of where to hold the passport, the step and a bar. No chip after 30 seconds, or a read longer than 60, ends with a message and "Try again" | READY TO TEST | SRS v3.29 FR-APP-089, FR-APP-090 |
+| BR-PRF-49 | App: reading the chip shows a moving picture of where to hold the passport, the step and a bar. No chip after 40 seconds, or a read longer than 60, ends with a message and "Try again" | READY TO TEST | SRS v3.29 FR-APP-089, FR-APP-090 |
 | BR-PRF-50 | Web and app: a chip that did not pass is named as the cause, with what to do. The message shows once, directly after the check | READY TO TEST | SRS v3.29 FR-APP-091, FR-APP-092 |
 | BR-PRF-51 | Web and app: after a passed identity check "Review and pay" opens; one button gives consent, submits and opens the payment | READY TO TEST | SRS v3.29 FR-APP-093 |
+| BR-PRF-52 | App: the passport is read in the first step. The chip gives name, date of birth, nationality, number, issuing country and expiry date; it is not asked for again before the selfie | READY TO TEST | SRS v3.30 FR-APP-095, 097, ADR-083 |
+| BR-PRF-53 | Web and app: one field "Name as written in passport"; the officer portal keeps surname and given names | READY TO TEST | SRS v3.30 FR-APP-096 |
+| BR-PRF-54 | App: after a failed try to read the chip, a picture of the photo page can be sent instead; an officer decides and sees "Chip not read" | READY TO TEST | SRS v3.30 FR-APP-098 |
+| BR-PRF-55 | Web and app: the photo found on the picture of the page is shown before the selfie (countries with the face service) | READY TO TEST | SRS v3.30 FR-APP-099 |
+| BR-PRF-56 | App: the picture shows where this phone's antenna is; the phone vibrates when the chip is found or lost; another place is named every 10 seconds; the search ends after 40 seconds | READY TO TEST | SRS v3.30 FR-APP-100 |
+| BR-PRF-57 | Web and app: an unpaid application is a draft: pay, change or discard. A new application replaces it. A payment that arrives after the discard is returned | READY TO TEST | SRS v3.30 FR-APP-102 |
+| BR-PRF-58 | App: view and delete of a file are icons. "Airline loyalty card" replaces "Proof of accommodation" | READY TO TEST | SRS v3.30 FR-APP-103, ADR-083 |
 | BR-PRF-08 | Non-member declaration ("last visited member" / "first visit") | REPLACED by the residence permit question (BR-START-06) on the web and in the app | ADR-061 |
 
 ### 5.3 Page sections and behaviour
@@ -309,7 +316,7 @@ The profile is the reusable identity held by the hosting country's home service.
 | TS-PRF-28 | E2E | During a slow save press Escape and click: nothing happens, typed values stay | READY TO TEST |
 | TS-PRF-29 | App | First start: both buttons disabled; select a nationality; Create account; "Send me a code" on the empty form shows an error under each field | READY TO TEST |
 | TS-PRF-30 | App | Stop the home service, send a form: error page, back, the values are still there. Open the app in flight mode while signed in: error page, then Try again with a connection | READY TO TEST |
-| TS-PRF-31 | E2E, App | Passport "No chip" without a picture: error under the field. With it: identity check, "Under review". Officer (Citizen profiles, Passports without a chip) asks for a new picture with a note; the traveller sees the note on the passport step, sends a new one, the officer accepts, the application goes on | READY TO TEST; INT test PassportWithoutChipTests |
+| TS-PRF-31 | E2E, App | Passport "No chip" without a picture: error under the field. With it: identity check, "Under review". Officer (Citizen profiles, Passports checked by an officer) asks for a new picture with a note; the traveller sees the note on the passport step, sends a new one, the officer accepts, the application goes on | READY TO TEST; INT test PassportWithoutChipTests |
 | TS-PRF-32 | App | Jordanian through Jamaica: all countries ticked, Jamaica fixed, no fee per country; pay in the app, it returns by itself; after the grant buy an entry right under My trips and get clearance | READY TO TEST |
 | TS-PRF-33 | App | Switch to Arabic on the first screen and in Settings: every page changes and reads right to left | READY TO TEST |
 | TS-PRF-34 | App | Select Jamaica: the top line is green, gold and black, buttons are green. Select Trinidad and Tobago: red, white and black line, black buttons. Sign in: the same colours on every page. Open the service page of another country: its colours, and yours again after going back | READY TO TEST |
@@ -321,10 +328,13 @@ The profile is the reusable identity held by the hosting country's home service.
 | TS-PRF-40 | Web, app | Activate country settings with a title; the traveller portal's header and the app's pages show it after the country's next profile message; Arabic shows the Arabic title | READY TO TEST |
 | TS-PRF-41 | Web, app | One country granted, one still deciding: no order button, the reason shows. All decided: order with an address; http://localhost:5300/print shows it; mark it delivered; order again: version 2 | READY TO TEST |
 | TS-PRF-42 | App | Add to Google Wallet, Cancel: nothing opens. Agree: the simulator's page shows name, card number and countries, not the passport number | READY TO TEST |
-| TS-PRF-43 | App | Press "Read the chip" without a passport: after 30 seconds "No chip was found". Press "Try again" and hold the passport: the four steps get their ticks | READY TO TEST |
+| TS-PRF-43 | App | Press "Read the chip" without a passport: after 40 seconds "No chip was found". Press "Try again" and hold the passport: the four steps get their ticks | READY TO TEST |
 | TS-PRF-44 | App | Switch NFC off, open the identity check: "Open the NFC settings" shows. Switch it on and return: the button is gone and the chip can be read | READY TO TEST |
 | TS-PRF-45 | Web, app | Let an identity check fail, press Back and Next: the message is gone | READY TO TEST |
 | TS-PRF-46 | Web, app | Pass the identity check: "Review and pay" shows without another press; "Submit and pay" opens the payment | READY TO TEST |
+| TS-PRF-47 | App | Read the chip in step 1: name, date of birth and passport are filled in. Take the selfie: the chip is not asked for again | READY TO TEST |
+| TS-PRF-48 | App | Let one read fail: "use a picture of the page" shows. Send it, take the selfie, "Under review". The officer's case says "Chip not read"; accept it and continue | READY TO TEST |
+| TS-PRF-49 | Web, app | Submit without paying: status Draft, the officer's queue does not have it. Change the draft: countries and answers are filled in. Discard it: a new application can start | READY TO TEST; INT test DraftApplicationTests |
 | TS-PRF-09 | INT | Typed surname differs from the chip DG1 surname: verification refused | BUILT IN PR 41 (plan item 6); INT test DocumentDataMatchTests |
 
 ## 6. Destination decision notes (government portal case page; partial, more when the case page is walked through)
@@ -390,3 +400,4 @@ The profile is the reusable identity held by the hosting country's home service.
 | 0.25 | 25 Dec 2026 | BR-PRF-42 to 44, TS-PRF-36 to 38 (SRS v3.27, ADR-080) |
 | 0.26 | 25 Dec 2026 | BR-PRF-45 to 48, TS-PRF-39 to 42 (SRS v3.28, ADR-081, ADR-082) |
 | 0.27 | 25 Dec 2026 | BR-PRF-49 to 51, TS-PRF-43 to 46 (SRS v3.29) |
+| 0.28 | 29 Dec 2026 | BR-PRF-52 to 58, TS-PRF-47 to 49 (SRS v3.30, ADR-083); BR-PRF-49 now 40 seconds |

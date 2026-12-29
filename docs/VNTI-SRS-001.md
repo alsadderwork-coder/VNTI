@@ -1,8 +1,8 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.29, Clear chip reading and identity check results, review opens after the check (supersedes 3.28; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
-**Date:** 25 December 2026\
+**Version:** 3.30, The passport step, one name field, drafts (supersedes 3.29; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Date:** 29 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
 security team, government stakeholders, and Claude Code\
@@ -66,6 +66,7 @@ security team, government stakeholders, and Claude Code\
 | 3.27 | 25 December 2026 | Ahmad (08:17 UTC: go over everything agreed for the traveller portal and make sure the app has it) | Section 6.36, FR-APP-080 to FR-APP-083, AT-149, AT-150 added; ADR-080 decision 6 |
 | 3.28 | 25 December 2026 | Ahmad (08:28 and 08:30 UTC) | Section 6.37, FR-APP-084 to FR-APP-088, AT-151 to AT-153 added; ADR-081, ADR-082; automatic printing (ADR-049 decision 8) removed |
 | 3.29 | 25 December 2026 | Ahmad (10:16 to 15:36 UTC) | Section 6.38, FR-APP-089 to FR-APP-094, FR-ADM-013, AT-154 to AT-156 added |
+| 3.30 | 29 December 2026 | Ahmad (06:19 to 06:33 UTC, "start") | Section 6.39, FR-APP-095 to FR-APP-103, AT-157 to AT-160 added; FR-APP-089 amended (40 seconds); ADR-083 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -3168,6 +3169,53 @@ unclaimed case that the officer may take.
   1; after the correction the message is gone (FR-APP-091, FR-APP-092).
 - **AT-156 (v3.29):** the officer who takes the last open case no longer sees "Claim next"
   (FR-ADM-013).
+
+## 6.39 The passport step, one name, and drafts (v3.30)
+
+**FR-APP-095 (P1):** In the app, reading the passport MUST be a part of the first step,
+apart from the live face check. A passport that was read MUST NOT be asked for again until
+it is replaced, or its identity check did not come within 30 days. The chip gives the
+name, date of birth, nationality, passport number, issuing country and expiry date.
+
+**FR-APP-096 (P1):** The traveller MUST enter the name in one field, "Name as written in
+passport", on the web and in the app. Officers see surname and given names apart. A name
+the chip had to shorten MUST NOT fail the comparison when the full name begins with it.
+
+**FR-APP-097 (P1):** The issuing country of the passport MUST NOT be asked. It is read from
+the chip or the printed lines.
+
+**FR-APP-098 (P1):** After at least one failed try to read the chip, or on a phone that
+cannot read one, the app MUST offer a picture of the photo page. An officer of the country
+that holds the profile then decides, as for a passport without a chip. Officers and
+destinations MUST be able to tell "chip not read" from "no chip".
+
+**FR-APP-099 (P1):** Where the country has the face service, the traveller MUST see the
+photo found on the picture of the page before the selfie, and a picture without a face is
+refused at once.
+
+**FR-APP-100 (P2):** The app MUST show where the NFC antenna of this phone is, when the phone
+reports it, and else the middle of its back. It vibrates when a chip is found or lost, and
+names another place to try every 10 seconds. The search ends after 40 seconds (amends
+FR-APP-089).
+
+**FR-APP-101 (P1):** After an identity check that did not pass, only checks that stopped the
+traveller MUST be named, and a difference in the name once.
+
+**FR-APP-102 (P1):** An application that is not paid MUST show as a draft that the traveller
+can pay, change or discard. A new application replaces it. Drafts are not in the officers'
+queue. A payment for a discarded application MUST be refunded.
+
+**FR-APP-103 (P2):** In the app, viewing and deleting a file are icons with a description
+for screen readers.
+
+- **AT-157 (v3.30):** the chip is read once; the profile has its data; the selfie follows
+  without another read (FR-APP-095, FR-APP-096).
+- **AT-158 (v3.30):** no chip found: the picture of the page is offered; with it, the
+  officer's case and the destination show "chip not read" (FR-APP-098).
+- **AT-159 (v3.30):** a picture without a face is refused; with one, its photo shows
+  (FR-APP-099).
+- **AT-160 (v3.30):** an unpaid application is a draft and not in the queue; a second one
+  replaces it; a payment for a discarded one is refunded (FR-APP-102).
 
 # 7. Business workflows
 
