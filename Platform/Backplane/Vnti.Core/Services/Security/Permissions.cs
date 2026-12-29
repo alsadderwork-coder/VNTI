@@ -195,7 +195,7 @@ public static class PermissionCatalogue
     [
         new(Permissions.ApplicationsRead, "cases", "Read applications", "قراءة الطلبات", true, false, true),
         new(Permissions.ApplicationsDecide, "cases", "Decide applications", "البت في الطلبات", true, false, false),
-        new(Permissions.ApplicationsSupervise, "cases", "Reassign or release any claim; resolve hits on any case", "إعادة إسناد أي طلب أو تحريره؛ معالجة التطابقات في أي طلب", true, false, false),
+        new(Permissions.ApplicationsSupervise, "cases", "Reassign or release any claim", "إعادة إسناد أي طلب أو تحريره", true, false, false),
         new(Permissions.WorkflowControl, "cases", "Return or terminate a case's workflow", "إرجاع سير عمل الطلب أو إنهاؤه", true, false, false),
         new(Permissions.AuthorisationsManage, "cases", "Manage authorisations", "إدارة التصاريح", true, false, false),
         new(Permissions.CrossBorderRequest, "cases", "Send country requests", "إرسال طلبات للدول", true, false, false),

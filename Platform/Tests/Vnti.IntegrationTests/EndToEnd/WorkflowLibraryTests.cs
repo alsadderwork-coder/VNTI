@@ -91,6 +91,10 @@ public sealed class WorkflowLibraryTests(PostgresFixture postgres)
         // An officer has no workflow.control; the supervisor returns the run, which assesses the case again.
         Assert.Equal(HttpStatusCode.Forbidden, (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/return", new { stepId = target, reason = "Evidence was replaced" }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await supervisor.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/return", new { stepId = "no-such-step", reason = "Evidence was replaced" }, ct)).StatusCode);
+        // ADR-085: no action on a case nobody claimed, whatever the role.
+        var unclaimed = await supervisor.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/return", new { stepId = target, reason = "Evidence was replaced" }, ct);
+        Assert.Contains("claim-first", await unclaimed.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        (await supervisor.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
         (await supervisor.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/return", new { stepId = target, reason = "Evidence was replaced" }, ct)).EnsureSuccessStatusCode();
         await PilotStack.WaitForAsync(
             () => supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}/workflow/run", ct),
@@ -98,6 +102,8 @@ public sealed class WorkflowLibraryTests(PostgresFixture postgres)
             "run back at the human task");
 
         // Terminated: no automatic outcome; a supervisor decides by hand.
+        Assert.Equal(HttpStatusCode.Conflict, (await supervisor.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/terminate", new { reason = "Policy changed during review" }, ct)).StatusCode);
+        (await supervisor.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
         (await supervisor.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/terminate", new { reason = "Policy changed during review" }, ct)).EnsureSuccessStatusCode();
         actions = await supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}/workflow/actions", ct);
         Assert.Equal("Terminated", actions.GetProperty("status").GetString());

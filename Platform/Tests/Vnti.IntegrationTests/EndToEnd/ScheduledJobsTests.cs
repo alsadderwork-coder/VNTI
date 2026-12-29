@@ -63,6 +63,11 @@ public sealed class ScheduledJobsTests(PostgresFixture postgres)
         detail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct);
         Assert.Single(detail.GetProperty("screeningHits").EnumerateArray(), h => h.GetProperty("status").GetString() == "Unresolved");
 
+        // ADR-085: a supervisor needs the claim too.
+        var supervisor = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor@jm.vnti.test");
+        var unclaimed = await supervisor.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/screening-hits/{hit.GetProperty("id").GetGuid()}/resolve", new { resolution = "FalsePositive", reason = "unclaimed" }, ct);
+        Assert.Contains("claim-first", await unclaimed.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
         // The officer resolves the hit; the review closes and the authorisation stays as it was.
         (await officer.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
         (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/screening-hits/{hit.GetProperty("id").GetGuid()}/resolve", new { resolution = "FalsePositive", reason = "Different date of birth on the source record." }, ct)).EnsureSuccessStatusCode();

@@ -69,6 +69,9 @@ export interface CaseDetail {
 	findings: { round: number; dimension: string; ruleId: string; outcome: string; explanation: string; evidenceRef: string | null; kind?: string | null; subject?: string | null }[];
 	checks: { checkKind: string; status: string; resultCode: string; provider: string; reference: string | null; completedAt: string; detail: string | null }[];
 	screeningHits: ScreeningHit[];
+	/** ADR-085: the steps of the case's open tasks, and whether this person can claim the case now. */
+	openTaskSteps?: string[] | null;
+	claimable?: boolean;
 	events: { from: string | null; to: string; actor: string; reason: string | null; occurredAt: string }[];
 	workflowLog: { stepId: string; stepType: string; outcome: string; detail: string | null; occurredAt: string }[];
 	informationRequests: { id: string; question: string; status: string; requestedAt: string; respondBy: string; response: string | null; respondedAt: string | null; documents?: { name: string; required: boolean }[] | null; formName?: string | null; answers?: { field: string; label: string; value: string }[] | null }[];

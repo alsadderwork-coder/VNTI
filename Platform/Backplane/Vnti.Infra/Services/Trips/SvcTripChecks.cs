@@ -349,8 +349,15 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
         }
 
         var application = await session.GetAsync<DestinationApplication>(applicationId, cancellationToken);
+        // ADR-085: the officer claims the case before deciding a trip of it.
+        await CaseClaims.RequireAsync(session, applicationId, actor, timeProvider.GetUtcNow(), cancellationToken);
         check.DecidedBy = actor;
         await SendAsync(application, check, clear ? [] : [TripChecks.OfficerRefused], cancellationToken);
+        if (!await session.Query<TripCheck>().AnyAsync(c => c.ApplicationId == applicationId && c.Id != checkId && c.Status == TripCheckStatus.AwaitingOfficer, cancellationToken))
+        {
+            await CaseClaims.CompleteStepAsync(session, applicationId, CaseClaims.TripReviewStep, timeProvider.GetUtcNow(), cancellationToken);
+        }
+
         return View(check);
     }
 
@@ -360,11 +367,26 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
         {
             check.Status = TripCheckStatus.AwaitingOfficer;
             check.CompletedAt = null;
+            await OpenReviewAsync(application, cancellationToken);
             await audit.AppendAsync(unitOfWork.Session, new AuditEntry(Actor, "trip.awaiting-officer", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(TripCheck), TargetId: check.Id.ToString(), Purpose: MessagePurposes.PreTravelCheck, CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
             return;
         }
 
         await SendAsync(application, check, reasons, cancellationToken);
+    }
+
+    /// <summary>ADR-085: a held trip opens one officer task on the case, so it is in the queue and can be claimed.</summary>
+    private async Task OpenReviewAsync(DestinationApplication application, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var instance = await session.Query<WorkflowInstance>().SingleOrDefaultAsync(i => i.ApplicationId == application.Id, cancellationToken);
+        if (instance is null || (await CaseClaims.OpenTasksAsync(session, application.Id, cancellationToken)).Any(t => t.StepId == CaseClaims.TripReviewStep))
+        {
+            return;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        await CaseClaims.OpenAsync(session, ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, CaseClaims.TripReviewStep, Core.Services.Security.Roles.Officer, now), now, cancellationToken);
     }
 
     /// <summary>The workflow's auto-clear switch (ADR-063), of the variant the application runs; true when there is no run.</summary>

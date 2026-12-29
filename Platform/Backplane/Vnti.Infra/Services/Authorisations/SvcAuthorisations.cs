@@ -291,7 +291,7 @@ public sealed partial class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit au
         if (active && !await session.Query<ReviewTask>().AnyAsync(t => t.ApplicationId == application.Id && t.StepId == EmployerChangeStep && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed), cancellationToken))
         {
             var instance = await session.Query<WorkflowInstance>().SingleAsync(i => i.ApplicationId == application.Id, cancellationToken);
-            await session.SaveAsync(ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, EmployerChangeStep, Core.Services.Security.Roles.Officer, timeProvider.GetUtcNow()), cancellationToken);
+            await CaseClaims.OpenAsync(session, ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, EmployerChangeStep, Core.Services.Security.Roles.Officer, timeProvider.GetUtcNow()), timeProvider.GetUtcNow(), cancellationToken);
         }
 
         await audit.AppendAsync(session, new AuditEntry("home-service", "application.employer-changed", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), Reason: active ? "review task opened; authorisation unchanged until an officer acts" : "recorded", Purpose: MessagePurposes.AuthorisationMaintenance, CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
@@ -313,11 +313,8 @@ public sealed partial class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit au
         }
 
         var now = timeProvider.GetUtcNow();
-        foreach (var task in tasks)
-        {
-            task.Status = ReviewTaskStatus.Completed;
-            task.CompletedAt = now;
-        }
+        await CaseClaims.RequireAsync(session, applicationId, actor, now, cancellationToken);
+        await CaseClaims.CompleteStepAsync(session, applicationId, EmployerChangeStep, now, cancellationToken);
 
         await audit.AppendAsync(session, new AuditEntry(actor, "application.employer-review-completed", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: applicationId.ToString(), Reason: note.Trim()), cancellationToken);
     }
